@@ -16,3 +16,7 @@
 - respect DRY and KISS principles
 - if unsure, ask the user, do not guess!
 - reuse existing logic as much as possible, prefer to extend functions scope in for greater flexibility instead of adding new, very similar functions
+
+## Dev server
+
+- `.claude/skills/vite-dev-server/SKILL.md`: Vite (and Slidev) listens on localhost only, never `--host 0.0.0.0` or `host: true`. Exploited in the wild as CVE-2026-140097.
