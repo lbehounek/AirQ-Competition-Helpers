@@ -16,7 +16,7 @@ has been exploited in the wild since. Earlier Vite bugs leaked files the same wa
 |---|---|---|
 | Command line | `vite --host 127.0.0.1`, or no `--host` | `--host` with no value, `--host 0.0.0.0`, a LAN or tailnet IP |
 | `vite.config.*` | `host: '127.0.0.1'`, or no `host` | `host: true`, `host: '0.0.0.0'` |
-| Docker Compose | `"127.0.0.1:5173:5173"` (inside the container `--host` is needed) | `"5173:5173"` |
+| Docker Compose | `"127.0.0.1:5173:5173"` (inside the container `--host 0.0.0.0`, published on 127.0.0.1 only) | `"5173:5173"` |
 | Public tunnels | none | `tailscale funnel`, ngrok, cloudflared to a dev server |
 
 `vite preview` follows the same rule on a developer machine.
@@ -34,7 +34,7 @@ tailscale serve --https=8443 off          # when done
 ssh -N -L 5173:127.0.0.1:5173 <machine>
 ```
 
-`tailscale serve` needs `server.allowedHosts: ['.ts.net']`; otherwise Vite answers 403. Never use `allowedHosts: true`.
+`tailscale serve` needs `server.allowedHosts: ['.ts.net']` (`preview.allowedHosts` for `vite preview`); otherwise Vite answers 403. Never use `allowedHosts: true`.
 It still gives every device on that tailnet access to the dev server, so run a patched Vite and turn it off afterwards.
 
 ## Minimum Vite version
@@ -44,5 +44,5 @@ It still gives every device on that tailnet access to the dev server, so run a p
 ## Check
 
 ```bash
-ss -ltnp | grep -E ':(3000|4173|51[0-9]{2}|52[0-9]{2})\b'   # the address must be 127.0.0.1 or [::1]
+ss -ltnp | grep -E ':(3000|3030|4173|5[0-9]{3}|6006)\b'   # the address must be 127.0.0.1 or [::1]
 ```

@@ -42,17 +42,14 @@ npm run dev
 # Server runs on http://localhost:5173 (safe)
 ```
 
-✅ **For mobile testing**: Use ngrok or similar tunneling service:
+✅ **For mobile testing**: keep Vite on localhost and put `tailscale serve` in front of it (only devices on your own tailnet can open it). Never a public tunnel (ngrok, cloudflared, `tailscale funnel`), see `.claude/skills/vite-dev-server/SKILL.md`:
 ```bash
-# Install ngrok
-npm install -g ngrok
-
 # In one terminal: start dev server (localhost only)
 npm run dev
 
-# In another terminal: create secure tunnel
-ngrok http 5173
-# Use the https://xyz.ngrok.io URL for mobile testing
+# In another terminal: HTTPS for your tailnet devices only; turn it off when done
+tailscale serve --bg --https=8443 http://127.0.0.1:5173
+tailscale serve --https=8443 off
 ```
 
 ### Security Hardening Applied
