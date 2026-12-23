@@ -1,8 +1,21 @@
 {
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", "test", ".git", ".env*", "*.log"],
+      "predeploy": [
+        "pnpm --dir \"$RESOURCE_DIR\" install --frozen-lockfile",
+        "pnpm --dir \"$RESOURCE_DIR\" test"
+      ]
+    }
+  ],
   "hosting": {
     "public": "public",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
+      { "source": "/c.php", "function": { "functionId": "relay", "region": "europe-west1" } },
       { "source": "/photo-helper/!(assets)", "destination": "/photo-helper/index.html" },
       { "source": "/photo-helper/!(assets)/**", "destination": "/photo-helper/index.html" },
       { "source": "/map-corridors/!(assets)", "destination": "/map-corridors/index.html" },
