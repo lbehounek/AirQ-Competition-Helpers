@@ -1,7 +1,8 @@
 # Persistence — how an edit reaches disk
 
 Scope: `frontend/photo-helper`, except
-[Damaged and unreadable files](#damaged-and-unreadable-files), which covers the
+[Map Corridors](#map-corridors) and
+[Damaged and unreadable files](#damaged-and-unreadable-files), which also covers the
 start pages (web and desktop) and the desktop main process. The rest sits
 **above** `StorageInterface.writeJSON`, so OPFS (web) and the Electron native
 backend behave identically.
@@ -82,6 +83,34 @@ underneath it is about to change:
 
 ---
 
+## Map Corridors
+
+`useCorridorSessionOPFS` is the only writer of `corridors/session.json`.
+
+- **One queue, newest snapshot.** Edits change memory at once and queue a write of the
+  whole session. A failed write stays owed (`pendingWriteRef`) until one succeeds.
+- **Every setter resolves to a boolean** saying whether the edit is stored, and never
+  rejects. Code that reports success or deletes files must check it: the photo import
+  reports "not saved", and `removePhoto` keeps the photo file.
+- **`saveStatus` / `saveFailed`** come from that queue and drive the header indicator
+  and the banner with "Save again" (`flushSession`).
+- **A route is replaced in one step.** The file is parsed and built first
+  (`routeImport/prepareRoute.ts`). Then its KML text goes to whichever of
+  `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and
+  the session names it in `originalKmlFile`. One session write therefore switches the
+  route and its export base together. `null` = a GPX, no base; absent = a session from
+  an older version, which uses `original-kml.json`.
+- **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
+  interrupted import leaves at most one chunk of unreferenced photo files.
+- **Leaving** through Home or the editor button awaits the session and
+  `map-picks.json`, and asks when either fails. `pagehide` writes the owed session
+  directly, past the queue, because the queue would wait for a confirmation that no
+  longer comes. The desktop menu shortcuts have only this last, best-effort step.
+  In a browser, `beforeunload` asks while something is unsaved; not on desktop, where
+  Electron would silently refuse to close the window.
+
+---
+
 ## Damaged and unreadable files
 
 **The rule:** a file is created from scratch only when it is *confirmed missing*.
@@ -115,6 +144,12 @@ must not be lost, and the index is the only way the start page reaches them.
 
 **`config.json`** (desktop settings, including the map keys) follows the same rule,
 but nothing else records the keys, so it is restored from `config.bak.json`.
+
+**`corridors/session.json`** (the map) is never replaced on its own. While it is
+unreadable the map is blocked by a dialog with a retry and nothing in the competition
+is written, `map-picks.json` included. For a damaged file the user may choose to start
+with an empty map. The file is then copied to `session.damaged-<time>.json` first, and
+if that fails it stays as it is.
 
 **Desktop writes are atomic** (`desktop/lib/atomicWrite.js`): a temporary file in the
 same directory, flushed, then renamed over the target. An interrupted write leaves
@@ -156,6 +191,8 @@ file that is only being created can still be left empty if the tab dies first.
   `landing/src/__tests__/unreadableIndex.test.tsx`,
   `desktop/__tests__/mainProcess.test.js`, `atomicWrite.test.js`,
   `competitionsIndexParity.test.js` — damaged and unreadable files.
+- `map-corridors/src/__tests__/sessionSafety.test.tsx` — the Map Corridors section
+  above, with the real app over an in-memory file system.
 - `src/__tests__/serialQueue.test.ts` — the ordering primitive.
 - `src/__tests__/competitionServiceWriteQueue.test.ts` — coalescing, index
   throttle, flush isolation, delete tombstone, write ordering.

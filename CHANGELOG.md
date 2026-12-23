@@ -36,6 +36,24 @@ new desktop release.
 - **Web build:** the start page follows the same rules for the list of competitions.
   A browser that temporarily refuses access to its storage gets an error with "Try
   again" instead of a message that the browser is not supported.
+- **Map Corridors no longer replaces a damaged map with an empty one.** When the
+  saved route and photo positions cannot be read, the app says so and changes
+  nothing. You can try again, or start with an empty map; the damaged file is then
+  kept as a copy.
+- **Map Corridors shows whether your changes are saved** (saving, saved, not saved).
+  A failed save stays on screen with a "Save again" button. It used to be visible
+  nowhere.
+- **A photo import no longer reports success when the photos were not saved to the
+  competition.** Large imports are saved as they go, so closing the app halfway
+  keeps what has been imported. A photo file is no longer deleted when removing the
+  photo could not be saved.
+- **A damaged KML/GPX file no longer fails silently.** The app says what is wrong and
+  keeps the current route together with its original KML, which used to be replaced
+  before the new file was checked.
+- **When you load several route files at once,** the app says which one it used and
+  which it did not. The map shows one route at a time.
+- **Going from the map to the menu or the photo editor waits for the last save.** If
+  saving fails, the app asks whether to stay or to leave without saving.
 
 ### Security
 - Special names such as `..` can no longer make the app delete or overwrite its whole

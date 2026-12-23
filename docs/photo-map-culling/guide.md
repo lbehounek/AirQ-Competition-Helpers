@@ -213,7 +213,8 @@ photo-sessions/
         ├── map-picks.json               ← cross-app handoff (Phase 8)
         ├── corridors/
         │   ├── session.json             ← map-corridors' CorridorsSession
-        │   └── original-kml.json        ← captured KML text for re-export
+        │   ├── original-kml.json        ← captured KML text for re-export
+        │   └── original-kml-2.json      ← the two alternate; session.originalKmlFile says which is current
         └── photos/
             ├── {photoId}                ← original photo bytes (no ext)
             ├── {photoId}                 …more photos…
