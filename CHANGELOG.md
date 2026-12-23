@@ -19,6 +19,8 @@ new desktop release.
   competition. It now keeps the damaged file, rebuilds the list from the
   competition folders and tells you how many competitions it found. If a
   competition's discipline is not recorded anywhere, the app asks you to check it.
+  This happens on the start page. Opening the photo editor directly (by a reload or
+  a bookmark) does not follow this rule yet.
 - **When the list cannot be read at all, the start page says so** and offers "Try
   again". It used to stay on "Loading…". Nothing is changed or created until the
   list can be read.
@@ -67,6 +69,14 @@ new desktop release.
 - **Windows app:** fixes made only in the code shared by both tools (for example
   in how photos and competitions are saved) now produce a new Windows release.
   Until now such a fix could be finished without ever reaching the download page.
+- **A deleted competition no longer comes back** under a technical name when an old
+  Map Corridors tab or bookmark of it is opened again.
+- **"Send to editor" shows that it is saving** and cannot be clicked twice. With a
+  slow save it seemed to do nothing.
+- **Map Corridors says "Loading…" until the competition is open.** A file dropped
+  before that is ignored; it used to report a problem with the disk.
+- **On a phone, the "not saved" message of Map Corridors** has its button below the
+  text, so it no longer covers much of the map.
 
 ### Changed
 - **Windows app:** a new version appears on the download page only after all
