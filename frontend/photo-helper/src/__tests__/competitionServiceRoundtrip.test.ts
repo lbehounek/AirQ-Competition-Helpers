@@ -386,16 +386,14 @@ describe('competitionService — candidate pool roundtrip', () => {
     const cand = makePhoto('cand-1', { flag: 'neutral' });
     const created = await competitionService.createCompetition('FlagTest', makeSession({ candidates: [cand] }));
 
-    // Simulate `useCompetitionSystem.setCandidateFlag` writing back without
-    // `updatePhotos: true`. `updateCompetition` always writes session.json
-    // regardless of the flag, so the new flag MUST persist (PR #62 review).
+    // Simulate `useCompetitionSystem.setCandidateFlag` writing back: no photo
+    // was added, yet the new flag MUST persist (PR #62 review).
     const updatedSession = {
       ...created.session,
       candidates: { photos: [{ ...created.session.candidates!.photos[0], flag: 'reject' as const }] },
     };
     await competitionService.updateCompetition(
       { ...created, session: updatedSession, lastModified: new Date().toISOString() },
-      { updatePhotos: false },
     );
 
     const reloaded = await competitionService.getCompetition(created.id);

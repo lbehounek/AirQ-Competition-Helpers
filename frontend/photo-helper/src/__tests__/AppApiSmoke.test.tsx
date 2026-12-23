@@ -8,7 +8,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 //   1. pmcSessionApi useMemo read `handleReflowError` declared ~100 lines below.
 //   2. (fix for 1) `handleReflowError` then read `t` declared ~80 lines below.
 // This test mounts the real AppApi component. With `session: null` the component
-// bails to the light "Creating New Session…" branch, but the ENTIRE component
+// bails to the light start-up screen, but the ENTIRE component
 // body above that early return — every useMemo/useCallback and its deps array,
 // where TDZ throws — still executes. A reordered const that's used before its
 // declaration throws a ReferenceError during render and fails this test.
@@ -17,7 +17,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 // own body (the thing under test) rather than spinning up OPFS, WebGL, etc.
 vi.mock('../hooks/useCompetitionSystem', () => ({
   useCompetitionSystem: () => ({
-    // session null → early "Creating New Session…" return after the full body runs.
+    // session null → early return of the start-up screen after the full body runs.
     session: null,
     sessionId: null,
     loading: false,
@@ -79,6 +79,6 @@ describe('AppApi render smoke (TDZ guard)', () => {
     // before its declaration in the component body.
     expect(() => render(<AppApi />)).not.toThrow();
     // Reached the light early-return branch → the whole body ran cleanly.
-    expect(screen.getByText('Creating New Session...')).toBeInTheDocument();
+    expect(screen.getByText('startup.loading')).toBeInTheDocument();
   });
 });

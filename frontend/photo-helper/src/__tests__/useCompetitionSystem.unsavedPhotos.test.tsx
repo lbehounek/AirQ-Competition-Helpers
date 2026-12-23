@@ -1,0 +1,215 @@
+/**
+ * Regressions of 2026-12-23 around photo files on disk:
+ *
+ *  - PAR-PH-N01 / STO-N01  every save rewrote all photo files, which on the web
+ *    kills the image links on screen ("Failed to load image")
+ *  - LPH-02 / STO-05       a photo that could not be written was reported saved
+ *  - LPH-N11               a photo was lost for good after two failed saves
+ *  - LPH-16                image files were deleted although the session on disk
+ *    still listed the photo
+ *
+ * Real hook and service on `OpfsLikeStorage`, whose files behave like OPFS.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import type { DirectoryHandle } from '@airq/shared-storage';
+import type { ApiPhotoSession } from '../types/api';
+import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
+import {
+  OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, makeImageFiles, openAllGates,
+} from './support/opfsLikeStorage';
+
+let storage: OpfsLikeStorage;
+
+vi.mock('@airq/shared-storage', async () => ({
+  ...(await vi.importActual<typeof import('@airq/shared-storage')>('@airq/shared-storage')),
+  initStorage: vi.fn(async () => storage),
+  getStorage: vi.fn(() => storage),
+}));
+vi.mock('../contexts/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+
+/** Drop everything the service remembers, as a page reload does. */
+async function forgetServiceState() {
+  const { competitionService } = await import('../services/competitionService');
+  resetCompetitionServiceCaches(competitionService);
+}
+
+beforeEach(async () => {
+  storage = new OpfsLikeStorage();
+  installBlobUrls(storage);
+  await forgetServiceState();
+});
+afterEach(() => { openAllGates(); vi.restoreAllMocks(); });
+
+async function setup() {
+  const { useCompetitionSystem } = await import('../hooks/useCompetitionSystem');
+  const { result, unmount } = renderHook(() => useCompetitionSystem());
+  await waitFor(() => {
+    expect(result.current.loading).toBe(false);
+    expect(result.current.session).not.toBeNull();
+  }, { timeout: 5000 });
+  return { result, unmount };
+}
+type Hook = Awaited<ReturnType<typeof setup>>['result'];
+
+const compPath = (result: Hook) => `/competitions/${result.current.currentCompetition!.id}`;
+const onDisk = async (result: Hook): Promise<ApiPhotoSession> =>
+  (await storage.readJSON<ApiPhotoSession>({ path: compPath(result) } as DirectoryHandle, 'session.json'))!;
+const hasBytes = (result: Hook, id: string) => storage.hasPhoto(`${compPath(result)}/photos`, id);
+
+const quotaError = () => Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' });
+/** Fail `session.json` writes (and only those), as a full or locked disk does. */
+const failSessionWrites = () => {
+  storage.beforeWrite = (w) => { if (w.kind === 'json' && w.name === 'session.json') throw quotaError(); };
+};
+
+describe('photo files are written once (PAR-PH-N01, 2026-12-23)', () => {
+  it('photos stay viewable through every later save, also after a reload', async () => {
+    const first = await setup();
+    await act(async () => { await first.result.current.addPhotosToSet(makeImageFiles('a', 2), 'set1'); });
+    first.unmount();
+    await forgetServiceState();
+
+    // Now the links point at the stored files themselves.
+    const { result } = await setup();
+    const ids = result.current.session!.sets.set1.photos.map(p => p.id);
+    const expectAllViewable = async () => {
+      for (const p of result.current.session!.sets.set1.photos) {
+        await expect(fetch(p.url)).resolves.toBeTruthy();
+      }
+    };
+    await act(async () => { await result.current.addPhotosToSet([makeImageFile('late.jpg')], 'set1'); });
+    // The reported failure: adding one photo broke the pictures already there.
+    await expectAllViewable();
+    await act(async () => { await result.current.reorderPhotos('set1', 0, 1); });
+    await act(async () => { await result.current.addPhotosToCandidates([makeImageFile('tray.jpg')]); });
+    await act(async () => { await result.current.updateSessionMode('turningpoint'); });
+    await act(async () => { await result.current.updateSessionMode('track'); });
+
+    expect(result.current.session!.sets.set1.photos).toHaveLength(3);
+    await expectAllViewable();
+    // Every file exactly once: 2 before the reload, 2 after it.
+    expect(new Set(storage.photoWrites).size).toBe(4);
+    expect(storage.photoWrites).toHaveLength(4);
+    expect(storage.photoWrites.slice(0, 2)).toEqual(expect.arrayContaining(ids));
+  });
+
+  it('never writes the file of a photo that came from the map', async () => {
+    const { result } = await setup();
+    const comps = await storage.getDirectoryHandle((await storage.init()).root, 'competitions');
+    const comp = await storage.getDirectoryHandle(comps, result.current.currentCompetition!.id);
+    const photosDir = await storage.getDirectoryHandle(comp, 'photos', { create: true });
+    await storage.savePhotoFile(photosDir, 'pm-1', makeImageFile('pm.jpg'));
+    const url = URL.createObjectURL(await storage.getPhotoBlob(photosDir, 'pm-1'));
+    storage.photoWrites.length = 0;
+
+    await act(async () => {
+      await result.current.importPickToSets(
+        { id: 'pm-1', sessionId: '', filename: 'pm.jpg', label: '', url, canvasState: makeCanvasState() },
+        'track',
+      );
+    });
+    expect(result.current.session!.sets.set1.photos.map(p => p.id)).toEqual(['pm-1']);
+    expect(storage.photoWrites).toEqual([]);
+    await expect(fetch(url)).resolves.toBeTruthy();
+  });
+});
+
+describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', () => {
+  it('names the photo, keeps it out of session.json, and a retry saves it', async () => {
+    const { result } = await setup();
+    storage.beforeWrite = (w) => { if (w.kind === 'photo' && w.name === 'big.jpg') throw quotaError(); };
+    await act(async () => {
+      await result.current.addPhotosToSet([makeImageFile('ok.jpg'), makeImageFile('big.jpg')], 'set1');
+    });
+
+    expect(result.current.session!.sets.set1.photos.map(p => p.filename)).toEqual(['ok.jpg', 'big.jpg']);
+    expect((await onDisk(result)).sets.set1.photos.map(p => p.filename)).toEqual(['ok.jpg']);
+    expect(result.current.saveProblem).toMatchObject({ sessionFailed: false, photos: [{ filename: 'big.jpg' }] });
+
+    storage.beforeWrite = null;
+    await act(async () => { await result.current.retrySave(); });
+    expect(result.current.saveProblem).toBeNull();
+    const saved = (await onDisk(result)).sets.set1.photos;
+    expect(saved.map(p => p.filename)).toEqual(['ok.jpg', 'big.jpg']);
+    expect(saved.every(p => hasBytes(result, p.id))).toBe(true);
+  });
+
+  it('removing the photo that could not be saved clears the warning', async () => {
+    const { result } = await setup();
+    storage.beforeWrite = (w) => { if (w.kind === 'photo') throw quotaError(); };
+    await act(async () => { await result.current.addPhotosToSet([makeImageFile('big.jpg')], 'set1'); });
+    const id = result.current.session!.sets.set1.photos[0].id;
+    await act(async () => { await result.current.removePhoto('set1', id); });
+    expect(result.current.saveProblem).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
+  it('LPH-N11: after two failed saves the next successful one stores the photo', async () => {
+    const { result } = await setup();
+    storage.beforeWrite = () => { throw quotaError(); };
+    await act(async () => { await result.current.addPhotosToSet([makeImageFile('a.jpg')], 'set1'); });
+    await act(async () => { await result.current.updateSetTitle('set1', 'One'); });
+
+    storage.beforeWrite = null;
+    await act(async () => { await result.current.updateSetTitle('set1', 'Two'); });
+    const { set1 } = (await onDisk(result)).sets;
+    expect(set1.title).toBe('Two');
+    expect(set1.photos.map(p => p.filename)).toEqual(['a.jpg']);
+    expect(hasBytes(result, set1.photos[0].id)).toBe(true);
+    expect(result.current.saveProblem).toBeNull();
+  });
+
+  it('refuses to open another competition while photos exist only in memory', async () => {
+    const { result } = await setup();
+    const id = result.current.currentCompetition!.id;
+    storage.beforeWrite = (w) => { if (w.kind === 'photo') throw quotaError(); };
+    await act(async () => { await result.current.addPhotosToSet([makeImageFile('big.jpg')], 'set1'); });
+    await act(async () => { await result.current.createNewCompetition('Next'); });
+
+    expect(result.current.currentCompetition!.id).toBe(id);
+    expect(result.current.error).toBe('errors.saveBeforeSwitching');
+    await expect(fetch(result.current.session!.sets.set1.photos[0].url)).resolves.toBeTruthy();
+  });
+
+  it('reports that photos are being saved until they are', async () => {
+    const { result } = await setup();
+    const gate = makeGate();
+    storage.beforeWrite = (w) => (w.kind === 'photo' ? gate.opened : undefined);
+    let work: Promise<unknown> = Promise.resolve();
+    await act(async () => { work = result.current.addPhotosToSet([makeImageFile('a.jpg')], 'set1'); });
+    expect(result.current.savingPhotos).toBe(true);
+    gate.open();
+    await act(async () => { await work; });
+    expect(result.current.savingPhotos).toBe(false);
+  });
+});
+
+describe('LPH-16: image files outlive the session that lists them (2026-12-23)', () => {
+  it.each([
+    ['a sheet photo', 'set1' as const],
+    ['a tray photo', 'candidates' as const],
+  ])('keeps the file of %s until its removal is saved', async (_name, where) => {
+    const { result } = await setup();
+    await act(async () => {
+      if (where === 'set1') await result.current.addPhotosToSet([makeImageFile('a.jpg')], 'set1');
+      else await result.current.addPhotosToCandidates([makeImageFile('a.jpg')]);
+    });
+    const session = result.current.session!;
+    const id = (where === 'set1' ? session.sets.set1 : session.candidates!).photos[0].id;
+
+    failSessionWrites();
+    await act(async () => {
+      if (where === 'set1') await result.current.removePhoto('set1', id);
+      else await result.current.removeCandidate(id);
+    });
+    // The session on disk still lists the photo, so its picture must exist.
+    expect(JSON.stringify(await onDisk(result))).toContain(id);
+    expect(hasBytes(result, id)).toBe(true);
+    expect(result.current.saveProblem?.sessionFailed).toBe(true);
+
+    storage.beforeWrite = null;
+    await act(async () => { await result.current.retrySave(); });
+    expect(hasBytes(result, id)).toBe(false);
+  });
+});

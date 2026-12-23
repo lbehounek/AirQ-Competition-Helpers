@@ -22,7 +22,8 @@ import {
   TextField,
   Snackbar,
   Tooltip,
-  LinearProgress
+  LinearProgress,
+  CircularProgress
 } from '@mui/material';
 import {
   FlightTakeoff,
@@ -59,6 +60,8 @@ import { CreateCompetitionButton } from './components/CreateCompetitionButton';
 import { CleanupModal } from './components/CleanupModal';
 import { CandidateTray } from './components/CandidateTray';
 import { ImportPhotosControl } from './components/ImportPhotosControl';
+import { SaveProblemAlert } from './components/SaveProblemAlert';
+import { StartupScreen } from './components/StartupScreen';
 import { useAspectRatio } from './contexts/AspectRatioContext';
 import { useLabeling } from './contexts/LabelingContext';
 import { useI18n } from './contexts/I18nContext';
@@ -71,7 +74,9 @@ import { buildPdfSets } from './utils/buildPdfSets';
 import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
+import { findOverfilledSets } from './utils/findOverfilledSets';
 import { getGridCapacity } from './utils/getGridCapacity';
+import { goToStart } from './utils/goToStart';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto } from './types/api';
 
@@ -130,6 +135,11 @@ function AppApi() {
     // Drains the persistence queue. Fired at every point where the page (or
     // the desktop shell) is about to stop running this renderer.
     flushPersistence,
+    startupFailure,
+    retryStartup,
+    saveProblem,
+    retrySave,
+    savingPhotos,
   } = sessionHookResult;
 
   // i18n — declared near the top because `handleReflowError` (below) reads `t`
@@ -618,8 +628,8 @@ function AppApi() {
   // while the editor is in turning-point mode. So: if already in TP mode, place
   // directly; otherwise switch mode first and let the effect below finish the
   // placement once `session.mode` has actually flipped (updateSessionMode is
-  // async and persistAndSet-based, so promoteCandidateToSlot can't be chained
-  // synchronously without a stale-session closure). Reuses the existing tested
+  // async, and `handleSendCandidateToSet` below reads the slot count from the
+  // rendered session, so it has to run after the switch has rendered). Reuses the existing tested
   // promote path — no new session-mutation logic.
   const [pendingTPSend, setPendingTPSend] = useState<string | null>(null);
 
@@ -858,6 +868,13 @@ function AppApi() {
     // Already exporting — ignore the click rather than queueing a second run.
     if (pdfProgress !== null) return;
 
+    // Photos past the page's last cell would be missing from the PDF without a
+    // word. Refuse instead; the warning above the sheets says what to do.
+    if (findOverfilledSets(session, pickEffectiveLayout(layoutMode, session.layoutMode), isPrecision).length > 0) {
+      setPdfError(t('pdf.error.overfilled'));
+      return;
+    }
+
     // Seed a zero-total 'render' tick so the indicator appears immediately;
     // `generatePDF` overwrites it with real counts on the first photo.
     setPdfProgress({ phase: 'render', done: 0, total: 0 });
@@ -958,23 +975,24 @@ function AppApi() {
   // Helper: safely apply a setting to all photos with sane defaults
   // applySettingToAll now provided by hook for atomic updates across photos
 
-  // No session created yet
+  // No competition is open: still loading, or it could not be opened.
   if (!session || !sessionId) {
     return (
-      <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
-        <Container maxWidth="md" sx={{ pt: 8 }}>
-          <Alert severity="info" sx={{ p: 4, textAlign: 'center' }}>
-            <Typography variant="h5" sx={{ mb: 2 }}>
-              Creating New Session...
-            </Typography>
-            <Typography>
-              Setting up your photo organization workspace
-            </Typography>
-          </Alert>
-        </Container>
-      </Box>
+      <StartupScreen
+        failure={startupFailure ?? null}
+        onRetry={() => { void retryStartup(); }}
+        onGoToStart={() => { void goToStart(flushPersistence); }}
+      />
     );
   }
+
+  // Sets saved by an older version with more photos than their page can show.
+  const overfilledSets = findOverfilledSets(session, layoutMode, isPrecision);
+  // Named as on screen: turning-point sheets are "pages", track sheets "sets".
+  const setLabel = (setKey: 'set1' | 'set2'): string =>
+    session.mode === 'turningpoint'
+      ? t(setKey === 'set1' ? 'turningpoint.page1' : 'turningpoint.page2')
+      : t(`sets.${setKey}`);
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
@@ -997,30 +1015,7 @@ function AppApi() {
               {currentCompetition && (
                 <IconButton
                   size="small"
-                  onClick={async () => {
-                    // A bridge WITHOUT the channel is version skew, and a plain
-                    // `?.()` there would leave a dead button with nothing logged —
-                    // so that case is reported rather than silently ignored, and
-                    // the promise is caught so a rejected IPC is not an unhandled
-                    // rejection.
-                    const api = window.electronAPI;
-                    if (!api) {
-                      // Web build: drain first for the same reason as below, then
-                      // hand off to the launcher route.
-                      await flushPersistence();
-                      window.location.href = '/';
-                      return;
-                    }
-                    if (!api.goHome) {
-                      console.error('electronAPI.goHome is missing — desktop shell is out of date');
-                      return;
-                    }
-                    // Drain before the shell tears this renderer down — the
-                    // hook swallows and logs its own failures, so this never
-                    // blocks the navigation.
-                    await flushPersistence();
-                    void api.goHome().catch((err: unknown) => console.error('goHome failed', err));
-                  }}
+                  onClick={() => { void goToStart(flushPersistence); }}
                   sx={{ color: 'white', mr: 0.5 }}
                   title={t('app.backToMenu')}
                 >
@@ -1071,6 +1066,17 @@ function AppApi() {
               </Typography>
               {currentCompetition && (
                 <Chip label={currentCompetition.name} size="small" sx={{ ml: 2, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
+              )}
+              {/* Writing a batch of photos takes seconds; closing the window
+                  before it ends loses the rest, so the wait is shown. */}
+              {savingPhotos && (
+                <Chip
+                  role="status"
+                  size="small"
+                  icon={<CircularProgress size={14} color="inherit" />}
+                  label={t('saveProblem.savingPhotos')}
+                  sx={{ ml: 1, bgcolor: 'rgba(255,255,255,0.2)', color: 'white', '& .MuiChip-icon': { color: 'white' } }}
+                />
               )}
             </Box>
             <Tooltip title={t('tour.help.button')}>
@@ -1321,6 +1327,14 @@ function AppApi() {
           </Alert>
         )}
 
+        {saveProblem && <SaveProblemAlert problem={saveProblem} onRetry={retrySave} />}
+
+        {overfilledSets.map(({ setKey, count, hidden }) => (
+          <Alert key={setKey} severity="warning" sx={{ mb: 3 }}>
+            {t('sets.overfilled', { setName: setLabel(setKey), count, hidden })}
+          </Alert>
+        ))}
+
         {/* Photo-map-culling handoff unavailable — surfaces the previously
             silent dir-resolution failure (cross-app sync would otherwise
             quietly miss every pick made in map-corridors). */}
@@ -1372,8 +1386,7 @@ function AppApi() {
             error={error}
             onFilesDropped={handleTurningPointFiles}
             /* Initial Rally drop can span 10-18 photos — distribute across
-               both sets instead of overflowing set1 invisibly. Precision stays
-               capped at 9 so single-set flow still applies. */
+               both sets instead of overflowing set1 invisibly. */
             onInitialFilesDropped={handleTurningPointInitialFiles}
             onPhotoClick={handlePhotoClickStable}
             onPhotoUpdate={handlePhotoUpdate}

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useMemo } from
 import {
   getLabelingMode,
   generateLabelForMode,
+  MAX_LABEL_INDEX,
   type Discipline,
 } from '@airq/shared-discipline';
 import { resolveDiscipline } from '../utils/parseDiscipline';
@@ -80,8 +81,14 @@ export const LabelingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // `LabelingMode` (`'letters' | 'numbers'`).
   // Memoized on the labeling id alone: PhotoGridApi calls this once per slot on
   // every render, so a fresh identity here invalidated the whole grid.
+  //
+  // Past the last label the shared generator throws. This runs while the grid
+  // renders, so a session saved with an overfilled set turned the whole editor
+  // into a blank page (LPH-03, 2026-12-23). A photo without a label can still
+  // be seen and removed; AppApi warns about the set and refuses the PDF.
   const generateLabel = useCallback(
-    (index: number, offset = 0): string => generateLabelForMode(currentLabeling.id, index + offset),
+    (index: number, offset = 0): string =>
+      index + offset > MAX_LABEL_INDEX ? '' : generateLabelForMode(currentLabeling.id, index + offset),
     [currentLabeling.id],
   );
 

@@ -2,9 +2,8 @@
  * Compare two photo lists by id, in order.
  *
  * Returns `true` when both lists hold the same ids in the same positions.
- * ORDER MATTERS on purpose: a reorder must count as a change so the photo
- * files are (re)saved exactly as they were before this helper existed — the
- * persist path uses the result to decide whether `saveSessionPhotos` runs.
+ * The persist path uses the result to decide whether storage usage has to be
+ * measured again after an edit.
  *
  * Edge cases: the same array reference short-circuits to `true`; two empty
  * lists are equal; a length difference is decided without touching elements.

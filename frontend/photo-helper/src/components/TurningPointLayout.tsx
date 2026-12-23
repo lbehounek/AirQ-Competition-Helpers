@@ -7,6 +7,7 @@ import { generateTurningPointLabels } from '../utils/imageProcessing';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { gridShapeFor } from '../utils/gridShapeFor';
+import { TURNING_POINT_PER_SET } from '../utils/getGridCapacity';
 
 interface TurningPointLayoutProps {
   set1: ApiPhotoSet;
@@ -33,20 +34,11 @@ interface TurningPointLayoutProps {
   onAddPlaceholder?: (setKey: 'set1' | 'set2', slotIndex: number) => void;
   totalPhotoCount: number;
   /**
-   * Precision discipline only uses a single set of up to 9 photos
-   * (SP + TP1…TP7 + FP) — user feedback 2026-04-18. Rally keeps the
-   * existing two-set 18-photo flow.
+   * Precision uses a single page; rally spreads its photos over two. The page
+   * capacity is the same for both (`TURNING_POINT_PER_SET`).
    */
   isPrecision?: boolean;
 }
-
-// Precision turning-point mode caps at 9 photos per feedback 2026-04-18:
-// SP + up to 7 turning points + FP.
-const PRECISION_TURNING_MAX_PHOTOS = 9;
-// Rally turning-point caps at 20 (= SP + 18 TP + FP) per feedback
-// 2026-05-03. Per-set capacity is 10 in BOTH orientations — landscape
-// grid auto-expands from 3×3 to 5×2 once a set reaches 10.
-const RALLY_TURNING_MAX_PHOTOS = 20;
 
 export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   set1,
@@ -80,7 +72,9 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
     () => generateTurningPointLabels(set1.photos.length, effectiveSet2Count, layoutMode),
     [set1.photos.length, effectiveSet2Count, layoutMode],
   );
-  const initialDropMax = isPrecision ? PRECISION_TURNING_MAX_PHOTOS : RALLY_TURNING_MAX_PHOTOS;
+  // From the same constant the hook enforces. The screen used to promise 9 to
+  // precision while the hook accepted 10 (LPH-25).
+  const initialDropMax = isPrecision ? TURNING_POINT_PER_SET : 2 * TURNING_POINT_PER_SET;
 
   // Per-set adapters for the (setKey, …) props this component receives. All of
   // them used to be inline arrows, which made every prop of both grids change
@@ -143,7 +137,17 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   // made a 10-photo set show 9 on screen and print 10.
   const set1Grid = gridShapeFor(set1.photos.length, layoutMode);
   const set2Grid = gridShapeFor(set2.photos.length, layoutMode);
-  const rallyMaxPerSet = isPrecision ? undefined : 10;
+
+  /**
+   * Note under a page whose grid looks full although one more photo fits: the
+   * landscape grid shows 3×3 until the tenth photo turns it into 5×2.
+   */
+  const roomForOneMore = (count: number, slots: number) =>
+    count === slots && count < TURNING_POINT_PER_SET && (
+      <Typography variant="body2" sx={{ mt: 1, textAlign: 'center', color: 'text.secondary' }}>
+        {t('turningpoint.roomForTenth')}
+      </Typography>
+    );
 
   return (
     <Box>
@@ -187,10 +191,11 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 onCandidateDropped={handleSet1Candidate}
                 onAddPlaceholder={handleSet1AddPlaceholder}
                 customLabels={turningPointLabels.set1}
-                maxPhotosOverride={rallyMaxPerSet}
-                slotsOverride={set1Grid?.slots}
-                columnsOverride={set1Grid?.columns}
+                maxPhotosOverride={TURNING_POINT_PER_SET}
+                slotsOverride={set1Grid.slots}
+                columnsOverride={set1Grid.columns}
               />
+              {roomForOneMore(set1.photos.length, set1Grid.slots)}
             </Paper>
           );
 
@@ -212,10 +217,11 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 onCandidateDropped={handleSet2Candidate}
                 onAddPlaceholder={handleSet2AddPlaceholder}
                 customLabels={turningPointLabels.set2}
-                maxPhotosOverride={rallyMaxPerSet}
-                slotsOverride={set2Grid?.slots}
-                columnsOverride={set2Grid?.columns}
+                maxPhotosOverride={TURNING_POINT_PER_SET}
+                slotsOverride={set2Grid.slots}
+                columnsOverride={set2Grid.columns}
               />
+              {roomForOneMore(set2.photos.length, set2Grid.slots)}
             </Paper>
           );
 
