@@ -127,7 +127,7 @@ describe('launcher clean-up', () => {
     activate();
     await new Promise((resolve) => setTimeout(resolve, 20));
     app.$('cleanup-confirm').click();
-    await waitFor(() => expect(app.$('cleanup-error').textContent).toContain('Name stale'));
+    await waitFor(() => expect(app.$('cleanup-spared').textContent).toContain('Name stale'));
     // `open` became a candidate meanwhile, but the user never saw it listed.
     expect(app.ids()).toEqual(['open', 'stale']);
   });
@@ -144,7 +144,111 @@ describe('launcher clean-up', () => {
     app.index.competitions.find((c) => c.id === 'edited').lastModified = daysAgo(0);
     app.$('cleanup-confirm').click();
     await waitFor(() => expect(app.ids()).toEqual(['open', 'edited']));
-    await waitFor(() => expect(app.$('cleanup-error').textContent).toContain('Name edited'));
+    await waitFor(() => expect(app.$('cleanup-spared').textContent).toContain('Name edited'));
+  });
+
+  // Review of PR #151, finding F4, 2026-12-23: a spared competition was offered
+  // for a retry that is refused every time, because it compares with the same
+  // old list.
+  it('names a spared competition apart from a failed one and retries only the failed one', async () => {
+    let locked = true;
+    const app = await openLauncher(
+      [competition('open', 1, 1), competition('edited', 60, 50), competition('stuck', 60, 45)],
+      'open',
+      { deleteOne: async (id) => { if (id === 'stuck' && locked) throw new Error('EBUSY'); } },
+    );
+    await waitFor(() => expect(app.visible('cleanup-banner')).toBe(true));
+    app.$('cleanup-action').click();
+    app.index.competitions.find((c) => c.id === 'edited').lastModified = daysAgo(0);
+    app.$('cleanup-confirm').click();
+
+    await waitFor(() => expect(app.$('cleanup-error').textContent).toContain('Name stuck'));
+    expect([...app.$('cleanup-list').children].map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Name stuck'),
+    ]);
+    expect(app.$('cleanup-error').textContent).not.toContain('Name edited');
+    expect(app.$('cleanup-spared').textContent).toContain('Name edited');
+    expect(app.$('cleanup-spared').textContent).not.toContain('Name stuck');
+
+    locked = false;
+    app.$('cleanup-confirm').click();
+    await waitFor(() => expect(app.$('cleanup-dialog').open).toBe(false));
+    expect(app.ids()).toEqual(['open', 'edited']);
+  });
+
+  it('offers only "Close" when every listed competition was spared', async () => {
+    const app = await openLauncher(
+      [competition('open', 1, 1), competition('edited', 60, 50), competition('later', 60, 5)],
+      'open',
+    );
+    await waitFor(() => expect(app.visible('cleanup-banner')).toBe(true));
+    app.$('cleanup-action').click();
+    const edited = app.index.competitions.find((c) => c.id === 'edited');
+    edited.lastModified = daysAgo(0);
+    // Same outcome, and the banner stays, so that the dialog can be reopened.
+    app.index.competitions.find((c) => c.id === 'later').lastModified = daysAgo(40);
+    app.$('cleanup-confirm').click();
+
+    await waitFor(() => expect(app.visible('cleanup-confirm')).toBe(false));
+    expect(app.$('cleanup-dialog').open).toBe(true);
+    expect(app.$('cleanup-spared').textContent).toContain('Name edited');
+    expect(app.$('cleanup-title').textContent).toBe('Vyčištění dokončeno');
+    expect(app.visible('cleanup-warning')).toBe(false);
+    expect(app.$('cleanup-cancel').textContent.trim()).toBe('Zavřít');
+    app.$('cleanup-cancel').click();
+    expect(app.$('cleanup-dialog').open).toBe(false);
+
+    // The next clean-up asks from scratch, with nothing left over from this one.
+    app.$('cleanup-action').click();
+    expect(app.$('cleanup-title').textContent).toBe('Smazat staré soutěže?');
+    expect(app.visible('cleanup-warning')).toBe(true);
+    expect(app.visible('cleanup-spared')).toBe(false);
+    expect(app.visible('cleanup-confirm')).toBe(true);
+    expect(app.$('cleanup-cancel').textContent.trim()).toBe('Zrušit');
+    expect(app.$('cleanup-list').textContent).toContain('Name later');
+  });
+
+  // Same finding: the user has what they asked for, so it is not a failure.
+  it('counts a competition already deleted by a second running copy as deleted', async () => {
+    const app = await openLauncher(
+      [competition('open', 1, 1), competition('gone', 60, 50), competition('stale', 60, 45)],
+      'open',
+    );
+    await waitFor(() => expect(app.visible('cleanup-banner')).toBe(true));
+    app.$('cleanup-action').click();
+    app.index.competitions = app.index.competitions.filter((c) => c.id !== 'gone');
+    app.$('cleanup-confirm').click();
+    await waitFor(() => expect(app.ids()).toEqual(['open']));
+    await waitFor(() => expect(app.$('cleanup-dialog').open).toBe(false));
+    expect(app.deleteSpy.mock.calls).toEqual([['stale']]);
+  });
+
+  // Review of PR #151, finding F5, 2026-12-23: such an entry is judged by its
+  // creation date, but was shown as "Invalid Date".
+  it('shows the creation date when the last change is unreadable', async () => {
+    const damaged = { ...competition('damaged', 60, 60), lastModified: 'nonsense' };
+    const app = await openLauncher([competition('open', 1, 1), damaged], 'open');
+    await waitFor(() => expect(app.visible('cleanup-banner')).toBe(true));
+    app.$('cleanup-action').click();
+    expect(app.$('cleanup-list').textContent).toContain(new Date(daysAgo(60)).toLocaleDateString('cs'));
+  });
+
+  // Review of PR #151, finding F6, 2026-12-23. Both labels are rewritten at run
+  // time (translation, count), which must not take the icon with it.
+  it('keeps an icon on both dialog buttons in either language', async () => {
+    const app = await openLauncher([competition('open', 1, 1), competition('stale', 60, 45)], 'open');
+    await waitFor(() => expect(app.visible('cleanup-banner')).toBe(true));
+    const buttons = () => ['cleanup-cancel', 'cleanup-confirm'].map((id) => [
+      app.$(id).querySelectorAll('svg[aria-hidden="true"]').length, app.$(id).textContent.trim(),
+    ]);
+    app.$('cleanup-action').click();
+    expect(buttons()).toEqual([[1, 'Zrušit'], [1, 'Trvale smazat (1)']]);
+    app.$('cleanup-cancel').click();
+
+    app.window.document.querySelector('.lang-btn[data-lang="en"]').click();
+    await waitFor(() => expect(app.$('cleanup-title').textContent).toBe('Delete old competitions?'));
+    app.$('cleanup-action').click();
+    expect(buttons()).toEqual([[1, 'Cancel'], [1, 'Delete permanently (1)']]);
   });
 
   // Review of the clean-up change, 2026-12-23: the banner announced 1 old
