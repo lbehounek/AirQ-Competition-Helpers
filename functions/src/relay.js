@@ -12,8 +12,9 @@
  *  - the page address is one of three constants. The apps carry the competition
  *    id in the query string, and a competition must never reach the statistics;
  *  - an event, its fields and their values are entries of the catalogue
- *    (catalogue.json) or of the page script's own short list below. The only free
- *    part is the origin of a link's target. Nothing else is stored;
+ *    (catalogue.json) or of the page script's own short list below. Free within
+ *    their pattern are only the browser language, the screen size and the origin
+ *    of another site (a link's target or the referrer);
  *  - THIS CODE never logs the payload or the visitor's address. Google's request
  *    log is separate; see the design document, § Privacy.
  *
@@ -36,7 +37,8 @@ export const TIMEOUT_MS = 3_000;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const SCREEN = /^\d{1,5}x\d{1,5}$/;
-const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
+// Language, optional script, optional region: cs, cs-CZ, zh-Hant-TW, es-419.
+const LANGUAGE = /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/i;
 const INGEST_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 
 /** A field whose value is an address, of which only the origin is stored. */

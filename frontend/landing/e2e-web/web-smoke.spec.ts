@@ -127,7 +127,7 @@ test('landing → Map Corridors → home → Photo Helper → home in the built 
     await goHome()
   })
 
-  await test.step('each step was reported, without the competition', async () => {
+  await test.step('each step was reported, with no competition in the events or the header', async () => {
     const views = () => reports.filter((r) => !r.n).map((r) => new URL(r.u, baseURL).pathname)
     await expect.poll(views).toEqual(['/', '/map-corridors/', '/', '/photo-helper/', '/'])
     const events = reports.filter((r) => r.n).map((r) => ({ [r.n!]: r.d }))
@@ -140,6 +140,8 @@ test('landing → Map Corridors → home → Photo Helper → home in the built 
       { app_opened: { app: 'photo_helper', discipline: 'precision' } },
     ]))
     expect(JSON.stringify(events)).not.toMatch(/Web Smoke|comp-/)
+    // The page address in `u` does contain the id; removing it is the relay's job
+    // (functions/test/relay.test.js).
     // The apps have the competition id in their address, and the request logs of
     // the host keep this header (review of 2026-12-23, Referrer-Policy).
     expect([...new Set(reports.map((r) => r.referer))]).toEqual([`${new URL(baseURL!).origin}/`])

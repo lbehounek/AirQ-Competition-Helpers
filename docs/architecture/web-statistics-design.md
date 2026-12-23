@@ -19,8 +19,13 @@ Not a goal: measuring the Windows app, following individual people, advertising.
 Measured: page views of the three pages and about fifty events, all listed in the
 catalogue. Every value is a fixed word or a range.
 
-Never sent: names of competitions, files and photos, titles, ids, coordinates,
-exact counts, error messages, anything typed by the user.
+Never in an event: names of competitions, files and photos, titles, ids,
+coordinates, exact counts, error messages, anything typed by the user.
+
+Never stored: the competition id. The apps carry it in their address, and the page
+script posts that address to our own site with every report. The relay replaces it
+before anything is forwarded (layer 3) and does not log it. The host of the site
+sees the same id anyway, each time such a page is opened.
 
 Four independent layers keep it so:
 
@@ -32,7 +37,8 @@ Four independent layers keep it so:
    becomes one of three constants, so `?competitionId=…` cannot pass. It stores
    only events, fields and values of its own list, `functions/src/catalogue.json`,
    generated from the types. Anything else is dropped, even when it looks
-   harmless. The one free value is the origin of a link to another site.
+   harmless. Free within a strict pattern are only the browser language, the screen
+   size and the origin of another site (a link's target or the referrer).
 4. **The browser.** The apps carry the competition id in their address, and
    browsers attach the address of the page to every request (`Referer`).
    `Referrer-Policy: strict-origin` in `firebase.json` cuts it to our origin, also

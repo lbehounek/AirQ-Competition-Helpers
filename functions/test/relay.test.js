@@ -95,8 +95,14 @@ describe('a normal report', () => {
   });
 
   test('language and screen in an unexpected form are left out', async () => {
-    const { payload } = await send(encode(report({ l: 'a name, not a language', s: ['1920x1080'] })));
-    assert.ok(!('language' in payload) && !('screen' in payload));
+    // The second one passed until 2026-12-24: words joined like language subtags.
+    for (const l of ['a name, not a language', 'abc-janicka-novakova-plasy']) {
+      const { payload } = await send(encode(report({ l, s: ['1920x1080'] })));
+      assert.ok(!('language' in payload) && !('screen' in payload), l);
+    }
+    for (const l of ['cs', 'en-GB', 'zh-Hant-TW', 'es-419']) {
+      assert.equal((await send(encode(report({ l })))).payload.language, l);
+    }
   });
 });
 
