@@ -291,6 +291,34 @@ describe('useCompetitionSystem — persistence', () => {
       .toBeLessThan(opSpy.mock.invocationCallOrder[0]);
   });
 
+  // Regression, 2026-12-23 (side effect of review finding F1 of PR #151): a
+  // delete can now fail with files left behind. The competition then stays open,
+  // but its photo URLs had already been revoked, so every photo was broken.
+  it('keeps the photos of the open competition usable when its delete fails', async () => {
+    const result = await setup();
+    await seedPhoto(result);
+    const competitionId = result.current.currentCompetition!.id;
+    // Leave and come back, so the photo is one loaded with the competition.
+    await act(async () => { await result.current.createNewCompetition('Second'); });
+    await act(async () => { await result.current.switchToCompetition(competitionId); });
+    const url = result.current.session!.sets.set1.photos[0].url;
+    expect(createdUrls.has(url)).toBe(true);
+
+    // What OPFS does with a locked file: resolves, removes nothing.
+    const clearSpy = vi.spyOn(storageMock, 'clearDirectory').mockResolvedValue(undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => { await result.current.deleteCompetition(competitionId); });
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.currentCompetition!.id).toBe(competitionId);
+    expect(createdUrls.has(url)).toBe(true);
+
+    // A delete that goes through still frees them.
+    clearSpy.mockRestore();
+    await act(async () => { await result.current.deleteCompetition(competitionId); });
+    expect(result.current.currentCompetition?.id).not.toBe(competitionId);
+    expect(createdUrls.has(url)).toBe(false);
+  });
+
   it('flushes owed photo bytes before a mode switch strips the blob URLs', async () => {
     const result = await setup();
     const competitionId = result.current.currentCompetition!.id;

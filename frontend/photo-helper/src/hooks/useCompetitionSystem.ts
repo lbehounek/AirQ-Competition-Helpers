@@ -541,13 +541,14 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // is dropped by that tombstone rather than resurrecting the directory.
       await flushPersistence();
 
-      // Revoke blob URLs before deleting (if deleting the current competition)
+      await competitionService.deleteCompetition(id);
+
+      // Revoke blob URLs only once the delete succeeded: it throws when files
+      // are left behind, and the competition then stays open with its photos.
       if (currentCompetition?.id === id && currentCompetition?.session) {
         revokeSessionBlobUrls(currentCompetition.session);
       }
 
-      await competitionService.deleteCompetition(id);
-      
       // If we deleted the current competition, load the new active one
       if (currentCompetition?.id === id) {
         const newActive = await migrateLoadedCompetition(
