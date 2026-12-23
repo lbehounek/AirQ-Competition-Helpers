@@ -23,6 +23,8 @@ export type {
   SessionDirectoryHandles,
   StorageType,
   ElectronStorageAPI,
+  ReadJSONResult,
+  SafeReadStorage,
 } from './types';
 
 export { dirnameOf } from './pathUtils';
@@ -45,12 +47,12 @@ export { generateThumb, fitWithin, type GenerateThumbOpts } from './photoThumbs'
 // module header for why the interface itself provides none.
 export { createSerialQueue, type SerialQueue } from './serialQueue';
 
-import type { StorageInterface, StorageType } from './types';
+import type { SafeReadStorage, StorageType } from './types';
 import { OPFSStorage, opfsStorage } from './opfsStorage';
 import { ElectronStorage, electronStorage } from './electronStorage';
 
 // Singleton storage instance
-let storageInstance: StorageInterface | null = null;
+let storageInstance: SafeReadStorage | null = null;
 let detectedStorageType: StorageType | null = null;
 
 /**
@@ -85,7 +87,7 @@ export function isElectron(): boolean {
  * Get the appropriate storage implementation based on environment
  * This creates a new instance but does not initialize it
  */
-export function createStorage(): StorageInterface {
+export function createStorage(): SafeReadStorage {
   const type = getStorageType();
 
   if (type === 'electron') {
@@ -99,7 +101,7 @@ export function createStorage(): StorageInterface {
  * Get the singleton storage instance
  * Must call initStorage() first
  */
-export function getStorage(): StorageInterface {
+export function getStorage(): SafeReadStorage {
   if (!storageInstance) {
     throw new Error('Storage not initialized. Call initStorage() first.');
   }
@@ -112,7 +114,7 @@ export function getStorage(): StorageInterface {
  *
  * @returns The initialized storage instance
  */
-export async function initStorage(): Promise<StorageInterface> {
+export async function initStorage(): Promise<SafeReadStorage> {
   if (storageInstance) {
     return storageInstance;
   }
