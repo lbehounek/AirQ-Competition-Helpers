@@ -257,6 +257,41 @@ describe('competitionService.performCleanup', () => {
   });
 });
 
+describe('a delete the browser did not finish', () => {
+  // Review of PR #151, finding F1, 2026-12-23: OPFS `clearDirectory` swallows a
+  // locked file and resolves, so the entry was dropped and the clean-up reported
+  // success while the photos kept taking up space with nothing pointing at them.
+  it('keeps the entry and names the competition when files are left behind', async () => {
+    await writeIndex(
+      [await seed('comp-open', 1, 1), await seed('comp-stuck', 60, 60), await seed('comp-old', 60, 50)],
+      'comp-open',
+    );
+    const realClear = storageMock.clearDirectory.bind(storageMock);
+    let stuck = true;
+    vi.spyOn(storageMock, 'clearDirectory').mockImplementation(async (dir) => {
+      if (stuck && dir.path.endsWith('comp-stuck')) return; // resolves, removes nothing
+      await realClear(dir);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await renderEditorCleanup();
+    for (const box of await screen.findAllByRole('checkbox')) fireEvent.click(box);
+    fireEvent.click(deleteButton());
+
+    const alert = await screen.findByText(/cleanup\.failed/);
+    expect(alert.textContent).toContain('Name comp-stuck');
+    expect(alert.textContent).not.toContain('Name comp-old');
+    expect((await storedIds()).sort()).toEqual(['comp-open', 'comp-stuck']);
+
+    // Once the lock is gone, the same button finishes the job.
+    stuck = false;
+    fireEvent.click(deleteButton());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await storedIds()).toEqual(['comp-open']);
+    expect(await hasSession('comp-stuck')).toBe(false);
+  });
+});
+
 describe('rebuilding the competitions index', () => {
   it('skips the empty folders deletion leaves behind', async () => {
     await writeIndex([await seed('comp-a', 5, 5), await seed('comp-b', 4, 4)], 'comp-b');

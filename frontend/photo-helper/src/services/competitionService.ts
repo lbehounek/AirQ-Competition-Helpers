@@ -699,6 +699,15 @@ export class CompetitionService {
         this.indexDirty.delete(id);
         this.indexTouch.delete(id);
 
+        // OPFS swallows a file it could not remove (locked by another tab), so
+        // look at what is left. Dropping the entry anyway would report success
+        // while the photos kept taking up space with nothing pointing at them.
+        // After the tombstone, so a queued save cannot bring session.json back.
+        const left = await this.storage!.listDirectory(competitionDir);
+        if (left.length > 0) {
+          throw new Error(`Competition ${id} was not fully deleted: ${left.length} item(s) left`);
+        }
+
         // Note: For OPFS, we need to use a different approach
         // The storage abstraction handles directory deletion
         // For now, we'll use the parent to remove the entry
