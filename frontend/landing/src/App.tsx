@@ -8,16 +8,12 @@ import type {
   CompetitionsIndex,
   Discipline,
 } from '@airq/competitions'
-import {
-  MAX_AGE_DAYS,
-  MAX_COMPETITIONS,
-  detectCleanupCandidates,
-} from '@airq/competitions'
 import { useI18n } from './contexts/I18nContext'
 import { landingStorage } from './services/landingStorage'
 import { AppCard } from './components/AppCard'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
 import { CleanupBanner } from './components/CleanupBanner'
+import { CleanupDialog } from './components/CleanupDialog'
 import { CompetitionBar } from './components/CompetitionBar'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
 
@@ -35,27 +31,20 @@ function LandingMain() {
   const [index, setIndex] = useState<CompetitionsIndex | null>(null)
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
   const [cleanupDismissed, setCleanupDismissed] = useState(false)
-
-  const refreshCleanup = useCallback((current: CompetitionsIndex) => {
-    const candidates = detectCleanupCandidates(current, {
-      maxAgeDays: MAX_AGE_DAYS,
-      maxCount: MAX_COMPETITIONS,
-    })
-    setCleanupCandidates(candidates)
-  }, [])
+  const [cleanupOpen, setCleanupOpen] = useState(false)
 
   const reload = useCallback(async () => {
     try {
       const next = await landingStorage.getIndex()
       setIndex(next)
-      refreshCleanup(next)
+      setCleanupCandidates(await landingStorage.getCleanupCandidates(next))
     } catch (e) {
       console.error('Failed to load competitions:', e)
       setError(e instanceof Error ? e.message : 'Failed to load competitions')
     } finally {
       setLoading(false)
     }
-  }, [refreshCleanup])
+  }, [])
 
   useEffect(() => {
     reload()
@@ -98,10 +87,10 @@ function LandingMain() {
         await reload()
       } catch (e) {
         console.error('Failed to delete:', e)
-        setError(e instanceof Error ? e.message : 'Failed to delete competition')
+        setError(t('competition.deleteFailed'))
       }
     },
-    [reload],
+    [reload, t],
   )
 
   const handleDiscipline = useCallback(
@@ -115,36 +104,6 @@ function LandingMain() {
     },
     [reload],
   )
-
-  const handleCleanup = useCallback(async () => {
-    const doomed = cleanupCandidates.filter((c) => c.competition.id !== activeId)
-    if (doomed.length === 0) return
-
-    // This deletes several competitions AND their photos, irreversibly, and it
-    // used to fire on a single click — while deleting ONE competition requires
-    // the two-step confirm in CompetitionBar. Match the stricter gate: the bulk
-    // action is the more destructive of the two.
-    if (!window.confirm(t('competition.cleanupConfirm', { count: doomed.length }))) return
-
-    const failed: string[] = []
-    for (const c of doomed) {
-      try {
-        await landingStorage.deleteCompetition(c.competition.id)
-      } catch (e) {
-        // Keep going. A throw mid-loop used to abandon the remaining deletions
-        // AND skip the reload below, leaving the UI listing competitions that
-        // were already gone from disk.
-        console.error('Cleanup failed for', c.competition.id, e)
-        failed.push(c.competition.name)
-      }
-    }
-    await reload()
-    if (failed.length > 0) {
-      // console.error alone left the user with no signal at all, unlike every
-      // other handler here.
-      setError(t('competition.cleanupPartial', { names: failed.join(', ') }))
-    }
-  }, [cleanupCandidates, activeId, reload, t])
 
   const navigate = useCallback(
     (app: SubAppKey) => {
@@ -187,9 +146,17 @@ function LandingMain() {
             <CleanupBanner
               candidates={cleanupCandidates}
               totalCount={competitions.length}
-              maxCount={MAX_COMPETITIONS}
-              onCleanup={handleCleanup}
+              onReview={() => setCleanupOpen(true)}
               onDismiss={() => setCleanupDismissed(true)}
+            />
+          )}
+
+          {cleanupOpen && (
+            <CleanupDialog
+              candidates={cleanupCandidates}
+              onDelete={(id) => landingStorage.cleanUpCompetition(id)}
+              onDeleted={reload}
+              onClose={() => setCleanupOpen(false)}
             />
           )}
 

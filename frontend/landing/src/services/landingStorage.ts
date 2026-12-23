@@ -3,12 +3,14 @@ import {
   addCompetition,
   createMetadata,
   emptyIndex,
+  findCleanupCandidates,
   removeCompetition,
   setActive,
   setDiscipline,
   validateIndex,
 } from '@airq/competitions'
 import type {
+  CleanupCandidate,
   CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
@@ -113,6 +115,54 @@ export class LandingStorage {
     return next.competitions.find((c) => c.id === metadata.id)!
   }
 
+  /**
+   * Empty the competition's folder; rejects if anything is left in it.
+   *
+   * The check matters because OPFS `clearDirectory` swallows every failure
+   * (a file open in another tab, for one). Dropping the index entry anyway
+   * would report a clean delete while the photos kept taking up space with
+   * nothing pointing at them. The empty folder itself stays: the storage
+   * interface has no way to remove it.
+   */
+  private async clearCompetitionDir(id: string): Promise<void> {
+    let compDir: DirectoryHandle
+    try {
+      compDir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, { create: false })
+    } catch (e) {
+      // Already gone is what we want; the caller still removes the entry.
+      if ((e as { name?: string } | null)?.name === 'NotFoundError') return
+      throw e
+    }
+    await this.storage!.clearDirectory(compDir)
+    const left = await this.storage!.listDirectory(compDir)
+    if (left.length > 0) {
+      throw new Error(`Competition ${id} was not fully deleted: ${left.length} item(s) left`)
+    }
+  }
+
+  /**
+   * Competitions to suggest for deletion: untouched the longest, never the
+   * active one, with last change and photo count read from disk.
+   */
+  async getCleanupCandidates(index: CompetitionsIndex): Promise<CleanupCandidate[]> {
+    await this.initialize()
+    return findCleanupCandidates(index, this.storage!, this.competitionsDir!)
+  }
+
+  /**
+   * Delete one competition as part of a clean-up. Refuses the active one even
+   * though it is never suggested: another tab may have opened this very
+   * competition while the confirmation dialog was on screen.
+   */
+  async cleanUpCompetition(id: string): Promise<void> {
+    const { activeCompetitionId } = await this.getIndex()
+    if (activeCompetitionId === id) {
+      throw new Error(`Competition ${id} is active and is not cleaned up`)
+    }
+    await this.deleteCompetition(id)
+  }
+
+  /** Delete a competition with its photos. The entry stays if files remain. */
   async deleteCompetition(id: string): Promise<{ activeCompetitionId: string | null }> {
     await this.initialize()
 
@@ -121,22 +171,7 @@ export class LandingStorage {
       throw new Error(`Competition not found: ${id}`)
     }
 
-    try {
-      const compDir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, {
-        create: false,
-      })
-      await this.storage!.clearDirectory(compDir)
-    } catch (e) {
-      // "Already gone" is the expected, benign case: the index update below
-      // still removes the entry so the UI stays consistent. Anything else
-      // (quota, a locked handle, a partial clear) means photo bytes remain on
-      // disk with nothing pointing at them once the index is rewritten — log
-      // that rather than report a clean delete, so an orphan is traceable.
-      const alreadyGone = e instanceof DOMException && e.name === 'NotFoundError'
-      if (!alreadyGone) {
-        console.error(`deleteCompetition(${id}): directory not cleared, data may be orphaned`, e)
-      }
-    }
+    await this.clearCompetitionDir(id)
 
     const { index: next } = removeCompetition(current, id)
     await this.writeIndex(next)

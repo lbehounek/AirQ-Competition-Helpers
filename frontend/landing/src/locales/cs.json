@@ -29,12 +29,17 @@
     "cancelDelete": "Zrušit",
     "create": "Vytvořit",
     "deleteConfirmText": "Opravdu smazat \"{{name}}\"? Toto nelze vrátit.",
+    "deleteFailed": "Soutěž se nepodařilo smazat. Zkuste to prosím znovu.",
     "cleanupAction": "Vyčistit",
     "cleanupDismiss": "Skrýt",
-    "cleanupMsg": "{{count}} soutěží je starších než 30 dní. Chcete je smazat?",
+    "cleanupMsg": "Soutěže beze změny déle než 30 dní: {{count}}. Můžete je projít a smazat.",
     "cleanupExcess": "Máte {{count}} soutěží (max 10). Zvažte smazání starších.",
-    "cleanupConfirm": "Smazat {{count}} starých soutěží včetně všech fotek? Tuto akci nelze vrátit zpět.",
-    "cleanupPartial": "Nepodařilo se smazat: {{names}}"
+    "cleanupTitle": "Smazat staré soutěže?",
+    "cleanupWarning": "Tyto soutěže budou trvale smazány včetně všech fotek. Akci nelze vrátit zpět.",
+    "cleanupDetail": "Poslední změna: {{date}} · Fotek: {{photos}}",
+    "cleanupProgress": "Mažu {{current}} z {{total}}: {{name}}",
+    "cleanupConfirm": "Trvale smazat ({{count}})",
+    "cleanupPartial": "Nepodařilo se smazat: {{names}}. Zkuste to znovu."
   },
   "discipline": {
     "precision": "Precision",

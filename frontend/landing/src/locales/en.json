@@ -29,12 +29,17 @@
     "cancelDelete": "Cancel",
     "create": "Create",
     "deleteConfirmText": "Delete \"{{name}}\"? This cannot be undone.",
+    "deleteFailed": "The competition could not be deleted. Please try again.",
     "cleanupAction": "Clean up",
     "cleanupDismiss": "Dismiss",
-    "cleanupMsg": "{{count}} competitions are older than 30 days. Delete them?",
+    "cleanupMsg": "Competitions not changed for over 30 days: {{count}}. You can review and delete them.",
     "cleanupExcess": "You have {{count}} competitions (max 10). Consider deleting older ones.",
-    "cleanupConfirm": "Delete {{count}} old competitions and all their photos? This cannot be undone.",
-    "cleanupPartial": "Could not delete: {{names}}"
+    "cleanupTitle": "Delete old competitions?",
+    "cleanupWarning": "These competitions will be permanently deleted with all their photos. This cannot be undone.",
+    "cleanupDetail": "Last change: {{date}} · Photos: {{photos}}",
+    "cleanupProgress": "Deleting {{current}} of {{total}}: {{name}}",
+    "cleanupConfirm": "Delete permanently ({{count}})",
+    "cleanupPartial": "Could not delete: {{names}}. Please try again."
   },
   "discipline": {
     "precision": "Precision",
