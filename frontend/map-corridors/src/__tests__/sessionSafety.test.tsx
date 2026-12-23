@@ -1,0 +1,512 @@
+/**
+ * Regression suite, 2026-12-23: the map must not lose the user's work, and must
+ * say so when it could not store it.
+ *
+ * - STO-01, LMC-07, PAR-MC-06, SEC-02, ARC-01: an unreadable session.json was
+ *   replaced by an empty one.
+ * - LMC-N04, STO-N06, PAR-MC-07, UX-10: failed saves were never shown.
+ * - PAR-MC-N11, UX-N04, LMC-16, STO-N08: a photo import claimed success, and a
+ *   deletion removed the photo, although the session was not stored.
+ * - LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12: a damaged route file
+ *   failed silently after replacing the stored original; extra files were ignored.
+ * - STO-20, UX-N11, PAR-MC-19: leaving did not wait for the last save.
+ *
+ * The real App, session hook, translations and OPFS storage run here. Replaced
+ * are only the browser's file system (in memory, failing the way a browser does),
+ * the map canvas and the photo panels, whose callbacks the tests call directly,
+ * and the decoding of image files, which jsdom cannot do.
+ */
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
+import type { MapProviderView } from '../map/MapProviderView'
+import type { PhotoListPanel } from '../components/PhotoListPanel'
+
+type MapProps = Parameters<typeof MapProviderView>[0]
+type PanelProps = Parameters<typeof PhotoListPanel>[0]
+const latest: { map?: MapProps; panel?: PanelProps } = {}
+
+vi.mock('../map/MapProviderView', () => ({
+  MapProviderView: (props: MapProps) => { latest.map = props; return null },
+}))
+vi.mock('../components/PhotoListPanel', () => ({
+  PhotoListPanel: (props: PanelProps) => { latest.panel = props; return null },
+}))
+vi.mock('../components/NoGpsTray', () => ({ NoGpsTray: () => null }))
+vi.mock('../config/mapProviders', () => ({
+  getStyleForId: () => 'style',
+  setProviderToken: () => {},
+  subscribeToProvider: () => () => {},
+  getProviderSnapshot: () => 0,
+  getMapboxAccessToken: () => '',
+}))
+vi.mock('../hooks/useMapStyle', () => ({ useMapStyle: () => ['mapbox-streets', () => {}, []] }))
+vi.mock('../onboarding/mapCorridorsTour', () => ({
+  startMapCorridorsTour: () => {}, markTourSeen: () => {}, scheduleAutoStartTour: () => () => {},
+}))
+
+/** Held back while set, to look at an import that is still running. */
+let decodeGate: ((firstName: string) => Promise<void>) | null = null
+vi.mock('../photoImport/importPhotoFiles', () => ({
+  importPhotoFiles: async (files: File[], opts: { onProgress?: (done: number, total: number) => void }) => {
+    await decodeGate?.(files[0].name)
+    opts.onProgress?.(files.length, files.length)
+    return {
+      ok: files.map((file) => ({
+        photoId: `pm-${file.name}`, file, thumbnail: new Blob(['thumb']), contentHash: `hash-${file.name}`,
+        exif: { capturedAt: { lng: 14, lat: 50 } },
+      })),
+      failed: [],
+    }
+  },
+}))
+
+import App from '../App'
+import { I18nProvider } from '../contexts/I18nContext'
+import cs from '../locales/cs.json'
+import en from '../locales/en.json'
+
+// Waits end on a condition; the limits only have to survive a loaded machine.
+configure({ asyncUtilTimeout: 5000 })
+vi.setConfig({ testTimeout: 30_000 })
+
+const COMP = 'competitions/comp-1'
+const SESSION = `${COMP}/corridors/session.json`
+const OLD_KML = '<kml>old</kml>'
+
+const route = (name: string) => ({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: { name }, geometry: { type: 'LineString', coordinates: [[14, 50], [14.2, 50.2]] } }],
+})
+const marker = (id: string) => ({ id, photoId: id, lng: 14, lat: 50, name: `${id}.jpg`, flag: 'pick-track' })
+const storedSession = () => ({
+  id: 'corridors-comp-1', version: 5, createdAt: '', updatedAt: '', mapStyleId: 'mapbox-streets',
+  discipline: 'rally', use1NmAfterSp: false, geojson: route('old'), leftSegments: null, rightSegments: null,
+  gates: null, points: null, exactPoints: null, markers: [marker('pm-1')], groundMarkers: [], noGpsPhotos: [],
+  noGpsTrayOpen: true,
+})
+
+/** A KML course of three legs, long enough for corridors. */
+const kml = (name: string) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${name}</name>
+  <Placemark><name>${name}</name><LineString><coordinates>14.0,50.0 14.3,50.0 14.6,50.2 14.9,50.2</coordinates></LineString></Placemark>
+  <Placemark><name>SP</name><Point><coordinates>14.0,50.0</coordinates></Point></Placemark>
+  <Placemark><name>TP1</name><Point><coordinates>14.3,50.0</coordinates></Point></Placemark>
+  <Placemark><name>TP2</name><Point><coordinates>14.6,50.2</coordinates></Point></Placemark>
+  <Placemark><name>FP</name><Point><coordinates>14.9,50.2</coordinates></Point></Placemark></Document></kml>`
+
+let opfs: MemoryDirectory
+let uninstall: () => void
+let storageError: Error | null
+/** Which files refuse to be written, as on a full disk. */
+let refuseWrite: (name: string) => boolean
+/** When set, a write of this file waits for the returned promise first. */
+let holdWrite: ((name: string) => Promise<void> | undefined) | null
+const goHome = vi.fn()
+const navigateToApp = vi.fn()
+
+const readJson = async (path: string) => JSON.parse((await opfs.text(path)) ?? 'null')
+/** The KML text an export after a reload would be based on. */
+const storedOriginal = async () => {
+  const file = (await readJson(SESSION)).originalKmlFile ?? 'original-kml.json'
+  return (await readJson(`${COMP}/corridors/${file}`)).text
+}
+const corridorFiles = async () => {
+  const comp = await (await opfs.getDirectoryHandle('competitions')).getDirectoryHandle('comp-1')
+  return [...(await comp.getDirectoryHandle('corridors')).children.keys()]
+}
+/** Wait for a condition, but leave the verdict to the assertions that follow. */
+const until = (condition: () => boolean) =>
+  waitFor(() => expect(condition()).toBe(true)).catch(() => {})
+/** For "nothing happened" checks and other fixed delays. */
+const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)) })
+
+/** Open the competition; ready once it shows the stored markers or an error. */
+async function openMap() {
+  delete latest.map
+  render(<StrictMode><I18nProvider><App /></I18nProvider></StrictMode>)
+  await until(() => screen.queryByRole('dialog') !== null || (latest.map?.markers?.length ?? 0) > 0)
+  await settle()
+}
+const markersAreLoaded = () =>
+  waitFor(() => expect(latest.map!.markers!.map((m) => m.id)).toEqual(['pm-1']))
+const saveFailedIsShown = async () =>
+  expect(await screen.findByText(/Poslední změny se nepodařilo uložit/)).toBeInTheDocument()
+const saveSucceeded = () =>
+  waitFor(() => expect(screen.getByTestId('save-status')).toHaveTextContent('Uloženo'))
+const button = (name: RegExp) => screen.getByRole('button', { name })
+const click = async (name: RegExp) => { await act(async () => { fireEvent.click(button(name)) }) }
+/**
+ * Pick files the way the file dialog does and wait for the import, which ends by
+ * resetting the input. Returns the spy of that reset.
+ */
+async function pick(...files: File[]) {
+  const reset = await startPicking(...files)
+  await until(() => reset.mock.calls.length > 0)
+  await settle()
+  return reset
+}
+async function startPicking(...files: File[]) {
+  const input = document.querySelector('input[type="file"]') as HTMLInputElement
+  const reset = vi.fn()
+  Object.defineProperty(input, 'files', { value: files, configurable: true })
+  Object.defineProperty(input, 'value', { set: reset, get: () => '', configurable: true })
+  await act(async () => { fireEvent.change(input) })
+  return reset
+}
+const file = (name: string, text = 'x') => new File([text], name)
+
+beforeEach(async () => {
+  opfs = new MemoryDirectory()
+  storageError = null
+  refuseWrite = () => false
+  holdWrite = null
+  decodeGate = null
+  uninstall = installOpfs(async () => {
+    if (storageError) throw storageError
+    return opfs
+  })
+  const original = MemoryDirectory.prototype.getFileHandle
+  vi.spyOn(MemoryDirectory.prototype, 'getFileHandle').mockImplementation(async function (this: MemoryDirectory, name, options) {
+    const handle = await original.call(this, name, options)
+    const write = Object.getPrototypeOf(handle).createWritable as typeof handle.createWritable
+    return Object.assign(handle, {
+      createWritable: async () => {
+        const refused = refuseWrite(name)
+        await holdWrite?.(name)
+        if (refused) throw new DOMException('Quota exceeded', 'QuotaExceededError')
+        return write.call(handle)
+      },
+    })
+  })
+  // The browser "has" writable storage; jsdom does not define the class.
+  vi.stubGlobal('FileSystemFileHandle', class { createWritable() {} })
+  window.electronAPI = { goHome, navigateToApp } as unknown as typeof window.electronAPI
+  window.history.replaceState(null, '', '/?competitionId=comp-1&discipline=rally')
+  for (const level of ['error', 'warn', 'log', 'info'] as const) vi.spyOn(console, level).mockImplementation(() => {})
+  await opfs.putText(SESSION, JSON.stringify(storedSession()))
+  await opfs.putText(`${COMP}/corridors/original-kml.json`, JSON.stringify({ text: OLD_KML }))
+  await opfs.putText(`${COMP}/photos/pm-1`, 'JPEG')
+})
+
+afterEach(() => {
+  cleanup()
+  uninstall()
+  delete window.electronAPI
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  goHome.mockReset()
+  navigateToApp.mockReset()
+})
+
+describe('an unreadable session.json (STO-01, LMC-07, PAR-MC-06, SEC-02, ARC-01)', () => {
+  it.each([
+    ['truncated', '{"id":"corridors-comp-1","markers":[{"id":"pm-'],
+    ['empty', ''],
+    ['not an object', 'null'],
+  ])('is left untouched when it is %s, and opens after a repair', async (_kind, text) => {
+    await opfs.putText(SESSION, text)
+    await opfs.putText(`${COMP}/map-picks.json`, 'PICKS')
+    await openMap()
+    await settle(400) // longer than the debounce of map-picks.json
+
+    expect(await opfs.text(SESSION)).toBe(text)
+    expect(await opfs.text(`${COMP}/map-picks.json`)).toBe('PICKS')
+    expect(screen.getByText('Uložená data mapy jsou poškozená')).toBeInTheDocument()
+
+    await opfs.putText(SESSION, JSON.stringify(storedSession()))
+    await click(/Zkusit znovu/)
+    await markersAreLoaded()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('is left untouched when the file cannot be read, without an offer to start over', async () => {
+    const handle = await opfs.putText(SESSION, JSON.stringify(storedSession()))
+    handle.readError = new DOMException('Locked', 'NotReadableError')
+    await openMap()
+
+    expect(screen.getByText('Data soutěže se nepodařilo načíst')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /prázdnou mapou/ })).toBeNull()
+
+    handle.readError = null
+    expect((await readJson(SESSION)).markers).toHaveLength(1)
+    await click(/Zkusit znovu/)
+    await markersAreLoaded()
+  })
+
+  it('reports a storage that does not open, instead of showing an empty map', async () => {
+    storageError = new DOMException('Denied', 'SecurityError')
+    await openMap()
+    expect(screen.getByText('Data soutěže se nepodařilo načíst')).toBeInTheDocument()
+
+    storageError = null
+    await click(/Zkusit znovu/)
+    await markersAreLoaded()
+  })
+
+  it('is replaced only on request, after a copy was stored', async () => {
+    await opfs.putText(SESSION, '{"half')
+    await openMap()
+    await click(/Začít s prázdnou mapou/)
+    expect(await opfs.text(SESSION), 'nothing may happen before the confirmation').toBe('{"half')
+    await click(/Začít s prázdnou mapou/)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const copy = (await corridorFiles()).find((name) => name.startsWith('session.damaged-'))
+    expect(await readJson(`${COMP}/corridors/${copy}`)).toBe('{"half')
+    expect((await readJson(SESSION)).markers).toEqual([])
+
+    // The KML of the damaged session is kept as well: with the copy, it is what
+    // the old state could be repaired from.
+    await pick(file('new.kml', kml('NEW')))
+    expect(await storedOriginal()).toBe(kml('NEW'))
+    expect((await readJson(`${COMP}/corridors/original-kml.json`)).text).toBe(OLD_KML)
+  })
+
+  it('stays when the copy cannot be stored', async () => {
+    await opfs.putText(SESSION, '{"half')
+    refuseWrite = (name) => name.startsWith('session.damaged-')
+    await openMap()
+    await click(/Začít s prázdnou mapou/)
+    await click(/Začít s prázdnou mapou/)
+
+    expect(await screen.findByText(/Kopii poškozeného souboru se nepodařilo uložit/)).toBeInTheDocument()
+    expect(await opfs.text(SESSION)).toBe('{"half')
+  })
+})
+
+describe('save status (LMC-N04, STO-N06, PAR-MC-07, UX-10)', () => {
+  it('shows a failed save until a retry has stored the edit', async () => {
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await saveFailedIsShown()
+    expect(screen.getByTestId('save-status')).toHaveTextContent('Neuloženo')
+
+    // Still failing: the message stays.
+    await click(/Uložit znovu/)
+    await settle()
+    await saveFailedIsShown()
+
+    refuseWrite = () => false
+    await click(/Uložit znovu/)
+    await saveSucceeded()
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+    expect(screen.queryByText(/Poslední změny se nepodařilo uložit/)).toBeNull()
+    expect(screen.getByTestId('save-status')).toHaveTextContent('Uloženo')
+  })
+
+  it('shows that a save is running for as long as the write takes', async () => {
+    await openMap()
+    let release = () => {}
+    holdWrite = (name) => (name === 'session.json' ? new Promise((r) => { release = r }) : undefined)
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await settle()
+    expect(screen.getByTestId('save-status')).toHaveTextContent('Ukládám…')
+    await act(async () => { release() })
+    await saveSucceeded()
+  })
+})
+
+describe('photos and a session that cannot be stored (PAR-MC-N11, UX-N04, LMC-16, STO-N08)', () => {
+  it('does not report an import as done', async () => {
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await pick(file('a.jpg'), file('b.jpg'))
+
+    expect(screen.queryByText(/^Naimportov/)).toBeNull()
+    expect(screen.getByText(/Fotky se nepodařilo uložit do soutěže \(počet: 2\)/)).toBeInTheDocument()
+
+    refuseWrite = () => false
+    await click(/Uložit znovu/)
+    await saveSucceeded()
+    expect((await readJson(SESSION)).markers).toHaveLength(3)
+    expect(screen.getByText('Změny jsou uložené.')).toBeInTheDocument()
+  })
+
+  it('does not count the bundled sample as loaded, and does not import it in a loop', async () => {
+    const clearPending = vi.fn(async () => {})
+    const readFile = vi.fn(async (name: string) => btoa(name.endsWith('.kml') ? kml('SAMPLE') : 'x'))
+    window.electronAPI = {
+      goHome, navigateToApp,
+      sample: {
+        isPending: async () => true,
+        clearPending,
+        manifest: async () => ({ available: true, files: [{ name: 's.kml', type: '' }, { name: 's.jpg', type: 'image/jpeg' }] }),
+        readFile,
+      },
+    } as unknown as typeof window.electronAPI
+    refuseWrite = (name) => name === 'session.json'
+    await openMap()
+    await saveFailedIsShown()
+    await settle(300)
+    expect(clearPending).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalledTimes(2)
+
+    // The next open tries again.
+    cleanup()
+    refuseWrite = () => false
+    await openMap()
+    await waitFor(() => expect(clearPending).toHaveBeenCalledTimes(1))
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+  })
+
+  it('records a large import as it goes, and 100 % means recorded', async () => {
+    await openMap()
+    let release = () => {}
+    decodeGate = async (first) => { if (first !== 'p0.jpg') await new Promise<void>((r) => { release = r }) }
+    await startPicking(...Array.from({ length: 25 }, (_, i) => file(`p${i}.jpg`)))
+
+    // The app could be closed here: what has been imported is in the session.
+    await waitFor(async () => expect((await readJson(SESSION)).markers).toHaveLength(1 + 20))
+
+    let releaseSave = () => {}
+    holdWrite = (name) => (name === 'session.json' ? new Promise((r) => { releaseSave = r }) : undefined)
+    await act(async () => { release() })
+    // The save of the last chunk is held back, so the import is not complete.
+    await until(() => screen.queryByText('Importuji 24 z 25 fotek…') !== null)
+    await settle()
+    expect(screen.getByText('Importuji 24 z 25 fotek…')).toBeInTheDocument()
+    await act(async () => { releaseSave() })
+    await waitFor(() => expect(screen.getByText('Naimportováno 25 fotek')).toBeInTheDocument())
+    expect((await readJson(SESSION)).markers).toHaveLength(1 + 25)
+  })
+
+  it('keeps the photo file when its removal could not be stored', async () => {
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.panel!.onPhotoDelete!('pm-1') })
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Smazat' })) })
+    await settle(100)
+    expect((await readJson(SESSION)).markers).toHaveLength(1)
+    expect(await opfs.text(`${COMP}/photos/pm-1`)).toBe('JPEG')
+  })
+})
+
+describe('route files (LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12)', () => {
+  const oldRouteIsIntact = async () => {
+    expect(await storedOriginal()).toBe(OLD_KML)
+    expect((await readJson(SESSION)).geojson).toEqual(route('old'))
+  }
+
+  it.each([
+    ['damaged', 'broken.kml', '<kml><Document>', /broken\.kml je poškozený/],
+    ['without a track', 'points.kml', kml('X').replace(/<LineString>.*<\/LineString>/s, ''), /points\.kml není žádná trať/],
+    ['a damaged GPX', 'broken.gpx', '<gpx><trk>', /broken\.gpx je poškozený/],
+  ])('%s: the current route stays and the user is told', async (_kind, name, text, message) => {
+    await openMap()
+    const reset = await pick(file(name, text))
+    await oldRouteIsIntact()
+    expect(screen.getByTestId('route-notice')).toHaveTextContent(message)
+    // Otherwise the repaired file could not be picked again under the same name.
+    expect(reset).toHaveBeenCalledWith('')
+  })
+
+  it('stores the original text and the route together', async () => {
+    await openMap()
+    // The text can be written, the session cannot.
+    refuseWrite = (name) => name === 'session.json'
+    await pick(file('new.kml', kml('NEW')))
+    await oldRouteIsIntact()
+
+    refuseWrite = () => false
+    await click(/Uložit znovu/)
+    await saveSucceeded()
+    expect(await storedOriginal()).toBe(kml('NEW'))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+
+    // And back again: the next route must not overwrite the text in use either.
+    refuseWrite = (name) => name === 'session.json'
+    await pick(file('third.kml', kml('THIRD')))
+    expect(await storedOriginal()).toBe(kml('NEW'))
+  })
+
+  it('keeps the current route when the original text cannot be stored', async () => {
+    await openMap()
+    refuseWrite = (name) => name.startsWith('original-kml')
+    await pick(file('new.kml', kml('NEW')))
+    await oldRouteIsIntact()
+    expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/)
+  })
+
+  it('names the files that were not used', async () => {
+    await openMap()
+    await pick(file('RED.kml', kml('RED')), file('BLUE.kml', kml('BLUE')))
+    expect(await storedOriginal()).toBe(kml('RED'))
+    expect(screen.getByTestId('route-notice')).toHaveTextContent(/Načetla se RED\.kml, ostatní soubory ne: BLUE\.kml/)
+  })
+})
+
+describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
+  it.each([
+    ['the menu', /Zpět do hlavního menu/, goHome],
+    ['the editor', /Editor fotek/, navigateToApp],
+  ])('waits for the last save before opening %s', async (_where, name, opened) => {
+    await openMap()
+    let release = () => {}
+    holdWrite = (n) => (n === 'session.json' ? new Promise((r) => { release = r }) : undefined)
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await click(name)
+    await settle()
+    expect(opened).not.toHaveBeenCalled()
+
+    holdWrite = null
+    await act(async () => { release() })
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+  })
+
+  it('asks when the last save failed, and does not trap the user', async () => {
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await settle()
+    await click(/Zpět do hlavního menu/)
+    await settle()
+    expect(goHome).not.toHaveBeenCalled()
+    expect(await screen.findByText('Změny se nepodařilo uložit')).toBeInTheDocument()
+
+    await click(/Odejít bez uložení/)
+    expect(goHome).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes the newest state on pagehide, even behind a save that hangs', async () => {
+    // What the desktop menu shortcuts leave us: no question, just pagehide.
+    await openMap()
+    let first = true
+    holdWrite = (name) => {
+      if (name !== 'session.json' || !first) return undefined
+      first = false
+      return new Promise(() => {})
+    }
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await act(async () => { latest.map!.onMarkerAdd!(16, 49) })
+    await act(async () => { window.dispatchEvent(new Event('pagehide')) })
+    await settle()
+    expect((await readJson(SESSION)).markers).toHaveLength(3)
+  })
+
+  it('lets the browser ask before a tab with unsaved work is closed', async () => {
+    await openMap()
+    const closing = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(closing()).toBe(false)
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await settle()
+    expect(closing()).toBe(true)
+  })
+})
+
+describe('texts', () => {
+  it('has every message in both languages', () => {
+    const keys = (value: unknown, prefix = ''): string[] =>
+      typeof value === 'object' && value !== null
+        ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}.${k}`))
+        : [prefix]
+    expect(keys(cs).sort()).toEqual(keys(en).sort())
+  })
+})

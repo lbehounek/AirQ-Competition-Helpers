@@ -6,10 +6,12 @@ import { dropNoGpsPhotosWithMarkers, sanitizeGroundMarkers, sanitizeNoGpsPhotos,
 import {
   deletePhotoThumb,
   initStorage,
+  isElectron,
   isStorageAvailable,
   loadOrCreateSessionId,
-  type StorageInterface,
+  type SafeReadStorage,
   type DirectoryHandle,
+  type ReadJSONResult,
 } from '@airq/shared-storage'
 import { useSerialQueue } from './useSerialQueue'
 
@@ -94,6 +96,55 @@ export function resolveSetBreakWaypointName(record: unknown): string | null {
   return null
 }
 
+/**
+ * The two files the original KML text alternates between. A new route is written
+ * to the one the STORED session does not point at, and becomes current only when
+ * the session naming it is stored. One atomic session write therefore switches
+ * the drawn route and its export base together; with a single file, a session
+ * write that failed afterwards left the old route next to the new text
+ * (LMC-08, SEC-N04).
+ */
+const ORIGINAL_KML_FILES = ['original-kml.json', 'original-kml-2.json'] as const
+export type OriginalKmlFile = typeof ORIGINAL_KML_FILES[number]
+
+/**
+ * Validate the persisted `originalKmlFile`. It becomes a file name, so only the
+ * two known names pass. `null` = the route has no KML original (a GPX);
+ * `undefined` = written before the field existed, see `CorridorsSession`.
+ */
+export function resolveOriginalKmlFile(record: Record<string, unknown>): OriginalKmlFile | null | undefined {
+  const raw = record.originalKmlFile
+  return raw === null ? null : ORIGINAL_KML_FILES.find(name => name === raw)
+}
+
+/** Everything derived from one route file; always replaced as a whole. */
+export type ComputedRoute = Pick<CorridorsSession,
+  'geojson' | 'leftSegments' | 'rightSegments' | 'gates' | 'points' | 'exactPoints'>
+
+/**
+ * Outcome of storing a new route:
+ * - `saved`     route and original text are stored
+ * - `not-saved` the route is on the map, but storing the session failed. It stays
+ *               owed and is retried, like any other edit.
+ * - `rejected`  nothing changed, the previous route is still in place
+ */
+export type CommitRouteOutcome = 'saved' | 'not-saved' | 'rejected'
+
+/** State of the session write queue, for the header indicator. */
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
+
+/**
+ * Why the stored session could not be opened. While this is set there is no
+ * session and nothing writes to the competition.
+ * - `damaged`     the file was read but its content is unusable. `copyFailed` is
+ *                 set when the user chose to start over and the copy of it could
+ *                 not be stored, so the file was left alone.
+ * - `unavailable` the storage or the file could not be read; a retry may help
+ */
+export type SessionLoadError =
+  | { kind: 'damaged'; copyFailed: boolean }
+  | { kind: 'unavailable' }
+
 export type CorridorsSession = {
   id: string
   version: number
@@ -115,6 +166,12 @@ export type CorridorsSession = {
   gates: GeoJSON | null
   points: GeoJSON | null
   exactPoints: GeoJSON | null
+  /**
+   * File holding the original KML text of the current route, `null` when it has
+   * none (GPX). Absent in sessions written before this field existed: those use
+   * `original-kml.json`.
+   */
+  originalKmlFile?: OriginalKmlFile | null
   // UI data
   markers: readonly PhotoMarker[]
   groundMarkers: readonly GroundMarker[]
@@ -218,6 +275,83 @@ export function collectContentHashes(
   return hashes
 }
 
+/** Turn a stored session record into a usable session, dropping malformed parts. */
+function restoreSession(id: string, asRec: Record<string, unknown>): CorridorsSession {
+  // Validate untrusted persisted data before it flows into render paths
+  // (dangerouslySetInnerHTML lookup, map.project, KML export). A malformed
+  // marker — wrong type, out-of-range coords, missing id — is dropped with
+  // a console warning instead of crashing the map view.
+  const rawGm = asRec.groundMarkers
+  const rawPm = asRec.markers
+  const cleanGm = sanitizeGroundMarkers(rawGm)
+  const cleanPm = sanitizePhotoMarkers(rawPm)
+  const rawNoGps = asRec.noGpsPhotos
+  // Runs after sanitizePhotoMarkers on purpose — see
+  // dropNoGpsPhotosWithMarkers. A photo can be on the map or in the
+  // tray, never both; if a session ever carries both, the ghost tray
+  // row is otherwise permanent and double-counts in the badge.
+  const sanitizedNoGps = sanitizeNoGpsPhotos(rawNoGps)
+  const cleanNoGps = dropNoGpsPhotosWithMarkers(sanitizedNoGps, cleanPm)
+  if (cleanNoGps.length !== sanitizedNoGps.length) {
+    console.warn(
+      `[session] Dropped ${sanitizedNoGps.length - cleanNoGps.length} no-GPS entr(ies) that are already placed as photo markers`,
+    )
+  }
+  if (Array.isArray(rawGm) && cleanGm.length !== rawGm.length) {
+    console.warn(`[session] Dropped ${rawGm.length - cleanGm.length} invalid ground marker(s) from persisted session`)
+  } else if (rawGm !== undefined && !Array.isArray(rawGm)) {
+    console.warn('[session] Persisted groundMarkers was not an array, resetting', rawGm)
+  }
+  if (Array.isArray(rawPm) && cleanPm.length !== rawPm.length) {
+    console.warn(`[session] Dropped ${rawPm.length - cleanPm.length} invalid photo marker(s) from persisted session`)
+  } else if (rawPm !== undefined && !Array.isArray(rawPm)) {
+    console.warn('[session] Persisted markers was not an array, resetting', rawPm)
+  }
+  // Migrate old `baseStyle: 'streets'|'satellite'` sessions to the
+  // new `mapStyleId` field so users don't lose their current pick.
+  // Logic extracted to `resolveMapStyleIdFromPersisted` for unit tests.
+  const mapStyleId = resolveMapStyleIdFromPersisted(asRec, defaultSession(id).mapStyleId)
+  const noGpsTrayOpen = resolveNoGpsTrayOpen(asRec, defaultSession(id).noGpsTrayOpen)
+  return {
+    ...defaultSession(id),
+    ...(asRec as Partial<CorridorsSession>),
+    mapStyleId,
+    discipline: (asRec.discipline as CorridorsSession['discipline']) || 'rally',
+    markers: cleanPm,
+    groundMarkers: cleanGm,
+    noGpsPhotos: cleanNoGps,
+    noGpsTrayOpen,
+    setBreakWaypointName: resolveSetBreakWaypointName(asRec),
+    originalKmlFile: resolveOriginalKmlFile(asRec),
+  }
+}
+
+/** Is `value` something a session can be restored from? */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * The raw text of a session file whose content is unusable, or null when it is
+ * fine or not there. Valid JSON that is no object (a stored `null`, for example)
+ * counts as damaged too: treating it as "no session" is what overwrote it.
+ */
+function damagedSessionText(read: ReadJSONResult<unknown>): string | null {
+  if (read.status === 'unreadable') return read.reason === 'parse' ? read.text : null
+  return read.status === 'ok' && !isRecord(read.data) ? JSON.stringify(read.data) : null
+}
+
+/** Name for the copy of a damaged session, e.g. `session.damaged-2026-12-23T10-00-00-000Z.json`. */
+const damagedCopyName = (now: Date): string =>
+  `session.damaged-${now.toISOString().replace(/[:.]/g, '-')}.json`
+
+/**
+ * Can this environment keep data at all? Tells "the storage failed just now"
+ * (retry) from "this browser has no writable storage" (work in memory only).
+ */
+const canStoreHere = (): boolean =>
+  isElectron() ||
+  (typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype)
+
 const defaultSession = (id: string): CorridorsSession => ({
   id,
   version: 1,
@@ -232,6 +366,8 @@ const defaultSession = (id: string): CorridorsSession => ({
   gates: null,
   points: null,
   exactPoints: null,
+  // Not left out: absent means "written by an older version", which has a KML.
+  originalKmlFile: null,
   markers: [],
   groundMarkers: [],
   noGpsPhotos: [],
@@ -242,10 +378,24 @@ const defaultSession = (id: string): CorridorsSession => ({
 export function useCorridorSessionOPFS(competitionId?: string | null) {
   const [session, setSession] = useState<CorridorsSession | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<SessionLoadError | null>(null)
+  // True from mount, and again from a retry click until its outcome is known.
+  const [isLoading, setIsLoading] = useState(true)
+  // Bumped to run the load effect again; see `retryLoad`.
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  // The user's consent to replace a damaged session. Consumed by the very next
+  // load, so it can never apply to another file.
+  const discardDamagedRef = useRef(false)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  // Whether the LATEST attempt failed. Kept apart from `saveStatus` so the error
+  // stays on screen while a retry is running, instead of flickering.
+  const [saveFailed, setSaveFailed] = useState(false)
+  const writesInFlightRef = useRef(0)
   const [storageAvailable, setStorageAvailable] = useState<boolean | null>(null)
 
-  const storageRef = useRef<StorageInterface | null>(null)
+  const storageRef = useRef<SafeReadStorage | null>(null)
+  // State mirror of `storageRef` for consumers that render from it.
+  const [storage, setStorage] = useState<SafeReadStorage | null>(null)
   const sessionDirRef = useRef<DirectoryHandle | null>(null)
   // Mirror of `session` for stable setters. Closure-over-`session` would
   // freeze the value seen by `setMarkers` etc. at the render where the
@@ -274,13 +424,13 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // other renderer module writes that name. Both of the hook's write sites
   // (the first-run `fresh` write during init and every `persistSession`) share
   // the chain, so a competition switch also drains the old competition's
-  // writes before the new one's land. `original-kml.json` stays OFF the queue:
-  // different file, no ordering relationship to the session, and chaining it
-  // would let a slow KML write delay a session write for no benefit.
+  // writes before the new one's land. The original KML text stays OFF the queue:
+  // `commitRoute` awaits it before it enqueues the session that points at it, and
+  // chaining it would let a slow KML write delay unrelated session writes.
   const enqueueSessionWrite = useSerialQueue()
   // Live-ness flag for writes that settle after the component is gone — a
   // queued write can outlive the unmount by design (we still want its bytes on
-  // disk), and `setError` on a dead tree is at best a no-op. Armed in the
+  // disk), and setting state on a dead tree is at best a no-op. Armed in the
   // effect BODY rather than at declaration so React 19 StrictMode's
   // mount -> unmount -> remount cycle re-arms it; with only a cleanup, the
   // second mount would run with `false` forever and write failures would
@@ -297,6 +447,9 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // — one write instead of three, each of which would otherwise serialize a
   // whole session (geojson, corridors, gates, points included).
   const pendingWriteRef = useRef<{ dir: DirectoryHandle; session: CorridorsSession } | null>(null)
+  // `originalKmlFile` of the session that is ON DISK, which can differ from the
+  // one in memory after a failed save. Decides which file a new KML may replace.
+  const storedKmlFileRef = useRef<OriginalKmlFile | null | undefined>(undefined)
   // Photos directory for the active competition. Resolved alongside the
   // corridors session dir during init when `competitionId` is provided —
   // otherwise null. Phase 3 of photo-map-culling uses it as the write
@@ -311,6 +464,80 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // Parent of corridors/ and photos/. Where map-picks.json lands
   // (Phase 8 cross-app handoff). Null in the legacy flat-session path.
   const [competitionDir, setCompetitionDir] = useState<DirectoryHandle | null>(null)
+
+  /**
+   * Queue one session write and report it in `saveStatus` / `saveFailed`.
+   * Resolves with whether `next` (or something newer) reached the storage. Never
+   * rejects: most callers are fire-and-forget event handlers, and the visible
+   * status is what tells the user.
+   */
+  const writeSession = useCallback(async (
+    storage: SafeReadStorage,
+    dir: DirectoryHandle,
+    next: CorridorsSession,
+  ): Promise<boolean> => {
+    // Publish the payload BEFORE enqueueing, so a task already waiting in
+    // line picks up this newer snapshot rather than writing a stale one.
+    //
+    // Tagged with the directory it belongs to. The queue lives on the HOOK
+    // INSTANCE, so it spans a competition switch, while `dir` is captured per
+    // call — an untagged payload let a task enqueued for competition A read a
+    // payload published by competition B and write it into A's file, then
+    // clear the ref so B's own task found nothing owed and skipped. That is
+    // cross-competition corruption plus a lost write, which is exactly what
+    // the `sessionRef.current = null` guard above prevents on the other side.
+    pendingWriteRef.current = { dir, session: next }
+    writesInFlightRef.current += 1
+    setSaveStatus('saving')
+    let saved = false
+    try {
+      // Awaiting the queue now also waits for writes queued BEFORE ours. The
+      // UI never pays for that — the state update above already happened;
+      // only callers that explicitly await the persist do, and they are the
+      // ones that care that the bytes are down (import, KML load, export).
+      // A prior write that FAILED does not block ours: the queue continues
+      // past rejections and hands each caller only its own outcome.
+      //
+      // Every caller still enqueues a task, even though earlier tasks may
+      // have already written its payload. That is deliberate: it preserves
+      // "when my await resolves, the file is at least as fresh as what I
+      // asked for", which the import and export flushes depend on. Skipping
+      // the enqueue when a write was already pending would return before the
+      // bytes were down.
+      await enqueueSessionWrite(async () => {
+        const pending = pendingWriteRef.current
+        if (pending && pending.dir !== dir) {
+          // A newer payload is owed to a DIFFERENT competition. Ours is still
+          // owed to this one, so write our own snapshot and leave theirs
+          // untouched — consuming it here would both corrupt our file and
+          // swallow their write.
+          await storage.writeJSON(dir, 'session.json', next)
+          return
+        }
+        // Already written by an earlier task in this burst — nothing owed.
+        if (!pending) return
+        await storage.writeJSON(dir, 'session.json', pending.session)
+        if (sessionDirRef.current === dir) storedKmlFileRef.current = pending.session.originalKmlFile
+        // Cleared only on SUCCESS, so a failed write leaves the payload owed
+        // and the next queued task retries it instead of silently dropping
+        // it. The identity check keeps a retry from discarding a NEWER
+        // payload published while this write was in flight.
+        if (pendingWriteRef.current === pending) pendingWriteRef.current = null
+      })
+      saved = true
+    } catch (e) {
+      console.error('Failed to persist corridors session', e)
+    }
+    writesInFlightRef.current -= 1
+    // A queued write can settle after this component is gone (window close). The
+    // console error is still worth emitting; the React state update is not.
+    if (isMountedRef.current) {
+      setSaveFailed(!saved)
+      // While newer writes are queued the state is still "saving".
+      if (writesInFlightRef.current === 0) setSaveStatus(saved ? 'saved' : 'failed')
+    }
+    return saved
+  }, [enqueueSessionWrite])
 
   useEffect(() => {
     // Drop the live session BEFORE anything awaits. Partway through this effect
@@ -329,22 +556,51 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     // that competition, and silently corrupting the one they are opening is
     // far worse than losing a keystroke on the one they are leaving.
     sessionRef.current = null
+    // Same for the write targets: until this load has succeeded, nothing may be
+    // written to the competition.
+    storageRef.current = null
+    sessionDirRef.current = null
+    const discardDamaged = discardDamagedRef.current
+    discardDamagedRef.current = false
+    // Set when a newer load (a retry, another competition) has taken over, so a
+    // slow older one cannot publish its result on top.
+    let cancelled = false
+
+    /** Report that there is no session to work with. Nothing has been written. */
+    const failLoad = (reason: SessionLoadError) => {
+      setSession(null)
+      setPhotosDir(null)
+      setCompetitionDir(null)
+      setLoadError(reason)
+      setIsLoading(false)
+    }
+
     ;(async () => {
       setStorageAvailable(null)
 
       const ok = await isStorageAvailable()
-      setStorageAvailable(ok)
+      if (cancelled) return
 
       if (!ok) {
+        // A stored competition was opened and its storage did not answer. An
+        // empty map here would look like lost data, so this is an error with a
+        // retry, not the in-memory mode of a browser without storage.
+        if (competitionId && canStoreHere()) {
+          console.error('Corridors storage is not available')
+          failLoad({ kind: 'unavailable' })
+          return
+        }
         const id = competitionId ? `corridors-${competitionId}` : loadOrCreateSessionId()
+        setStorageAvailable(false)
         setSessionId(id)
         setSession(defaultSession(id))
+        setIsLoading(false)
         return
       }
+      setStorageAvailable(true)
 
       try {
         const storage = await initStorage()
-        storageRef.current = storage
         const handles = await storage.init()
 
         let corridorsDir: DirectoryHandle
@@ -368,92 +624,87 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
           corridorsDir = await storage.getDirectoryHandle(sessionsDir, id, { create: true })
         }
 
+        // THE RULE (STO-01, LMC-07, SEC-02): a new session is created only when
+        // the file is CONFIRMED missing. "Could not be read" used to look the
+        // same and replaced the user's work with an empty session.
+        const read = await storage.readJSONResult<unknown>(corridorsDir, 'session.json')
+        if (cancelled) return
+        if (read.status === 'unreadable' && read.reason === 'io') throw new Error(read.message)
+
+        const damagedText = damagedSessionText(read)
+        if (damagedText !== null) {
+          if (!discardDamaged) {
+            console.error('The corridors session is damaged and was left untouched')
+            failLoad({ kind: 'damaged', copyFailed: false })
+            return
+          }
+          try {
+            await storage.writeJSON(corridorsDir, damagedCopyName(new Date()), damagedText)
+          } catch (e) {
+            // Not best effort: without the copy the original must stay.
+            console.error('Failed to keep a copy of the damaged session', e)
+            if (!cancelled) failLoad({ kind: 'damaged', copyFailed: true })
+            return
+          }
+          if (cancelled) return
+        }
+
+        storageRef.current = storage
         sessionDirRef.current = corridorsDir
+        setStorage(storage)
         setSessionId(id)
 
-        const existing = await storage.readJSON<CorridorsSession>(corridorsDir, 'session.json')
-        if (existing) {
-          // Validate untrusted persisted data before it flows into render paths
-          // (dangerouslySetInnerHTML lookup, map.project, KML export). A malformed
-          // marker — wrong type, out-of-range coords, missing id — is dropped with
-          // a console warning instead of crashing the map view.
-          const asRec = existing as Record<string, unknown>
-          const rawGm = asRec.groundMarkers
-          const rawPm = asRec.markers
-          const cleanGm = sanitizeGroundMarkers(rawGm)
-          const cleanPm = sanitizePhotoMarkers(rawPm)
-          const rawNoGps = asRec.noGpsPhotos
-          // Runs after sanitizePhotoMarkers on purpose — see
-          // dropNoGpsPhotosWithMarkers. A photo can be on the map or in the
-          // tray, never both; if a session ever carries both, the ghost tray
-          // row is otherwise permanent and double-counts in the badge.
-          const sanitizedNoGps = sanitizeNoGpsPhotos(rawNoGps)
-          const cleanNoGps = dropNoGpsPhotosWithMarkers(sanitizedNoGps, cleanPm)
-          if (cleanNoGps.length !== sanitizedNoGps.length) {
-            console.warn(
-              `[session] Dropped ${sanitizedNoGps.length - cleanNoGps.length} no-GPS entr(ies) that are already placed as photo markers`,
-            )
-          }
-          if (Array.isArray(rawGm) && cleanGm.length !== rawGm.length) {
-            console.warn(`[session] Dropped ${rawGm.length - cleanGm.length} invalid ground marker(s) from persisted session`)
-          } else if (rawGm !== undefined && !Array.isArray(rawGm)) {
-            console.warn('[session] Persisted groundMarkers was not an array, resetting', rawGm)
-          }
-          if (Array.isArray(rawPm) && cleanPm.length !== rawPm.length) {
-            console.warn(`[session] Dropped ${rawPm.length - cleanPm.length} invalid photo marker(s) from persisted session`)
-          } else if (rawPm !== undefined && !Array.isArray(rawPm)) {
-            console.warn('[session] Persisted markers was not an array, resetting', rawPm)
-          }
-          // Migrate old `baseStyle: 'streets'|'satellite'` sessions to the
-          // new `mapStyleId` field so users don't lose their current pick.
-          // Logic extracted to `resolveMapStyleIdFromPersisted` for unit tests.
-          const mapStyleId = resolveMapStyleIdFromPersisted(asRec, defaultSession(id).mapStyleId)
-          const noGpsTrayOpen = resolveNoGpsTrayOpen(asRec, defaultSession(id).noGpsTrayOpen)
-          setSession({
-            ...defaultSession(id),
-            ...existing,
-            mapStyleId,
-            discipline: (asRec.discipline as CorridorsSession['discipline']) || 'rally',
-            markers: cleanPm,
-            groundMarkers: cleanGm,
-            noGpsPhotos: cleanNoGps,
-            noGpsTrayOpen,
-            setBreakWaypointName: resolveSetBreakWaypointName(asRec),
-          })
+        const stored = read.status === 'ok' && isRecord(read.data) ? read.data : null
+        const loaded = stored ? restoreSession(id, stored) : defaultSession(id)
+        if (stored) {
+          storedKmlFileRef.current = loaded.originalKmlFile
         } else {
-          const fresh = defaultSession(id)
           // Through the SAME queue as persistSession, so "every session.json
           // write from this hook is ordered" is an invariant rather than a
-          // property of one code path. Concretely: on a competition switch the
-          // setters are still bound and still hold the previous competition's
-          // session, so a persist that fires while init is in flight must not
-          // overtake this file.
-          await enqueueSessionWrite(() => storage.writeJSON(corridorsDir, 'session.json', fresh))
-          setSession(fresh)
+          // property of one code path. A failure is reported like any other
+          // failed save; the user can still work and retry.
+          await writeSession(storage, corridorsDir, loaded)
+          if (cancelled) return
         }
+        sessionRef.current = loaded
+        setSession(loaded)
         // Publish the per-competition dirs ONLY after the session is in
         // place. Otherwise the App.tsx write effect (which gates on
         // `competitionDir`) can fire with an empty `markers` array between
         // dir-resolution and session-load, blanking map-picks.json on disk.
         setPhotosDir(resolvedPhotosDir)
         setCompetitionDir(resolvedCompetitionDir)
+        setLoadError(null)
+        setIsLoading(false)
       } catch (e) {
         console.error('Failed to initialize corridors storage', e)
-        setError('Failed to initialize storage')
-        const id = competitionId ? `corridors-${competitionId}` : loadOrCreateSessionId()
-        setSessionId(id)
-        setSession(defaultSession(id))
-        // Leave photosDir/competitionDir at null — without working storage
-        // we don't want the handoff writer firing against partially-resolved
-        // handles. The user sees the error banner instead.
+        if (!cancelled) failLoad({ kind: 'unavailable' })
       }
     })()
-    // `enqueueSessionWrite` is ref-backed and stable for the component's
-    // lifetime, so listing it satisfies exhaustive-deps without ever
-    // re-running init (which would re-read and re-publish the session dirs).
-  }, [competitionId, enqueueSessionWrite])
+    return () => { cancelled = true }
+    // `writeSession` is stable for the component's lifetime, so listing it
+    // satisfies exhaustive-deps without ever re-running init (which would
+    // re-read and re-publish the session dirs).
+  }, [competitionId, loadAttempt, writeSession])
 
-  const persistSession = useCallback(async (next: CorridorsSession) => {
+  /**
+   * Open the stored session again after a load error. With `discardDamaged`, a
+   * session that is still damaged is copied aside and replaced by an empty one;
+   * one that turns out readable is simply opened.
+   */
+  const retryLoad = useCallback((options?: { discardDamaged?: boolean }) => {
+    discardDamagedRef.current = options?.discardDamaged === true
+    setIsLoading(true)
+    setLoadAttempt(n => n + 1)
+  }, [])
+
+  /**
+   * Make `next` the live session and store it. Resolves false when storing it
+   * failed; callers that report success or delete files must check. Without any
+   * storage (see `backendAvailable`) it resolves true: nothing was attempted, and
+   * the user is told separately that this browser keeps nothing.
+   */
+  const persistSession = useCallback(async (next: CorridorsSession): Promise<boolean> => {
     // Update the ref SYNCHRONOUSLY, not just via the effect below. Every setter
     // read-modify-writes the whole session from `sessionRef.current`, so two
     // setters called back-to-back (`await setMarkers(…)` then
@@ -470,61 +721,37 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     setSession(next)
     const storage = storageRef.current
     const dir = sessionDirRef.current
-    if (storage && dir) {
-      // Publish the payload BEFORE enqueueing, so a task already waiting in
-      // line picks up this newer snapshot rather than writing a stale one.
-      //
-      // Tagged with the directory it belongs to. The queue lives on the HOOK
-      // INSTANCE, so it spans a competition switch, while `dir` is captured per
-      // call — an untagged payload let a task enqueued for competition A read a
-      // payload published by competition B and write it into A's file, then
-      // clear the ref so B's own task found nothing owed and skipped. That is
-      // cross-competition corruption plus a lost write, which is exactly what
-      // the `sessionRef.current = null` guard above prevents on the other side.
-      const mine = { dir, session: next }
-      pendingWriteRef.current = mine
-      try {
-        // Awaiting the queue now also waits for writes queued BEFORE ours. The
-        // UI never pays for that — the state update above already happened;
-        // only callers that explicitly await the persist do, and they are the
-        // ones that care that the bytes are down (import, KML load, export).
-        // A prior write that FAILED does not block ours: the queue continues
-        // past rejections and hands each caller only its own outcome.
-        //
-        // Every caller still enqueues a task, even though earlier tasks may
-        // have already written its payload. That is deliberate: it preserves
-        // "when my await resolves, the file is at least as fresh as what I
-        // asked for", which the import and export flushes depend on. Skipping
-        // the enqueue when a write was already pending would return before the
-        // bytes were down.
-        await enqueueSessionWrite(async () => {
-          const pending = pendingWriteRef.current
-          if (pending && pending.dir !== dir) {
-            // A newer payload is owed to a DIFFERENT competition. Ours is still
-            // owed to this one, so write our own snapshot and leave theirs
-            // untouched — consuming it here would both corrupt our file and
-            // swallow their write.
-            await storage.writeJSON(dir, 'session.json', next)
-            return
-          }
-          // Already written by an earlier task in this burst — nothing owed.
-          if (!pending) return
-          await storage.writeJSON(dir, 'session.json', pending.session)
-          // Cleared only on SUCCESS, so a failed write leaves the payload owed
-          // and the next queued task retries it instead of silently dropping
-          // it. The identity check keeps a retry from discarding a NEWER
-          // payload published while this write was in flight.
-          if (pendingWriteRef.current === pending) pendingWriteRef.current = null
-        })
-      } catch (e) {
-        console.error('Failed to persist corridors session', e)
-        // A queued write can settle after this component is gone (competition
-        // switch, window close). The console error is still worth emitting;
-        // the React state update is not.
-        if (isMountedRef.current) setError('Failed to persist session')
-      }
-    }
-  }, [enqueueSessionWrite])
+    return storage && dir ? writeSession(storage, dir, next) : true
+  }, [writeSession])
+
+  /** Is there an edit that has not reached the storage yet? */
+  const hasUnsavedSession = useCallback((): boolean => pendingWriteRef.current !== null, [])
+
+  /**
+   * Wait until the live session is stored, retrying a write that failed earlier.
+   * Resolves true when nothing is owed any more. Used by "save again" and before
+   * leaving the page.
+   */
+  const flushSession = useCallback(async (): Promise<boolean> => {
+    const storage = storageRef.current
+    const pending = pendingWriteRef.current
+    return storage && pending ? writeSession(storage, pending.dir, pending.session) : true
+  }, [writeSession])
+
+  /**
+   * Last attempt while the page is being torn down (`pagehide`), which is all the
+   * renderer gets when the desktop menu switches apps. It bypasses the queue on
+   * purpose: a queued write starts only after the previous one is confirmed, and
+   * that confirmation no longer arrives. The payload stays owed, so if the page
+   * survives after all, the queue still writes the newest state last.
+   */
+  const flushSessionOnUnload = useCallback((): void => {
+    const pending = pendingWriteRef.current
+    if (!pending) return
+    storageRef.current?.writeJSON(pending.dir, 'session.json', pending.session).catch((e: unknown) => {
+      console.error('Failed to persist corridors session while leaving', e)
+    })
+  }, [])
 
   // All setters below read the live session from `sessionRef` rather than
   // closing over `session`. This makes them stable across renders, which
@@ -533,29 +760,29 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // closure was captured).
   const setMapStyleId = useCallback(async (mapStyleId: string) => {
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({ ...current, mapStyleId, version: current.version + 1, updatedAt: new Date().toISOString() })
+    if (!current) return false
+    return persistSession({ ...current, mapStyleId, version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   const setDiscipline = useCallback(async (discipline: Discipline) => {
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({ ...current, discipline, version: current.version + 1, updatedAt: new Date().toISOString() })
+    if (!current) return false
+    return persistSession({ ...current, discipline, version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   const setUse1NmAfterSp = useCallback(async (use1: boolean) => {
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({ ...current, use1NmAfterSp: use1, version: current.version + 1, updatedAt: new Date().toISOString() })
+    if (!current) return false
+    return persistSession({ ...current, use1NmAfterSp: use1, version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   // Set (or clear, with `null`) the designated set1↔set2 break route turning
   // point, by waypoint name (e.g. "TP4").
   const setSetBreakWaypointName = useCallback(async (name: string | null) => {
     const current = sessionRef.current
-    if (!current) return
-    if ((current.setBreakWaypointName ?? null) === name) return // no-op, no version churn
-    await persistSession({ ...current, setBreakWaypointName: name, version: current.version + 1, updatedAt: new Date().toISOString() })
+    if (!current) return false
+    if ((current.setBreakWaypointName ?? null) === name) return true // no-op, no version churn
+    return persistSession({ ...current, setBreakWaypointName: name, version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   // Updaters receive a readonly view so callers can't mutate in place (e.g. prev.push).
@@ -564,9 +791,9 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // re-categorising/removing a photo never invalidates it (no auto-clear here).
   const setMarkers = useCallback(async (updater: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => {
     const current = sessionRef.current
-    if (!current) return
+    if (!current) return false
     const nextMarkers = updater(current.markers)
-    await persistSession({
+    return persistSession({
       ...current,
       markers: nextMarkers,
       version: current.version + 1,
@@ -576,14 +803,14 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
 
   const setGroundMarkers = useCallback(async (updater: (prev: readonly GroundMarker[]) => readonly GroundMarker[]) => {
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({ ...current, groundMarkers: updater(current.groundMarkers || []), version: current.version + 1, updatedAt: new Date().toISOString() })
+    if (!current) return false
+    return persistSession({ ...current, groundMarkers: updater(current.groundMarkers || []), version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   const setNoGpsTrayOpen = useCallback(async (open: boolean) => {
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({ ...current, noGpsTrayOpen: open, version: current.version + 1, updatedAt: new Date().toISOString() })
+    if (!current) return false
+    return persistSession({ ...current, noGpsTrayOpen: open, version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   // Setter for the no-GPS tray entries. Caller passes an updater (mirrors
@@ -591,8 +818,8 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // without losing concurrent edits to siblings on the same session.
   const setNoGpsPhotos = useCallback(async (updater: (prev: readonly NoGpsPhoto[]) => readonly NoGpsPhoto[]) => {
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({ ...current, noGpsPhotos: updater(current.noGpsPhotos || []), version: current.version + 1, updatedAt: new Date().toISOString() })
+    if (!current) return false
+    return persistSession({ ...current, noGpsPhotos: updater(current.noGpsPhotos || []), version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   /**
@@ -624,16 +851,17 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * second write rebuilt the session from a snapshot taken before the first,
    * so importing a folder where even one photo lacked GPS could discard the
    * entire marker batch, leaving the organizer with only the tray entry.
-   * Both lists move together or neither does.
+   * Both lists move together or neither does. Resolves false when they could not
+   * be stored, so the caller must not report the import as done (PAR-MC-N11).
    */
   const commitImportedPhotos = useCallback(async (
     newMarkers: readonly PhotoMarker[],
     newNoGps: readonly NoGpsPhoto[],
-  ): Promise<void> => {
-    if (newMarkers.length === 0 && newNoGps.length === 0) return
+  ): Promise<boolean> => {
+    if (newMarkers.length === 0 && newNoGps.length === 0) return true
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({
+    if (!current) return false
+    return persistSession({
       ...current,
       markers: [...current.markers, ...newMarkers],
       noGpsPhotos: [...(current.noGpsPhotos || []), ...newNoGps],
@@ -698,7 +926,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     const hadMarker = current.markers.some(m => m.photoId === photoId)
     const hadNoGps = (current.noGpsPhotos || []).some(p => p.photoId === photoId)
     if (!hadMarker && !hadNoGps) return
-    await persistSession({
+    const saved = await persistSession({
       ...current,
       markers: hadMarker
         ? current.markers.filter(m => m.photoId !== photoId)
@@ -709,6 +937,10 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
       version: current.version + 1,
       updatedAt: new Date().toISOString(),
     })
+    // The stored session still refers to this photo, so its bytes must stay:
+    // after a reload the marker would come back without an image (STO-N08). A
+    // retry that succeeds later leaves the file behind unused, which is harmless.
+    if (!saved) return
     const storage = storageRef.current
     const dir = photosDirRef.current
     if (storage && dir) {
@@ -753,43 +985,63 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     })
   }, [persistSession])
 
-  const saveOriginalKmlText = useCallback(async (text: string | null) => {
-    if (!sessionRef.current) return
+  /**
+   * Replace the route: its original KML text and everything computed from it, as
+   * one step (see `ORIGINAL_KML_FILES`). `originalKml` is null for a file that is
+   * not KML, which leaves the route without an export base.
+   *
+   * Call it only with a route that has already been parsed and built; calls must
+   * not overlap (App.tsx queues route imports).
+   */
+  const commitRoute = useCallback(async (
+    computed: ComputedRoute,
+    originalKml: string | null,
+  ): Promise<CommitRouteOutcome> => {
+    if (!sessionRef.current) return 'rejected'
     const storage = storageRef.current
     const dir = sessionDirRef.current
-    if (storage && dir) {
+    let originalKmlFile: OriginalKmlFile | null = null
+    if (originalKml !== null && storage && dir) {
+      const [first, second] = ORIGINAL_KML_FILES
+      // `undefined` (an older session) means the first file is in use. So it does
+      // for a new session: the file may belong to the damaged one it replaced.
+      const inUse = storedKmlFileRef.current ?? first
+      originalKmlFile = inUse === first ? second : first
       try {
         // Store KML text as JSON wrapper (works for both OPFS and Electron)
-        await storage.writeJSON(dir, 'original-kml.json', { text: text || '' })
+        await storage.writeJSON(dir, originalKmlFile, { text: originalKml })
       } catch (e) {
         console.error('Failed to save original KML text', e)
+        return 'rejected'
       }
     }
-  }, [])
+    // Read again after the await: markers may have been edited meanwhile, and
+    // another competition may have been opened.
+    const current = sessionRef.current
+    if (!current || sessionDirRef.current !== dir) return 'rejected'
+    const saved = await persistSession({
+      ...current,
+      ...computed,
+      originalKmlFile,
+      version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+    })
+    return saved ? 'saved' : 'not-saved'
+  }, [persistSession])
 
   const loadOriginalKmlText = useCallback(async (): Promise<string | null> => {
     const storage = storageRef.current
     const dir = sessionDirRef.current
-    if (!storage || !dir) return null
-    try {
-      const data = await storage.readJSON<{ text: string }>(dir, 'original-kml.json')
-      return data?.text || null
-    } catch {
-      return null
-    }
+    const file = sessionRef.current?.originalKmlFile
+    if (!storage || !dir || file === null) return null
+    const read = await storage.readJSONResult<{ text?: string } | null>(dir, file ?? ORIGINAL_KML_FILES[0])
+    return (read.status === 'ok' && read.data?.text) || null
   }, [])
 
-  const setComputedData = useCallback(async (payload: {
-    geojson: GeoJSON | null
-    leftSegments: GeoJSON | null
-    rightSegments: GeoJSON | null
-    gates: GeoJSON | null
-    points: GeoJSON | null
-    exactPoints: GeoJSON | null
-  }) => {
+  const setComputedData = useCallback(async (payload: ComputedRoute) => {
     const current = sessionRef.current
-    if (!current) return
-    await persistSession({
+    if (!current) return false
+    return persistSession({
       ...current,
       ...payload,
       version: current.version + 1,
@@ -801,9 +1053,12 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     // state
     session,
     sessionId,
-    error,
+    isLoading,
+    loadError,
+    saveStatus,
+    saveFailed,
     backendAvailable: storageAvailable,
-    storage: storageRef.current,
+    storage,
     photosDir,
     competitionDir,
     // actions
@@ -821,9 +1076,12 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     removePhoto,
     renamePhoto,
     setComputedData,
-    saveOriginalKmlText,
+    commitRoute,
     loadOriginalKmlText,
-    // utils
-    clearError: () => setError(null),
+    // loading and saving
+    retryLoad,
+    flushSession,
+    flushSessionOnUnload,
+    hasUnsavedSession,
   }
 }

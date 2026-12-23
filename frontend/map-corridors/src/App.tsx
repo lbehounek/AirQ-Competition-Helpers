@@ -6,10 +6,10 @@ import type { MapProviderViewHandle, Overlay } from './map/MapProviderView'
 // DropZone removed; map area acts as drop target
 import type { GeoJSON } from 'geojson'
 // import { buildBufferedCorridor } from './corridors/bufferCorridor'
-import { buildPreciseCorridorsAndGates, DISCIPLINE_CONFIGS } from './corridors/preciseCorridor'
+import { DISCIPLINE_CONFIGS } from './corridors/preciseCorridor'
 import type { Discipline } from './corridors/preciseCorridor'
 
-import { Box, Button, Checkbox, Chip, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress } from '@mui/material'
+import { Box, Button, Checkbox, Chip, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
 import { Download, Place, Print, Home, PhotoCamera, Flag, HelpOutlined } from '@mui/icons-material'
 import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './onboarding/mapCorridorsTour'
 import { downloadKML } from './utils/exportKML'
@@ -39,10 +39,14 @@ import { useI18n } from './contexts/I18nContext'
 import { useCorridorSessionOPFS } from './hooks/useCorridorSessionOPFS'
 import type { PhotoFlag, PhotoLabel, GroundMarker, GroundMarkerType, GroundMarkerCallbacks } from './types/markers'
 import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, buildPhotoMarkerKmlName, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
-import { importPhotosToStorage } from './photoImport/importPhotosToStorage'
+import { importPhotosInChunks } from './photoImport/importPhotosInChunks'
 import { createImportQueue } from './photoImport/importQueue'
-import type { ImportFailureReason, ImportFailure } from './photoImport/types'
+import type { ImportFailureReason, ImportFailure, ImportedPhoto } from './photoImport/types'
+import { computeRoute, prepareRoute, type RouteFailureReason } from './routeImport/prepareRoute'
 import { NoGpsTray } from './components/NoGpsTray'
+import { SaveFailedAlert, SaveStatusIndicator } from './components/SaveStatus'
+import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
+import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog'
 import { PhotoListPanel } from './components/PhotoListPanel'
 import { PhotoCompareModal } from './components/PhotoCompareModal'
 import { PhotoPreviewModal } from './components/PhotoPreviewModal'
@@ -58,6 +62,7 @@ import {
 } from './handoff/mapPicksWriter'
 import { resolveSetBreakName } from './setSplit/partitionPicksBySet'
 import { useEditorPicksSync } from './hooks/useEditorPicksSync'
+import { useSerialQueue } from './hooks/useSerialQueue'
 
 // File-type routing for the dropzone. KML/GPX → existing corridor
 // parser, JPEG/PNG → photo import pipeline (Phase 3 of photo-map-culling,
@@ -235,20 +240,24 @@ function App() {
     renamePhoto,
     setUse1NmAfterSp,
     setComputedData,
-    saveOriginalKmlText,
+    commitRoute,
     loadOriginalKmlText,
+    isLoading,
+    loadError,
+    retryLoad,
+    saveStatus,
+    saveFailed,
+    flushSession,
+    flushSessionOnUnload,
+    hasUnsavedSession,
   } = useCorridorSessionOPFS(competitionId)
   // Map-style selector — the hook resolves the user's persisted preference
   // against the currently-available styles (tokens can arrive async). The
   // resolved id is passed through `getStyleForId` to obtain either a
   // `mapbox://` URL or an inline raster style spec for MapProviderView.
   const persistMapStyleId = useCallback((id: MapStyleId) => {
-    // OPFS writes can fail (quota, invalidated handle, backend down). Without
-    // a `.catch`, the rejection becomes an unhandledrejection and the user
-    // sees the new style for one render but it silently reverts on reload.
-    setMapStyleId(id).catch((err: unknown) => {
-      console.error('[session] Failed to persist mapStyleId — selection will not survive reload:', err)
-    })
+    // A failed write never rejects; the save status above the map reports it.
+    void setMapStyleId(id)
   }, [setMapStyleId])
   const [mapStyleId, selectMapStyleId, availableStyles] = useMapStyle({
     preferredId: session?.mapStyleId,
@@ -519,6 +528,13 @@ function App() {
   // exactly how the MZB 2026 rally shipped with five wrong legs unnoticed.
   const [courseWarnings, setCourseWarnings] = useState<string[]>([])
   const [warningsDismissed, setWarningsDismissed] = useState(false)
+  // Route import: the file being processed, and what went wrong with the last
+  // one. The notice is a banner for the same reason as the course warnings: the
+  // snackbar is shared with the photo import, whose summary could replace it.
+  const [routeLoading, setRouteLoading] = useState<string | null>(null)
+  const [routeNotice, setRouteNotice] = useState<{ severity: 'warning' | 'error'; text: string } | null>(null)
+  // `commitRoute` must not overlap, and the last dropped route must win.
+  const enqueueRouteImport = useSerialQueue()
   // One serialized import queue per mounted App. Lazy `useState` initializer
   // rather than `useRef(createImportQueue(...))` so the queue is constructed
   // exactly once — the ref form would allocate (and throw away) a queue on every
@@ -549,58 +565,71 @@ function App() {
   // (b) the folder a KML was imported from. If those drift, re-import or
   // re-pick is the explicit fix path.
 
-  const onFiles = useCallback(async (files: File[]) => {
-    const file = files[0]
-    if (!file) return
-    // Capture the source directory for Electron-side save-* default. Only
-    // works inside the desktop app; browser uploads have no disk path.
+  /**
+   * Remember the folder the route came from, as the default for every save
+   * dialog. Only works inside the desktop app; browser uploads have no disk path.
+   */
+  const rememberSourceDir = useCallback((file: File) => {
     try {
-      const api = (window as any)?.electronAPI
-      if (api && typeof api.getPathForFile === 'function') {
-        const fullPath: string = api.getPathForFile(file) || ''
-        if (fullPath) {
-          const sepIdx = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'))
-          const dir = sepIdx > 0 ? fullPath.slice(0, sepIdx) : ''
-          if (dir) {
-            setImportedKmlDir(dir)
-            // Persist to the competition index so photo-helper picks the
-            // same default dir on its next PDF export.
-            if (competitionId && api.competitions?.setWorkingDir) {
-              api.competitions.setWorkingDir(competitionId, dir)
-                .catch((err: unknown) => console.warn('[workingDir] persist failed:', err))
-            }
-          }
-        }
+      const api = window.electronAPI
+      const fullPath = api?.getPathForFile?.(file) || ''
+      const sepIdx = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'))
+      const dir = sepIdx > 0 ? fullPath.slice(0, sepIdx) : ''
+      if (!dir) return
+      setImportedKmlDir(dir)
+      // Persist to the competition index so photo-helper picks the
+      // same default dir on its next PDF export.
+      if (competitionId) {
+        api?.competitions?.setWorkingDir?.(competitionId, dir)
+          .catch((err: unknown) => console.warn('[workingDir] persist failed:', err))
       }
     } catch { /* non-fatal */ }
-    // Store original KML text for export
-    const fileText = await file.text()
-    await saveOriginalKmlText(file.name.toLowerCase().endsWith('.kml') ? fileText : '')
-    const { parseFileToGeoJSON } = await import('./parsers/detect')
-    const parsed = await parseFileToGeoJSON(file)
-    // compute corridors using discipline from URL param (desktop) or session fallback (web).
-    // Rally honors the `use1NmAfterSp` flag; see `effectiveConfig` for details.
+  }, [competitionId])
+
+  /**
+   * Load the first of the given route files. Nothing about the current route
+   * changes until the new one has been parsed and built, and every failure is
+   * shown. Resolves with whether the route is loaded AND stored.
+   */
+  const onFiles = useCallback((files: File[]): Promise<boolean> => enqueueRouteImport(async () => {
+    const [file, ...ignored] = files
+    if (!file) return false
+    setRouteNotice(null)
+    setRouteLoading(file.name)
+    // The map shows one route. Said together with whatever happened to the first
+    // file, so that a dropped RED + BLUE pair is never half-loaded in silence.
+    const ignoredNames = ignored.map(f => f.name).join(', ')
+    const fail = (reason: RouteFailureReason | 'storage') => setRouteNotice({
+      severity: 'error',
+      text: t(`route.failed.${reason}`, { name: file.name })
+        + (ignoredNames ? ` ${t('route.ignored', { ignored: ignoredNames })}` : ''),
+    })
     try {
-      const { gates, points, exactPoints, leftSegments, rightSegments, warnings } = buildPreciseCorridorsAndGates(parsed, effectiveConfig)
-      setCourseWarnings(warnings)
+      // Rally honors the `use1NmAfterSp` flag; see `effectiveConfig` for details.
+      const prepared = await prepareRoute(file, effectiveConfig)
+      if (!prepared.ok) {
+        console.error(`Route import failed (${prepared.reason}):`, prepared.error)
+        fail(prepared.reason)
+        return false
+      }
+      const outcome = await commitRoute(prepared.route, prepared.originalKml)
+      if (outcome === 'rejected') {
+        fail('storage')
+        return false
+      }
+      setCourseWarnings(prepared.warnings)
       setWarningsDismissed(false)
-      await setComputedData({
-        geojson: parsed,
-        gates: gates && gates.length ? ({ type: 'FeatureCollection', features: gates } as any) : null,
-        points: points && points.length ? ({ type: 'FeatureCollection', features: points } as any) : null,
-        exactPoints: exactPoints && exactPoints.length ? ({ type: 'FeatureCollection', features: exactPoints } as any) : null,
-        leftSegments: leftSegments && leftSegments.length ? ({ type: 'FeatureCollection', features: leftSegments } as any) : null,
-        rightSegments: rightSegments && rightSegments.length ? ({ type: 'FeatureCollection', features: rightSegments } as any) : null,
-      })
-    } catch (err) {
-      // Never silently drop everything — users previously lost corridors and
-      // TP markers with no visible hint (feedback 2026-04-23: 16-section race).
-      console.error('buildPreciseCorridorsAndGates failed on upload:', err)
-      setCourseWarnings([`Corridors could not be built from this file: ${err instanceof Error ? err.message : String(err)}`])
-      setWarningsDismissed(false)
-      await setComputedData({ geojson: parsed, gates: null, points: null, exactPoints: null, leftSegments: null, rightSegments: null })
+      rememberSourceDir(file)
+      // `not-saved` needs no notice of its own: the route is on the map and the
+      // "not saved" banner, with its retry, covers it like any other edit.
+      if (ignoredNames) {
+        setRouteNotice({ severity: 'warning', text: t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames }) })
+      }
+      return outcome === 'saved'
+    } finally {
+      setRouteLoading(null)
     }
-  }, [saveOriginalKmlText, effectiveConfig, setComputedData, competitionId])
+  }), [enqueueRouteImport, commitRoute, effectiveConfig, rememberSourceDir, t])
 
   // Recompute when discipline or the rally 1NM toggle changes
   useEffect(() => {
@@ -610,17 +639,10 @@ function App() {
     // Only recompute when input, discipline, or the 1NM flag changed
     if (last && last.geojson === input && last.discipline === effectiveDiscipline && last.use1NmAfterSp === use1NmAfterSp) return
     try {
-      const { gates, points, exactPoints, leftSegments, rightSegments, warnings } = buildPreciseCorridorsAndGates(input, effectiveConfig)
+      const { route, warnings } = computeRoute(input, effectiveConfig)
       setCourseWarnings(warnings)
       setWarningsDismissed(false)
-      setComputedData({
-        geojson: input,
-        gates: gates && gates.length ? ({ type: 'FeatureCollection', features: gates } as any) : null,
-        points: points && points.length ? ({ type: 'FeatureCollection', features: points } as any) : null,
-        exactPoints: exactPoints && exactPoints.length ? ({ type: 'FeatureCollection', features: exactPoints } as any) : null,
-        leftSegments: leftSegments && leftSegments.length ? ({ type: 'FeatureCollection', features: leftSegments } as any) : null,
-        rightSegments: rightSegments && rightSegments.length ? ({ type: 'FeatureCollection', features: rightSegments } as any) : null,
-      })
+      setComputedData(route)
     } catch (err) {
       console.error('buildPreciseCorridorsAndGates failed on recompute:', err)
       setCourseWarnings([`Corridors could not be built from this file: ${err instanceof Error ? err.message : String(err)}`])
@@ -630,6 +652,45 @@ function App() {
       lastComputeSigRef.current = { geojson: input, discipline: effectiveDiscipline, use1NmAfterSp }
     }
   }, [session?.geojson, effectiveDiscipline, use1NmAfterSp, effectiveConfig])
+
+  /**
+   * Record freshly stored photos in the session. Phase 4/6: photos WITH EXIF GPS
+   * become PhotoMarkers and join the capture-dots layer (Phase 4). Photos WITHOUT
+   * GPS get pushed to noGpsPhotos and surface in the bottom-left tray (Phase 6,
+   * ADR-012); they receive a marker only once the user drags one onto the map.
+   *
+   * ONE session write for both lists. As two sequential writes, the second
+   * rebuilt the session from a snapshot taken before the first, so a mixed batch
+   * (any photo lacking GPS) could discard the entire marker batch and leave only
+   * the tray entries. Resolves false when that write failed.
+   */
+  const recordImportedPhotos = useCallback((photos: readonly ImportedPhoto[]): Promise<boolean> => {
+    const newMarkers = photos.flatMap((p): PhotoMarker[] => {
+      const captured = p.exif.capturedAt
+      if (!captured) return []
+      return [{
+        id: p.photoId,
+        photoId: p.photoId,
+        lng: captured.lng,
+        lat: captured.lat,
+        name: p.file.name,
+        contentHash: p.contentHash,
+        capturedAt: {
+          lng: captured.lng,
+          lat: captured.lat,
+          ...(captured.altitude !== undefined ? { altitude: captured.altitude } : {}),
+          ...(p.exif.timestamp ? { timestamp: p.exif.timestamp } : {}),
+        },
+      }]
+    })
+    const newNoGps: NoGpsPhoto[] = photos.filter(p => !p.exif.capturedAt).map((p) => ({
+      photoId: p.photoId,
+      filename: p.file.name,
+      contentHash: p.contentHash,
+      ...(p.exif.timestamp ? { timestamp: p.exif.timestamp } : {}),
+    }))
+    return commitImportedPhotos(newMarkers, newNoGps)
+  }, [commitImportedPhotos])
 
   /**
    * Run ONE photo-import batch to completion. ALWAYS resolves — every failure is
@@ -651,65 +712,33 @@ function App() {
     files: File[],
     report: (done: number) => void,
   ): Promise<void> => {
-    // ADR-020 re-import dedup: the content hashes already in this competition
-    // (placed markers + no-GPS tray) so importPhotosToStorage skips re-importing
-    // the same photo and leaves the original (and its placement / flag / edits)
-    // untouched.
-    //
-    // Read at RUN time from the session hook's live ref — NEVER from this
-    // component's render closure. The closure snapshot is frozen at the render
-    // that created the callback, so a drop arriving while an earlier import was
-    // still hashing captured a set that predated that import's commit: no
-    // duplicate was detected and every file was imported a second time under a
-    // fresh random `pm-` id.
-    const existingContentHashes = getExistingContentHashes()
     try {
-      const result = await importPhotosToStorage(storage, photosDir, files, {
+      const result = await importPhotosInChunks(storage, photosDir, files, {
         // The queue owns the bar and aggregates across queued batches, so it only
         // needs this batch's running count — it already knows the batch size.
-        onProgress: report,
-        existingContentHashes,
+        report,
+        // ADR-020 re-import dedup: the content hashes already in this competition
+        // (placed markers + no-GPS tray), so that re-importing the same photo is
+        // skipped and leaves the original (and its placement / flag / edits)
+        // untouched.
+        //
+        // Read at RUN time from the session hook's live ref — NEVER from this
+        // component's render closure. The closure snapshot is frozen at the render
+        // that created the callback, so a drop arriving while an earlier import was
+        // still hashing captured a set that predated that import's commit: no
+        // duplicate was detected and every file was imported a second time under a
+        // fresh random `pm-` id.
+        getExistingContentHashes,
+        commit: recordImportedPhotos,
       })
-      // Phase 4/6: surface imported photos. Photos WITH EXIF GPS become
-      // PhotoMarkers and join the capture-dots layer (Phase 4). Photos
-      // WITHOUT GPS get pushed to noGpsPhotos and surface in the
-      // bottom-left tray (Phase 6, ADR-012); they receive a marker only
-      // once the user drags one onto the map.
-      if (result.ok.length > 0) {
-        const withGps = result.ok.filter(p => p.exif.capturedAt !== undefined)
-        const withoutGps = result.ok.filter(p => p.exif.capturedAt === undefined)
-        // ONE session write for both lists. As two sequential writes, the
-        // second rebuilt the session from a snapshot taken before the first,
-        // so a mixed batch (any photo lacking GPS) could discard the entire
-        // marker batch and leave only the tray entries.
-        const newMarkers: PhotoMarker[] = withGps.map((p) => {
-          const captured = p.exif.capturedAt!
-          return {
-            id: p.photoId,
-            photoId: p.photoId,
-            lng: captured.lng,
-            lat: captured.lat,
-            name: p.file.name,
-            contentHash: p.contentHash,
-            capturedAt: {
-              lng: captured.lng,
-              lat: captured.lat,
-              ...(captured.altitude !== undefined ? { altitude: captured.altitude } : {}),
-              ...(p.exif.timestamp ? { timestamp: p.exif.timestamp } : {}),
-            },
-          }
-        })
-        const newNoGps: NoGpsPhoto[] = withoutGps.map((p) => ({
-          photoId: p.photoId,
-          filename: p.file.name,
-          contentHash: p.contentHash,
-          ...(p.exif.timestamp ? { timestamp: p.exif.timestamp } : {}),
-        }))
-        await commitImportedPhotos(newMarkers, newNoGps)
-      }
       const dupCount = result.duplicates?.length ?? 0
       const dupSuffix = dupCount > 0 ? ` ${t('photo.import.duplicatesSkipped', { count: dupCount })}` : ''
-      if (result.ok.length === 0 && result.failed.length === 0 && dupCount > 0) {
+      if (!result.sessionSaved) {
+        // The photos are on the map, but only in memory. Success would be a lie
+        // the user finds out about after a reload (PAR-MC-N11, UX-N04).
+        const failText = result.failed.length > 0 ? ` ${summarizeFailures(result.failed, t).text}` : ''
+        setSnack({ severity: 'error', text: t('photo.import.notSaved', { count: result.ok.length }) + failText + dupSuffix })
+      } else if (result.ok.length === 0 && result.failed.length === 0 && dupCount > 0) {
         // Every selected file was already imported — nothing new, nothing failed.
         setSnack({ severity: 'info', text: t('photo.import.allDuplicates', { count: dupCount }) })
       } else if (result.failed.length === 0) {
@@ -746,7 +775,7 @@ function App() {
     // and clears it only once EVERY queued batch has drained. Clearing it here
     // would blank the bar the moment the first of two queued imports finished,
     // leaving the second running with no visible feedback at all.
-  }, [t, commitImportedPhotos, getExistingContentHashes])
+  }, [t, recordImportedPhotos, getExistingContentHashes])
 
   /**
    * Entry point for every photo import (drag-drop, file picker, bundled sample).
@@ -773,14 +802,17 @@ function App() {
     return importQueue.enqueue(files.length, (report) => runPhotoImport(storage, photosDir, files, report))
   }, [storage, photosDir, t, importQueue, runPhotoImport])
 
-  // Phase 9 — Send-to-editor button handler. Flushes the pending
-  // map-picks write FIRST (ADR-009 navigation-flush requirement) so a
-  // toggle made within the 300ms debounce window before the click still
-  // lands on disk before photo-helper opens. If the flush rejects
-  // (quota / OPFS InvalidStateError) we abort navigation — otherwise
-  // photo-helper would open against a stale handoff file with no UI
-  // signal that the picks didn't make it.
-  const handleSendToEditor = useCallback(async () => {
+  // Leaving for the menu or the editor. `isLeaving` covers the wait for the last
+  // save; `leaveTarget` is set when that save failed and the user has to decide.
+  const [isLeaving, setIsLeaving] = useState(false)
+  const [leaveTarget, setLeaveTarget] = useState<'home' | 'editor' | null>(null)
+  // Set once the user has chosen to leave without saving, so the browser does
+  // not ask the same question again (see the `beforeunload` effect).
+  const leavingUnsavedRef = useRef(false)
+
+  /** Store everything still owed: the session, and the picks for the editor. */
+  const saveBeforeLeaving = useCallback(async (): Promise<boolean> => {
+    const sessionSaved = await flushSession()
     try {
       // Write the CURRENT picks synchronously at click time, THEN flush — don't
       // rely on the debounced [markers] effect having already scheduled the
@@ -801,11 +833,20 @@ function App() {
       await flushPendingMapPicks()
     } catch (err) {
       console.error('flushPendingMapPicks failed before nav:', err)
-      setSnack({ severity: 'error', text: t('photo.handoff.flushFailed') })
+      return false
+    }
+    return sessionSaved
+  }, [flushSession, storage, competitionDir, markers, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
+
+  /** Open the menu or the editor, without any further saving. */
+  const navigateTo = useCallback((target: 'home' | 'editor') => {
+    const api = window.electronAPI
+    if (target === 'home') {
+      if (api?.goHome) api.goHome()
+      else window.location.href = '/'
       return
     }
     if (!competitionId) return
-    const api = (window as { electronAPI?: { navigateToApp?: (app: string, id: string) => void } }).electronAPI
     if (api?.navigateToApp) {
       api.navigateToApp('photo-helper', competitionId)
     } else {
@@ -819,7 +860,32 @@ function App() {
       // rendering with, so the two apps can never disagree.
       window.location.href = buildEditorHref(competitionId, effectiveDiscipline)
     }
-  }, [competitionId, storage, competitionDir, markers, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline, t])
+  }, [competitionId, effectiveDiscipline])
+
+  /**
+   * Save, then leave. When saving fails, stay and ask: the editor would open
+   * against stale picks, and edits made since the last good save would be lost
+   * (STO-20, UX-N11).
+   */
+  const leaveFor = useCallback(async (target: 'home' | 'editor') => {
+    setIsLeaving(true)
+    const saved = await saveBeforeLeaving()
+    // Reset even when navigating: the browser may restore this very page from its
+    // back/forward cache, and the buttons must work then.
+    setIsLeaving(false)
+    setLeaveTarget(saved ? null : target)
+    if (saved) navigateTo(target)
+  }, [saveBeforeLeaving, navigateTo])
+
+  // Phase 9 — Send-to-editor button handler, shared with the header button.
+  const handleSendToEditor = useCallback(() => { void leaveFor('editor') }, [leaveFor])
+
+  /** Retry a failed save on request, and say when it has worked. */
+  const handleRetrySave = useCallback(async () => {
+    // Replaces a "not saved" message of a photo import, which would otherwise
+    // stay on screen after it stopped being true.
+    if (await flushSession()) setSnack({ severity: 'success', text: t('save.recovered') })
+  }, [flushSession, t])
 
   // Phase 8a — mirror the in-memory photo markers into map-picks.json
   // every time they change. The writer debounces (300ms) so rapid flag
@@ -836,12 +902,32 @@ function App() {
 
   // Pagehide-flush. Fire-and-forget per ADR-009 (async OPFS won't fully
   // settle before unload, but kicking the timer is strictly better than
-  // letting the debounce drop the latest changes).
+  // letting the debounce drop the latest changes). It is also the only chance to
+  // save when the desktop menu (Alt+Home, Alt+1) loads another page: the main
+  // process does not ask this renderer first.
   useEffect(() => {
-    const onPageHide = () => { void flushPendingMapPicks() }
+    const onPageHide = () => {
+      flushSessionOnUnload()
+      flushPendingMapPicks().catch((err: unknown) => {
+        console.error('[mapPicks] flush while leaving failed:', err)
+      })
+    }
     window.addEventListener('pagehide', onPageHide)
     return () => window.removeEventListener('pagehide', onPageHide)
-  }, [])
+  }, [flushSessionOnUnload])
+
+  // Let the browser ask before a tab with unsaved work is closed or reloaded.
+  // Not in the desktop app: Electron shows no question there, it silently refuses
+  // to close the window. Registered only while something may be unsaved, because a
+  // permanent listener keeps some browsers from caching the page.
+  useEffect(() => {
+    if (window.electronAPI?.isElectron || (saveStatus !== 'saving' && saveStatus !== 'failed')) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedSession() && !leavingUnsavedRef.current) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [saveStatus, hasUnsavedSession])
 
   // Phase C — read photo-helper-picks.json on competition load and on
   // visibilitychange. Newer-wins applies remote labels to local markers.
@@ -1081,6 +1167,23 @@ function App() {
     setIsDragOver(false)
   }, [])
 
+  /** Route a drop or a file selection to the route and photo imports. */
+  const importFiles = useCallback(async (files: File[]): Promise<void> => {
+    const { kml, image, unsupported } = classifyDroppedFiles(files)
+    if (unsupported.length > 0) {
+      setSnack({
+        severity: 'warning',
+        text: t('photo.import.unsupported', { name: unsupported.map(f => f.name).join(', ') }),
+      })
+    }
+    // Mixed batches: parse the KML and import photos in parallel. Neither
+    // path blocks the other (ADR-021 implicit routing).
+    const tasks: Promise<unknown>[] = []
+    if (kml.length) tasks.push(onFiles(kml))
+    if (image.length) tasks.push(handlePhotoFiles(image))
+    await Promise.all(tasks)
+  }, [onFiles, handlePhotoFiles, t])
+
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     const types = e.dataTransfer?.types ? Array.from(e.dataTransfer.types as any) : []
     const isMarkerDrag = types.includes('application/x-photo-marker') || types.includes('application/x-ground-marker')
@@ -1102,43 +1205,25 @@ function App() {
     } else if (dt.files && dt.files.length) {
       for (let i = 0; i < dt.files.length; i++) dropped.push(dt.files[i])
     }
-    const { kml, image, unsupported } = classifyDroppedFiles(dropped)
-    if (unsupported.length > 0) {
-      setSnack({
-        severity: 'warning',
-        text: t('photo.import.unsupported', { name: unsupported.map(f => f.name).join(', ') }),
-      })
-    }
-    // Mixed batches: parse the KML and import photos in parallel. Neither
-    // path blocks the other (ADR-021 implicit routing).
-    const tasks: Promise<unknown>[] = []
-    if (kml.length) tasks.push(onFiles(kml))
-    if (image.length) tasks.push(handlePhotoFiles(image))
-    await Promise.all(tasks)
-  }, [onFiles, handlePhotoFiles, t])
+    await importFiles(dropped)
+  }, [importFiles])
 
   const onClickSelectFile = useCallback(() => {
     fileInputRef.current?.click()
   }, [])
 
   const onFileInputChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files
-    if (!fileList || fileList.length === 0) return
-    const selected = Array.from(fileList)
-    const { kml, image, unsupported } = classifyDroppedFiles(selected)
-    if (unsupported.length > 0) {
-      setSnack({
-        severity: 'warning',
-        text: t('photo.import.unsupported', { name: unsupported.map(f => f.name).join(', ') }),
-      })
+    const input = e.target
+    const selected = Array.from(input.files ?? [])
+    if (selected.length === 0) return
+    try {
+      await importFiles(selected)
+    } finally {
+      // allow selecting the same file again later, above all one that failed and
+      // has been repaired meanwhile
+      input.value = ''
     }
-    const tasks: Promise<unknown>[] = []
-    if (kml.length) tasks.push(onFiles(kml))
-    if (image.length) tasks.push(handlePhotoFiles(image))
-    await Promise.all(tasks)
-    // allow selecting the same file again later
-    e.target.value = ''
-  }, [onFiles, handlePhotoFiles, t])
+  }, [importFiles])
 
   // Load the bundled sample competition (local demo builds) through the normal
   // import pipeline: read each bundled file via Electron, rebuild File objects,
@@ -1167,21 +1252,24 @@ function App() {
         files.push(new File([bytes], f.name, { type: f.type }))
       }
       const { kml, image } = classifyDroppedFiles(files)
-      const tasks: Promise<unknown>[] = []
-      if (kml.length) tasks.push(onFiles(kml))
-      if (image.length) tasks.push(handlePhotoFiles(image))
-      await Promise.all(tasks)
+      const [routeLoaded] = await Promise.all([
+        kml.length > 0 ? onFiles(kml) : true,
+        handlePhotoFiles(image),
+      ])
       // Auto-pick the imported sample photos as TRACK photos so the demo is
       // complete end to end: the picks cross the handoff and the Photo Editor
       // shows them (otherwise the editor stays empty — feedback). Only flags
       // un-categorised GPS markers (the freshly-imported sample); operates on the
       // latest markers via the updater, not the closure snapshot.
       let flaggedMarkers: typeof markers = []
-      await persistMarkers((prev) => {
+      const sessionSaved = await persistMarkers((prev) => {
         const next = prev.map(m => (m.photoId && !m.flag) ? { ...m, flag: 'pick-track' as const } : m)
         flaggedMarkers = next
         return next
       })
+      // The imports report their own failures instead of throwing. Without this
+      // check the sample would count as loaded and never be retried.
+      if (!routeLoaded || !sessionSaved) throw new Error('The sample was not stored')
       // Write ALL picks to the handoff file synchronously and flush, rather than
       // waiting for the debounced [markers] effect. Without this, opening the
       // editor right after import races the 300ms debounce and lands on a
@@ -1225,11 +1313,9 @@ function App() {
         // Only consume the pending marker if the import actually succeeded —
         // otherwise leave it so the next open retries (loadSample swallows its
         // own errors and resolves either way).
-        if (await loadSample()) {
-          await api.clearPending?.(competitionId)
-        } else {
-          sampleAutoImportRef.current = false
-        }
+        // The guard stays set: this effect also runs when the route changes, so
+        // re-arming it here would import again and again while saving fails.
+        if (await loadSample()) await api.clearPending?.(competitionId)
       } catch (e) {
         console.warn('[sample] auto-import failed:', e)
         sampleAutoImportRef.current = false
@@ -1558,29 +1644,27 @@ function App() {
               {competitionId && (
                 <IconButton
                   size="small"
-                  onClick={() => {
-                    if (window.electronAPI?.goHome) window.electronAPI.goHome()
-                    else window.location.href = '/'
-                  }}
+                  onClick={() => { void leaveFor('home') }}
+                  disabled={isLeaving}
                   sx={{ color: 'white' }}
                   title={t('app.backToMenu')}
                 >
-                  <Home />
+                  {isLeaving ? <CircularProgress size={20} color="inherit" /> : <Home />}
                 </IconButton>
               )}
               {/* Routed through handleSendToEditor rather than calling
                   navigateToApp directly. Two reasons: it carries the browser
                   fallback (buildEditorHref stamps ?discipline=, which the web
-                  build has no launcher to supply), and it awaits
-                  flushPendingMapPicks first — the map-picks writer debounces
-                  300 ms, so navigating straight away could drop the last flag or
+                  build has no launcher to supply), and it saves the session and
+                  the map-picks first — the map-picks writer debounces 300 ms, so navigating straight away could drop the last flag or
                   label change. The panel's own button has always gone through
                   this path; the header one did not. */}
               {competitionId && (
                 <Button
                   size="small"
                   variant="outlined"
-                  onClick={() => { void handleSendToEditor() }}
+                  onClick={handleSendToEditor}
+                  disabled={isLeaving}
                   startIcon={<PhotoCamera sx={{ fontSize: 18 }} />}
                   sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 0.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' } }}
                 >
@@ -1591,6 +1675,7 @@ function App() {
               {competitionName && (
                 <Chip label={competitionName} size="small" sx={{ ml: 1, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
               )}
+              <SaveStatusIndicator status={saveStatus} />
             </Box>
             <Tooltip title={t('app.tour.help.button')}>
               <IconButton size="small" onClick={handleStartTour} sx={{ color: 'white' }} aria-label={t('app.tour.help.button')} data-tour="help">
@@ -1657,6 +1742,24 @@ function App() {
             )}
           </Box>
         </Box>
+        {saveFailed && (
+          <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
+        )}
+        {routeLoading !== null && (
+          <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ borderRadius: 0 }}>
+            {t('route.loading', { name: routeLoading })}
+          </Alert>
+        )}
+        {routeNotice && (
+          <Alert
+            severity={routeNotice.severity}
+            onClose={() => setRouteNotice(null)}
+            sx={{ borderRadius: 0, overflowWrap: 'anywhere' }}
+            data-testid="route-notice"
+          >
+            {routeNotice.text}
+          </Alert>
+        )}
         {courseWarnings.length > 0 && !warningsDismissed && (
           <Alert
             severity="warning"
@@ -1775,6 +1878,28 @@ function App() {
           </Box>
         </Container>
       </Box>
+      {loadError && (
+        <SessionLoadErrorDialog
+          error={loadError}
+          loading={isLoading}
+          onRetry={() => retryLoad()}
+          onStartEmpty={() => retryLoad({ discardDamaged: true })}
+          // Nothing to save on the way out: there is no open session.
+          onHome={competitionId ? () => navigateTo('home') : undefined}
+        />
+      )}
+      {leaveTarget && (
+        <LeaveUnsavedDialog
+          saving={isLeaving}
+          onStay={() => setLeaveTarget(null)}
+          onRetry={() => { void leaveFor(leaveTarget) }}
+          onLeave={() => {
+            leavingUnsavedRef.current = true
+            setLeaveTarget(null)
+            navigateTo(leaveTarget)
+          }}
+        />
+      )}
       <PhotoCompareModal
         open={compareVariants !== null}
         markers={compareVariants ?? []}
