@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { CompetitionsIndex } from '@airq/competitions'
 import type {
   DirectoryHandle,
+  ReadJSONResult,
+  SafeReadStorage,
   StorageHandles,
-  StorageInterface,
 } from '@airq/shared-storage'
 
 type MockDir = DirectoryHandle & { children: Map<string, MockDir>; files: Map<string, unknown> }
@@ -17,7 +18,7 @@ function makeMockDir(path: string): MockDir {
 }
 
 function createMockStorage(): {
-  storage: StorageInterface
+  storage: SafeReadStorage
   handles: StorageHandles
   root: MockDir
 } {
@@ -26,7 +27,7 @@ function createMockStorage(): {
 
   const handles: StorageHandles = { root, sessions }
 
-  const storage: StorageInterface = {
+  const storage: SafeReadStorage = {
     async init() {
       return handles
     },
@@ -41,6 +42,10 @@ function createMockStorage(): {
     async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
       const v = (dir as MockDir).files.get(name)
       return v === undefined ? null : (v as T)
+    },
+    async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
+      const v = (dir as MockDir).files.get(name)
+      return v === undefined ? { status: 'missing' } : { status: 'ok', data: v as T }
     },
     async savePhotoFile() {},
     async getPhotoBlob() {

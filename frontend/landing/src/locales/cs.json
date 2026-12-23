@@ -34,7 +34,15 @@
     "cleanupMsg": "{{count}} soutěží je starších než 30 dní. Chcete je smazat?",
     "cleanupExcess": "Máte {{count}} soutěží (max 10). Zvažte smazání starších.",
     "cleanupConfirm": "Smazat {{count}} starých soutěží včetně všech fotek? Tuto akci nelze vrátit zpět.",
-    "cleanupPartial": "Nepodařilo se smazat: {{names}}"
+    "cleanupPartial": "Nepodařilo se smazat: {{names}}",
+    "loadFailed": "Seznam soutěží se nepodařilo načíst. Uložená data zůstala beze změny. Zkuste to znovu; pokud to nepomůže, zavřete ostatní karty s touto aplikací a restartujte prohlížeč. V anonymním okně nemusí být úložiště dostupné.",
+    "retry": "Zkusit znovu",
+    "retrying": "Načítám…",
+    "actionFailed": "Změnu se nepodařilo uložit: {{error}}",
+    "recoveredDamaged": "Seznam soutěží byl poškozený, proto jsme ho sestavili znovu z uložených dat. Počet nalezených soutěží: {{count}}.",
+    "recoveredMissing": "Seznam soutěží chyběl, proto jsme ho sestavili znovu z uložených dat. Počet nalezených soutěží: {{count}}.",
+    "recoveredNone": "Seznam soutěží byl poškozený a v úložišti jsme nenašli žádnou soutěž.",
+    "recoveredCheckDiscipline": "U těchto soutěží neznáme disciplínu a zobrazují se jako Rally. Než je otevřete, zkontrolujte ji: {{names}}"
   },
   "discipline": {
     "precision": "Precision",
