@@ -60,7 +60,7 @@ jobs:
         working-directory: frontend
         run: |
           set -euo pipefail
-          for pkg in @airq/map-corridors @airq/photo-helper @airq/landing @airq/competitions; do
+          for pkg in @airq/map-corridors @airq/photo-helper @airq/landing @airq/competitions @airq/desktop; do
             echo "::group::$pkg"
             pnpm --filter "$pkg" test
             echo "::endgroup::"

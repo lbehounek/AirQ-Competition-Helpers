@@ -283,6 +283,9 @@ surface in code review / release notes.
   `tsconfig.app.json`), because declaring the workspace dependency changes
   `pnpm-lock.yaml`. Declare `"@airq/competitions": "workspace:*"` and switch the
   import when the lockfile is next touched.
+- **Also:** `desktop/__tests__/launcherCleanup.test.js` imports `jsdom`, which
+  `@airq/desktop` does not declare; it resolves only because the workspace
+  installs hoisted. Add it to desktop's `devDependencies` in the same change.
 - **Risk if left:** a malformed index is caught on the start page only.
 - **Action:** the rest of Phase 1.7 and 1.8 of `docs/FIREBASE_WEB_DEPLOYMENT.md`.
 - **Effort:** ~2 hours including desktop regression testing.
