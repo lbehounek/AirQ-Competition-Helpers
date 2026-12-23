@@ -12,6 +12,12 @@ fi
 # Source the configuration
 source deploy.conf
 
+# Refuse a half-filled config before anything is built or deleted (SEC-14). If
+# the guard itself is missing, stop as well.
+source ./guard.sh || { echo "❌ guard.sh not found next to this script."; exit 1; }
+print_deprecation_notice
+require_complete_config DEV
+
 APP_NAME="$1" # optional: e.g., map-corridors or photo-helper
 
 build_and_stage() {

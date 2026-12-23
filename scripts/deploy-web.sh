@@ -42,29 +42,26 @@ source .envrc 2>/dev/null || true
 echo "=== Building (channel: $CHANNEL, out: $WEB_OUT) ==="
 WEB_OUT="$WEB_OUT" bash scripts/build-web.sh
 
-# firebase.json hard-codes `"public": "public"`, and this CLI has no `--public`
-# flag (verified: `firebase deploy --help` offers only --only / --config /
-# --message). So a non-default WEB_OUT needs a generated config. It is written
-# beside firebase.json because Hosting resolves `public` relative to the config
-# file's own directory.
-CONFIG_ARG=()
-GENERATED_CONFIG=""
-if [ "$WEB_OUT" != "public" ]; then
-  # Absolute path: $FIREBASE runs as `pnpm --dir frontend exec firebase`, so
-  # the CLI's cwd is frontend/ and a relative --config would be looked up as
-  # frontend/.firebase-deploy.generated.json ("Could not load config file").
-  # The file itself stays beside firebase.json so `public` still resolves
-  # relative to the repo root.
-  GENERATED_CONFIG="$REPO_ROOT/.firebase-deploy.generated.json"
-  node -e '
-    const fs = require("fs");
-    const cfg = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
-    cfg.hosting.public = process.argv[1];
-    fs.writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2) + "\n");
-  ' "$WEB_OUT" "$GENERATED_CONFIG"
-  CONFIG_ARG=(--config "$GENERATED_CONFIG")
-  echo "=== Generated $GENERATED_CONFIG (public -> $WEB_OUT) ==="
-fi
+# The deployed config is ALWAYS generated from firebase.json, for two reasons:
+#   - the one-year immutable cache rules must name the files this build really
+#     shipped, otherwise a missing chunk's 404 is cached for a year as well
+#     (SEC-04, see scripts/hosting-config.mjs);
+#   - firebase.json hard-codes `"public": "public"`, and this CLI has no
+#     `--public` flag (verified: `firebase deploy --help` offers only --only /
+#     --config / --message), so a non-default WEB_OUT needs its own config.
+#
+# Absolute path: $FIREBASE runs as `pnpm --dir frontend exec firebase`, so the
+# CLI's cwd is frontend/ and a relative --config would be looked up as
+# frontend/.firebase-deploy.generated.json ("Could not load config file"). The
+# file itself stays beside firebase.json because Hosting resolves `public`
+# relative to the config file's own directory.
+GENERATED_CONFIG="$REPO_ROOT/.firebase-deploy.generated.json"
+# Removed however the script ends: `set -e` leaves at a failed deploy, long before
+# the last line. Single generated file, safe to remove; every run writes it anew.
+trap 'rm -f "$GENERATED_CONFIG"' EXIT
+node scripts/hosting-config.mjs "$WEB_OUT" "$GENERATED_CONFIG"
+CONFIG_ARG=(--config "$GENERATED_CONFIG")
+echo "=== Generated $GENERATED_CONFIG (public -> $WEB_OUT) ==="
 
 if [ "$CHANNEL" = "live" ]; then
   echo "=== DEPLOYING TO PRODUCTION ($PROJECT) ==="
@@ -97,64 +94,13 @@ fi
 echo "=== Verifying $BASE ==="
 FAIL=0
 
-# NOTE on `|| true` throughout this section: the script runs under
-# `set -euo pipefail`, so a non-matching grep or a failed curl inside a command
-# substitution aborts the whole script — silently, and only AFTER the deploy has
-# already published. That turns "the check could not run" into an invisible
-# early exit rather than a reported failure. Every substitution below is
-# therefore made non-fatal and its emptiness treated as a FAILED check, never as
-# a passing one.
-check_code() {  # <path> <label>
-  CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE$1" || true)
-  printf '  %-34s HTTP %s\n' "$2" "${CODE:-(no response)}"
-  [ "$CODE" = "200" ] || FAIL=1
-}
-check_code "/" "landing"
-check_code "/map-corridors/" "map-corridors"
-check_code "/photo-helper/" "photo-helper"
-
-# The worker must come back as real JavaScript. When it is missing, Hosting's
-# SPA rewrite returns index.html with a 200 and text/html; the worker then dies
-# silently and the map renders a grey canvas having requested zero tiles.
-WORKER=$(ls "$WEB_OUT"/map-corridors/assets/maplibre-gl-worker-*.js 2>/dev/null | head -1 || true)
-if [ -z "$WORKER" ]; then
-  echo "  FAIL: no local worker asset to verify against" >&2
-  FAIL=1
-else
-  WORKER=$(basename "$WORKER")
-  CT=$(curl -s -o /dev/null -w '%{content_type}' --max-time 30 "$BASE/map-corridors/assets/$WORKER" || true)
-  printf '  %-34s %s\n' "maplibre worker content-type" "${CT:-(no response)}"
-  case "$CT" in
-    *javascript*) ;;
-    *) echo "  FAIL: worker is not being served as JavaScript" >&2; FAIL=1 ;;
-  esac
-fi
-
-# Last line of defence on the public origin: no Mapbox token may be served.
-#
-# This MUST fail closed. Previously a 404, a 5xx, a DNS failure or a timeout all
-# produced an empty body, `grep -c` printed 0, and the check reported "clean"
-# while never having read the bundle at all — announcing a verified deploy on no
-# evidence. `curl -sf` now makes a non-2xx an explicit failure.
-VENDOR=$(curl -s --max-time 30 "$BASE/map-corridors/" | grep -oE 'assets/vendor-map-[A-Za-z0-9_-]+\.js' | head -1 || true)
-if [ -z "$VENDOR" ]; then
-  echo "  FAIL: could not locate the vendor-map chunk — token check inconclusive" >&2
-  FAIL=1
-else
-  if BODY=$(curl -sf --max-time 30 "$BASE/map-corridors/$VENDOR"); then
-    LEAK=$(printf '%s' "$BODY" | grep -cE '(pk|sk)\.ey[A-Za-z0-9_.-]{20,}' || true)
-    printf '  %-34s %s (must be 0)\n' "map tokens in served bundle" "$LEAK"
-    [ "$LEAK" = "0" ] || FAIL=1
-  else
-    echo "  FAIL: could not fetch $VENDOR — token check inconclusive" >&2
-    FAIL=1
-  fi
-fi
-
-# Single generated file, safe to remove; it is regenerated on every run.
-if [ -n "$GENERATED_CONFIG" ]; then
-  rm -f "$GENERATED_CONFIG"
-fi
+# Entry pages and their cache headers, missing chunks, every shipped asset (the
+# MapLibre worker included) and a token scan of EVERY served page and script.
+# The scan used to read only vendor-map, although the app's tokens are inlined
+# into its index chunk (SEC-20). The script fails closed: a request that errors
+# is a failure, never "clean". `|| FAIL=1` keeps `set -e` from ending the run
+# before the verdict below is printed.
+node scripts/check-web-hosting.mjs "$BASE" "$WEB_OUT" || FAIL=1
 
 [ "$FAIL" = "0" ] || { echo "=== VERIFICATION FAILED — investigate before announcing ===" >&2; exit 1; }
 echo "=== Deployed and verified: $BASE ==="

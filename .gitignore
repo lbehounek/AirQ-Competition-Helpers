@@ -8,6 +8,7 @@ TODO.md
 
 # Playwright E2E artifacts
 test-results/
+test-results-web/
 playwright-report/
 playwright/.cache/
 
@@ -156,6 +157,7 @@ mzb2026.zip
 /public-deploy-*/
 /public-preview*/
 
-# Temporary Hosting config written by scripts/deploy-web.sh for a non-default
-# WEB_OUT. The script removes it, but a killed run can leave one behind.
+# Temporary Hosting config written by scripts/deploy-web.sh on every deploy. The
+# script removes it when it ends, also after a failure, but a killed run
+# (SIGKILL, power loss) can leave one behind.
 /.firebase-deploy.generated.json

@@ -45,6 +45,10 @@ WEB_OUT="${WEB_OUT:-public}"
 # happens to be set up for desktop work.
 export VITE_MAPBOX_TOKEN=
 export VITE_MAPYCZ_TOKEN=
+# Read only by map/providers.ts, which nothing imports today. Blanked as well so
+# that a future import cannot publish the key unnoticed (SEC-20): like the Mapy
+# token it has no recognisable shape, so the scan below could not find it.
+export VITE_MAPTILER_KEY=
 
 echo "=== Building sub-apps (photo-helper, map-corridors, landing) ==="
 pnpm --dir frontend --filter @airq/photo-helper build
@@ -104,7 +108,8 @@ echo "No map tokens found in $WEB_OUT/ ($FILE_COUNT files scanned)."
 # with `new URL('./maplibre-gl-worker.mjs', import.meta.url)`. Rollup cannot follow a
 # constructed string, so before src/config/initMapWorker.ts re-declared it with
 # `?worker&url`, the chunk was simply never emitted. The failure was invisible:
-# Firebase's SPA rewrite answers a missing asset with index.html, so the worker
+# Firebase's SPA rewrite answered a missing asset with index.html (a 404 since
+# 2026-12-23, see scripts/hosting-config.mjs), so the worker
 # "loaded" as HTML, died silently, and the map rendered a grey canvas having
 # requested ZERO tiles. No console error, no build warning, full green test suite.
 #
