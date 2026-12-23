@@ -1,5 +1,33 @@
 name: Build Desktop App
 
+# HOW A MERGE BECOMES A PUBLIC WINDOWS RELEASE
+#
+#   merge -> tag-on-merge.yml pushes desktop-vX.Y.Z and dispatches this workflow
+#   at that tag -> one run, every job on the tagged commit:
+#
+#     unit-tests ----+
+#                    +--> release (DRAFT) --+
+#     build-windows -+                      +--> publish (draft -> public)
+#     e2e ----------------------------------+
+#
+# WHY (TST-07 / SEC-07 / SEC-N06): the release used to go public as soon as the
+# exe was built, while the tests of the same commit were still running. A broken
+# merge became the "Latest" download within minutes and nothing could stop it.
+#
+# - The suites are CALLED here (workflow_call) instead of waiting for the runs
+#   the push to main starts. `needs` then guarantees the same commit and a
+#   finished run. Watching another workflow's run would need polling, and could
+#   not tell "not started yet" from "never will". The cost is that both suites
+#   run twice per release.
+# - Unit tests failed  -> no release at all, not even a draft.
+# - e2e failed         -> the draft stays, with both files, visible only to people
+#   with write access. A flaky run: use "Re-run failed jobs", which repeats e2e
+#   and then publishes. A real defect: fix it in a new PR; the draft can be
+#   deleted, and the next merge gets the next version number.
+# - Users keep the previous release as "Latest" until `publish` has run.
+# - The tag exists in every case, so a version number can be skipped.
+# - A manual run on a branch is unchanged: it only builds the exe as an artifact.
+
 on:
   # Manual trigger from GitHub UI
   workflow_dispatch:
@@ -14,7 +42,21 @@ on:
     tags:
       - 'desktop-v*'
 
+# Only the two release jobs write, and they ask for it themselves.
+permissions:
+  contents: read
+
 jobs:
+  # Jobs that call a workflow cannot set timeout-minutes; test.yml and e2e.yml
+  # cap their own.
+  unit-tests:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    uses: ./.github/workflows/test.yml
+
+  e2e:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    uses: ./.github/workflows/e2e.yml
+
   build-windows:
     runs-on: windows-latest
     # Recent runs take ~5 min; 30 leaves headroom for a cold cache while still
@@ -109,15 +151,15 @@ jobs:
           Get-ChildItem dist/*.exe | Format-Table Name, Length
 
       - name: Upload executable
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: photo-helper-v${{ steps.get_version.outputs.VERSION }}
           path: frontend/desktop/dist/*.exe
           if-no-files-found: error
 
-  # Create GitHub Release when triggered by tag
+  # Create the GitHub Release as a draft when triggered by tag
   release:
-    needs: build-windows
+    needs: [unit-tests, build-windows]
     if: startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -125,20 +167,48 @@ jobs:
       contents: write
 
     steps:
+      # The action below would turn an already public release back into a draft
+      # and swap its files before e2e has passed on them. Running a published tag
+      # again is therefore refused; a leftover draft may be rebuilt.
+      - name: Refuse to touch a published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if out=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then
+            if [ "$out" != "true" ]; then
+              echo "::error::$TAG is already published. Release a new version instead of replacing its files."
+              exit 1
+            fi
+            echo "$TAG is still a draft: rebuilding it."
+          elif [[ "$out" == *"release not found"* ]]; then
+            echo "No release for $TAG yet."
+          else
+            # Not knowing is not the same as "not published".
+            echo "::error::Could not check whether $TAG is published: $out"
+            exit 1
+          fi
+
+      # Only the exe artifact: e2e uploads its report into this same run.
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: photo-helper-v*
           path: artifacts
 
       - name: Extract version from tag
         id: tag_version
         run: echo "VERSION=${GITHUB_REF_NAME#desktop-v}" >> $GITHUB_OUTPUT
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v3
+      - name: Create draft release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           name: Desktop App v${{ steps.tag_version.outputs.VERSION }}
-          draft: false
+          # The `publish` job below makes it public.
+          draft: true
+          fail_on_unmatched_files: true
           prerelease: false
           files: |
             artifacts/**/*.exe
@@ -158,3 +228,35 @@ jobs:
 
             ### Changes
             See [CHANGELOG](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for details.
+
+  # Make the draft public. The implicit success() on `needs` is the gate: do not
+  # add always() or !cancelled() to this `if`.
+  publish:
+    needs: [release, e2e]
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          files=$(gh release view "$TAG" --json assets --jq '[.assets[].name | select(endswith(".exe"))] | length')
+          if [ "$files" -ne 2 ]; then
+            echo "::error::The draft of $TAG holds $files exe files, expected the installer and the portable build."
+            exit 1
+          fi
+          # Two merges close together can finish out of order. "Latest" belongs to
+          # the highest version, not to whichever run ended last.
+          newest=$( { gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName'; echo "$TAG"; } \
+            | grep '^desktop-v' | sort -V | tail -n 1)
+          latest=false
+          if [ "$newest" = "$TAG" ]; then latest=true; fi
+          gh release edit "$TAG" --draft=false --latest="$latest"
+          echo "Published $TAG (latest: $latest)."

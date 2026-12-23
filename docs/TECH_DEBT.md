@@ -154,9 +154,13 @@ surface in code review / release notes.
 - **Effort:** ~30 minutes plus a redraw-count test.
 - **Tags:** `performance`
 
-### 14. `pnpm --filter @airq/photo-helper lint` is red on 16 pre-existing errors
-- **Why:** Lint has never been green in this package, so it cannot be used as a
-  CI gate and new errors are easy to miss. Current breakdown:
+### 14. `pnpm --filter @airq/photo-helper lint` and `map-corridors` lint are red
+- **Why:** Lint has never been green, so it cannot be used as a CI gate and new
+  errors are easy to miss. Since 2026-12-23 `test.yml` runs it as a report-only
+  step. Measured that day: **map-corridors 177 errors, 5 warnings** (148
+  `no-explicit-any`, 8 `only-export-components`, 21 others) and **photo-helper 17
+  errors, 29 warnings** (all `exhaustive-deps`). The other packages have no lint
+  script. Breakdown of the photo-helper errors:
   `react-refresh/only-export-components` ×11 (every context file plus
   `PhotoEditorApi.tsx`, which exports `BASE_WIDTH` / `renderPhotoOnCanvas` /
   `cropImageToAspectRatio` / `drawCircle` alongside the component —
@@ -168,7 +172,8 @@ surface in code review / release notes.
   exports moved into sibling modules (`contexts/aspectRatioOptions.ts`,
   `components/photoRender.ts`) with the import sites updated — mechanical but
   wide. The `set-state-in-effect` ones are the documented "adjust state during
-  render with a previous-value guard" refactor. Then turn lint into a gate.
+  render with a previous-value guard" refactor. Then delete `continue-on-error` from the lint
+  step in `test.yml`.
 - **Effort:** ~3 hours, best done as its own PR so the diff is reviewable.
 - **Tags:** `tooling`, `lint`
 
@@ -296,6 +301,8 @@ surface in code review / release notes.
   asset survives — correct for a human, but a Claude Code session is forbidden
   from running it, so every agent-driven deploy has to use the `WEB_OUT` escape
   hatch and leaves a directory only a human can remove.
+- **Note (2026-12-23):** CI and the browser smoke test do not need the cleaning
+  step: a runner starts without `public/`, and the smoke test honours `WEB_OUT`.
 - **Action:** decide deliberately between (a) leaving it (humans deploy, agents
   use `WEB_OUT`), or (b) making the default path refuse when `public/` exists
   and print the one command — uniform, but one manual step per deploy.

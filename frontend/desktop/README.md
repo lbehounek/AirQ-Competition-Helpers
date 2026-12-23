@@ -210,7 +210,15 @@ git push origin desktop-v1.2.0
 This triggers the workflow which:
 1. Builds both React apps (photo-helper, map-corridors)
 2. Packages a Windows NSIS installer and a portable .exe
-3. Creates a GitHub Release with both .exe files attached
+3. Runs the unit tests and the end-to-end tests on the tagged commit
+4. Creates a **draft** GitHub Release with both .exe files, once the build and the unit tests have passed
+5. Makes the draft public, once the end-to-end tests have passed too
+
+A merged pull request that changes the bundle is tagged automatically and goes
+through the same steps. If the end-to-end tests fail, the release stays a draft
+that only maintainers can see: use *Re-run failed jobs* for a flaky run, or fix
+the defect in a new pull request. A tag that is already published cannot be
+rebuilt; release a new version.
 
 ### Version Detection
 

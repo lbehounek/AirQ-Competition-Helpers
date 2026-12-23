@@ -13,7 +13,9 @@ name: Build Web
 #
 # What this DOES protect is the thing local work keeps getting wrong: it runs
 # scripts/build-web.sh, whose guards refuse a bundle containing a map token or
-# missing the MapLibre worker asset.
+# missing the MapLibre worker asset. It then opens that same bundle in a real
+# browser, because the web version has its own renderer, storage and URLs, and no
+# unit test or Electron run sees any of them.
 
 on:
   pull_request:
@@ -23,8 +25,14 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: web-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per COMMIT for everything except pull requests. A shared group on
+  # main loses runs in two ways: `cancel-in-progress` stops the running one, and
+  # even without it GitHub keeps a single PENDING run per group and drops it when
+  # a newer merge queues. Either way a commit could be tagged and released while
+  # its checks never finished (TST-N06 / SEC-N08). For a pull request the group
+  # stays the branch, so a new push still replaces the superseded run.
+  group: web-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Build-only: nothing here publishes, so read access is all it needs.
 permissions:
@@ -33,6 +41,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The build takes under a minute; the rest is the browser download and the
+    # two browser suites with their retries.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,3 +71,30 @@ jobs:
       # greps the built artifact and fails if a token got in by any other route.
       - name: Build web bundle
         run: bash scripts/build-web.sh
+
+      - name: Install Chromium for the browser tests
+        working-directory: frontend/landing
+        run: pnpm exec playwright install --with-deps chromium
+
+      # The assembled bundle behind the Firebase Hosting engine, with production
+      # rewrites and headers: landing -> Map Corridors -> Photo Helper -> home.
+      - name: Smoke test the built bundle in a browser
+        working-directory: frontend/landing
+        run: pnpm run test:e2e:web
+
+      # The landing's own suite, on Vite's dev server as its config defines. It
+      # existed for months without any workflow running it (TST-15).
+      - name: Landing e2e
+        if: ${{ !cancelled() }}
+        working-directory: frontend/landing
+        run: pnpm run test:e2e
+
+      # Traces and screenshots exist only for failed tests.
+      - name: Upload browser test traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-playwright-traces
+          path: frontend/landing/test-results
+          retention-days: 7
+          if-no-files-found: ignore

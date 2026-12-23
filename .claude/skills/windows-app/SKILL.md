@@ -240,6 +240,17 @@ the PR: set `package.json` to the version the hint will produce, and fill in the
 CHANGELOG date **before merging** — the merge dispatches the release build
 immediately, and the release notes link the CHANGELOG on `main`.
 
+**A release is public only after its checks (since 2026-12-23).** The run at the
+tag calls `test.yml` and `e2e.yml` itself, creates the release as a draft after
+the unit tests, and publishes it after e2e. The full design is in the header of
+`build-desktop.yml`. A red e2e leaves a draft: "Re-run failed jobs" for a flake,
+otherwise fix forward. Re-running a published tag is refused. A dispatch on a
+branch still only builds the exe as an artifact.
+
+The tag is made when a merge touches anything in the bundle: `desktop`,
+`photo-helper`, `map-corridors`, `shared-*`, `vite.chunks.ts` or the lockfile.
+`#none` in the PR title skips it.
+
 ### Every build: bump the version
 
 Before every build, bump the patch version in `package.json` to be one patch above the latest `desktop-v*` tag:
@@ -265,7 +276,8 @@ git push origin desktop-v2.1.0
 This triggers `.github/workflows/build-desktop.yml` which:
 1. Builds both React apps
 2. Packages the NSIS installer + portable .exe
-3. Creates GitHub Release with both .exe files attached
+3. Creates a draft GitHub Release with both .exe files, after the unit tests
+4. Publishes it, after the Playwright e2e suite
 
 Version is auto-detected from the tag name (`desktop-v2.1.0` → `2.1.0`).
 
