@@ -7,6 +7,7 @@ import type {
   Competition, 
   CompetitionMetadata, 
   CleanupCandidate,
+  CleanupOutcome,
   StorageStats
 } from '../types/competition';
 import type { ApiPhotoSession, ApiPhoto, ApiPhotoSet, CandidateFlag, AddPhotosResult } from '../types/api';
@@ -216,7 +217,8 @@ export interface UseCompetitionSystemResult {
   cleanupCandidates: CleanupCandidate[];
   storageStats: StorageStats | null;
   checkCleanupNeeded: () => Promise<void>;
-  performCleanup: (candidates: CleanupCandidate[]) => Promise<void>;
+  /** Resolves to what was not deleted, split by whether a retry can help. */
+  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupOutcome>;
   dismissCleanup: () => void;
   
   // Utilities
@@ -540,13 +542,14 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // is dropped by that tombstone rather than resurrecting the directory.
       await flushPersistence();
 
-      // Revoke blob URLs before deleting (if deleting the current competition)
+      await competitionService.deleteCompetition(id);
+
+      // Revoke blob URLs only once the delete succeeded: it throws when files
+      // are left behind, and the competition then stays open with its photos.
       if (currentCompetition?.id === id && currentCompetition?.session) {
         revokeSessionBlobUrls(currentCompetition.session);
       }
 
-      await competitionService.deleteCompetition(id);
-      
       // If we deleted the current competition, load the new active one
       if (currentCompetition?.id === id) {
         const newActive = await migrateLoadedCompetition(
@@ -559,11 +562,15 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       
     } catch (err) {
       console.error('Failed to delete competition:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete competition');
+      // The service error is English and carries only the technical id, so it
+      // goes to the console; the user gets the name they clicked on. The id is
+      // a last resort for a competition missing from the loaded list.
+      const name = competitions.find(c => c.id === id)?.name ?? id;
+      setError(t('errors.competitionDeleteFailed', { name }));
     } finally {
       setLoading(false);
     }
-  }, [currentCompetition?.id, refreshCompetitions, flushPersistence]);
+  }, [currentCompetition?.id, competitions, refreshCompetitions, flushPersistence, t]);
 
   const updateCompetitionName = useCallback(async (name: string) => {
     if (!currentCompetition) return;
@@ -1552,30 +1559,30 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
   // Cleanup & Storage
   const checkCleanupNeeded = useCallback(async () => {
+    // On the desktop the launcher owns clean-up (and all other competition
+    // management); asking again inside the editor would be a second prompt.
+    if (isDesktopManaged) return;
     try {
       const candidates = await competitionService.detectCleanupCandidates();
       setCleanupCandidates(candidates);
     } catch (err) {
       console.warn('Failed to check cleanup candidates:', err);
     }
-  }, []);
+  }, [isDesktopManaged]);
 
   const performCleanup = useCallback(async (candidates: CleanupCandidate[]) => {
-    try {
-      await competitionService.performCleanup(candidates);
-      setCleanupCandidates([]);
-      await refreshCompetitions();
-      
-      // If current competition was deleted, load new active
-      const activeCompetition = await migrateLoadedCompetition(
-        await competitionService.getActiveCompetition(),
-      );
-      setCurrentCompetition(activeCompetition);
-
-    } catch (err) {
-      console.error('Failed to perform cleanup:', err);
-      setError(err instanceof Error ? err.message : 'Failed to perform cleanup');
-    }
+    // The open competition is never deleted here, so there is nothing to
+    // reload into the editor afterwards.
+    const outcome = await competitionService.performCleanup(
+      candidates,
+      currentCompetitionRef.current?.id,
+    );
+    await refreshCompetitions();
+    // An empty list closes the dialog, unless it has spared ones to name; what
+    // failed stays listed for a retry. Set last, right before the dialog gets
+    // the outcome, so that it does not vanish and reappear in between.
+    setCleanupCandidates(outcome.failed);
+    return outcome;
   }, [refreshCompetitions]);
 
   const dismissCleanup = useCallback(() => {

@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { REPO_ROOT } from './hosting-config.mjs';
@@ -45,6 +45,27 @@ const hasUnitTests = (dir) =>
     if (e.isDirectory()) return !/^(node_modules|dist|e2e.*)$/.test(e.name) && hasUnitTests(join(dir, e.name));
     return /\.(test|spec)\.[cm]?[jt]sx?$/.test(e.name);
   });
+
+/** Source files of a package that can end up in a build; tests never do. */
+const sourceFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) return /^(node_modules|dist|release|__tests__|tests?|e2e.*)$/.test(e.name) ? [] : sourceFiles(path);
+    return /\.([cm]?[jt]sx?|css)$/.test(e.name) && !/\.(test|spec)\./.test(e.name) ? [path] : [];
+  });
+
+/**
+ * Directories of the other workspace packages a package compiles in BY PATH
+ * (`../../../competitions/src/cleanup`). No manifest mentions those, so they
+ * have to be read from the import statements.
+ */
+const importedByPath = (dir) => {
+  const root = join(FRONTEND, dir);
+  const targets = sourceFiles(root).flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/\b(?:from|import|require)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)]
+      .map((m) => relative(FRONTEND, resolve(dirname(file), m[1])).split(sep)[0]));
+  return [...new Set(targets)].filter((d) => d !== dir && packages.some((p) => p.dir === d));
+};
 
 /**
  * Source of the stub `gh` used by runStep. It answers from `replies.json` (first
@@ -166,19 +187,29 @@ test('a failed browser suite keeps its trace until the upload (review of TST-01 
 test('a change to anything inside the Windows bundle triggers a release (SEC-16 / TST-07, 2026-12-23)', () => {
   const byName = new Map(packages.map((p) => [p.pkg.name, p]));
   const byDir = new Map(packages.map((p) => [p.dir, p]));
-  const closure = (p) => [
-    p.dir,
+  // Both ways to use another package count. Following the manifests alone missed
+  // photo-helper's import of competitions by path (review of PR #151, F2).
+  const uses = (p) => [
     ...Object.entries({ ...p.pkg.dependencies, ...p.pkg.devDependencies })
       .filter(([, version]) => version.startsWith('workspace:'))
-      .flatMap(([name]) => closure(byName.get(name))),
+      .map(([name]) => byName.get(name)),
+    ...importedByPath(p.dir).map((dir) => byDir.get(dir)),
   ];
+  // `seen` also ends the walk when two packages import each other by path.
+  const collect = (p, seen) => {
+    if (seen.has(p.dir)) return seen;
+    seen.add(p.dir);
+    uses(p).forEach((next) => collect(next, seen));
+    return seen;
+  };
   const desktop = byDir.get('desktop');
   // electron-builder copies the sub-apps in as built folders, not dependencies.
   const bundledApps = desktop.pkg.build.extraResources
     .map((r) => /^\.\.\/([^/]+)\/dist$/.exec(r.from)?.[1])
     .filter(Boolean);
   assert.ok(bundledApps.length >= 2, 'no bundled sub-apps found: extraResources changed shape');
-  const shipped = new Set([desktop, ...bundledApps.map((dir) => byDir.get(dir))].flatMap(closure));
+  const shipped = [desktop, ...bundledApps.map((dir) => byDir.get(dir))]
+    .reduce((seen, p) => collect(p, seen), new Set());
 
   const { paths } = workflows['tag-on-merge.yml'].yaml.on.pull_request;
   const wanted = [

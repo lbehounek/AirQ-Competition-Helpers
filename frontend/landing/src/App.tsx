@@ -10,16 +10,13 @@ import type {
   Discipline,
   IndexRecovery,
 } from '@airq/competitions'
-import {
-  MAX_AGE_DAYS,
-  MAX_COMPETITIONS,
-  detectCleanupCandidates,
-} from '@airq/competitions'
 import { useI18n } from './contexts/I18nContext'
 import { landingStorage } from './services/landingStorage'
+import { alertWithButtonsSx } from './components/alertStyles'
 import { AppCard } from './components/AppCard'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
 import { CleanupBanner } from './components/CleanupBanner'
+import { CleanupDialog } from './components/CleanupDialog'
 import { CompetitionBar } from './components/CompetitionBar'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
 import { RecoveryNotice } from './components/RecoveryNotice'
@@ -42,14 +39,7 @@ function LandingMain() {
   const [index, setIndex] = useState<CompetitionsIndex | null>(null)
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
   const [cleanupDismissed, setCleanupDismissed] = useState(false)
-
-  const refreshCleanup = useCallback((current: CompetitionsIndex) => {
-    const candidates = detectCleanupCandidates(current, {
-      maxAgeDays: MAX_AGE_DAYS,
-      maxCount: MAX_COMPETITIONS,
-    })
-    setCleanupCandidates(candidates)
-  }, [])
+  const [cleanupOpen, setCleanupOpen] = useState(false)
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -57,7 +47,7 @@ function LandingMain() {
       const next = await landingStorage.getIndex()
       setIndex(next)
       setLoadFailed(false)
-      refreshCleanup(next)
+      setCleanupCandidates(await landingStorage.getCleanupCandidates(next))
       // Only ever set, never cleared here: the notice stays until dismissed, not
       // until the next reload that happens to find a healthy index.
       const repaired = landingStorage.takeRecovery()
@@ -68,7 +58,7 @@ function LandingMain() {
     } finally {
       setLoading(false)
     }
-  }, [refreshCleanup])
+  }, [])
 
   useEffect(() => {
     reload()
@@ -121,10 +111,12 @@ function LandingMain() {
         await reload()
       } catch (e) {
         console.error('Failed to delete:', e)
-        reportActionFailure(e)
+        // A fixed, translated text: the reasons thrown here (files left behind,
+        // competition in use) are internal English messages.
+        setError(t('competition.deleteFailed'))
       }
     },
-    [reload, reportActionFailure],
+    [reload, t],
   )
 
   const handleDiscipline = useCallback(
@@ -139,36 +131,6 @@ function LandingMain() {
     },
     [reload, reportActionFailure],
   )
-
-  const handleCleanup = useCallback(async () => {
-    const doomed = cleanupCandidates.filter((c) => c.competition.id !== activeId)
-    if (doomed.length === 0) return
-
-    // This deletes several competitions AND their photos, irreversibly, and it
-    // used to fire on a single click — while deleting ONE competition requires
-    // the two-step confirm in CompetitionBar. Match the stricter gate: the bulk
-    // action is the more destructive of the two.
-    if (!window.confirm(t('competition.cleanupConfirm', { count: doomed.length }))) return
-
-    const failed: string[] = []
-    for (const c of doomed) {
-      try {
-        await landingStorage.deleteCompetition(c.competition.id)
-      } catch (e) {
-        // Keep going. A throw mid-loop used to abandon the remaining deletions
-        // AND skip the reload below, leaving the UI listing competitions that
-        // were already gone from disk.
-        console.error('Cleanup failed for', c.competition.id, e)
-        failed.push(c.competition.name)
-      }
-    }
-    await reload()
-    if (failed.length > 0) {
-      // console.error alone left the user with no signal at all, unlike every
-      // other handler here.
-      setError(t('competition.cleanupPartial', { names: failed.join(', ') }))
-    }
-  }, [cleanupCandidates, activeId, reload, t])
 
   const navigate = useCallback(
     (app: SubAppKey) => {
@@ -202,18 +164,7 @@ function LandingMain() {
           {loadFailed ? (
             <Alert
               severity="error"
-              // On a phone the button goes below the text; next to it, the text
-              // would be squeezed into a column one word wide.
-              sx={{
-                borderRadius: 2,
-                alignItems: 'center',
-                flexWrap: { xs: 'wrap', sm: 'nowrap' },
-                '& .MuiAlert-message': { flex: '1 1 0' },
-                '& .MuiAlert-action': {
-                  flexBasis: { xs: '100%', sm: 'auto' },
-                  justifyContent: 'flex-end',
-                },
-              }}
+              sx={alertWithButtonsSx}
               action={
                 <Button
                   color="error"
@@ -248,9 +199,17 @@ function LandingMain() {
             <CleanupBanner
               candidates={cleanupCandidates}
               totalCount={competitions.length}
-              maxCount={MAX_COMPETITIONS}
-              onCleanup={handleCleanup}
+              onReview={() => setCleanupOpen(true)}
               onDismiss={() => setCleanupDismissed(true)}
+            />
+          )}
+
+          {cleanupOpen && (
+            <CleanupDialog
+              candidates={cleanupCandidates}
+              onDelete={(candidate) => landingStorage.cleanUpCompetition(candidate)}
+              onDeleted={reload}
+              onClose={() => setCleanupOpen(false)}
             />
           )}
 

@@ -155,4 +155,35 @@ test.describe('Landing page — core flow', () => {
       'true',
     )
   })
+
+  // Review of PR #151, finding F3, 2026-12-23: the two buttons stayed beside the
+  // longer banner text and left it a column about one word wide.
+  test('11. the clean-up banner keeps its text readable at 320 px', async ({ page }) => {
+    await createCompetition(page, 'Old Competition')
+    await createCompetition(page, 'Open Competition')
+    await expect(page.getByRole('combobox')).toContainText('Open Competition')
+    // Age the first one: 60 days without a change makes it a candidate.
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory()
+      const file = await root.getFileHandle('competitions-index.json')
+      const index = JSON.parse(await (await file.getFile()).text())
+      const old = index.competitions.find((c: { name: string }) => c.name === 'Old Competition')
+      old.createdAt = old.lastModified = new Date(Date.now() - 60 * 86_400_000).toISOString()
+      const out = await file.createWritable()
+      await out.write(JSON.stringify(index))
+      await out.close()
+    })
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.reload()
+
+    const banner = page.getByRole('alert').filter({ hasText: 'beze změny déle než 30 dní' })
+    const message = await banner.locator('.MuiAlert-message').boundingBox()
+    const action = await banner.locator('.MuiAlert-action').boundingBox()
+    expect(message!.width).toBeGreaterThan(180)
+    expect(action!.y).toBeGreaterThanOrEqual(message!.y + message!.height)
+    expect(action!.x + action!.width).toBeLessThanOrEqual(320)
+    // Only the banner: the competition bar above it is wider than 320 px itself.
+    const hidden = await banner.locator('.MuiAlert-message').evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(hidden).toBe(0)
+  })
 })

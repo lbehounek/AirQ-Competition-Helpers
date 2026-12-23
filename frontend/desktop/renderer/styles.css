@@ -407,6 +407,90 @@ header p {
   font-size: 0.8rem;
 }
 
+/* Cleanup confirmation dialog */
+.cleanup-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  margin: auto; /* the global reset removes the browser's own centring */
+  padding: 28px 32px 24px;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  color: #1A202C;
+  background: #FFFFFF;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+}
+
+.cleanup-dialog::backdrop {
+  background: rgba(26, 32, 44, 0.4);
+}
+
+.cleanup-list {
+  max-height: 40vh;
+  margin: 16px 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+}
+
+.cleanup-list li {
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+
+.cleanup-list li + li {
+  border-top: 1px solid #E2E8F0;
+}
+
+.cleanup-list strong,
+.cleanup-list span {
+  display: block;
+}
+
+.cleanup-list span {
+  color: #4A5568;
+  font-size: 0.9rem;
+}
+
+.cleanup-status,
+.cleanup-error,
+.cleanup-spared {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cleanup-error {
+  color: #C53030;
+}
+
+.cleanup-spared {
+  color: #92400E;
+}
+
+/* Two labelled buttons with icons do not fit side by side in a narrow window. */
+.cleanup-dialog .competition-create-actions {
+  flex-wrap: wrap;
+}
+
+.cleanup-dialog .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.btn-icon {
+  flex: none;
+}
+
+.cleanup-dialog .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+
 /* App cards */
 .apps {
   max-width: 720px;

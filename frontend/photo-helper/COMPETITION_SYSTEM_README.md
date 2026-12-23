@@ -9,7 +9,7 @@ This implementation adds a competition-based versioning system to the photo-help
 ✅ **Competition-based Sessions**: Each competition maintains its own photos and settings  
 ✅ **Explicit Creation**: Users manually create new competitions via UI button  
 ✅ **Auto-migration**: Existing sessions automatically become "Competition 1"  
-✅ **Smart Cleanup**: Automatic suggestions for competitions >30 days old or >10 total  
+✅ **Smart Cleanup**: Suggestions for competitions unchanged for >30 days or >10 total (never the open one)  
 ✅ **Storage Monitoring**: Real-time storage usage warnings and limits  
 ✅ **I18n Support**: Multi-language competition names (EN: Competition, CS: Soutěž)  
 ✅ **Name Synchronization**: Competition names auto-update when session comp name changes  
@@ -154,11 +154,12 @@ After:  /competitions/comp-456/session.json + photos/
 3. User confirms → New competition created and becomes active
 
 ### Cleanup Flow
-1. App startup checks for cleanup candidates
+1. App startup checks for cleanup candidates (web only; on the desktop the launcher does this)
 2. Modal appears showing competitions to delete:
-   - Age-based: >30 days old
+   - Age-based: not changed for >30 days
+   - The open competition is never listed
    - Excess: Beyond 10 competition limit
-3. User can select/deselect competitions to delete
+3. Nothing is preselected; user ticks competitions to delete
 4. User confirms → Selected competitions permanently deleted
 
 ### Competition Switching
@@ -170,7 +171,7 @@ After:  /competitions/comp-456/session.json + photos/
 
 ### Limits & Warnings
 - **Max Competitions**: 10 (oldest auto-suggested for cleanup)
-- **Max Age**: 30 days (older auto-suggested for cleanup)
+- **Max Age**: 30 days since the last change (older suggested for cleanup)
 - **Storage Warnings**: At 80% OPFS usage
 - **Storage Critical**: At 95% OPFS usage (blocks new competition creation)
 
@@ -234,7 +235,7 @@ interface UseCompetitionSystemResult {
   // Cleanup & storage
   cleanupCandidates: CleanupCandidate[];
   storageStats: StorageStats | null;
-  performCleanup: (candidates: CleanupCandidate[]) => Promise<void>;
+  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupOutcome>; // what was not deleted: failed (retry helps) and spared (it does not)
   dismissCleanup: () => void;
 }
 ```

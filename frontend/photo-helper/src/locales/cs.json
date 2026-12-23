@@ -315,11 +315,16 @@
     "title": "Návrhy čištění úložiště",
     "subtitle": "Nalezeno {{count}} soutěží k vyčištění:",
     "willFree": "Toto uvolní přibližně {{size}} úložiště.",
-    "currentTotal": "Momentálně máte {{count}} soutěží.",
     "keepAll": "Ponechat vše",
     "deleteSelected": "Smazat vybrané",
     "reviewDetails": "Prohlédnout detaily",
-    "ageReason": "{{days}} dní staré, {{photos}} fotografií",
+    "ageReason": "Beze změny {{days}} dní, fotografií: {{photos}}",
+    "lastChange": "Poslední změna: {{date}}",
+    "deleting": "Mažu…",
+    "failed": "Nepodařilo se smazat: {{names}}. Zkuste to znovu tlačítkem Smazat vybrané.",
+    "spared": "Ponecháno: {{names}}. Soutěž je otevřená, od zobrazení seznamu se změnila, nebo už není nad limitem.",
+    "done": "Vyčištění dokončeno",
+    "close": "Zavřít",
     "excessReason": "Přebytek - ponechávám nejnovějších {{max}}",
     "postpone": "Připomenout později",
     "autoCleanupInfo": "Automatické návrhy čištění pomáhají udržovat vaše úložiště organizované."
@@ -342,7 +347,8 @@
     "photoSetFull": "Sada {{set}} je plná. Nejprve odeberte fotografii.",
     "photoSetCapacityRemaining": "Sada {{set}} přijme už jen {{count}} dalších fotografií.",
     "setOverCapacity": "Sada už obsahuje {{current}} fotografií, ale aktuální limit je {{cap}}. Načtěte soutěž znovu nebo nejprve odeberte fotografie, než budete přidávat další.",
-    "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště."
+    "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
+    "competitionDeleteFailed": "Soutěž „{{name}}“ se nepodařilo smazat. Zkuste to prosím znovu."
   },
   "common": {
     "loading": "Načítání...",
@@ -355,8 +361,7 @@
     "preview": "Náhled",
     "selected": "Vybráno",
     "selectAll": "Vybrat vše",
-    "selectNone": "Zrušit výběr",
-    "createdOn": "Vytvořeno: {{date}}"
+    "selectNone": "Zrušit výběr"
   },
   "candidates": {
     "title": "Kandidáti ({{count}})",

@@ -13,6 +13,35 @@ new desktop release.
 ## [Unreleased]
 
 ### Fixed
+- **Start screen (Windows app and web):** cleaning up old competitions no
+  longer deletes anything on the first click. In the Windows app one press of
+  "Vyčistit" used to remove every old competition with its photos at once. A
+  dialog now lists each competition with its name, the date of its last change
+  and its number of photos, and deletes only after you confirm. It shows which
+  one is being deleted, and if one cannot be deleted it names it and lets you
+  try again. The banner announces as many competitions as the dialog lists, and
+  each one says why it is there (not changed for a long time, or over the limit
+  of 10).
+- **A competition you opened or edited in another tab while the clean-up dialog
+  was open is no longer deleted.** Each one is checked again just before its
+  deletion, and those that were kept are named separately from those that could
+  not be deleted. This applies to Photo Helper on the web as well.
+- **Old competitions are recognised by their last change, not by the day they
+  were created.** An event prepared five weeks ahead and edited yesterday was
+  being offered for deletion. Editing only the route in Map Corridors now counts
+  as a change too. The competition you have selected is never offered.
+- **Photo Helper (web build):** the clean-up window that opens with the editor
+  no longer lists the open competition, and nothing is ticked in advance. It
+  shows that a delete is running and names what could not be deleted. In the
+  Windows app the window no longer appears; clean-up is on the start screen.
+- **Start screen (web build):** the "Vyčistit" button no longer does nothing
+  when the only old competition is the selected one. If some files of a
+  competition cannot be removed, the page says so and keeps the competition in
+  the list so you can try again, instead of reporting success.
+- **Web build:** deleted competitions no longer come back as nameless "comp-…"
+  entries that cannot be opened. A competition whose main file is damaged but
+  whose photos or route are still there stays in the list, so its data is not
+  hidden and can be deleted.
 - **Your competitions no longer disappear when the list of competitions gets
   damaged** (for example by a power cut). The app used to replace a list it could
   not read with an empty one, or with one that contained only the sample
@@ -79,6 +108,16 @@ new desktop release.
   before that is ignored; it used to report a problem with the disk.
 - **On a phone, the "not saved" message of Map Corridors** has its button below the
   text, so it no longer covers much of the map.
+- **Photo Helper (web build):** a competition is no longer reported as deleted when
+  the browser could not remove all its files. It stays in the list and is named, so
+  you can try again.
+- **Photo Helper:** when a competition cannot be deleted, the message is in the
+  language of the app and gives the name of the competition. It used to be in English
+  with a technical name.
+- **Start page (web build):** the clean-up notice is readable on a phone; its buttons
+  are now below the text.
+- **Photo Helper (web build):** when deleting the open competition fails, its photos
+  stay visible instead of turning into broken images.
 
 ### Changed
 - **Windows app:** a new version appears on the download page only after all

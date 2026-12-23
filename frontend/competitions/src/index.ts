@@ -1,3 +1,4 @@
+export * from './cleanup';
 export * from './ops';
 export * from './constants';
 export * from './types';

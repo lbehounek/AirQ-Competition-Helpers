@@ -1,0 +1,62 @@
+// The clean-up rule exists twice: TypeScript for the web apps, CommonJS for
+// the Electron main process (which has no build step). ARC-N08, 2026-12-23:
+// such copies had drifted apart. Both are run on the same decision table here,
+// so changing one without the other fails.
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as desktopRule from '../lib/cleanupCandidates.js';
+import * as sharedRule from '../../competitions/src/cleanup.ts';
+import {
+  CLEANUP_CASES, NOW_MS, daysAgo, entry, summarize,
+} from '../../competitions/__tests__/fixtures/cleanupCases.mjs';
+
+describe.each([
+  ['desktop/lib', desktopRule],
+  ['@airq/competitions', sharedRule],
+])('detectCleanupCandidates from %s', (_source, rule) => {
+  it.each(CLEANUP_CASES)('$name', ({ index, expected }) => {
+    expect(summarize(rule.detectCleanupCandidates(index, { now: NOW_MS }))).toEqual(expected);
+  });
+
+  // Review of PR #151, finding F5, 2026-12-23: the date to show, readable even
+  // when the entry's own `lastModified` is not.
+  it('carries the last change it decided by', () => {
+    const damaged = entry('damaged', 60, 0, { lastModified: 'nonsense' });
+    const index = { competitions: [damaged], activeCompetitionId: null, version: 1 };
+    const [candidate] = rule.detectCleanupCandidates(index, { now: NOW_MS });
+    expect(candidate.changedAt).toBe(Date.parse(daysAgo(60)));
+  });
+});
+
+describe('findCleanupCandidates (desktop, real files)', () => {
+  let competitionsDir;
+  beforeEach(() => { competitionsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'airq-cleanup-')); });
+  afterEach(() => { fs.rmSync(competitionsDir, { recursive: true, force: true }); });
+
+  const write = (relative, content = '') => {
+    const file = path.join(competitionsDir, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  };
+
+  it('uses the route file for the last change and the photo folder for the count', async () => {
+    write('route-edited/corridors/session.json', JSON.stringify({ updatedAt: daysAgo(2) }));
+    write('stale/corridors/session.json', '{ truncated');
+    write('stale/photos/a');
+    write('stale/photos/b');
+    write('stale/photos/thumbs/a.jpg');
+    const index = {
+      competitions: [entry('route-edited', 60, 50), entry('stale', 60, 50), entry('no-folder', 60, 40)],
+      activeCompetitionId: null,
+      version: 1,
+    };
+    const result = await desktopRule.findCleanupCandidates(index, competitionsDir, { now: NOW_MS });
+    expect(result.map((c) => [c.competition.id, c.competition.photoCount])).toEqual([
+      ['stale', 2],
+      ['no-folder', 3],
+    ]);
+  });
+});

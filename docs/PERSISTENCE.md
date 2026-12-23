@@ -83,6 +83,26 @@ underneath it is about to change:
 
 ---
 
+## Deleting and rebuilding the index
+
+- `deleteCompetition` empties the competition's folder but cannot remove it:
+  `StorageInterface` has no operation for that yet. On the web an empty
+  `competitions/comp-…/` folder therefore stays behind.
+- `rebuildIndexFromDirs` (index missing or empty) skips folders without a single
+  file, so those leftovers do not come back as entries. A folder that has files
+  but no readable `session.json` is listed under its folder name, last and not
+  active, so its photos and route can still be reached or deleted.
+- Clean-up suggestions come from `findCleanupCandidates` in
+  `frontend/competitions/src/cleanup.ts`: age counts from the last change
+  (the index `lastModified` or, if newer, `corridors/session.json`), and the
+  active competition is never offered. Every surface asks again right before
+  each delete (`isStillCandidate`) and spares what was opened or changed since
+  the dialog listed it. `deleteCandidates` reports those as `spared`, apart from
+  `failed`; every surface names both, but offers a retry only for failed ones.
+  The launcher has its own copy of that loop in `renderer/app.js`.
+
+---
+
 ## Map Corridors
 
 `useCorridorSessionOPFS` is the only writer of `corridors/session.json`.

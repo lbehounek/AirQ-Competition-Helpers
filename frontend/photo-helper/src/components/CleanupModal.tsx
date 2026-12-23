@@ -1,8 +1,15 @@
 /**
- * Cleanup confirmation modal - shows storage cleanup suggestions to user
+ * Cleanup confirmation modal - shows storage cleanup suggestions to user.
+ *
+ * Deleting is permanent, so nothing is ticked in advance: the user picks what
+ * to delete. The open competition never appears among `candidates`.
+ *
+ * Competitions spared because they were opened or changed meanwhile are named,
+ * but not offered again: against the same old list they would be refused every
+ * time. If nothing else is left, the dialog stays open just to say so.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -23,18 +30,20 @@ import {
 } from '@mui/material';
 import { 
   CleaningServices as CleanIcon,
+  Close as CloseIcon,
   Schedule as AgeIcon,
   Storage as ExcessIcon,
   Photo as PhotoIcon,
   Info as InfoIcon
 } from '@mui/icons-material';
-import type { CleanupCandidate } from '../types/competition';
+import type { CleanupCandidate, CleanupOutcome } from '../types/competition';
 import { useI18n } from '../contexts/I18nContext';
 
 interface CleanupModalProps {
   open: boolean;
   candidates: CleanupCandidate[];
-  onConfirm: (selectedCandidates: CleanupCandidate[]) => void;
+  /** Deletes the selection; resolves to what it did not delete, and why. */
+  onConfirm: (selectedCandidates: CleanupCandidate[]) => Promise<CleanupOutcome>;
   onCancel: () => void;
   loading?: boolean;
 }
@@ -44,17 +53,16 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
   candidates,
   onConfirm,
   onCancel,
-  loading = false
+  loading: busyElsewhere = false
 }) => {
-  const { t } = useI18n();
-  const [selectedCandidates, setSelectedCandidates] = useState<Set<string>>(
-    new Set(candidates.map(c => c.competition.id))
-  );
-
-  // Reset selections when candidates list or open state changes
-  useEffect(() => {
-    setSelectedCandidates(new Set(candidates.map(c => c.competition.id)));
-  }, [candidates, open]);
+  const { t, locale } = useI18n();
+  const [selectedCandidates, setSelectedCandidates] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
+  const [failed, setFailed] = useState<CleanupCandidate[]>([]);
+  const [spared, setSpared] = useState<CleanupCandidate[]>([]);
+  const loading = busyElsewhere || deleting;
+  // Nothing left to pick; the dialog is open only to say what was spared.
+  const finished = candidates.length === 0;
 
   const handleToggleCandidate = (candidateId: string) => {
     const newSelected = new Set(selectedCandidates);
@@ -74,9 +82,36 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
     setSelectedCandidates(new Set());
   };
 
-  const handleConfirm = () => {
+  /**
+   * Run the delete and keep the outcome on screen. On a partial failure the
+   * parent leaves the failed candidates listed; they stay ticked, so pressing
+   * the button again retries exactly those. Spared ones are only named.
+   */
+  const handleConfirm = async () => {
     const selected = candidates.filter(c => selectedCandidates.has(c.competition.id));
-    onConfirm(selected);
+    setDeleting(true);
+    setFailed([]);
+    setSpared([]);
+    try {
+      const outcome = await onConfirm(selected);
+      setFailed(outcome.failed);
+      setSpared(outcome.spared);
+      setSelectedCandidates(new Set(outcome.failed.map(c => c.competition.id)));
+    } catch (err) {
+      console.error('Cleanup failed:', err);
+      setFailed(selected);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  /** Close without deleting; blocked while a delete is still running. */
+  const handleClose = () => {
+    if (loading) return;
+    setSelectedCandidates(new Set());
+    setFailed([]);
+    setSpared([]);
+    onCancel();
   };
 
   const formatReason = (candidate: CleanupCandidate): string => {
@@ -93,22 +128,43 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
     return reason === 'age' ? <AgeIcon color="warning" /> : <ExcessIcon color="info" />;
   };
 
-  const formatDate = (dateString: string): string => {
-    return new Date(dateString).toLocaleDateString();
+  const formatDate = (epochMs: number): string => {
+    return new Date(epochMs).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB');
   };
 
   const estimatedFreedSpace = candidates
     .filter(c => selectedCandidates.has(c.competition.id))
     .reduce((total, c) => total + (c.estimatedSizeMB || 0), 0);
 
-  if (candidates.length === 0) {
-    return null;
+  const sparedNotice = spared.length > 0 && (
+    <Alert severity="warning" sx={{ mt: finished ? 0 : 2, overflowWrap: 'anywhere' }}>
+      {t('cleanup.spared', { names: spared.map(c => c.competition.name).join(', ') })}
+    </Alert>
+  );
+
+  if (finished) {
+    // `open` is false by now, because the parent has nothing left to offer, but
+    // what was spared still has to be read.
+    return sparedNotice && (
+      <Dialog open onClose={handleClose} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <CleanIcon color="primary" />
+          {t('cleanup.done')}
+        </DialogTitle>
+        <DialogContent>{sparedNotice}</DialogContent>
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button onClick={handleClose} disabled={loading} color="inherit" startIcon={<CloseIcon />}>
+            {t('cleanup.close')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    );
   }
 
   return (
-    <Dialog 
-      open={open} 
-      onClose={onCancel}
+    <Dialog
+      open={open}
+      onClose={handleClose}
       maxWidth="md"
       fullWidth
       slotProps={{
@@ -132,7 +188,7 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
         </Typography>
 
         {/* Selection controls */}
-        <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
           <Button size="small" onClick={handleSelectAll} variant="outlined">
             {t('common.selectAll')}
           </Button>
@@ -142,7 +198,7 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
           <Box sx={{ flexGrow: 1 }} />
           <Chip 
             size="small" 
-            label={`${selectedCandidates.size}/${candidates.length} selected`}
+            label={`${t('common.selected')}: ${selectedCandidates.size}/${candidates.length}`}
             color={selectedCandidates.size > 0 ? 'primary' : 'default'}
           />
         </Box>
@@ -185,8 +241,8 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
                   
                   <ListItemText
                     primary={
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 600, overflowWrap: 'anywhere', minWidth: 0 }}>
                           {candidate.competition.name}
                         </Typography>
                         <Chip 
@@ -208,7 +264,7 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
                         <Typography variant="caption" sx={{
                           color: "text.secondary"
                         }}>
-                          {t('common.createdOn', { date: formatDate(candidate.competition.createdAt) })}
+                          {t('cleanup.lastChange', { date: formatDate(candidate.changedAt) })}
                         </Typography>
                       </Box>
                     }
@@ -233,18 +289,21 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
                 <Typography variant="body2">
                   {t('cleanup.willFree', { size: `~${estimatedFreedSpace.toFixed(1)}MB` })}
                 </Typography>
-                <Typography variant="body2">
-                  {t('cleanup.currentTotal', { count: candidates.length })}
-                </Typography>
               </Box>
             )}
           </Alert>
+          {failed.length > 0 && (
+            <Alert severity="error" sx={{ mt: 2, overflowWrap: 'anywhere' }}>
+              {t('cleanup.failed', { names: failed.map(c => c.competition.name).join(', ') })}
+            </Alert>
+          )}
+          {sparedNotice}
         </Box>
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 2 }}>
         <Button 
-          onClick={onCancel} 
+          onClick={handleClose}
           disabled={loading}
           color="inherit"
         >
@@ -259,7 +318,7 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
           color="warning"
         >
           {loading 
-            ? t('common.loading') 
+            ? t(deleting ? 'cleanup.deleting' : 'common.loading')
             : t('cleanup.deleteSelected')
           }
         </Button>
