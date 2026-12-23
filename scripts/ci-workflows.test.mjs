@@ -46,6 +46,51 @@ const hasUnitTests = (dir) =>
     return /\.(test|spec)\.[cm]?[jt]sx?$/.test(e.name);
   });
 
+/**
+ * Source of the stub `gh` used by runStep. It answers from `replies.json` (first
+ * entry whose `call` the arguments start with) and logs every call. `--jq` runs
+ * through the real jq, so a broken filter in the workflow fails here as well.
+ */
+const GH_STUB = `#!/usr/bin/env node
+const { appendFileSync, readFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const { join } = require('node:path');
+const args = process.argv.slice(2);
+appendFileSync(join(__dirname, 'calls.log'), args.join(' ') + '\\n');
+const replies = JSON.parse(readFileSync(join(__dirname, 'replies.json'), 'utf8'));
+const reply = replies.find((r) => args.join(' ').startsWith(r.call)) ?? {};
+if (reply.error) {
+  console.error(reply.error);
+  process.exit(1);
+}
+if (reply.json !== undefined) {
+  const filter = args[args.indexOf('--jq') + 1];
+  const jq = spawnSync('jq', ['-r', filter], { input: JSON.stringify(reply.json), encoding: 'utf8' });
+  process.stdout.write(jq.stdout);
+  process.stderr.write(jq.stderr);
+  process.exitCode = jq.status;
+}
+`;
+
+/**
+ * Run the real script of a workflow step with a stub `gh` first on PATH.
+ * `replies` is `[{ call, json | error }]`; a call without a reply succeeds with
+ * no output. Returns `{ status, output, calls }`, `calls` being one line per gh
+ * call, so a test can also assert what was NOT done.
+ */
+const runStep = (step, replies, env = {}) => {
+  const bin = mkdtempSync(join(tmpdir(), 'workflow-step-'));
+  const log = join(bin, 'calls.log');
+  writeFileSync(join(bin, 'gh'), GH_STUB, { mode: 0o755 });
+  writeFileSync(join(bin, 'replies.json'), JSON.stringify(replies));
+  // `-e` because GitHub starts every run step that way.
+  const { status, stdout, stderr } = spawnSync('bash', ['-e', '-c', step.run], {
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env },
+    encoding: 'utf8',
+  });
+  return { status, output: stdout + stderr, calls: existsSync(log) ? readFileSync(log, 'utf8') : '' };
+};
+
 /** Names of all jobs a job waits for, directly or through other jobs. */
 const ancestors = (jobs, name) =>
   [jobs[name].needs ?? []].flat().flatMap((n) => [n, ...ancestors(jobs, n)]);
@@ -171,6 +216,81 @@ describe('no Windows release before its checks (TST-07 / SEC-07 / SEC-N06, 2026-
     assert.doesNotMatch(String(jobs[publishers[0]].if), /always|failure|cancelled/);
   });
 
+  describe('a version that is already public is never rebuilt (review of #149, 2026-12-23)', () => {
+    const { steps } = jobs[withStep((s) => s.uses?.startsWith('softprops/action-gh-release@'))[0]];
+    const at = steps.findIndex((s) => /gh release view .*isDraft/.test(s.run ?? ''));
+
+    /** Run the refusal step for one answer to "is this release a draft?". */
+    const refuse = (reply) => runStep(steps[at], [{ call: 'release view desktop-v2.31.10 ', ...reply }], { TAG: 'desktop-v2.31.10' });
+
+    test('the check comes before the step that would replace its files', () => {
+      assert.ok(at >= 0, 'the refusal step is gone');
+      assert.ok(at < steps.findIndex((s) => s.uses?.startsWith('softprops/')));
+    });
+    test('a published release stops the job', () => {
+      const { status, output } = refuse({ json: { isDraft: false } });
+      assert.notEqual(status, 0);
+      assert.match(output, /already published/);
+    });
+    test('a leftover draft may be rebuilt', () => {
+      const { status, output } = refuse({ json: { isDraft: true } });
+      assert.equal(status, 0, output);
+    });
+    test('a version without a release goes on', () => {
+      const { status, output } = refuse({ error: 'release not found' });
+      assert.equal(status, 0, output);
+    });
+    test('any other answer stops the job: not knowing is not "unpublished"', () => {
+      const { status, output } = refuse({ error: 'HTTP 502: Bad Gateway' });
+      assert.notEqual(status, 0);
+      assert.match(output, /HTTP 502/);
+    });
+  });
+
+  describe('the draft is published complete and marked correctly (review of #149, 2026-12-23)', () => {
+    const publisher = withStep((s) => /--draft=false/.test(s.run ?? ''))[0];
+    const step = jobs[publisher].steps.find((s) => /--draft=false/.test(s.run ?? ''));
+    const BOTH = ['photo-helper-setup.exe', 'photo-helper-portable.exe'];
+
+    /** Run the publish step for a tag, its draft's files and the public tags. */
+    const publish = (tag, files, publicTags) =>
+      runStep(
+        step,
+        [
+          { call: `release view ${tag} `, json: { assets: files.map((name) => ({ name })) } },
+          { call: 'release list ', json: publicTags.map((tagName) => ({ tagName })) },
+        ],
+        { TAG: tag },
+      );
+
+    test('the highest version becomes Latest', () => {
+      // 2.31.9 sorts after 2.31.10 as plain text, and a tag of another kind must
+      // not count as a newer Windows version.
+      const { status, output, calls } = publish('desktop-v2.31.10', BOTH, ['web-v99.0.0', 'desktop-v2.31.9']);
+      assert.equal(status, 0, output);
+      assert.match(calls, /^release edit desktop-v2\.31\.10 --draft=false --latest=true$/m);
+      // A draft that never came out must not take "Latest" from a public version.
+      assert.match(calls, /^release list .*--exclude-drafts/m);
+    });
+    test('the very first release becomes Latest', () => {
+      const { status, output, calls } = publish('desktop-v2.31.10', BOTH, []);
+      assert.equal(status, 0, output);
+      assert.match(calls, /--latest=true$/m);
+    });
+    test('an older version that finishes late is published, but not as Latest', () => {
+      const { status, output, calls } = publish('desktop-v2.31.8', BOTH, ['desktop-v2.31.10', 'desktop-v2.31.7']);
+      assert.equal(status, 0, output);
+      assert.match(calls, /^release edit desktop-v2\.31\.8 --draft=false --latest=false$/m);
+    });
+    test('a draft without both exe files stays a draft', () => {
+      for (const files of [[], [BOTH[0]], [BOTH[1], 'latest.yml'], [...BOTH, 'extra.exe']]) {
+        const { status, calls } = publish('desktop-v2.31.10', files, ['desktop-v2.31.9']);
+        assert.notEqual(status, 0, String(files));
+        assert.doesNotMatch(calls, /release edit/, String(files));
+      }
+    });
+  });
+
   describe('a release that stopped is reported to a person', () => {
     // The run belongs to github-actions[bot], so a red run alone may reach nobody.
     const reporters = withStep((s) => /gh issue create/.test(s.run ?? ''));
@@ -187,46 +307,41 @@ describe('no Windows release before its checks (TST-07 / SEC-07 / SEC-N06, 2026-
       assert.equal(reporter.permissions.issues, 'write');
     });
 
-    /** Run the job's real script with a stub `gh`; returns `{ status, calls }`. */
-    const report = (openIssue, { listFails = false, isDraft = 'true' } = {}) => {
-      const bin = mkdtempSync(join(tmpdir(), 'release-report-'));
-      const log = join(bin, 'calls.log');
-      const stub = `#!/bin/sh\necho "$*" >> '${log}'\n[ "$1" = release ] && echo '${isDraft}'\n[ "$2" = list ] && { ${listFails ? 'exit 1' : `echo '${openIssue}'`}; }\nexit 0\n`;
-      writeFileSync(join(bin, 'gh'), stub, { mode: 0o755 });
-      const step = reporter.steps.find((s) => /gh issue create/.test(s.run ?? ''));
-      const { status, stderr } = spawnSync('bash', ['-c', step.run], {
-        env: {
-          ...process.env,
-          PATH: `${bin}:${process.env.PATH}`,
+    /** Run the report step; `issues` is the open-issue list or a gh error. */
+    const report = ({ issues = { json: [] }, isDraft = true } = {}) =>
+      runStep(
+        reporter.steps.find((s) => /gh issue create/.test(s.run ?? '')),
+        [
+          { call: 'release view ', json: { isDraft } },
+          { call: 'issue list ', ...issues },
+        ],
+        {
           TAG: 'desktop-v9.9.9',
           RUN_URL: 'https://example.com/run/1',
           NEEDS: JSON.stringify({ 'unit-tests': { result: 'success' }, e2e: { result: 'failure' }, publish: { result: 'skipped' } }),
         },
-        encoding: 'utf8',
-      });
-      return { status, stderr, calls: existsSync(log) ? readFileSync(log, 'utf8') : '' };
-    };
+      );
 
     test('opens an issue naming the version, the failed job and the run', () => {
-      const { status, stderr, calls } = report('');
-      assert.equal(status, 0, stderr);
+      const { status, output, calls } = report({ issues: { json: [{ number: 7, title: 'Windows release desktop-v9.9.8 was not published' }] } });
+      assert.equal(status, 0, output);
       const created = calls.slice(calls.indexOf('issue create'));
       for (const part of ['desktop-v9.9.9', 'e2e: failure', 'https://example.com/run/1']) assert.ok(created.includes(part), part);
       assert.doesNotMatch(created, /unit-tests/); // it passed
     });
     test('a repeated failure of the same version comments on the open issue', () => {
-      const { status, stderr, calls } = report('42');
-      assert.equal(status, 0, stderr);
+      const { status, output, calls } = report({ issues: { json: [{ number: 42, title: 'Windows release desktop-v9.9.9 was not published' }] } });
+      assert.equal(status, 0, output);
       assert.match(calls, /issue comment 42 /);
       assert.doesNotMatch(calls, /issue create/);
     });
     test('stays silent when the version is already public', () => {
-      const { status, stderr, calls } = report('', { isDraft: 'false' });
-      assert.equal(status, 0, stderr);
+      const { status, output, calls } = report({ isDraft: false });
+      assert.equal(status, 0, output);
       assert.doesNotMatch(calls, /issue (create|comment)/);
     });
     test('fails visibly when GitHub cannot be asked', () => {
-      assert.notEqual(report('', { listFails: true }).status, 0);
+      assert.notEqual(report({ issues: { error: 'HTTP 502' } }).status, 0);
     });
   });
 });
