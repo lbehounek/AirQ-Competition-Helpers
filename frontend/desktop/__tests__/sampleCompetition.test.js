@@ -164,6 +164,48 @@ describe('ensureSampleCompetition', () => {
       .toBe(fs.readFileSync(path.join(prebuilt, 'session.json'), 'utf8'));
   });
 
+  // STO-N11 / ARC-N10, 2026-12-23: a lost index made the bootstrap believe the
+  // sample was not there, and it replaced the folder the user had been editing.
+  it('adopts an existing sample instead of replacing the user\'s edits', async () => {
+    writePrebuiltFixture();
+    const edited = JSON.stringify({ sets: { set1: { photos: [{ id: 'mine' }] }, set2: { photos: [] } } });
+    fs.mkdirSync(path.join(compDir, 'photos'), { recursive: true });
+    fs.writeFileSync(path.join(compDir, 'session.json'), edited, 'utf8');
+    fs.writeFileSync(path.join(compDir, 'photos', 'mine.jpg'), 'MINE', 'utf8');
+    const { deps, state } = makeDeps();
+
+    await expect(ensureSampleCompetition(deps)).resolves.toBe('adopted');
+
+    expect(fs.readFileSync(path.join(compDir, 'session.json'), 'utf8')).toBe(edited);
+    expect(fs.readFileSync(path.join(compDir, 'photos', 'mine.jpg'), 'utf8')).toBe('MINE');
+    expect(state.index.competitions).toMatchObject([{ id: SAMPLE_COMP_ID, photoCount: 1 }]);
+  });
+
+  it('keeps the adopted folder when the index write then fails', async () => {
+    writePrebuiltFixture();
+    fs.mkdirSync(compDir, { recursive: true });
+    fs.writeFileSync(path.join(compDir, 'session.json'), '{"sets":{}}', 'utf8');
+    const { deps } = makeDeps({ writeIndex: vi.fn(() => { throw new Error('disk full'); }) });
+
+    await expect(ensureSampleCompetition(deps)).resolves.toBe('failed');
+    expect(fs.existsSync(path.join(compDir, 'session.json'))).toBe(true);
+  });
+
+  it.each([['the finished sample', true], ['raw sample files', false]])(
+    'moves a folder with a damaged session aside before installing %s', async (_name, prebuilt) => {
+      if (prebuilt) writePrebuiltFixture();
+      fs.mkdirSync(path.join(compDir, 'photos'), { recursive: true });
+      fs.writeFileSync(path.join(compDir, 'session.json'), '{"sets":{"set1', 'utf8');
+      fs.writeFileSync(path.join(compDir, 'photos', 'mine.jpg'), 'MINE', 'utf8');
+      const { deps } = makeDeps({ sampleAvailable: () => true });
+
+      await expect(ensureSampleCompetition(deps)).resolves.toBe(prebuilt ? 'copied' : 'pending');
+
+      const aside = `${compDir}.damaged-2026-09-05T10-00-00-000Z`;
+      expect(fs.readFileSync(path.join(aside, 'photos', 'mine.jpg'), 'utf8')).toBe('MINE');
+      expect(fs.existsSync(path.join(compDir, 'photos', 'mine.jpg'))).toBe(false);
+    });
+
   it('falls back to an empty competition plus a pending marker when only raw sample files are bundled', async () => {
     fs.mkdirSync(sampleDataDir, { recursive: true });
     const { deps, state } = makeDeps({ sampleAvailable: vi.fn(() => true) });

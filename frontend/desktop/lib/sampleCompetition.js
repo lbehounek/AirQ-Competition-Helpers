@@ -15,21 +15,27 @@
 // returns 'none' in microseconds. The reorder is a correctness/latency win for
 // local builds and a no-op for end users.
 //
-// QUIT-DURING-COPY SELF-HEAL: the index entry is written LAST, so a quit in the
-// middle of the copy leaves a partial `sample-plasy-blue/` directory that no
-// index entry references. The next launch sees no entry (step 1), reaches the
-// copy branch and `rm -rf`s the partial directory before re-copying. Nothing a
-// user created is ever involved: this directory is only ever written by us.
+// EXISTING FOLDER (STO-N11, ARC-N10): the sample is a normal competition the user
+// may have edited, so a folder that holds a usable session is ADOPTED (only its
+// index entry is added back), never replaced. "Not in the index" used to be taken
+// for "not there", and a lost index then reset the user's sample.
+//
+// QUIT-DURING-COPY SELF-HEAL: because of that, a half-copied folder must never
+// look usable. The copy goes to `sample-plasy-blue.partial/` and is renamed into
+// place only when complete; a quit in the middle leaves the partial folder, which
+// the next launch removes before copying again. A folder without a usable session
+// is moved aside, not deleted.
 
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
+const { atomicWriteFileSync, renameWithRetrySync } = require('./atomicWrite');
+const { writeJsonFile } = require('./jsonFile');
 
 // Fixed id for the always-present sample competition (recreated if deleted from
 // the index — but never resurrected on disk, see step 1 of the algorithm).
-// It intentionally does NOT start with `comp-`: photo-helper's
-// `rebuildIndexFromDirs` (competitionService.ts:130) scans only `comp-*` dirs,
-// so a rebuild of a lost index can never invent a second sample entry.
+// It intentionally does NOT start with `comp-`: a rebuild of a lost index picks up
+// `comp-*` folders, and this one only when an older index already listed it.
 const SAMPLE_COMP_ID = 'sample-plasy-blue';
 const SAMPLE_COMP_NAME = 'VZOR – Plasy Blue';
 
@@ -63,6 +69,40 @@ function countSessionPhotos(sessionText) {
   } catch {
     return 0;
   }
+}
+
+/**
+ * Raw text of the folder's session.json when it is a usable photo-helper session,
+ * otherwise null. "Usable" is deliberately minimal (it parses and has photo sets):
+ * the question is whether the user can have worked in this folder.
+ */
+async function readUsableSession(compDir) {
+  try {
+    const text = await fsp.readFile(path.join(compDir, 'session.json'), 'utf8');
+    const session = JSON.parse(text);
+    return session && typeof session.sets === 'object' && session.sets !== null ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Move a folder without a usable session out of the way of a fresh copy.
+ *
+ * Not deleted: it is usually a half-copied sample from an older version, but a
+ * session damaged by a power cut looks the same, and the photos and corridors
+ * next to it may be the user's. An empty folder is simply removed.
+ */
+async function setAsideUnusable(compDir, ts) {
+  let entries;
+  try {
+    entries = await fsp.readdir(compDir);
+  } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  if (entries.length === 0) await fsp.rmdir(compDir);
+  else renameWithRetrySync(compDir, `${compDir}.damaged-${ts.replace(/[:.]/g, '-')}`);
 }
 
 /**
@@ -107,7 +147,7 @@ function buildEmptySampleSession(now) {
  * @param {() => boolean} deps.sampleAvailable  is any raw sample file bundled?
  * @param {() => string} [deps.now]       ISO timestamp source (default: new Date())
  * @param {{log: Function, warn: Function}} [deps.log]  logger (default: console)
- * @returns {Promise<'present'|'copied'|'pending'|'none'|'failed'>} what happened.
+ * @returns {Promise<'present'|'adopted'|'copied'|'pending'|'none'|'failed'>} what happened.
  *   NEVER rejects — callers await it as a readiness gate, and a rejection there
  *   would either hang or crash whichever IPC handler is waiting.
  */
@@ -127,6 +167,7 @@ async function ensureSampleCompetition(deps) {
   // directory we found already in place (that is the user's data as far as we
   // know), which is why this is a flag rather than an unconditional rm.
   let touchedCompDir = false;
+  const partialDir = `${compDir}.partial`;
 
   try {
     // (1) Already indexed → nothing to do, and deliberately NO disk access: a
@@ -148,16 +189,30 @@ async function ensureSampleCompetition(deps) {
       hasPrebuilt = false;
     }
 
+    // Nothing bundled at all — the release build's normal path.
+    if (!hasPrebuilt && !sampleAvailable()) return 'none';
+
     const ts = now();
     let entry;
     let outcome;
 
-    if (hasPrebuilt) {
+    const existingSession = await readUsableSession(compDir);
+    if (existingSession === null) await setAsideUnusable(compDir, ts);
+    if (existingSession !== null) {
+      // (3) The folder is already there and only the index lost it: keep it.
+      entry = {
+        id: SAMPLE_COMP_ID, name: SAMPLE_COMP_NAME, discipline: 'rally',
+        createdAt: ts, lastModified: ts,
+        photoCount: countSessionPhotos(existingSession), isActive: false,
+      };
+      outcome = 'adopted';
+    } else if (hasPrebuilt) {
       // (3a) Copy the finalized competition verbatim — corridors session,
       // editor session.json, photos and map-picks.json. No pending marker.
+      await fsp.rm(partialDir, { recursive: true, force: true });
+      await fsp.cp(prebuilt, partialDir, { recursive: true });
+      renameWithRetrySync(partialDir, compDir);
       touchedCompDir = true;
-      await fsp.rm(compDir, { recursive: true, force: true });
-      await fsp.cp(prebuilt, compDir, { recursive: true });
       const photoCount = countSessionPhotos(
         await fsp.readFile(path.join(compDir, 'session.json'), 'utf8'),
       );
@@ -166,20 +221,15 @@ async function ensureSampleCompetition(deps) {
         createdAt: ts, lastModified: ts, photoCount, isActive: false,
       };
       outcome = 'copied';
-    } else if (!sampleAvailable()) {
-      // (3b) Nothing bundled at all — the release build's normal path.
-      return 'none';
     } else {
-      // (3c) Fallback: empty competition + a `.sample-pending` marker that Map
+      // (3b) Fallback: empty competition + a `.sample-pending` marker that Map
       // Corridors consumes on first open to import the raw sample files.
       touchedCompDir = true;
       await fsp.mkdir(path.join(compDir, 'photos'), { recursive: true });
-      await fsp.writeFile(
-        path.join(compDir, 'session.json'),
-        JSON.stringify(buildEmptySampleSession(ts), null, 2),
-        'utf8',
-      );
-      await fsp.writeFile(path.join(compDir, '.sample-pending'), '1', 'utf8');
+      // Marker first: a quit between the two writes then leaves a folder without
+      // a session, which is rebuilt, not an adoptable one that never imports.
+      atomicWriteFileSync(path.join(compDir, '.sample-pending'), '1');
+      writeJsonFile(path.join(compDir, 'session.json'), buildEmptySampleSession(ts));
       entry = {
         id: SAMPLE_COMP_ID, name: SAMPLE_COMP_NAME, discipline: 'rally',
         createdAt: ts, lastModified: ts, photoCount: 0, isActive: false,
@@ -215,6 +265,7 @@ async function ensureSampleCompetition(deps) {
       // keeps the on-disk state honest in the meantime.
       try { await fsp.rm(compDir, { recursive: true, force: true }); } catch { /* best effort */ }
     }
+    try { await fsp.rm(partialDir, { recursive: true, force: true }); } catch { /* best effort */ }
     return 'failed';
   }
 }
