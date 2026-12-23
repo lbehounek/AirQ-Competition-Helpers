@@ -51,6 +51,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getWorkingDir: (id) => ipcRenderer.invoke('competition-get-working-dir', id),
   },
 
+  // Repairs the user has to be told about (rebuilt list of competitions, restored
+  // settings). get() → { index?, config? }; dismiss('index' | 'config').
+  recovery: {
+    get: () => ipcRenderer.invoke('recovery-notices-get'),
+    dismiss: (kind) => ipcRenderer.invoke('recovery-notices-dismiss', kind),
+  },
+
   // Native folder-picker dialog. Used by the launcher's "New competition"
   // flow (feedback 2026-05-03) so the user picks the project folder up
   // front. Returns a discriminated object so the renderer can distinguish
@@ -123,6 +130,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
     // Read JSON data from a file
     readJSON: (dirPath, name) => ipcRenderer.invoke('storage-read-json', dirPath, name),
+
+    // Same, but tells a missing file from an unreadable one (ReadJSONResult)
+    readJSONResult: (dirPath, name) => ipcRenderer.invoke('storage-read-json-result', dirPath, name),
 
     // Save a photo file (base64 encoded)
     savePhotoFile: (photosPath, photoId, base64Data, mimeType) =>

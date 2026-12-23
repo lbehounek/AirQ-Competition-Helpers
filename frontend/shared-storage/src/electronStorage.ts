@@ -4,16 +4,18 @@
  */
 
 import type {
-  StorageInterface,
+  SafeReadStorage,
   DirectoryHandle,
   StorageHandles,
   SessionDirectoryHandles,
+  ReadJSONResult,
 } from './types';
 import {
   savePhotoThumb as savePhotoThumbImpl,
   getPhotoThumb as getPhotoThumbImpl,
   deletePhotoThumb as deletePhotoThumbImpl,
 } from './photoThumbs';
+import { errorMessage } from './errors';
 
 /**
  * Create a DirectoryHandle from a path string (Electron)
@@ -123,7 +125,7 @@ function getElectronAPI() {
 /**
  * Electron native filesystem storage implementation
  */
-export class ElectronStorage implements StorageInterface {
+export class ElectronStorage implements SafeReadStorage {
   async init(): Promise<StorageHandles> {
     const api = getElectronAPI();
     const { rootPath, sessionsPath } = await api.init();
@@ -152,6 +154,19 @@ export class ElectronStorage implements StorageInterface {
   async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
     const api = getElectronAPI();
     return await api.readJSON<T>(dir.path, name);
+  }
+
+  async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
+    try {
+      // The main process already classifies the outcome (desktop/lib/jsonFile.js);
+      // it returns the result as data because a rejection would lose its type
+      // on the way through `ipcRenderer.invoke`.
+      return await getElectronAPI().readJSONResult<T>(dir.path, name);
+    } catch (err) {
+      // The call itself failed (bridge missing, path refused). That says nothing
+      // about the file, so it must never look like `missing`.
+      return { status: 'unreadable', reason: 'io', message: errorMessage(err) };
+    }
   }
 
   async savePhotoFile(photosDir: DirectoryHandle, photoId: string, file: File): Promise<void> {

@@ -1,0 +1,152 @@
+// Bodies of the `storage-*` IPC handlers, extracted from `main.js` so they can be
+// tested on a real directory without Electron (same pattern as
+// `lib/sampleCompetition.js`). `main.js` only binds them to channels.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { sanitizeFileName, validateStoragePath } = require('./pathValidation');
+const { atomicWriteFileSync } = require('./atomicWrite');
+const { readJsonFileResult, writeJsonFile } = require('./jsonFile');
+
+// Extensions a stored photo may have, in lookup order. '' covers files written
+// without one.
+const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', ''];
+
+const MIME_BY_EXTENSION = { '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' };
+
+/** File extension for a photo's MIME type; `.jpg` when it is unknown. */
+function extensionForMime(mimeType) {
+  if (!mimeType) return '.jpg';
+  return ['png', 'gif', 'webp'].filter((t) => mimeType.includes(t)).map((t) => `.${t}`)[0] || '.jpg';
+}
+
+/**
+ * Build the storage operations over one root directory.
+ *
+ * @param {() => string} getRoot returns the storage root. A function because
+ *   Electron knows the user-data path only once the app is ready.
+ */
+function createStorageFiles(getRoot) {
+  /** Validate a directory path that came from the renderer. */
+  const insideRoot = (dirPath) => validateStoragePath(dirPath, getRoot());
+
+  /**
+   * Path of an already sanitised name inside `dirPath`. The JOINED path is
+   * validated as well, not only its parts, and must lie strictly below the root
+   * (SEC-10): the result is what gets written or deleted, and it must never be
+   * the root itself.
+   */
+  const joinBelowRoot = (dirPath, safeName) =>
+    validateStoragePath(path.join(insideRoot(dirPath), safeName), getRoot(), { allowRoot: false });
+
+  const childPath = (dirPath, name) => joinBelowRoot(dirPath, sanitizeFileName(name));
+
+  const sessionsPath = () => path.join(getRoot(), 'sessions');
+
+  /** Path of the stored photo with this id, or null. */
+  const findPhoto = (photosPath, photoId) =>
+    PHOTO_EXTENSIONS.map((ext) => ({ ext, filePath: joinBelowRoot(photosPath, sanitizeFileName(photoId) + ext) }))
+      .find(({ filePath }) => fs.existsSync(filePath)) || null;
+
+  return {
+    /** Create the root and sessions directories. Returns their paths. */
+    init() {
+      const rootPath = getRoot();
+      fs.mkdirSync(sessionsPath(), { recursive: true });
+      return { rootPath, sessionsPath: sessionsPath() };
+    },
+
+    /** Create a session's directories. Returns their paths. */
+    ensureSessionDirs(sessionId) {
+      const dirPath = childPath(sessionsPath(), sessionId);
+      const photosPath = path.join(dirPath, 'photos');
+      fs.mkdirSync(photosPath, { recursive: true });
+      return { dirPath, photosPath };
+    },
+
+    /** Store `data` as JSON, atomically. */
+    writeJson(dirPath, name, data) {
+      writeJsonFile(childPath(dirPath, name), data);
+    },
+
+    /** Parsed content, or null when the file is missing OR unreadable. */
+    readJson(dirPath, name) {
+      const result = readJsonFileResult(childPath(dirPath, name));
+      if (result.status === 'unreadable') console.error('Failed to read JSON:', result.message);
+      return result.status === 'ok' ? result.data : null;
+    },
+
+    /** Like `readJson`, but says which of the two it was; see lib/jsonFile.js. */
+    readJsonResult(dirPath, name) {
+      return readJsonFileResult(childPath(dirPath, name));
+    },
+
+    /** Store a photo sent as base64, atomically. */
+    savePhoto(photosPath, photoId, base64Data, mimeType) {
+      const fileName = sanitizeFileName(photoId) + extensionForMime(mimeType);
+      atomicWriteFileSync(joinBelowRoot(photosPath, fileName), Buffer.from(base64Data, 'base64'));
+    },
+
+    /**
+     * Return a photo as `{ base64, mimeType }`.
+     *
+     * Signals a miss as a rejection whose message starts with `NotFound:`. The
+     * renderer's ElectronStorage maps that prefix onto the same NotFoundError
+     * the OPFS backend raises, which `getPhotoThumb`'s "regenerate on miss" path
+     * keys off. Returning null here made an Electron miss indistinguishable from
+     * a genuine read failure.
+     */
+    getPhoto(photosPath, photoId) {
+      const found = findPhoto(photosPath, photoId);
+      if (!found) throw new Error(`NotFound: no photo file for '${sanitizeFileName(photoId)}'`);
+      return {
+        base64: fs.readFileSync(found.filePath).toString('base64'),
+        mimeType: MIME_BY_EXTENSION[found.ext] || 'image/jpeg',
+      };
+    },
+
+    /** Delete a photo; silent when it is already gone. */
+    deletePhoto(photosPath, photoId) {
+      const found = findPhoto(photosPath, photoId);
+      if (found) fs.unlinkSync(found.filePath);
+    },
+
+    /** Remove everything inside a directory. Refuses the storage root (SEC-10). */
+    clearDirectory(dirPath) {
+      const safePath = validateStoragePath(dirPath, getRoot(), { allowRoot: false });
+      if (!fs.existsSync(safePath)) return;
+      for (const entry of fs.readdirSync(safePath)) {
+        fs.rmSync(path.join(safePath, entry), { recursive: true, force: true });
+      }
+    },
+
+    /** Delete one session directory with its content. */
+    deleteSession(sessionId) {
+      fs.rmSync(childPath(sessionsPath(), sessionId), { recursive: true, force: true });
+    },
+
+    /**
+     * Return the path of a subdirectory, creating it on request. A miss rejects
+     * with the same `NotFound:` marker as `getPhoto`.
+     */
+    getDirectory(parentPath, name, create) {
+      const dirPath = childPath(parentPath, name);
+      if (create) {
+        fs.mkdirSync(dirPath, { recursive: true });
+      } else if (!fs.existsSync(dirPath)) {
+        throw new Error(`NotFound: directory '${sanitizeFileName(name)}' does not exist`);
+      }
+      return dirPath;
+    },
+
+    /** List a directory as `{ name, isDirectory }[]`; empty when it is missing. */
+    listDirectory(dirPath) {
+      const safePath = insideRoot(dirPath);
+      if (!fs.existsSync(safePath)) return [];
+      return fs.readdirSync(safePath, { withFileTypes: true })
+        .map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory() }));
+    },
+  };
+}
+
+module.exports = { createStorageFiles };

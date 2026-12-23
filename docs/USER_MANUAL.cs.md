@@ -66,6 +66,13 @@ Přetáhněte soubor trati **KML/GPX** na mapu. Map Corridors sestaví trať
 (SP → TP1 … TPn → FP) a její navigační koridory. Otočné body, které z trati
 načte, později řídí výběr rozdělení sad.
 
+Mapa zobrazuje vždy jen jednu trať. Když přetáhnete několik souborů trati, použije se
+první a aplikace ostatní vyjmenuje. Soubor, který je poškozený nebo neobsahuje trať,
+nic nezmění: dosavadní trať zůstane.
+
+V záhlaví vidíte, jestli jsou změny **uložené**. Přechod do menu nebo do editoru počká
+na poslední uložení.
+
 ### 3.2 Import fotek
 
 Přetáhněte dávku fotek **JPG/PNG** na stejné místo (rozřazení se řídí typem
@@ -246,6 +253,12 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | Příznak | Řešení |
 |---|---|
 | *„Windows protected your PC"* při spuštění | Klikněte na **More info → Run anyway** (aplikace záměrně není podepsaná). |
+| „Seznam soutěží byl poškozený“ | Aplikace seznam sestavila znovu z uložených soutěží; fotky ani tratě se nezměnily. Pokud upozornění jmenuje některé soutěže, zkontrolujte před otevřením jejich disciplínu (Rally / Precision). |
+| „Seznam soutěží se nepodařilo načíst“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**; pokud to nepomůže, restartujte aplikaci. |
+| „Uložená data mapy jsou poškozená“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**. Pokud to nepomůže, volba **Začít s prázdnou mapou** uloží poškozený soubor jako kopii vedle nového, trať a umístění fotek ale budete muset zadat znovu. |
+| „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
+| „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
+| „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
 | Mapový podklad je prázdný | Nastavte svůj **Mapbox token** v nastavení. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |

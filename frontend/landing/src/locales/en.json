@@ -34,7 +34,15 @@
     "cleanupMsg": "{{count}} competitions are older than 30 days. Delete them?",
     "cleanupExcess": "You have {{count}} competitions (max 10). Consider deleting older ones.",
     "cleanupConfirm": "Delete {{count}} old competitions and all their photos? This cannot be undone.",
-    "cleanupPartial": "Could not delete: {{names}}"
+    "cleanupPartial": "Could not delete: {{names}}",
+    "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, close other tabs with this app and restart the browser. Storage may be unavailable in a private window.",
+    "retry": "Try again",
+    "retrying": "Loading…",
+    "actionFailed": "The change could not be saved: {{error}}",
+    "recoveredDamaged": "The list of competitions was damaged, so we rebuilt it from your saved data. Competitions found: {{count}}.",
+    "recoveredMissing": "The list of competitions was missing, so we rebuilt it from your saved data. Competitions found: {{count}}.",
+    "recoveredNone": "The list of competitions was damaged and no competitions were found in storage.",
+    "recoveredCheckDiscipline": "We do not know the discipline of these competitions, so they are shown as Rally. Check it before you open them: {{names}}"
   },
   "discipline": {
     "precision": "Precision",

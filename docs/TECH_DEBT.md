@@ -211,9 +211,11 @@ surface in code review / release notes.
   `NotFound:` marker or the current `Directory not found:` wording, so it works
   against a main process of either vintage (`electronStorageNotFound.test.ts`).
   That unblocks `getPhotoThumb` / `deletePhotoThumb` and
-  `flushPendingWrites`' drop-on-missing-directory on desktop. What REMAINS is
-  the main-process half — emitting the `NotFound:` marker from
-  `storage-get-directory` so the renderer can stop matching on prose.
+  `flushPendingWrites`' drop-on-missing-directory on desktop.
+- **Main-process half done 2026-12-23:** `storage-get-directory`
+  (`desktop/lib/storageFiles.js`) rejects with the `NotFound:` marker, pinned
+  for both backends by `shared-storage/__tests__/storageContract.test.ts`. What
+  REMAINS is deleting the renderer's fallback match on the old wording.
 
 ### 17. Pre-generate candidate thumbnails at import time
 - **Why:** The first tray render of an existing session (or a fresh 40-photo
@@ -293,6 +295,14 @@ surface in code review / release notes.
 - **Action:** Phase 1.7 and 1.8 of `docs/FIREBASE_WEB_DEPLOYMENT.md` — import
   the constants and `detectCleanupCandidates` from `@airq/competitions` in
   `competitionService.ts` and the desktop IPC handlers, and delete the copies.
+- **Note 2026-12-23:** the rule for reading and rebuilding the index is shared
+  since then (`competitions/src/indexStore.ts`). Two places do not use it yet:
+  - `photo-helper`'s `rebuildIndexFromDirs` has its own version, which loses the
+    discipline and treats an unreadable index as a missing one. It should call
+    `loadCompetitionsIndex`.
+  - `desktop/lib/competitionsIndex.js` is a deliberate CommonJS copy: the main
+    process needs it synchronous and does not bundle TypeScript.
+    `desktop/__tests__/competitionsIndexParity.test.js` fails when the two differ.
 - **Effort:** ~2-3 hours including desktop regression testing.
 - **Tags:** `dry`, `correctness`
 

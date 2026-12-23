@@ -7,6 +7,7 @@ import {
   Badge,
   Box,
   Button,
+  CircularProgress,
   Collapse,
   IconButton,
   List,
@@ -88,6 +89,11 @@ export interface PhotoListPanelProps {
    * navigating, per ADR-009.
    */
   onSendToEditor?: () => void | Promise<void>
+  /**
+   * The app is saving before it leaves. The button shows it and takes no more
+   * clicks, each of which would start another run of saving and leaving.
+   */
+  sending?: boolean
   /**
    * Hard-delete a photo from the corridor session entirely. Mirrors the
    * X badge on photo-helper grid tiles. Removes from both `markers` and
@@ -190,7 +196,7 @@ const GROUP_ORDER: readonly GroupKey[] = ['picksTurning', 'picksTrack', 'neutral
  */
 export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanelProps) {
   const { t } = useI18n()
-  const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, onSetBreakChange } = props
+  const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, onSetBreakChange } = props
   const [collapsedPanel, setCollapsedPanel] = useState(false)
   // The list's own scroll box, published to the rows through
   // ThumbScrollRootContext. A callback ref into state (rather than a plain
@@ -495,12 +501,12 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
             fullWidth
             variant="contained"
             size="small"
-            startIcon={<SendOutlined fontSize="small" />}
-            disabled={pickCount === 0}
+            startIcon={sending ? <CircularProgress size={16} color="inherit" /> : <SendOutlined fontSize="small" />}
+            disabled={pickCount === 0 || sending}
             onClick={() => { void onSendToEditor() }}
             data-tour="send"
           >
-            {t('photo.list.sendToEditor', { count: pickCount })}
+            {sending ? t('save.saving') : t('photo.list.sendToEditor', { count: pickCount })}
           </Button>
           {/* No-GPS photos still sitting in the tray are not picks and will NOT
               transfer to the editor until dropped on the map. Surfacing the

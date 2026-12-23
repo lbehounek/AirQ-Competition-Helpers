@@ -13,6 +13,51 @@ new desktop release.
 ## [Unreleased]
 
 ### Fixed
+- **Your competitions no longer disappear when the list of competitions gets
+  damaged** (for example by a power cut). The app used to replace a list it could
+  not read with an empty one, or with one that contained only the sample
+  competition. It now keeps the damaged file, rebuilds the list from the
+  competition folders and tells you how many competitions it found. If a
+  competition's discipline is not recorded anywhere, the app asks you to check it.
+  This happens on the start page. Opening the photo editor directly (by a reload or
+  a bookmark) does not follow this rule yet.
+- **When the list cannot be read at all, the start page says so** and offers "Try
+  again". It used to stay on "Loading…". Nothing is changed or created until the
+  list can be read.
+- **A power cut or a full disk while saving no longer destroys the previous
+  version** of a competition, a photo, the settings or an exported file. The new
+  version replaces the old one only when it is completely written.
+- **Map keys survive a damaged settings file.** They are restored from a copy. If
+  that is not possible, the app says that they need to be entered again.
+- **Saving a map key that fails now says so** and keeps the window open. It used to
+  close as if the key had been saved.
+- **The sample competition is no longer reset** to its original state, losing your
+  changes, when the list of competitions is lost.
+- **Failed changes on the start page are reported:** switching, deleting or changing
+  the discipline of a competition used to fail silently.
+- **Web build:** the start page follows the same rules for the list of competitions.
+  A browser that temporarily refuses access to its storage gets an error with "Try
+  again" instead of a message that the browser is not supported.
+- **Map Corridors no longer replaces a damaged map with an empty one.** When the
+  saved route and photo positions cannot be read, the app says so and changes
+  nothing. You can try again, or start with an empty map; the damaged file is then
+  kept as a copy.
+- **Map Corridors shows whether your changes are saved** (saving, saved, not saved).
+  A failed save stays on screen with a "Save again" button. It used to be visible
+  nowhere. This includes the selection of photos for the photo editor, which could
+  stay out of date after a failed save without any message.
+- **A photo import no longer reports success when the photos were not saved to the
+  competition.** Large imports are saved as they go, so closing the app halfway
+  keeps what has been imported. A photo file is no longer deleted when removing the
+  photo could not be saved.
+- **A damaged KML/GPX file no longer fails silently.** The app says what is wrong and
+  keeps the current route together with its original KML, which used to be replaced
+  before the new file was checked.
+- **When you load several route files at once,** the app says which one it used and
+  which it did not. The map shows one route at a time.
+- **Going from the map to the menu or the photo editor waits for the last save.** If
+  saving fails, the app asks whether to stay or to leave without saving. A photo you
+  select during that wait reaches the editor too.
 - **Web version:** a page left open while a new version was published could later
   load a web page instead of the program part it needed, and the browser could
   remember that wrong answer for a year. Choosing a route file then did nothing,
@@ -25,6 +70,15 @@ new desktop release.
 - **Windows app:** fixes made only in the code shared by both tools (for example
   in how photos and competitions are saved) now produce a new Windows release.
   Until now such a fix could be finished without ever reaching the download page.
+- **A deleted competition no longer comes back** under a technical name when an old
+  Map Corridors tab or bookmark of it is opened again. This holds for the start
+  page; going on from such a tab to the photo editor can still bring it back.
+- **"Send to editor" shows that it is saving** and cannot be clicked twice. With a
+  slow save it seemed to do nothing.
+- **Map Corridors says "Loading…" until the competition is open.** A file dropped
+  before that is ignored; it used to report a problem with the disk.
+- **On a phone, the "not saved" message of Map Corridors** has its button below the
+  text, so it no longer covers much of the map.
 
 ### Changed
 - **Windows app:** a new version appears on the download page only after all
@@ -37,6 +91,10 @@ new desktop release.
   test machine no longer reports failures that are not real.
 
 ### Security
+- Special names such as `..` can no longer make the app delete or overwrite its whole
+  data folder instead of one competition.
+- Links are handed over to Windows only when they are web addresses or e-mail
+  addresses. Blocked navigations used to be passed on whatever they pointed to.
 - **Web version:** after each deployment, all published program files are checked
   for map access keys. Until now only one of them was.
 - The outdated scripts for uploading the web to the old server refuse to run with

@@ -1,24 +1,27 @@
 import {
-  COMPETITIONS_INDEX_FILE,
   addCompetition,
   createMetadata,
-  emptyIndex,
+  loadCompetitionsIndex,
   removeCompetition,
+  saveCompetitionsIndex,
   setActive,
   setDiscipline,
-  validateIndex,
 } from '@airq/competitions'
 import type {
   CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
+  IndexLocation,
+  IndexRecovery,
   StorageStats,
 } from '@airq/competitions'
 import {
+  createSerialQueue,
   initStorage,
   type DirectoryHandle,
+  type SafeReadStorage,
+  type SerialQueue,
   type StorageHandles,
-  type StorageInterface,
 } from '@airq/shared-storage'
 
 type EmptySession = {
@@ -58,9 +61,16 @@ function makeEmptySession(name: string, now: string): EmptySession {
 }
 
 export class LandingStorage {
-  private storage: StorageInterface | null = null
+  private storage: SafeReadStorage | null = null
   private handles: StorageHandles | null = null
   private competitionsDir: DirectoryHandle | null = null
+  /**
+   * Orders index loads. A load can now write (backup, repair), and React's
+   * StrictMode starts two at once: unordered, both would repair the same file.
+   */
+  private readonly loadQueue: SerialQueue = createSerialQueue()
+  /** The last repair the user has not been told about yet; see `takeRecovery`. */
+  private recovery: IndexRecovery | null = null
 
   async initialize(): Promise<void> {
     if (this.storage && this.handles && this.competitionsDir) return
@@ -73,27 +83,47 @@ export class LandingStorage {
     )
   }
 
+  /** Handles the shared index code works on. Call after `initialize()`. */
+  private get location(): IndexLocation<DirectoryHandle> {
+    return { root: this.handles!.root, competitionsDir: this.competitionsDir! }
+  }
+
+  /**
+   * Read the competitions index, repairing it from the competition directories
+   * when it is damaged or missing. Never replaces an index it could not read:
+   * that rejects with `CompetitionsIndexUnavailableError` (STO-N02, SEC-N01).
+   */
   async getIndex(): Promise<CompetitionsIndex> {
     await this.initialize()
-    const raw = await this.storage!.readJSON<unknown>(
-      this.handles!.root,
-      COMPETITIONS_INDEX_FILE,
-    )
-    if (raw === null) {
-      const fresh = emptyIndex()
-      await this.writeIndex(fresh)
-      return fresh
-    }
-    return validateIndex(raw)
+    return this.loadQueue(async () => {
+      const loaded = await loadCompetitionsIndex(this.storage!, this.location)
+      // Remembered rather than returned: any caller may trigger the repair
+      // (create, delete, switch), but only the page can tell the user.
+      if (loaded.recovery) this.recovery = loaded.recovery
+      return loaded.index
+    })
+  }
+
+  /** The repair to report to the user, once; null when there was none. */
+  takeRecovery(): IndexRecovery | null {
+    const recovery = this.recovery
+    this.recovery = null
+    return recovery
   }
 
   async writeIndex(index: CompetitionsIndex): Promise<void> {
     await this.initialize()
-    await this.storage!.writeJSON(this.handles!.root, COMPETITIONS_INDEX_FILE, index)
+    await saveCompetitionsIndex(this.storage!, this.location, index)
   }
 
   async createCompetition(name: string): Promise<CompetitionMetadata> {
     await this.initialize()
+
+    // Before anything is created: if the list cannot be read, the new directory
+    // would be one that no list mentions. The index is read only here, not again
+    // below: an empty index is checked against the directories, and that check
+    // would report the directory created in between as a recovered competition.
+    const current = await this.getIndex()
 
     const metadata = createMetadata({ name })
     const compDir = await this.storage!.getDirectoryHandle(
@@ -106,7 +136,6 @@ export class LandingStorage {
     const emptySession = makeEmptySession(name, metadata.createdAt)
     await this.storage!.writeJSON(compDir, 'session.json', emptySession)
 
-    const current = await this.getIndex()
     const next = addCompetition(current, metadata)
     await this.writeIndex(next)
 

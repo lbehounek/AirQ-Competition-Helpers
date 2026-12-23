@@ -78,9 +78,11 @@ class FakeStorage {
     if (name === 'session.json') this.sessionWrites.push(snapshot)
   }
 
-  async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
+  async readJSONResult<T>(dir: DirectoryHandle, name: string) {
     const v = this.files.get(this.key(dir, name))
-    return (v === undefined ? null : (JSON.parse(JSON.stringify(v)) as T))
+    return v === undefined
+      ? { status: 'missing' as const }
+      : { status: 'ok' as const, data: JSON.parse(JSON.stringify(v)) as T }
   }
 
   async savePhotoFile() {}

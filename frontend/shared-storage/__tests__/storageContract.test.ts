@@ -1,0 +1,166 @@
+/**
+ * One contract, both backends (STO-18, ARC-14, PAR-MC-17; 2026-12-23).
+ *
+ * Every assertion below runs against the browser implementation (over an
+ * in-memory OPFS) and the desktop one (over the real main-process file code on a
+ * temporary directory). A caller must be able to tell "there is no file" from
+ * "there is one, but it could not be read" the same way on both, because only
+ * the first allows it to write a new file.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ElectronStorage } from '../src/electronStorage';
+import { OPFSStorage } from '../src/opfsStorage';
+import type { SafeReadStorage, StorageHandles } from '../src/types';
+import { createElectronBridge } from './support/electronBridge';
+import { MemoryDirectory, installOpfs } from './support/inMemoryOpfs';
+
+interface Backend {
+  storage: SafeReadStorage;
+  /** Put raw bytes at a path below the root, behind the storage's back. */
+  putRaw(relPath: string, text: string): Promise<void>;
+  /** Raw content of a file, or null when it does not exist. */
+  readRaw(relPath: string): Promise<string | null>;
+  /** Make an existing file fail to read although it exists. */
+  makeUnreadable(relPath: string): Promise<void>;
+  dispose(): void;
+}
+
+async function opfsBackend(): Promise<Backend> {
+  const root = new MemoryDirectory();
+  const uninstall = installOpfs(async () => root);
+  return {
+    storage: new OPFSStorage(),
+    putRaw: async (p, text) => { await root.putText(p, text); },
+    readRaw: (p) => root.text(p),
+    makeUnreadable: async (p) => {
+      const file = await root.getFileHandle(p);
+      file.readError = new DOMException('The file could not be read', 'NotReadableError');
+    },
+    dispose: uninstall,
+  };
+}
+
+async function electronBackend(): Promise<Backend> {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'airq-contract-'));
+  window.electronAPI = createElectronBridge(root);
+  const at = (p: string) => path.join(root, p);
+  return {
+    storage: new ElectronStorage(),
+    putRaw: async (p, text) => {
+      fs.mkdirSync(path.dirname(at(p)), { recursive: true });
+      fs.writeFileSync(at(p), text);
+    },
+    readRaw: async (p) => (fs.existsSync(at(p)) ? fs.readFileSync(at(p), 'utf8') : null),
+    // A directory in place of the file: reading it fails with EISDIR for every
+    // user, whereas removed permissions would not stop a test run as root.
+    makeUnreadable: async (p) => {
+      fs.rmSync(at(p));
+      fs.mkdirSync(at(p));
+    },
+    dispose: () => {
+      delete window.electronAPI;
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+describe.each([
+  ['OPFS (web)', opfsBackend],
+  ['Electron (desktop)', electronBackend],
+])('storage contract: %s', (_name, createBackend) => {
+  let backend: Backend;
+  let storage: SafeReadStorage;
+  let handles: StorageHandles;
+
+  beforeEach(async () => {
+    backend = await createBackend();
+    storage = backend.storage;
+    handles = await storage.init();
+  });
+
+  afterEach(() => backend.dispose());
+
+  it('reads back what was written, on both read methods', async () => {
+    const data = { name: 'Soutěž', nested: [1, null, { ok: true }] };
+    await storage.writeJSON(handles.root, 'a.json', data);
+    expect(await storage.readJSONResult(handles.root, 'a.json')).toEqual({ status: 'ok', data });
+    expect(await storage.readJSON(handles.root, 'a.json')).toEqual(data);
+  });
+
+  it('reports a file that was never written as missing', async () => {
+    expect(await storage.readJSONResult(handles.root, 'nope.json')).toEqual({ status: 'missing' });
+    expect(await storage.readJSON(handles.root, 'nope.json')).toBeNull();
+  });
+
+  it.each([
+    ['truncated', '{"competitions":[{"id":"comp-1"'],
+    ['zero-length', ''],
+  ])('reports a %s file as unreadable and hands over its text', async (_kind, text) => {
+    await backend.putRaw('a.json', text);
+    expect(await storage.readJSONResult(handles.root, 'a.json')).toEqual({
+      status: 'unreadable',
+      reason: 'parse',
+      message: expect.any(String),
+      text,
+    });
+    // The old method cannot say more than null; that is why it must not be used
+    // to decide about overwriting.
+    expect(await storage.readJSON(handles.root, 'a.json')).toBeNull();
+  });
+
+  it('reports a file that exists but cannot be read as unreadable, not missing', async () => {
+    await backend.putRaw('a.json', '{}');
+    await backend.makeUnreadable('a.json');
+    expect(await storage.readJSONResult(handles.root, 'a.json')).toEqual({
+      status: 'unreadable',
+      reason: 'io',
+      message: expect.any(String),
+    });
+    expect(await storage.readJSON(handles.root, 'a.json')).toBeNull();
+  });
+
+  it('keeps a stored JSON null apart from a missing file', async () => {
+    await backend.putRaw('a.json', 'null');
+    expect(await storage.readJSONResult(handles.root, 'a.json')).toEqual({ status: 'ok', data: null });
+  });
+
+  it('does not touch a damaged file by reading it', async () => {
+    await backend.putRaw('a.json', '{"half');
+    await storage.readJSONResult(handles.root, 'a.json');
+    await storage.readJSON(handles.root, 'a.json');
+    expect(await backend.readRaw('a.json')).toBe('{"half');
+  });
+
+  it('returns the exact bytes of a stored photo', async () => {
+    const { photos } = await storage.ensureSessionDirs('s1');
+    const bytes = new Uint8Array([0xff, 0xd8, 0x00, 0x80, 0xff]);
+    await storage.savePhotoFile(photos, 'p1', new File([bytes], 'p1.jpg', { type: 'image/jpeg' }));
+    const stored = await storage.getPhotoBlob(photos, 'p1');
+    expect(new Uint8Array(await stored.arrayBuffer())).toEqual(bytes);
+  });
+
+  it('raises NotFoundError for a missing directory and a missing photo', async () => {
+    await expect(storage.getDirectoryHandle(handles.root, 'nope')).rejects.toMatchObject({
+      name: 'NotFoundError',
+    });
+    const { photos } = await storage.ensureSessionDirs('s1');
+    await expect(storage.getPhotoBlob(photos, 'nope')).rejects.toMatchObject({
+      name: 'NotFoundError',
+    });
+  });
+});
+
+describe('ElectronStorage.readJSONResult when the call itself fails', () => {
+  afterEach(() => { delete window.electronAPI; });
+
+  it('is unreadable, never missing (bridge absent)', async () => {
+    delete window.electronAPI;
+    expect(await new ElectronStorage().readJSONResult({ path: '/x' }, 'a.json')).toMatchObject({
+      status: 'unreadable',
+      reason: 'io',
+    });
+  });
+});

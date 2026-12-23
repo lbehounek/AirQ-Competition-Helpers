@@ -4,19 +4,19 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 
-// HTML-attribute escape for values interpolated into `value="…"`. The previous
-// `.replace(/"/g, '&quot;')` inline in the token dialogs defended only the
-// attribute terminator; other chars (`<`, `>`, `&`, `'`) could still distort
-// the surrounding markup if the template ever changes. Escaping all five is
-// defense-in-depth — see PR #42 review.
-function escapeHtmlAttr(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
+const { atomicWriteFileSync, sweepStaleTempFiles } = require('./lib/atomicWrite');
+const { createConfigStore } = require('./lib/configStore');
+const { createStorageFiles } = require('./lib/storageFiles');
+const { loadCompetitionsIndex, saveCompetitionsIndex } = require('./lib/competitionsIndex');
+const { createCompetitionLibrary, requireCompetition } = require('./lib/competitionLibrary');
+const { openExternalSafely, handleNavigation } = require('./lib/externalUrl');
+const { buildTokenDialogHtml } = require('./lib/tokenDialog');
+
+// What was repaired and the user has not acknowledged yet, by kind: `index` (the
+// list of competitions) and `config` (settings with the map keys). A repair can
+// happen in any handler, even before the launcher has loaded, so it is kept here
+// until the launcher has shown it and the user has dismissed it.
+const recoveryNotices = new Map();
 
 // Per-dialog CSP nonce. Modal dialogs are loaded via `data:` URLs which inherit
 // none of the `app://` protocol's CSP, so we inline a restrictive policy with
@@ -30,41 +30,24 @@ function getConfigPath() {
   return path.join(app.getPath('userData'), 'config.json');
 }
 
-// Load config from file
-function loadConfig() {
-  try {
-    const configPath = getConfigPath();
-    if (fs.existsSync(configPath)) {
-      return JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    }
-  } catch (e) {
-    console.error('Failed to load config:', e);
-  }
-  return {};
-}
-
-// Save config to file
-function saveConfig(config) {
-  try {
-    fs.writeFileSync(getConfigPath(), JSON.stringify(config, null, 2));
-    return true;
-  } catch (e) {
-    console.error('Failed to save config:', e);
-    return false;
-  }
-}
+const configStore = createConfigStore({
+  getPath: getConfigPath,
+  onRecovery: (recovery) => recoveryNotices.set('config', recovery),
+});
 
 // Get a config value
 function getConfigValue(key) {
-  const config = loadConfig();
-  return config[key];
+  return configStore.get(key);
 }
 
-// Set a config value
+// Set a config value. Returns false when it could not be saved.
 function setConfigValue(key, value) {
-  const config = loadConfig();
-  config[key] = value;
-  return saveConfig(config);
+  return configStore.set(key, value);
+}
+
+// Open a link in the user's browser or mail client; see lib/externalUrl.js.
+function openExternal(url) {
+  return openExternalSafely(url, (safeUrl) => shell.openExternal(safeUrl));
 }
 
 // Register app:// protocol as privileged before app is ready
@@ -253,14 +236,12 @@ function createWindow() {
   }
 
   // Handle external links - open in default browser. Default-deny: only
-  // http(s) is routed to the OS browser; data:/file:/blob: are blocked
+  // http(s) and mailto reach the OS; data:/file:/blob: are blocked
   // outright so a future regression that allows renderer-initiated
   // window.open can't smuggle a preload-bearing data: window past the
   // safeHandle URL gate.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      shell.openExternal(url);
-    }
+    openExternal(url);
     return { action: 'deny' };
   });
 
@@ -270,17 +251,29 @@ function createWindow() {
   });
 }
 
+/**
+ * Query string that opens a sub-app on a competition: its id and discipline.
+ * Returns '' without a competition.
+ *
+ * An unreadable index must not block the navigation. The discipline is then left
+ * out, and the sub-apps fall back to what the competition's own session says.
+ */
+function buildCompetitionQuery(competitionId) {
+  if (!competitionId) return '';
+  const qs = `?competitionId=${encodeURIComponent(competitionId)}`;
+  try {
+    const comp = readCompetitionsIndex().competitions.find((c) => c.id === competitionId);
+    return comp && comp.discipline ? `${qs}&discipline=${encodeURIComponent(comp.discipline)}` : qs;
+  } catch (err) {
+    console.error('Navigating without a discipline, the index is unavailable:', err);
+    return qs;
+  }
+}
+
 // Handle navigation between apps
 // Gated on `sampleReady`: reads the index for the discipline query string.
 safeHandle('navigate-to-app', afterSample(async (event, appName, competitionId) => {
-  let qs = competitionId ? `?competitionId=${encodeURIComponent(competitionId)}` : '';
-  if (competitionId) {
-    const index = readCompetitionsIndex();
-    const comp = index.competitions.find(c => c.id === competitionId);
-    if (comp && comp.discipline) {
-      qs += `&discipline=${encodeURIComponent(comp.discipline)}`;
-    }
-  }
+  const qs = buildCompetitionQuery(competitionId);
   // Flush cache on every navigation in dev so rebuilt sub-app bundles
   // replace the old ones. Electron's HTTP cache can otherwise hand the
   // navigating window a stale index.html whose <script src> points at a
@@ -320,9 +313,7 @@ safeHandle('set-config', (event, key, value) => {
 
 // Open external URL in default browser
 safeHandle('open-external', (event, url) => {
-  if (url && (url.startsWith('https://') || url.startsWith('http://'))) {
-    shell.openExternal(url);
-  }
+  openExternal(url);
 });
 
 // Open Mapbox token settings dialog
@@ -579,184 +570,25 @@ function normalizePathKey(absPath) {
   return process.platform === 'win32' ? r.toLowerCase() : r;
 }
 
-// Ensure a directory exists
-function ensureDir(dirPath) {
-  if (!fs.existsSync(dirPath)) {
-    fs.mkdirSync(dirPath, { recursive: true });
-  }
-  return dirPath;
-}
+// Bodies live in `lib/storageFiles.js`; here they are only bound to channels.
+const storageFiles = createStorageFiles(getPhotoSessionsPath);
 
 // Initialize storage - create root and sessions directories
 // Gated on `sampleReady`: photo-helper rewrites an index that looks empty, and
 // this is the first call it makes.
-safeHandle('storage-init', afterSample(async () => {
-  const rootPath = getPhotoSessionsPath();
-  const sessionsPath = path.join(rootPath, 'sessions');
+safeHandle('storage-init', afterSample(async () => storageFiles.init()));
 
-  ensureDir(rootPath);
-  ensureDir(sessionsPath);
-
-  return { rootPath, sessionsPath };
-}));
-
-// Ensure session directories exist
-safeHandle('storage-ensure-session-dirs', async (event, sessionId) => {
-  const sessionsPath = path.join(getPhotoSessionsPath(), 'sessions');
-  const dirPath = path.join(sessionsPath, sanitizeFileName(sessionId));
-  const photosPath = path.join(dirPath, 'photos');
-
-  ensureDir(dirPath);
-  ensureDir(photosPath);
-
-  return { dirPath, photosPath };
-});
-
-// Write JSON to a file
-safeHandle('storage-write-json', async (event, dirPath, name, data) => {
-  const safeDirPath = validateStoragePath(dirPath);
-  const safeName = sanitizeFileName(name);
-  const filePath = path.join(safeDirPath, safeName);
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
-});
-
-// Read JSON from a file
-safeHandle('storage-read-json', async (event, dirPath, name) => {
-  const safeDirPath = validateStoragePath(dirPath);
-  const safeName = sanitizeFileName(name);
-  const filePath = path.join(safeDirPath, safeName);
-  try {
-    if (fs.existsSync(filePath)) {
-      const content = fs.readFileSync(filePath, 'utf8');
-      return JSON.parse(content);
-    }
-  } catch (e) {
-    console.error('Failed to read JSON:', e);
-  }
-  return null;
-});
-
-// Save a photo file (receives base64 data)
-safeHandle('storage-save-photo', async (event, photosPath, photoId, base64Data, mimeType) => {
-  const safePhotosPath = validateStoragePath(photosPath);
-  const safeId = sanitizeFileName(photoId);
-
-  // Determine file extension from mime type
-  let ext = '.jpg';
-  if (mimeType) {
-    if (mimeType.includes('png')) ext = '.png';
-    else if (mimeType.includes('gif')) ext = '.gif';
-    else if (mimeType.includes('webp')) ext = '.webp';
-  }
-
-  const filePath = path.join(safePhotosPath, safeId + ext);
-  const buffer = Buffer.from(base64Data, 'base64');
-  fs.writeFileSync(filePath, buffer);
-});
-
-// Get a photo as base64
-safeHandle('storage-get-photo', async (event, photosPath, photoId) => {
-  const safePhotosPath = validateStoragePath(photosPath);
-  const safeId = sanitizeFileName(photoId);
-
-  // Try different extensions
-  const extensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', ''];
-
-  for (const ext of extensions) {
-    const filePath = path.join(safePhotosPath, safeId + ext);
-    if (fs.existsSync(filePath)) {
-      const buffer = fs.readFileSync(filePath);
-      const base64 = buffer.toString('base64');
-
-      // Determine mime type from extension
-      let mimeType = 'image/jpeg';
-      if (ext === '.png') mimeType = 'image/png';
-      else if (ext === '.gif') mimeType = 'image/gif';
-      else if (ext === '.webp') mimeType = 'image/webp';
-
-      return { base64, mimeType };
-    }
-  }
-
-  // Signal a miss as a rejection whose message starts with `NotFound:` — the
-  // renderer's ElectronStorage maps that prefix onto the same NotFoundError the
-  // OPFS backend raises, which is what `getPhotoThumb`'s "regenerate on miss"
-  // path keys off. Returning null here made an Electron miss indistinguishable
-  // from a genuine read failure.
-  throw new Error(`NotFound: no photo file for '${safeId}' in ${safePhotosPath}`);
-});
-
-// Delete a photo file
-safeHandle('storage-delete-photo', async (event, photosPath, photoId) => {
-  const safePhotosPath = validateStoragePath(photosPath);
-  const safeId = sanitizeFileName(photoId);
-
-  // Try different extensions
-  const extensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', ''];
-
-  for (const ext of extensions) {
-    const filePath = path.join(safePhotosPath, safeId + ext);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      return;
-    }
-  }
-});
-
-// Clear a directory (remove all contents)
-safeHandle('storage-clear-directory', async (event, dirPath) => {
-  const safeDirPath = validateStoragePath(dirPath);
-  if (fs.existsSync(safeDirPath)) {
-    const entries = fs.readdirSync(safeDirPath, { withFileTypes: true });
-    for (const entry of entries) {
-      const entryPath = path.join(safeDirPath, entry.name);
-      if (entry.isDirectory()) {
-        fs.rmSync(entryPath, { recursive: true, force: true });
-      } else {
-        fs.unlinkSync(entryPath);
-      }
-    }
-  }
-});
-
-// Delete a session directory
-safeHandle('storage-delete-session', async (event, sessionId) => {
-  const sessionsPath = path.join(getPhotoSessionsPath(), 'sessions');
-  const sessionPath = path.join(sessionsPath, sanitizeFileName(sessionId));
-
-  if (fs.existsSync(sessionPath)) {
-    fs.rmSync(sessionPath, { recursive: true, force: true });
-  }
-});
-
-// Get a directory handle (create if needed)
-safeHandle('storage-get-directory', async (event, parentPath, name, create) => {
-  const safeParentPath = validateStoragePath(parentPath);
-  const safeName = sanitizeFileName(name);
-  const dirPath = path.join(safeParentPath, safeName);
-
-  if (create) {
-    ensureDir(dirPath);
-  } else if (!fs.existsSync(dirPath)) {
-    throw new Error(`Directory not found: ${dirPath}`);
-  }
-
-  return dirPath;
-});
-
-// List directory contents
-safeHandle('storage-list-directory', async (event, dirPath) => {
-  const safeDirPath = validateStoragePath(dirPath);
-  if (!fs.existsSync(safeDirPath)) {
-    return [];
-  }
-
-  const entries = fs.readdirSync(safeDirPath, { withFileTypes: true });
-  return entries.map(entry => ({
-    name: entry.name,
-    isDirectory: entry.isDirectory()
-  }));
-});
+safeHandle('storage-ensure-session-dirs', (event, ...args) => storageFiles.ensureSessionDirs(...args));
+safeHandle('storage-write-json', (event, ...args) => storageFiles.writeJson(...args));
+safeHandle('storage-read-json', (event, ...args) => storageFiles.readJson(...args));
+safeHandle('storage-read-json-result', (event, ...args) => storageFiles.readJsonResult(...args));
+safeHandle('storage-save-photo', (event, ...args) => storageFiles.savePhoto(...args));
+safeHandle('storage-get-photo', (event, ...args) => storageFiles.getPhoto(...args));
+safeHandle('storage-delete-photo', (event, ...args) => storageFiles.deletePhoto(...args));
+safeHandle('storage-clear-directory', (event, ...args) => storageFiles.clearDirectory(...args));
+safeHandle('storage-delete-session', (event, ...args) => storageFiles.deleteSession(...args));
+safeHandle('storage-get-directory', (event, ...args) => storageFiles.getDirectory(...args));
+safeHandle('storage-list-directory', (event, ...args) => storageFiles.listDirectory(...args));
 
 // Get storage statistics
 safeHandle('storage-get-stats', async () => {
@@ -807,30 +639,41 @@ safeHandle('storage-get-stats', async () => {
 // Competition Management IPC Handlers
 // ============================================================================
 
-const COMPETITIONS_INDEX_FILE = 'competitions-index.json';
-
-function getCompetitionsIndexPath() {
-  return path.join(getPhotoSessionsPath(), COMPETITIONS_INDEX_FILE);
-}
-
+/**
+ * Current competitions index. A damaged or missing one is rebuilt from the
+ * competition folders and the user is told; one that cannot be read throws, so no
+ * caller can go on and overwrite it (lib/competitionsIndex.js).
+ */
 function readCompetitionsIndex() {
-  const indexPath = getCompetitionsIndexPath();
-  try {
-    if (fs.existsSync(indexPath)) {
-      return JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+  const { index, recovery } = loadCompetitionsIndex(getPhotoSessionsPath());
+  if (recovery) {
+    recoveryNotices.set('index', recovery);
+    // The menu shortcuts open the competition named in the config. Keep it equal
+    // to the one the launcher now shows as active.
+    if (getConfigValue('activeCompetitionId') !== index.activeCompetitionId) {
+      setConfigValue('activeCompetitionId', index.activeCompetitionId);
     }
-  } catch (e) {
-    console.error('Failed to read competitions index:', e);
   }
-  return { competitions: [], activeCompetitionId: null, version: 1 };
+  return index;
 }
 
 function writeCompetitionsIndex(index) {
-  const rootPath = getPhotoSessionsPath();
-  ensureDir(rootPath);
-  const indexPath = getCompetitionsIndexPath();
-  fs.writeFileSync(indexPath, JSON.stringify(index, null, 2), 'utf8');
+  saveCompetitionsIndex(getPhotoSessionsPath(), index);
 }
+
+// Create, rename and delete; the bodies live in `lib/competitionLibrary.js`.
+const competitionLibrary = createCompetitionLibrary({
+  getRoot: getPhotoSessionsPath,
+  readIndex: readCompetitionsIndex,
+  writeIndex: writeCompetitionsIndex,
+});
+
+// Repairs the user has not acknowledged yet, as `{ index?, config? }`. They stay
+// until dismissed, so a reload of the launcher shows them again.
+safeHandle('recovery-notices-get', async () => Object.fromEntries(recoveryNotices));
+safeHandle('recovery-notices-dismiss', async (event, kind) => {
+  recoveryNotices.delete(kind);
+});
 
 // List all competitions
 // Gated on `sampleReady`: reads the competitions index.
@@ -840,95 +683,9 @@ safeHandle('competition-list', afterSample(async () => {
 
 // Create a new competition
 safeHandle('competition-create', async (event, name, workingDir) => {
-  const id = `comp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const now = new Date().toISOString();
-  const index = readCompetitionsIndex();
-
-  // Create competition directory (validate path to prevent traversal)
-  const competitionsDir = path.join(getPhotoSessionsPath(), 'competitions');
-  ensureDir(competitionsDir);
-  const compDir = validateStoragePath(path.join(competitionsDir, sanitizeFileName(id)));
-  // Defensive scrub (feedback 2026-05-03): the user expects a brand-new
-  // competition to start with zero photos / corridors / markers — no
-  // bleed-through from any prior session. The id is freshly generated
-  // (`Date.now()` + 8 chars random), so collision is astronomically
-  // unlikely, but a previous crashed run could still have left files
-  // behind under a colliding id, and we'd rather wipe them than serve a
-  // surprising "old photos appeared in my new competition" experience.
-  // `rmSync` with `force: true` is a no-op on non-existent paths.
-  if (fs.existsSync(compDir)) {
-    fs.rmSync(compDir, { recursive: true, force: true });
-  }
-  ensureDir(compDir);
-  // Empty `photos/` so photo-helper's first save lands in a clean slot
-  // grid. The `corridors/` subdir is intentionally NOT pre-created — it
-  // gets initialised on demand by `useCorridorSessionOPFS` the first
-  // time the user opens map-corridors for this competition. If we
-  // pre-created it with a stale `session.json`, the corridors session
-  // would carry forward markers/discipline from whatever was there.
-  ensureDir(path.join(compDir, 'photos'));
-
-  // Write empty session.json for photo-helper
-  const emptySession = {
-    id: `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    mode: 'track',
-    competition_name: name,
-    sets: {
-      set1: { title: 'SP - TPX', photos: [] },
-      set2: { title: 'TPX - FP', photos: [] }
-    },
-    setsTrack: {
-      set1: { title: 'SP - TPX', photos: [] },
-      set2: { title: 'TPX - FP', photos: [] }
-    },
-    setsTurning: {
-      set1: { title: '', photos: [] },
-      set2: { title: '', photos: [] }
-    }
-  };
-  fs.writeFileSync(path.join(compDir, 'session.json'), JSON.stringify(emptySession, null, 2), 'utf8');
-
-  // Set all existing to inactive, add new entry
-  index.competitions.forEach(c => { c.isActive = false; });
-  const metadata = {
-    id,
-    name,
-    discipline: 'rally',
-    createdAt: now,
-    lastModified: now,
-    photoCount: 0,
-    isActive: true
-  };
-  // Optional working folder picked on the launcher (feedback 2026-05-03 —
-  // "select TRACK FOLDER when creating a new track"). Same UNC + length
-  // validation as `competition-set-working-dir` so a poisoned path can't
-  // ride in via the create call instead of the dedicated setter.
-  //
-  // If the user-supplied path is rejected (UNC, device-namespace, length cap,
-  // doesn't exist, raced-deleted between pick and create), the create still
-  // succeeds — but we attach `workingDirRejected: true` to the returned
-  // metadata so the renderer can surface a non-blocking warning. Without
-  // this flag the renderer interpreted "no workingDir on metadata" as
-  // "user didn't pick one" and the user's real pick disappeared silently
-  // (round-5 follow-up to feedback 2026-05-03).
-  if (typeof workingDir === 'string' && workingDir.trim()) {
-    const abs = validateUserDir(workingDir);
-    if (abs) {
-      metadata.workingDir = abs;
-    } else {
-      metadata.workingDirRejected = true;
-    }
-  }
-  index.competitions.push(metadata);
-  index.activeCompetitionId = id;
-  writeCompetitionsIndex(index);
-
+  const metadata = competitionLibrary.create(name, workingDir);
   // Store in config for quick access by menu shortcuts
-  setConfigValue('activeCompetitionId', id);
-
+  setConfigValue('activeCompetitionId', metadata.id);
   return metadata;
 });
 
@@ -972,10 +729,7 @@ safeHandle('pick-directory', async (event, defaultDir, title) => {
 safeHandle('competition-set-active', async (event, id) => {
   const index = readCompetitionsIndex();
   index.competitions.forEach(c => { c.isActive = (c.id === id); });
-  const target = index.competitions.find(c => c.id === id);
-  if (!target) {
-    throw new Error(`Competition not found: ${id}`);
-  }
+  const target = requireCompetition(index, id);
   index.activeCompetitionId = id;
   writeCompetitionsIndex(index);
   setConfigValue('activeCompetitionId', id);
@@ -1000,10 +754,7 @@ safeHandle('competition-set-working-dir', async (event, id, workingDir) => {
     throw new Error('Invalid working directory');
   }
   const index = readCompetitionsIndex();
-  const target = index.competitions.find(c => c.id === id);
-  if (!target) {
-    throw new Error(`Competition not found: ${id}`);
-  }
+  const target = requireCompetition(index, id);
   target.workingDir = abs;
   target.lastModified = new Date().toISOString();
   writeCompetitionsIndex(index);
@@ -1029,10 +780,7 @@ safeHandle('competition-set-discipline', async (event, id, discipline) => {
     throw new Error(`Invalid discipline: ${discipline}`);
   }
   const index = readCompetitionsIndex();
-  const target = index.competitions.find(c => c.id === id);
-  if (!target) {
-    throw new Error(`Competition not found: ${id}`);
-  }
+  const target = requireCompetition(index, id);
   target.discipline = discipline;
   target.lastModified = new Date().toISOString();
   writeCompetitionsIndex(index);
@@ -1040,79 +788,19 @@ safeHandle('competition-set-discipline', async (event, id, discipline) => {
 });
 
 // Rename a competition. Updates the index metadata `name` (what the launcher
-// dropdown and all menu shortcuts display) and, when present, the per-
-// competition session.json `competition_name` so photo-helper's internal copy
-// stays in sync. Feedback 2026-05-30: "on homepage it is not possible to
-// rename an existing competition".
-safeHandle('competition-rename', async (event, id, name) => {
-  if (typeof id !== 'string' || !id) throw new Error('Invalid competition id');
-  if (typeof name !== 'string') throw new Error('Invalid competition name');
-  // Mirror the create form's constraints: non-empty after trim, capped at the
-  // same 60 chars the name input enforces (maxlength="60").
-  const trimmed = name.trim().slice(0, 60);
-  if (!trimmed) throw new Error('Competition name must not be empty');
-
-  const index = readCompetitionsIndex();
-  const target = index.competitions.find(c => c.id === id);
-  if (!target) {
-    throw new Error(`Competition not found: ${id}`);
-  }
-  target.name = trimmed;
-  target.lastModified = new Date().toISOString();
-  writeCompetitionsIndex(index);
-
-  // Keep session.json's competition_name in sync (best-effort — a missing or
-  // unreadable session file must not fail the rename, since the index is the
-  // source of truth for the displayed name).
-  try {
-    const competitionsDir = path.join(getPhotoSessionsPath(), 'competitions');
-    const compDir = validateStoragePath(path.join(competitionsDir, sanitizeFileName(id)));
-    const sessionPath = path.join(compDir, 'session.json');
-    if (fs.existsSync(sessionPath)) {
-      const session = JSON.parse(fs.readFileSync(sessionPath, 'utf8'));
-      session.competition_name = trimmed;
-      session.updatedAt = new Date().toISOString();
-      fs.writeFileSync(sessionPath, JSON.stringify(session, null, 2), 'utf8');
-    }
-  } catch (e) {
-    console.error('competition-rename: failed to sync session.json name:', e);
-  }
-
-  return target;
-});
+// dropdown and all menu shortcuts display) and the per-competition session.json.
+// Feedback 2026-05-30: "on homepage it is not possible to rename an existing
+// competition".
+safeHandle('competition-rename', async (event, id, name) => competitionLibrary.rename(id, name));
 
 // Delete a competition
 safeHandle('competition-delete', async (event, id) => {
-  const index = readCompetitionsIndex();
-  const target = index.competitions.find(c => c.id === id);
-  if (!target) {
-    throw new Error(`Competition not found: ${id}`);
-  }
-
-  // Delete competition directory (validate path to prevent traversal)
-  const compDir = validateStoragePath(path.join(getPhotoSessionsPath(), 'competitions', sanitizeFileName(id)));
-  if (fs.existsSync(compDir)) {
-    fs.rmSync(compDir, { recursive: true, force: true });
-  }
-
-  // Update index
-  index.competitions = index.competitions.filter(c => c.id !== id);
-  if (index.activeCompetitionId === id) {
-    if (index.competitions.length > 0) {
-      index.competitions[0].isActive = true;
-      index.activeCompetitionId = index.competitions[0].id;
-    } else {
-      index.activeCompetitionId = null;
-    }
-  }
-  writeCompetitionsIndex(index);
-
+  const activeCompetitionId = competitionLibrary.remove(id);
   // Update config
   if (getConfigValue('activeCompetitionId') === id) {
-    setConfigValue('activeCompetitionId', index.activeCompetitionId);
+    setConfigValue('activeCompetitionId', activeCompetitionId);
   }
-
-  return { activeCompetitionId: index.activeCompetitionId };
+  return { activeCompetitionId };
 });
 
 // Save map print image via native save dialog. Prefers the directory the
@@ -1153,7 +841,7 @@ safeHandle('save-map-image', async (event, imageData, defaultDir, fileNameArg) =
     filters: [{ name: 'PNG Images', extensions: ['png'] }]
   });
   if (!filePath) return null;
-  fs.writeFileSync(filePath, imageData);
+  atomicWriteFileSync(filePath, imageData);
   return filePath;
 });
 
@@ -1452,7 +1140,7 @@ safeHandle('save-pdf', async (event, base64Data, fileName, defaultDir) => {
   });
   if (!filePath) return null;
   const buffer = Buffer.from(base64Data, 'base64');
-  fs.writeFileSync(filePath, buffer);
+  atomicWriteFileSync(filePath, buffer);
   return filePath;
 });
 
@@ -1492,18 +1180,20 @@ safeHandle('save-kml', async (event, kmlText, fileName, defaultDir, competitionI
     filters: [{ name: 'KML files', extensions: ['kml'] }]
   });
   if (!filePath) return null;
-  fs.writeFileSync(filePath, kmlText, 'utf8');
+  atomicWriteFileSync(filePath, kmlText);
   return filePath;
 });
 
-// Show Mapbox token dialog - single window with input field
-async function showMapboxTokenDialog() {
-  const currentToken = getConfigValue('mapboxToken') || '';
-  const nonce = newCspNonce();
-
+/**
+ * Open one modal "paste your map key" window; `options` are those of
+ * `buildTokenDialogHtml` that differ between the providers, plus its height.
+ * The renderer reads the saved keys on start-up.
+ */
+function showTokenDialog({ height, configKey, ...texts }) {
+  const t = menuTranslations[currentMenuLocale] || menuTranslations.cs;
   const inputWindow = new BrowserWindow({
     width: 520,
-    height: 280,
+    height,
     parent: mainWindow,
     modal: true,
     resizable: false,
@@ -1516,175 +1206,47 @@ async function showMapboxTokenDialog() {
     }
   });
 
-  const html = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; img-src 'none';">
-      <style>
-        * { box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; background: #ffffff; margin: 0; }
-        h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: #1a1a1a; }
-        .hint { font-size: 13px; color: #666; margin-bottom: 16px; }
-        .hint a { color: #1976D2; text-decoration: none; cursor: pointer; }
-        .hint a:hover { text-decoration: underline; }
-        input { width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid #d0d0d0; border-radius: 6px; outline: none; }
-        input:focus { border-color: #1976D2; box-shadow: 0 0 0 2px rgba(25,118,210,0.15); }
-        .buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-        button { padding: 9px 18px; font-size: 14px; cursor: pointer; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #333; }
-        button:hover { background: #f5f5f5; }
-        button.primary { background: #1976D2; color: white; border: none; }
-        button.primary:hover { background: #1565C0; }
-      </style>
-    </head>
-    <body>
-      <h3>Mapbox Access Token</h3>
-      <div class="hint">Required for satellite imagery. Get a free token at <a id="link-mapbox">mapbox.com</a></div>
-      <input type="text" id="token" placeholder="pk.eyJ1Ijo..." value="${escapeHtmlAttr(currentToken)}">
-      <div class="buttons">
-        <button id="btn-cancel">Cancel</button>
-        <button class="primary" id="btn-save">Save</button>
-      </div>
-      <script nonce="${nonce}">
-        var input = document.getElementById('token');
-        function save() {
-          var api = window.electronAPI;
-          if (!api || typeof api.setConfig !== 'function') {
-            console.error('[mapbox-dialog] window.electronAPI.setConfig is unavailable');
-            alert('Preload bridge unavailable. Please restart the app.');
-            return;
-          }
-          var token = input.value.trim();
-          api.setConfig('mapboxToken', token)
-            .then(function () { window.close(); })
-            .catch(function (err) {
-              console.error('[mapbox-dialog] setConfig failed:', err);
-              alert('Failed to save token: ' + ((err && err.message) || err));
-            });
-        }
-        document.getElementById('btn-save').addEventListener('click', save);
-        document.getElementById('btn-cancel').addEventListener('click', function () { window.close(); });
-        document.getElementById('link-mapbox').addEventListener('click', function () {
-          if (window.electronAPI && typeof window.electronAPI.openExternal === 'function') {
-            window.electronAPI.openExternal('https://mapbox.com');
-          }
-        });
-        input.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') save();
-          if (e.key === 'Escape') window.close();
-        });
-        input.focus();
-        input.select();
-      </script>
-    </body>
-    </html>
-  `;
+  const html = buildTokenDialogHtml({
+    ...texts,
+    configKey,
+    currentToken: getConfigValue(configKey) || '',
+    nonce: newCspNonce(),
+    messages: { saveFailed: t.tokenSaveFailed, bridgeMissing: t.tokenBridgeMissing },
+  });
 
   // Track this window's webContents.id so the IPC sender gate accepts
   // its `setConfig` calls without trusting *any* `data:text/html` URL.
-  const mapboxId = inputWindow.webContents.id;
-  trustedDataWebContentsIds.add(mapboxId);
-  inputWindow.on('closed', () => { trustedDataWebContentsIds.delete(mapboxId); });
+  const windowId = inputWindow.webContents.id;
+  trustedDataWebContentsIds.add(windowId);
+  inputWindow.on('closed', () => { trustedDataWebContentsIds.delete(windowId); });
 
   inputWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   inputWindow.setMenu(null);
 }
 
-// Show Mapy.cz API key dialog. Mirrors the Mapbox dialog: single-input window
-// that writes to `mapyToken` in the Electron config. The renderer reads that
-// key on startup and calls `setProviderToken('mapy', ...)` so the
-// `MapStyleSelector` can offer Mapy.com styles.
-async function showMapyTokenDialog() {
-  const currentToken = getConfigValue('mapyToken') || '';
-  const nonce = newCspNonce();
-
-  const inputWindow = new BrowserWindow({
-    width: 520,
-    height: 300,
-    parent: mainWindow,
-    modal: true,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js')
-    }
+// Mapbox access token (satellite imagery).
+function showMapboxTokenDialog() {
+  showTokenDialog({
+    height: 320,
+    configKey: 'mapboxToken',
+    title: 'Mapbox Access Token',
+    hintHtml: 'Required for satellite imagery. Get a free token at <a id="link">mapbox.com</a>',
+    linkUrl: 'https://mapbox.com',
+    placeholder: 'pk.eyJ1Ijo...',
   });
+}
 
-  const html = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; img-src 'none';">
-      <style>
-        * { box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; background: #ffffff; margin: 0; }
-        h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: #1a1a1a; }
-        .hint { font-size: 13px; color: #666; margin-bottom: 16px; line-height: 1.5; }
-        .hint a { color: #1976D2; text-decoration: none; cursor: pointer; }
-        .hint a:hover { text-decoration: underline; }
-        input { width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid #d0d0d0; border-radius: 6px; outline: none; }
-        input:focus { border-color: #1976D2; box-shadow: 0 0 0 2px rgba(25,118,210,0.15); }
-        .buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-        button { padding: 9px 18px; font-size: 14px; cursor: pointer; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #333; }
-        button:hover { background: #f5f5f5; }
-        button.primary { background: #1976D2; color: white; border: none; }
-        button.primary:hover { background: #1565C0; }
-      </style>
-    </head>
-    <body>
-      <h3>Mapy.cz API Key</h3>
-      <div class="hint">Enables Czech street/aerial maps (dense village-level labels). Register a free key at <a id="link-mapy">developer.mapy.com</a>.</div>
-      <input type="text" id="token" placeholder="your-mapy-api-key" value="${escapeHtmlAttr(currentToken)}">
-      <div class="buttons">
-        <button id="btn-cancel">Cancel</button>
-        <button class="primary" id="btn-save">Save</button>
-      </div>
-      <script nonce="${nonce}">
-        var input = document.getElementById('token');
-        function save() {
-          var api = window.electronAPI;
-          if (!api || typeof api.setConfig !== 'function') {
-            console.error('[mapy-dialog] window.electronAPI.setConfig is unavailable');
-            alert('Preload bridge unavailable. Please restart the app.');
-            return;
-          }
-          var token = input.value.trim();
-          api.setConfig('mapyToken', token)
-            .then(function () { window.close(); })
-            .catch(function (err) {
-              console.error('[mapy-dialog] setConfig failed:', err);
-              alert('Failed to save token: ' + ((err && err.message) || err));
-            });
-        }
-        document.getElementById('btn-save').addEventListener('click', save);
-        document.getElementById('btn-cancel').addEventListener('click', function () { window.close(); });
-        document.getElementById('link-mapy').addEventListener('click', function () {
-          if (window.electronAPI && typeof window.electronAPI.openExternal === 'function') {
-            window.electronAPI.openExternal('https://developer.mapy.com/en/rest-api-mapy-com/');
-          }
-        });
-        input.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') save();
-          if (e.key === 'Escape') window.close();
-        });
-        input.focus();
-        input.select();
-      </script>
-    </body>
-    </html>
-  `;
-
-  const mapyId = inputWindow.webContents.id;
-  trustedDataWebContentsIds.add(mapyId);
-  inputWindow.on('closed', () => { trustedDataWebContentsIds.delete(mapyId); });
-
-  inputWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-  inputWindow.setMenu(null);
+// Mapy.com API key. The renderer passes it to `setProviderToken('mapy', ...)` so
+// the `MapStyleSelector` can offer Mapy.com styles.
+function showMapyTokenDialog() {
+  showTokenDialog({
+    height: 340,
+    configKey: 'mapyToken',
+    title: 'Mapy.cz API Key',
+    hintHtml: 'Enables Czech street/aerial maps (dense village-level labels). Register a free key at <a id="link">developer.mapy.com</a>.',
+    linkUrl: 'https://developer.mapy.com/en/rest-api-mapy-com/',
+    placeholder: 'your-mapy-api-key',
+  });
 }
 
 // Menu translations
@@ -1706,6 +1268,8 @@ const menuTranslations = {
     settings: 'Settings',
     mapboxToken: 'Mapbox Token...',
     mapyToken: 'Mapy.cz API Key...',
+    tokenSaveFailed: 'The key could not be saved. Check the free disk space and try again.',
+    tokenBridgeMissing: 'The key cannot be saved right now. Restart the app and try again.',
     help: 'Help',
     about: 'About',
     aboutDetail: 'Desktop application for FAI Rally Flying competitions.'
@@ -1727,6 +1291,8 @@ const menuTranslations = {
     settings: 'Nastavení',
     mapboxToken: 'Mapbox Token...',
     mapyToken: 'Mapy.cz API klíč...',
+    tokenSaveFailed: 'Klíč se nepodařilo uložit. Zkontrolujte volné místo na disku a zkuste to znovu.',
+    tokenBridgeMissing: 'Klíč teď nelze uložit. Restartujte aplikaci a zkuste to znovu.',
     help: 'Nápověda',
     about: 'O aplikaci',
     aboutDetail: 'Desktopová aplikace pro soutěže FAI Rally Flying.'
@@ -1759,13 +1325,7 @@ function createMenu(locale = 'cs') {
           accelerator: 'Alt+1',
           click: () => {
             if (mainWindow) {
-              const compId = getConfigValue('activeCompetitionId');
-              let qs = compId ? `?competitionId=${encodeURIComponent(compId)}` : '';
-              if (compId) {
-                const idx = readCompetitionsIndex();
-                const comp = idx.competitions.find(c => c.id === compId);
-                if (comp && comp.discipline) qs += `&discipline=${encodeURIComponent(comp.discipline)}`;
-              }
+              const qs = buildCompetitionQuery(getConfigValue('activeCompetitionId'));
               mainWindow.loadURL(`app://photo-helper/index.html${qs}`);
             }
           }
@@ -1775,13 +1335,7 @@ function createMenu(locale = 'cs') {
           accelerator: 'Alt+2',
           click: () => {
             if (mainWindow) {
-              const compId = getConfigValue('activeCompetitionId');
-              let qs = compId ? `?competitionId=${encodeURIComponent(compId)}` : '';
-              if (compId) {
-                const idx = readCompetitionsIndex();
-                const comp = idx.competitions.find(c => c.id === compId);
-                if (comp && comp.discipline) qs += `&discipline=${encodeURIComponent(comp.discipline)}`;
-              }
+              const qs = buildCompetitionQuery(getConfigValue('activeCompetitionId'));
               mainWindow.loadURL(`app://map-corridors/index.html${qs}`);
             }
           }
@@ -1929,6 +1483,11 @@ app.whenReady().then(async () => {
   // instead of before the first pixel. `activate` is registered above it so a
   // throw inside `startSampleCompetition` can never skip the handler.
   startSampleCompetition();
+
+  // Leftovers of writes that a power cut or a kill interrupted. After the window
+  // is up, for the same reason; the walk is asynchronous and never rejects.
+  sweepStaleTempFiles(getPhotoSessionsPath(), { recursive: true });
+  sweepStaleTempFiles(app.getPath('userData'));
 });
 
 // Quit when all windows are closed
@@ -1942,20 +1501,11 @@ app.on('window-all-closed', () => {
 // Security: Prevent new window creation
 app.on('web-contents-created', (event, contents) => {
   contents.on('will-navigate', (event, navigationUrl) => {
-    const parsedUrl = new URL(navigationUrl);
-
-    // Allow navigation within our app protocol
-    if (parsedUrl.protocol === 'app:') {
-      // The photo-open allowlist is scoped to the current renderer
-      // context — clear it on navigation so paths picked under one app
-      // (e.g. photo-helper) can't be replayed by `read-photo-file`
-      // after the user navigates to a different app under app://.
-      photoOpenAllowlist.clear();
-      return;
-    }
-
-    // Block all other navigation and open in external browser
-    event.preventDefault();
-    shell.openExternal(navigationUrl);
+    const staysInApp = handleNavigation(event, navigationUrl, (url) => shell.openExternal(url));
+    // The photo-open allowlist is scoped to the current renderer context: clear
+    // it on navigation so paths picked under one app (e.g. photo-helper) can't be
+    // replayed by `read-photo-file` after the user navigates to a different app
+    // under app://.
+    if (staysInApp) photoOpenAllowlist.clear();
   });
 });

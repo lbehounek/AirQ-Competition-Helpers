@@ -23,6 +23,8 @@ declare module '@airq/shared-storage' {
     getConfig?: (key: string) => Promise<string | undefined>
     setConfig?: (key: string, value: string) => Promise<void>
     setMenuLocale?: (locale: string) => void
+    // Disk path of a picked or dropped file, '' when it has none.
+    getPathForFile?: (file: File) => string
     competitions?: ElectronCompetitionsAPI
   }
 }
