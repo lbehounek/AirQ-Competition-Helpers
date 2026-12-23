@@ -32,6 +32,8 @@ new desktop release.
   project says so and names the reason.
 - **Web version:** every change is now tried out automatically in a real browser,
   from the start page through both tools and back.
+- Automatic tests of both tools get 30 seconds per test instead of 5, so a busy
+  test machine no longer reports failures that are not real.
 
 ### Security
 - **Web version:** after each deployment, all published program files are checked
