@@ -24,7 +24,11 @@ import {
 } from '@airq/shared-storage';
 // By path, not as `@airq/competitions`: declaring the workspace dependency
 // means changing pnpm-lock.yaml (docs/TECH_DEBT.md #22).
-import { deleteCandidates, findCleanupCandidates } from '../../../competitions/src/cleanup';
+import {
+  deleteCandidates,
+  findCleanupCandidates,
+  withFactsFromDisk,
+} from '../../../competitions/src/cleanup';
 
 const COMPETITIONS_INDEX_FILE = 'competitions-index.json';
 
@@ -183,6 +187,10 @@ export class CompetitionService {
   /**
    * Attempt to rebuild the index by scanning the competitions directory.
    * This recovers from cases where the index was lost or corrupted.
+   *
+   * A folder without a single file is a deleted competition and is skipped. A
+   * folder with files but no readable `session.json` stays listed under its
+   * folder name, so its photos and route can still be reached or deleted.
    */
   private async rebuildIndexFromDirs(): Promise<CompetitionsIndex | null> {
     try {
@@ -193,6 +201,7 @@ export class CompetitionService {
       if (compDirs.length === 0) return null;
 
       const competitions: CompetitionMetadata[] = [];
+      const unreadable: CompetitionMetadata[] = [];
       for (const dir of compDirs) {
         try {
           const compDir = await this.storage!.getDirectoryHandle(
@@ -205,34 +214,45 @@ export class CompetitionService {
           // and "now" instead of writing a non-string into CompetitionMetadata.
           const raw = await this.storage!.readJSON<unknown>(compDir, 'session.json');
           const session = asRecord(raw);
-          // No readable session means nothing to open. On the web a deleted
-          // competition leaves its emptied folder behind (the storage layer
-          // cannot remove it), and listing that folder here brought deleted
-          // competitions back as "comp-…" entries that could not be opened.
-          if (!session) continue;
-          const sets = asRecord(session.sets);
-          const name = asString(session.competition_name) || dir.name;
-          const createdAt = asString(session.createdAt) || new Date().toISOString();
-          const lastModified = asString(session.updatedAt) || createdAt;
+          // On the web a deleted competition leaves its emptied folder behind
+          // (the storage layer cannot remove it), and listing that folder here
+          // brought deleted competitions back as "comp-…" entries. `readJSON`
+          // answers null for a missing and for a damaged file alike, so only
+          // the absence of ANY file tells the two apart.
+          if (!session && !(await this.holdsFiles(compDir))) continue;
+          const sets = asRecord(session?.sets);
+          const name = asString(session?.competition_name) || dir.name;
+          // "Now" also keeps an entry of unknown age out of clean-up offers.
+          const createdAt = asString(session?.createdAt) || new Date().toISOString();
+          const lastModified = asString(session?.updatedAt) || createdAt;
           const photoCount = countPersistedPhotos(sets?.set1) + countPersistedPhotos(sets?.set2);
 
-          competitions.push({
+          const entry: CompetitionMetadata = {
             id: dir.name,
             name,
             createdAt,
             lastModified,
             photoCount,
             isActive: false
-          });
-        } catch {
-          // Skip directories that can't be read
+          };
+          if (session) {
+            competitions.push(entry);
+          } else {
+            console.warn(`Competition ${dir.name} has files but no readable session.json; listing it by folder name`);
+            // The session cannot say how many photos there are; the folder can.
+            unreadable.push(await withFactsFromDisk(entry, this.storage!, this.competitionsDir!));
+          }
+        } catch (err) {
+          console.warn(`Competition folder ${dir.name} could not be read, leaving it out of the index:`, err);
         }
       }
 
-      if (competitions.length === 0) return null;
-
-      // Mark the most recently modified as active
+      // Mark the most recently modified as active. Unreadable ones go last
+      // whatever their date: the editor cannot open them, and an active
+      // competition that does not open makes it start a new empty one.
       competitions.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
+      competitions.push(...unreadable);
+      if (competitions.length === 0) return null;
       competitions[0].isActive = true;
 
       return {
@@ -243,6 +263,16 @@ export class CompetitionService {
     } catch {
       return null;
     }
+  }
+
+  /** Whether any file exists in `dir` or below it; empty folders do not count. */
+  private async holdsFiles(dir: DirectoryHandle): Promise<boolean> {
+    const entries = await this.storage!.listDirectory(dir);
+    if (entries.some((e) => !e.isDirectory)) return true;
+    for (const { name } of entries) {
+      if (await this.holdsFiles(await this.storage!.getDirectoryHandle(dir, name, { create: false }))) return true;
+    }
+    return false;
   }
 
   async saveCompetitionsIndex(index: CompetitionsIndex): Promise<void> {

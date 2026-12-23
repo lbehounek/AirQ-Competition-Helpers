@@ -95,7 +95,7 @@ export interface CompetitionReader<Dir> {
  *
  * @returns a copy of `competition`; the index itself is not modified.
  */
-async function withFactsFromDisk<Dir>(
+export async function withFactsFromDisk<Dir>(
   competition: CompetitionMetadata,
   storage: CompetitionReader<Dir>,
   competitionsDir: Dir,

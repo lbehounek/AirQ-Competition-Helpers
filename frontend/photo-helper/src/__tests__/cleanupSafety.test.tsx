@@ -248,4 +248,38 @@ describe('rebuilding the competitions index', () => {
     const index = await competitionService.getCompetitionsIndex();
     expect(index.competitions.map((c) => [c.id, c.name])).toEqual([['comp-real', 'Name comp-real']]);
   });
+
+  // Review of the clean-up change, 2026-12-23: a damaged session.json made the
+  // whole competition vanish from the rebuilt index, so its photos could be
+  // neither reached nor deleted.
+  it('keeps a competition whose session is unreadable but whose files are there', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seed('comp-real', 5, 5);
+    const all = await storageMock.getDirectoryHandle(ROOT, 'competitions');
+    const torn = await storageMock.getDirectoryHandle(all, 'comp-torn', { create: true });
+    const photos = await storageMock.getDirectoryHandle(torn, 'photos', { create: true });
+    await storageMock.savePhotoFile(photos, 'photo-1', new File(['x'], 'photo-1'));
+    // Only a route left, no photos at all.
+    const routeOnly = await storageMock.getDirectoryHandle(all, 'comp-route', { create: true });
+    const corridors = await storageMock.getDirectoryHandle(routeOnly, 'corridors', { create: true });
+    await storageMock.writeJSON(corridors, 'session.json', { updatedAt: daysAgo(3) });
+    // Folders without a single file are what a deletion leaves behind.
+    const ghost = await storageMock.getDirectoryHandle(all, 'comp-ghost', { create: true });
+    await storageMock.getDirectoryHandle(ghost, 'photos', { create: true });
+
+    const index = await competitionService.getCompetitionsIndex();
+    expect(index.competitions.map((c) => [c.id, c.name, c.photoCount]).sort()).toEqual([
+      ['comp-real', 'Name comp-real', 0],
+      ['comp-route', 'comp-route', 0],
+      ['comp-torn', 'comp-torn', 1],
+    ]);
+    // The editor cannot open an unreadable one, so it must not become active.
+    expect(index.activeCompetitionId).toBe('comp-real');
+    expect(index.competitions.filter((c) => c.isActive).map((c) => c.id)).toEqual(['comp-real']);
+
+    // And it can be got rid of, which is what frees the space.
+    await competitionService.deleteCompetition('comp-torn');
+    expect(await storageMock.listDirectory(torn)).toEqual([]);
+    expect(await storedIds()).not.toContain('comp-torn');
+  });
 });

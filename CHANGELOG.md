@@ -33,7 +33,9 @@ new desktop release.
   competition cannot be removed, the page says so and keeps the competition in
   the list so you can try again, instead of reporting success.
 - **Web build:** deleted competitions no longer come back as nameless "comp-…"
-  entries that cannot be opened.
+  entries that cannot be opened. A competition whose main file is damaged but
+  whose photos or route are still there stays in the list, so its data is not
+  hidden and can be deleted.
 
 ### Security
 - Updated the desktop runtime to Electron 42.11.16 and refreshed web, build,
