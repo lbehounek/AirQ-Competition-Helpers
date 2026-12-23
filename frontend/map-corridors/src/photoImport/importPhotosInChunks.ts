@@ -19,8 +19,8 @@ export interface ImportInChunksOpts {
 }
 
 export interface ChunkedImportResult extends ImportResult {
-  /** False when photos are on the map but the session could not be stored. */
-  sessionSaved: boolean
+  /** How many of `ok` are on the map only, because the session was not stored. */
+  notSaved: number
 }
 
 /**
@@ -38,20 +38,20 @@ export async function importPhotosInChunks(
   { getExistingContentHashes, commit, report }: ImportInChunksOpts,
 ): Promise<ChunkedImportResult> {
   const total: Required<ImportResult> = { ok: [], failed: [], duplicates: [] }
-  let sessionSaved = true
+  let notSaved = 0
   for (let start = 0; start < files.length; start += PHOTOS_PER_COMMIT) {
     const chunk = files.slice(start, start + PHOTOS_PER_COMMIT)
     const result = await importPhotosToStorage(storage, photosDir, chunk, {
       onProgress: (done) => report(start + Math.min(done, chunk.length - 1)),
       existingContentHashes: getExistingContentHashes(),
     })
-    // Every session write is a complete snapshot, so the outcome of the last one
-    // holds for all chunks.
-    if (result.ok.length > 0) sessionSaved = await commit(result.ok)
+    // Every session write is a complete snapshot: a successful one also stores the
+    // chunks that failed before it, a failed one leaves the earlier ones stored.
+    if (result.ok.length > 0) notSaved = (await commit(result.ok)) ? 0 : notSaved + result.ok.length
     total.ok.push(...result.ok)
     total.failed.push(...result.failed)
     total.duplicates.push(...(result.duplicates ?? []))
     report(start + chunk.length)
   }
-  return { ...total, sessionSaved }
+  return { ...total, notSaved }
 }

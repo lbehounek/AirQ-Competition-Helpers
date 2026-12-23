@@ -455,6 +455,15 @@ describe('photos and a session that cannot be stored (PAR-MC-N11, UX-N04, LMC-16
     expect((await readJson(SESSION)).markers).toHaveLength(1 + 25)
   })
 
+  it('counts only the photos that are really not stored (review, 2026-12-23)', async () => {
+    await openMap()
+    // 25 photos are recorded as 20 + 5; the disk fills up in between.
+    decodeGate = async (first) => { if (first === 'p20.jpg') refuseWrite = (name) => name === 'session.json' }
+    await pick(...Array.from({ length: 25 }, (_, i) => file(`p${i}.jpg`)))
+    expect((await readJson(SESSION)).markers).toHaveLength(1 + 20)
+    expect(screen.getByText(/Fotky se nepodařilo uložit do soutěže \(počet: 5\)/)).toBeInTheDocument()
+  })
+
   it('keeps the photo file when its removal could not be stored', async () => {
     await openMap()
     refuseWrite = (name) => name === 'session.json'

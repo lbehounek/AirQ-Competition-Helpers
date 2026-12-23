@@ -747,11 +747,11 @@ function App() {
       })
       const dupCount = result.duplicates?.length ?? 0
       const dupSuffix = dupCount > 0 ? ` ${t('photo.import.duplicatesSkipped', { count: dupCount })}` : ''
-      if (!result.sessionSaved) {
-        // The photos are on the map, but only in memory. Success would be a lie
+      if (result.notSaved > 0) {
+        // These photos are on the map, but only in memory. Success would be a lie
         // the user finds out about after a reload (PAR-MC-N11, UX-N04).
         const failText = result.failed.length > 0 ? ` ${summarizeFailures(result.failed, t).text}` : ''
-        setSnack({ severity: 'error', text: t('photo.import.notSaved', { count: result.ok.length }) + failText + dupSuffix })
+        setSnack({ severity: 'error', text: t('photo.import.notSaved', { count: result.notSaved }) + failText + dupSuffix })
       } else if (result.ok.length === 0 && result.failed.length === 0 && dupCount > 0) {
         // Every selected file was already imported — nothing new, nothing failed.
         setSnack({ severity: 'info', text: t('photo.import.allDuplicates', { count: dupCount }) })
