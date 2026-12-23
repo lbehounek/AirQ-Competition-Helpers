@@ -562,11 +562,15 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       
     } catch (err) {
       console.error('Failed to delete competition:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete competition');
+      // The service error is English and carries only the technical id, so it
+      // goes to the console; the user gets the name they clicked on. The id is
+      // a last resort for a competition missing from the loaded list.
+      const name = competitions.find(c => c.id === id)?.name ?? id;
+      setError(t('errors.competitionDeleteFailed', { name }));
     } finally {
       setLoading(false);
     }
-  }, [currentCompetition?.id, refreshCompetitions, flushPersistence]);
+  }, [currentCompetition?.id, competitions, refreshCompetitions, flushPersistence, t]);
 
   const updateCompetitionName = useCallback(async (name: string) => {
     if (!currentCompetition) return;

@@ -347,7 +347,8 @@
     "photoSetFull": "Set {{set}} is full. Remove a photo first.",
     "photoSetCapacityRemaining": "Set {{set}} can take only {{count}} more photo(s).",
     "setOverCapacity": "This set already has {{current}} photos but the cap is now {{cap}}. Please reload the competition or remove photos before adding more.",
-    "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage."
+    "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage.",
+    "competitionDeleteFailed": "The competition \"{{name}}\" could not be deleted. Please try again."
   },
   "common": {
     "loading": "Loading...",

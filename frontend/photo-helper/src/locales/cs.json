@@ -347,7 +347,8 @@
     "photoSetFull": "Sada {{set}} je plná. Nejprve odeberte fotografii.",
     "photoSetCapacityRemaining": "Sada {{set}} přijme už jen {{count}} dalších fotografií.",
     "setOverCapacity": "Sada už obsahuje {{current}} fotografií, ale aktuální limit je {{cap}}. Načtěte soutěž znovu nebo nejprve odeberte fotografie, než budete přidávat další.",
-    "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště."
+    "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
+    "competitionDeleteFailed": "Soutěž „{{name}}“ se nepodařilo smazat. Zkuste to prosím znovu."
   },
   "common": {
     "loading": "Načítání...",
