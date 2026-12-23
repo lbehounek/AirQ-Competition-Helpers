@@ -244,7 +244,8 @@ immediately, and the release notes link the CHANGELOG on `main`.
 tag calls `test.yml` and `e2e.yml` itself, creates the release as a draft after
 the unit tests, and publishes it after e2e. The full design is in the header of
 `build-desktop.yml`. A red e2e leaves a draft: "Re-run failed jobs" for a flake,
-otherwise fix forward. Re-running a published tag is refused. A dispatch on a
+otherwise fix forward. A run that published nothing opens a GitHub issue "Windows
+release <tag> was not published". Re-running a published tag is refused. A dispatch on a
 branch still only builds the exe as an artifact.
 
 The tag is made when a merge touches anything in the bundle: `desktop`,

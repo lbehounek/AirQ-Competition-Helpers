@@ -24,6 +24,8 @@ name: Build Desktop App
 #   with write access. A flaky run: use "Re-run failed jobs", which repeats e2e
 #   and then publishes. A real defect: fix it in a new PR; the draft can be
 #   deleted, and the next merge gets the next version number.
+# - Nothing published, for any reason -> `report-unpublished` opens an issue. The
+#   run was started by github-actions[bot], so a red run alone may notify nobody.
 # - Users keep the previous release as "Latest" until `publish` has run.
 # - The tag exists in every case, so a version number can be skipped.
 # - A manual run on a branch is unchanged: it only builds the exe as an artifact.
@@ -42,7 +44,7 @@ on:
     tags:
       - 'desktop-v*'
 
-# Only the two release jobs write, and they ask for it themselves.
+# Only the release, publish and report jobs write, and they ask for it themselves.
 permissions:
   contents: read
 
@@ -260,3 +262,49 @@ jobs:
           if [ "$newest" = "$TAG" ]; then latest=true; fi
           gh release edit "$TAG" --draft=false --latest="$latest"
           echo "Published $TAG (latest: $latest)."
+
+  # Tell a person that a tagged version did not reach users. always() because the
+  # job has to run after a failure, and the comparison with 'success' instead of
+  # failure() also covers a job that was cancelled or hit its time limit.
+  report-unpublished:
+    needs: [unit-tests, e2e, build-windows, release, publish]
+    if: always() && startsWith(github.ref, 'refs/tags/desktop-v') && needs.publish.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      contents: read
+
+    steps:
+      - name: Open an issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          # Running an already public tag again stops too, but nothing is missing. If
+          # the lookup itself fails, report: a false alarm beats silence.
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft || true)" = "false" ]; then
+            echo "$TAG is already public; nothing to report."
+            exit 0
+          fi
+          export TITLE="Windows release $TAG was not published"
+          # Skipped jobs only followed from the ones listed here.
+          stopped=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "- \(.key): \(.value.result)"' <<<"$NEEDS")
+          body="The release run of $TAG stopped before publishing:
+
+          $stopped
+
+          Run: $RUN_URL
+
+          For a flaky test use *Re-run failed jobs* there; it publishes the version once everything passes. Otherwise fix the cause in a new pull request, which releases the next version. Close this issue when one of them is out."
+          # One issue per version: a re-run that fails again adds a comment.
+          open=$(gh issue list --state open --limit 200 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi

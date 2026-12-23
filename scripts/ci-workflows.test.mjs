@@ -10,7 +10,9 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -167,5 +169,64 @@ describe('no Windows release before its checks (TST-07 / SEC-07 / SEC-N06, 2026-
     for (const need of [jobCalling('test.yml'), jobCalling('e2e.yml'), 'build-windows']) assert.ok(waits.includes(need), need);
     // always()/failure()/!cancelled() would run it although a check failed.
     assert.doesNotMatch(String(jobs[publishers[0]].if), /always|failure|cancelled/);
+  });
+
+  describe('a release that stopped is reported to a person', () => {
+    // The run belongs to github-actions[bot], so a red run alone may reach nobody.
+    const reporters = withStep((s) => /gh issue create/.test(s.run ?? ''));
+    const reporter = jobs[reporters[0]];
+
+    test('after every other job, for tags only, whenever nothing was published', () => {
+      assert.equal(reporters.length, 1);
+      assert.deepEqual([...reporter.needs].sort(), Object.keys(jobs).filter((n) => n !== reporters[0]).sort());
+      // Without always() the job would be skipped by the very failure it reports;
+      // failure() would miss a job that was cancelled or hit its time limit.
+      assert.match(reporter.if, /always\(\)/);
+      assert.match(reporter.if, /startsWith\(github\.ref, 'refs\/tags\/desktop-v'\)/);
+      assert.match(reporter.if, /needs\.publish\.result != 'success'/);
+      assert.equal(reporter.permissions.issues, 'write');
+    });
+
+    /** Run the job's real script with a stub `gh`; returns `{ status, calls }`. */
+    const report = (openIssue, { listFails = false, isDraft = 'true' } = {}) => {
+      const bin = mkdtempSync(join(tmpdir(), 'release-report-'));
+      const log = join(bin, 'calls.log');
+      const stub = `#!/bin/sh\necho "$*" >> '${log}'\n[ "$1" = release ] && echo '${isDraft}'\n[ "$2" = list ] && { ${listFails ? 'exit 1' : `echo '${openIssue}'`}; }\nexit 0\n`;
+      writeFileSync(join(bin, 'gh'), stub, { mode: 0o755 });
+      const step = reporter.steps.find((s) => /gh issue create/.test(s.run ?? ''));
+      const { status, stderr } = spawnSync('bash', ['-c', step.run], {
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          TAG: 'desktop-v9.9.9',
+          RUN_URL: 'https://example.com/run/1',
+          NEEDS: JSON.stringify({ 'unit-tests': { result: 'success' }, e2e: { result: 'failure' }, publish: { result: 'skipped' } }),
+        },
+        encoding: 'utf8',
+      });
+      return { status, stderr, calls: existsSync(log) ? readFileSync(log, 'utf8') : '' };
+    };
+
+    test('opens an issue naming the version, the failed job and the run', () => {
+      const { status, stderr, calls } = report('');
+      assert.equal(status, 0, stderr);
+      const created = calls.slice(calls.indexOf('issue create'));
+      for (const part of ['desktop-v9.9.9', 'e2e: failure', 'https://example.com/run/1']) assert.ok(created.includes(part), part);
+      assert.doesNotMatch(created, /unit-tests/); // it passed
+    });
+    test('a repeated failure of the same version comments on the open issue', () => {
+      const { status, stderr, calls } = report('42');
+      assert.equal(status, 0, stderr);
+      assert.match(calls, /issue comment 42 /);
+      assert.doesNotMatch(calls, /issue create/);
+    });
+    test('stays silent when the version is already public', () => {
+      const { status, stderr, calls } = report('', { isDraft: 'false' });
+      assert.equal(status, 0, stderr);
+      assert.doesNotMatch(calls, /issue (create|comment)/);
+    });
+    test('fails visibly when GitHub cannot be asked', () => {
+      assert.notEqual(report('', { listFails: true }).status, 0);
+    });
   });
 });

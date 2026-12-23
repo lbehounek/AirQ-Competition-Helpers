@@ -217,7 +217,8 @@ This triggers the workflow which:
 A merged pull request that changes the bundle is tagged automatically and goes
 through the same steps. If the end-to-end tests fail, the release stays a draft
 that only maintainers can see: use *Re-run failed jobs* for a flaky run, or fix
-the defect in a new pull request. A tag that is already published cannot be
+the defect in a new pull request. Whenever a tagged run publishes nothing, it
+opens a GitHub issue that names the failed job. A tag that is already published cannot be
 rebuilt; release a new version.
 
 ### Version Detection

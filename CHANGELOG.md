@@ -28,7 +28,8 @@ new desktop release.
 ### Changed
 - **Windows app:** a new version appears on the download page only after all
   automatic tests have passed on exactly that version. Until now it was published
-  while the tests were still running.
+  while the tests were still running. When a version is held back, an issue in the
+  project says so and names the reason.
 - **Web version:** every change is now tried out automatically in a real browser,
   from the start page through both tools and back.
 
