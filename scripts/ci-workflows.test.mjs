@@ -11,7 +11,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { REPO_ROOT } from './hosting-config.mjs';
 import { requireFromFirebaseTools } from './serve-web.mjs';
@@ -93,6 +94,26 @@ test('build-web.yml runs both browser suites on the built bundle (TST-01 / TST-1
   const at = (re) => runs.findIndex((r) => re.test(r));
   assert.ok(at(/test:e2e$/m) >= 0);
   assert.ok(at(/test:e2e:web$/m) > at(/build-web\.sh/), 'the smoke test must follow the build');
+});
+
+test('a failed browser suite keeps its trace until the upload (review of TST-01 / TST-15, 2026-12-23)', async () => {
+  // Playwright empties a config's outputDir when it starts. The landing suite
+  // runs after a failed smoke test, so a nested folder lost the smoke trace.
+  const configs = ['playwright.config.ts', 'playwright.web.config.ts'].map((f) => join(FRONTEND, 'landing', f));
+  const dirs = await Promise.all(
+    configs.map(async (file) => {
+      const { default: config } = await import(pathToFileURL(file).href);
+      return resolve(dirname(file), config.outputDir ?? 'test-results'); // Playwright's default
+    }),
+  );
+  const contains = (parent, child) => !relative(parent, child).startsWith('..');
+  assert.ok(!contains(dirs[0], dirs[1]) && !contains(dirs[1], dirs[0]), `one folder holds the other: ${dirs}`);
+
+  const upload = Object.values(jobsOf('build-web.yml'))
+    .flatMap((j) => j.steps)
+    .find((s) => s.uses?.startsWith('actions/upload-artifact@'));
+  const uploaded = upload.with.path.trim().split('\n').map((p) => join(REPO_ROOT, p.trim()));
+  assert.deepEqual(uploaded.sort(), dirs.sort());
 });
 
 test('a change to anything inside the Windows bundle triggers a release (SEC-16 / TST-07, 2026-12-23)', () => {

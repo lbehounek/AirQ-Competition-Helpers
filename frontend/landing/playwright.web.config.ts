@@ -15,7 +15,10 @@ const BASE_URL = `http://127.0.0.1:${PORT}`
 
 export default defineConfig({
   testDir: './e2e-web',
-  outputDir: './test-results/web',
+  // Not inside the default config's `test-results`: Playwright empties its own
+  // folder on start, and in CI the landing suite runs after this one, so a nested
+  // folder lost the trace of a failed smoke test.
+  outputDir: './test-results-web',
   forbidOnly: !!process.env.CI,
   // One retry covers a slow runner; a genuine break fails twice.
   retries: process.env.CI ? 1 : 0,
