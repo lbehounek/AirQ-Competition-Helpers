@@ -36,8 +36,8 @@ new desktop release.
 - **Web version:** after each deployment, all published program files are checked
   for map access keys. Until now only one of them was.
 - The outdated scripts for uploading the web to the old server refuse to run with
-  incomplete settings. With an empty target folder they could delete everything
-  in the server account.
+  incomplete settings, or with a target folder that is the account's home or root
+  directory in any spelling. They could delete everything in the server account.
 - Updated the desktop runtime to Electron 42.11.16 and refreshed web, build,
   and test dependencies. The dependency audit now reports no known
   vulnerabilities, including the previously unpatched archive-extraction

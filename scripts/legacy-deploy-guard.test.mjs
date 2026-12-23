@@ -60,12 +60,30 @@ for (const env of ['prod', 'dev']) {
     }
 
     test('refuses a target that is the home or root directory itself', () => {
-      for (const dir of ['/', '//', '~', '~/', '.', './', '..', '../', '/srv/www/../..']) {
+      const targets = [
+        '/', '//', '~', '~/', '.', './', '..', '../', '/srv/www/../..',
+        // Other spellings of the same two folders; the first version of the guard
+        // compared literal strings and let all of these through.
+        '/.', '//.', '/./', '~/.', '~//', './.', '././/', '~ ', '/ ', ' /', '~/ ', '/\t',
+        // The home directory as the remote side knows it, and what a remote shell
+        // would expand to it or split into two targets.
+        '/home/deployer', '/home/deployer/', '//home/./deployer/', '/home', '/root/', '/Users/deployer',
+        '~deployer', '~deployer/', '\\$HOME/', '/srv/www/ /', '*',
+      ];
+      for (const dir of targets) {
         for (const args of [[], ['map-corridors']]) {
           const { status, rsync } = run(env, { ...COMPLETE, REMOTE_DIR: dir }, args);
           assert.notEqual(status, 0, dir);
           assert.equal(rsync, '', dir);
         }
+      }
+    });
+
+    test('accepts every usual way to write a real subfolder', () => {
+      for (const dir of ['/srv/www/airq', '~/airq/', 'www/airq/', './airq/', '/home/deployer/public_html/', '/www/', '/srv/my-site_2/a.example.com/']) {
+        const { status, output, rsync } = run(env, { ...COMPLETE, REMOTE_DIR: dir });
+        assert.equal(status, 0, `${dir}: ${output}`);
+        assert.ok(rsync.includes(`deployer@host.example.com:${dir}\n`), dir);
       }
     });
 

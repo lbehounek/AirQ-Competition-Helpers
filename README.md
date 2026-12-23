@@ -84,7 +84,8 @@ Details: [web-deploy runbook](./.claude/skills/web-deploy/SKILL.md).
 
 The rsync scripts in `deployment/` are **deprecated**. They publish the old start
 page, which has no competition selection. They still run, but print a warning and
-refuse a `deploy.conf` without a user, host or target folder.
+refuse a `deploy.conf` without a user, host or target folder, or with a target
+that is the home or root directory.
 
 ### Windows app
 
