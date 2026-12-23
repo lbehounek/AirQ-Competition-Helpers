@@ -29,6 +29,35 @@ slider release ─► PhotoControls.onCommit ─► useDebouncedCommit.schedule 
 
 ---
 
+## One live session, storage follows (2026-12-23)
+
+`useCompetitionSystem` holds the session in ONE place, `currentCompetitionRef`,
+and `publishCompetition` is its only writer (it sets the React state in the same
+call). Every edit goes through `updateCurrentCompetition(updater)`:
+
+1. the updater runs **synchronously** on the live session,
+2. the result is live and on screen **before** anything is awaited,
+3. then it is persisted. A finished or failed write never puts a session back.
+
+What follows from it:
+
+- **Rules belong inside the updater.** Capacity, dedup and "is it still there"
+  checks made outside can be outdated by the time the edit runs; that is how two
+  quick drops used to put 12 photos into a 9-slot set.
+- **A mode switch is an ordinary edit** (`utils/switchSessionMode.ts`). Pictures
+  the incoming sheets have no link for are read first; the outgoing sheets keep
+  their `blob:` URLs, because photos still being written need them.
+- **A failed save does not undo the edit.** It stays on screen and `saveProblem`
+  says what is not on disk; `SaveProblemAlert` names the photos and offers a
+  retry. Any later successful save includes everything and clears it. Creating or
+  opening another competition is refused while something is unsaved.
+- **Start-up ends in a competition or a `startupFailure`** (`not-found`,
+  `unreadable`, `unsupported`, `storage`), shown by `StartupScreen`. A first
+  competition is created only when none exist, never in place of one that could
+  not be read.
+
+---
+
 ## Service-level rules
 
 - **One FIFO queue** (`@airq/shared-storage`'s `createSerialQueue`) orders
@@ -40,8 +69,16 @@ slider release ─► PhotoControls.onCommit ─► useDebouncedCommit.schedule 
   of the burst writes whatever is owed and the rest find nothing and no-op.
   Every caller still resolves only after the write that superseded it settled,
   so `await updateCompetition(...)` still means "it is on disk".
-- **`updatePhotos` is OR-accumulated** across a coalesced burst — the single
-  surviving write never skips photo bytes an earlier call asked for.
+- **Photo files are written once per id, never rewritten.** The service knows
+  which ids are on disk (`storedPhotoIds`), so every save writes exactly the
+  missing ones, whichever edit triggered it. On OPFS a photo's `blob:` URL points
+  at the live file: rewriting it, even with the same bytes, breaks the picture on
+  screen. `pm-` photos belong to Map Corridors and are never written here.
+- **Files first, then `session.json`.** A photo whose file could not be written
+  is left out of `session.json` and returned in `unsavedPhotos`; the next save
+  tries it again.
+- **Files are deleted last.** The hook deletes the file of a removed photo only
+  after the `session.json` without it is on disk.
 - **The index leaves the hot path.** `competitions-index.json` carries only
   `name` / `photoCount` / `lastModified`. It is rewritten immediately when
   name or photoCount changed, otherwise at most every `INDEX_REFRESH_MS`
@@ -60,7 +97,8 @@ slider release ─► PhotoControls.onCommit ─► useDebouncedCommit.schedule 
 | Private helpers (`writeSessionNow`, `writeIndexEntryNow`, `refreshIndexEntryIfNeeded`, `getCompetitionsIndex`, `saveCompetitionsIndex`) **never** enqueue | Re-entering the queue from inside a task deadlocks silently. |
 | Publish **before** the first `await` | A `pagehide` caller must have its payload owed even if the write never lands. |
 | The delete tombstone runs **inside** delete's queued task | FIFO then guarantees no earlier task is still holding a snapshot that would re-create the directory. |
-| The hook's rollback is **conditional** on not having been superseded | A later call in the same burst may already have written our payload; an unconditional rollback would discard persisted state and raise a false error banner. |
+| Only `publishCompetition` writes the live session | A second writer (an effect, a `setState` after a write) brings an older snapshot back and the next edit is built on it. |
+| Only the **newest** failed write is reported | An older failed snapshot is contained in the newer one, whose own result follows; reporting it would raise a false alarm. |
 
 ---
 
@@ -68,13 +106,13 @@ slider release ─► PhotoControls.onCommit ─► useDebouncedCommit.schedule 
 
 `useCompetitionSystem.flushPersistence()` (best-effort; logs and swallows) is
 called at every point where the renderer is about to stop running or the data
-underneath it is about to change:
+underneath it is about to change. It also retries work that failed to save:
 
 - `pagehide` and `visibilitychange → hidden` (AppApi)
 - desktop **Back to menu** / **Switch to placement** (AppApi)
-- competition **create / switch / delete** and **mode switch** (the hook) —
-  always *before* any `revokeSessionBlobUrls` or URL stripping, so a queued
-  `updatePhotos: true` payload is written while its `blob:` URLs are alive
+- competition **create / switch / delete** (the hook) — always *before* any
+  `revokeSessionBlobUrls`, so queued photo files are written while their `blob:`
+  URLs are alive. A mode switch needs no flush, it keeps the URLs
 - apply-to-all / sync-label-to-all flush the *editor* debounce (not the
   service queue) so the fan-out reads the value the user just set
 
@@ -109,8 +147,16 @@ underneath it is about to change:
 - `src/__tests__/serialQueue.test.ts` — the ordering primitive.
 - `src/__tests__/competitionServiceWriteQueue.test.ts` — coalescing, index
   throttle, flush isolation, delete tombstone, write ordering.
-- `src/__tests__/useCompetitionSystem.persistence.test.tsx` — conditional
-  rollback, `samePhotoIds` gating, `flushPersistence`.
+- `src/__tests__/useCompetitionSystem.persistence.test.tsx` — failed saves,
+  `flushPersistence`.
+- `src/__tests__/useCompetitionSystem.sourceOfTruth.test.tsx` — edits, mode
+  switches and additions overlapping slow saves.
+- `src/__tests__/useCompetitionSystem.unsavedPhotos.test.tsx` — write-once photo
+  files, failed photo writes, deferred deletion. Uses `support/opfsLikeStorage.ts`,
+  where rewriting a file kills its `blob:` URLs as in a real browser.
+- `src/__tests__/useCompetitionSystem.startup.test.tsx`,
+  `src/__tests__/startupAndSaveScreens.test.tsx` — start-up outcomes and the
+  screens for them.
 - `src/__tests__/useDebouncedCommit.test.tsx`,
   `src/__tests__/PhotoEditorModalBody.test.tsx`,
   `src/__tests__/PhotoControls.test.tsx` — the preview/commit split.

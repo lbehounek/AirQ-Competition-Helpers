@@ -183,7 +183,7 @@ surface in code review / release notes.
 - **Action:** Load candidate bytes lazily (on modal open / promotion) and keep
   the eager path for slot photos only. The thumbnail tier already covers the
   tray, and `useCandidateThumbUrl` falls back gracefully for a photo whose
-  `url` is `''`. Needs care around `saveSessionPhotos`, which re-reads
+  `url` is `''`. Needs care around `saveNewPhotos`, which reads
   `photo.url` via `fetch(blob:)`, and around `revokeSessionBlobUrls`.
 - **Effort:** ~2-3 hours plus round-trip tests.
 - **Tags:** `performance`, `electron`

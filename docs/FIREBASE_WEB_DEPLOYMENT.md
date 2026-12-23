@@ -234,7 +234,7 @@ would couple storage primitives to metadata semantics.
 
 | Consumer | I/O layer kept | Ops imported |
 |---|---|---|
-| `photo-helper`'s `CompetitionService` (~615 → ~500 lines) | OPFS / ElectronStorage; photo-level `saveSessionPhotos` / `loadSessionPhotos` / session sanitisation | All index mutations |
+| `photo-helper`'s `CompetitionService` (~615 → ~500 lines) | OPFS / ElectronStorage; photo-level `saveNewPhotos` / `loadSessionPhotos` / session sanitisation | All index mutations |
 | `desktop/main.js` IPC handlers (~150 → ~80 lines) | Node `fs` sync reads/writes of `competitions-index.json` | All index mutations |
 | `landing` (Phase 2, new) | OPFS only (web single-origin) | All index mutations + its own thin empty-session writer |
 

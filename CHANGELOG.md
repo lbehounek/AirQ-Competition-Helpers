@@ -12,6 +12,32 @@ new desktop release.
 
 ## [Unreleased]
 
+### Fixed
+- **Photo Helper:** switching between track and turning-point sheets while photos
+  were still being saved no longer removes them, and a title typed just before
+  the switch no longer reverts.
+- **Photo Helper:** a change made while an earlier one was still saving could
+  silently undo it — a title, an adjustment or a whole batch of photos. Every
+  change now builds on the previous one.
+- **Photo Helper:** two quick drops can no longer put more photos into a set than
+  fit; what does not fit goes to Candidates. A competition already saved with an
+  overfilled set opens again instead of showing a blank page, says which set it
+  is, and blocks the PDF export until it fits. A turning-point page showing nine
+  photos now says that a tenth still fits.
+- **Photo Helper (web build):** adding or moving photos no longer turns pictures
+  already on the sheet into "Failed to load image". Each photo file is now
+  written only once, which also makes saving large competitions faster.
+- **Photo Helper:** photos and changes that could not be saved are no longer
+  reported as saved. They stay on screen, a message lists the photos and offers a
+  retry, and an image file is deleted only once its removal has been saved.
+- **Photo Helper:** the endless "Creating New Session..." screen is gone. A
+  competition that is loading, missing or unreadable now says so in Czech or
+  English, with a retry and a way back to the start, and is never replaced by a
+  new empty one.
+- **Photo Helper:** the first competition created in the editor is no longer
+  listed twice, and deleting the last one opens a new one instead of a waiting
+  screen.
+
 ### Security
 - Updated the desktop runtime to Electron 42.11.16 and refreshed web, build,
   and test dependencies. The dependency audit now reports no known

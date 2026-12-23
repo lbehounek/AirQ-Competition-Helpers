@@ -231,6 +231,9 @@ than a raw error.
 - Everything is stored locally in the browser/Electron **OPFS** (Origin Private
   File System), per competition — photos, route, decisions, labels, and the
   split all survive restarts.
+- If a photo or a change **cannot be saved** (for example, the disk is full), it
+  stays on screen and a red message lists the photos concerned. Free up some space
+  and click **Retry**; closing the page before that loses them.
 - The two tools hand off through a single `map-picks.json` file per competition
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
   removes it from the editor on the next sync.
@@ -249,6 +252,8 @@ than a raw error.
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |
 | "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
+| *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, go **Back to main menu** and open the competition from there. Nothing is deleted or replaced by an empty competition. |
+| A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until 10 are left; PDF export is blocked until then so that no photo goes missing. |
 | PDF export reports missing images | Re-import the affected photos in the editor, or remove those cells, then export again. |
 
 ---
