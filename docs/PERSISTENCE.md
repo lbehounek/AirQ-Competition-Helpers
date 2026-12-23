@@ -162,7 +162,9 @@ must not be lost, and the index is the only way the start page reaches them.
 - A damaged index is copied to `competitions-index.damaged-<time>.json` and rebuilt
   from the directories. The user sees how many competitions were found.
 - A missing or empty index is checked against the directories too. Directories
-  without content (left by a delete on the web) are skipped.
+  without content (left by a delete on the web) are skipped. A map session with no
+  route, markers or photos is not content: Map Corridors writes one for any
+  competition id it is opened with, a deleted one included.
 - Name, dates and photo count come from the competition itself. Discipline and
   working folder exist only in the index, so they come from the backup. When the
   discipline is not known, the user is asked to check it.

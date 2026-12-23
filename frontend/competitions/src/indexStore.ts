@@ -107,6 +107,25 @@ const dateFromId = (id: string): string | undefined => {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 };
 
+/** The lists Map Corridors keeps the user's work in; the rest are settings. */
+const CORRIDORS_CONTENT_LISTS = ['markers', 'groundMarkers', 'noGpsPhotos'];
+
+/**
+ * Is this the session Map Corridors creates by merely being opened: no route and
+ * nothing placed? A missing field counts as empty, but a value of any unexpected
+ * type counts as content, because it may be damaged work of the user.
+ */
+const isUntouchedCorridorsSession = (raw: unknown): boolean => {
+  const session = asRecord(raw);
+  if (!session || Array.isArray(raw)) return false;
+  const isEmptyList = (value: unknown) =>
+    value === undefined || value === null || (Array.isArray(value) && value.length === 0);
+  return (
+    (session.geojson === undefined || session.geojson === null) &&
+    CORRIDORS_CONTENT_LISTS.every((key) => isEmptyList(session[key]))
+  );
+};
+
 /** Is this parsed value an index in which every entry is usable as it stands? */
 const isIntactIndex = (raw: unknown): boolean => {
   const competitions = asRecord(raw)?.competitions;
@@ -141,7 +160,9 @@ const unavailable = (what: string, cause: unknown): CompetitionsIndexUnavailable
  *
  * Returns null for a directory with no content: deleting a competition on the
  * web empties its directory but cannot remove it, and such a leftover must not
- * come back as a competition (PAR-PH-04).
+ * come back as a competition (PAR-PH-04). The same goes for a directory that an
+ * old Map Corridors tab or bookmark created again after the deletion. A real
+ * competition is not affected: creating one always writes its session.json.
  */
 async function describeCompetition<TDir>(
   storage: IndexStorage<TDir>,
@@ -155,16 +176,23 @@ async function describeCompetition<TDir>(
   const has = (name: string) => entries.some((e) => e.name === name);
 
   const sessionRead = await storage.readJSONResult<unknown>(dir, 'session.json');
-  const corridorsRead: JsonReadResult<unknown> = has('corridors')
-    ? await storage.readJSONResult<unknown>(
-        await storage.getDirectoryHandle(dir, 'corridors', { create: false }),
-        'session.json',
-      )
+  const corridorsDir = has('corridors')
+    ? await storage.getDirectoryHandle(dir, 'corridors', { create: false })
+    : null;
+  const corridorsRead: JsonReadResult<unknown> = corridorsDir
+    ? await storage.readJSONResult<unknown>(corridorsDir, 'session.json')
     : { status: 'missing' };
+  // Any other file there is content: the original KML, or the copy kept of a
+  // damaged map.
+  const corridorsUntouched =
+    corridorsDir !== null &&
+    corridorsRead.status === 'ok' &&
+    isUntouchedCorridorsSession(corridorsRead.data) &&
+    (await storage.listDirectory(corridorsDir)).every((e) => e.name === 'session.json');
 
   // An UNREADABLE session still counts as content: the photos next to it are
   // the user's data, and hiding the competition would hide them.
-  if (sessionRead.status === 'missing' && corridorsRead.status === 'missing') {
+  if (sessionRead.status === 'missing' && (corridorsRead.status === 'missing' || corridorsUntouched)) {
     const photos = has('photos')
       ? await storage.listDirectory(await storage.getDirectoryHandle(dir, 'photos', { create: false }))
       : [];
