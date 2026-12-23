@@ -75,7 +75,9 @@ export const EXPECTED_POLICY = Object.freeze({
  * for an HTML content type). The landing is served without a rewrite, the two
  * sub-apps through their own `**` rewrites, and a missing page through
  * Hosting's 404 — all must carry the policy, because header globs match the
- * REQUESTED path. The asset pins the immutable Cache-Control rule.
+ * REQUESTED path. Cache headers and missing chunks are the business of
+ * scripts/check-web-hosting.mjs; the missing chunk is listed here only because
+ * it, too, is a page the policy must cover.
  */
 export const EMULATOR_ROUTES = Object.freeze([
   { path: '/', status: 200 },
@@ -88,6 +90,8 @@ export const EMULATOR_ROUTES = Object.freeze([
   // Hosting's default 404 (no 404.html in the bundle); see compareSnapshots.
   { path: '/no-such-page', status: 404, emulator404: true },
   { path: '/map-corridors/assets/index-fixture.js', status: 200, html: false },
+  // Excluded from the sub-app rewrite since 2026-12-23 (SEC-04).
+  { path: '/map-corridors/assets/no-such-chunk.js', status: 404, emulator404: true },
 ]);
 
 /** Fixture files served instead of a build, so the check needs no web build. */
