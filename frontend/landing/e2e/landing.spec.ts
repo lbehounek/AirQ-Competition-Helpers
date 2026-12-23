@@ -140,7 +140,12 @@ test.describe('Landing page — core flow', () => {
 
   test('10. state persists across full reload (OPFS)', async ({ page }) => {
     await createCompetition(page, 'Persisted Comp')
-    await page.getByRole('button', { name: 'Precision' }).click()
+    const precision = page.getByRole('button', { name: 'Precision' })
+    await precision.click()
+    // The button turns pressed only once the choice is stored. Reloading before
+    // that interrupts the write, which is what happened on the CI runner on
+    // 2026-12-23 after reading the index became a few steps longer.
+    await expect(precision).toHaveAttribute('aria-pressed', 'true')
 
     await page.reload()
 
