@@ -71,7 +71,8 @@ new desktop release.
   in how photos and competitions are saved) now produce a new Windows release.
   Until now such a fix could be finished without ever reaching the download page.
 - **A deleted competition no longer comes back** under a technical name when an old
-  Map Corridors tab or bookmark of it is opened again.
+  Map Corridors tab or bookmark of it is opened again. This holds for the start
+  page; going on from such a tab to the photo editor can still bring it back.
 - **"Send to editor" shows that it is saving** and cannot be clicked twice. With a
   slow save it seemed to do nothing.
 - **Map Corridors says "Loading…" until the competition is open.** A file dropped
