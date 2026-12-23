@@ -27,6 +27,7 @@ import {
 import {
   deleteCandidates,
   findCleanupCandidates,
+  isStillCandidate,
   withFactsFromDisk,
 } from '../../../competitions/src/cleanup';
 
@@ -790,9 +791,9 @@ export class CompetitionService {
   /**
    * Delete the confirmed candidates; one failure does not stop the others.
    *
-   * The open and the active competition are refused here as well as left out
-   * of the suggestions: a second tab can switch the active competition while
-   * this one still shows the dialog.
+   * Each one is checked again right before its delete, because a second tab can
+   * open or edit a competition while this one still shows the dialog. The open
+   * competition is refused even if another tab made a different one active.
    *
    * @returns the candidates that were NOT deleted (empty on full success).
    */
@@ -800,10 +801,16 @@ export class CompetitionService {
     candidates: CleanupCandidate[],
     openCompetitionId?: string,
   ): Promise<CleanupCandidate[]> {
-    return deleteCandidates(candidates, async (id) => {
-      const { activeCompetitionId } = await this.getCompetitionsIndex();
-      if (id === openCompetitionId || id === activeCompetitionId) {
-        throw new Error(`Refusing to clean up the competition in use: ${id}`);
+    return deleteCandidates(candidates, async (candidate) => {
+      const { id } = candidate.competition;
+      const index = await this.getCompetitionsIndex();
+      // Deleted by another tab meanwhile: the user has what they asked for.
+      if (!index.competitions.some((c) => c.id === id)) return;
+      if (
+        id === openCompetitionId ||
+        !(await isStillCandidate(candidate, index, this.storage!, this.competitionsDir!))
+      ) {
+        throw new Error(`Refusing to clean up a competition in use or changed since it was listed: ${id}`);
       }
       await this.deleteCompetition(id);
     });

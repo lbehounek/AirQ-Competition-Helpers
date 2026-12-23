@@ -321,7 +321,7 @@
     "ageReason": "Beze změny {{days}} dní, fotografií: {{photos}}",
     "lastChange": "Poslední změna: {{date}}",
     "deleting": "Mažu…",
-    "failed": "Nepodařilo se smazat: {{names}}. Zkuste to znovu tlačítkem Smazat vybrané.",
+    "failed": "Nepodařilo se smazat: {{names}}. Zkuste to znovu tlačítkem Smazat vybrané. Soutěž, která je otevřená nebo se od zobrazení seznamu změnila, se nesmaže.",
     "excessReason": "Přebytek - ponechávám nejnovějších {{max}}",
     "postpone": "Připomenout později",
     "autoCleanupInfo": "Automatické návrhy čištění pomáhají udržovat vaše úložiště organizované."

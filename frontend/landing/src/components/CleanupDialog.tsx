@@ -22,7 +22,7 @@ interface Props {
   /** What to offer. Read once, on mount: see `listed`. */
   candidates: CleanupCandidate[]
   /** Deletes one competition; rejects if it could not be deleted. */
-  onDelete: (id: string) => Promise<void>
+  onDelete: (candidate: CleanupCandidate) => Promise<void>
   /** Called after every run, so the page behind shows what is really left. */
   onDeleted: () => Promise<void>
   onClose: () => void
@@ -74,15 +74,20 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
       <DialogContent>
         <DialogContentText>{t('competition.cleanupWarning')}</DialogContentText>
         <List dense>
-          {listed.map(({ competition }) => (
+          {listed.map(({ competition, reason, daysOld }) => (
             <ListItem key={competition.id} divider disableGutters>
               <ListItemText
                 primary={competition.name}
-                secondary={t('competition.cleanupDetail', {
-                  // An index entry may predate `lastModified`.
-                  date: formatDate(competition.lastModified || competition.createdAt),
-                  photos: competition.photoCount,
-                })}
+                secondary={[
+                  reason === 'age'
+                    ? t('competition.cleanupReasonAge', { days: daysOld ?? '' })
+                    : t('competition.cleanupReasonExcess'),
+                  t('competition.cleanupDetail', {
+                    // An index entry may predate `lastModified`.
+                    date: formatDate(competition.lastModified || competition.createdAt),
+                    photos: competition.photoCount,
+                  }),
+                ].join(' · ')}
                 slotProps={{ primary: { sx: { fontWeight: 600, overflowWrap: 'anywhere' } } }}
               />
             </ListItem>

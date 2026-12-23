@@ -186,6 +186,45 @@ describe('start page clean-up', () => {
     expect(folder('stale').files.has('session.json')).toBe(true)
   })
 
+  // Review of the clean-up change, 2026-12-23: the list was loaded with the
+  // page and nothing checked it again at the moment of deletion.
+  it('spares a competition that another tab edited while the dialog was open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const [open, edited, stale] = [
+      await seed('open', 1, 1), await seed('edited', 60, 50), await seed('stale', 60, 45),
+    ]
+    await openPage([open, edited, stale], 'open')
+    await click(/^Clean up/)
+    mock.root.files.set(INDEX_FILE, {
+      competitions: [open, { ...edited, lastModified: daysAgo(0) }, stale],
+      activeCompetitionId: 'open',
+      version: 1,
+    })
+    await click(/^Delete permanently/)
+    await settle()
+    expect(storedIds()).toEqual(['open', 'edited'])
+    expect(folder('edited').files.has('session.json')).toBe(true)
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('Name edited')
+  })
+
+  // Review of the clean-up change, 2026-12-23: the banner announced 1 old
+  // competition, the dialog behind it deleted 3 and gave no reason for any.
+  it('announces everything the dialog lists and says why each one is there', async () => {
+    const recent = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => seed(`r${i}`, 20, i / 2)),
+    )
+    await openPage([await seed('stale', 60, 60), ...recent], 'r0')
+    const banner = container.querySelector('[role="alert"]')?.textContent
+    expect(banner).toMatch(/\b3\b.*30 days: 1\b.*10: 2\b/)
+
+    await click(/^Clean up/)
+    const rows = [...dialog()!.querySelectorAll('li')].map((li) => li.textContent)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toMatch(/Name stale.*60 days/)
+    expect(rows[1]).toMatch(/Name r11.*limit of 10/)
+    expect(rows[2]).toMatch(/Name r10.*limit of 10/)
+  })
+
   it('asks in Czech too', async () => {
     await openPage([await seed('open', 1, 1), await seed('stale', 60, 45, 7)], 'open', 'cz')
     await click(/^Vyčistit/)

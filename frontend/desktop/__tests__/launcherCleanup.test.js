@@ -73,7 +73,7 @@ async function openLauncher(competitions, activeCompetitionId, { deleteOne, befo
   const $ = (id) => window.document.getElementById(id);
   const visible = (id) => !$(id).classList.contains('hidden');
   await waitFor(() => expect($('competition-select').disabled).toBe(false));
-  return { window, $, visible, deleteSpy, ids: () => index.competitions.map((c) => c.id) };
+  return { window, $, visible, deleteSpy, index, ids: () => index.competitions.map((c) => c.id) };
 }
 
 describe('launcher clean-up', () => {
@@ -130,6 +130,38 @@ describe('launcher clean-up', () => {
     await waitFor(() => expect(app.$('cleanup-error').textContent).toContain('Name stale'));
     // `open` became a candidate meanwhile, but the user never saw it listed.
     expect(app.ids()).toEqual(['open', 'stale']);
+  });
+
+  // Review of the clean-up change, 2026-12-23: the list is as old as the open
+  // dialog. A second running copy of the app can change a competition meanwhile.
+  it('spares a competition changed since it was listed', async () => {
+    const app = await openLauncher(
+      [competition('open', 1, 1), competition('edited', 60, 50), competition('stale', 60, 45)],
+      'open',
+    );
+    await waitFor(() => expect(app.visible('cleanup-banner')).toBe(true));
+    app.$('cleanup-action').click();
+    app.index.competitions.find((c) => c.id === 'edited').lastModified = daysAgo(0);
+    app.$('cleanup-confirm').click();
+    await waitFor(() => expect(app.ids()).toEqual(['open', 'edited']));
+    await waitFor(() => expect(app.$('cleanup-error').textContent).toContain('Name edited'));
+  });
+
+  // Review of the clean-up change, 2026-12-23: the banner announced 1 old
+  // competition, the dialog behind it deleted 3 and gave no reason for any.
+  it('announces everything the dialog lists and says why each one is there', async () => {
+    const recent = Array.from({ length: 12 }, (_, i) => competition(`r${i}`, 20, i / 2));
+    const app = await openLauncher([competition('stale', 60, 60), ...recent], 'r0', { locale: 'en' });
+    await waitFor(() => expect(app.visible('cleanup-banner')).toBe(true));
+    expect(app.$('cleanup-text').textContent).toMatch(/\b3\b.*30 days: 1\b.*10: 2\b/);
+
+    app.$('cleanup-action').click();
+    const rows = [...app.$('cleanup-list').children].map((li) => li.textContent);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatch(/Name stale.*60 days/);
+    expect(rows[1]).toMatch(/Name r11.*limit of 10/);
+    expect(rows[2]).toMatch(/Name r10.*limit of 10/);
+    expect(app.$('cleanup-dialog').textContent).not.toMatch(/competition\.|\{/);
   });
 
   it('shows progress, survives one failure, names it and retries only that one', async () => {

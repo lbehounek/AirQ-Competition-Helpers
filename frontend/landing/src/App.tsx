@@ -154,7 +154,7 @@ function LandingMain() {
           {cleanupOpen && (
             <CleanupDialog
               candidates={cleanupCandidates}
-              onDelete={(id) => landingStorage.cleanUpCompetition(id)}
+              onDelete={(candidate) => landingStorage.cleanUpCompetition(candidate)}
               onDeleted={reload}
               onClose={() => setCleanupOpen(false)}
             />

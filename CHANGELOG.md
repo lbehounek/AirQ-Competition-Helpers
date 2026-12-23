@@ -19,7 +19,12 @@ new desktop release.
   dialog now lists each competition with its name, the date of its last change
   and its number of photos, and deletes only after you confirm. It shows which
   one is being deleted, and if one cannot be deleted it names it and lets you
-  try again.
+  try again. The banner announces as many competitions as the dialog lists, and
+  each one says why it is there (not changed for a long time, or over the limit
+  of 10).
+- **A competition you opened or edited in another tab while the clean-up dialog
+  was open is no longer deleted.** Each one is checked again just before its
+  deletion. This applies to Photo Helper on the web as well.
 - **Old competitions are recognised by their last change, not by the day they
   were created.** An event prepared five weeks ahead and edited yesterday was
   being offered for deletion. Editing only the route in Map Corridors now counts

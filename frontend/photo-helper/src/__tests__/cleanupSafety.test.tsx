@@ -227,6 +227,34 @@ describe('competitionService.performCleanup', () => {
     expect(await hasSession('comp-open')).toBe(true);
     expect(failed.map((c) => c.competition.id)).toEqual(['comp-open', 'comp-active']);
   });
+
+  // Review of the clean-up change, 2026-12-23: the list is as old as the open
+  // dialog, and a second tab may have worked on a listed competition since.
+  it('spares a competition edited since it was listed, deletes the untouched one', async () => {
+    const [open, edited, routed, old] = [
+      await seed('comp-open', 1, 1),
+      await seed('comp-edited', 60, 60),
+      await seed('comp-routed', 60, 50),
+      await seed('comp-old', 60, 45),
+    ];
+    await writeIndex([open, edited, routed, old], 'comp-open');
+    const listed = await competitionService.detectCleanupCandidates();
+    expect(listed.map((c) => c.competition.id)).toEqual(['comp-edited', 'comp-routed', 'comp-old']);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // The other tab: photos of one, only the route (never in the index) of the other.
+    await writeIndex([open, { ...edited, lastModified: daysAgo(0) }, routed, old], 'comp-open');
+    const corridors = await storageMock.getDirectoryHandle(
+      { path: '/competitions/comp-routed' } as DirectoryHandle, 'corridors', { create: true },
+    );
+    await storageMock.writeJSON(corridors, 'session.json', { updatedAt: daysAgo(0) });
+
+    const failed = await competitionService.performCleanup(listed, 'comp-open');
+    expect(await storedIds()).toEqual(['comp-open', 'comp-edited', 'comp-routed']);
+    expect(await hasSession('comp-edited')).toBe(true);
+    expect(await hasSession('comp-routed')).toBe(true);
+    expect(failed.map((c) => c.competition.id)).toEqual(['comp-edited', 'comp-routed']);
+  });
 });
 
 describe('rebuilding the competitions index', () => {

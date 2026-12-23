@@ -92,7 +92,9 @@ underneath it is about to change:
 - Clean-up suggestions come from `findCleanupCandidates` in
   `frontend/competitions/src/cleanup.ts`: age counts from the last change
   (the index `lastModified` or, if newer, `corridors/session.json`), and the
-  active competition is never offered.
+  active competition is never offered. Every surface asks again right before
+  each delete (`isStillCandidate`) and spares what was opened or changed since
+  the dialog listed it.
 
 ---
 

@@ -33,13 +33,16 @@
     "cleanupAction": "Vyčistit",
     "cleanupDismiss": "Skrýt",
     "cleanupMsg": "Soutěže beze změny déle než 30 dní: {{count}}. Můžete je projít a smazat.",
+    "cleanupMixed": "Soutěže k vyčištění: {{count}}. Beze změny déle než 30 dní: {{old}}, nad limit 10: {{excess}}. Můžete je projít a smazat.",
+    "cleanupReasonAge": "Beze změny {{days}} dní",
+    "cleanupReasonExcess": "Nad limit 10 soutěží",
     "cleanupExcess": "Máte {{count}} soutěží (max 10). Zvažte smazání starších.",
     "cleanupTitle": "Smazat staré soutěže?",
     "cleanupWarning": "Tyto soutěže budou trvale smazány včetně všech fotek. Akci nelze vrátit zpět.",
     "cleanupDetail": "Poslední změna: {{date}} · Fotek: {{photos}}",
     "cleanupProgress": "Mažu {{current}} z {{total}}: {{name}}",
     "cleanupConfirm": "Trvale smazat ({{count}})",
-    "cleanupPartial": "Nepodařilo se smazat: {{names}}. Zkuste to znovu."
+    "cleanupPartial": "Nepodařilo se smazat: {{names}}. Zkuste to znovu. Soutěž, která je otevřená nebo se od zobrazení seznamu změnila, se nesmaže."
   },
   "discipline": {
     "precision": "Precision",

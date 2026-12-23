@@ -79,6 +79,34 @@ describe('findCleanupCandidates — last change across both apps', () => {
   });
 });
 
+// Review of the clean-up change, 2026-12-23: the list a user confirms can be
+// out of date by the time the delete runs.
+describe('isStillCandidate — checked again right before the delete', () => {
+  const listed = { competition: entry('stale', 60, 50), reason: 'age', daysOld: 50 };
+  // `isStillCandidate` uses the real clock, so ages are taken from it here.
+  const realDaysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const check = (changedDaysAgo, activeCompetitionId = null, shownDaysAgo = 50) => ops.isStillCandidate(
+    { ...listed, competition: { ...listed.competition, lastModified: realDaysAgo(shownDaysAgo) } },
+    {
+      competitions: [{ ...listed.competition, lastModified: realDaysAgo(changedDaysAgo) }],
+      activeCompetitionId,
+      version: 1,
+    },
+    treeStorage,
+    {},
+  );
+
+  it('spares one that was edited or opened since, even if it is still old', async () => {
+    expect(await check(0)).toBe(false);
+    expect(await check(40)).toBe(false);
+    expect(await check(51, 'stale')).toBe(false);
+  });
+
+  it('allows a retry after a half-finished delete took the newer route file away', async () => {
+    expect(await check(55)).toBe(true);
+  });
+});
+
 describe('deleteCandidates — bulk delete with progress and partial failure', () => {
   it('continues past a failure and returns exactly what was not deleted', async () => {
     const candidates = ['a', 'b', 'c'].map((id) => ({ competition: entry(id, 60, 50), reason: 'age' }));
@@ -86,7 +114,7 @@ describe('deleteCandidates — bulk delete with progress and partial failure', (
     const progress = [];
     const failed = await ops.deleteCandidates(
       candidates,
-      async (id) => {
+      async ({ competition: { id } }) => {
         if (id === 'b') throw new Error('locked');
         deleted.push(id);
       },

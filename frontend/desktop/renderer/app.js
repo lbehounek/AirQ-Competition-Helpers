@@ -38,13 +38,16 @@ const translations = {
     'competition.cleanupAction': 'Vyčistit',
     'competition.cleanupDismiss': 'Skrýt',
     'competition.cleanupMsg': 'Soutěže beze změny déle než 30 dní: {count}. Můžete je projít a smazat.',
+    'competition.cleanupMixed': 'Soutěže k vyčištění: {count}. Beze změny déle než 30 dní: {old}, nad limit 10: {excess}. Můžete je projít a smazat.',
+    'competition.cleanupReasonAge': 'Beze změny {days} dní',
+    'competition.cleanupReasonExcess': 'Nad limit 10 soutěží',
     'competition.cleanupExcess': 'Máte {count} soutěží (max 10). Zvažte smazání starších.',
     'competition.cleanupTitle': 'Smazat staré soutěže?',
     'competition.cleanupWarning': 'Tyto soutěže budou trvale smazány včetně všech fotek. Akci nelze vrátit zpět.',
     'competition.cleanupDetail': 'Poslední změna: {date} · Fotek: {photos}',
     'competition.cleanupConfirm': 'Trvale smazat ({count})',
     'competition.cleanupProgress': 'Mažu {current} z {total}: {name}',
-    'competition.cleanupPartial': 'Nepodařilo se smazat: {names}. Zkuste to znovu.',
+    'competition.cleanupPartial': 'Nepodařilo se smazat: {names}. Zkuste to znovu. Soutěž, která je otevřená nebo se od zobrazení seznamu změnila, se nesmaže.',
     'discipline.precision': 'Precision',
     'discipline.rally': 'Rally',
     'competition.createTitle': 'Nová soutěž',
@@ -100,13 +103,16 @@ const translations = {
     'competition.cleanupAction': 'Clean up',
     'competition.cleanupDismiss': 'Dismiss',
     'competition.cleanupMsg': 'Competitions not changed for over 30 days: {count}. You can review and delete them.',
+    'competition.cleanupMixed': 'Competitions to clean up: {count}. Not changed for over 30 days: {old}, over the limit of 10: {excess}. You can review and delete them.',
+    'competition.cleanupReasonAge': 'Not changed for {days} days',
+    'competition.cleanupReasonExcess': 'Over the limit of 10 competitions',
     'competition.cleanupExcess': 'You have {count} competitions (max 10). Consider deleting older ones.',
     'competition.cleanupTitle': 'Delete old competitions?',
     'competition.cleanupWarning': 'These competitions will be permanently deleted with all their photos. This cannot be undone.',
     'competition.cleanupDetail': 'Last change: {date} · Photos: {photos}',
     'competition.cleanupConfirm': 'Delete permanently ({count})',
     'competition.cleanupProgress': 'Deleting {current} of {total}: {name}',
-    'competition.cleanupPartial': 'Could not delete: {names}. Please try again.',
+    'competition.cleanupPartial': 'Could not delete: {names}. Please try again. A competition that is open or has changed since this list was shown is not deleted.',
     'discipline.precision': 'Precision',
     'discipline.rally': 'Rally',
     'competition.createTitle': 'New competition',
@@ -683,11 +689,17 @@ async function refreshCleanup() {
   renderCleanupBanner();
 }
 
+/** Banner text; the count it announces must match what the dialog will list. */
+function cleanupBannerText() {
+  const count = cleanupCandidates.length;
+  const old = cleanupCandidates.filter(c => c.reason === 'age').length;
+  if (old === 0) return tf('competition.cleanupExcess', { count: competitionsList.length });
+  if (old === count) return tf('competition.cleanupMsg', { count });
+  return tf('competition.cleanupMixed', { count, old, excess: count - old });
+}
+
 function renderCleanupBanner() {
-  const oldCount = cleanupCandidates.filter(c => c.reason === 'age').length;
-  cleanupText.textContent = oldCount > 0
-    ? tf('competition.cleanupMsg', { count: oldCount })
-    : tf('competition.cleanupExcess', { count: competitionsList.length });
+  cleanupText.textContent = cleanupBannerText();
   cleanupBanner.classList.toggle('hidden', cleanupDismissed || cleanupCandidates.length === 0);
 }
 
@@ -697,17 +709,21 @@ function setCleanupLine(el, text) {
   el.classList.toggle('hidden', !text);
 }
 
-/** List exactly what "Delete" will remove: name, last change, photo count. */
+/** List exactly what "Delete" will remove: name, reason, last change, photo count. */
 function renderCleanupDialog() {
-  cleanupList.replaceChildren(...cleanupListed.map(({ competition }) => {
+  cleanupList.replaceChildren(...cleanupListed.map(({ competition, reason, daysOld }) => {
     const row = document.createElement('li');
     const name = document.createElement('strong');
     name.textContent = competition.name;
     const detail = document.createElement('span');
-    detail.textContent = tf('competition.cleanupDetail', {
+    const why = reason === 'age'
+      ? tf('competition.cleanupReasonAge', { days: daysOld })
+      : t('competition.cleanupReasonExcess');
+    const facts = tf('competition.cleanupDetail', {
       date: new Date(competition.lastModified || competition.createdAt).toLocaleDateString(currentLocale),
       photos: competition.photoCount || 0,
     });
+    detail.textContent = `${why} · ${facts}`;
     row.append(name, detail);
     return row;
   }));
@@ -726,6 +742,20 @@ function showCleanupDialog() {
 }
 
 /**
+ * Whether a listed competition may still be deleted, asked right before doing
+ * it: the user confirmed what the dialog showed, and it may have been opened or
+ * edited since (a switch still in flight, a second running copy of the app).
+ * Same condition as `isStillCandidate` in frontend/competitions/src/cleanup.ts.
+ */
+async function isStillCleanupCandidate({ competition: listed }) {
+  // NaN (missing or damaged date) falls back to the creation date.
+  const lastChange = (c) => Date.parse(c.lastModified) || Date.parse(c.createdAt);
+  const current = (await window.electronAPI.competitions.cleanupCandidates())
+    .find(c => c.competition.id === listed.id);
+  return Boolean(current) && lastChange(current.competition) <= lastChange(listed);
+}
+
+/**
  * Delete the listed competitions one by one. A failure does not stop the
  * others; what could not be deleted stays listed, so the same button retries
  * exactly that.
@@ -741,8 +771,9 @@ async function confirmCleanup() {
     const { id, name } = candidate.competition;
     setCleanupLine(cleanupStatus, tf('competition.cleanupProgress', { current: i + 1, total: doomed.length, name }));
     try {
-      // A switch started just before the dialog opened may have landed since.
-      if (id === activeCompetitionId) throw new Error('The active competition is never cleaned up');
+      if (!(await isStillCleanupCandidate(candidate))) {
+        throw new Error('In use or changed since it was listed');
+      }
       await window.electronAPI.competitions.delete(id);
     } catch (err) {
       console.error('Failed to clean up competition', id, err);

@@ -55,7 +55,8 @@ the rest of the workflow still works.
   own photos, route, and settings. Switching competitions never mixes data.
 - When some competitions have not been changed for over 30 days, or you have more
   than 10, the start screen offers to **Clean up**. It lists each one with its
-  last change and photo count and deletes only after you confirm. The selected
+  last change, photo count and the reason it is offered, and deletes only after
+  you confirm. The selected
   competition is never on the list. Deleting is permanent.
 - Choose the **discipline**: **Rally** (two answer sheets, set 1 / set 2) or
   **Precision** (a single sheet). The discipline changes which controls appear —

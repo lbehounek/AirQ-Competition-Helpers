@@ -156,6 +156,30 @@ export async function findCleanupCandidates<Dir>(
 }
 
 /**
+ * Whether a competition the user confirmed may still be deleted.
+ *
+ * The confirmation is about what the dialog showed, and that list is as old as
+ * the dialog. Another tab may since have opened the competition, edited it, or
+ * made it no longer a candidate. `index` must therefore be read just before
+ * the delete. An OLDER last change is fine: a first attempt that failed half
+ * way may have removed the route file the listed date came from.
+ *
+ * @returns `false` when it must be spared.
+ */
+export async function isStillCandidate<Dir>(
+  listed: CleanupCandidate,
+  index: CompetitionsIndex,
+  storage: CompetitionReader<Dir>,
+  competitionsDir: Dir,
+): Promise<boolean> {
+  const current = (await findCleanupCandidates(index, storage, competitionsDir))
+    .find((c) => c.competition.id === listed.competition.id);
+  if (!current) return false;
+  const [shownAt, changedAt] = [lastChangeMs(listed.competition), lastChangeMs(current.competition)];
+  return shownAt !== null && changedAt !== null && changedAt <= shownAt;
+}
+
+/**
  * Delete confirmed candidates one after another.
  *
  * Sequential because every delete rewrites the same index file. One failure
@@ -166,14 +190,14 @@ export async function findCleanupCandidates<Dir>(
  */
 export async function deleteCandidates(
   candidates: CleanupCandidate[],
-  deleteOne: (id: string) => Promise<unknown>,
+  deleteOne: (candidate: CleanupCandidate) => Promise<unknown>,
   onProgress?: (candidate: CleanupCandidate, position: number) => void,
 ): Promise<CleanupCandidate[]> {
   const failed: CleanupCandidate[] = [];
   for (const [i, candidate] of candidates.entries()) {
     onProgress?.(candidate, i + 1);
     try {
-      await deleteOne(candidate.competition.id);
+      await deleteOne(candidate);
     } catch (error) {
       console.error('Cleanup failed for', candidate.competition.id, error);
       failed.push(candidate);

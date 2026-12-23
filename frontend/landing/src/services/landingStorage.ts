@@ -4,6 +4,7 @@ import {
   createMetadata,
   emptyIndex,
   findCleanupCandidates,
+  isStillCandidate,
   removeCompetition,
   setActive,
   setDiscipline,
@@ -150,14 +151,17 @@ export class LandingStorage {
   }
 
   /**
-   * Delete one competition as part of a clean-up. Refuses the active one even
-   * though it is never suggested: another tab may have opened this very
-   * competition while the confirmation dialog was on screen.
+   * Delete one listed competition as part of a clean-up. Checked again against
+   * the current index, because another tab may have opened or edited this very
+   * competition while the confirmation dialog was on screen; rejects then.
    */
-  async cleanUpCompetition(id: string): Promise<void> {
-    const { activeCompetitionId } = await this.getIndex()
-    if (activeCompetitionId === id) {
-      throw new Error(`Competition ${id} is active and is not cleaned up`)
+  async cleanUpCompetition(candidate: CleanupCandidate): Promise<void> {
+    const { id } = candidate.competition
+    const index = await this.getIndex()
+    // Deleted by another tab meanwhile: the user has what they asked for.
+    if (!index.competitions.some((c) => c.id === id)) return
+    if (!(await isStillCandidate(candidate, index, this.storage!, this.competitionsDir!))) {
+      throw new Error(`Competition ${id} is in use or changed since it was listed`)
     }
     await this.deleteCompetition(id)
   }

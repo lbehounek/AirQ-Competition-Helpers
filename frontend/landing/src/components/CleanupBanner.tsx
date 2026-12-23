@@ -16,6 +16,18 @@ export function CleanupBanner({ candidates, totalCount, onReview, onDismiss }: P
   if (candidates.length === 0) return null
 
   const oldCount = candidates.filter((c) => c.reason === 'age').length
+  const excessCount = candidates.length - oldCount
+
+  /** The count announced here must match what the dialog will list. */
+  const message = () => {
+    if (oldCount === 0) return t('competition.cleanupExcess', { count: totalCount })
+    if (excessCount === 0) return t('competition.cleanupMsg', { count: oldCount })
+    return t('competition.cleanupMixed', {
+      count: candidates.length,
+      old: oldCount,
+      excess: excessCount,
+    })
+  }
 
   return (
     <Alert
@@ -32,9 +44,7 @@ export function CleanupBanner({ candidates, totalCount, onReview, onDismiss }: P
         </Stack>
       }
     >
-      {oldCount > 0
-        ? t('competition.cleanupMsg', { count: oldCount })
-        : t('competition.cleanupExcess', { count: totalCount })}
+      {message()}
     </Alert>
   )
 }

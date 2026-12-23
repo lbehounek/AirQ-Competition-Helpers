@@ -54,7 +54,7 @@ ale zbytek postupu funguje.
   svými fotkami, tratí a nastavením. Přepnutí soutěže nikdy nemíchá data.
 - Když některé soutěže nikdo neměnil déle než 30 dní nebo jich máte víc než 10,
   nabídne úvodní obrazovka **Vyčistit**. Vypíše každou soutěž s datem poslední
-  změny a počtem fotek a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
+  změny, počtem fotek a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
   není. Smazání je trvalé.
 - Zvolte **disciplínu**: **Rally** (dva odpovědní listy, Sada 1 / Sada 2) nebo
   **Přesné létání** (jeden list). Disciplína mění, které ovládací prvky se

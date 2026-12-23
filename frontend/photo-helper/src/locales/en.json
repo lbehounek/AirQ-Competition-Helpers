@@ -321,7 +321,7 @@
     "ageReason": "Unchanged for {{days}} days, photos: {{photos}}",
     "lastChange": "Last change: {{date}}",
     "deleting": "Deleting…",
-    "failed": "Could not delete: {{names}}. Press Delete Selected to try again.",
+    "failed": "Could not delete: {{names}}. Press Delete Selected to try again. A competition that is open or has changed since this list was shown is not deleted.",
     "excessReason": "Excess - keeping newest {{max}}",
     "postpone": "Remind me later",
     "autoCleanupInfo": "Automatic cleanup suggestions help keep your storage organized."
