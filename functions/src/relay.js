@@ -11,14 +11,20 @@
  *  - only known fields are forwarded, in a known shape;
  *  - the page address is one of three constants. The apps carry the competition
  *    id in the query string, and a competition must never reach the statistics;
- *  - event data are words from a closed vocabulary or small numbers. A file name,
- *    an id, a coordinate or a sentence does not fit and is dropped;
- *  - neither the payload nor the visitor's address is ever logged.
+ *  - an event, its fields and their values are entries of the catalogue
+ *    (catalogue.json) or of the page script's own short list below. The only free
+ *    part is the origin of a link's target. Nothing else is stored;
+ *  - THIS CODE never logs the payload or the visitor's address. Google's request
+ *    log is separate; see the design document, § Privacy.
  *
  * Standard library only, no state.
  */
 
 import { isIP } from 'node:net';
+
+// Generated from the types in frontend/shared-usage/src/events.ts by the test
+// catalogue.test.ts there, which also fails when the two differ.
+import CATALOGUE from './catalogue.json' with { type: 'json' };
 
 /** Largest accepted request body. A page view has about 300 bytes. */
 export const MAX_BODY_BYTES = 8 * 1024;
@@ -26,21 +32,30 @@ export const MAX_BODY_BYTES = 8 * 1024;
 /** How long the statistics server may take before the report is given up. */
 export const TIMEOUT_MS = 3_000;
 
-const MAX_DATA_KEYS = 10;
-
 // Standard base64, exactly as btoa() in the page script writes it.
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const EVENT_NAME = /^[a-z][a-z0-9_]{0,49}$/;
 const SCREEN = /^\d{1,5}x\d{1,5}$/;
 const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
-/**
- * A value of our catalogue: lower-case words joined by `_`, or a range such as
- * `2-5` and `21+`. Ids do not fit (`comp-…`, `pm-…` contain a hyphen after a
- * letter), nor do file names (dot) or anything with a space or a capital.
- */
-const TOKEN = /^(?:[a-z][a-z0-9_]{0,31}|\d{1,3}(?:-\d{1,3}|\+)?)$/;
 const INGEST_KEY = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** A field whose value is an address, of which only the origin is stored. */
+const ORIGIN = Symbol('origin');
+
+/**
+ * Every event that may be stored, as `{ event: { field: allowed values } }`: our
+ * catalogue and the five events the page script sends by itself. That script
+ * also sends the text of a clicked link, the e-mail address, the phone number and
+ * the file name; those fields are missing here on purpose.
+ */
+const EVENTS = {
+  ...CATALOGUE,
+  scroll_depth: { percent: [25, 50, 75, 90] },
+  external_link: { url: ORIGIN },
+  cta_email: {},
+  cta_phone: {},
+  file_download: {},
+};
 
 /** Type-checked `test`: a RegExp would accept an array or a number by its text. */
 const matches = (pattern, value) => typeof value === 'string' && pattern.test(value);
@@ -69,34 +84,27 @@ export function pagePath(raw) {
 }
 
 /**
- * Where the visitor came from: our own page, or only the origin of another site,
- * because a foreign address can contain anything. '' when there is none.
+ * Where the visitor came from: only the origin, because the rest of an address
+ * can contain anything. '' when there is none. Our own pages are no exception:
+ * the Referrer-Policy in firebase.json already cuts the path there.
  */
-export function scrubReferrer(raw, hostname) {
+export function scrubReferrer(raw) {
   const url = parseUrl(raw);
-  if (!url) return '';
-  return url.hostname === hostname ? `${url.origin}${pagePath(raw)}` : `${url.origin}/`;
+  return url ? `${url.origin}/` : '';
 }
 
-/** One value of an event's data, or undefined when it must not be stored. */
-function scrubValue(value) {
-  if (typeof value === 'string') {
-    if (TOKEN.test(value)) return value;
-    // The page script reports clicks on external links with their full address.
-    return parseUrl(value)?.origin;
-  }
-  if (typeof value === 'boolean') return value;
-  // Percentages of the page script's own scroll report.
-  return Number.isInteger(value) && value >= 0 && value <= 100 ? value : undefined;
-}
-
-/** Event data reduced to allowed keys and values; undefined when nothing is left. */
-export function scrubData(data) {
+/**
+ * Data of a known event reduced to the fields and values it may have; undefined
+ * when nothing is left. Walks the allowed fields, not the ones that were sent.
+ */
+export function scrubData(name, data) {
   if (!isPlainObject(data)) return undefined;
-  const kept = Object.entries(data)
-    .slice(0, MAX_DATA_KEYS)
-    .map(([key, value]) => [key, scrubValue(value)])
-    .filter(([key, value]) => EVENT_NAME.test(key) && value !== undefined);
+  const kept = Object.entries(EVENTS[name]).flatMap(([field, allowed]) => {
+    const value = Object.hasOwn(data, field) ? data[field] : undefined;
+    if (allowed !== ORIGIN) return allowed.includes(value) ? [[field, value]] : [];
+    const url = parseUrl(value);
+    return url ? [[field, url.origin]] : [];
+  });
   return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
@@ -126,15 +134,16 @@ export function decodeReport(encoded, { websiteId, hostnames }) {
   const { h: hostname, l: language, r: referrer, s: screen, u: url, w: website, n: name, d: data } = report;
   if (!matches(UUID, website) || typeof hostname !== 'string') return malformed;
   if (website !== websiteId || !hostnames.includes(hostname)) return dropped;
-  if (name !== undefined && !matches(EVENT_NAME, name)) return dropped;
+  // hasOwn: a name such as `constructor` must not find something inherited.
+  if (name !== undefined && !(typeof name === 'string' && Object.hasOwn(EVENTS, name))) return dropped;
 
-  const eventData = name === undefined ? undefined : scrubData(data);
+  const eventData = name === undefined ? undefined : scrubData(name, data);
   return {
     payload: {
       website,
       hostname,
       url: pagePath(url),
-      referrer: scrubReferrer(referrer, hostname),
+      referrer: scrubReferrer(referrer),
       ...(matches(LANGUAGE, language) ? { language } : {}),
       ...(matches(SCREEN, screen) ? { screen } : {}),
       ...(name === undefined ? {} : { name }),

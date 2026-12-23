@@ -22,15 +22,21 @@ catalogue. Every value is a fixed word or a range.
 Never sent: names of competitions, files and photos, titles, ids, coordinates,
 exact counts, error messages, anything typed by the user.
 
-Three independent layers keep it so:
+Four independent layers keep it so:
 
 1. **Types.** `track(event, data)` in `@airq/shared-usage` accepts only the closed
    union in `events.ts`. A `string` or a `number` does not compile.
 2. **Tests.** Every call names its event with a literal, no report is made in two places, and the types, the
-   calls and the catalogue must agree.
+   calls, the catalogue and the relay's list must agree.
 3. **The relay.** It rebuilds the report from known fields. The page address
-   becomes one of three constants, so `?competitionId=…` cannot pass. Data must
-   look like a word of the catalogue; ids, file names and sentences do not.
+   becomes one of three constants, so `?competitionId=…` cannot pass. It stores
+   only events, fields and values of its own list, `functions/src/catalogue.json`,
+   generated from the types. Anything else is dropped, even when it looks
+   harmless. The one free value is the origin of a link to another site.
+4. **The browser.** The apps carry the competition id in their address, and
+   browsers attach the address of the page to every request (`Referer`).
+   `Referrer-Policy: strict-origin` in `firebase.json` cuts it to our origin, also
+   for requests to our own site. Map providers get the origin as before.
 
 ## How it works
 
@@ -49,7 +55,10 @@ flowchart LR
   script. `track()` finds no sender there and does nothing. The same holds in
   development, in tests and when a browser blocks the script.
 - **Relay.** Firebase Hosting serves only files, so `/c.php` is rewritten to one
-  small function in `functions/`. It answers an empty 204 whatever it did.
+  small function in `functions/`. It answers an empty 204 for every proper
+  report, stored or dropped. It is deployed separately, so a **new event is
+  dropped until the relay is deployed again**; that is the price of the closed
+  list.
 - **Failure.** The page script sends in the background and ignores the answer. A
   missing relay (404), an error or a blocked script is never visible to the user;
   the browser smoke test covers the 404.
@@ -72,7 +81,16 @@ The website id is in every page and therefore public.
 
 - No cookie, no advertising id, no profile across sites.
 - The visitor's IP address goes to our own server, which derives country and city
-  and a session key from it. The relay never logs it.
+  and a session key from it. The code of the relay never logs it.
+- **Google's request log.** Cloud Run writes one entry per request by itself, with
+  the visitor's IP address, browser and `Referer`; our code cannot prevent it. An
+  exclusion in Cloud Logging, set up once **before the first deploy**, keeps these
+  entries from being stored (`web-deploy` skill, § Statistics relay). Without it
+  they stay for the retention period of the project's log. Even then they hold no
+  competition id, thanks to layer 4. Not yet checked on a real entry, because
+  nothing is deployed.
+- **What layer 4 costs.** A page view no longer says from which of our three pages
+  the visitor came. `app_opened`, `map_closed` and `map_sent_to_editor` do.
 - **Browser storage.** The page script reads one value (`_ts`) from
   `sessionStorage` on every load. It would also write it after a reply with a
   body; the relay never sends one, so in practice nothing is stored. Whether

@@ -6,6 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import CATALOGUE from '../src/catalogue.json' with { type: 'json' };
 import { HOSTNAMES, WEBSITE_ID } from '../src/config.js';
 import { MAX_BODY_BYTES, clientIpFrom, createRelay } from '../src/relay.js';
 
@@ -110,6 +111,10 @@ describe('who may report', () => {
     'a preview channel': report({ h: 'airq-competition-helpers--web-preview-abc123.web.app' }),
     localhost: report({ h: 'localhost' }),
     'an event name with free text': report({ n: 'Plasy 2026' }),
+    // Shaped like a name of ours, but not in the catalogue (review of 2026-12-23).
+    'an unknown event name': report({ n: 'plasy_2026' }),
+    'an inherited property as event name': report({ n: 'constructor' }),
+    'a list instead of an event name': report({ n: ['map_exported'] }),
   };
   for (const [what, value] of Object.entries(quiet)) {
     test(`${what} is dropped with a 204`, async () => {
@@ -153,7 +158,7 @@ describe('a competition never reaches the statistics', () => {
       for (const u of [`${app}${query}`, `${app}${ID}`, `${app}index.html${query}#${ID}`]) {
         const { payload, requests } = await send(encode(report({ u, r: `https://${HOST}${u}` })));
         assert.equal(payload.url, app);
-        assert.equal(payload.referrer, `https://${HOST}${app}`);
+        assert.equal(payload.referrer, `https://${HOST}/`);
         assert.ok(!JSON.stringify(requests[0].body).includes(ID));
       }
     }
@@ -172,31 +177,47 @@ describe('a competition never reaches the statistics', () => {
 });
 
 describe('event data', () => {
-  const dataOf = async (d) => (await send(encode(report({ n: 'some_event', d })))).payload.data;
+  const dataOf = async (n, d) => (await send(encode(report({ n, d })))).payload.data;
 
-  test('words, ranges, small numbers and booleans pass', async () => {
-    const d = { a: 'mapy_basic', b: '2-5', c: '21+', d: '0', percent: 90, flag: true };
-    assert.deepEqual(await dataOf(d), d);
+  test('every value of the catalogue passes unchanged', async () => {
+    for (const [name, fields] of Object.entries(CATALOGUE)) {
+      for (const [field, values] of Object.entries(fields)) {
+        for (const value of values) assert.deepEqual(await dataOf(name, { [field]: value }), { [field]: value });
+      }
+    }
+  });
+  test('an event without data is stored as its name only', async () => {
+    const { payload } = await send(encode(report({ n: 'save_failed', d: { note: 'ok' } })));
+    assert.equal(payload.name, 'save_failed');
+    assert.ok(!('data' in payload));
+  });
+  // Review of 2026-12-23: these look like words of the catalogue, and the relay
+  // used to check only the look.
+  test('a field or a value that the event does not have is dropped, however harmless it looks', async () => {
+    const smuggled = { name: 'plasy', lat: '49', lng: '14', n: 37, who: 'jana_novakova', flag: true, format: 'plasy' };
+    assert.deepEqual(await dataOf('route_imported', { ...smuggled, warnings: '2-5' }), { warnings: '2-5' });
+    // A value of another field of the same event.
+    assert.equal(await dataOf('route_imported', { format: '2-5', warnings: 'kml' }), undefined);
   });
   test('anything that could identify a person, a file or a place is dropped', async () => {
-    const forbidden = {
-      file: 'DSC_0123.JPG', kml: 'plasy.kml', competition: 'Plasy 2026', czech: 'soutěž', id: 'comp-17665-ab12',
-      marker: 'pm-x1y2z3', uuid: '9b2f7a10-1111-4222-8333-444455556666', mail: 'jana@example.com', phone: '+420777000111',
-      latitude: 49.93, coordinate: '49.93', big: 1766500000000, negative: -5, nested: { a: 'b' }, list: ['a'], nothing: null,
-      long: 'a'.repeat(33), 'Bad Key': 'ok',
-    };
-    assert.equal(await dataOf(forbidden), undefined);
+    const forbidden = [
+      'DSC_0123.JPG', 'Plasy 2026', 'soutěž', 'comp-17665-ab12', '9b2f7a10-1111-4222-8333-444455556666', 'jana@example.com',
+      '+420777000111', 49.93, '49.93', 1766500000000, -5, { a: 'kml' }, ['kml'], null, true, 'https://example.com/',
+    ];
+    for (const value of forbidden) assert.equal(await dataOf('route_imported', { format: value }), undefined);
   });
-  test('an external link keeps its origin only, the clicked text goes', async () => {
-    const d = await dataOf({ url: 'https://github.com/some/path?x=1', text: 'Stáhnout aplikaci' });
-    assert.deepEqual(d, { url: 'https://github.com' });
-  });
-  test('the number of keys is capped', async () => {
-    const d = await dataOf(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${i}`, 'a'])));
-    assert.equal(Object.keys(d).length, 10);
+  test('the page script\'s own events keep the scroll depth and the origin of a link, nothing else', async () => {
+    assert.deepEqual(await dataOf('scroll_depth', { percent: 50 }), { percent: 50 });
+    assert.equal(await dataOf('scroll_depth', { percent: 37 }), undefined);
+    // Link texts and numbers that look like a word of the catalogue.
+    assert.deepEqual(await dataOf('external_link', { url: 'https://github.com/some/path?x=1', text: 'mapbox' }), { url: 'https://github.com' });
+    assert.equal(await dataOf('external_link', { url: 'javascript:alert(1)' }), undefined);
+    assert.equal(await dataOf('cta_phone', { number: '112' }), undefined);
+    assert.equal(await dataOf('cta_email', { email: 'jana' }), undefined);
+    assert.equal(await dataOf('file_download', { file: 'plasy' }), undefined);
   });
   test('a list, a word or nothing instead of data leaves the event without data', async () => {
-    for (const d of [[], ['a'], 'text', null, undefined]) assert.equal(await dataOf(d), undefined);
+    for (const d of [[], ['a'], 'text', null, undefined]) assert.equal(await dataOf('map_exported', d), undefined);
   });
 });
 

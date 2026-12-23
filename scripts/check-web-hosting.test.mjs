@@ -54,7 +54,7 @@ describe('committed firebase.json served by the Hosting engine (SEC-04 / PAR-MC-
   after(() => served.server.close());
   const get = async (path) => {
     const res = await fetch(new URL(path, served.baseUrl));
-    return { status: res.status, cache: res.headers.get('cache-control'), type: res.headers.get('content-type') };
+    return { status: res.status, referrerPolicy: res.headers.get('referrer-policy'), cache: res.headers.get('cache-control'), type: res.headers.get('content-type') };
   };
 
   test('entry pages, missing chunks and shipped assets all behave', async () => {
@@ -74,7 +74,18 @@ describe('committed firebase.json served by the Hosting engine (SEC-04 / PAR-MC-
   }
 
   test('a file without a hash in its name is not frozen for a year', async () => {
-    assert.deepEqual(await get('/photo-helper/vite.svg'), { status: 200, cache: 'no-cache', type: 'image/svg+xml' });
+    const { status, cache, type } = await get('/photo-helper/vite.svg');
+    assert.deepEqual({ status, cache, type }, { status: 200, cache: 'no-cache', type: 'image/svg+xml' });
+  });
+
+  // Review of 2026-12-23: the apps carry the competition id in their address, and
+  // the browser sent that whole address as Referer with every usage report, from
+  // where Google's request log could keep it. `no-referrer` would be too much:
+  // map providers check the origin.
+  test('requests from any page name only the origin they come from', async () => {
+    for (const path of ['/', '/photo-helper/?competitionId=x', '/map-corridors/?competitionId=x', '/map-corridors/deep/link', '/nope']) {
+      assert.equal((await get(path)).referrerPolicy, 'strict-origin', path);
+    }
   });
 
   test('the server listens on loopback only', () => {

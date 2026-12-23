@@ -214,19 +214,36 @@ Once, by the project owner:
    in the shell history:
 
    ```bash
-   printf %s "$(<command that prints the server address>)" | firebase functions:secrets:set UMAMI_BACKEND_URL --data-file=- --project airq-competition-helpers
-   printf %s "$(<command that prints the key>)" | firebase functions:secrets:set UMAMI_INGEST_KEY --data-file=- --project airq-competition-helpers
+   printf %s "$(<command that prints the server address>)" | pnpm --dir frontend exec firebase functions:secrets:set UMAMI_BACKEND_URL --data-file=- --project airq-competition-helpers
+   printf %s "$(<command that prints the key>)" | pnpm --dir frontend exec firebase functions:secrets:set UMAMI_INGEST_KEY --data-file=- --project airq-competition-helpers
    ```
 
    `UMAMI_BACKEND_URL` is a secret only because this repository is public. Without
    an ingest key set `UMAMI_INGEST_KEY` to `unset`; the relay then sends without it.
+3. **Before the first deploy**, keep Google's own request log of the relay from
+   being stored. Every entry holds the visitor's IP address and browser, and the
+   code cannot prevent that. The relay's own messages (errors) are not affected:
+
+   ```bash
+   gcloud logging sinks update _Default --project=airq-competition-helpers \
+     --add-exclusion='name=statistics-relay-requests,filter=resource.type="cloud_run_revision" AND resource.labels.service_name="relay" AND log_id("run.googleapis.com/requests")'
+   ```
 
 Each time something in `functions/` or a secret changes:
 
 ```bash
 pnpm --dir functions install --frozen-lockfile && pnpm --dir functions test
-firebase deploy --only functions:default:relay --project airq-competition-helpers
+pnpm --dir frontend exec firebase deploy --only functions:default:relay --project airq-competition-helpers --config "$PWD/firebase.json"
 ```
+
+Run it from the repo root; `--config` is absolute because `pnpm --dir frontend`
+runs the CLI in `frontend/`. The function is installed by the pnpm pinned as
+`packageManager` in `functions/package.json`, here, in CI and in Cloud Build; keep
+it equal to the one in `frontend/package.json` (a test checks it).
+
+"Something in `functions/`" includes `src/catalogue.json`, the list of events the
+relay lets through. It changes with every new event or value (`docs/analytics.md`),
+and until the relay is deployed the new ones are dropped.
 
 Check afterwards, with an empty report that is refused and stores nothing:
 
@@ -234,12 +251,25 @@ Check afterwards, with an empty report that is refused and stores nothing:
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://airq-competition-helpers.web.app/c.php   # 400 = relay reached
 ```
 
+After the first deploy, open Map Corridors from the start page and wait a minute.
+The command below must print nothing. If it prints an entry, the exclusion above
+does not work: repair it, and check in the entry that `httpRequest.referer` is the
+bare origin, without `?competitionId=`.
+
+```bash
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="relay" AND log_id("run.googleapis.com/requests")' \
+  --project=airq-competition-helpers --freshness=1h --limit=1
+```
+
 - **Preview channels are not counted.** Their hostname is not in
   `functions/src/config.js`, so the relay answers 204 and drops the report. A
   custom domain has to be added there.
+- **`Referrer-Policy: strict-origin`** in `firebase.json` must stay: the apps have
+  the competition id in their address, and a laxer value sends it along with every
+  report. `check-web-hosting.test.mjs` and the browser smoke test check it.
 - **The bundle guard** `scripts/check-web-bundle.mjs` runs at the end of
-  `build-web.sh`: every page has exactly the bare tag, `/t.js` is the vendored
-  file, and nothing downloadable explains it.
+  `build-web.sh`: the pages of all three apps are there and have exactly the bare
+  tag, `/t.js` is the vendored file, and nothing downloadable explains it.
 - **Desktop builds** (`VITE_DESKTOP_BUILD=true`) contain neither.
 
 ## CI

@@ -1,9 +1,11 @@
 // @vitest-environment node
-// The list of events exists three times: as types, as calls in the apps and as
-// the table people read. A name missing from one of them is either a report
-// nobody can interpret or a line in the table that never gets data.
+// The list of events exists four times: as types, as calls in the apps, as the
+// table people read and as the list the relay lets through. A name missing from
+// one of them is a report nobody can interpret, one that is thrown away, or a
+// line in the table that never gets data.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const FRONTEND = path.resolve(__dirname, '../..');
@@ -32,12 +34,57 @@ const typed = [...readFileSync(path.join(FRONTEND, 'shared-usage/src/events.ts')
 const documented = [...readFileSync(path.join(FRONTEND, '../docs/analytics.md'), 'utf8')
   .matchAll(/^\| `([a-z0-9_]+)` \|/gm)].map((m) => m[1]).sort();
 
+/**
+ * `UsageEvents` as data: `{ event: { field: [allowed values] } }`. Read through
+ * the compiler, because most values are named types (CountBucket, GroundSign).
+ * Throws on anything but text literals: such a type would not be closed.
+ */
+function catalogueFromTypes(): Record<string, Record<string, string[]>> {
+  const file = path.join(FRONTEND, 'shared-usage/src/events.ts');
+  // Literal unions need no library types; without them this takes a fraction.
+  const program = ts.createProgram([file], { noLib: true, types: [], strict: true, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler });
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(file)!;
+  const events = source.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === 'UsageEvents')!;
+  const fieldsOf = (type: ts.Type) => checker.getPropertiesOfType(type).map((p) => [p.name, checker.getTypeOfSymbolAtLocation(p, events)] as const);
+  const literals = (where: string, type: ts.Type): string[] =>
+    (type.isUnion() ? type.types : [type]).map((t) => {
+      if (!t.isStringLiteral()) throw new Error(`${where} is not a closed list of words: ${checker.typeToString(t)}`);
+      return t.value;
+    }).sort();
+  return Object.fromEntries(fieldsOf(checker.getTypeAtLocation(events)).map(([event, data]) => [
+    event,
+    data.flags & ts.TypeFlags.Undefined ? {} : Object.fromEntries(fieldsOf(data).map(([field, type]) => [field, literals(`${event}.${field}`, type)])),
+  ]));
+}
+
 describe('the event catalogue', () => {
+  // The relay is deployed without this workspace, so it carries a copy. After a
+  // change of events.ts write it anew with `pnpm exec vitest run -u` here, and
+  // deploy the relay: until then it drops what it does not know.
+  it('is exactly what the relay lets through', async () => {
+    const lists = catalogueFromTypes();
+    expect(Object.keys(lists).sort()).toEqual(typed);
+    await expect(`${JSON.stringify(lists, null, 2)}\n`).toMatchFileSnapshot('../../../functions/src/catalogue.json');
+  });
   it('finds the events at all', () => {
     expect(typed.length).toBeGreaterThan(40);
   });
   it('documents exactly the events that exist', () => {
     expect(documented).toEqual(typed);
+  });
+  it('documents every field in the row of its event, and every word it can hold', () => {
+    const text = readFileSync(path.join(FRONTEND, '../docs/analytics.md'), 'utf8');
+    const missing = Object.entries(catalogueFromTypes()).flatMap(([event, fields]) => {
+      const row = text.split('\n').find((line) => line.startsWith(`| \`${event}\` |`)) ?? '';
+      return Object.entries(fields).flatMap(([field, values]) => [
+        ...(row.includes(`\`${field}\``) || row.includes('same as above') ? [] : [`${event}.${field}`]),
+        // Several rows share a list, so a word may be explained in another row.
+        // The ground signs are the FAI list, of which the table names the ends.
+        ...(field === 'sign' ? [] : values).filter((v) => !text.includes(`\`${v}\``)).map((v) => `${event}.${field}: ${v}`),
+      ]);
+    });
+    expect(missing).toEqual([]);
   });
   it('sends every event that exists', () => {
     const sent = [...Object.values(byApp).flat(), ...shared].map((c) => literal(c.name));

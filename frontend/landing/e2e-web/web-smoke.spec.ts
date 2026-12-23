@@ -63,14 +63,18 @@ async function watch(page: Page, baseURL: string): Promise<Watch> {
 }
 
 /** One usage report, decoded: the page script posts `p=BASE64(JSON)`. */
-interface Report { u: string; n?: string; d?: Record<string, unknown> }
+interface Report { u: string; n?: string; d?: Record<string, unknown>; referer?: string }
 
-/** Answer the usage reports as the deployed relay does and collect them. */
+/**
+ * Answer the usage reports as the deployed relay does and collect them, each with
+ * the page address the browser itself added to the request (`referer`).
+ */
 async function collectReports(page: Page): Promise<Report[]> {
   const reports: Report[] = []
   await page.context().route('**/c.php', async (route) => {
     const form = new URLSearchParams(route.request().postData() ?? '')
-    reports.push(JSON.parse(Buffer.from(form.get('p') ?? '', 'base64').toString('utf8')))
+    const report = JSON.parse(Buffer.from(form.get('p') ?? '', 'base64').toString('utf8'))
+    reports.push({ ...report, referer: (await route.request().allHeaders()).referer })
     await route.fulfill({ status: 204 })
   })
   return reports
@@ -136,6 +140,9 @@ test('landing → Map Corridors → home → Photo Helper → home in the built 
       { app_opened: { app: 'photo_helper', discipline: 'precision' } },
     ]))
     expect(JSON.stringify(events)).not.toMatch(/Web Smoke|comp-/)
+    // The apps have the competition id in their address, and the request logs of
+    // the host keep this header (review of 2026-12-23, Referrer-Policy).
+    expect([...new Set(reports.map((r) => r.referer))]).toEqual([`${new URL(baseURL!).origin}/`])
   })
 
   expect(seen.problems).toEqual([])

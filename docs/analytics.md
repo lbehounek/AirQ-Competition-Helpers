@@ -13,8 +13,16 @@ How it works and what is never collected: [architecture/web-statistics-design.md
 
 **Adding an event:** add the name and its closed values to
 `frontend/shared-usage/src/events.ts`, call `track()` from ONE place, add a row
-here. A test compares the three and fails when one is missing. Report a decision
-or an outcome, not every click.
+here. Then write the relay's list anew:
+
+```bash
+pnpm --dir frontend/shared-usage exec vitest run -u __tests__/catalogue.test.ts
+```
+
+A test compares the four and fails when one differs. **Deploy the relay before the
+pages** (`web-deploy` skill): it drops every event and value it does not know.
+Report a decision or an outcome, not every click, and an outcome only once it has
+happened.
 
 ## Several apps
 
@@ -92,7 +100,7 @@ event for it.
 
 | Event name | Data that is stored |
 |---|---|
-| page view | page, language, screen size, origin of the referring site |
+| page view | page, language, screen size, origin of the referring site (our own pages included: which of them it was is not known) |
 | scroll_depth | `percent`: 50 or 90 |
 | external_link | `url`: origin of the target only |
 | cta_email, cta_phone, file_download | nothing but the name; the relay drops the address, number and file |

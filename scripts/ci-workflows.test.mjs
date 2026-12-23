@@ -164,6 +164,15 @@ test('test.yml installs and tests functions/, which no workspace run reaches (20
   assert.ok(!step['continue-on-error']);
 });
 
+// Without the field Cloud Build picks a pnpm by itself, so the deployed function
+// was installed by another version than the tested one (review of 2026-12-23).
+// pnpm reads the field, too, and switches to that version locally and in CI.
+test('functions/ and frontend/ are installed by the same, exactly pinned pnpm', () => {
+  const pinned = (dir) => JSON.parse(readFileSync(join(REPO_ROOT, dir, 'package.json'), 'utf8')).packageManager;
+  assert.match(pinned('functions') ?? '', /^pnpm@\d+\.\d+\.\d+$/);
+  assert.equal(pinned('functions'), pinned('frontend'));
+});
+
 test('build-web.yml runs both browser suites on the built bundle (TST-01 / TST-15 / TST-N01, 2026-12-23)', () => {
   const runs = Object.values(jobsOf('build-web.yml')).flatMap(runsOf);
   const at = (re) => runs.findIndex((r) => re.test(r));

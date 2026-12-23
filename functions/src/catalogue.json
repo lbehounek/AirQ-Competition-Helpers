@@ -1,0 +1,500 @@
+{
+  "competition_created": {
+    "total": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "competition_selected": {},
+  "competition_deleted": {},
+  "cleanup_offered": {
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "cleanup_confirmed": {
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "result": [
+      "ok",
+      "partial"
+    ]
+  },
+  "cleanup_cancelled": {
+    "at": [
+      "banner",
+      "dialog"
+    ]
+  },
+  "save_failed": {},
+  "save_retried": {},
+  "save_recovered": {},
+  "leave_unsaved_choice": {
+    "choice": [
+      "leave",
+      "retry",
+      "stay"
+    ]
+  },
+  "tour_started": {
+    "tour": [
+      "editor",
+      "main"
+    ],
+    "start": [
+      "auto",
+      "manual"
+    ]
+  },
+  "tour_finished": {
+    "tour": [
+      "editor",
+      "main"
+    ]
+  },
+  "tour_skipped": {
+    "tour": [
+      "editor",
+      "main"
+    ],
+    "seen": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "language_changed": {
+    "language": [
+      "cz",
+      "en"
+    ]
+  },
+  "app_opened": {
+    "app": [
+      "map_corridors",
+      "photo_helper"
+    ],
+    "discipline": [
+      "precision",
+      "rally"
+    ]
+  },
+  "discipline_changed": {
+    "discipline": [
+      "precision",
+      "rally"
+    ]
+  },
+  "recovery_shown": {
+    "cause": [
+      "damaged",
+      "missing"
+    ],
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "list_load_failed": {},
+  "competition_action_failed": {
+    "action": [
+      "create",
+      "delete",
+      "discipline",
+      "select"
+    ]
+  },
+  "browser_unsupported": {},
+  "route_imported": {
+    "format": [
+      "gpx",
+      "kml",
+      "other"
+    ],
+    "warnings": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "route_refused": {
+    "format": [
+      "gpx",
+      "kml",
+      "other"
+    ],
+    "reason": [
+      "app",
+      "build",
+      "damaged",
+      "no_track",
+      "read",
+      "storage"
+    ]
+  },
+  "map_style_changed": {
+    "style": [
+      "esri_satellite",
+      "esri_streets",
+      "mapbox_satellite",
+      "mapbox_streets",
+      "mapy_aerial",
+      "mapy_basic"
+    ]
+  },
+  "marker_added": {
+    "kind": [
+      "ground",
+      "photo"
+    ]
+  },
+  "ground_sign_changed": {
+    "sign": [
+      "crossed_legs",
+      "figure_8",
+      "hook",
+      "letter_a",
+      "letter_c",
+      "letter_e",
+      "letter_f",
+      "letter_g",
+      "letter_i",
+      "letter_k",
+      "letter_l",
+      "letter_o",
+      "letter_p",
+      "letter_r",
+      "letter_s",
+      "parallelogram",
+      "perpendicular",
+      "pi",
+      "slanted_cross",
+      "small_triangle",
+      "split_rect",
+      "square_diagonal",
+      "three_bars",
+      "triangle",
+      "triangle_on_line",
+      "wang"
+    ]
+  },
+  "map_photos_added": {
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "without_gps": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "map_photos_refused": {
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "reason": [
+      "corrupt",
+      "heic",
+      "read",
+      "storage",
+      "unsupported"
+    ]
+  },
+  "map_photo_flagged": {
+    "flag": [
+      "reject",
+      "track",
+      "turning"
+    ]
+  },
+  "map_sent_to_editor": {
+    "photos": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "picked": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "ground_signs": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "map_closed": {
+    "photos": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "picked": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "ground_signs": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "variants_compared": {
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "set_break_changed": {
+    "state": [
+      "cleared",
+      "set"
+    ]
+  },
+  "first_mile_option_changed": {
+    "state": [
+      "off",
+      "on"
+    ]
+  },
+  "map_exported": {
+    "kind": [
+      "answer_sheet",
+      "kml",
+      "map_print"
+    ],
+    "result": [
+      "failed",
+      "ok"
+    ]
+  },
+  "session_load_failed": {
+    "kind": [
+      "damaged",
+      "unavailable"
+    ]
+  },
+  "session_load_choice": {
+    "choice": [
+      "retry",
+      "start_empty"
+    ]
+  },
+  "photos_added": {
+    "source": [
+      "drop",
+      "import",
+      "map",
+      "paste",
+      "tray"
+    ],
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "to": [
+      "set",
+      "tray"
+    ]
+  },
+  "mode_changed": {
+    "mode": [
+      "track",
+      "turning"
+    ]
+  },
+  "layout_changed": {
+    "layout": [
+      "landscape",
+      "portrait"
+    ]
+  },
+  "sets_shuffled": {},
+  "set_overfilled": {
+    "sets": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "photo_edited": {
+    "tool": [
+      "brightness",
+      "circle",
+      "contrast",
+      "label_position",
+      "position",
+      "sharpness",
+      "white_balance",
+      "zoom"
+    ]
+  },
+  "setting_applied_to_all": {
+    "tool": [
+      "brightness",
+      "circle",
+      "contrast",
+      "label_position",
+      "position",
+      "sharpness",
+      "white_balance",
+      "zoom"
+    ]
+  },
+  "pdf_export_started": {
+    "mode": [
+      "track",
+      "turning"
+    ],
+    "layout": [
+      "landscape",
+      "portrait"
+    ],
+    "format": [
+      "four_three",
+      "sixteen_nine",
+      "three_two"
+    ],
+    "sets": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "photos": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "pdf_export_finished": {
+    "sets": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "photos": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ],
+    "seconds": [
+      "0-2",
+      "11-30",
+      "3-10",
+      "31-60",
+      "61+"
+    ]
+  },
+  "pdf_export_failed": {
+    "reason": [
+      "app",
+      "other",
+      "overfilled",
+      "photos"
+    ]
+  },
+  "leftovers_choice": {
+    "choice": [
+      "delete",
+      "keep"
+    ],
+    "count": [
+      "0",
+      "1",
+      "11-20",
+      "2-5",
+      "21+",
+      "6-10"
+    ]
+  },
+  "editor_start_failed": {
+    "kind": [
+      "not_found",
+      "storage",
+      "unreadable",
+      "unsupported"
+    ]
+  },
+  "editor_start_retried": {}
+}

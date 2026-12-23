@@ -1,9 +1,10 @@
 # Not part of frontend/'s workspace: Cloud Build installs this directory alone,
 # from its own lockfile.
 
-# pnpm 11, which Cloud Build uses, fails on dependencies whose install scripts
-# have not been decided on. Neither is needed at run time: @firebase/util only
-# writes client defaults, protobufjs only prints a version notice.
+# Dependencies whose install scripts are switched off, decided one by one (pnpm 11
+# would refuse to install without a decision). Neither is needed at run time:
+# @firebase/util only writes client defaults, protobufjs only prints a version
+# notice. The pnpm version itself is pinned in package.json for Cloud Build.
 allowBuilds:
   '@firebase/util': false
   protobufjs: false
