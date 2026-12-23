@@ -1,6 +1,7 @@
 import { Alert, Button, Stack } from '@mui/material'
 import type { CleanupCandidate } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
+import { alertWithButtonsSx } from './alertStyles'
 
 interface Props {
   /** Already without the active competition, so the button always has work. */
@@ -32,7 +33,7 @@ export function CleanupBanner({ candidates, totalCount, onReview, onDismiss }: P
   return (
     <Alert
       severity="warning"
-      sx={{ borderRadius: 2, alignItems: 'center' }}
+      sx={alertWithButtonsSx}
       action={
         <Stack direction="row" spacing={1}>
           <Button color="warning" variant="contained" size="small" onClick={onReview}>
