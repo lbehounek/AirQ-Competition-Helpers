@@ -48,8 +48,12 @@ beforeEach(() => {
   installBlobUrls(storage);
   resetCompetitionServiceCaches(competitionService);
   generatePDF.mockClear();
-  // The onboarding tour would start by itself over the screen under test.
+  // The onboarding tour would start by itself over the screen under test. It is
+  // switched off for EVERY test: a tour that one slow test let start stays in
+  // document.body as a dialog and failed the "no dialog" checks of later tests
+  // on a loaded machine (seen 2026-12-23).
   window.localStorage.clear();
+  markTourSeen();
   window.matchMedia ??= ((query: string) => ({
     matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
@@ -130,8 +134,6 @@ describe.each([
       await gate.opened;
       if (writesFail) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
     };
-    // The welcome tour is a dialog too.
-    markTourSeen();
     show(<AppApi />);
     // The start-up screen has a way back of its own; wait for the editor.
     await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
