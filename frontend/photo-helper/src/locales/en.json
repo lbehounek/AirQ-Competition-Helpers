@@ -317,11 +317,13 @@
     "title": "Storage Cleanup Suggestions",
     "subtitle": "Found {{count}} competitions to clean up:",
     "willFree": "This will free approximately {{size}} of storage.",
-    "currentTotal": "You currently have {{count}} competitions.",
     "keepAll": "Keep All",
     "deleteSelected": "Delete Selected",
     "reviewDetails": "Review Details",
-    "ageReason": "{{days}} days old, {{photos}} photos",
+    "ageReason": "Unchanged for {{days}} days, photos: {{photos}}",
+    "lastChange": "Last change: {{date}}",
+    "deleting": "Deleting…",
+    "failed": "Could not delete: {{names}}. Press Delete Selected to try again. A competition that is open or has changed since this list was shown is not deleted.",
     "excessReason": "Excess - keeping newest {{max}}",
     "postpone": "Remind me later",
     "autoCleanupInfo": "Automatic cleanup suggestions help keep your storage organized."
@@ -362,8 +364,7 @@
     "preview": "Preview",
     "selected": "Selected",
     "selectAll": "Select All",
-    "selectNone": "Select None",
-    "createdOn": "Created: {{date}}"
+    "selectNone": "Select None"
   },
   "candidates": {
     "title": "Candidates ({{count}})",

@@ -53,6 +53,11 @@ the rest of the workflow still works.
 
 - Choose or create a **competition** — each one is an isolated workspace with its
   own photos, route, and settings. Switching competitions never mixes data.
+- When some competitions have not been changed for over 30 days, or you have more
+  than 10, the start screen offers to **Clean up**. It lists each one with its
+  last change, photo count and the reason it is offered, and deletes only after
+  you confirm. The selected
+  competition is never on the list. Deleting is permanent.
 - Choose the **discipline**: **Rally** (two answer sheets, set 1 / set 2) or
   **Precision** (a single sheet). The discipline changes which controls appear —
   e.g. the set-split selector is Rally-only.
@@ -66,6 +71,13 @@ the rest of the workflow still works.
 Drag a **KML/GPX** route file onto the map. Map Corridors builds the route
 (SP → TP1 … TPn → FP) and its navigation corridors. The turning points it reads
 from the route drive the set-split selector later.
+
+The map shows one route at a time. If you drop several route files, the first one is
+used and the app names the others. A file that is damaged or contains no route changes
+nothing: the current route stays.
+
+The header shows whether your changes are **saved**. Going to the menu or the editor
+waits for the last save.
 
 ### 3.2 Import photos
 
@@ -247,6 +259,12 @@ than a raw error.
 | Symptom | Fix |
 |---|---|
 | *"Windows protected your PC"* on launch | Click **More info → Run anyway** (the app is unsigned by design). |
+| "The list of competitions was damaged" | The app rebuilt the list from the saved competitions; your photos and tracks were not changed. If the notice names competitions, check their discipline (Rally / Precision) before you open them. |
+| "The list of competitions could not be loaded" | Nothing was changed. Press **Try again**; if it does not help, restart the app. |
+| "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
+| "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
+| "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
+| "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
 | Map background is blank | Set your **Mapbox token** in settings. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |

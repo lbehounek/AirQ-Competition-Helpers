@@ -36,6 +36,29 @@ export interface StorageHandles {
 }
 
 /**
+ * Outcome of reading a JSON file, with "there is no file" kept apart from
+ * "there is a file, but its content could not be obtained".
+ *
+ * WHY: `readJSON` returns `null` for both, and callers then wrote defaults over
+ * a file that was only damaged or temporarily unreadable (STO-N02, SEC-N01).
+ * The rule for callers: only `missing` may be answered by creating a new file.
+ *
+ * - `ok`          the file exists and parsed. `data` can legitimately be `null`
+ *                 when the file contains the JSON literal `null`.
+ * - `missing`     confirmed absent (the file or its parent directory).
+ * - `unreadable`  the file is, or may be, there:
+ *     - `parse`   the bytes were read but are not JSON (truncated, zero-length).
+ *                 `text` carries them so the caller can keep a copy aside.
+ *     - `io`      reading itself failed (locked, permission, storage gone).
+ *                 Nothing is known about the content; a retry may succeed.
+ */
+export type ReadJSONResult<T> =
+  | { status: 'ok'; data: T }
+  | { status: 'missing' }
+  | { status: 'unreadable'; reason: 'parse'; message: string; text: string }
+  | { status: 'unreadable'; reason: 'io'; message: string };
+
+/**
  * Storage interface that abstracts filesystem operations
  * Both OPFS and Electron implementations must conform to this interface
  */
@@ -65,7 +88,9 @@ export interface StorageInterface {
    * Read JSON data from a file
    * @param dir - Directory handle where the file exists
    * @param name - Filename (e.g., 'session.json')
-   * @returns Parsed JSON data or null if file doesn't exist
+   * @returns Parsed JSON data, or null if the file doesn't exist OR could not
+   *   be read. Never overwrite a file on the strength of this `null` — use
+   *   `readJSONResult`, which tells the two apart.
    */
   readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null>;
 
@@ -165,6 +190,29 @@ export interface StorageInterface {
 }
 
 /**
+ * `StorageInterface` plus the read that tells "missing" from "unreadable".
+ * Both real backends implement it, and `initStorage()` / `getStorage()` return it.
+ *
+ * WHY a separate interface: the test doubles in photo-helper implement
+ * `StorageInterface`, so a new required member there would break that package's
+ * build. An optional member would be worse: a caller could silently fall back to
+ * the ambiguous `readJSON`. Fold this back into `StorageInterface` once those
+ * doubles have the method.
+ */
+export interface SafeReadStorage extends StorageInterface {
+  /**
+   * Read JSON data from a file, distinguishing a missing file from an
+   * unreadable one. Identical semantics on both backends (pinned by
+   * `__tests__/storageContract.test.ts`).
+   * @param dir - Directory handle where the file exists
+   * @param name - Filename (e.g., 'session.json')
+   * @returns A `ReadJSONResult`. Never rejects: every failure is a result, so a
+   *   caller cannot forget to handle one.
+   */
+  readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>>;
+}
+
+/**
  * Storage type identifier
  */
 export type StorageType = 'opfs' | 'electron';
@@ -179,6 +227,7 @@ export interface ElectronStorageAPI {
     ensureSessionDirs: (sessionId: string) => Promise<{ dirPath: string; photosPath: string }>;
     writeJSON: (dirPath: string, name: string, data: unknown) => Promise<void>;
     readJSON: <T>(dirPath: string, name: string) => Promise<T | null>;
+    readJSONResult: <T>(dirPath: string, name: string) => Promise<ReadJSONResult<T>>;
     savePhotoFile: (photosPath: string, photoId: string, base64Data: string, mimeType: string) => Promise<void>;
     getPhotoBlob: (photosPath: string, photoId: string) => Promise<{ base64: string; mimeType: string } | null>;
     deletePhotoFile: (photosPath: string, photoId: string) => Promise<void>;

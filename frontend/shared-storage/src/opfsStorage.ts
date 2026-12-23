@@ -4,16 +4,18 @@
  */
 
 import type {
-  StorageInterface,
+  SafeReadStorage,
   DirectoryHandle,
   StorageHandles,
   SessionDirectoryHandles,
+  ReadJSONResult,
 } from './types';
 import {
   savePhotoThumb as savePhotoThumbImpl,
   getPhotoThumb as getPhotoThumbImpl,
   deletePhotoThumb as deletePhotoThumbImpl,
 } from './photoThumbs';
+import { errorMessage, isNotFoundError } from './errors';
 
 /**
  * Sanitize filename to prevent path traversal and invalid characters
@@ -55,7 +57,7 @@ function unwrapOPFSHandle(handle: DirectoryHandle): FileSystemDirectoryHandle {
 /**
  * OPFS Storage implementation
  */
-export class OPFSStorage implements StorageInterface {
+export class OPFSStorage implements SafeReadStorage {
   private sessionsHandle: FileSystemDirectoryHandle | null = null;
 
   async init(): Promise<StorageHandles> {
@@ -97,14 +99,32 @@ export class OPFSStorage implements StorageInterface {
   }
 
   async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
+    // Kept for callers that treat "missing" and "unreadable" alike; the lossy
+    // collapse to null happens here and nowhere else.
+    const result = await this.readJSONResult<T>(dir, name);
+    return result.status === 'ok' ? result.data : null;
+  }
+
+  async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
+    let text: string;
     try {
       const opfsDir = unwrapOPFSHandle(dir);
       const fh = await opfsDir.getFileHandle(name, { create: false });
       const file = await fh.getFile();
-      const text = await file.text();
-      return JSON.parse(text) as T;
-    } catch {
-      return null;
+      text = await file.text();
+    } catch (err) {
+      // NotFoundError is OPFS's only "it is not there" signal. Everything else
+      // (NotReadableError, InvalidStateError, TypeMismatchError for a directory
+      // of that name) leaves open that the user's data still exists.
+      if (isNotFoundError(err)) return { status: 'missing' };
+      return { status: 'unreadable', reason: 'io', message: errorMessage(err) };
+    }
+    try {
+      return { status: 'ok', data: JSON.parse(text) as T };
+    } catch (err) {
+      // Includes the zero-length file that `writeJSON` leaves when the tab dies
+      // between `getFileHandle({ create: true })` and the writable's `close()`.
+      return { status: 'unreadable', reason: 'parse', message: errorMessage(err), text };
     }
   }
 

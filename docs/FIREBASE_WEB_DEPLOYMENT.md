@@ -11,12 +11,15 @@
 >   action requires a long-lived service-account key and supports no OIDC).
 >   No `FIREBASE_SERVICE_ACCOUNT` secret exists, and §7 lists secrets that were
 >   never created.
-> - **`@airq/competitions` unification is PARTIAL.** Only `@airq/landing` consumes
->   it. Phase 1.7 (rewire photo-helper) and 1.8 (rewire desktop IPC) did not ship,
->   so `MAX_COMPETITIONS`, `COMPETITIONS_INDEX_FILE` and the cleanup algorithm
->   still exist in three places. Tracked in `docs/TECH_DEBT.md`.
+> - **`@airq/competitions` unification is PARTIAL.** `@airq/landing` consumes
+>   all of it, photo-helper only the clean-up rule, and desktop has a tested copy
+>   of that rule. The rest of Phase 1.7 (photo-helper) and 1.8 (desktop IPC) did
+>   not ship. Tracked in `docs/TECH_DEBT.md`.
 > - **Map tokens:** the public web build ships with none at all, rather than the
 >   per-provider web tokens §4.5 anticipated.
+> - **Hosting rewrites and cache headers** differ from §4.2 (2026-12-23): `assets/`
+>   is excluded from the rewrites, and the immutable cache rules are generated per
+>   build by `scripts/hosting-config.mjs`.
 
 
 **Status:** Approved — Phase 1 can begin

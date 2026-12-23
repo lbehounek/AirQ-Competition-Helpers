@@ -65,10 +65,11 @@ one leaves stale files that can satisfy the artifact guards while the current
 build has actually failed to produce them — a leftover worker chunk would pass
 the worker check for the wrong reason.
 
-`firebase.json` hard-codes `"public": "public"` and this CLI has **no
-`--public` flag**, so a non-default `WEB_OUT` makes the script generate a
-temporary config beside `firebase.json` (Hosting resolves `public` relative to
-the config file's own directory) and delete it afterwards.
+The deployed config is always generated from `firebase.json` by
+`scripts/hosting-config.mjs` (see "Routing and cache headers"). That is also how
+a non-default `WEB_OUT` works, since this CLI has **no `--public` flag**. The
+temporary file sits beside `firebase.json`, because Hosting resolves `public`
+relative to the config file's own directory, and is deleted afterwards.
 
 Those `WEB_OUT` directories accumulate and only a human can remove them.
 
@@ -86,8 +87,9 @@ what the origin served. The pattern repeats, so distrust green local builds:
 Rules that follow from that:
 
 - **Check the pixels, not the status code**, when judging a tile provider.
-- **Check the `content-type`**, not just the status, for any asset: a missing
-  file returns `200 text/html` under the SPA rewrite, never a 404.
+- **Check the `content-type`**, not just the status, for any asset. A missing
+  chunk is a 404 since 2026-12-23, but other missing files under a sub-app still
+  return `200 text/html` from its rewrite.
 - Decode a minified stack against the **real sourcemap for the deployed bytes**.
   Rebuilding with `--sourcemap true` does not change the emitted JS, so the
   chunk hash stays identical and the map decodes exactly what the user ran.
@@ -104,9 +106,11 @@ Rules that follow from that:
 2. **MapLibre worker asset present.** Only an artifact check can catch its
    absence; no unit test can see the bundle.
 
-`deploy-web.sh` adds post-deploy checks against the live origin: all three entry
-points return 200, the worker is served as JavaScript, and no token appears in
-the served vendor chunk.
+`deploy-web.sh` then runs `scripts/check-web-hosting.mjs` against the live origin:
+every form of the entry URLs is the app with `no-cache`, a missing chunk is an
+uncached 404, every shipped asset (the worker included) has its own content type
+and the immutable header, and no Mapbox token is in **any** served page or script.
+A Mapy.com key has no recognisable shape, so it is only prevented at build time.
 
 **Every guard must fail CLOSED.** This bit us twice in review. Under
 `set -euo pipefail` a non-matching `grep` inside `$(...)` kills the script
@@ -123,6 +127,29 @@ version pinned in `frontend/package.json` and locked in `pnpm-lock.yaml` — NOT
 execute unreviewed third-party code against live credentials with publish
 rights.
 
+## Routing and cache headers
+
+Hosting matches header rules against the *requested* path, whether or not the file
+exists. A plain `**/*.js` → `immutable` rule therefore froze missing chunks too
+(measured live 2026-12-23, SEC-04): `200 text/html, immutable` through the SPA
+rewrite, and `404, immutable` outside it. So:
+
+- `firebase.json` sets `no-cache` on everything and keeps `assets/` out of the
+  sub-app rewrites. On its own it is safe, only slower.
+- `scripts/hosting-config.mjs` adds one immutable rule per app, naming the hashed
+  files of that build. **Do not put an extension-based long-cache rule back.**
+
+Later rules override earlier ones for the same header. The emulator engine does
+this; Firebase's documentation says only that rules apply in order. Deploy to a
+**preview channel first**: `check-web-hosting.mjs` fails there if production
+differs, and the worst case is that assets are revalidated.
+
+```bash
+node scripts/serve-web.mjs public 5180     # the bundle as Hosting serves it, on 127.0.0.1
+node scripts/check-web-hosting.mjs http://127.0.0.1:5180 public
+pnpm --dir frontend --filter @airq/landing run test:e2e:web    # browser smoke test; honours WEB_OUT
+```
+
 ## Framing (clickjacking) headers
 
 `firebase.json` sends `Content-Security-Policy: frame-ancestors 'none'` and
@@ -136,7 +163,7 @@ key). Nothing embeds these pages over HTTP; the Map Corridors print frame is a
 CSP cannot carry `frame-ancestors`.
 
 ```bash
-node --test scripts/check-framing-headers.test.mjs                 # in test.yml: committed firebase.json + checker cases
+node --test scripts/*.test.mjs                                     # in test.yml: committed firebase.json + checker cases
 node scripts/check-framing-headers.mjs emulator --baseline origin/main   # Hosting emulator with the locked CLI
 ```
 
@@ -170,9 +197,11 @@ which ignores it — and verified with a GET there.
 
 ## CI
 
-`build-web.yml` builds and runs the artifact guards; it does not deploy.
-`test.yml` runs the vitest suites for all four workspace packages plus
-`tsc -b` for map-corridors. Until `test.yml` existed, **no workflow ran the unit
+`build-web.yml` builds, runs the artifact guards, opens the built bundle in
+Chromium (`landing/e2e-web`) and runs the landing's own e2e suite; it does not
+deploy. `test.yml` runs the vitest suite and the typecheck of every package that
+has one, plus `scripts/*.test.mjs`, and reports lint without blocking on it.
+Until `test.yml` existed, **no workflow ran the unit
 tests at all** — the only CI test invocation was the Playwright e2e suite, so
 every regression guard in this repo ran solely on a developer's machine, and
 Dependabot PRs (the exact thing `rendererPairing.test.ts` exists to catch) sailed

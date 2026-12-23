@@ -1,13 +1,10 @@
 import type {
-  CleanupCandidate,
   CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
 } from './types';
 import {
   DEFAULT_DISCIPLINE,
-  MAX_AGE_DAYS,
-  MAX_COMPETITIONS,
   VALID_DISCIPLINES,
 } from './constants';
 
@@ -18,12 +15,6 @@ export interface CreateMetadataOptions {
   id?: string;
 }
 
-export interface DetectCleanupOptions {
-  now?: number;
-  maxAgeDays?: number;
-  maxCount?: number;
-}
-
 export interface TimestampOptions {
   now?: string;
 }
@@ -32,7 +23,7 @@ function generateId(): string {
   return `comp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function isValidDiscipline(value: unknown): value is Discipline {
+export function isValidDiscipline(value: unknown): value is Discipline {
   return typeof value === 'string' && (VALID_DISCIPLINES as readonly string[]).indexOf(value) !== -1;
 }
 
@@ -163,50 +154,6 @@ export function touchCompetition(
   };
 }
 
-export function detectCleanupCandidates(
-  index: CompetitionsIndex,
-  options?: DetectCleanupOptions,
-): CleanupCandidate[] {
-  const nowMs = typeof options?.now === 'number' ? options.now : Date.now();
-  const maxAgeDays = typeof options?.maxAgeDays === 'number' ? options.maxAgeDays : MAX_AGE_DAYS;
-  const maxCount = typeof options?.maxCount === 'number' ? options.maxCount : MAX_COMPETITIONS;
-
-  const ageThresholdMs = maxAgeDays * 24 * 60 * 60 * 1000;
-  const out: CleanupCandidate[] = [];
-  const seen = new Set<string>();
-
-  for (const c of index.competitions) {
-    const ageMs = nowMs - new Date(c.createdAt).getTime();
-    if (ageMs > ageThresholdMs && !seen.has(c.id)) {
-      seen.add(c.id);
-      out.push({
-        competition: c,
-        reason: 'age',
-        daysOld: Math.floor(ageMs / (24 * 60 * 60 * 1000)),
-      });
-    }
-  }
-
-  if (index.competitions.length > maxCount) {
-    const sorted = index.competitions
-      .slice()
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-    const excessCount = index.competitions.length - maxCount;
-    const excess = sorted.slice(0, excessCount);
-    for (const c of excess) {
-      if (!seen.has(c.id)) {
-        seen.add(c.id);
-        out.push({
-          competition: c,
-          reason: 'excess',
-        });
-      }
-    }
-  }
-
-  return out;
-}
-
 export function emptyIndex(): CompetitionsIndex {
   return { competitions: [], activeCompetitionId: null, version: 1 };
 }
@@ -221,7 +168,7 @@ export function emptyIndex(): CompetitionsIndex {
  *
  * @returns whether `v` is safe to expose as CompetitionMetadata.
  */
-function isCompetitionMetadata(v: unknown): v is CompetitionMetadata {
+export function isCompetitionMetadata(v: unknown): v is CompetitionMetadata {
   if (!v || typeof v !== 'object') return false;
   const c = v as Record<string, unknown>;
   return (

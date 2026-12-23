@@ -213,7 +213,8 @@ photo-sessions/
         ├── map-picks.json               ← cross-app handoff (Phase 8)
         ├── corridors/
         │   ├── session.json             ← map-corridors' CorridorsSession
-        │   └── original-kml.json        ← captured KML text for re-export
+        │   ├── original-kml.json        ← captured KML text for re-export
+        │   └── original-kml-2.json      ← the two alternate; session.originalKmlFile says which is current
         └── photos/
             ├── {photoId}                ← original photo bytes (no ext)
             ├── {photoId}                 …more photos…
@@ -281,9 +282,11 @@ in-flight when a `visibilitychange` happens to land on the same ms).
 
 - **map-corridors** — `frontend/map-corridors/src/handoff/mapPicksWriter.ts`.
   `scheduleWriteMapPicks` debounces 300 ms; `flushPendingMapPicks` is
-  called by the "Send to editor" button + `pagehide`.
+  called by Home, the "Send to editor" button, "Save again" and `pagehide`. A failed
+  write stays owed for the next flush and is shown in the save status.
 - **photo-helper** — `frontend/photo-helper/src/handoff/editorPicksWriter.ts`.
-  Symmetric: `scheduleWriteEditorPicks` / `flushPendingEditorPicks`.
+  Same debounce and flush: `scheduleWriteEditorPicks` / `flushPendingEditorPicks`,
+  but a failed write is only logged.
   Only `pm-`-prefixed candidates emit entries (photo-helper-originated
   photos stay in the editor and never propagate).
 

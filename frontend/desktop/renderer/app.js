@@ -36,8 +36,18 @@ const translations = {
     'competition.cancelDelete': 'Zrušit',
     'competition.deleteConfirmText': 'Opravdu smazat "{name}"? Toto nelze vrátit.',
     'competition.cleanupAction': 'Vyčistit',
-    'competition.cleanupMsg': '{count} soutěží je starších než 30 dní. Chcete je smazat?',
+    'competition.cleanupDismiss': 'Skrýt',
+    'competition.cleanupMsg': 'Soutěže beze změny déle než 30 dní: {count}. Můžete je projít a smazat.',
+    'competition.cleanupMixed': 'Soutěže k vyčištění: {count}. Beze změny déle než 30 dní: {old}, nad limit 10: {excess}. Můžete je projít a smazat.',
+    'competition.cleanupReasonAge': 'Beze změny {days} dní',
+    'competition.cleanupReasonExcess': 'Nad limit 10 soutěží',
     'competition.cleanupExcess': 'Máte {count} soutěží (max 10). Zvažte smazání starších.',
+    'competition.cleanupTitle': 'Smazat staré soutěže?',
+    'competition.cleanupWarning': 'Tyto soutěže budou trvale smazány včetně všech fotek. Akci nelze vrátit zpět.',
+    'competition.cleanupDetail': 'Poslední změna: {date} · Fotek: {photos}',
+    'competition.cleanupConfirm': 'Trvale smazat ({count})',
+    'competition.cleanupProgress': 'Mažu {current} z {total}: {name}',
+    'competition.cleanupPartial': 'Nepodařilo se smazat: {names}. Zkuste to znovu. Soutěž, která je otevřená nebo se od zobrazení seznamu změnila, se nesmaže.',
     'discipline.precision': 'Precision',
     'discipline.rally': 'Rally',
     'competition.createTitle': 'Nová soutěž',
@@ -53,6 +63,18 @@ const translations = {
     'competition.folderRejected': 'Složku se nepodařilo nastavit. Síťové cesty (\\\\server\\sdílené) ani systémové cesty (\\\\?\\…) nejsou podporovány — vyberte prosím lokální složku.',
     'competition.folderPickFailed': 'Otevření dialogu se nezdařilo: {error}',
     'competition.createFailed': 'Vytvoření soutěže selhalo: {error}',
+    'competition.loadFailed': 'Seznam soutěží se nepodařilo načíst. Uložená data zůstala beze změny. Zkuste to znovu; pokud to nepomůže, restartujte aplikaci.',
+    'competition.unavailable': 'Seznam není k dispozici',
+    'competition.retry': 'Zkusit znovu',
+    'competition.retrying': 'Načítám…',
+    'competition.actionFailed': 'Změnu se nepodařilo uložit: {error}',
+    'recovery.dismiss': 'Zavřít upozornění',
+    'recovery.damaged': 'Seznam soutěží byl poškozený, proto jsme ho sestavili znovu ze složek soutěží. Počet nalezených soutěží: {count}. Poškozený soubor jsme uložili jako {file}.',
+    'recovery.missing': 'Seznam soutěží chyběl, proto jsme ho sestavili znovu ze složek soutěží. Počet nalezených soutěží: {count}.',
+    'recovery.none': 'Seznam soutěží byl poškozený a na disku jsme nenašli žádnou soutěž. Poškozený soubor jsme uložili jako {file}.',
+    'recovery.checkDiscipline': 'U těchto soutěží neznáme disciplínu a zobrazují se jako Rally. Než je otevřete, zkontrolujte ji: {names}',
+    'recovery.configRestored': 'Soubor s nastavením byl poškozený. Obnovili jsme naposledy uložené nastavení včetně mapových klíčů.',
+    'recovery.configLost': 'Soubor s nastavením byl poškozený a nešel obnovit. Mapové klíče prosím zadejte znovu v menu Nastavení. Poškozený soubor jsme uložili jako {file}.',
     'competition.workingDirDropped': 'Soutěž byla vytvořena, ale vybranou složku se nepodařilo uložit (neplatná cesta). Použijte nabídku „Pracovní složka" pro nový pokus.'
   },
   en: {
@@ -91,8 +113,18 @@ const translations = {
     'competition.cancelDelete': 'Cancel',
     'competition.deleteConfirmText': 'Delete "{name}"? This cannot be undone.',
     'competition.cleanupAction': 'Clean up',
-    'competition.cleanupMsg': '{count} competitions are older than 30 days. Delete them?',
+    'competition.cleanupDismiss': 'Dismiss',
+    'competition.cleanupMsg': 'Competitions not changed for over 30 days: {count}. You can review and delete them.',
+    'competition.cleanupMixed': 'Competitions to clean up: {count}. Not changed for over 30 days: {old}, over the limit of 10: {excess}. You can review and delete them.',
+    'competition.cleanupReasonAge': 'Not changed for {days} days',
+    'competition.cleanupReasonExcess': 'Over the limit of 10 competitions',
     'competition.cleanupExcess': 'You have {count} competitions (max 10). Consider deleting older ones.',
+    'competition.cleanupTitle': 'Delete old competitions?',
+    'competition.cleanupWarning': 'These competitions will be permanently deleted with all their photos. This cannot be undone.',
+    'competition.cleanupDetail': 'Last change: {date} · Photos: {photos}',
+    'competition.cleanupConfirm': 'Delete permanently ({count})',
+    'competition.cleanupProgress': 'Deleting {current} of {total}: {name}',
+    'competition.cleanupPartial': 'Could not delete: {names}. Please try again. A competition that is open or has changed since this list was shown is not deleted.',
     'discipline.precision': 'Precision',
     'discipline.rally': 'Rally',
     'competition.createTitle': 'New competition',
@@ -108,6 +140,18 @@ const translations = {
     'competition.folderRejected': 'That folder could not be used. Network paths (\\\\server\\share) and device paths (\\\\?\\…) are not supported — please pick a local folder.',
     'competition.folderPickFailed': 'Folder picker failed: {error}',
     'competition.createFailed': 'Failed to create competition: {error}',
+    'competition.loadFailed': 'The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, restart the app.',
+    'competition.unavailable': 'List not available',
+    'competition.retry': 'Try again',
+    'competition.retrying': 'Loading…',
+    'competition.actionFailed': 'The change could not be saved: {error}',
+    'recovery.dismiss': 'Dismiss this notice',
+    'recovery.damaged': 'The list of competitions was damaged, so we rebuilt it from the competition folders. Competitions found: {count}. The damaged file was kept as {file}.',
+    'recovery.missing': 'The list of competitions was missing, so we rebuilt it from the competition folders. Competitions found: {count}.',
+    'recovery.none': 'The list of competitions was damaged and no competitions were found on the disk. The damaged file was kept as {file}.',
+    'recovery.checkDiscipline': 'We do not know the discipline of these competitions, so they are shown as Rally. Check it before you open them: {names}',
+    'recovery.configRestored': 'The settings file was damaged. We restored the last saved settings, including the map keys.',
+    'recovery.configLost': 'The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {file}.',
     'competition.workingDirDropped': 'Competition was created, but the chosen folder could not be saved (invalid path). Use the "Working folder" menu to try again.'
   }
 };
@@ -144,6 +188,8 @@ async function setLocale(locale) {
   currentLocale = locale;
   applyTranslations(locale);
   updateLangButtons(locale);
+  renderCleanupBanner(); // its text carries a count, so `data-i18n` cannot redraw it
+  renderRecoveryNotices();
   document.documentElement.lang = locale;
 
   // Update Electron menu language
@@ -157,6 +203,13 @@ let currentLocale = 'cs';
 function t(key) {
   const dict = translations[currentLocale] || translations.cs;
   return dict[key] || key;
+}
+
+/** Translate `key` and fill in its `{name}` placeholders. */
+function tf(key, vars = {}) {
+  // Function replacement: names are user text, and `$&` in a replacement STRING
+  // has a special meaning.
+  return Object.entries(vars).reduce((msg, [k, v]) => msg.replace(`{${k}}`, () => String(v)), t(key));
 }
 
 function applyTranslations(locale) {
@@ -191,6 +244,95 @@ let competitionsList = [];
 const selectEl = document.getElementById('competition-select');
 const newBtn = document.getElementById('competition-new');
 
+const loadErrorBanner = document.getElementById('load-error-banner');
+const loadRetryBtn = document.getElementById('load-retry');
+
+/**
+ * Switch the launcher between "list loaded" and "list unavailable".
+ *
+ * While it is unavailable nothing can be created or opened: the launcher used to
+ * stay on "Loading..." forever with the New button live, and an empty-looking
+ * list next to that button invites the user to start over (STO-03).
+ */
+function setListUnavailable(unavailable) {
+  loadErrorBanner.classList.toggle('hidden', !unavailable);
+  newBtn.disabled = unavailable;
+  if (!unavailable) return;
+  const opt = document.createElement('option');
+  opt.value = '';
+  opt.dataset.i18n = 'competition.unavailable'; // follows a language switch
+  opt.textContent = t('competition.unavailable');
+  selectEl.replaceChildren(opt);
+  selectEl.disabled = true;
+  activeCompetitionId = null;
+  competitionsList = [];
+  updateCardsState();
+  updateDisciplineToggle();
+}
+
+loadRetryBtn.addEventListener('click', async () => {
+  loadRetryBtn.disabled = true;
+  loadRetryBtn.textContent = t('competition.retrying');
+  await loadCompetitions(); // never rejects; it shows its own failure
+  loadRetryBtn.disabled = false;
+  loadRetryBtn.textContent = t('competition.retry');
+});
+
+// ----------------------------------------------------------------------------
+// Recovery notices: what the main process had to repair (see main.js
+// `recoveryNotices`). Shown until the user dismisses them.
+// ----------------------------------------------------------------------------
+
+let recoveryNotices = {};
+
+/** Text of the notice about the rebuilt list of competitions. */
+function indexRecoveryText({ cause, competitionCount, damagedCopy, unknownDiscipline }) {
+  const key = competitionCount === 0
+    ? 'recovery.none'
+    : cause === 'damaged' ? 'recovery.damaged' : 'recovery.missing';
+  const text = tf(key, { count: competitionCount, file: damagedCopy });
+  return unknownDiscipline.length > 0
+    ? `${text} ${tf('recovery.checkDiscipline', { names: unknownDiscipline.join(', ') })}`
+    : text;
+}
+
+/** Text of the notice about the repaired settings file. */
+function configRecoveryText({ restored, damagedCopy }) {
+  return tf(restored ? 'recovery.configRestored' : 'recovery.configLost', { file: damagedCopy });
+}
+
+/** Show the pending notices in the current language and hide the rest. */
+function renderRecoveryNotices() {
+  for (const [kind, toText] of [['index', indexRecoveryText], ['config', configRecoveryText]]) {
+    const notice = recoveryNotices[kind];
+    document.getElementById(`${kind}-recovery-banner`).classList.toggle('hidden', !notice);
+    if (notice) document.getElementById(`${kind}-recovery-text`).textContent = toText(notice);
+  }
+}
+
+/** Fetch the notices; called after every load, which is what may repair the list. */
+async function refreshRecoveryNotices() {
+  if (!window.electronAPI?.recovery) return;
+  try {
+    recoveryNotices = await window.electronAPI.recovery.get();
+    renderRecoveryNotices();
+  } catch (err) {
+    console.error('Failed to read recovery notices:', err);
+  }
+}
+
+for (const kind of ['index', 'config']) {
+  document.getElementById(`${kind}-recovery-dismiss`).addEventListener('click', async () => {
+    delete recoveryNotices[kind];
+    renderRecoveryNotices();
+    try {
+      await window.electronAPI.recovery.dismiss(kind);
+    } catch (err) {
+      console.error('Failed to dismiss a recovery notice:', err);
+    }
+  });
+}
+
 async function loadCompetitions() {
   if (!window.electronAPI?.competitions) {
     // Web fallback — no competition management available
@@ -201,6 +343,7 @@ async function loadCompetitions() {
   try {
     const index = await window.electronAPI.competitions.list();
     const competitions = index.competitions || [];
+    setListUnavailable(false);
 
     selectEl.innerHTML = '';
 
@@ -215,6 +358,7 @@ async function loadCompetitions() {
       activeCompetitionId = null;
       updateCardsState();
       updateDisciplineToggle();
+      await refreshCleanup();
       return;
     }
 
@@ -246,10 +390,12 @@ async function loadCompetitions() {
 
     updateCardsState();
     updateDisciplineToggle();
-    checkCleanupNeeded(competitions);
+    await refreshCleanup();
   } catch (err) {
     console.error('Failed to load competitions:', err);
-    selectEl.disabled = true;
+    setListUnavailable(true);
+  } finally {
+    await refreshRecoveryNotices(); // never rejects
   }
 }
 
@@ -281,6 +427,7 @@ document.querySelectorAll('.discipline-btn').forEach(btn => {
       updateDisciplineToggle();
     } catch (err) {
       console.error('Failed to set discipline:', err);
+      showError('competition.actionFailed', { error: err instanceof Error ? err.message : String(err) });
     }
   });
 });
@@ -306,8 +453,14 @@ selectEl.addEventListener('change', async () => {
     activeCompetitionId = id;
     updateCardsState();
     updateDisciplineToggle();
+    // The newly active competition may no longer be offered for deletion, and
+    // the one left behind may qualify now.
+    await refreshCleanup();
   } catch (err) {
     console.error('Failed to set active competition:', err);
+    // Nothing changed, so show the competition that is still the active one.
+    selectEl.value = activeCompetitionId ?? '';
+    showError('competition.actionFailed', { error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -436,9 +589,7 @@ async function pickFolder(opts = {}) {
 // messages live in the translation tables so the user sees them in the
 // language they picked, not console-only English.
 function showError(key, vars = {}) {
-  let msg = t(key);
-  for (const [k, v] of Object.entries(vars)) msg = msg.replace(`{${k}}`, String(v));
-  alert(msg);
+  alert(tf(key, vars));
 }
 
 async function confirmCreate() {
@@ -553,6 +704,7 @@ async function confirmDelete() {
     updateCardsState();
   } catch (err) {
     console.error('Failed to delete competition:', err);
+    showError('competition.actionFailed', { error: err instanceof Error ? err.message : String(err) });
   }
 }
 
@@ -620,66 +772,170 @@ renameInput.addEventListener('keydown', (e) => {
 // Cleanup suggestions
 // ============================================================================
 
-const MAX_AGE_DAYS = 30;
-const MAX_COMPETITIONS = 10;
+// Which competitions qualify is decided by the main process
+// (lib/cleanupCandidates.js): not changed for over 30 days, or over the limit
+// of 10, and never the active one.
+
 const cleanupBanner = document.getElementById('cleanup-banner');
 const cleanupText = document.getElementById('cleanup-text');
 const cleanupActionBtn = document.getElementById('cleanup-action');
 const cleanupDismissBtn = document.getElementById('cleanup-dismiss');
-let cleanupCandidateIds = [];
+const cleanupDialog = document.getElementById('cleanup-dialog');
+const cleanupList = document.getElementById('cleanup-list');
+const cleanupStatus = document.getElementById('cleanup-status');
+const cleanupError = document.getElementById('cleanup-error');
+const cleanupCancelBtn = document.getElementById('cleanup-cancel');
+const cleanupConfirmBtn = document.getElementById('cleanup-confirm');
 
-function checkCleanupNeeded(competitions) {
-  if (!competitions || competitions.length === 0) return;
+let cleanupCandidates = [];
+// What the open dialog shows. Kept apart from `cleanupCandidates`, which a
+// refresh may replace meanwhile: only competitions the user has read are deleted.
+let cleanupListed = [];
+// Hidden by the user for this visit; without it every reload of the list would
+// bring the banner straight back.
+let cleanupDismissed = false;
+// While a delete runs the dialog can be neither closed nor confirmed again.
+let cleanupInFlight = false;
 
-  const now = Date.now();
-  const thirtyDaysMs = MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-  const oldComps = competitions.filter(c => (now - new Date(c.createdAt).getTime()) > thirtyDaysMs);
+/** Translate `key` and fill its `{placeholders}`; names may contain "$&". */
+function tf(key, vars) {
+  return Object.entries(vars).reduce((msg, [k, v]) => msg.replace(`{${k}}`, () => String(v)), t(key));
+}
 
-  if (oldComps.length > 0) {
-    cleanupCandidateIds = oldComps.map(c => c.id);
-    cleanupText.textContent = t('competition.cleanupMsg').replace('{count}', String(oldComps.length));
-    cleanupBanner.classList.remove('hidden');
+/** Ask the main process for the current candidates and redraw the banner. */
+async function refreshCleanup() {
+  let found = [];
+  try {
+    found = await window.electronAPI.competitions.cleanupCandidates();
+  } catch (err) {
+    // Only a suggestion is lost; the competitions themselves are listed.
+    console.error('Failed to look for old competitions:', err);
+  }
+  // The active competition may have been switched while the answer was on its way.
+  cleanupCandidates = found.filter(c => c.competition.id !== activeCompetitionId);
+  renderCleanupBanner();
+}
+
+/** Banner text; the count it announces must match what the dialog will list. */
+function cleanupBannerText() {
+  const count = cleanupCandidates.length;
+  const old = cleanupCandidates.filter(c => c.reason === 'age').length;
+  if (old === 0) return tf('competition.cleanupExcess', { count: competitionsList.length });
+  if (old === count) return tf('competition.cleanupMsg', { count });
+  return tf('competition.cleanupMixed', { count, old, excess: count - old });
+}
+
+function renderCleanupBanner() {
+  cleanupText.textContent = cleanupBannerText();
+  cleanupBanner.classList.toggle('hidden', cleanupDismissed || cleanupCandidates.length === 0);
+}
+
+/** Set a message line of the dialog; an empty text hides it. */
+function setCleanupLine(el, text) {
+  el.textContent = text;
+  el.classList.toggle('hidden', !text);
+}
+
+/** List exactly what "Delete" will remove: name, reason, last change, photo count. */
+function renderCleanupDialog() {
+  cleanupList.replaceChildren(...cleanupListed.map(({ competition, reason, daysOld }) => {
+    const row = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = competition.name;
+    const detail = document.createElement('span');
+    const why = reason === 'age'
+      ? tf('competition.cleanupReasonAge', { days: daysOld })
+      : t('competition.cleanupReasonExcess');
+    const facts = tf('competition.cleanupDetail', {
+      date: new Date(competition.lastModified || competition.createdAt).toLocaleDateString(currentLocale),
+      photos: competition.photoCount || 0,
+    });
+    detail.textContent = `${why} · ${facts}`;
+    row.append(name, detail);
+    return row;
+  }));
+  cleanupConfirmBtn.textContent = tf('competition.cleanupConfirm', { count: cleanupListed.length });
+  cleanupConfirmBtn.disabled = cleanupInFlight;
+  cleanupCancelBtn.disabled = cleanupInFlight;
+}
+
+function showCleanupDialog() {
+  if (cleanupCandidates.length === 0) return;
+  cleanupListed = cleanupCandidates;
+  setCleanupLine(cleanupStatus, '');
+  setCleanupLine(cleanupError, '');
+  renderCleanupDialog();
+  cleanupDialog.showModal();
+}
+
+/**
+ * Whether a listed competition may still be deleted, asked right before doing
+ * it: the user confirmed what the dialog showed, and it may have been opened or
+ * edited since (a switch still in flight, a second running copy of the app).
+ * Same condition as `isStillCandidate` in frontend/competitions/src/cleanup.ts.
+ */
+async function isStillCleanupCandidate({ competition: listed }) {
+  // NaN (missing or damaged date) falls back to the creation date.
+  const lastChange = (c) => Date.parse(c.lastModified) || Date.parse(c.createdAt);
+  const current = (await window.electronAPI.competitions.cleanupCandidates())
+    .find(c => c.competition.id === listed.id);
+  return Boolean(current) && lastChange(current.competition) <= lastChange(listed);
+}
+
+/**
+ * Delete the listed competitions one by one. A failure does not stop the
+ * others; what could not be deleted stays listed, so the same button retries
+ * exactly that.
+ */
+async function confirmCleanup() {
+  if (cleanupInFlight) return;
+  const doomed = cleanupListed;
+  const failed = [];
+  cleanupInFlight = true;
+  setCleanupLine(cleanupError, '');
+  renderCleanupDialog();
+  for (const [i, candidate] of doomed.entries()) {
+    const { id, name } = candidate.competition;
+    setCleanupLine(cleanupStatus, tf('competition.cleanupProgress', { current: i + 1, total: doomed.length, name }));
+    try {
+      if (!(await isStillCleanupCandidate(candidate))) {
+        throw new Error('In use or changed since it was listed');
+      }
+      await window.electronAPI.competitions.delete(id);
+    } catch (err) {
+      console.error('Failed to clean up competition', id, err);
+      failed.push(candidate);
+    }
+  }
+  await loadCompetitions();
+  cleanupInFlight = false;
+  setCleanupLine(cleanupStatus, '');
+  if (failed.length === 0) {
+    cleanupDialog.close();
     return;
   }
-
-  if (competitions.length > MAX_COMPETITIONS) {
-    // Flag oldest beyond the limit
-    const sorted = [...competitions].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-    const excess = sorted.slice(0, competitions.length - MAX_COMPETITIONS);
-    cleanupCandidateIds = excess.map(c => c.id);
-    cleanupText.textContent = t('competition.cleanupExcess').replace('{count}', String(competitions.length));
-    cleanupBanner.classList.remove('hidden');
-    return;
-  }
-
-  cleanupBanner.classList.add('hidden');
-  cleanupCandidateIds = [];
+  cleanupListed = failed;
+  setCleanupLine(cleanupError, tf('competition.cleanupPartial', { names: failed.map(c => c.competition.name).join(', ') }));
+  renderCleanupDialog();
+  // The failure must be seen even if the browser closed the dialog after all.
+  if (!cleanupDialog.open) cleanupDialog.showModal();
 }
 
 cleanupDismissBtn.addEventListener('click', () => {
-  cleanupBanner.classList.add('hidden');
+  cleanupDismissed = true;
+  renderCleanupBanner();
 });
-
-cleanupActionBtn.addEventListener('click', async () => {
-  if (!window.electronAPI?.competitions || cleanupCandidateIds.length === 0) return;
-  try {
-    const toDelete = cleanupCandidateIds.filter(id => id !== activeCompetitionId);
-    if (toDelete.length === 0) {
-      // All candidates are the active competition — nothing to delete
-      cleanupBanner.classList.add('hidden');
-      cleanupCandidateIds = [];
-      return;
-    }
-    for (const id of toDelete) {
-      await window.electronAPI.competitions.delete(id);
-    }
-    cleanupBanner.classList.add('hidden');
-    cleanupCandidateIds = [];
-    await loadCompetitions();
-    updateCardsState();
-  } catch (err) {
-    console.error('Failed to cleanup competitions:', err);
-  }
+cleanupActionBtn.addEventListener('click', showCleanupDialog);
+cleanupCancelBtn.addEventListener('click', () => cleanupDialog.close());
+cleanupConfirmBtn.addEventListener('click', confirmCleanup);
+// Hiding a running delete would look like it was stopped. Escape fires
+// `cancel`, but Chromium honours a prevented `cancel` only once and closes the
+// dialog on the second press, so the key itself is swallowed as well.
+cleanupDialog.addEventListener('cancel', (e) => {
+  if (cleanupInFlight) e.preventDefault();
+});
+document.addEventListener('keydown', (e) => {
+  if (cleanupInFlight && e.key === 'Escape') e.preventDefault();
 });
 
 // ============================================================================

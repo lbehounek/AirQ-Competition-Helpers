@@ -203,8 +203,8 @@ describe('touchCompetition', () => {
 describe('detectCleanupCandidates', () => {
   it('flags competitions older than maxAgeDays', () => {
     const index = makeIndex([
-      makeMetadata({ id: 'old', createdAt: daysAgoISO(45) }),
-      makeMetadata({ id: 'fresh', createdAt: daysAgoISO(5) }),
+      makeMetadata({ id: 'old', lastModified: daysAgoISO(45) }),
+      makeMetadata({ id: 'fresh', lastModified: daysAgoISO(5) }),
     ]);
     const result = ops.detectCleanupCandidates(index, { now: FIXED_NOW_MS });
     expect(result).toHaveLength(1);
@@ -216,7 +216,7 @@ describe('detectCleanupCandidates', () => {
   it('flags excess competitions beyond maxCount', () => {
     const competitions = [];
     for (let i = 0; i < 12; i++) {
-      competitions.push(makeMetadata({ id: `c${i}`, createdAt: daysAgoISO(i) }));
+      competitions.push(makeMetadata({ id: `c${i}`, lastModified: daysAgoISO(i) }));
     }
     const index = makeIndex(competitions);
     const result = ops.detectCleanupCandidates(index, {
@@ -234,7 +234,7 @@ describe('detectCleanupCandidates', () => {
   it('deduplicates when a competition is both old and excess', () => {
     const competitions = [];
     for (let i = 0; i < 12; i++) {
-      competitions.push(makeMetadata({ id: `c${i}`, createdAt: daysAgoISO(50 + i) }));
+      competitions.push(makeMetadata({ id: `c${i}`, lastModified: daysAgoISO(50 + i) }));
     }
     const index = makeIndex(competitions);
     const result = ops.detectCleanupCandidates(index, {

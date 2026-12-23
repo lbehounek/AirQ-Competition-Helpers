@@ -45,10 +45,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setDiscipline: (id, discipline) => ipcRenderer.invoke('competition-set-discipline', id, discipline),
     rename: (id, name) => ipcRenderer.invoke('competition-rename', id, name),
     delete: (id) => ipcRenderer.invoke('competition-delete', id),
+    // Old / over-limit competitions to suggest for deletion, active one excluded.
+    cleanupCandidates: () => ipcRenderer.invoke('competition-cleanup-candidates'),
     // Per-competition working folder: every export dialog defaults here
     // (feedback 2026-04-25). Persisted in the competitions index.
     setWorkingDir: (id, workingDir) => ipcRenderer.invoke('competition-set-working-dir', id, workingDir),
     getWorkingDir: (id) => ipcRenderer.invoke('competition-get-working-dir', id),
+  },
+
+  // Repairs the user has to be told about (rebuilt list of competitions, restored
+  // settings). get() → { index?, config? }; dismiss('index' | 'config').
+  recovery: {
+    get: () => ipcRenderer.invoke('recovery-notices-get'),
+    dismiss: (kind) => ipcRenderer.invoke('recovery-notices-dismiss', kind),
   },
 
   // Native folder-picker dialog. Used by the launcher's "New competition"
@@ -123,6 +132,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
     // Read JSON data from a file
     readJSON: (dirPath, name) => ipcRenderer.invoke('storage-read-json', dirPath, name),
+
+    // Same, but tells a missing file from an unreadable one (ReadJSONResult)
+    readJSONResult: (dirPath, name) => ipcRenderer.invoke('storage-read-json-result', dirPath, name),
 
     // Save a photo file (base64 encoded)
     savePhotoFile: (photosPath, photoId, base64Data, mimeType) =>

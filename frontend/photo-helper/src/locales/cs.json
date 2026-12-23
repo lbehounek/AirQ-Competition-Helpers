@@ -317,11 +317,13 @@
     "title": "Návrhy čištění úložiště",
     "subtitle": "Nalezeno {{count}} soutěží k vyčištění:",
     "willFree": "Toto uvolní přibližně {{size}} úložiště.",
-    "currentTotal": "Momentálně máte {{count}} soutěží.",
     "keepAll": "Ponechat vše",
     "deleteSelected": "Smazat vybrané",
     "reviewDetails": "Prohlédnout detaily",
-    "ageReason": "{{days}} dní staré, {{photos}} fotografií",
+    "ageReason": "Beze změny {{days}} dní, fotografií: {{photos}}",
+    "lastChange": "Poslední změna: {{date}}",
+    "deleting": "Mažu…",
+    "failed": "Nepodařilo se smazat: {{names}}. Zkuste to znovu tlačítkem Smazat vybrané. Soutěž, která je otevřená nebo se od zobrazení seznamu změnila, se nesmaže.",
     "excessReason": "Přebytek - ponechávám nejnovějších {{max}}",
     "postpone": "Připomenout později",
     "autoCleanupInfo": "Automatické návrhy čištění pomáhají udržovat vaše úložiště organizované."
@@ -362,8 +364,7 @@
     "preview": "Náhled",
     "selected": "Vybráno",
     "selectAll": "Vybrat vše",
-    "selectNone": "Zrušit výběr",
-    "createdOn": "Vytvořeno: {{date}}"
+    "selectNone": "Zrušit výběr"
   },
   "candidates": {
     "title": "Kandidáti ({{count}})",

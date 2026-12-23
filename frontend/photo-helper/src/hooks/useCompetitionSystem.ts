@@ -296,7 +296,8 @@ export interface UseCompetitionSystemResult {
   cleanupCandidates: CleanupCandidate[];
   storageStats: StorageStats | null;
   checkCleanupNeeded: () => Promise<void>;
-  performCleanup: (candidates: CleanupCandidate[]) => Promise<void>;
+  /** Resolves to the candidates that could not be deleted (empty = all gone). */
+  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupCandidate[]>;
   dismissCleanup: () => void;
   
   // Utilities
@@ -1638,34 +1639,29 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
   // Cleanup & Storage
   const checkCleanupNeeded = useCallback(async () => {
+    // On the desktop the launcher owns clean-up (and all other competition
+    // management); asking again inside the editor would be a second prompt.
+    if (isDesktopManaged) return;
     try {
       const candidates = await competitionService.detectCleanupCandidates();
       setCleanupCandidates(candidates);
     } catch (err) {
       console.warn('Failed to check cleanup candidates:', err);
     }
-  }, []);
+  }, [isDesktopManaged]);
 
   const performCleanup = useCallback(async (candidates: CleanupCandidate[]) => {
-    try {
-      await competitionService.performCleanup(candidates);
-      setCleanupCandidates([]);
-      await refreshCompetitions();
-      
-      // Reopen only when the open competition was among the deleted ones: a
-      // needless reload from disk would drop edits that are not saved yet.
-      const current = currentCompetitionRef.current;
-      if (!current || candidates.some(c => c.competition.id === current.id)) {
-        await openDefaultCompetition();
-        await refreshCompetitions();
-        if (current) revokeSessionBlobUrls(current.session);
-      }
-
-    } catch (err) {
-      console.error('Failed to perform cleanup:', err);
-      setError(err instanceof Error ? err.message : 'Failed to perform cleanup');
-    }
-  }, [refreshCompetitions, openDefaultCompetition]);
+    // The open competition is never deleted here, so there is nothing to
+    // reload into the editor afterwards.
+    const failed = await competitionService.performCleanup(
+      candidates,
+      currentCompetitionRef.current?.id,
+    );
+    // An empty list closes the dialog; what is left stays listed for a retry.
+    setCleanupCandidates(failed);
+    await refreshCompetitions();
+    return failed;
+  }, [refreshCompetitions]);
 
   const dismissCleanup = useCallback(() => {
     setCleanupCandidates([]);

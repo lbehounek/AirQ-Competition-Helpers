@@ -12,6 +12,7 @@
 // thumb storage contract (`thumbs/{id}.jpg`, JPEG bytes), and synthesis is
 // what produces those bytes.
 
+import { isNotFoundError } from './errors';
 import type { StorageInterface, DirectoryHandle } from './types';
 
 /** Filename inside `thumbs/`. `.jpg` extension matches the generated MIME. */
@@ -36,16 +37,6 @@ export async function savePhotoThumb(
   // Blob would surface as application/octet-stream in some callers.
   const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
   await storage.savePhotoFile(thumbsDir, filename, file);
-}
-
-// NotFoundError is the only "absence" condition that should silently
-// resolve to null/undefined; anything else (permission revoked, OPFS
-// InvalidStateError, quota issues, type errors) is a real failure and
-// must surface so callers can react.
-function isNotFoundError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const name = (err as { name?: unknown }).name;
-  return name === 'NotFoundError';
 }
 
 /**

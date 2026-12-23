@@ -1,0 +1,249 @@
+// The real main.js over a real directory (see support/mainProcess.js).
+//
+// Regression suite, 2026-12-23: STO-03, SEC-01, STO-N11 and ARC-N10 (an
+// unreadable index was replaced by an empty one, or by one listing only the
+// sample), SEC-N05 (map keys), SEC-10 (deleting ".."), SEC-11 / UX-N13 (links).
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startMainProcess } from './support/mainProcess.js';
+
+const A = 'comp-1790000000000-aaaaaa';
+const B = 'comp-1795000000000-bbbbbb';
+
+let userData;
+let resourcesPath;
+let root;
+let indexPath;
+let configPath;
+let running;
+
+const start = async () => (running = await startMainProcess({ userData, resourcesPath }));
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const ids = (index) => index.competitions.map((c) => c.id);
+
+/** A competition with photos on disk. */
+function putCompetition(id, name, updatedAt) {
+  const dir = path.join(root, 'competitions', id);
+  fs.mkdirSync(path.join(dir, 'photos'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'photos', 'p1.jpg'), 'JPEG');
+  fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({
+    competition_name: name,
+    updatedAt,
+    sets: { set1: { photos: [{ id: 'p1' }] }, set2: { photos: [] } },
+  }));
+}
+
+/** An index entry as the app writes it. */
+const entry = (id, name, discipline = 'precision') => ({
+  id, name, discipline, photoCount: 1, isActive: id === A,
+  createdAt: '2026-11-01T08:00:00.000Z', lastModified: '2026-11-02T08:00:00.000Z',
+});
+
+beforeEach(() => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'airq-main-'));
+  userData = path.join(tmp, 'user-data');
+  resourcesPath = path.join(tmp, 'resources');
+  root = path.join(userData, 'photo-sessions');
+  indexPath = path.join(root, 'competitions-index.json');
+  configPath = path.join(userData, 'config.json');
+  fs.mkdirSync(root, { recursive: true });
+  fs.mkdirSync(resourcesPath);
+  for (const level of ['error', 'warn', 'log']) vi.spyOn(console, level).mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  // Waits for the background sample bootstrap, which would otherwise go on
+  // working in a directory that is being removed.
+  await running.invoke('storage-init');
+  vi.restoreAllMocks();
+  fs.rmSync(path.dirname(userData), { recursive: true, force: true });
+});
+
+describe('an unreadable list of competitions (STO-03, SEC-01)', () => {
+  it('is rebuilt from the folders, the damaged file is kept, and the user is told', async () => {
+    putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
+    putCompetition(B, 'Brno', '2026-11-09T08:00:00.000Z');
+    fs.writeFileSync(indexPath, '{"competitions":[{"id":"comp-17');
+    const main = await start();
+
+    const index = await main.invoke('competition-list');
+
+    expect(index.competitions.map((c) => c.name)).toEqual(['Brno', 'Plzeň']);
+    const { index: notice } = await main.invoke('recovery-notices-get');
+    expect(notice).toMatchObject({ cause: 'damaged', competitionCount: 2 });
+    expect(fs.readFileSync(path.join(root, notice.damagedCopy), 'utf8')).toBe('{"competitions":[{"id":"comp-17');
+    // The menu shortcuts open what the launcher shows as active.
+    expect(await main.invoke('get-config', 'activeCompetitionId')).toBe(B);
+
+    await main.invoke('recovery-notices-dismiss', 'index');
+    expect(await main.invoke('recovery-notices-get')).toEqual({});
+  });
+
+  it('survives creating a competition, which used to overwrite it for good', async () => {
+    putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
+    fs.writeFileSync(indexPath, '');
+    const main = await start();
+
+    const created = await main.invoke('competition-create', 'Nová');
+
+    expect(ids(readJson(indexPath)).sort()).toEqual([A, created.id].sort());
+  });
+
+  it('rejects every change and writes nothing while the file cannot be read', async () => {
+    putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
+    fs.mkdirSync(indexPath); // exists, but reading it fails (EISDIR)
+    const before = fs.readdirSync(path.join(root, 'competitions'));
+    const main = await start();
+
+    await expect(main.invoke('competition-list')).rejects.toThrow('could not be read');
+    await expect(main.invoke('competition-create', 'Nová')).rejects.toThrow('could not be read');
+    await expect(main.invoke('competition-rename', A, 'Jiná')).rejects.toThrow('could not be read');
+    await expect(main.invoke('competition-delete', A)).rejects.toThrow('could not be read');
+
+    expect(fs.readdirSync(path.join(root, 'competitions'))).toEqual(before);
+    expect(readJson(path.join(root, 'competitions', A, 'session.json')).competition_name).toBe('Plzeň');
+  });
+
+  it('still opens a competition from the launcher and from the menu', async () => {
+    fs.mkdirSync(indexPath);
+    fs.writeFileSync(configPath, JSON.stringify({ activeCompetitionId: A }));
+    const main = await start();
+
+    await main.invoke('navigate-to-app', 'photo-helper', A);
+    main.clickMenu((item) => item.accelerator === 'Alt+2');
+
+    const opened = main.windows[0].loaded.slice(1);
+    expect(opened).toHaveLength(2);
+    for (const url of opened) expect(url).toMatch(new RegExp(`\\?competitionId=${A}$`));
+  });
+
+  it('does not let the bundled sample replace the list (STO-N11, ARC-N10)', async () => {
+    putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
+    fs.writeFileSync(indexPath, '{"compet');
+    const sample = path.join(resourcesPath, 'sample-data', 'competition');
+    fs.mkdirSync(sample, { recursive: true });
+    fs.writeFileSync(path.join(sample, 'session.json'), '{"sets":{}}');
+    const main = await start();
+
+    // `competition-list` waits for the sample, so both are settled here.
+    const index = await main.invoke('competition-list');
+    expect(ids(index).sort()).toEqual([A, 'sample-plasy-blue']);
+  });
+});
+
+describe('a damaged settings file (SEC-N05)', () => {
+  const settings = { mapboxToken: 'pk.example', activeCompetitionId: A };
+
+  it('keeps the map keys when another setting is changed', async () => {
+    const first = await start();
+    await first.invoke('set-config', 'mapboxToken', 'pk.example');
+    fs.writeFileSync(configPath, '{"mapboxTok'); // power cut during a later write
+
+    const main = await start();
+    await main.invoke('competition-create', 'Nová'); // sets activeCompetitionId
+
+    expect(await main.invoke('get-config', 'mapboxToken')).toBe('pk.example');
+    expect((await main.invoke('recovery-notices-get')).config).toMatchObject({ restored: true });
+  });
+
+  it('says that the keys are gone when there is nothing to restore them from', async () => {
+    fs.writeFileSync(configPath, '{"mapboxTok');
+    const main = await start();
+    expect(await main.invoke('get-config', 'mapboxToken')).toBeUndefined();
+    const { config } = await main.invoke('recovery-notices-get');
+    expect(config.restored).toBe(false);
+    expect(fs.readFileSync(path.join(userData, config.damagedCopy), 'utf8')).toBe('{"mapboxTok');
+  });
+
+  it('answers false and overwrites nothing when the file cannot be read', async () => {
+    fs.writeFileSync(configPath, JSON.stringify(settings));
+    const main = await start();
+    const readFileSync = fs.readFileSync;
+    const locked = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+      if (file === configPath) throw Object.assign(new Error('EBUSY: locked'), { code: 'EBUSY' });
+      return readFileSync(file, ...rest);
+    });
+
+    expect(await main.invoke('set-config', 'activeCompetitionId', B)).toBe(false);
+
+    locked.mockRestore();
+    expect(readJson(configPath)).toEqual(settings);
+  });
+});
+
+describe('names and addresses from the renderer', () => {
+  it('never deletes or clears the storage root (SEC-10)', async () => {
+    putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
+    fs.writeFileSync(indexPath, JSON.stringify({
+      competitions: [entry(A, 'Plzeň'), entry('..', 'zlá'), entry('.', 'zlá 2')],
+      activeCompetitionId: A,
+      version: 1,
+    }));
+    const main = await start();
+    const { rootPath, sessionsPath } = await main.invoke('storage-init');
+
+    await main.invoke('storage-delete-session', '..');
+    await main.invoke('storage-delete-session', '.');
+    await main.invoke('competition-delete', '..');
+    await main.invoke('competition-delete', '.');
+    await expect(main.invoke('storage-clear-directory', rootPath)).rejects.toThrow();
+    await expect(main.invoke('storage-clear-directory', path.join(sessionsPath, '..'))).rejects.toThrow();
+
+    expect(fs.existsSync(path.join(root, 'competitions', A, 'photos', 'p1.jpg'))).toBe(true);
+    expect(ids(readJson(indexPath))).toEqual([A]);
+  });
+
+  it.each([
+    ['https://example.com/a', true],
+    ['http://example.com/', true],
+    ['mailto:info@example.com', true],
+    ['file:///C:/Windows/System32/calc.exe', false],
+    ['ms-msdt:/id', false],
+    ['javascript:alert(1)', false],
+    ['not an address', false],
+  ])('treats %s the same way on all three routes (SEC-11, UX-N13)', async (url, allowed) => {
+    const main = await start();
+    expect(main.navigate(url)).toBe(true); // the window itself never leaves app:
+    expect(main.windows[0].openHandler({ url })).toEqual({ action: 'deny' });
+    await main.invoke('open-external', url);
+    expect(main.external).toEqual(allowed ? [url, url, url] : []);
+  });
+
+  it('lets the window move within the app', async () => {
+    const main = await start();
+    expect(main.navigate('app://photo-helper/index.html')).toBe(false);
+    expect(main.external).toEqual([]);
+  });
+});
+
+describe('competitions, over the handlers', () => {
+  it('creates, renames and deletes, in the list and on disk', async () => {
+    const main = await start();
+    const first = await main.invoke('competition-create', 'První');
+    const second = await main.invoke('competition-create', 'Druhá', '//server/share');
+    expect(second.workingDirRejected).toBe(true);
+
+    await main.invoke('competition-rename', first.id, '  Přejmenovaná  ');
+    const dir = (c) => path.join(root, 'competitions', c.id);
+    expect(readJson(path.join(dir(first), 'session.json')).competition_name).toBe('Přejmenovaná');
+
+    expect(await main.invoke('competition-delete', second.id)).toEqual({ activeCompetitionId: first.id });
+    expect(fs.existsSync(dir(second))).toBe(false);
+    expect(await main.invoke('get-config', 'activeCompetitionId')).toBe(first.id);
+    expect((await main.invoke('competition-list')).competitions).toMatchObject([
+      { id: first.id, name: 'Přejmenovaná', isActive: true },
+    ]);
+  });
+
+  it('renames a competition with a damaged session without touching that file', async () => {
+    const main = await start();
+    const { id } = await main.invoke('competition-create', 'První');
+    const session = path.join(root, 'competitions', id, 'session.json');
+    fs.writeFileSync(session, '{"competition_na');
+    expect(await main.invoke('competition-rename', id, 'Jiná')).toMatchObject({ name: 'Jiná' });
+    expect(fs.readFileSync(session, 'utf8')).toBe('{"competition_na');
+  });
+});

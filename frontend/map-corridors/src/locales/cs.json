@@ -91,7 +91,8 @@
       "unsupported": "Nepodporovaný soubor: {{name}}",
       "noCompetition": "Před importem fotek otevři soutěž z hlavního menu",
       "duplicatesSkipped": "(přeskočeno duplikátů: {{count}})",
-      "allDuplicates": "Všechny vybrané fotky už byly importované – přeskočeno ({{count}})."
+      "allDuplicates": "Všechny vybrané fotky už byly importované – přeskočeno ({{count}}).",
+      "notSaved": "Fotky se nepodařilo uložit do soutěže (počet: {{count}}). Zatím jsou jen na mapě v tomto okně."
     },
     "popup": {
       "include": "Vybrané",
@@ -161,7 +162,6 @@
     "renamePlaceholder": "např. TP1",
     "renameSaveAria": "Uložit název",
     "handoff": {
-      "flushFailed": "Výběr se nepodařilo uložit před otevřením editoru. Zkontrolujte úložiště a zkuste to znovu.",
       "editorSyncFailed": "Nepodařilo se použít nejnovější popisky z editoru."
     }
   },
@@ -227,5 +227,52 @@
   },
   "opfs": {
     "warning": "Váš prohlížeč nepodporuje plně lokální úložiště (OPFS). Změny se po obnovení ztratí. Zvažte použití Chrome nebo Edge."
+  },
+  "save": {
+    "saving": "Ukládám…",
+    "saved": "Uloženo",
+    "failed": "Neuloženo",
+    "retry": "Uložit znovu",
+    "recovered": "Změny jsou uložené.",
+    "failedDetail": "Poslední změny se nepodařilo uložit, jsou jen v tomto okně. Zkontrolujte volné místo na disku a zkuste je uložit znovu. Okno zatím nezavírejte."
+  },
+  "load": {
+    "retry": "Zkusit znovu",
+    "loading": "Načítám…",
+    "unavailable": {
+      "title": "Data soutěže se nepodařilo načíst",
+      "body": "Úložiště teď není dostupné nebo soubor nejde přečíst. Nic se nezměnilo ani nesmazalo. Zkontrolujte volné místo na disku a zkuste to znovu."
+    },
+    "damaged": {
+      "title": "Uložená data mapy jsou poškozená",
+      "body": "Soubor s tratí a umístěním fotek v této soutěži nejde přečíst. Nic se nezměnilo ani nesmazalo. Můžete to zkusit znovu, nebo začít s prázdnou mapou.",
+      "copyFailed": "Kopii poškozeného souboru se nepodařilo uložit, proto zůstal beze změny. Uvolněte místo na disku a zkuste to znovu."
+    },
+    "startEmpty": {
+      "action": "Začít s prázdnou mapou",
+      "title": "Začít s prázdnou mapou?",
+      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z editoru fotek zmizí kandidátní fotky, které do něj přišly z mapy. Poškozený soubor zůstane uložený jako kopie vedle nového.",
+      "cancel": "Zpět",
+      "confirm": "Začít s prázdnou mapou"
+    }
+  },
+  "route": {
+    "loading": "Načítám trať {{name}}…",
+    "ignored": "Mapa zobrazuje vždy jen jednu trať. Další vybrané soubory se nenačetly: {{ignored}}.",
+    "ignoredLoaded": "Mapa zobrazuje vždy jen jednu trať. Načetla se {{name}}, ostatní soubory ne: {{ignored}}.",
+    "failed": {
+      "read": "Soubor {{name}} se nepodařilo otevřít. Zkontrolujte, že je stále dostupný, a načtěte ho znovu. Dosavadní trať zůstala beze změny.",
+      "app": "Trať {{name}} se nepodařilo načíst, protože se nenačetla část aplikace. Obnovte stránku a zkuste to znovu. Dosavadní trať zůstala beze změny.",
+      "damaged": "Soubor {{name}} je poškozený nebo to není platný soubor KML/GPX. Dosavadní trať zůstala beze změny.",
+      "noTrack": "V souboru {{name}} není žádná trať (čára). Dosavadní trať zůstala beze změny.",
+      "build": "Z trati v souboru {{name}} nejde sestavit koridory. Dosavadní trať zůstala beze změny.",
+      "storage": "Trať {{name}} se nepodařilo uložit. Zkontrolujte volné místo na disku a načtěte ji znovu. Dosavadní trať zůstala beze změny."
+    }
+  },
+  "leave": {
+    "title": "Změny se nepodařilo uložit",
+    "body": "Když teď odejdete, přijdete o změny od posledního uložení a editor fotek nemusí mít aktuální výběr fotek. Zkontrolujte volné místo na disku a zkuste uložit znovu.",
+    "stay": "Zůstat",
+    "anyway": "Odejít bez uložení"
   }
 }

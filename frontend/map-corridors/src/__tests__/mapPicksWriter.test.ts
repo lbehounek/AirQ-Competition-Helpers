@@ -6,6 +6,8 @@ import {
   buildMapPicks,
   scheduleWriteMapPicks,
   flushPendingMapPicks,
+  getMapPicksSaveState,
+  subscribeMapPicksSaveState,
   _resetMapPicksWriterForTests,
   type MapPicksFile,
 } from '../handoff/mapPicksWriter'
@@ -399,5 +401,70 @@ describe('flushPendingMapPicks', () => {
     await flushPendingMapPicks()
     await vi.advanceTimersByTimeAsync(1000)
     expect(storage.writeJSON).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a failed write stays owed (review of the save status, 2026-12-23)', () => {
+  const dir: DirectoryHandle = { path: '/competitions/comp-1' }
+  const pick = (photoId: string) => [{ photoId, filename: `${photoId}.jpg`, flag: 'pick-track' as const }]
+  const writtenIds = (writeJSON: Mock) =>
+    writeJSON.mock.calls.map((call) => (call[2] as MapPicksFile).picks.map((p) => p.photoId))
+  let writeJSON: Mock
+  let storage: StorageInterface
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    writeJSON = vi.fn().mockResolvedValue(undefined)
+    storage = { writeJSON } as unknown as StorageInterface
+    _resetMapPicksWriterForTests()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    _resetMapPicksWriterForTests()
+  })
+
+  it('is written by the next flush, and reported in the save state until then', async () => {
+    const states: string[] = []
+    const unsubscribe = subscribeMapPicksSaveState(() => states.push(getMapPicksSaveState()))
+    writeJSON.mockRejectedValueOnce(new Error('quota'))
+    scheduleWriteMapPicks(storage, dir, pick('a'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(getMapPicksSaveState()).toBe('failed')
+
+    await flushPendingMapPicks()
+    unsubscribe()
+    expect(writtenIds(writeJSON)).toEqual([['a'], ['a']])
+    expect(states).toEqual(['pending', 'failed', 'retrying', 'stored'])
+    // Stored: nothing is left to write.
+    await flushPendingMapPicks()
+    expect(writeJSON).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives way to newer picks, whose outcome decides', async () => {
+    let failFirst: (err: Error) => void = () => {}
+    writeJSON.mockImplementationOnce(() => new Promise((_resolve, reject) => { failFirst = reject }))
+    scheduleWriteMapPicks(storage, dir, pick('old'))
+    await vi.advanceTimersByTimeAsync(300)
+    scheduleWriteMapPicks(storage, dir, pick('new'))
+    failFirst(new Error('quota'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(writtenIds(writeJSON)).toEqual([['old'], ['new']])
+    expect(getMapPicksSaveState()).toBe('stored')
+  })
+
+  it('a flush joins the write that is already running', async () => {
+    let finish = () => {}
+    writeJSON.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+    scheduleWriteMapPicks(storage, dir, pick('a'))
+    await vi.advanceTimersByTimeAsync(300)
+    let flushed = false
+    const flush = flushPendingMapPicks().then(() => { flushed = true })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(flushed, 'the bytes are not down yet').toBe(false)
+    finish()
+    await flush
+    expect(writeJSON).toHaveBeenCalledTimes(1)
   })
 })

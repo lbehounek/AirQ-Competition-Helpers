@@ -12,6 +12,8 @@ export interface CompetitionMetadata {
   lastModified: string;
   photoCount: number;
   isActive: boolean;
+  /** Desktop only: the folder every export dialog of this competition opens in. */
+  workingDir?: string;
 }
 
 export interface CompetitionsIndex {

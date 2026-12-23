@@ -3,21 +3,31 @@ import type { CleanupCandidate } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
 
 interface Props {
+  /** Already without the active competition, so the button always has work. */
   candidates: CleanupCandidate[]
   totalCount: number
-  maxCount: number
-  onCleanup: () => Promise<void>
+  /** Opens the confirmation dialog; nothing is deleted from the banner. */
+  onReview: () => void
   onDismiss: () => void
 }
 
-export function CleanupBanner({ candidates, totalCount, maxCount, onCleanup, onDismiss }: Props) {
+export function CleanupBanner({ candidates, totalCount, onReview, onDismiss }: Props) {
   const { t } = useI18n()
   if (candidates.length === 0) return null
 
-  const hasAge = candidates.some((c) => c.reason === 'age')
-  const messageKey = hasAge ? 'competition.cleanupMsg' : 'competition.cleanupExcess'
-  const count = hasAge ? candidates.length : totalCount
-  void maxCount
+  const oldCount = candidates.filter((c) => c.reason === 'age').length
+  const excessCount = candidates.length - oldCount
+
+  /** The count announced here must match what the dialog will list. */
+  const message = () => {
+    if (oldCount === 0) return t('competition.cleanupExcess', { count: totalCount })
+    if (excessCount === 0) return t('competition.cleanupMsg', { count: oldCount })
+    return t('competition.cleanupMixed', {
+      count: candidates.length,
+      old: oldCount,
+      excess: excessCount,
+    })
+  }
 
   return (
     <Alert
@@ -25,7 +35,7 @@ export function CleanupBanner({ candidates, totalCount, maxCount, onCleanup, onD
       sx={{ borderRadius: 2, alignItems: 'center' }}
       action={
         <Stack direction="row" spacing={1}>
-          <Button color="warning" variant="contained" size="small" onClick={onCleanup}>
+          <Button color="warning" variant="contained" size="small" onClick={onReview}>
             {t('competition.cleanupAction')}
           </Button>
           <Button color="inherit" size="small" onClick={onDismiss}>
@@ -34,7 +44,7 @@ export function CleanupBanner({ candidates, totalCount, maxCount, onCleanup, onD
         </Stack>
       }
     >
-      {t(messageKey, { count })}
+      {message()}
     </Alert>
   )
 }

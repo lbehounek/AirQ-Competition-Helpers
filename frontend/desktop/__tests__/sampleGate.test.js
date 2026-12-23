@@ -36,6 +36,7 @@ const source = fs.readFileSync(MAIN_JS, 'utf8');
 // `.sample-pending` marker, with the reason it must wait for the copy.
 const GATED_CHANNELS = [
   ['competition-list', "the launcher's first call and map-corridors' App.tsx mount call"],
+  ['competition-cleanup-candidates', 'reads the index to suggest competitions for deletion'],
   ['storage-init', 'the first call every sub-app makes; photo-helper rewrites an empty-looking index'],
   ['navigate-to-app', 'reads the index for the discipline query string'],
   ['sample-is-pending', 'reads the `.sample-pending` marker the copy writes'],

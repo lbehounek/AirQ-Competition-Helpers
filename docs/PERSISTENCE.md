@@ -1,8 +1,11 @@
 # Persistence — how an edit reaches disk
 
-Scope: `frontend/photo-helper`. Everything below sits **above**
-`StorageInterface.writeJSON`, so OPFS (web) and the Electron native backend
-behave identically.
+Scope: `frontend/photo-helper`, except
+[Map Corridors](#map-corridors) and
+[Damaged and unreadable files](#damaged-and-unreadable-files), which also covers the
+start pages (web and desktop) and the desktop main process. The rest sits
+**above** `StorageInterface.writeJSON`, so OPFS (web) and the Electron native
+backend behave identically.
 
 ---
 
@@ -129,6 +132,107 @@ ignore the result:
 
 ---
 
+## Deleting and rebuilding the index
+
+- `deleteCompetition` empties the competition's folder but cannot remove it:
+  `StorageInterface` has no operation for that yet. On the web an empty
+  `competitions/comp-…/` folder therefore stays behind.
+- `rebuildIndexFromDirs` (index missing or empty) skips folders without a single
+  file, so those leftovers do not come back as entries. A folder that has files
+  but no readable `session.json` is listed under its folder name, last and not
+  active, so its photos and route can still be reached or deleted.
+- Clean-up suggestions come from `findCleanupCandidates` in
+  `frontend/competitions/src/cleanup.ts`: age counts from the last change
+  (the index `lastModified` or, if newer, `corridors/session.json`), and the
+  active competition is never offered. Every surface asks again right before
+  each delete (`isStillCandidate`) and spares what was opened or changed since
+  the dialog listed it.
+
+---
+
+## Map Corridors
+
+`useCorridorSessionOPFS` is the only writer of `corridors/session.json`.
+
+- **One queue, newest snapshot.** Edits change memory at once and queue a write of the
+  whole session. A failed write stays owed (`pendingWriteRef`) until one succeeds.
+- **Every setter resolves to a boolean** saying whether the edit is stored, and never
+  rejects. Code that reports success or deletes files must check it: the photo import
+  reports "not saved", and `removePhoto` keeps the photo file.
+- **`map-picks.json` counts as well.** It holds the photo selection the editor opens
+  with. `handoff/mapPicksWriter.ts` debounces it, keeps a failed write owed and
+  publishes `getMapPicksSaveState`.
+- **One status for both files.** The header indicator and the banner with "Save again"
+  combine the session's `saveStatus` / `saveFailed` with that state. "Save again"
+  (`saveEverything` in `App.tsx`) reports success only when both files are stored.
+- **A route is replaced in one step.** The file is parsed and built first
+  (`routeImport/prepareRoute.ts`). Then its KML text goes to whichever of
+  `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and
+  the session names it in `originalKmlFile`. One session write therefore switches the
+  route and its export base together. `null` = a GPX, no base; absent = a session from
+  an older version, which uses `original-kml.json`.
+- **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
+  interrupted import leaves at most one chunk of unreferenced photo files.
+- **Leaving** through Home or the editor button also runs `saveEverything`, and asks
+  when either file fails. The map stays usable during the wait, so it reads the live
+  session after each wait and repeats until nothing newer is left. Never build the
+  picks from the markers of the render that handled the click: that drops a photo
+  selected meanwhile. `pagehide` writes the owed picks and the owed session, the latter
+  directly, past the queue, because the queue would wait for a confirmation that no
+  longer comes. The desktop menu shortcuts have only this last, best-effort step.
+  In a browser, `beforeunload` asks while something is unsaved; not on desktop, where
+  Electron would silently refuse to close the window.
+
+---
+
+## Damaged and unreadable files
+
+**The rule:** a file is created from scratch only when it is *confirmed missing*.
+A file that exists but cannot be used is never overwritten before a copy of it is
+kept, and one that cannot be read at all is not written to.
+
+`readJSON` cannot tell these cases apart: it returns `null` for all of them. Code
+that decides whether to write must call `readJSONResult` (`SafeReadStorage`),
+which means the same on both backends:
+
+| Result | Meaning | May the caller write a new file? |
+| --- | --- | --- |
+| `ok` | parsed content | – |
+| `missing` | the file or its directory does not exist | yes |
+| `unreadable`, reason `parse` | not valid JSON; the text is included | only after keeping a copy |
+| `unreadable`, reason `io` | reading failed (locked, permissions, disk) | no; show an error with a retry |
+
+**`competitions-index.json`** is derived data. The competition directories are what
+must not be lost, and the index is the only way the start page reaches them.
+
+- Every save also writes `competitions-index.bak.json`, the last good copy.
+- A damaged index is copied to `competitions-index.damaged-<time>.json` and rebuilt
+  from the directories. The user sees how many competitions were found.
+- A missing or empty index is checked against the directories too. Directories
+  without content (left by a delete on the web) are skipped.
+- Name, dates and photo count come from the competition itself. Discipline and
+  working folder exist only in the index, so they come from the backup. When the
+  discipline is not known, the user is asked to check it.
+- Implemented in `competitions/src/indexStore.ts` and, for the synchronous main
+  process, `desktop/lib/competitionsIndex.js`.
+
+**`config.json`** (desktop settings, including the map keys) follows the same rule,
+but nothing else records the keys, so it is restored from `config.bak.json`.
+
+**`corridors/session.json`** (the map) is never replaced on its own. While it is
+unreadable the map is blocked by a dialog with a retry and nothing in the competition
+is written, `map-picks.json` included. For a damaged file the user may choose to start
+with an empty map. The file is then copied to `session.damaged-<time>.json` first, and
+if that fails it stays as it is.
+
+**Desktop writes are atomic** (`desktop/lib/atomicWrite.js`): a temporary file in the
+same directory, flushed, then renamed over the target. An interrupted write leaves
+the old content. Leftover `*.airq-tmp` files older than 10 minutes are removed at
+start-up. OPFS needs no such code, because it swaps the content in at `close()`; a
+file that is only being created can still be left empty if the tab dies first.
+
+---
+
 ## Known, accepted costs
 
 - The index's `lastModified` for the active competition may lag by up to 10 s.
@@ -155,6 +259,14 @@ ignore the result:
 
 ## Tests that pin this
 
+- `shared-storage/__tests__/storageContract.test.ts` — both backends give the same
+  answers, including for damaged and unreadable files.
+- `competitions/__tests__/indexStore.test.mjs`,
+  `landing/src/__tests__/unreadableIndex.test.tsx`,
+  `desktop/__tests__/mainProcess.test.js`, `atomicWrite.test.js`,
+  `competitionsIndexParity.test.js` — damaged and unreadable files.
+- `map-corridors/src/__tests__/sessionSafety.test.tsx` — the Map Corridors section
+  above, with the real app over an in-memory file system.
 - `src/__tests__/serialQueue.test.ts` — the ordering primitive.
 - `src/__tests__/competitionServiceWriteQueue.test.ts` — coalescing, index
   throttle, flush isolation, delete tombstone, write ordering.

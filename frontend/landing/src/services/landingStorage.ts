@@ -1,24 +1,30 @@
 import {
-  COMPETITIONS_INDEX_FILE,
   addCompetition,
   createMetadata,
-  emptyIndex,
+  findCleanupCandidates,
+  isStillCandidate,
+  loadCompetitionsIndex,
   removeCompetition,
+  saveCompetitionsIndex,
   setActive,
   setDiscipline,
-  validateIndex,
 } from '@airq/competitions'
 import type {
+  CleanupCandidate,
   CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
+  IndexLocation,
+  IndexRecovery,
   StorageStats,
 } from '@airq/competitions'
 import {
+  createSerialQueue,
   initStorage,
   type DirectoryHandle,
+  type SafeReadStorage,
+  type SerialQueue,
   type StorageHandles,
-  type StorageInterface,
 } from '@airq/shared-storage'
 
 type EmptySession = {
@@ -58,9 +64,16 @@ function makeEmptySession(name: string, now: string): EmptySession {
 }
 
 export class LandingStorage {
-  private storage: StorageInterface | null = null
+  private storage: SafeReadStorage | null = null
   private handles: StorageHandles | null = null
   private competitionsDir: DirectoryHandle | null = null
+  /**
+   * Orders index loads. A load can now write (backup, repair), and React's
+   * StrictMode starts two at once: unordered, both would repair the same file.
+   */
+  private readonly loadQueue: SerialQueue = createSerialQueue()
+  /** The last repair the user has not been told about yet; see `takeRecovery`. */
+  private recovery: IndexRecovery | null = null
 
   async initialize(): Promise<void> {
     if (this.storage && this.handles && this.competitionsDir) return
@@ -73,27 +86,47 @@ export class LandingStorage {
     )
   }
 
+  /** Handles the shared index code works on. Call after `initialize()`. */
+  private get location(): IndexLocation<DirectoryHandle> {
+    return { root: this.handles!.root, competitionsDir: this.competitionsDir! }
+  }
+
+  /**
+   * Read the competitions index, repairing it from the competition directories
+   * when it is damaged or missing. Never replaces an index it could not read:
+   * that rejects with `CompetitionsIndexUnavailableError` (STO-N02, SEC-N01).
+   */
   async getIndex(): Promise<CompetitionsIndex> {
     await this.initialize()
-    const raw = await this.storage!.readJSON<unknown>(
-      this.handles!.root,
-      COMPETITIONS_INDEX_FILE,
-    )
-    if (raw === null) {
-      const fresh = emptyIndex()
-      await this.writeIndex(fresh)
-      return fresh
-    }
-    return validateIndex(raw)
+    return this.loadQueue(async () => {
+      const loaded = await loadCompetitionsIndex(this.storage!, this.location)
+      // Remembered rather than returned: any caller may trigger the repair
+      // (create, delete, switch), but only the page can tell the user.
+      if (loaded.recovery) this.recovery = loaded.recovery
+      return loaded.index
+    })
+  }
+
+  /** The repair to report to the user, once; null when there was none. */
+  takeRecovery(): IndexRecovery | null {
+    const recovery = this.recovery
+    this.recovery = null
+    return recovery
   }
 
   async writeIndex(index: CompetitionsIndex): Promise<void> {
     await this.initialize()
-    await this.storage!.writeJSON(this.handles!.root, COMPETITIONS_INDEX_FILE, index)
+    await saveCompetitionsIndex(this.storage!, this.location, index)
   }
 
   async createCompetition(name: string): Promise<CompetitionMetadata> {
     await this.initialize()
+
+    // Before anything is created: if the list cannot be read, the new directory
+    // would be one that no list mentions. The index is read only here, not again
+    // below: an empty index is checked against the directories, and that check
+    // would report the directory created in between as a recovered competition.
+    const current = await this.getIndex()
 
     const metadata = createMetadata({ name })
     const compDir = await this.storage!.getDirectoryHandle(
@@ -106,13 +139,63 @@ export class LandingStorage {
     const emptySession = makeEmptySession(name, metadata.createdAt)
     await this.storage!.writeJSON(compDir, 'session.json', emptySession)
 
-    const current = await this.getIndex()
     const next = addCompetition(current, metadata)
     await this.writeIndex(next)
 
     return next.competitions.find((c) => c.id === metadata.id)!
   }
 
+  /**
+   * Empty the competition's folder; rejects if anything is left in it.
+   *
+   * The check matters because OPFS `clearDirectory` swallows every failure
+   * (a file open in another tab, for one). Dropping the index entry anyway
+   * would report a clean delete while the photos kept taking up space with
+   * nothing pointing at them. The empty folder itself stays: the storage
+   * interface has no way to remove it.
+   */
+  private async clearCompetitionDir(id: string): Promise<void> {
+    let compDir: DirectoryHandle
+    try {
+      compDir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, { create: false })
+    } catch (e) {
+      // Already gone is what we want; the caller still removes the entry.
+      if ((e as { name?: string } | null)?.name === 'NotFoundError') return
+      throw e
+    }
+    await this.storage!.clearDirectory(compDir)
+    const left = await this.storage!.listDirectory(compDir)
+    if (left.length > 0) {
+      throw new Error(`Competition ${id} was not fully deleted: ${left.length} item(s) left`)
+    }
+  }
+
+  /**
+   * Competitions to suggest for deletion: untouched the longest, never the
+   * active one, with last change and photo count read from disk.
+   */
+  async getCleanupCandidates(index: CompetitionsIndex): Promise<CleanupCandidate[]> {
+    await this.initialize()
+    return findCleanupCandidates(index, this.storage!, this.competitionsDir!)
+  }
+
+  /**
+   * Delete one listed competition as part of a clean-up. Checked again against
+   * the current index, because another tab may have opened or edited this very
+   * competition while the confirmation dialog was on screen; rejects then.
+   */
+  async cleanUpCompetition(candidate: CleanupCandidate): Promise<void> {
+    const { id } = candidate.competition
+    const index = await this.getIndex()
+    // Deleted by another tab meanwhile: the user has what they asked for.
+    if (!index.competitions.some((c) => c.id === id)) return
+    if (!(await isStillCandidate(candidate, index, this.storage!, this.competitionsDir!))) {
+      throw new Error(`Competition ${id} is in use or changed since it was listed`)
+    }
+    await this.deleteCompetition(id)
+  }
+
+  /** Delete a competition with its photos. The entry stays if files remain. */
   async deleteCompetition(id: string): Promise<{ activeCompetitionId: string | null }> {
     await this.initialize()
 
@@ -121,22 +204,7 @@ export class LandingStorage {
       throw new Error(`Competition not found: ${id}`)
     }
 
-    try {
-      const compDir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, {
-        create: false,
-      })
-      await this.storage!.clearDirectory(compDir)
-    } catch (e) {
-      // "Already gone" is the expected, benign case: the index update below
-      // still removes the entry so the UI stays consistent. Anything else
-      // (quota, a locked handle, a partial clear) means photo bytes remain on
-      // disk with nothing pointing at them once the index is rewritten — log
-      // that rather than report a clean delete, so an orphan is traceable.
-      const alreadyGone = e instanceof DOMException && e.name === 'NotFoundError'
-      if (!alreadyGone) {
-        console.error(`deleteCompetition(${id}): directory not cleared, data may be orphaned`, e)
-      }
-    }
+    await this.clearCompetitionDir(id)
 
     const { index: next } = removeCompetition(current, id)
     await this.writeIndex(next)

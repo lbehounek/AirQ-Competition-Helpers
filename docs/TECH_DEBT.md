@@ -154,21 +154,25 @@ surface in code review / release notes.
 - **Effort:** ~30 minutes plus a redraw-count test.
 - **Tags:** `performance`
 
-### 14. `pnpm --filter @airq/photo-helper lint` is red on 16 pre-existing errors
-- **Why:** Lint has never been green in this package, so it cannot be used as a
-  CI gate and new errors are easy to miss. Current breakdown:
+### 14. `pnpm --filter @airq/photo-helper lint` and `map-corridors` lint are red
+- **Why:** Lint has never been green, so it cannot be used as a CI gate and new
+  errors are easy to miss. Since 2026-12-23 `test.yml` runs it as a report-only
+  step. Measured that day: **map-corridors 177 errors, 5 warnings** (148
+  `no-explicit-any`, 8 `only-export-components`, 21 others) and **photo-helper 17
+  errors, 29 warnings** (all `exhaustive-deps`). The other packages have no lint
+  script. Breakdown of the photo-helper errors:
   `react-refresh/only-export-components` ×11 (every context file plus
   `PhotoEditorApi.tsx`, which exports `BASE_WIDTH` / `renderPhotoOnCanvas` /
   `cropImageToAspectRatio` / `drawCircle` alongside the component —
-  `pdfGenerator.ts` imports them), `react-hooks/set-state-in-effect` ×4
-  (`imageCache.ts` `useCachedImage`, `PhotoControls.tsx` ×2 prop-sync effects,
-  `CleanupModal.tsx`), `react-hooks/refs` ×1 (`useClipboardPaste.ts`),
+  `pdfGenerator.ts` imports them), `react-hooks/set-state-in-effect` ×3
+  (`imageCache.ts` `useCachedImage`, `PhotoControls.tsx` ×2 prop-sync effects), `react-hooks/refs` ×1 (`useClipboardPaste.ts`),
   `prefer-const` ×1 (`onboarding/photoHelperTour.ts`).
 - **Action:** Decide per rule. The `react-refresh` ones want the non-component
   exports moved into sibling modules (`contexts/aspectRatioOptions.ts`,
   `components/photoRender.ts`) with the import sites updated — mechanical but
   wide. The `set-state-in-effect` ones are the documented "adjust state during
-  render with a previous-value guard" refactor. Then turn lint into a gate.
+  render with a previous-value guard" refactor. Then delete `continue-on-error` from the lint
+  step in `test.yml`.
 - **Effort:** ~3 hours, best done as its own PR so the diff is reviewable.
 - **Tags:** `tooling`, `lint`
 
@@ -206,9 +210,11 @@ surface in code review / release notes.
   `NotFound:` marker or the current `Directory not found:` wording, so it works
   against a main process of either vintage (`electronStorageNotFound.test.ts`).
   That unblocks `getPhotoThumb` / `deletePhotoThumb` and
-  `flushPendingWrites`' drop-on-missing-directory on desktop. What REMAINS is
-  the main-process half — emitting the `NotFound:` marker from
-  `storage-get-directory` so the renderer can stop matching on prose.
+  `flushPendingWrites`' drop-on-missing-directory on desktop.
+- **Main-process half done 2026-12-23:** `storage-get-directory`
+  (`desktop/lib/storageFiles.js`) rejects with the `NotFound:` marker, pinned
+  for both backends by `shared-storage/__tests__/storageContract.test.ts`. What
+  REMAINS is deleting the renderer's fallback match on the old wording.
 
 ### 17. Pre-generate candidate thumbnails at import time
 - **Why:** The first tray render of an existing session (or a fresh 40-photo
@@ -272,23 +278,32 @@ surface in code review / release notes.
 ---
 
 ### 22. Finish the `@airq/competitions` unification (photo-helper + desktop)
-- **Why:** `@airq/competitions` was extracted so competition CRUD, the
-  `MAX_COMPETITIONS` / `MAX_AGE_DAYS` policy and `detectCleanupCandidates` would
-  live in one place. Only `@airq/landing` was rewired. `photo-helper` and
-  `desktop` still carry their own copies, so **three** definitions of the same
-  policy are live:
-  - `frontend/competitions/src/constants.ts` (`MAX_COMPETITIONS`, `COMPETITIONS_INDEX_FILE`)
-  - `frontend/photo-helper/src/services/competitionService.ts` (~lines 26-27)
-  - `frontend/desktop/renderer/app.js` (~line 624) and `desktop/main.js` (~line 810)
-  plus two independent `detectCleanupCandidates` implementations
-  (`competitions/src/ops.ts`, `competitionService.ts`).
-- **Risk if left:** landing and photo-helper can disagree about which
-  competitions are stale. Changing a limit in one place silently changes what
-  one app offers to delete — against the user's own photo data.
-- **Action:** Phase 1.7 and 1.8 of `docs/FIREBASE_WEB_DEPLOYMENT.md` — import
-  the constants and `detectCleanupCandidates` from `@airq/competitions` in
-  `competitionService.ts` and the desktop IPC handlers, and delete the copies.
-- **Effort:** ~2-3 hours including desktop regression testing.
+- **Why:** `@airq/competitions` was extracted so competition CRUD and its policy
+  would live in one place. The clean-up rule is unified (2026-12-23):
+  `competitions/src/cleanup.ts` is used by landing and photo-helper, and the
+  desktop main process carries `desktop/lib/cleanupCandidates.js`, pinned to it
+  by a shared decision table (`competitions/__tests__/fixtures/cleanupCases.mjs`).
+  Still duplicated: index CRUD and `COMPETITIONS_INDEX_FILE` in
+  `photo-helper/src/services/competitionService.ts` and `desktop/main.js`, neither
+  of which runs `validateIndex` on the file it reads.
+- **Also:** photo-helper imports the package by relative path (and lists it in
+  `tsconfig.app.json`), because declaring the workspace dependency changes
+  `pnpm-lock.yaml`. Declare `"@airq/competitions": "workspace:*"` and switch the
+  import when the lockfile is next touched.
+- **Also:** `desktop/__tests__/launcherCleanup.test.js` imports `jsdom`, which
+  `@airq/desktop` does not declare; it resolves only because the workspace
+  installs hoisted. Add it to desktop's `devDependencies` in the same change.
+- **Note 2026-12-23:** the rule for reading and rebuilding the index is shared
+  since then (`competitions/src/indexStore.ts`). Two places do not use it yet:
+  - `photo-helper`'s `rebuildIndexFromDirs` has its own version, which loses the
+    discipline and treats an unreadable index as a missing one. It should call
+    `loadCompetitionsIndex`.
+  - `desktop/lib/competitionsIndex.js` is a deliberate CommonJS copy: the main
+    process needs it synchronous and does not bundle TypeScript.
+    `desktop/__tests__/competitionsIndexParity.test.js` fails when the two differ.
+- **Risk if left:** a malformed index is caught on the start page only.
+- **Action:** the rest of Phase 1.7 and 1.8 of `docs/FIREBASE_WEB_DEPLOYMENT.md`.
+- **Effort:** ~2 hours including desktop regression testing.
 - **Tags:** `dry`, `correctness`
 
 ### 23. `build-web.sh` cleans with `rm -rf`, which blocks scripted/agent deploys
@@ -296,6 +311,8 @@ surface in code review / release notes.
   asset survives — correct for a human, but a Claude Code session is forbidden
   from running it, so every agent-driven deploy has to use the `WEB_OUT` escape
   hatch and leaves a directory only a human can remove.
+- **Note (2026-12-23):** CI and the browser smoke test do not need the cleaning
+  step: a runner starts without `public/`, and the smoke test honours `WEB_OUT`.
 - **Action:** decide deliberately between (a) leaving it (humans deploy, agents
   use `WEB_OUT`), or (b) making the default path refuse when `public/` exists
   and print the one command — uniform, but one manual step per deploy.
