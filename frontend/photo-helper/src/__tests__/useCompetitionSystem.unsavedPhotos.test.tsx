@@ -10,7 +10,7 @@
  *
  * Real hook and service on `OpfsLikeStorage`, whose files behave like OPFS.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhotoSession } from '../types/api';
@@ -51,6 +51,15 @@ async function setup() {
   return { result, unmount };
 }
 type Hook = Awaited<ReturnType<typeof setup>>['result'];
+
+/** Collect the names of the usage reports about competitions from now on. */
+function competitionReports(): string[] {
+  const names: string[] = [];
+  const page = window as unknown as { _t?: { send: (name: string) => void } };
+  page._t = { send: (name) => { if (name.startsWith('competition_')) names.push(name); } };
+  onTestFinished(() => { delete page._t; });
+  return names;
+}
 
 const compPath = (result: Hook) => `/competitions/${result.current.currentCompetition!.id}`;
 const onDisk = async (result: Hook): Promise<ApiPhotoSession> =>
@@ -280,7 +289,10 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     const id = result.current.currentCompetition!.id;
     storage.beforeWrite = (w) => { if (w.kind === 'photo') throw quotaError(); };
     await act(async () => { await result.current.addPhotosToSet([makeImageFile('big.jpg')], 'set1'); });
+    const reports = competitionReports();
     await act(async () => { await result.current.createNewCompetition('Next'); });
+    await act(async () => { await result.current.switchToCompetition(id); });
+    expect(reports).toEqual([]);
 
     expect(result.current.currentCompetition!.id).toBe(id);
     expect(result.current.error).toBe('errors.saveBeforeSwitching');
@@ -371,6 +383,7 @@ describe('edits made while another competition is opening (review of LPH-02, 202
     await act(async () => { await result.current.createNewCompetition('B'); });
     const b = result.current.currentCompetition!.id;
 
+    const reports = competitionReports();
     const gate = makeGate();
     storage.beforeRead = (r) =>
       (r.kind === 'json' && r.name === 'session.json' && r.path.endsWith(a) ? gate.opened : undefined);
@@ -387,17 +400,20 @@ describe('edits made while another competition is opening (review of LPH-02, 202
     for (const p of result.current.session!.candidates!.photos) await expect(fetch(p.url)).resolves.toBeTruthy();
     // The next start must open B as well, not the one the switch gave up on.
     expect((await openCount()).activeCompetitionId).toBe(b);
+    expect(reports).toEqual([]);
 
     // Once saved, the same switch goes through.
     storage.beforeWrite = null;
     await act(async () => { await result.current.switchToCompetition(a); });
     expect(result.current.currentCompetition!.id).toBe(a);
     expect(result.current.error).toBeNull();
+    expect(reports).toEqual(['competition_selected']);
   });
 
   it('does not replace them with a new competition, and leaves no empty one behind', async () => {
     const { result } = await setup();
     const a = result.current.currentCompetition!.id;
+    const reports = competitionReports();
     const gate = makeGate();
     storage.beforeWrite = (w) => {
       if (w.kind === 'photo') throw quotaError();
@@ -418,6 +434,7 @@ describe('edits made while another competition is opening (review of LPH-02, 202
     expect(index.competitions.map(c => c.id)).toEqual([a]);
     expect(index.activeCompetitionId).toBe(a);
     expect(result.current.competitions.map(c => c.id)).toEqual([a]);
+    expect(reports).toEqual([]);
   });
 
   it('opens the other competition when the late photos were saved', async () => {

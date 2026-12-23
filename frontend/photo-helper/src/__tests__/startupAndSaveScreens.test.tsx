@@ -5,7 +5,7 @@
  * set (LPH-03, LPH-25). Real providers, real app component, real hook.
  */
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import AppApi from '../AppApi';
@@ -157,6 +157,10 @@ describe.each([
 
   it.each(LANGUAGES)('stays when they fail, and leaves only when told to (%s)', async (locale, texts) => {
     window.localStorage.setItem('app-locale', locale);
+    const send = vi.fn();
+    const page = window as unknown as { _t?: { send: typeof send } };
+    page._t = { send };
+    onTestFinished(() => { delete page._t; });
     const { leave, button } = await pasteAndLeave(texts, true);
     // Long enough for the old behaviour, which left right after the failure.
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
@@ -175,6 +179,8 @@ describe.each([
     fireEvent.click(button);
     fireEvent.click(await screen.findByRole('button', { name: texts.leaveUnsaved.leave }));
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+    // Two photos and two attempts to leave are still one outage in the statistics.
+    expect(send.mock.calls.map(([name]) => name).filter((name) => name.startsWith('save_'))).toEqual(['save_failed']);
   });
 });
 

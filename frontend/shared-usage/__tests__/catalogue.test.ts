@@ -22,7 +22,8 @@ const calls = (files: string[]) =>
   files.flatMap((text) => [...text.matchAll(/\btrack(?:Once)?\(\s*([^,)\s]+)[^)]*/g)].map((m) => ({ name: m[1], whole: m[0] })));
 
 const byApp = Object.fromEntries(APPS.map((app) => [app, calls(sources(path.join(FRONTEND, app, 'src')))]));
-const shared = calls([readFileSync(path.join(FRONTEND, 'shared-usage/src/tour.ts'), 'utf8')]);
+const shared = calls(['tour.ts', 'saveFailure.ts'].map((file) =>
+  readFileSync(path.join(FRONTEND, 'shared-usage/src', file), 'utf8')));
 const literal = (argument: string) => /^'([a-z0-9_]+)'$/.exec(argument)?.[1];
 
 const typed = [...readFileSync(path.join(FRONTEND, 'shared-usage/src/events.ts'), 'utf8')

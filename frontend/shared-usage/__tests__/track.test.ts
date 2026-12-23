@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { countBucket, reportTour, secondsBucket, track, trackOnce } from '../src/index';
+import { countBucket, reportTour, saveFailureReporter, secondsBucket, track, trackOnce } from '../src/index';
 
 /** The sender the page script would leave on the window. */
 type WithSender = Window & { _t?: { send: (...args: unknown[]) => void } };
@@ -73,6 +73,18 @@ describe('buckets', () => {
     [30_999, '11-30'], [31_000, '31-60'], [60_999, '31-60'], [61_000, '61+'],
   ])('%s ms is %s seconds', (ms, bucket) => {
     expect(secondsBucket(ms)).toBe(bucket);
+  });
+});
+
+describe('saveFailureReporter', () => {
+  it('reports each outage once and its end once, and nothing when all is well', () => {
+    const send = vi.fn();
+    page._t = { send };
+    const report = saveFailureReporter();
+    [false, true, true, false, false].forEach(report);
+    expect(send.mock.calls.map(([name]) => name)).toEqual(['save_failed', 'save_recovered']);
+    report(true);
+    expect(send).toHaveBeenLastCalledWith('save_failed', undefined);
   });
 });
 

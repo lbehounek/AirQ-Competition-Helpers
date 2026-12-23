@@ -37,6 +37,23 @@ describe('editedTools', () => {
     expect(editedTools(before, { scale: before.scale + 1, position })).toEqual(['zoom']);
     expect(editedTools(before, { ...before, position })).toEqual(['position']);
   });
+  // Review of 2026-12-23: Reset sends a full default state, so it was reported as
+  // a use of every tool whose result it threw away.
+  it('does not call going back to the default an edit', () => {
+    const edited: typeof before = {
+      ...before, position: { x: 12, y: -3 }, scale: 1.4, brightness: 20, contrast: 1.3, sharpness: 10,
+      whiteBalance: { temperature: 15, tint: -5, auto: false }, labelPosition: 'top-right',
+      circle: { x: 5, y: 5, radius: 10, color: 'red', visible: true },
+    };
+    // As PhotoControls.handleReset and handleResetWhiteBalance send them.
+    const reset = { ...before, circle: null };
+    expect(editedTools(edited, reset)).toEqual([]);
+    expect(editedTools(edited, { whiteBalance: before.whiteBalance })).toEqual([]);
+    // One tool back to its default, another one really used.
+    expect(editedTools(edited, { ...reset, contrast: 1.1 })).toEqual(['contrast']);
+    // Zooming out to 100 % still moves the picture along; that is no move.
+    expect(editedTools(edited, { scale: 1, position: { x: 4, y: 0 } })).toEqual([]);
+  });
   it('uses the names of the catalogue', () => {
     expect(editedTools(before, { whiteBalance: { temperature: 9, tint: 0, auto: false } })).toEqual(['white_balance']);
     const other = before.labelPosition === 'top-left' ? 'bottom-right' : 'top-left';

@@ -17,7 +17,7 @@ import { appendFeaturesToKML } from './utils/kmlMerge'
 import { rasterizeGroundMarkerSet } from './utils/groundMarkerPng'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
-import { countBucket, track } from '@airq/shared-usage'
+import { countBucket, saveFailureReporter, track } from '@airq/shared-usage'
 import { slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
 import { MapStyleSelector } from './components/MapStyleSelector'
 import { GROUND_MARKER_ICON } from './components/GroundMarkerIcons'
@@ -298,15 +298,8 @@ function App() {
     selectMapStyleId(id)
   }, [mapStyleId, selectMapStyleId])
 
-  // One report when saving starts to fail and one when it works again, however
-  // many edits fail in between.
-  const reportedSaveFailed = useRef(false)
-  useEffect(() => {
-    if (saveFailed === reportedSaveFailed.current) return
-    reportedSaveFailed.current = saveFailed
-    if (saveFailed) track('save_failed')
-    else track('save_recovered')
-  }, [saveFailed])
+  const [reportSaveState] = useState(saveFailureReporter)
+  useEffect(() => reportSaveState(saveFailed), [reportSaveState, saveFailed])
   const loadErrorKind = loadError?.kind
   useEffect(() => {
     if (loadErrorKind) track('session_load_failed', { kind: loadErrorKind })
@@ -1221,9 +1214,10 @@ function App() {
     if (!p) return
     setProvisionalPlacement(null)
     try {
-      reportPhotoFlagged(flag)
       const ok = await placeNoGpsPhoto(p.photoId, p.lng, p.lat, flag)
-      if (!ok) setSnack({ severity: 'error', text: t('photo.tray.placeFailed') })
+      // Only now: a photo that was not placed has no category either.
+      if (ok) reportPhotoFlagged(flag)
+      else setSnack({ severity: 'error', text: t('photo.tray.placeFailed') })
     } catch (err) {
       console.error('provisional placeNoGpsPhoto failed:', err)
       setSnack({ severity: 'error', text: err instanceof Error ? err.message : String(err) })

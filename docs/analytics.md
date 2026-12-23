@@ -57,7 +57,7 @@ or an outcome, not every click.
 | `ground_sign_changed` | `sign`: `letter_a` … `hook` (FAI list) | a ground sign got its shape; once per visit | Which signs are used? | 2026-12-23 |
 | `map_photos_added` | `count`; `without_gps`: count | a photo import ended with new photos | How big are imports, and do photos carry GPS? | 2026-12-23 |
 | `map_photos_refused` | `count`; `reason`: `heic`, `corrupt`, `unsupported`, `storage`, `read` | photos of an import were refused, one event per reason | Is HEIC support worth building? | 2026-12-23 |
-| `map_photo_flagged` | `flag`: `track`, `turning`, `reject` | a photo got this category; once per visit | Is sorting on the map used? | 2026-12-23 |
+| `map_photo_flagged` | `flag`: `track`, `turning`, `reject` | a photo got this category; for a photo without GPS, once it is really on the map; once per visit | Is sorting on the map used? | 2026-12-23 |
 | `map_sent_to_editor` | `photos`, `picked`, `ground_signs`: counts | the user went on to Photo Helper | How much work goes through the map? | 2026-12-23 |
 | `map_closed` | same as above | the user went back to the start page | Do people leave without going on? | 2026-12-23 |
 | `variants_compared` | `count` | a comparison of similar photos was decided | Is the comparison used? | 2026-12-23 |
@@ -79,7 +79,7 @@ event for it.
 | `layout_changed` | `layout`: `landscape`, `portrait` | the sheet orientation was switched | Is the default right? | 2026-12-23 |
 | `sets_shuffled` | none | photos were shuffled | Is shuffling used? | 2026-12-23 |
 | `set_overfilled` | `sets`: count | the "too many photos" warning appeared | How often do sets not fit? | 2026-12-23 |
-| `photo_edited` | `tool`: `position`, `zoom`, `brightness`, `contrast`, `sharpness`, `white_balance`, `circle`, `label_position` | a tool changed a photo; once per photo while the editor is open | Which tools are worth improving? | 2026-12-23 |
+| `photo_edited` | `tool`: `position`, `zoom`, `brightness`, `contrast`, `sharpness`, `white_balance`, `circle`, `label_position` | a tool changed a photo; once per photo while the editor is open. Going back to the default value, also with a reset button, does not count | Which tools are worth improving? | 2026-12-23 |
 | `setting_applied_to_all` | `tool` | a value was copied to all photos | Is editing in bulk needed? | 2026-12-23 |
 | `pdf_export_started` | `mode`; `layout`; `format`: `four_three`, `three_two`, `sixteen_nine`; `sets`, `photos`: counts | the export began | What do people really print? | 2026-12-23 |
 | `pdf_export_finished` | `sets`, `photos`: counts; `seconds` | the PDF was created | How long does it take? | 2026-12-23 |

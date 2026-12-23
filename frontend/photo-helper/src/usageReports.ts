@@ -63,6 +63,9 @@ export function reportLeftovers(choice: 'delete' | 'keep', count: number): void 
   track('leftovers_choice', { choice, count: countBucket(count) });
 }
 
+/** Whether two stored values are the same; a missing one equals `null`. */
+const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /**
  * Tools whose stored value `patch` really changes, compared with `before`.
  *
@@ -70,14 +73,20 @@ export function reportLeftovers(choice: 'delete' | 'keep', count: number): void 
  * of a patch say nothing. A photo saved by an old version may lack a field;
  * writing its default is no edit. Zooming can also shift the picture, and that
  * shift is not reported as a move.
+ *
+ * Going back to the default is no edit either, by a slider or by a reset: it
+ * throws a result away, and Reset would count as a use of every tool at once.
  */
 export function editedTools(before: Partial<CanvasState>, patch: Partial<CanvasState>): EditTool[] {
   const known = { ...DEFAULT_CANVAS_STATE, ...before };
   const changed = (Object.keys(patch) as (keyof CanvasState)[]).filter(
-    (field) => field in FIELD_TOOLS && JSON.stringify(patch[field] ?? null) !== JSON.stringify(known[field] ?? null),
+    (field) => field in FIELD_TOOLS && !isSame(patch[field], known[field]),
   );
   return changed
+    // Asked of all changes, before resets are left out: a zoom back to 100 %
+    // shifts the picture, too.
     .filter((field) => field !== 'position' || !changed.includes('scale'))
+    .filter((field) => !isSame(patch[field], DEFAULT_CANVAS_STATE[field]))
     .map((field) => FIELD_TOOLS[field]);
 }
 

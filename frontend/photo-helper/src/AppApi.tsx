@@ -39,7 +39,7 @@ import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSy
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
-import { countBucket, track, type UsageEvents } from '@airq/shared-usage';
+import { countBucket, saveFailureReporter, track, type UsageEvents } from '@airq/shared-usage';
 import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportPhotosAdded, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import {
@@ -322,16 +322,9 @@ function AppApi() {
   // The exit the user asked for, held back because this work is not saved.
   const [heldExit, setHeldExit] = useState<{ problem: SaveProblem; exit: () => Promise<void> } | null>(null);
 
-  // One report when saving starts to fail and one when it works again, however
-  // many edits fail in between.
   const saveFailing = Boolean(saveProblem);
-  const reportedSaveFailing = useRef(false);
-  useEffect(() => {
-    if (saveFailing === reportedSaveFailing.current) return;
-    reportedSaveFailing.current = saveFailing;
-    if (saveFailing) track('save_failed');
-    else track('save_recovered');
-  }, [saveFailing]);
+  const [reportSaveState] = useState(saveFailureReporter);
+  useEffect(() => reportSaveState(saveFailing), [reportSaveState, saveFailing]);
   useEffect(() => {
     if (startupFailure) reportStartFailure(startupFailure);
   }, [startupFailure]);
