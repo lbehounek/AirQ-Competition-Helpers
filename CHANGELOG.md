@@ -12,7 +12,36 @@ new desktop release.
 
 ## [Unreleased]
 
+### Fixed
+- **Your competitions no longer disappear when the list of competitions gets
+  damaged** (for example by a power cut). The app used to replace a list it could
+  not read with an empty one, or with one that contained only the sample
+  competition. It now keeps the damaged file, rebuilds the list from the
+  competition folders and tells you how many competitions it found. If a
+  competition's discipline is not recorded anywhere, the app asks you to check it.
+- **When the list cannot be read at all, the start page says so** and offers "Try
+  again". It used to stay on "Loading…". Nothing is changed or created until the
+  list can be read.
+- **A power cut or a full disk while saving no longer destroys the previous
+  version** of a competition, a photo, the settings or an exported file. The new
+  version replaces the old one only when it is completely written.
+- **Map keys survive a damaged settings file.** They are restored from a copy. If
+  that is not possible, the app says that they need to be entered again.
+- **Saving a map key that fails now says so** and keeps the window open. It used to
+  close as if the key had been saved.
+- **The sample competition is no longer reset** to its original state, losing your
+  changes, when the list of competitions is lost.
+- **Failed changes on the start page are reported:** switching, deleting or changing
+  the discipline of a competition used to fail silently.
+- **Web build:** the start page follows the same rules for the list of competitions.
+  A browser that temporarily refuses access to its storage gets an error with "Try
+  again" instead of a message that the browser is not supported.
+
 ### Security
+- Special names such as `..` can no longer make the app delete or overwrite its whole
+  data folder instead of one competition.
+- Links are handed over to Windows only when they are web addresses or e-mail
+  addresses. Blocked navigations used to be passed on whatever they pointed to.
 - Updated the desktop runtime to Electron 42.11.16 and refreshed web, build,
   and test dependencies. The dependency audit now reports no known
   vulnerabilities, including the previously unpatched archive-extraction

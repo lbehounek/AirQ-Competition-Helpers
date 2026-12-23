@@ -1,8 +1,10 @@
 # Persistence — how an edit reaches disk
 
-Scope: `frontend/photo-helper`. Everything below sits **above**
-`StorageInterface.writeJSON`, so OPFS (web) and the Electron native backend
-behave identically.
+Scope: `frontend/photo-helper`, except
+[Damaged and unreadable files](#damaged-and-unreadable-files), which covers the
+start pages (web and desktop) and the desktop main process. The rest sits
+**above** `StorageInterface.writeJSON`, so OPFS (web) and the Electron native
+backend behave identically.
 
 ---
 
@@ -80,6 +82,48 @@ underneath it is about to change:
 
 ---
 
+## Damaged and unreadable files
+
+**The rule:** a file is created from scratch only when it is *confirmed missing*.
+A file that exists but cannot be used is never overwritten before a copy of it is
+kept, and one that cannot be read at all is not written to.
+
+`readJSON` cannot tell these cases apart: it returns `null` for all of them. Code
+that decides whether to write must call `readJSONResult` (`SafeReadStorage`),
+which means the same on both backends:
+
+| Result | Meaning | May the caller write a new file? |
+| --- | --- | --- |
+| `ok` | parsed content | – |
+| `missing` | the file or its directory does not exist | yes |
+| `unreadable`, reason `parse` | not valid JSON; the text is included | only after keeping a copy |
+| `unreadable`, reason `io` | reading failed (locked, permissions, disk) | no; show an error with a retry |
+
+**`competitions-index.json`** is derived data. The competition directories are what
+must not be lost, and the index is the only way the start page reaches them.
+
+- Every save also writes `competitions-index.bak.json`, the last good copy.
+- A damaged index is copied to `competitions-index.damaged-<time>.json` and rebuilt
+  from the directories. The user sees how many competitions were found.
+- A missing or empty index is checked against the directories too. Directories
+  without content (left by a delete on the web) are skipped.
+- Name, dates and photo count come from the competition itself. Discipline and
+  working folder exist only in the index, so they come from the backup. When the
+  discipline is not known, the user is asked to check it.
+- Implemented in `competitions/src/indexStore.ts` and, for the synchronous main
+  process, `desktop/lib/competitionsIndex.js`.
+
+**`config.json`** (desktop settings, including the map keys) follows the same rule,
+but nothing else records the keys, so it is restored from `config.bak.json`.
+
+**Desktop writes are atomic** (`desktop/lib/atomicWrite.js`): a temporary file in the
+same directory, flushed, then renamed over the target. An interrupted write leaves
+the old content. Leftover `*.airq-tmp` files older than 10 minutes are removed at
+start-up. OPFS needs no such code, because it swaps the content in at `close()`; a
+file that is only being created can still be left empty if the tab dies first.
+
+---
+
 ## Known, accepted costs
 
 - The index's `lastModified` for the active competition may lag by up to 10 s.
@@ -106,6 +150,12 @@ underneath it is about to change:
 
 ## Tests that pin this
 
+- `shared-storage/__tests__/storageContract.test.ts` — both backends give the same
+  answers, including for damaged and unreadable files.
+- `competitions/__tests__/indexStore.test.mjs`,
+  `landing/src/__tests__/unreadableIndex.test.tsx`,
+  `desktop/__tests__/mainProcess.test.js`, `atomicWrite.test.js`,
+  `competitionsIndexParity.test.js` — damaged and unreadable files.
 - `src/__tests__/serialQueue.test.ts` — the ordering primitive.
 - `src/__tests__/competitionServiceWriteQueue.test.ts` — coalescing, index
   throttle, flush isolation, delete tombstone, write ordering.

@@ -243,6 +243,8 @@ than a raw error.
 | Symptom | Fix |
 |---|---|
 | *"Windows protected your PC"* on launch | Click **More info → Run anyway** (the app is unsigned by design). |
+| "The list of competitions was damaged" | The app rebuilt the list from the saved competitions; your photos and tracks were not changed. If the notice names competitions, check their discipline (Rally / Precision) before you open them. |
+| "The list of competitions could not be loaded" | Nothing was changed. Press **Try again**; if it does not help, restart the app. |
 | Map background is blank | Set your **Mapbox token** in settings. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |

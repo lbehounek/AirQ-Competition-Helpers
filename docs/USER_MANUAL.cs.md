@@ -246,6 +246,8 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | Příznak | Řešení |
 |---|---|
 | *„Windows protected your PC"* při spuštění | Klikněte na **More info → Run anyway** (aplikace záměrně není podepsaná). |
+| „Seznam soutěží byl poškozený“ | Aplikace seznam sestavila znovu z uložených soutěží; fotky ani tratě se nezměnily. Pokud upozornění jmenuje některé soutěže, zkontrolujte před otevřením jejich disciplínu (Rally / Precision). |
+| „Seznam soutěží se nepodařilo načíst“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**; pokud to nepomůže, restartujte aplikaci. |
 | Mapový podklad je prázdný | Nastavte svůj **Mapbox token** v nastavení. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |
