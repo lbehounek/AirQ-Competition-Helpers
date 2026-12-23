@@ -1022,7 +1022,9 @@ function AppApi() {
             alignItems: 'center',
             justifyContent: 'space-between'
           }}>
-            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {/* Wraps on phones: in one line the status chip at the end lay
+                outside the Paper, whose `overflow: hidden` cut it off. */}
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', rowGap: 1, minWidth: 0 }}>
               {/* Shown whenever a competition is open, not only under Electron.
                   The web build DOES have somewhere to go — the landing app at
                   `/` — and gating on the bridge left a browser user stranded
@@ -1055,7 +1057,7 @@ function AppApi() {
                 {t('app.title')}
               </Typography>
               {currentCompetition && (
-                <Chip label={currentCompetition.name} size="small" sx={{ ml: 2, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
+                <Chip label={currentCompetition.name} size="small" sx={{ ml: 2, minWidth: 0, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
               )}
               {/* Writing a batch of photos takes seconds; closing the window
                   before it ends loses the rest, so the wait is shown. */}

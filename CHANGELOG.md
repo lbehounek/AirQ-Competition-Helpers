@@ -129,6 +129,12 @@ new desktop release.
 - **Windows app:** fixes made only in the code shared by both tools (for example
   in how photos and competitions are saved) now produce a new Windows release.
   Until now such a fix could be finished without ever reaching the download page.
+- **Photo Helper:** on a phone, the "Saving photos…" notice is no longer cut off at
+  the edge of the header.
+- **Photo Helper:** "Saving photos…" now appears as soon as you import photos, not
+  only after all of them have been read.
+- **Photo Helper:** opening a damaged competition by link no longer makes it the one
+  that opens next time; the one you used before stays selected.
 
 ### Changed
 - **Windows app:** a new version appears on the download page only after all

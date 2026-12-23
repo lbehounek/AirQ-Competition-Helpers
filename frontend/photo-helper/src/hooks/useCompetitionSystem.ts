@@ -180,7 +180,7 @@ export interface UseCompetitionSystemResult {
   saveProblem: SaveProblem | null;
   /** Save the session as it is now, including photos that failed before. */
   retrySave: () => Promise<void>;
-  /** True while newly added photos are being written to storage. */
+  /** True while newly added photos are being read or written to storage. */
   savingPhotos: boolean;
   /** True when competition is managed by the desktop launcher (hide in-app selector) */
   isDesktopManaged: boolean;
@@ -340,7 +340,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   const [saveProblem, setSaveProblem] = useState<SaveProblem | null>(null);
   // Mirror, so a flush can ask "is something unsaved?" without waiting for a render.
   const saveProblemRef = useRef<SaveProblem | null>(null);
-  // Photo writes running now; a counter because imports can overlap.
+  // Photo additions running now; a counter because imports can overlap, and
+  // because a tray import counts its hashing and, nested in it, its save.
   const [photoSavesRunning, setPhotoSavesRunning] = useState(0);
   // Photos removed from the session whose removal is not on disk yet. Their
   // files may go only after it is, or a reload would list photos without a
@@ -473,18 +474,18 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    * Open the competition named in the address. Never falls back to another one:
    * the map works with the id from the same address, so the two apps would then
    * edit different competitions without the user noticing.
-   */
    *
    * It becomes the active one only once it has been read. Otherwise a damaged
    * competition opened by link would also be what the next start without an id
    * tries to open, instead of the good one used before.
+   */
   const openRequestedCompetition = useCallback(async (id: string) => {
     const index = await competitionService.getCompetitionsIndex();
     if (!index.competitions.some(c => c.id === id)) throw new StartupError('not-found');
     const competition = await migrateLoadedCompetition(await competitionService.getCompetition(id));
     if (!competition) throw new StartupError('unreadable');
-    publishCompetition(competition);
     await competitionService.setActiveCompetition(id);
+    publishCompetition(competition);
   }, [migrateLoadedCompetition, publishCompetition]);
 
   /**
@@ -893,30 +894,37 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       return { added: 0, duplicates: 0 };
     }
     if (files.length === 0) return { added: 0, duplicates: 0 };
-    // ADR-020 re-import dedup: skip any file whose bytes match a photo already
-    // anywhere in the session (tray or any set) or repeat within this batch, so a
-    // duplicate never creates a second candidate. The original is left untouched.
-    // Tracked: until the hashing ends these files are in no session, and leaving
-    // the editor would drop them without a word.
-    const { fresh } = await trackSave(partitionFilesByContentHash(files, collectSessionContentHashes(session)));
-    let added = 0;
-    await updateCurrentCompetition(live => {
-      // Hashing took a while; the same file may have arrived in the meantime.
-      const known = collectSessionContentHashes(live);
-      const wanted = fresh.filter(f => !known.has(f.contentHash));
-      added = wanted.length;
-      if (added === 0) return live;
-      // filesToPhotos preserves order, so zip the precomputed hashes back on.
-      const newPhotos = filesToPhotos(wanted.map(f => f.file), live.id, 'neutral')
-        .map((p, i) => ({ ...p, contentHash: wanted[i].contentHash }));
-      return {
-        ...live,
-        version: live.version + 1,
-        updatedAt: new Date().toISOString(),
-        candidates: { photos: [...(live.candidates?.photos ?? []), ...newPhotos] },
-      };
-    }, { addsPhotos: true });
-    return { added, duplicates: files.length - added };
+    // Reading and hashing a large batch takes a while before the save starts, so
+    // the wait is shown from here. An idle screen invites importing them again.
+    setPhotoSavesRunning(n => n + 1);
+    try {
+      // ADR-020 re-import dedup: skip any file whose bytes match a photo already
+      // anywhere in the session (tray or any set) or repeat within this batch, so a
+      // duplicate never creates a second candidate. The original is left untouched.
+      // Tracked: until the hashing ends these files are in no session, and leaving
+      // the editor would drop them without a word.
+      const { fresh } = await trackSave(partitionFilesByContentHash(files, collectSessionContentHashes(session)));
+      let added = 0;
+      await updateCurrentCompetition(live => {
+        // Hashing took a while; the same file may have arrived in the meantime.
+        const known = collectSessionContentHashes(live);
+        const wanted = fresh.filter(f => !known.has(f.contentHash));
+        added = wanted.length;
+        if (added === 0) return live;
+        // filesToPhotos preserves order, so zip the precomputed hashes back on.
+        const newPhotos = filesToPhotos(wanted.map(f => f.file), live.id, 'neutral')
+          .map((p, i) => ({ ...p, contentHash: wanted[i].contentHash }));
+        return {
+          ...live,
+          version: live.version + 1,
+          updatedAt: new Date().toISOString(),
+          candidates: { photos: [...(live.candidates?.photos ?? []), ...newPhotos] },
+        };
+      }, { addsPhotos: true });
+      return { added, duplicates: files.length - added };
+    } finally {
+      setPhotoSavesRunning(n => n - 1);
+    }
   }, [updateCurrentCompetition, filesToPhotos, trackSave, t]);
 
   /**

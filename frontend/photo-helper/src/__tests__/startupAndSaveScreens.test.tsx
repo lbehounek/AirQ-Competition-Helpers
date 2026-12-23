@@ -176,6 +176,27 @@ describe.each([
   });
 });
 
+describe('editor header (review F1 of PR #152, 2026-12-23)', () => {
+  it('shows the saving status in a header that wraps on a phone', async () => {
+    // jsdom has no layout, so this pins the styles that keep the chip inside
+    // the Paper at 320 px. Without them it sat past the edge and was cut off.
+    const gate = makeGate();
+    storage.beforeWrite = (w) => (w.kind === 'photo' ? gate.opened : undefined);
+    markTourSeen();
+    show(<AppApi />);
+    await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
+    const items = makeImageFiles('p', 1).map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
+    await act(async () => { fireEvent.paste(document.body, { clipboardData: { items } }); });
+    const chip = (await screen.findByText(cs.saveProblem.savingPhotos, {}, { timeout: 10000 })).closest('[role="status"]');
+    // The same row as the title, so the test would notice the chip moving out.
+    const row = chip!.parentElement!;
+    expect(row).toContainElement(screen.getByRole('heading', { level: 1 }));
+    expect(getComputedStyle(row).flexWrap).toBe('wrap');
+    expect(getComputedStyle(row).minWidth).toMatch(/^0(px)?$/);
+    await act(async () => { gate.open(); });
+  });
+});
+
 describe('unsaved photos alert', () => {
   it.each(LANGUAGES)('names the photos and shows the retry running (%s)', async (locale, texts) => {
     window.localStorage.setItem('app-locale', locale);

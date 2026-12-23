@@ -230,6 +230,32 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     await act(async () => { await work; });
     expect(result.current.savingPhotos).toBe(false);
   });
+
+  it('reports the wait already while the files are being read (review F4 of PR #152, 2026-12-23)', async () => {
+    const { result } = await setup();
+    const gate = makeGate();
+    const file = makeImageFile('slow.jpg');
+    const readBytes = file.arrayBuffer.bind(file);
+    file.arrayBuffer = async () => { await gate.opened; return readBytes(); };
+    let work: Promise<unknown> = Promise.resolve();
+    await act(async () => { work = result.current.addPhotosToCandidates([file]); });
+    // Not in the session yet: only the hashing is running.
+    expect(result.current.session!.candidates?.photos ?? []).toHaveLength(0);
+    expect(result.current.savingPhotos).toBe(true);
+    gate.open();
+    await act(async () => { await work; });
+    expect(result.current.session!.candidates!.photos).toHaveLength(1);
+    expect(result.current.savingPhotos).toBe(false);
+  });
+
+  it('stops reporting the wait when a file cannot be read', async () => {
+    const { result } = await setup();
+    const file = makeImageFile('gone.jpg');
+    file.arrayBuffer = async () => { throw new Error('file moved away'); };
+    // Whether the import rejects is not the point here, only that the wait ends.
+    await act(async () => { await result.current.addPhotosToCandidates([file]).catch(() => {}); });
+    expect(result.current.savingPhotos).toBe(false);
+  });
 });
 
 describe('edits made while another competition is opening (review of LPH-02, 2026-12-23)', () => {
