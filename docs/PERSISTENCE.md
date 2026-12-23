@@ -92,8 +92,12 @@ underneath it is about to change:
 - **Every setter resolves to a boolean** saying whether the edit is stored, and never
   rejects. Code that reports success or deletes files must check it: the photo import
   reports "not saved", and `removePhoto` keeps the photo file.
-- **`saveStatus` / `saveFailed`** come from that queue and drive the header indicator
-  and the banner with "Save again" (`flushSession`).
+- **`map-picks.json` counts as well.** It holds the photo selection the editor opens
+  with. `handoff/mapPicksWriter.ts` debounces it, keeps a failed write owed and
+  publishes `getMapPicksSaveState`.
+- **One status for both files.** The header indicator and the banner with "Save again"
+  combine the session's `saveStatus` / `saveFailed` with that state. "Save again"
+  (`saveEverything` in `App.tsx`) reports success only when both files are stored.
 - **A route is replaced in one step.** The file is parsed and built first
   (`routeImport/prepareRoute.ts`). Then its KML text goes to whichever of
   `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and
@@ -102,8 +106,11 @@ underneath it is about to change:
   an older version, which uses `original-kml.json`.
 - **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
   interrupted import leaves at most one chunk of unreferenced photo files.
-- **Leaving** through Home or the editor button awaits the session and
-  `map-picks.json`, and asks when either fails. `pagehide` writes the owed session
+- **Leaving** through Home or the editor button also runs `saveEverything`, and asks
+  when either file fails. The map stays usable during the wait, so it reads the live
+  session after each wait and repeats until nothing newer is left. Never build the
+  picks from the markers of the render that handled the click: that drops a photo
+  selected meanwhile. `pagehide` writes the owed picks and the owed session, the latter
   directly, past the queue, because the queue would wait for a confirmation that no
   longer comes. The desktop menu shortcuts have only this last, best-effort step.
   In a browser, `beforeunload` asks while something is unsaved; not on desktop, where

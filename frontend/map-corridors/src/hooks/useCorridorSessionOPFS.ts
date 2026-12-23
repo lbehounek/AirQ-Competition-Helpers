@@ -724,6 +724,12 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     return storage && dir ? writeSession(storage, dir, next) : true
   }, [writeSession])
 
+  /**
+   * The live session at CALL time, for code that continues after an await and
+   * must not use the session of the render it was created in.
+   */
+  const getLiveSession = useCallback((): CorridorsSession | null => sessionRef.current, [])
+
   /** Is there an edit that has not reached the storage yet? */
   const hasUnsavedSession = useCallback((): boolean => pendingWriteRef.current !== null, [])
 
@@ -1083,5 +1089,6 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     flushSession,
     flushSessionOnUnload,
     hasUnsavedSession,
+    getLiveSession,
   }
 }

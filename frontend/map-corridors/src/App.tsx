@@ -36,7 +36,7 @@ import { matchPointsIncremental } from './corridors/markerMatchCache'
 import { extractStartName, extractEndName } from './corridors/extractStartName'
 import { buildRouteWaypoints } from './corridors/buildRouteWaypoints'
 import { useI18n } from './contexts/I18nContext'
-import { useCorridorSessionOPFS } from './hooks/useCorridorSessionOPFS'
+import { useCorridorSessionOPFS, type SaveStatus } from './hooks/useCorridorSessionOPFS'
 import type { PhotoFlag, PhotoLabel, GroundMarker, GroundMarkerType, GroundMarkerCallbacks } from './types/markers'
 import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, buildPhotoMarkerKmlName, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
 import { importPhotosInChunks } from './photoImport/importPhotosInChunks'
@@ -58,7 +58,9 @@ import type { NoGpsPhoto, PhotoMarker } from './types/markers'
 import {
   buildMapPicks,
   flushPendingMapPicks,
+  getMapPicksSaveState,
   scheduleWriteMapPicks,
+  subscribeMapPicksSaveState,
 } from './handoff/mapPicksWriter'
 import { resolveSetBreakName } from './setSplit/partitionPicksBySet'
 import { useEditorPicksSync } from './hooks/useEditorPicksSync'
@@ -245,12 +247,24 @@ function App() {
     isLoading,
     loadError,
     retryLoad,
-    saveStatus,
-    saveFailed,
+    saveStatus: sessionSaveStatus,
+    saveFailed: sessionSaveFailed,
     flushSession,
     flushSessionOnUnload,
     hasUnsavedSession,
+    getLiveSession,
   } = useCorridorSessionOPFS(competitionId)
+  // An edit is saved once BOTH files are: session.json and map-picks.json, the
+  // photo selection the editor opens with. The user sees one status for the two.
+  const picksSaveState = useSyncExternalStore(subscribeMapPicksSaveState, getMapPicksSaveState, getMapPicksSaveState)
+  const saveFailed = sessionSaveFailed || picksSaveState === 'failed' || picksSaveState === 'retrying'
+  const saveStatus: SaveStatus =
+    sessionSaveStatus === 'saving' || picksSaveState === 'retrying' ? 'saving'
+      : sessionSaveStatus === 'failed' || picksSaveState === 'failed' ? 'failed'
+        // Not while `idle`: opening a competition rewrites the selection too, which
+        // is no edit of the user and worth showing only when it fails.
+        : sessionSaveStatus === 'saved' && picksSaveState === 'pending' ? 'saving'
+          : sessionSaveStatus
   // Map-style selector — the hook resolves the user's persisted preference
   // against the currently-available styles (tokens can arrive async). The
   // resolved id is passed through `getStyleForId` to obtain either a
@@ -810,33 +824,49 @@ function App() {
   // not ask the same question again (see the `beforeunload` effect).
   const leavingUnsavedRef = useRef(false)
 
-  /** Store everything still owed: the session, and the picks for the editor. */
-  const saveBeforeLeaving = useCallback(async (): Promise<boolean> => {
-    const sessionSaved = await flushSession()
-    try {
-      // Write the CURRENT picks synchronously at click time, THEN flush — don't
-      // rely on the debounced [markers] effect having already scheduled the
-      // latest snapshot. A photo placed immediately before clicking (typically a
-      // no-GPS photo just dragged from the tray, the last action before sending)
-      // can be one render behind the pending write, so the flushed file would
-      // miss it even though the footer counts it: the "18 selected, 17 arrived"
-      // bug. Re-scheduling here makes the handoff file authoritative over the
-      // visible count; flushPendingMapPicks immediately drains this write.
-      if (storage && competitionDir) {
-        // Stamp each pick with its TP set-break sheet here too — the click-time
-        // write must agree with the debounced [markers] effect, else a break
-        // toggled just before sending would be dropped from the authoritative
-        // handoff file. `resolveSetBreakName` applies the precision→no-break rule.
-        const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
-        scheduleWriteMapPicks(storage, competitionDir, buildMapPicks(markers, routeWaypoints, breakName))
+  /**
+   * Store the session and the picks for the editor. Resolves true once both files
+   * hold the live state, false as soon as either write failed.
+   */
+  const saveEverything = useCallback(async (): Promise<boolean> => {
+    // The map stays usable during the waits below, so an edit may arrive
+    // meanwhile. Repeat until a pass ends with nothing newer than what it stored.
+    for (;;) {
+      const sessionSaved = await flushSession()
+      // Read AFTER the wait. The markers of the render that handled the click would
+      // replace a photo selected meanwhile with the older list, and the editor
+      // would open without it (review, 2026-12-23).
+      const live = getLiveSession()
+      try {
+        // Write the CURRENT picks here, THEN flush — don't rely on the debounced
+        // [markers] effect having already scheduled the latest snapshot. A photo
+        // placed immediately before clicking (typically a no-GPS photo just dragged
+        // from the tray, the last action before sending) can be one render behind
+        // the pending write, so the flushed file would miss it even though the
+        // footer counts it: the "18 selected, 17 arrived" bug. Re-scheduling here
+        // makes the handoff file authoritative over the visible count;
+        // flushPendingMapPicks immediately drains this write.
+        if (storage && competitionDir && live) {
+          // Stamp each pick with its TP set-break sheet here too — this write must
+          // agree with the debounced [markers] effect, else a break toggled just
+          // before sending would be dropped from the authoritative handoff file.
+          // `resolveSetBreakName` applies the precision→no-break rule.
+          const breakName = resolveSetBreakName(effectiveDiscipline, live.setBreakWaypointName)
+          scheduleWriteMapPicks(
+            storage,
+            competitionDir,
+            buildMapPicks(live.markers, buildRouteWaypoints(live.exactPoints), breakName),
+          )
+        }
+        await flushPendingMapPicks()
+      } catch (err) {
+        console.error('Storing map-picks.json failed:', err)
+        return false
       }
-      await flushPendingMapPicks()
-    } catch (err) {
-      console.error('flushPendingMapPicks failed before nav:', err)
-      return false
+      if (!sessionSaved) return false
+      if (getLiveSession() === live && !hasUnsavedSession()) return true
     }
-    return sessionSaved
-  }, [flushSession, storage, competitionDir, markers, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
+  }, [flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
@@ -869,13 +899,13 @@ function App() {
    */
   const leaveFor = useCallback(async (target: 'home' | 'editor') => {
     setIsLeaving(true)
-    const saved = await saveBeforeLeaving()
+    const saved = await saveEverything()
     // Reset even when navigating: the browser may restore this very page from its
     // back/forward cache, and the buttons must work then.
     setIsLeaving(false)
     setLeaveTarget(saved ? null : target)
     if (saved) navigateTo(target)
-  }, [saveBeforeLeaving, navigateTo])
+  }, [saveEverything, navigateTo])
 
   // Phase 9 — Send-to-editor button handler, shared with the header button.
   const handleSendToEditor = useCallback(() => { void leaveFor('editor') }, [leaveFor])
@@ -884,8 +914,8 @@ function App() {
   const handleRetrySave = useCallback(async () => {
     // Replaces a "not saved" message of a photo import, which would otherwise
     // stay on screen after it stopped being true.
-    if (await flushSession()) setSnack({ severity: 'success', text: t('save.recovered') })
-  }, [flushSession, t])
+    if (await saveEverything()) setSnack({ severity: 'success', text: t('save.recovered') })
+  }, [saveEverything, t])
 
   // Phase 8a — mirror the in-memory photo markers into map-picks.json
   // every time they change. The writer debounces (300ms) so rapid flag
@@ -923,7 +953,9 @@ function App() {
   useEffect(() => {
     if (window.electronAPI?.isElectron || (saveStatus !== 'saving' && saveStatus !== 'failed')) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedSession() && !leavingUnsavedRef.current) e.preventDefault()
+      // A selection that is merely debounced does not ask: `pagehide` writes it.
+      const picksFailed = ['failed', 'retrying'].includes(getMapPicksSaveState())
+      if ((hasUnsavedSession() || picksFailed) && !leavingUnsavedRef.current) e.preventDefault()
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)

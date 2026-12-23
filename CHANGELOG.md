@@ -42,7 +42,8 @@ new desktop release.
   kept as a copy.
 - **Map Corridors shows whether your changes are saved** (saving, saved, not saved).
   A failed save stays on screen with a "Save again" button. It used to be visible
-  nowhere.
+  nowhere. This includes the selection of photos for the photo editor, which could
+  stay out of date after a failed save without any message.
 - **A photo import no longer reports success when the photos were not saved to the
   competition.** Large imports are saved as they go, so closing the app halfway
   keeps what has been imported. A photo file is no longer deleted when removing the
@@ -53,7 +54,8 @@ new desktop release.
 - **When you load several route files at once,** the app says which one it used and
   which it did not. The map shows one route at a time.
 - **Going from the map to the menu or the photo editor waits for the last save.** If
-  saving fails, the app asks whether to stay or to leave without saving.
+  saving fails, the app asks whether to stay or to leave without saving. A photo you
+  select during that wait reaches the editor too.
 
 ### Security
 - Special names such as `..` can no longer make the app delete or overwrite its whole

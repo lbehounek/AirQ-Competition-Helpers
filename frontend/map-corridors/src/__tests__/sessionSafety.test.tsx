@@ -10,6 +10,9 @@
  * - LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12: a damaged route file
  *   failed silently after replacing the stored original; extra files were ignored.
  * - STO-20, UX-N11, PAR-MC-19: leaving did not wait for the last save.
+ * - Review of this very change, 2026-12-23: the photo selection for the editor
+ *   (map-picks.json) went back to an older state when it was changed during that
+ *   wait, and a failed write of it was neither shown nor retried.
  *
  * The real App, session hook, translations and OPFS storage run here. Replaced
  * are only the browser's file system (in memory, failing the way a browser does),
@@ -104,6 +107,14 @@ let refuseWrite: (name: string) => boolean
 let holdWrite: ((name: string) => Promise<void> | undefined) | null
 const goHome = vi.fn()
 const navigateToApp = vi.fn()
+
+const PICKS = `${COMP}/map-picks.json`
+/** The photos the editor would open with. */
+const storedPicks = async () => ((await readJson(PICKS))?.picks ?? []).map((p: { photoId: string }) => p.photoId)
+/** Store a second photo next to pm-1, one that is not selected for the editor. */
+const addUnselectedPhoto = () => opfs.putText(SESSION, JSON.stringify({
+  ...storedSession(), markers: [marker('pm-1'), { ...marker('pm-2'), flag: undefined }],
+}))
 
 const readJson = async (path: string) => JSON.parse((await opfs.text(path)) ?? 'null')
 /** The KML text an export after a reload would be based on. */
@@ -305,6 +316,78 @@ describe('save status (LMC-N04, STO-N06, PAR-MC-07, UX-10)', () => {
     expect(screen.getByTestId('save-status')).toHaveTextContent('Ukládám…')
     await act(async () => { release() })
     await saveSucceeded()
+  })
+})
+
+describe('the photo selection for the editor (review of STO-N06 / STO-20, 2026-12-23)', () => {
+  beforeEach(async () => {
+    await addUnselectedPhoto()
+    await openMap()
+    await waitFor(async () => expect(await storedPicks()).toEqual(['pm-1'])) // the write of every open
+  })
+  const isPicks = (name: string) => name === 'map-picks.json'
+
+  it('is not reported as saved before a retry has stored it as well', async () => {
+    refuseWrite = (name) => isPicks(name) || name === 'session.json'
+    await act(async () => { latest.map!.onPhotoIncludeTrack!('pm-2') })
+    await settle(400) // the debounced write of the selection fails too
+
+    // Only the session can be stored now: that is not enough.
+    refuseWrite = isPicks
+    await click(/Uložit znovu/)
+    await settle()
+    expect(screen.queryByText('Změny jsou uložené.')).toBeNull()
+    await saveFailedIsShown()
+
+    refuseWrite = () => false
+    await click(/Uložit znovu/)
+    expect(await screen.findByText('Změny jsou uložené.')).toBeInTheDocument()
+    expect(await storedPicks()).toEqual(['pm-1', 'pm-2'])
+    expect(screen.getByTestId('save-status')).toHaveTextContent('Uloženo')
+    expect(screen.queryByTestId('save-failed')).toBeNull()
+  })
+
+  it('is shown as not saved when only its own write fails, and the browser asks', async () => {
+    refuseWrite = isPicks
+    await act(async () => { latest.map!.onPhotoIncludeTrack!('pm-2') })
+    await saveFailedIsShown()
+    expect(screen.getByTestId('save-status')).toHaveTextContent('Neuloženo')
+    const closing = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(closing)
+    expect(closing.defaultPrevented).toBe(true)
+  })
+
+  it('is written once more on pagehide after a failed write', async () => {
+    refuseWrite = isPicks
+    await act(async () => { latest.map!.onPhotoIncludeTrack!('pm-2') })
+    await settle(400)
+    refuseWrite = () => false
+    // The desktop menu shortcut: the editor opens without asking this page.
+    await act(async () => { window.dispatchEvent(new Event('pagehide')) })
+    await settle()
+    expect(await storedPicks()).toEqual(['pm-1', 'pm-2'])
+  })
+
+  it.each([
+    ['the session is being saved', 'session.json'],
+    ['the selection itself is being saved', 'map-picks.json'],
+  ])('keeps a photo selected while %s before leaving', async (_when, heldFile) => {
+    let release = () => {}
+    holdWrite = (name) => (name === heldFile ? new Promise((r) => { release = r }) : undefined)
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await click(/Editor fotek/)
+    await settle()
+    expect(navigateToApp).not.toHaveBeenCalled()
+    await act(async () => { latest.map!.onPhotoIncludeTrack!('pm-2') })
+
+    // What the editor finds at the moment it opens, not some time later.
+    let atOpening: Promise<string[]> | undefined
+    navigateToApp.mockImplementation(() => { atOpening = storedPicks() })
+    holdWrite = null
+    await act(async () => { release() })
+    await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1))
+    expect(await atOpening).toEqual(['pm-1', 'pm-2'])
+    expect((await readJson(SESSION)).markers.find((m: { id: string }) => m.id === 'pm-2').flag).toBe('pick-track')
   })
 })
 
