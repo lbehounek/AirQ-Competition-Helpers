@@ -33,7 +33,8 @@ new desktop release.
 - **Photo Helper:** the endless "Creating New Session..." screen is gone. A
   competition that is loading, missing or unreadable now says so in Czech or
   English, with a retry and a way back to the start, and is never replaced by a
-  new empty one.
+  new empty one. A browser that cannot save files is told so instead of being
+  asked to free up disk space.
 - **Photo Helper:** the first competition created in the editor is no longer
   listed twice, and deleting the last one opens a new one instead of a waiting
   screen.

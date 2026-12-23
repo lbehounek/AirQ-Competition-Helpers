@@ -34,10 +34,12 @@ beforeEach(async () => {
   Object.defineProperty(navigator, 'storage', {
     configurable: true, value: { getDirectory: async () => ({}), estimate: async () => ({}) },
   });
+  vi.stubGlobal('FileSystemFileHandle', class { createWritable() {} });
 });
 afterEach(() => {
   window.history.replaceState(null, '', '/');
   Reflect.deleteProperty(navigator, 'storage');
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -106,6 +108,14 @@ describe('start-up always ends in a defined state (2026-12-23)', () => {
     Reflect.deleteProperty(navigator, 'storage');
     Object.defineProperty(navigator, 'storage', { configurable: true, value: {} });
     storageFails = true;
+    const { result } = await start();
+    expect(result.current.startupFailure).toBe('unsupported');
+  });
+
+  it('says so when the browser can open storage but not write files (review, 2026-12-23)', async () => {
+    // Older Safari: getDirectory exists, FileSystemFileHandle.createWritable does not.
+    vi.stubGlobal('FileSystemFileHandle', class {});
+    storage.beforeWrite = () => { throw new TypeError('fh.createWritable is not a function'); };
     const { result } = await start();
     expect(result.current.startupFailure).toBe('unsupported');
   });

@@ -129,8 +129,12 @@ class StartupError extends Error {
  */
 function startupFailureFrom(err: unknown): StartupFailure {
   if (err instanceof StartupError) return err.reason;
-  const hasStorageApi = Boolean(window.electronAPI)
-    || typeof navigator.storage?.getDirectory === 'function';
+  // Both are needed: some browsers open the storage but cannot write files from
+  // a page, and there "free up disk space and retry" could never help.
+  const canStoreInBrowser = typeof navigator.storage?.getDirectory === 'function'
+    && typeof FileSystemFileHandle !== 'undefined'
+    && 'createWritable' in FileSystemFileHandle.prototype;
+  const hasStorageApi = Boolean(window.electronAPI) || canStoreInBrowser;
   return hasStorageApi ? 'storage' : 'unsupported';
 }
 
