@@ -26,6 +26,32 @@ const {
   coerceExportFileName,
 } = require('../lib/pathValidation');
 
+// SEC-10, 2026-12-23: `path.join(sessions, sanitizeFileName('..'))` was the storage
+// root itself, and "delete this session" then deleted every competition.
+describe('sanitizeFileName: names that are not names (SEC-10, 2026-12-23)', () => {
+  it.each(['.', '..', '...', ' .. ', '\x00..'])('replaces %j, which points at a directory', (input) => {
+    expect(sanitizeFileName(input)).toBe('file');
+  });
+
+  it('keeps dots that are part of a real name', () => {
+    expect(sanitizeFileName('.sample-pending')).toBe('.sample-pending');
+    expect(sanitizeFileName('a..b')).toBe('a..b');
+  });
+
+  it('judges the name after truncation, which can leave only dots', () => {
+    expect(sanitizeFileName('.'.repeat(128) + 'abc')).toBe('file');
+  });
+
+  it.each(['CON', 'nul', 'aux.json', 'Com1.jpg', 'lpt9'])('defuses the Windows device name %s', (input) => {
+    expect(sanitizeFileName(input)).toBe(`_${input}`);
+  });
+
+  it('leaves names that only start like a device name', () => {
+    expect(sanitizeFileName('console.json')).toBe('console.json');
+    expect(sanitizeFileName('com10')).toBe('com10');
+  });
+});
+
 describe('sanitizeFileName', () => {
   it('passes through clean ASCII identifiers unchanged', () => {
     expect(sanitizeFileName('comp-1234567890-abc123')).toBe('comp-1234567890-abc123');

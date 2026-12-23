@@ -12,9 +12,16 @@ const path = require('path');
 
 const MAX_USER_PATH_LEN = 4096;
 
+// Names Windows reserves for devices, with or without an extension: opening
+// `CON` or `nul.jpg` talks to the device instead of a file.
+const WINDOWS_DEVICE_NAME_RE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+
 // Strip path separators, control chars, and non-`[A-Za-z0-9._-]` content,
 // then truncate to 128. Falls back to `'file'` if every char gets stripped
-// (e.g. an all-whitespace input).
+// (e.g. an all-whitespace input) or if only dots are left: `.` and `..` are not
+// names but directions, and `path.join(sessions, '..')` made "delete this
+// session" delete the whole storage (SEC-10). Windows also resolves longer runs
+// of dots to the directory itself, hence all of them, not just the two.
 function sanitizeFileName(input) {
   if (typeof input !== 'string') return 'file';
   // Order matters: replace separators with `-` BEFORE the strict allowlist
@@ -25,7 +32,8 @@ function sanitizeFileName(input) {
     .trim();
   const normalized = stripped.replace(/[^A-Za-z0-9._-]/g, '-');
   const truncated = normalized.slice(0, 128);
-  return truncated.length > 0 ? truncated : 'file';
+  if (/^\.*$/.test(truncated)) return 'file';
+  return WINDOWS_DEVICE_NAME_RE.test(truncated) ? `_${truncated}` : truncated;
 }
 
 // Reject UNC paths (`\\server\share`, `//server/share`) and Windows device
@@ -61,10 +69,14 @@ function validateUserDir(input) {
 // path.sep)` — the trailing-separator check prevents prefix-confusion bugs
 // like `/foo/bar` matching `/foo/barbaz`. Accepts a `rootPath` so tests can
 // inject a tmpdir without depending on Electron's `app.getPath('userData')`.
-function validateStoragePath(inputPath, rootPath) {
+//
+// `allowRoot: false` additionally refuses the root itself. Use it for every path
+// that is about to be written or deleted; the root is only ever listed.
+function validateStoragePath(inputPath, rootPath, { allowRoot = true } = {}) {
   const resolvedRoot = path.resolve(rootPath);
   const resolved = path.resolve(inputPath);
-  if (!resolved.startsWith(resolvedRoot + path.sep) && resolved !== resolvedRoot) {
+  const isBelowRoot = resolved.startsWith(resolvedRoot + path.sep);
+  if (!isBelowRoot && !(allowRoot && resolved === resolvedRoot)) {
     throw new Error('Access denied: path outside storage directory');
   }
   return resolved;
