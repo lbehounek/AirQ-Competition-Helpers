@@ -1,0 +1,112 @@
+import { test, expect, type Page } from '@playwright/test'
+
+// TST-01 / TST-N01, 2026-12-23: no automated test opened Photo Helper or Map
+// Corridors in a browser, so a break in the WEB bundle alone (other renderer,
+// other storage, other URLs than the desktop app) kept every check green.
+
+/** Smallest valid PNG, returned for every map tile. */
+const BLANK_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+interface Watch {
+  /** Everything a healthy session must not produce, in the order it happened. */
+  problems: string[]
+  /** External map-tile URLs the map asked for. */
+  tiles: string[]
+}
+
+/**
+ * Collect console errors, uncaught errors and bad script responses from now on,
+ * and answer all external requests locally so that the result does not depend on
+ * a tile provider. Returns live arrays.
+ */
+async function watch(page: Page, baseURL: string): Promise<Watch> {
+  const seen: Watch = { problems: [], tiles: [] }
+  const isOwn = (url: string) => new URL(url).origin === new URL(baseURL).origin
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') seen.problems.push(`console: ${msg.text()}`)
+  })
+  page.on('pageerror', (err) => seen.problems.push(`uncaught: ${err.message}`))
+  page.on('requestfailed', (req) => {
+    // Leaving a page aborts whatever it was still loading; that is not a fault.
+    if (req.failure()?.errorText === 'net::ERR_ABORTED') return
+    if (isOwn(req.url())) seen.problems.push(`request failed: ${req.url()} (${req.failure()?.errorText})`)
+  })
+  page.on('response', (res) => {
+    if (!isOwn(res.url())) return
+    // Judged by URL, not by resource type: a worker is not a "script" there. A
+    // 200 with an HTML body is the failure that once left the map grey.
+    const isScript = new URL(res.url()).pathname.endsWith('.js')
+    const type = res.headers()['content-type'] ?? ''
+    if (res.status() >= 400 || (isScript && !type.includes('javascript'))) {
+      seen.problems.push(`bad response: ${res.status()} ${type} ${res.url()}`)
+    }
+  })
+
+  await page.context().route((url) => /^https?:$/.test(url.protocol) && !isOwn(url.href), async (route) => {
+    const url = route.request().url()
+    if (/\/tile\//.test(url)) seen.tiles.push(url)
+    await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG })
+  })
+
+  // First-run tours cover the page. Same keys as desktop/e2e/electronApp.ts;
+  // after a version bump the Home click below is blocked and names the overlay.
+  await page.addInitScript(() => {
+    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) {
+      window.localStorage.setItem(key, 'e2e')
+    }
+  })
+  return seen
+}
+
+test('landing → Map Corridors → home → Photo Helper → home in the built web bundle', async ({ page, baseURL }) => {
+  const seen = await watch(page, baseURL!)
+  const name = 'Web Smoke 2026'
+  const home = page.getByRole('button', { name: /Zpět do hlavního menu|Back to main menu/ })
+
+  await test.step('create a competition on the landing page', async () => {
+    await page.goto('/')
+    await page.getByRole('button', { name: /Nová soutěž|New Competition/i }).click()
+    await page.getByRole('textbox').fill(name)
+    await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
+    await expect(page.getByRole('combobox')).toContainText(name)
+    // Not the default, so the check below proves that the choice is handed over.
+    await page.getByRole('button', { name: 'Precision' }).click()
+    await expect(page.getByRole('button', { name: 'Precision' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  /** Open a sub-app from its card; it must receive the competition and discipline. */
+  const openApp = async (card: RegExp, path: string) => {
+    await page.getByRole('button', { name: card }).click()
+    await page.waitForURL((url) => url.pathname === path)
+    const params = new URL(page.url()).searchParams
+    expect(params.get('competitionId')).toMatch(/^comp-/)
+    expect(params.get('discipline')).toBe('precision')
+  }
+  /** Home must lead back to the landing with the competition still selected. */
+  const goHome = async () => {
+    await home.click()
+    await page.waitForURL((url) => url.pathname === '/')
+    await expect(page.getByRole('combobox')).toContainText(name)
+  }
+
+  await test.step('Map Corridors shows its map', async () => {
+    await openApp(/Umístění fotek|Photo Placement/, '/map-corridors/')
+    await expect(page.locator('[data-tour="import"]')).toBeVisible()
+    await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
+    // A renderer that died on start still leaves a canvas; it just asks for nothing.
+    await expect.poll(() => seen.tiles.length, { message: 'the map requested no tiles' }).toBeGreaterThan(0)
+    await goHome()
+  })
+
+  await test.step('Photo Helper shows its editor', async () => {
+    await openApp(/Foto editor|Photo Editor/, '/photo-helper/')
+    await expect(page.locator('[data-tour="layout"]')).toBeVisible()
+    await goHome()
+  })
+
+  expect(seen.problems).toEqual([])
+})

@@ -56,12 +56,36 @@ new desktop release.
 - **Going from the map to the menu or the photo editor waits for the last save.** If
   saving fails, the app asks whether to stay or to leave without saving. A photo you
   select during that wait reaches the editor too.
+- **Web version:** a page left open while a new version was published could later
+  load a web page instead of the program part it needed, and the browser could
+  remember that wrong answer for a year. Choosing a route file then did nothing,
+  without any message. A missing part is now reported as missing and never
+  remembered. Takes effect on the next web deployment.
+- **Web version:** a new version now shows up on the next page load. Until now
+  the browser could keep the old start page and tools for up to an hour after a
+  deployment.
+- **Windows app:** fixes made only in the code shared by both tools (for example
+  in how photos and competitions are saved) now produce a new Windows release.
+  Until now such a fix could be finished without ever reaching the download page.
+
+### Changed
+- **Windows app:** a new version appears on the download page only after all
+  automatic tests have passed on exactly that version. Until now it was published
+  while the tests were still running. When a version is held back, an issue in the
+  project says so and names the reason.
+- **Web version:** every change is now tried out automatically in a real browser,
+  from the start page through both tools and back.
 
 ### Security
 - Special names such as `..` can no longer make the app delete or overwrite its whole
   data folder instead of one competition.
 - Links are handed over to Windows only when they are web addresses or e-mail
   addresses. Blocked navigations used to be passed on whatever they pointed to.
+- **Web version:** after each deployment, all published program files are checked
+  for map access keys. Until now only one of them was.
+- The outdated scripts for uploading the web to the old server refuse to run with
+  incomplete settings, or with a target folder that is the account's home or root
+  directory in any spelling. They could delete everything in the server account.
 - Updated the desktop runtime to Electron 42.11.16 and refreshed web, build,
   and test dependencies. The dependency audit now reports no known
   vulnerabilities, including the previously unpatched archive-extraction

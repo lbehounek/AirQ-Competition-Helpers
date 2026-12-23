@@ -8,6 +8,7 @@ TODO.md
 
 # Playwright E2E artifacts
 test-results/
+test-results-web/
 playwright-report/
 playwright/.cache/
 

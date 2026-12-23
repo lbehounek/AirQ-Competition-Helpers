@@ -3,6 +3,9 @@ name: E2E (Electron)
 # Runs the Playwright end-to-end suite against the real Electron build. Electron
 # needs a desktop session, which the windows-latest runner provides. The sub-apps
 # are built first (served via the app:// protocol).
+#
+# Also called by build-desktop.yml: a drafted Windows release goes public only
+# after this passes on the commit being released.
 
 on:
   push:
@@ -10,16 +13,24 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Lets build-desktop.yml run this same suite as a job it waits for.
+  workflow_call:
 
 # A force-push while E2E is mid-run should cancel the superseded run rather
 # than stack a second 25-minute windows job on top of it.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref }}
-  # Cancel superseded PR runs (force-push churn), but NEVER a run on main: this
-  # workflow also fires on `push: main`, and two merges inside 25 minutes would
-  # otherwise cancel the first merge commit's verification, letting a commit land
-  # with no completed E2E.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # One group per COMMIT for everything except pull requests. A shared group on
+  # main loses runs in two ways: `cancel-in-progress` stops the running one, and
+  # even without it GitHub keeps a single PENDING run per group and drops it when
+  # a newer merge queues. Either way a commit could be tagged and released while
+  # its checks never finished (TST-N06 / SEC-N08). For a pull request the group
+  # stays the branch, so a new push still replaces the superseded run.
+  group: e2e-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Runs tests and uploads a report; it never writes to the repository.
+permissions:
+  contents: read
 
 jobs:
   e2e:
@@ -56,7 +67,7 @@ jobs:
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: frontend/desktop/playwright-report

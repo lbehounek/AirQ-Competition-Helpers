@@ -39,10 +39,13 @@ Will be used to generate relay instructions for construction, which is feasible 
 ```
 ├── frontend/
 │   ├── photo-helper/           # Photo editor (React + TypeScript, Material UI)
-│   └── map-corridors/          # Rally corridors helper (React + TypeScript)
-├── public_html/                # Built static assets for deployment
-├── deploy.dev.sh               # Development deployment script
-├── deploy.prod.sh              # Production deployment script
+│   ├── map-corridors/          # Rally corridors helper (React + TypeScript)
+│   ├── landing/                # Start page of the web version (competitions)
+│   ├── desktop/                # Windows app (Electron)
+│   ├── competitions/           # Competition list logic shared with the start page
+│   └── shared-*/               # Code shared by the apps
+├── scripts/                    # Web build, deployment and repository checks
+├── deployment/                 # Superseded rsync scripts (do not use)
 └── README.md
 ```
 
@@ -64,17 +67,31 @@ npm run dev
 
 ## Deployment
 
-Development server
+### Web
+
+The web version is hosted on Firebase Hosting:
+**https://airq-competition-helpers.web.app**. It is published by hand from a
+developer machine; CI builds and tests the bundle but never deploys it.
+
 ```bash
-./deploy.dev.sh
+bash scripts/deploy-web.sh         # preview channel, expires after 7 days
+bash scripts/deploy-web.sh live    # production
 ```
 
-Production server
-```bash
-./deploy.prod.sh
-```
+The script builds the start page and both tools, deploys them, and then checks
+what the server really returns. It exits with an error if that check fails.
+Details: [web-deploy runbook](./.claude/skills/web-deploy/SKILL.md).
 
-Make sure to configure `deploy.conf` based on your environment.
+The rsync scripts in `deployment/` are **deprecated**. They publish the old start
+page, which has no competition selection. They still run, but print a warning and
+refuse a `deploy.conf` without a user, host or target folder, or with a target
+that is the home or root directory.
+
+### Windows app
+
+Merging a pull request that changes the app builds a new Windows release. It
+becomes public only after the unit tests and the end-to-end tests pass on the
+merged commit; see [frontend/desktop](./frontend/desktop/README.md#cicd--releases).
 
 ## Documentation
 
