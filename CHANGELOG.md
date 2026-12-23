@@ -81,6 +81,8 @@ new desktop release.
   competition. It now keeps the damaged file, rebuilds the list from the
   competition folders and tells you how many competitions it found. If a
   competition's discipline is not recorded anywhere, the app asks you to check it.
+  This happens on the start page. Opening the photo editor directly (by a reload or
+  a bookmark) does not follow this rule yet.
 - **When the list cannot be read at all, the start page says so** and offers "Try
   again". It used to stay on "Loading…". Nothing is changed or created until the
   list can be read.
@@ -121,14 +123,41 @@ new desktop release.
 - **Web version:** a page left open while a new version was published could later
   load a web page instead of the program part it needed, and the browser could
   remember that wrong answer for a year. Choosing a route file then did nothing,
-  without any message. A missing part is now reported as missing and never
-  remembered. Takes effect on the next web deployment.
+  without any message. The server now answers that a missing part is missing, and
+  the browser no longer remembers it, so reloading the page is enough. Takes
+  effect on the next web deployment.
 - **Web version:** a new version now shows up on the next page load. Until now
   the browser could keep the old start page and tools for up to an hour after a
   deployment.
 - **Windows app:** fixes made only in the code shared by both tools (for example
   in how photos and competitions are saved) now produce a new Windows release.
   Until now such a fix could be finished without ever reaching the download page.
+- **A deleted competition no longer comes back** under a technical name when an old
+  Map Corridors tab or bookmark of it is opened again.
+- **"Send to editor" shows that it is saving** and cannot be clicked twice. With a
+  slow save it seemed to do nothing.
+- **Map Corridors says "Loading…" until the competition is open.** A file dropped
+  before that is ignored; it used to report a problem with the disk.
+- **On a phone, the "not saved" message of Map Corridors** has its button below the
+  text, so it no longer covers much of the map.
+- **Photo Helper (web build):** a competition is no longer reported as deleted when
+  the browser could not remove all its files. It stays in the list and is named, so
+  you can try again.
+- **Start page (web build):** a competition kept during a clean-up because it was
+  opened or changed meanwhile is named separately, and no longer offered for a retry
+  that could not succeed.
+- **Start page (web build):** the clean-up notice is readable on a phone; its buttons
+  are now below the text.
+- **Photo Helper (web build):** the clean-up window shows the creation date instead of
+  "Invalid Date" when the date of the last change is damaged.
+- **Photo Helper (web build) and the Windows app:** a competition kept during a
+  clean-up because it was opened or changed meanwhile is named separately, and no
+  longer offered for a retry that could not succeed.
+- **Windows app:** a clean-up no longer reports a competition as "could not delete"
+  when another running copy of the app had already deleted it, and shows the creation
+  date instead of "Invalid Date" when the date of the last change is damaged.
+- **Photo Helper (web build):** when deleting the open competition fails, its photos
+  stay visible instead of turning into broken images.
 - **Photo Helper:** on a phone, the "Saving photos…" notice is no longer cut off at
   the edge of the header.
 - **Photo Helper:** "Saving photos…" now appears as soon as you import photos, not

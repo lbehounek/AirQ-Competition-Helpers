@@ -146,7 +146,9 @@ ignore the result:
   (the index `lastModified` or, if newer, `corridors/session.json`), and the
   active competition is never offered. Every surface asks again right before
   each delete (`isStillCandidate`) and spares what was opened or changed since
-  the dialog listed it.
+  the dialog listed it. `deleteCandidates` reports those as `spared`, apart from
+  `failed`; every surface names both, but offers a retry only for failed ones.
+  The launcher has its own copy of that loop in `renderer/app.js`.
 
 ---
 
@@ -209,7 +211,9 @@ must not be lost, and the index is the only way the start page reaches them.
 - A damaged index is copied to `competitions-index.damaged-<time>.json` and rebuilt
   from the directories. The user sees how many competitions were found.
 - A missing or empty index is checked against the directories too. Directories
-  without content (left by a delete on the web) are skipped.
+  without content (left by a delete on the web) are skipped. A map session with no
+  route, markers or photos is not content: Map Corridors writes one for any
+  competition id it is opened with, a deleted one included.
 - Name, dates and photo count come from the competition itself. Discipline and
   working folder exist only in the index, so they come from the backup. When the
   discipline is not known, the user is asked to check it.

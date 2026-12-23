@@ -9,6 +9,7 @@ import type {
   CompetitionMetadata,
   CompetitionsIndex,
   CleanupCandidate,
+  CleanupOutcome,
   StorageStats
 } from '../types/competition';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidatePool } from '../types/api';
@@ -26,6 +27,7 @@ import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 // By path, not as `@airq/competitions`: declaring the workspace dependency
 // means changing pnpm-lock.yaml (docs/TECH_DEBT.md #22).
 import {
+  CandidateSparedError,
   deleteCandidates,
   findCleanupCandidates,
   isStillCandidate,
@@ -726,6 +728,15 @@ export class CompetitionService {
         this.storedPhotoIds.delete(id);
         this.unsavedPhotos.delete(id);
 
+        // OPFS swallows a file it could not remove (locked by another tab), so
+        // look at what is left. Dropping the entry anyway would report success
+        // while the photos kept taking up space with nothing pointing at them.
+        // After the tombstone, so a queued save cannot bring session.json back.
+        const left = await this.storage!.listDirectory(competitionDir);
+        if (left.length > 0) {
+          throw new Error(`Competition ${id} was not fully deleted: ${left.length} item(s) left`);
+        }
+
         // Note: For OPFS, we need to use a different approach
         // The storage abstraction handles directory deletion
         // For now, we'll use the parent to remove the entry
@@ -822,12 +833,13 @@ export class CompetitionService {
    * open or edit a competition while this one still shows the dialog. The open
    * competition is refused even if another tab made a different one active.
    *
-   * @returns the candidates that were NOT deleted (empty on full success).
+   * @returns the candidates that were NOT deleted: `failed` ones are worth a
+   *   retry, `spared` ones were refused by that check (both empty on success).
    */
   async performCleanup(
     candidates: CleanupCandidate[],
     openCompetitionId?: string,
-  ): Promise<CleanupCandidate[]> {
+  ): Promise<CleanupOutcome> {
     return deleteCandidates(candidates, async (candidate) => {
       const { id } = candidate.competition;
       const index = await this.getCompetitionsIndex();
@@ -837,7 +849,7 @@ export class CompetitionService {
         id === openCompetitionId ||
         !(await isStillCandidate(candidate, index, this.storage!, this.competitionsDir!))
       ) {
-        throw new Error(`Refusing to clean up a competition in use or changed since it was listed: ${id}`);
+        throw new CandidateSparedError(id);
       }
       await this.deleteCompetition(id);
     });

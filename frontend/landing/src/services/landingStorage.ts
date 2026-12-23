@@ -1,6 +1,7 @@
 import {
   addCompetition,
   createMetadata,
+  CandidateSparedError,
   findCleanupCandidates,
   isStillCandidate,
   loadCompetitionsIndex,
@@ -182,7 +183,8 @@ export class LandingStorage {
   /**
    * Delete one listed competition as part of a clean-up. Checked again against
    * the current index, because another tab may have opened or edited this very
-   * competition while the confirmation dialog was on screen; rejects then.
+   * competition while the confirmation dialog was on screen; rejects with
+   * `CandidateSparedError` then.
    */
   async cleanUpCompetition(candidate: CleanupCandidate): Promise<void> {
     const { id } = candidate.competition
@@ -190,7 +192,7 @@ export class LandingStorage {
     // Deleted by another tab meanwhile: the user has what they asked for.
     if (!index.competitions.some((c) => c.id === id)) return
     if (!(await isStillCandidate(candidate, index, this.storage!, this.competitionsDir!))) {
-      throw new Error(`Competition ${id} is in use or changed since it was listed`)
+      throw new CandidateSparedError(id)
     }
     await this.deleteCompetition(id)
   }

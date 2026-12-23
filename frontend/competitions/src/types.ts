@@ -36,9 +36,22 @@ export type CleanupReason = 'age' | 'excess';
 
 export interface CleanupCandidate {
   competition: CompetitionMetadata;
+  /**
+   * When it was last changed, in epoch ms, as the rule understood it. Show THIS
+   * date: `competition.lastModified` may be missing or unreadable.
+   */
+  changedAt: number;
   reason: CleanupReason;
   daysOld?: number;
   estimatedSizeMB?: number;
+}
+
+/** What a confirmed bulk delete did NOT delete; both lists empty = all gone. */
+export interface CleanupOutcome {
+  /** The delete itself went wrong; trying again makes sense. */
+  failed: CleanupCandidate[];
+  /** Left alone on purpose (opened or changed meanwhile); a retry cannot help. */
+  spared: CleanupCandidate[];
 }
 
 export interface CleanupSuggestion {

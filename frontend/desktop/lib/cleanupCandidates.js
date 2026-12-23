@@ -29,9 +29,10 @@ function lastChangeMs(competition) {
 /**
  * Pick the competitions to suggest for deletion, longest-untouched first.
  * Age counts from the LAST CHANGE and the active competition is never
- * returned, although it does count towards the limit.
+ * returned, although it does count towards the limit. `changedAt` (epoch ms) is
+ * the last change to show: the entry's own `lastModified` may be unreadable.
  *
- * @returns {Array<{competition: object, reason: 'age'|'excess', daysOld?: number}>}
+ * @returns {Array<{competition: object, changedAt: number, reason: 'age'|'excess', daysOld?: number}>}
  */
 function detectCleanupCandidates(index, options = {}) {
   const { now = Date.now(), maxAgeDays = MAX_AGE_DAYS, maxCount = MAX_COMPETITIONS } = options;
@@ -45,9 +46,9 @@ function detectCleanupCandidates(index, options = {}) {
   return deletable.flatMap(({ competition, changedAt }, position) => {
     const ageMs = now - changedAt;
     if (ageMs > maxAgeDays * DAY_MS) {
-      return [{ competition, reason: 'age', daysOld: Math.floor(ageMs / DAY_MS) }];
+      return [{ competition, changedAt, reason: 'age', daysOld: Math.floor(ageMs / DAY_MS) }];
     }
-    return position < excessCount ? [{ competition, reason: 'excess' }] : [];
+    return position < excessCount ? [{ competition, changedAt, reason: 'excess' }] : [];
   });
 }
 

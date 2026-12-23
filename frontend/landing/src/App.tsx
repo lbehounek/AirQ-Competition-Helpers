@@ -12,6 +12,7 @@ import type {
 } from '@airq/competitions'
 import { useI18n } from './contexts/I18nContext'
 import { landingStorage } from './services/landingStorage'
+import { alertWithButtonsSx } from './components/alertStyles'
 import { AppCard } from './components/AppCard'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
 import { CleanupBanner } from './components/CleanupBanner'
@@ -163,18 +164,7 @@ function LandingMain() {
           {loadFailed ? (
             <Alert
               severity="error"
-              // On a phone the button goes below the text; next to it, the text
-              // would be squeezed into a column one word wide.
-              sx={{
-                borderRadius: 2,
-                alignItems: 'center',
-                flexWrap: { xs: 'wrap', sm: 'nowrap' },
-                '& .MuiAlert-message': { flex: '1 1 0' },
-                '& .MuiAlert-action': {
-                  flexBasis: { xs: '100%', sm: 'auto' },
-                  justifyContent: 'flex-end',
-                },
-              }}
+              sx={alertWithButtonsSx}
               action={
                 <Button
                   color="error"

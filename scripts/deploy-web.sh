@@ -56,6 +56,9 @@ WEB_OUT="$WEB_OUT" bash scripts/build-web.sh
 # file itself stays beside firebase.json because Hosting resolves `public`
 # relative to the config file's own directory.
 GENERATED_CONFIG="$REPO_ROOT/.firebase-deploy.generated.json"
+# Removed however the script ends: `set -e` leaves at a failed deploy, long before
+# the last line. Single generated file, safe to remove; every run writes it anew.
+trap 'rm -f "$GENERATED_CONFIG"' EXIT
 node scripts/hosting-config.mjs "$WEB_OUT" "$GENERATED_CONFIG"
 CONFIG_ARG=(--config "$GENERATED_CONFIG")
 echo "=== Generated $GENERATED_CONFIG (public -> $WEB_OUT) ==="
@@ -98,9 +101,6 @@ FAIL=0
 # is a failure, never "clean". `|| FAIL=1` keeps `set -e` from ending the run
 # before the verdict below is printed.
 node scripts/check-web-hosting.mjs "$BASE" "$WEB_OUT" || FAIL=1
-
-# Single generated file, safe to remove; it is regenerated on every run.
-rm -f "$GENERATED_CONFIG"
 
 [ "$FAIL" = "0" ] || { echo "=== VERIFICATION FAILED — investigate before announcing ===" >&2; exit 1; }
 echo "=== Deployed and verified: $BASE ==="

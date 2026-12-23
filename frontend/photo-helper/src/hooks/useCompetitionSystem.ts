@@ -7,6 +7,7 @@ import type {
   Competition, 
   CompetitionMetadata, 
   CleanupCandidate,
+  CleanupOutcome,
   StorageStats
 } from '../types/competition';
 import type { ApiPhotoSession, ApiPhoto, ApiPhotoSet, CandidateFlag, AddPhotosResult } from '../types/api';
@@ -296,8 +297,8 @@ export interface UseCompetitionSystemResult {
   cleanupCandidates: CleanupCandidate[];
   storageStats: StorageStats | null;
   checkCleanupNeeded: () => Promise<void>;
-  /** Resolves to the candidates that could not be deleted (empty = all gone). */
-  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupCandidate[]>;
+  /** Resolves to what was not deleted, split by whether a retry can help. */
+  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupOutcome>;
   dismissCleanup: () => void;
   
   // Utilities
@@ -1665,14 +1666,16 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   const performCleanup = useCallback(async (candidates: CleanupCandidate[]) => {
     // The open competition is never deleted here, so there is nothing to
     // reload into the editor afterwards.
-    const failed = await competitionService.performCleanup(
+    const outcome = await competitionService.performCleanup(
       candidates,
       currentCompetitionRef.current?.id,
     );
-    // An empty list closes the dialog; what is left stays listed for a retry.
-    setCleanupCandidates(failed);
     await refreshCompetitions();
-    return failed;
+    // An empty list closes the dialog, unless it has spared ones to name; what
+    // failed stays listed for a retry. Set last, right before the dialog gets
+    // the outcome, so that it does not vanish and reappear in between.
+    setCleanupCandidates(outcome.failed);
+    return outcome;
   }, [refreshCompetitions]);
 
   const dismissCleanup = useCallback(() => {

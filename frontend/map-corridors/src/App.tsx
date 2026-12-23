@@ -1190,8 +1190,9 @@ function App() {
     if (!isFileDrag) return
     e.preventDefault()
     e.stopPropagation()
-    if (!isDragOver) setIsDragOver(true)
-  }, [isDragOver])
+    // No invitation to drop while a drop would be ignored; see `importFiles`.
+    if (!isDragOver && !isLoading) setIsDragOver(true)
+  }, [isDragOver, isLoading])
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -1201,6 +1202,11 @@ function App() {
 
   /** Route a drop or a file selection to the route and photo imports. */
   const importFiles = useCallback(async (files: File[]): Promise<void> => {
+    // Until the stored session is open there is nothing to import into. The route
+    // import would be refused and blame a full disk; the "Loading…" message is on
+    // screen instead. The callers have already kept the browser from opening the
+    // dropped file in place of the app.
+    if (isLoading) return
     const { kml, image, unsupported } = classifyDroppedFiles(files)
     if (unsupported.length > 0) {
       setSnack({
@@ -1214,7 +1220,7 @@ function App() {
     if (kml.length) tasks.push(onFiles(kml))
     if (image.length) tasks.push(handlePhotoFiles(image))
     await Promise.all(tasks)
-  }, [onFiles, handlePhotoFiles, t])
+  }, [isLoading, onFiles, handlePhotoFiles, t])
 
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     const types = e.dataTransfer?.types ? Array.from(e.dataTransfer.types as any) : []
@@ -1697,7 +1703,7 @@ function App() {
                   variant="outlined"
                   onClick={handleSendToEditor}
                   disabled={isLeaving}
-                  startIcon={<PhotoCamera sx={{ fontSize: 18 }} />}
+                  startIcon={isLeaving ? <CircularProgress size={18} color="inherit" /> : <PhotoCamera sx={{ fontSize: 18 }} />}
                   sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 0.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' } }}
                 >
                   {t('app.openEditor')}
@@ -1727,10 +1733,10 @@ function App() {
             '& .MuiFormControlLabel-label': { color: 'white', fontSize: '0.8rem' },
             '& .MuiCheckbox-root': { color: 'rgba(255,255,255,0.7)', '&.Mui-checked': { color: 'white' } },
           }}>
-            <input type="file" multiple ref={fileInputRef} onChange={onFileInputChange} accept=".kml,.gpx,.jpg,.jpeg,.png,application/vnd.google-earth.kml+xml,application/gpx+xml,image/jpeg,image/png" style={{ display: 'none' }} />
-            <Button variant="contained" size="small" onClick={onClickSelectFile} data-tour="import">{t('app.selectKml')}</Button>
+            <input type="file" multiple ref={fileInputRef} disabled={isLoading} onChange={onFileInputChange} accept=".kml,.gpx,.jpg,.jpeg,.png,application/vnd.google-earth.kml+xml,application/gpx+xml,image/jpeg,image/png" style={{ display: 'none' }} />
+            <Button variant="contained" size="small" onClick={onClickSelectFile} disabled={isLoading} data-tour="import">{t('app.selectKml')}</Button>
             {sampleAvailable && (
-              <Button variant="outlined" size="small" onClick={loadSample}>{t('app.loadSample')}</Button>
+              <Button variant="outlined" size="small" onClick={loadSample} disabled={isLoading}>{t('app.loadSample')}</Button>
             )}
             {(session?.leftSegments || session?.rightSegments || session?.gates) && (
               <Button variant="outlined" size="small" onClick={handleExportKML} startIcon={<Download sx={{ fontSize: 16 }} />}>{t('app.exportKml')}</Button>
@@ -1818,6 +1824,16 @@ function App() {
                 <Alert severity="warning">{t('opfs.warning')}</Alert>
               </Box>
             )}
+            {/* Over the map, not above it: the map must not change its size when
+                the message goes away. A failed load has its own dialog, which
+                shows the retry as well. */}
+            {isLoading && !loadError && (
+              <Box sx={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 20 }}>
+                <Alert severity="info" icon={<CircularProgress size={18} />} data-testid="session-loading">
+                  {t('load.loading')}
+                </Alert>
+              </Box>
+            )}
             {isDragOver && (
               <Box sx={{
                 position: 'absolute', inset: 0, zIndex: 10,
@@ -1895,6 +1911,7 @@ function App() {
               onPhotoSetFlag={handlePhotoSetFlag}
               onNoGpsPhotoClick={handleNoGpsPhotoClick}
               onSendToEditor={competitionId ? handleSendToEditor : undefined}
+              sending={isLeaving}
               onPhotoDelete={handleRequestDeletePhoto}
               onPhotoRename={handlePhotoRename}
               onCompareVariants={handleCompareVariants}

@@ -4,7 +4,7 @@
 // `desktop/lib/cleanupCandidates.js`; both are pinned to the same decision
 // table, `__tests__/fixtures/cleanupCases.mjs`. Change them together.
 
-import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex } from './types';
+import type { CleanupCandidate, CleanupOutcome, CompetitionMetadata, CompetitionsIndex } from './types';
 import { MAX_AGE_DAYS, MAX_COMPETITIONS } from './constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -66,9 +66,9 @@ export function detectCleanupCandidates(
   return deletable.flatMap(({ competition, changedAt }, position): CleanupCandidate[] => {
     const ageMs = now - changedAt;
     if (ageMs > maxAgeDays * DAY_MS) {
-      return [{ competition, reason: 'age', daysOld: Math.floor(ageMs / DAY_MS) }];
+      return [{ competition, changedAt, reason: 'age', daysOld: Math.floor(ageMs / DAY_MS) }];
     }
-    return position < excessCount ? [{ competition, reason: 'excess' }] : [];
+    return position < excessCount ? [{ competition, changedAt, reason: 'excess' }] : [];
   });
 }
 
@@ -180,28 +180,44 @@ export async function isStillCandidate<Dir>(
 }
 
 /**
+ * Thrown by a `deleteOne` callback that refuses to delete, because
+ * `isStillCandidate` said no. Told apart from a real failure: pressing "delete"
+ * again compares with the same old list and would be refused every time.
+ */
+export class CandidateSparedError extends Error {
+  constructor(id: string) {
+    super(`Competition ${id} is in use or changed since it was listed`);
+    this.name = 'CandidateSparedError';
+  }
+}
+
+/**
  * Delete confirmed candidates one after another.
  *
  * Sequential because every delete rewrites the same index file. One failure
  * must not abandon the rest, so it is logged and collected instead of thrown.
  *
  * @param onProgress called before each delete with its 1-based position.
- * @returns the candidates that could NOT be deleted (empty on full success).
+ * @returns the candidates that were NOT deleted, split by whether a retry helps.
  */
 export async function deleteCandidates(
   candidates: CleanupCandidate[],
   deleteOne: (candidate: CleanupCandidate) => Promise<unknown>,
   onProgress?: (candidate: CleanupCandidate, position: number) => void,
-): Promise<CleanupCandidate[]> {
-  const failed: CleanupCandidate[] = [];
+): Promise<CleanupOutcome> {
+  const outcome: CleanupOutcome = { failed: [], spared: [] };
   for (const [i, candidate] of candidates.entries()) {
     onProgress?.(candidate, i + 1);
     try {
       await deleteOne(candidate);
     } catch (error) {
+      if (error instanceof CandidateSparedError) {
+        outcome.spared.push(candidate);
+        continue;
+      }
       console.error('Cleanup failed for', candidate.competition.id, error);
-      failed.push(candidate);
+      outcome.failed.push(candidate);
     }
   }
-  return failed;
+  return outcome;
 }

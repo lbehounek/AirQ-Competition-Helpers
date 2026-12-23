@@ -453,13 +453,36 @@ header p {
 }
 
 .cleanup-status,
-.cleanup-error {
+.cleanup-error,
+.cleanup-spared {
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
 
 .cleanup-error {
   color: #C53030;
+}
+
+.cleanup-spared {
+  color: #92400E;
+}
+
+/* Two labelled buttons with icons do not fit side by side in a narrow window. */
+.cleanup-dialog .competition-create-actions {
+  flex-wrap: wrap;
+}
+
+.cleanup-dialog .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.btn-icon {
+  flex: none;
 }
 
 .cleanup-dialog .btn:disabled {

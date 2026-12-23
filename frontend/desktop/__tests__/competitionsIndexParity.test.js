@@ -28,6 +28,12 @@ const session = (over = {}) => ({
   sets: { set1: { photos: [1, 2] }, set2: { photos: [3] } }, ...over,
 });
 
+/** corridors/session.json as Map Corridors stores it when it is merely opened. */
+const untouchedMap = (over = {}) => ({
+  id: 'corridors-x', version: 1, mapStyleId: 'mapbox-streets', discipline: 'rally', geojson: null,
+  leftSegments: null, markers: [], groundMarkers: [], noGpsPhotos: [], noGpsTrayOpen: true, ...over,
+});
+
 /** Files below the storage root; a string is written as is, anything else as JSON. */
 const FIXTURES = {
   'nothing at all': {},
@@ -67,8 +73,29 @@ const FIXTURES = {
     'competitions-index.json': [1, 2], [`competitions/${A}/session.json`]: session(),
   },
   'evidence in the corridors session only': {
-    [`competitions/${A}/corridors/session.json`]: { discipline: 'precision' },
-    [`competitions/${B}/corridors/session.json`]: { discipline: 'rally' },
+    [`competitions/${A}/corridors/session.json`]: untouchedMap({ discipline: 'precision', markers: [{ id: 'm' }] }),
+    [`competitions/${B}/corridors/session.json`]: untouchedMap({ geojson: { type: 'FeatureCollection', features: [] } }),
+  },
+  // The parity alone would also hold if both implementations were wrong, so the
+  // expected ids of these two are checked as well; see EXPECTED_IDS.
+  'folders that Map Corridors created again after a delete': {
+    'competitions-index.json': index([]),
+    [`competitions/${A}/corridors/session.json`]: untouchedMap(), [`competitions/${A}/photos/`]: null,
+    [`competitions/${A}/map-picks.json`]: { picks: [] },
+    [`competitions/${B}/corridors/session.json`]: untouchedMap({ discipline: 'precision' }),
+  },
+  'a map session next to other content': {
+    'competitions/comp-ground/corridors/session.json': untouchedMap({ groundMarkers: [{ id: 'g' }] }),
+    'competitions/comp-tray/corridors/session.json': untouchedMap({ noGpsPhotos: [{ photoId: 'p' }] }),
+    'competitions/comp-odd/corridors/session.json': untouchedMap({ markers: { broken: true } }),
+    'competitions/comp-list/corridors/session.json': [],
+    'competitions/comp-half/corridors/session.json': '{"half',
+    'competitions/comp-photo/corridors/session.json': untouchedMap(),
+    'competitions/comp-photo/photos/p1.jpg': 'JPEG',
+    'competitions/comp-copy/corridors/session.json': untouchedMap(),
+    'competitions/comp-copy/corridors/session.damaged-x.json': '"{half"',
+    'competitions/comp-new/corridors/session.json': untouchedMap(),
+    'competitions/comp-new/session.json': session({ sets: {} }),
   },
   'folders without content': {
     [`competitions/${A}/`]: null, [`competitions/${B}/photos/`]: null,
@@ -76,6 +103,15 @@ const FIXTURES = {
   },
   'a damaged index and no folders': { 'competitions-index.json': '{' },
   'an index that cannot be read': { 'competitions-index.json/': null, [`competitions/${A}/session.json`]: session() },
+};
+
+/** Ids both implementations must list, where agreeing with each other is not enough. */
+const EXPECTED_IDS = {
+  // Regression, 2026-12-23: a deleted competition came back named by its raw id.
+  'folders that Map Corridors created again after a delete': [],
+  'a map session next to other content': [
+    'comp-copy', 'comp-ground', 'comp-half', 'comp-list', 'comp-new', 'comp-odd', 'comp-photo', 'comp-tray',
+  ],
 };
 
 let tmp;
@@ -147,6 +183,7 @@ it.each(Object.entries(FIXTURES))('web and desktop agree on %s', async (name, fi
   const desktop = await outcome(() => loadDesktop(desktopRoot, { now: NOW }));
 
   expect(desktop).toEqual(web);
+  if (EXPECTED_IDS[name]) expect(web.index.competitions.map((c) => c.id).sort()).toEqual(EXPECTED_IDS[name]);
   if (name === 'nothing at all') return; // only the web stores an empty index
   expect(stored(desktopRoot)).toEqual(stored(webRoot));
 });

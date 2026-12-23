@@ -110,13 +110,22 @@
          comes first and takes the initial focus, so a stray Enter is safe. -->
     <dialog class="cleanup-dialog" id="cleanup-dialog" aria-labelledby="cleanup-title">
       <h2 class="competition-create-title" id="cleanup-title" data-i18n="competition.cleanupTitle">Smazat staré soutěže?</h2>
-      <p data-i18n="competition.cleanupWarning">Tyto soutěže budou trvale smazány včetně všech fotek. Akci nelze vrátit zpět.</p>
+      <p id="cleanup-warning" data-i18n="competition.cleanupWarning">Tyto soutěže budou trvale smazány včetně všech fotek. Akci nelze vrátit zpět.</p>
       <ul class="cleanup-list" id="cleanup-list"></ul>
       <p class="cleanup-status hidden" id="cleanup-status" role="status"></p>
       <p class="cleanup-error hidden" id="cleanup-error" role="alert"></p>
+      <p class="cleanup-spared hidden" id="cleanup-spared" role="alert"></p>
+      <!-- Labels sit in their own <span>: translating or counting rewrites the
+           text of an element, which would remove an icon next to it. -->
       <div class="competition-create-actions">
-        <button id="cleanup-cancel" class="btn" autofocus data-i18n="competition.cancelDelete">Zrušit</button>
-        <button id="cleanup-confirm" class="btn btn-delete-confirm"></button>
+        <button id="cleanup-cancel" class="btn" autofocus>
+          <svg class="btn-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <span id="cleanup-cancel-label" data-i18n="competition.cancelDelete">Zrušit</span>
+        </button>
+        <button id="cleanup-confirm" class="btn btn-delete-confirm">
+          <svg class="btn-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+          <span id="cleanup-confirm-label"></span>
+        </button>
       </div>
     </dialog>
 

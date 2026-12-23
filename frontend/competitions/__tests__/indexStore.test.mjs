@@ -203,6 +203,47 @@ describe('loadCompetitionsIndex: a missing or empty index', () => {
     expect(index.competitions.map((c) => c.id)).toEqual([PRECISION]);
   });
 
+  describe('a directory that only Map Corridors was opened for (review, 2026-12-23)', () => {
+    /** What opening the map stores for a competition id without any data. */
+    const openMap = (over = {}) => root.putText(
+      `competitions/${RALLY}/corridors/session.json`,
+      JSON.stringify({ discipline: 'rally', geojson: null, markers: [], groundMarkers: [], noGpsPhotos: [], ...over }),
+    );
+    const EMPTY = '{"competitions":[],"activeCompetitionId":null,"version":1}';
+
+    it('does not bring the deleted competition back', async () => {
+      // The last competition was deleted; an old tab or bookmark was opened then.
+      await root.putText(COMPETITIONS_INDEX_FILE, EMPTY);
+      await openMap();
+      await root.putText(`competitions/${RALLY}/map-picks.json`, '{"picks":[]}');
+      await (await (await root.getDirectoryHandle('competitions')).getDirectoryHandle(RALLY))
+        .getDirectoryHandle('photos', { create: true });
+
+      expect(await load()).toEqual({
+        index: { competitions: [], activeCompetitionId: null, version: 1 },
+        recovery: null,
+      });
+    });
+
+    it.each([
+      ['a route', { geojson: { type: 'FeatureCollection', features: [] } }],
+      ['a photo on the map', { markers: [{ id: 'm' }] }],
+      ['a ground marker', { groundMarkers: [{ id: 'g' }] }],
+      ['a photo without a position', { noGpsPhotos: [{ photoId: 'p' }] }],
+      ['a list of an unexpected type', { markers: { broken: true } }],
+    ])('still recovers one whose map holds %s', async (_kind, over) => {
+      await root.putText(COMPETITIONS_INDEX_FILE, EMPTY);
+      await openMap(over);
+      expect((await load()).index.competitions.map((c) => c.id)).toEqual([RALLY]);
+    });
+
+    it('still recovers one with the copy of a damaged map', async () => {
+      await openMap();
+      await root.putText(`competitions/${RALLY}/corridors/session.damaged-x.json`, '"{half"');
+      expect((await load()).index.competitions.map((c) => c.id)).toEqual([RALLY]);
+    });
+  });
+
   it('keeps a competition that has photos but no session', async () => {
     await root.putText(`competitions/${RALLY}/photos/p1.jpg`, 'jpeg');
     expect((await load()).index.competitions.map((c) => c.id)).toEqual([RALLY]);

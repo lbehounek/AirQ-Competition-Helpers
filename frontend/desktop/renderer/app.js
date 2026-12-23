@@ -47,7 +47,10 @@ const translations = {
     'competition.cleanupDetail': 'Poslední změna: {date} · Fotek: {photos}',
     'competition.cleanupConfirm': 'Trvale smazat ({count})',
     'competition.cleanupProgress': 'Mažu {current} z {total}: {name}',
-    'competition.cleanupPartial': 'Nepodařilo se smazat: {names}. Zkuste to znovu. Soutěž, která je otevřená nebo se od zobrazení seznamu změnila, se nesmaže.',
+    'competition.cleanupPartial': 'Nepodařilo se smazat: {names}. Zkuste to znovu.',
+    'competition.cleanupSpared': 'Ponecháno: {names}. Soutěž je otevřená, od zobrazení seznamu se změnila, nebo už není nad limitem.',
+    'competition.cleanupDone': 'Vyčištění dokončeno',
+    'competition.cleanupClose': 'Zavřít',
     'discipline.precision': 'Precision',
     'discipline.rally': 'Rally',
     'competition.createTitle': 'Nová soutěž',
@@ -124,7 +127,10 @@ const translations = {
     'competition.cleanupDetail': 'Last change: {date} · Photos: {photos}',
     'competition.cleanupConfirm': 'Delete permanently ({count})',
     'competition.cleanupProgress': 'Deleting {current} of {total}: {name}',
-    'competition.cleanupPartial': 'Could not delete: {names}. Please try again. A competition that is open or has changed since this list was shown is not deleted.',
+    'competition.cleanupPartial': 'Could not delete: {names}. Please try again.',
+    'competition.cleanupSpared': 'Kept: {names}. It is open, has changed since this list was shown, or is no longer over the limit.',
+    'competition.cleanupDone': 'Clean-up finished',
+    'competition.cleanupClose': 'Close',
     'discipline.precision': 'Precision',
     'discipline.rally': 'Rally',
     'competition.createTitle': 'New competition',
@@ -781,11 +787,16 @@ const cleanupText = document.getElementById('cleanup-text');
 const cleanupActionBtn = document.getElementById('cleanup-action');
 const cleanupDismissBtn = document.getElementById('cleanup-dismiss');
 const cleanupDialog = document.getElementById('cleanup-dialog');
+const cleanupTitle = document.getElementById('cleanup-title');
+const cleanupWarning = document.getElementById('cleanup-warning');
 const cleanupList = document.getElementById('cleanup-list');
 const cleanupStatus = document.getElementById('cleanup-status');
 const cleanupError = document.getElementById('cleanup-error');
+const cleanupSpared = document.getElementById('cleanup-spared');
 const cleanupCancelBtn = document.getElementById('cleanup-cancel');
+const cleanupCancelLabel = document.getElementById('cleanup-cancel-label');
 const cleanupConfirmBtn = document.getElementById('cleanup-confirm');
+const cleanupConfirmLabel = document.getElementById('cleanup-confirm-label');
 
 let cleanupCandidates = [];
 // What the open dialog shows. Kept apart from `cleanupCandidates`, which a
@@ -836,9 +847,26 @@ function setCleanupLine(el, text) {
   el.classList.toggle('hidden', !text);
 }
 
-/** List exactly what "Delete" will remove: name, reason, last change, photo count. */
+/** Show another translation in `el`, one that survives a switch of the language. */
+function setI18nText(el, key) {
+  el.dataset.i18n = key;
+  el.textContent = t(key);
+}
+
+/** Comma-separated names for the messages of the dialog. */
+const namesOf = (candidates) => candidates.map(c => c.competition.name).join(', ');
+
+/**
+ * List exactly what "Delete" will remove: name, reason, last change, photo
+ * count. With nothing left to delete the dialog is open only to say what was
+ * spared, so it offers just "Close".
+ */
 function renderCleanupDialog() {
-  cleanupList.replaceChildren(...cleanupListed.map(({ competition, reason, daysOld }) => {
+  const finished = cleanupListed.length === 0;
+  setI18nText(cleanupTitle, finished ? 'competition.cleanupDone' : 'competition.cleanupTitle');
+  setI18nText(cleanupCancelLabel, finished ? 'competition.cleanupClose' : 'competition.cancelDelete');
+  for (const el of [cleanupWarning, cleanupList, cleanupConfirmBtn]) el.classList.toggle('hidden', finished);
+  cleanupList.replaceChildren(...cleanupListed.map(({ competition, changedAt, reason, daysOld }) => {
     const row = document.createElement('li');
     const name = document.createElement('strong');
     name.textContent = competition.name;
@@ -847,14 +875,15 @@ function renderCleanupDialog() {
       ? tf('competition.cleanupReasonAge', { days: daysOld })
       : t('competition.cleanupReasonExcess');
     const facts = tf('competition.cleanupDetail', {
-      date: new Date(competition.lastModified || competition.createdAt).toLocaleDateString(currentLocale),
+      // The date the rule decided by; `lastModified` itself may be unreadable.
+      date: new Date(changedAt).toLocaleDateString(currentLocale),
       photos: competition.photoCount || 0,
     });
     detail.textContent = `${why} · ${facts}`;
     row.append(name, detail);
     return row;
   }));
-  cleanupConfirmBtn.textContent = tf('competition.cleanupConfirm', { count: cleanupListed.length });
+  cleanupConfirmLabel.textContent = tf('competition.cleanupConfirm', { count: cleanupListed.length });
   cleanupConfirmBtn.disabled = cleanupInFlight;
   cleanupCancelBtn.disabled = cleanupInFlight;
 }
@@ -864,60 +893,78 @@ function showCleanupDialog() {
   cleanupListed = cleanupCandidates;
   setCleanupLine(cleanupStatus, '');
   setCleanupLine(cleanupError, '');
+  setCleanupLine(cleanupSpared, '');
   renderCleanupDialog();
   cleanupDialog.showModal();
 }
 
 /**
- * Whether a listed competition may still be deleted, asked right before doing
- * it: the user confirmed what the dialog showed, and it may have been opened or
- * edited since (a switch still in flight, a second running copy of the app).
+ * What to do with a listed competition, asked right before deleting it: the
+ * user confirmed what the dialog showed, and it may have been opened, edited or
+ * deleted since (a switch still in flight, a second running copy of the app).
  * Same condition as `isStillCandidate` in frontend/competitions/src/cleanup.ts.
+ *
+ * @returns {Promise<'delete'|'spare'|'gone'>}
  */
-async function isStillCleanupCandidate({ competition: listed }) {
-  // NaN (missing or damaged date) falls back to the creation date.
-  const lastChange = (c) => Date.parse(c.lastModified) || Date.parse(c.createdAt);
+async function recheckCleanupCandidate(listed) {
+  const { id } = listed.competition;
   const current = (await window.electronAPI.competitions.cleanupCandidates())
-    .find(c => c.competition.id === listed.id);
-  return Boolean(current) && lastChange(current.competition) <= lastChange(listed);
+    .find(c => c.competition.id === id);
+  if (current) return current.changedAt <= listed.changedAt ? 'delete' : 'spare';
+  // No longer a candidate: either it is in use again, or it does not exist.
+  const { competitions } = await window.electronAPI.competitions.list();
+  return competitions.some(c => c.id === id) ? 'spare' : 'gone';
 }
 
 /**
- * Delete the listed competitions one by one. A failure does not stop the
- * others; what could not be deleted stays listed, so the same button retries
- * exactly that.
+ * Delete the given candidates one by one; a failure does not stop the others.
+ * Counterpart of `deleteCandidates` in frontend/competitions/src/cleanup.ts.
+ *
+ * @returns {Promise<{failed: object[], spared: object[]}>} what was NOT
+ *   deleted: a retry makes sense for `failed`, but would be refused every time
+ *   for `spared`, because it compares with the same old list. One already
+ *   deleted elsewhere is in neither: the user has what they asked for.
+ */
+async function deleteCleanupCandidates(candidates) {
+  const outcome = { failed: [], spared: [] };
+  for (const [i, candidate] of candidates.entries()) {
+    const { id, name } = candidate.competition;
+    setCleanupLine(cleanupStatus, tf('competition.cleanupProgress', { current: i + 1, total: candidates.length, name }));
+    try {
+      const verdict = await recheckCleanupCandidate(candidate);
+      if (verdict === 'spare') outcome.spared.push(candidate);
+      if (verdict === 'delete') await window.electronAPI.competitions.delete(id);
+    } catch (err) {
+      console.error('Failed to clean up competition', id, err);
+      outcome.failed.push(candidate);
+    }
+  }
+  return outcome;
+}
+
+/**
+ * Delete everything listed, then close, or say what is left and why. Only what
+ * could not be deleted stays listed, so the same button retries exactly that.
  */
 async function confirmCleanup() {
   if (cleanupInFlight) return;
-  const doomed = cleanupListed;
-  const failed = [];
   cleanupInFlight = true;
   setCleanupLine(cleanupError, '');
+  setCleanupLine(cleanupSpared, '');
   renderCleanupDialog();
-  for (const [i, candidate] of doomed.entries()) {
-    const { id, name } = candidate.competition;
-    setCleanupLine(cleanupStatus, tf('competition.cleanupProgress', { current: i + 1, total: doomed.length, name }));
-    try {
-      if (!(await isStillCleanupCandidate(candidate))) {
-        throw new Error('In use or changed since it was listed');
-      }
-      await window.electronAPI.competitions.delete(id);
-    } catch (err) {
-      console.error('Failed to clean up competition', id, err);
-      failed.push(candidate);
-    }
-  }
+  const { failed, spared } = await deleteCleanupCandidates(cleanupListed);
   await loadCompetitions();
   cleanupInFlight = false;
   setCleanupLine(cleanupStatus, '');
-  if (failed.length === 0) {
+  if (failed.length === 0 && spared.length === 0) {
     cleanupDialog.close();
     return;
   }
   cleanupListed = failed;
-  setCleanupLine(cleanupError, tf('competition.cleanupPartial', { names: failed.map(c => c.competition.name).join(', ') }));
+  setCleanupLine(cleanupError, failed.length > 0 ? tf('competition.cleanupPartial', { names: namesOf(failed) }) : '');
+  setCleanupLine(cleanupSpared, spared.length > 0 ? tf('competition.cleanupSpared', { names: namesOf(spared) }) : '');
   renderCleanupDialog();
-  // The failure must be seen even if the browser closed the dialog after all.
+  // The outcome must be seen even if the browser closed the dialog after all.
   if (!cleanupDialog.open) cleanupDialog.showModal();
 }
 

@@ -107,12 +107,27 @@ describe('isStillCandidate — checked again right before the delete', () => {
   });
 });
 
+// Review of PR #151, finding F5, 2026-12-23: a dialog that formatted
+// `lastModified` itself showed "Invalid Date" for a damaged entry.
+describe('changedAt — the date a dialog shows', () => {
+  it('is the last change, or the creation date when that is unreadable', () => {
+    const index = {
+      competitions: [entry('fine', 60, 50), entry('damaged', 60, 0, { lastModified: 'nonsense' })],
+      activeCompetitionId: null,
+      version: 1,
+    };
+    const shown = ops.detectCleanupCandidates(index, { now: NOW_MS })
+      .map((c) => [c.competition.id, new Date(c.changedAt).toISOString()]);
+    expect(shown).toEqual([['damaged', daysAgo(60)], ['fine', daysAgo(50)]]);
+  });
+});
+
 describe('deleteCandidates — bulk delete with progress and partial failure', () => {
   it('continues past a failure and returns exactly what was not deleted', async () => {
     const candidates = ['a', 'b', 'c'].map((id) => ({ competition: entry(id, 60, 50), reason: 'age' }));
     const deleted = [];
     const progress = [];
-    const failed = await ops.deleteCandidates(
+    const { failed, spared } = await ops.deleteCandidates(
       candidates,
       async ({ competition: { id } }) => {
         if (id === 'b') throw new Error('locked');
@@ -122,6 +137,19 @@ describe('deleteCandidates — bulk delete with progress and partial failure', (
     );
     expect(deleted).toEqual(['a', 'c']);
     expect(failed.map((c) => c.competition.id)).toEqual(['b']);
+    expect(spared).toEqual([]);
     expect(progress).toEqual([['a', 1], ['b', 2], ['c', 3]]);
+  });
+
+  // Review of PR #151, finding F4, 2026-12-23: a competition spared because it
+  // had been edited was offered for a retry that could never succeed.
+  it('reports a refused competition apart from a failed one', async () => {
+    const candidates = ['locked', 'edited'].map((id) => ({ competition: entry(id, 60, 50), reason: 'age' }));
+    const { failed, spared } = await ops.deleteCandidates(candidates, async ({ competition: { id } }) => {
+      if (id === 'edited') throw new ops.CandidateSparedError(id);
+      throw new Error('locked');
+    });
+    expect(failed.map((c) => c.competition.id)).toEqual(['locked']);
+    expect(spared.map((c) => c.competition.id)).toEqual(['edited']);
   });
 });

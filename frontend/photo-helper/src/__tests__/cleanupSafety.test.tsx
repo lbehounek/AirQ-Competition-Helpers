@@ -141,6 +141,16 @@ describe('editor clean-up dialog', () => {
     expect((deleteButton() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  // Review of PR #151, finding F5, 2026-12-23: an entry without a readable last
+  // change is judged by its creation date, but was shown as "Invalid Date".
+  it('shows the creation date when the last change is unreadable', async () => {
+    const damaged = { ...(await seed('comp-damaged', 60, 60)), lastModified: 'nonsense' };
+    await writeIndex([await seed('comp-open', 1, 1), damaged], 'comp-open');
+    await renderEditorCleanup();
+    const line = await screen.findByText(/^cleanup\.lastChange/);
+    expect(line.textContent).toContain(new Date(daysAgo(60)).toLocaleDateString('cs-CZ'));
+  });
+
   it('stays closed for a competition created long ago but changed recently', async () => {
     await writeIndex([await seed('comp-open', 5, 1), await seed('comp-early', 60, 2)], 'comp-open');
     await renderEditorCleanup();
@@ -205,6 +215,61 @@ describe('editor clean-up dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await storedIds()).toEqual(['comp-open']);
   });
+
+  // Review of PR #151, finding F4, 2026-12-23: a spared competition was offered
+  // for a retry that is refused every time, because it compares with the same
+  // old list.
+  it('names a spared competition apart from a failed one and retries only the failed one', async () => {
+    const [open, edited, stuckOne] = [
+      await seed('comp-open', 1, 1), await seed('comp-edited', 60, 60), await seed('comp-stuck', 60, 50),
+    ];
+    await writeIndex([open, edited, stuckOne], 'comp-open');
+    const realClear = storageMock.clearDirectory.bind(storageMock);
+    let stuck = true;
+    vi.spyOn(storageMock, 'clearDirectory').mockImplementation(async (dir) => {
+      if (stuck && dir.path.endsWith('comp-stuck')) throw new Error('locked');
+      return realClear(dir);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await renderEditorCleanup();
+    for (const box of await screen.findAllByRole('checkbox')) fireEvent.click(box);
+    // Another tab saves the competition while this dialog still lists it.
+    await writeIndex([open, { ...edited, lastModified: daysAgo(0) }, stuckOne], 'comp-open');
+    fireEvent.click(deleteButton());
+
+    const failed = await screen.findByText(/cleanup\.failed/);
+    expect(failed.textContent).toContain('Name comp-stuck');
+    expect(failed.textContent).not.toContain('Name comp-edited');
+    const spared = screen.getByText(/cleanup\.spared/);
+    expect(spared.textContent).toContain('Name comp-edited');
+    expect(spared.textContent).not.toContain('Name comp-stuck');
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+
+    stuck = false;
+    fireEvent.click(deleteButton());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await storedIds()).sort()).toEqual(['comp-edited', 'comp-open']);
+  });
+
+  it('stays open to name what was spared, offering only "Close"', async () => {
+    const [open, edited] = [await seed('comp-open', 1, 1), await seed('comp-edited', 60, 60)];
+    await writeIndex([open, edited], 'comp-open');
+    await renderEditorCleanup();
+    fireEvent.click(await screen.findByRole('checkbox'));
+    await writeIndex([open, { ...edited, lastModified: daysAgo(0) }], 'comp-open');
+    fireEvent.click(deleteButton());
+
+    const spared = await screen.findByText(/cleanup\.spared/);
+    expect(spared.textContent).toContain('Name comp-edited');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByText(/cleanup\.failed/)).toBeNull();
+    expect(within(screen.getByRole('dialog')).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['cleanup.close']);
+    fireEvent.click(screen.getByRole('button', { name: 'cleanup.close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await storedIds()).toEqual(['comp-open', 'comp-edited']);
+  });
 });
 
 describe('competitionService.performCleanup', () => {
@@ -219,13 +284,14 @@ describe('competitionService.performCleanup', () => {
 
     // Reachable with a second tab: it can switch the active competition while
     // this tab still shows the dialog.
-    const failed = await competitionService.performCleanup(
-      [open, active, old].map((competition) => ({ competition, reason: 'age' as const })),
+    const { failed, spared } = await competitionService.performCleanup(
+      [open, active, old].map((competition) => ({ competition, changedAt: Date.parse(competition.lastModified), reason: 'age' as const })),
       'comp-open',
     );
     expect(await storedIds()).toEqual(['comp-open', 'comp-active']);
     expect(await hasSession('comp-open')).toBe(true);
-    expect(failed.map((c) => c.competition.id)).toEqual(['comp-open', 'comp-active']);
+    expect(spared.map((c) => c.competition.id)).toEqual(['comp-open', 'comp-active']);
+    expect(failed).toEqual([]);
   });
 
   // Review of the clean-up change, 2026-12-23: the list is as old as the open
@@ -249,11 +315,47 @@ describe('competitionService.performCleanup', () => {
     );
     await storageMock.writeJSON(corridors, 'session.json', { updatedAt: daysAgo(0) });
 
-    const failed = await competitionService.performCleanup(listed, 'comp-open');
+    const { failed, spared } = await competitionService.performCleanup(listed, 'comp-open');
     expect(await storedIds()).toEqual(['comp-open', 'comp-edited', 'comp-routed']);
     expect(await hasSession('comp-edited')).toBe(true);
     expect(await hasSession('comp-routed')).toBe(true);
-    expect(failed.map((c) => c.competition.id)).toEqual(['comp-edited', 'comp-routed']);
+    expect(spared.map((c) => c.competition.id)).toEqual(['comp-edited', 'comp-routed']);
+    expect(failed).toEqual([]);
+  });
+});
+
+describe('a delete the browser did not finish', () => {
+  // Review of PR #151, finding F1, 2026-12-23: OPFS `clearDirectory` swallows a
+  // locked file and resolves, so the entry was dropped and the clean-up reported
+  // success while the photos kept taking up space with nothing pointing at them.
+  it('keeps the entry and names the competition when files are left behind', async () => {
+    await writeIndex(
+      [await seed('comp-open', 1, 1), await seed('comp-stuck', 60, 60), await seed('comp-old', 60, 50)],
+      'comp-open',
+    );
+    const realClear = storageMock.clearDirectory.bind(storageMock);
+    let stuck = true;
+    vi.spyOn(storageMock, 'clearDirectory').mockImplementation(async (dir) => {
+      if (stuck && dir.path.endsWith('comp-stuck')) return; // resolves, removes nothing
+      await realClear(dir);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await renderEditorCleanup();
+    for (const box of await screen.findAllByRole('checkbox')) fireEvent.click(box);
+    fireEvent.click(deleteButton());
+
+    const alert = await screen.findByText(/cleanup\.failed/);
+    expect(alert.textContent).toContain('Name comp-stuck');
+    expect(alert.textContent).not.toContain('Name comp-old');
+    expect((await storedIds()).sort()).toEqual(['comp-open', 'comp-stuck']);
+
+    // Once the lock is gone, the same button finishes the job.
+    stuck = false;
+    fireEvent.click(deleteButton());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await storedIds()).toEqual(['comp-open']);
+    expect(await hasSession('comp-stuck')).toBe(false);
   });
 });
 
