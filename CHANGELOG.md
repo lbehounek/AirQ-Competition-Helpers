@@ -105,6 +105,14 @@ new desktop release.
   are now below the text.
 - **Photo Helper (web build):** the clean-up window shows the creation date instead of
   "Invalid Date" when the date of the last change is damaged.
+- **Photo Helper (web build) and the Windows app:** a competition kept during a
+  clean-up because it was opened or changed meanwhile is named separately, and no
+  longer offered for a retry that could not succeed.
+- **Windows app:** a clean-up no longer reports a competition as "could not delete"
+  when another running copy of the app had already deleted it, and shows the creation
+  date instead of "Invalid Date" when the date of the last change is damaged.
+- **Photo Helper (web build):** when deleting the open competition fails, its photos
+  stay visible instead of turning into broken images.
 
 ### Changed
 - **Windows app:** a new version appears on the download page only after all

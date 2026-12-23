@@ -98,7 +98,8 @@ underneath it is about to change:
   active competition is never offered. Every surface asks again right before
   each delete (`isStillCandidate`) and spares what was opened or changed since
   the dialog listed it. `deleteCandidates` reports those as `spared`, apart from
-  `failed`; the start page offers a retry only for failed ones.
+  `failed`; every surface names both, but offers a retry only for failed ones.
+  The launcher has its own copy of that loop in `renderer/app.js`.
 
 ---
 
