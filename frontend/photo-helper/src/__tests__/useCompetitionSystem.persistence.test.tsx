@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhotoSession } from '../types/api';
+import { locales } from '../locales';
 import { resetCompetitionServiceCaches } from './support/testHelpers';
 import { InMemoryStorage } from './support/inMemoryStorage';
 
@@ -295,6 +296,30 @@ describe('useCompetitionSystem — persistence', () => {
     await act(async () => { await result.current.deleteCompetition(competitionId); });
     expect(result.current.currentCompetition?.id).not.toBe(competitionId);
     expect(createdUrls.has(url)).toBe(false);
+  });
+
+  // Regression, 2026-12-23 (review finding R2-4 of PR #151): the alert showed
+  // "Failed to delete competition: comp-…", in English also in the Czech UI.
+  it('names the competition in a translated message when its delete fails', async () => {
+    const result = await setup();
+    await act(async () => { await result.current.createNewCompetition('Plzeň 2026'); });
+    const { id, name } = result.current.currentCompetition!;
+    // Open another one: the name must be that of the deleted competition.
+    await act(async () => { await result.current.createNewCompetition('Second'); });
+
+    // What OPFS does with a locked file: resolves, removes nothing.
+    vi.spyOn(storageMock, 'clearDirectory').mockResolvedValue(undefined);
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => { await result.current.deleteCompetition(id); });
+
+    expect(name).toBe('Plzeň 2026');
+    expect(result.current.error).toBe(`errors.competitionDeleteFailed:${JSON.stringify({ name })}`);
+    // The technical reason stays available for diagnosis.
+    expect(consoleSpy.mock.calls.flat().map(String).join('\n')).toContain('was not fully deleted');
+    // `t` is a stub here, so check that both languages really have the text.
+    for (const { errors } of Object.values(locales)) {
+      expect(errors.competitionDeleteFailed).toContain('{{name}}');
+    }
   });
 
   it('stores photo files still owed when the mode is switched', async () => {

@@ -235,7 +235,7 @@ interface UseCompetitionSystemResult {
   // Cleanup & storage
   cleanupCandidates: CleanupCandidate[];
   storageStats: StorageStats | null;
-  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupCandidate[]>; // resolves to what could not be deleted
+  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupOutcome>; // what was not deleted: failed (retry helps) and spared (it does not)
   dismissCleanup: () => void;
 }
 ```

@@ -58,7 +58,8 @@ new desktop release.
   of 10).
 - **A competition you opened or edited in another tab while the clean-up dialog
   was open is no longer deleted.** Each one is checked again just before its
-  deletion. This applies to Photo Helper on the web as well.
+  deletion, and those that were kept are named separately from those that could
+  not be deleted. This applies to Photo Helper on the web as well.
 - **Old competitions are recognised by their last change, not by the day they
   were created.** An event prepared five weeks ahead and edited yesterday was
   being offered for deletion. Editing only the route in Map Corridors now counts
@@ -133,7 +134,8 @@ new desktop release.
   in how photos and competitions are saved) now produce a new Windows release.
   Until now such a fix could be finished without ever reaching the download page.
 - **A deleted competition no longer comes back** under a technical name when an old
-  Map Corridors tab or bookmark of it is opened again.
+  Map Corridors tab or bookmark of it is opened again. This holds for the start
+  page; going on from such a tab to the photo editor can still bring it back.
 - **"Send to editor" shows that it is saving** and cannot be clicked twice. With a
   slow save it seemed to do nothing.
 - **Map Corridors says "Loading…" until the competition is open.** A file dropped
@@ -143,19 +145,11 @@ new desktop release.
 - **Photo Helper (web build):** a competition is no longer reported as deleted when
   the browser could not remove all its files. It stays in the list and is named, so
   you can try again.
-- **Start page (web build):** a competition kept during a clean-up because it was
-  opened or changed meanwhile is named separately, and no longer offered for a retry
-  that could not succeed.
+- **Photo Helper:** when a competition cannot be deleted, the message is in the
+  language of the app and gives the name of the competition. It used to be in English
+  with a technical name.
 - **Start page (web build):** the clean-up notice is readable on a phone; its buttons
   are now below the text.
-- **Photo Helper (web build):** the clean-up window shows the creation date instead of
-  "Invalid Date" when the date of the last change is damaged.
-- **Photo Helper (web build) and the Windows app:** a competition kept during a
-  clean-up because it was opened or changed meanwhile is named separately, and no
-  longer offered for a retry that could not succeed.
-- **Windows app:** a clean-up no longer reports a competition as "could not delete"
-  when another running copy of the app had already deleted it, and shows the creation
-  date instead of "Invalid Date" when the date of the last change is damaged.
 - **Photo Helper (web build):** when deleting the open competition fails, its photos
   stay visible instead of turning into broken images.
 - **Photo Helper:** on a phone, the "Saving photos…" notice is no longer cut off at

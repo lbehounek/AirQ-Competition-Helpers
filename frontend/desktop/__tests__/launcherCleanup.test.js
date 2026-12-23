@@ -325,3 +325,12 @@ describe('launcher clean-up', () => {
     expect(await readTexts('en')).toContain('Last change');
   });
 });
+
+// Review of PR #151, finding R2-1, 2026-12-23: the clean-up added a second,
+// stricter `tf`. In a classic script the later declaration silently replaces the
+// earlier one for the whole file, and neither the browser nor a test objects.
+it('declares every top-level function of the launcher script once', () => {
+  const names = [...APP_JS.matchAll(/^(?:async\s+)?function\s*\*?\s*([\w$]+)/gm)].map((match) => match[1]);
+  expect(names).toContain('tf'); // the pattern still finds declarations
+  expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+});

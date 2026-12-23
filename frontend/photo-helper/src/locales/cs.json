@@ -353,7 +353,7 @@
     "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu.",
     "competitionCreateFailed": "Novou soutěž se nepodařilo vytvořit. Zkuste to prosím znovu.",
     "competitionLoadFailed": "Soutěž se nepodařilo otevřít, proto zůstává otevřená ta předchozí. Její data se nezměnila.",
-    "competitionDeleteFailed": "Soutěž se nepodařilo smazat. Zkuste to prosím znovu.",
+    "competitionDeleteFailed": "Soutěž „{{name}}“ se nepodařilo smazat. Zkuste to prosím znovu.",
     "saveBeforeSwitching": "Tato soutěž obsahuje změny, které ještě nejsou uložené. Nejprve je uložte, jinak byste o ně přišli."
   },
   "common": {
