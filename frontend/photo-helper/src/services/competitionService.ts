@@ -251,14 +251,6 @@ export class CompetitionService {
           const compDir = await this.storage!.getDirectoryHandle(
             this.competitionsDir!, dir.name, { create: false }
           );
-          // A deleted competition leaves its emptied directory behind (the
-          // storage layer cannot remove it), and the map can create one it
-          // never registered. Neither is a competition the editor could open,
-          // and listing one would bring a deleted competition back as an entry
-          // that always fails to load. A session.json that EXISTS but cannot be
-          // parsed is still listed, so damaged data is reported, not hidden.
-          const files = await this.storage!.listDirectory(compDir);
-          if (!files.some(f => !f.isDirectory && f.name === 'session.json')) continue;
           // Read as `unknown` rather than asserting `ApiPhotoSession`: this is
           // the recovery path for a lost/corrupt index, so the very files it
           // scans are the ones most likely to be malformed. Each field is
