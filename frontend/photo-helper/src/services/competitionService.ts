@@ -718,24 +718,27 @@ export class CompetitionService {
         // Clear the directory contents first
         await this.storage!.clearDirectory(competitionDir);
 
+        // OPFS swallows a file it could not remove (locked by another tab), so
+        // look at what is left. Dropping the entry anyway would report success
+        // while the photos kept taking up space with nothing pointing at them.
+        const left = await this.storage!.listDirectory(competitionDir);
+        if (left.length > 0) {
+          throw new Error(`Competition ${id} was not fully deleted: ${left.length} item(s) left`);
+        }
+
         // Tombstone, INSIDE the queued task: FIFO guarantees every earlier task
         // for this id has already finished, and any task enqueued after us finds
         // nothing owed and no-ops. Dropping these outside the task would let a
         // queued stale snapshot re-create session.json in a deleted directory.
+        //
+        // Only once the folder is really empty: after a failed delete the
+        // competition stays listed and open, so an edit made meanwhile is still
+        // owed. Dropped here, its save would report success without writing.
         this.pendingSessionWrites.delete(id);
         this.indexDirty.delete(id);
         this.indexTouch.delete(id);
         this.storedPhotoIds.delete(id);
         this.unsavedPhotos.delete(id);
-
-        // OPFS swallows a file it could not remove (locked by another tab), so
-        // look at what is left. Dropping the entry anyway would report success
-        // while the photos kept taking up space with nothing pointing at them.
-        // After the tombstone, so a queued save cannot bring session.json back.
-        const left = await this.storage!.listDirectory(competitionDir);
-        if (left.length > 0) {
-          throw new Error(`Competition ${id} was not fully deleted: ${left.length} item(s) left`);
-        }
 
         // Note: For OPFS, we need to use a different approach
         // The storage abstraction handles directory deletion
@@ -771,6 +774,9 @@ export class CompetitionService {
         await this.saveCompetitionsIndex(index);
       } catch (error) {
         console.error('Failed to delete competition:', error);
+        // Here and not at the check above, because on Windows a locked file
+        // makes `clearDirectory` itself throw, with part of the files gone.
+        await this.forgetRemovedPhotos(id);
         throw new Error(`Failed to delete competition: ${id}`);
       }
     });
@@ -997,6 +1003,44 @@ export class CompetitionService {
     const known = this.storedPhotoIds.get(competitionId) ?? new Set<string>();
     this.storedPhotoIds.set(competitionId, known);
     return known;
+  }
+
+  /**
+   * After a delete that failed part-way, keep as stored only the photos whose
+   * files are still there. Returns nothing and never throws or enqueues: it runs
+   * inside the failing delete, whose own error is the one to report.
+   *
+   * Both directions matter, because the competition stays open and editable. A
+   * survivor that is forgotten gets rewritten by the next save, which kills its
+   * picture on screen (class-head invariant 4; review R2-1 of PR #152,
+   * 2026-12-23). A removed photo still counted as stored would be named in
+   * `session.json` with no file behind it (invariant 5).
+   *
+   * It only narrows the known ids, never adds from the listing: a write that
+   * failed can leave an empty file behind, and that photo is still owed.
+   */
+  private async forgetRemovedPhotos(competitionId: string): Promise<void> {
+    const known = this.storedPhotoIds.get(competitionId);
+    if (!known) return;
+    let names = new Set<string>();
+    try {
+      const competitionDir = await this.storage!.getDirectoryHandle(
+        this.competitionsDir!, competitionId, { create: false }
+      );
+      const photosDir = await this.storage!.getDirectoryHandle(competitionDir, 'photos', { create: false });
+      const files = (await this.storage!.listDirectory(photosDir)).filter((e) => !e.isDirectory);
+      // A file is named by its photo id, on Windows plus one image extension.
+      names = new Set(files.flatMap(({ name }) => [name, name.replace(/\.[^.]+$/, '')]));
+    } catch (err) {
+      // No `photos/` left, or it cannot be listed: count nothing as stored.
+      // Writing a picture once too often loses no bytes, a missing file does.
+      if ((err as { name?: string } | null)?.name !== 'NotFoundError') {
+        console.warn(`Could not list the photos left in ${competitionId}:`, err);
+      }
+    }
+    for (const id of [...known]) {
+      if (!names.has(id)) known.delete(id);
+    }
   }
 
   /**

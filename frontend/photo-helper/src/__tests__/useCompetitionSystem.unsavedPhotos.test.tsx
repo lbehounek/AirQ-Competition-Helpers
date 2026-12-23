@@ -115,6 +115,107 @@ describe('photo files are written once (PAR-PH-N01, 2026-12-23)', () => {
   });
 });
 
+// The first half (the URLs survive the failed delete itself) is pinned in
+// useCompetitionSystem.persistence.test.tsx. These need files that behave like
+// OPFS: the plain double keeps a URL alive even when its file is rewritten.
+describe('editing on after a delete that failed (review R2-1 of PR #152, 2026-12-23)', () => {
+  /** An open competition with `count` photos whose URLs point at the stored files. */
+  async function openStoredPhotos(count: number) {
+    const first = await setup();
+    await act(async () => { await first.result.current.addPhotosToSet(makeImageFiles('a', count), 'set1'); });
+    first.unmount();
+    await forgetServiceState();
+    const { result } = await setup();
+    storage.photoWrites.length = 0;
+    return { result, photos: result.current.session!.sets.set1.photos };
+  }
+  const deleteOpen = async (result: Hook) => {
+    await act(async () => { await result.current.deleteCompetition(result.current.currentCompetition!.id); });
+    expect(result.current.error).toBe('errors.competitionDeleteFailed');
+  };
+  /** Take an entry off the disk without touching blobs already read from it. */
+  const removeEntry = (dirPath: string, name: string) => {
+    const dir = storage.pathToEntry.get(dirPath);
+    if (dir?.kind !== 'dir' || !dir.children.delete(name)) throw new Error(`No ${name} in ${dirPath}`);
+  };
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+
+  it('does not write the surviving files again, so their pictures stay', async () => {
+    const { result, photos } = await openStoredPhotos(2);
+    // What OPFS does with locked files: resolves, removes nothing.
+    vi.spyOn(storage, 'clearDirectory').mockResolvedValue(undefined);
+    await deleteOpen(result);
+    await act(async () => { await result.current.updateSetTitle('set1', 'Edited'); });
+
+    expect(storage.photoWrites).toEqual([]);
+    for (const p of photos) await expect(fetch(p.url)).resolves.toBeTruthy();
+    expect(result.current.saveProblem).toBeNull();
+    expect((await onDisk(result)).sets.set1).toMatchObject({ title: 'Edited', photos: photos.map(p => ({ id: p.id })) });
+  });
+
+  it('after a partial delete the next save restores session.json without the removed photo, and names it', async () => {
+    const { result, photos: [kept, removed] } = await openStoredPhotos(2);
+    const path = compPath(result);
+    const clearSpy = vi.spyOn(storage, 'clearDirectory').mockImplementation(async () => {
+      removeEntry(path, 'session.json');
+      await storage.deletePhotoFile({ path: `${path}/photos` } as DirectoryHandle, removed.id);
+    });
+    await deleteOpen(result);
+    await act(async () => { await result.current.updateSetTitle('set1', 'Edited'); });
+
+    expect(storage.photoWrites).toEqual([]);
+    await expect(fetch(kept.url)).resolves.toBeTruthy();
+    // A reference on disk always has a picture behind it (class-head invariant 5).
+    expect((await onDisk(result)).sets.set1).toMatchObject({ title: 'Edited', photos: [{ id: kept.id }] });
+    expect(result.current.saveProblem?.photos.map(p => p.id)).toEqual([removed.id]);
+
+    // The competition can still be deleted once the lock is gone.
+    clearSpy.mockRestore();
+    const id = result.current.currentCompetition!.id;
+    await act(async () => { await result.current.deleteCompetition(id); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.competitions.map(c => c.id)).not.toContain(id);
+  });
+
+  it('writes a removed photo again when the delete stopped with an error, as on Windows', async () => {
+    // There a locked file makes the delete throw part-way, stored names carry an
+    // extension, and the picture on screen is a copy in memory that can be saved.
+    const { result, photos: [kept, removed] } = await openStoredPhotos(2);
+    const photosPath = `${compPath(result)}/photos`;
+    vi.spyOn(storage, 'clearDirectory').mockImplementation(async () => {
+      removeEntry(photosPath, removed.id);
+      throw new Error('EBUSY: resource busy or locked');
+    });
+    const list = storage.listDirectory.bind(storage);
+    vi.spyOn(storage, 'listDirectory').mockImplementation(async (dir) =>
+      (await list(dir)).map(e => (dir.path === photosPath ? { ...e, name: `${e.name}.jpg` } : e)));
+    await deleteOpen(result);
+    await act(async () => { await result.current.updateSetTitle('set1', 'Edited'); });
+
+    expect(storage.photoWrites).toEqual([removed.id]);
+    expect((await onDisk(result)).sets.set1.photos.map(p => p.id)).toEqual([kept.id, removed.id]);
+    expect(hasBytes(result, removed.id)).toBe(true);
+    expect(result.current.saveProblem).toBeNull();
+  });
+
+  it('saves an edit made while the delete was still running', async () => {
+    const { result } = await openStoredPhotos(1);
+    const gate = makeGate();
+    vi.spyOn(storage, 'clearDirectory').mockImplementation(() => gate.opened);
+    let deleting: Promise<void> = Promise.resolve();
+    let editing: Promise<void> = Promise.resolve();
+    await act(async () => { deleting = result.current.deleteCompetition(result.current.currentCompetition!.id); });
+    await waitFor(() => expect(storage.clearDirectory).toHaveBeenCalled());
+    await act(async () => { editing = result.current.updateSetTitle('set1', 'Meanwhile'); });
+    gate.open();
+    await act(async () => { await Promise.all([deleting, editing]); });
+
+    // No alert on screen, so the edit must really be on disk.
+    expect(result.current.saveProblem).toBeNull();
+    expect((await onDisk(result)).sets.set1.title).toBe('Meanwhile');
+  });
+});
+
 describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', () => {
   it('names the photo, keeps it out of session.json, and a retry saves it', async () => {
     const { result } = await setup();

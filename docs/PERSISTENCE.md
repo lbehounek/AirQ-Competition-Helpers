@@ -106,6 +106,7 @@ What follows from it:
 | Private helpers (`writeSessionNow`, `writeIndexEntryNow`, `refreshIndexEntryIfNeeded`, `getCompetitionsIndex`, `saveCompetitionsIndex`) **never** enqueue | Re-entering the queue from inside a task deadlocks silently. |
 | Publish **before** the first `await` | A `pagehide` caller must have its payload owed even if the write never lands. |
 | The delete tombstone runs **inside** delete's queued task | FIFO then guarantees no earlier task is still holding a snapshot that would re-create the directory. |
+| ... and only once the folder is **empty** | After a failed delete the competition stays open. Dropping its owed payload would report an edit as saved without writing it. |
 | Only `publishCompetition` writes the live session | A second writer (an effect, a `setState` after a write) brings an older snapshot back and the next edit is built on it. |
 | Only the **newest** failed write is reported | An older failed snapshot is contained in the newer one, whose own result follows; reporting it would raise a false alarm. |
 
@@ -137,6 +138,14 @@ ignore the result:
 - `deleteCompetition` empties the competition's folder but cannot remove it:
   `StorageInterface` has no operation for that yet. On the web an empty
   `competitions/comp-…/` folder therefore stays behind.
+- A delete that leaves files behind (locked by another tab or program) fails and
+  the competition stays listed and, if it was, open. `forgetRemovedPhotos` then
+  narrows `storedPhotoIds` to the files that survived, so the next save rewrites
+  none of them. `session.json` may be gone by then; the next save writes it again.
+  A removed photo is written again if its picture is still readable (Windows app);
+  otherwise it is left out and reported as unsaved (web). Nothing is written until
+  that next save, so leaving right away can keep the competition without its
+  `session.json`.
 - `rebuildIndexFromDirs` (index missing or empty) skips folders without a single
   file, so those leftovers do not come back as entries. A folder that has files
   but no readable `session.json` is listed under its folder name, last and not
