@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setDiscipline: (id, discipline) => ipcRenderer.invoke('competition-set-discipline', id, discipline),
     rename: (id, name) => ipcRenderer.invoke('competition-rename', id, name),
     delete: (id) => ipcRenderer.invoke('competition-delete', id),
+    // Old / over-limit competitions to suggest for deletion, active one excluded.
+    cleanupCandidates: () => ipcRenderer.invoke('competition-cleanup-candidates'),
     // Per-competition working folder: every export dialog defaults here
     // (feedback 2026-04-25). Persisted in the competitions index.
     setWorkingDir: (id, workingDir) => ipcRenderer.invoke('competition-set-working-dir', id, workingDir),

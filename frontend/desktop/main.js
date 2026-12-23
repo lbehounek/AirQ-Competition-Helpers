@@ -838,6 +838,14 @@ safeHandle('competition-list', afterSample(async () => {
   return readCompetitionsIndex();
 }));
 
+// Competitions the launcher may offer for deletion (never the active one).
+// Read-only: the launcher confirms with the user, then calls `competition-delete`
+// per competition. Gated on `sampleReady`: reads the competitions index.
+const { findCleanupCandidates } = require('./lib/cleanupCandidates');
+safeHandle('competition-cleanup-candidates', afterSample(async () => (
+  findCleanupCandidates(readCompetitionsIndex(), path.join(getPhotoSessionsPath(), 'competitions'))
+)));
+
 // Create a new competition
 safeHandle('competition-create', async (event, name, workingDir) => {
   const id = `comp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
