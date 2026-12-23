@@ -95,6 +95,16 @@ new desktop release.
 - **Windows app:** fixes made only in the code shared by both tools (for example
   in how photos and competitions are saved) now produce a new Windows release.
   Until now such a fix could be finished without ever reaching the download page.
+- **Photo Helper (web build):** a competition is no longer reported as deleted when
+  the browser could not remove all its files. It stays in the list and is named, so
+  you can try again.
+- **Start page (web build):** a competition kept during a clean-up because it was
+  opened or changed meanwhile is named separately, and no longer offered for a retry
+  that could not succeed.
+- **Start page (web build):** the clean-up notice is readable on a phone; its buttons
+  are now below the text.
+- **Photo Helper (web build):** the clean-up window shows the creation date instead of
+  "Invalid Date" when the date of the last change is damaged.
 
 ### Changed
 - **Windows app:** a new version appears on the download page only after all

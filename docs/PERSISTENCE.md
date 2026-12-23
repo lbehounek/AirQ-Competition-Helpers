@@ -97,7 +97,8 @@ underneath it is about to change:
   (the index `lastModified` or, if newer, `corridors/session.json`), and the
   active competition is never offered. Every surface asks again right before
   each delete (`isStillCandidate`) and spares what was opened or changed since
-  the dialog listed it.
+  the dialog listed it. `deleteCandidates` reports those as `spared`, apart from
+  `failed`; the start page offers a retry only for failed ones.
 
 ---
 
