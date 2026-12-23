@@ -1,12 +1,31 @@
 name: tag-on-merge
+
+# Tags a merged pull request and starts the Windows build for that tag. The tag
+# is only a name for the commit: whether it becomes a public release is decided
+# in build-desktop.yml, which runs the checks on that commit first.
 on:
   pull_request:
     types: [closed]
     branches: [main]
+    # Everything that ends up in the Windows bundle. electron-builder packs
+    # desktop/ and the built photo-helper and map-corridors, and those two compile
+    # in the three shared-* packages. landing and competitions are web-only, so
+    # they are left out. A fix made only in shared-storage used to merge without
+    # ever reaching Windows users (SEC-16). scripts/ci-workflows.test.mjs derives
+    # this list from the package manifests and fails when one is missing.
     paths:
       - 'frontend/desktop/**'
       - 'frontend/photo-helper/**'
       - 'frontend/map-corridors/**'
+      - 'frontend/shared-discipline/**'
+      - 'frontend/shared-handoff/**'
+      - 'frontend/shared-storage/**'
+      # Bundle splitting used by both sub-apps' vite.config.ts.
+      - 'frontend/vite.chunks.ts'
+      # Library versions, Electron's included. Also changes for web-only or
+      # dev-only updates; a release too many is cheaper than a security fix that
+      # never ships. Put `#none` in the PR title to skip the tag.
+      - 'frontend/pnpm-lock.yaml'
 
 jobs:
   bump-and-tag:
@@ -26,7 +45,7 @@ jobs:
 
       - name: Bump version and push tag
         id: tag
-        uses: lbehounek/tag-on-merge-action@v1
+        uses: lbehounek/tag-on-merge-action@d19035b6a2d547fb1c9ae03437b318cb4cb1d92c # v1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           tag-prefix: desktop-v

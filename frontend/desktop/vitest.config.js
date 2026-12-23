@@ -1,8 +1,7 @@
-// Minimal vitest config for the desktop package's path-validation
-// helpers. The Electron main-process bundle (`main.js`) is NOT under
-// test — only the pure CommonJS helpers in `lib/` are. They share no
-// runtime dependency on Electron, so vitest in `node` env runs them
-// directly.
+// Vitest config for the desktop package. The CommonJS helpers in `lib/` have
+// no runtime dependency on Electron and run directly in the `node` env.
+// `main.js` runs too, with a stand-in for the `electron` module
+// (`__tests__/support/mainProcess.js`); the real Electron app is covered by e2e/.
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({

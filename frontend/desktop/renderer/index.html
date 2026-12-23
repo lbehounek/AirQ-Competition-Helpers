@@ -80,6 +80,25 @@
       </div>
     </section>
 
+    <!-- The list of competitions could not be read; nothing was changed -->
+    <div class="cleanup-banner error-banner hidden" id="load-error-banner" role="alert">
+      <svg class="banner-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17"/></svg>
+      <span data-i18n="competition.loadFailed">Seznam soutěží se nepodařilo načíst.</span>
+      <button id="load-retry" class="btn btn-cleanup" data-i18n="competition.retry">Zkusit znovu</button>
+    </div>
+
+    <!-- What the app had to repair (texts are filled in by app.js) -->
+    <div class="cleanup-banner hidden" id="index-recovery-banner" role="alert">
+      <svg class="banner-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17"/></svg>
+      <span id="index-recovery-text"></span>
+      <button id="index-recovery-dismiss" class="btn btn-small" data-i18n-title="recovery.dismiss" title="Zavřít upozornění">X</button>
+    </div>
+    <div class="cleanup-banner hidden" id="config-recovery-banner" role="alert">
+      <svg class="banner-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17"/></svg>
+      <span id="config-recovery-text"></span>
+      <button id="config-recovery-dismiss" class="btn btn-small" data-i18n-title="recovery.dismiss" title="Zavřít upozornění">X</button>
+    </div>
+
     <!-- Cleanup banner -->
     <div class="cleanup-banner hidden" id="cleanup-banner">
       <span id="cleanup-text"></span>

@@ -55,7 +55,15 @@ const sessionApi = vi.hoisted(() => ({
   renamePhoto: vi.fn(),
   setUse1NmAfterSp: vi.fn(),
   setComputedData: vi.fn(),
-  saveOriginalKmlText: vi.fn(),
+  commitRoute: vi.fn(),
+  isLoading: false,
+  loadError: null,
+  saveStatus: 'idle',
+  saveFailed: false,
+  retryLoad: vi.fn(),
+  flushSession: vi.fn(async () => true),
+  flushSessionOnUnload: vi.fn(),
+  hasUnsavedSession: () => false,
   loadOriginalKmlText: vi.fn(),
 }))
 

@@ -297,6 +297,11 @@ header p {
   background: #F7FAFC;
 }
 
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .btn-new {
   border-color: #1976D2;
   color: #1976D2;
@@ -372,6 +377,19 @@ header p {
 
 .cleanup-banner span {
   flex: 1;
+  /* Recovery notices list competition names, which may be one long word. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.banner-icon {
+  flex: none;
+}
+
+.error-banner {
+  background: #FFF5F5;
+  border-color: #FC8181;
+  color: #742A2A;
 }
 
 .btn-cleanup {

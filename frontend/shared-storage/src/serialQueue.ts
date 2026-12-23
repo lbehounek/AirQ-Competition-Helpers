@@ -8,7 +8,7 @@
 // 91-97) — nothing serializes two in-flight writers of the same file, so the
 // one that finishes LAST wins regardless of who started first. The Electron
 // backend happens to be ordered today (one IPC message per call, handled by a
-// synchronous `fs.writeFileSync` — desktop/main.js:604-608), but that is an
+// synchronous write — desktop/lib/storageFiles.js), but that is an
 // accident of one implementation, not a contract of the interface
 // (shared-storage/src/types.ts promises nothing). Anything that writes a whole
 // file as a snapshot — and must not roll backwards — therefore has to

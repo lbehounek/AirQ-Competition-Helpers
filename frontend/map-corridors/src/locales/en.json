@@ -91,7 +91,8 @@
       "unsupported": "Unsupported file: {{name}}",
       "noCompetition": "Open a competition from the launcher before importing photos",
       "duplicatesSkipped": "({{count}} duplicate(s) skipped)",
-      "allDuplicates": "All selected photos are already imported — skipped ({{count}})."
+      "allDuplicates": "All selected photos are already imported — skipped ({{count}}).",
+      "notSaved": "The photos could not be saved to the competition (count: {{count}}). For now they are only on the map in this window."
     },
     "popup": {
       "include": "Picked",
@@ -161,7 +162,6 @@
     "renamePlaceholder": "e.g. TP1",
     "renameSaveAria": "Save name",
     "handoff": {
-      "flushFailed": "Couldn't save picks before opening the editor. Check storage and try again.",
       "editorSyncFailed": "Couldn't apply latest labels from the editor."
     }
   },
@@ -227,5 +227,52 @@
   },
   "opfs": {
     "warning": "Your browser does not fully support local storage (OPFS). Changes will not persist after refresh. Consider using Chrome or Edge."
+  },
+  "save": {
+    "saving": "Saving…",
+    "saved": "Saved",
+    "failed": "Not saved",
+    "retry": "Save again",
+    "recovered": "Your changes are saved.",
+    "failedDetail": "The latest changes could not be saved and exist only in this window. Check the free disk space and save them again. Do not close the window yet."
+  },
+  "load": {
+    "retry": "Try again",
+    "loading": "Loading…",
+    "unavailable": {
+      "title": "The competition data could not be loaded",
+      "body": "The storage is not available right now, or the file cannot be read. Nothing was changed or deleted. Check the free disk space and try again."
+    },
+    "damaged": {
+      "title": "The saved map data is damaged",
+      "body": "The file with the route and photo positions of this competition cannot be read. Nothing was changed or deleted. You can try again, or start with an empty map.",
+      "copyFailed": "A copy of the damaged file could not be stored, so the file was left as it is. Free some disk space and try again."
+    },
+    "startEmpty": {
+      "action": "Start with an empty map",
+      "title": "Start with an empty map?",
+      "body": "You will have to load the route and place and label the photos and signs again. Candidate photos that came from the map will disappear from the photo editor. The damaged file is kept as a copy next to the new one.",
+      "cancel": "Back",
+      "confirm": "Start with an empty map"
+    }
+  },
+  "route": {
+    "loading": "Loading route {{name}}…",
+    "ignored": "The map shows one route at a time. The other selected files were not loaded: {{ignored}}.",
+    "ignoredLoaded": "The map shows one route at a time. {{name}} was loaded, the other files were not: {{ignored}}.",
+    "failed": {
+      "read": "The file {{name}} could not be opened. Check that it is still available and load it again. The current route was not changed.",
+      "app": "The route {{name}} could not be loaded because a part of the app did not load. Refresh the page and try again. The current route was not changed.",
+      "damaged": "The file {{name}} is damaged or is not a valid KML/GPX file. The current route was not changed.",
+      "noTrack": "The file {{name}} contains no route line. The current route was not changed.",
+      "build": "Corridors cannot be built from the route in {{name}}. The current route was not changed.",
+      "storage": "The route {{name}} could not be saved. Check the free disk space and load it again. The current route was not changed."
+    }
+  },
+  "leave": {
+    "title": "The changes could not be saved",
+    "body": "If you leave now, you lose the changes made since the last save, and the photo editor may not have the current selection of photos. Check the free disk space and save again.",
+    "stay": "Stay",
+    "anyway": "Leave without saving"
   }
 }

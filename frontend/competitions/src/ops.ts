@@ -23,7 +23,7 @@ function generateId(): string {
   return `comp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function isValidDiscipline(value: unknown): value is Discipline {
+export function isValidDiscipline(value: unknown): value is Discipline {
   return typeof value === 'string' && (VALID_DISCIPLINES as readonly string[]).indexOf(value) !== -1;
 }
 
@@ -168,7 +168,7 @@ export function emptyIndex(): CompetitionsIndex {
  *
  * @returns whether `v` is safe to expose as CompetitionMetadata.
  */
-function isCompetitionMetadata(v: unknown): v is CompetitionMetadata {
+export function isCompetitionMetadata(v: unknown): v is CompetitionMetadata {
   if (!v || typeof v !== 'object') return false;
   const c = v as Record<string, unknown>;
   return (

@@ -36,7 +36,7 @@ const PM_PREFIX = PM_PHOTO_ID_PREFIX
 export async function syncEditorPicksOnce(
   storage: StorageInterface,
   competitionDir: DirectoryHandle,
-  setMarkers: (updater: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => Promise<void> | void,
+  setMarkers: (updater: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => Promise<unknown> | void,
 ): Promise<{ updates: number }> {
   const raw = await storage.readJSON<unknown>(competitionDir, FILENAME)
   if (!isEditorPicksFile(raw)) return { updates: 0 }
@@ -93,7 +93,7 @@ export async function syncEditorPicksOnce(
 export function useEditorPicksSync(
   storage: StorageInterface | null,
   competitionDir: DirectoryHandle | null,
-  setMarkers: (updater: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => Promise<void> | void,
+  setMarkers: (updater: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => Promise<unknown> | void,
   onError?: (err: unknown) => void,
 ): void {
   useEffect(() => {

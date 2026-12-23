@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Box, Container, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, Container, Stack, Typography } from '@mui/material'
 import MapIcon from '@mui/icons-material/Map'
 import PhotoCameraBackIcon from '@mui/icons-material/PhotoCameraBack'
+import RefreshIcon from '@mui/icons-material/Refresh'
 import type {
   CleanupCandidate,
   CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
+  IndexRecovery,
 } from '@airq/competitions'
 import { useI18n } from './contexts/I18nContext'
 import { landingStorage } from './services/landingStorage'
@@ -16,6 +18,7 @@ import { CleanupBanner } from './components/CleanupBanner'
 import { CleanupDialog } from './components/CleanupDialog'
 import { CompetitionBar } from './components/CompetitionBar'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
+import { RecoveryNotice } from './components/RecoveryNotice'
 
 type SubAppKey = 'photo-helper' | 'map-corridors'
 
@@ -28,19 +31,29 @@ function LandingMain() {
   const { t } = useI18n()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Separate from `error`: a failed LOAD replaces the competition bar (an empty
+  // bar would read as "you have no competitions") and offers a retry.
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [recovery, setRecovery] = useState<IndexRecovery | null>(null)
   const [index, setIndex] = useState<CompetitionsIndex | null>(null)
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
   const [cleanupDismissed, setCleanupDismissed] = useState(false)
   const [cleanupOpen, setCleanupOpen] = useState(false)
 
   const reload = useCallback(async () => {
+    setLoading(true)
     try {
       const next = await landingStorage.getIndex()
       setIndex(next)
+      setLoadFailed(false)
       setCleanupCandidates(await landingStorage.getCleanupCandidates(next))
+      // Only ever set, never cleared here: the notice stays until dismissed, not
+      // until the next reload that happens to find a healthy index.
+      const repaired = landingStorage.takeRecovery()
+      if (repaired) setRecovery(repaired)
     } catch (e) {
       console.error('Failed to load competitions:', e)
-      setError(e instanceof Error ? e.message : 'Failed to load competitions')
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -51,9 +64,18 @@ function LandingMain() {
   }, [reload])
 
   const competitions: CompetitionMetadata[] = index?.competitions ?? []
-  const activeId = index?.activeCompetitionId ?? null
+  // Nothing can be opened while the list is unavailable, even if an earlier load
+  // succeeded: the sub-apps would hit the same failing storage.
+  const activeId = loadFailed ? null : (index?.activeCompetitionId ?? null)
   const activeComp = competitions.find((c) => c.id === activeId) ?? null
   const discipline: Discipline = (activeComp?.discipline as Discipline | undefined) ?? 'rally'
+
+  /** Show why a change was not stored, in the user's language. */
+  const reportActionFailure = useCallback(
+    (e: unknown) =>
+      setError(t('competition.actionFailed', { error: e instanceof Error ? e.message : String(e) })),
+    [t],
+  )
 
   const handleSelect = useCallback(
     async (id: string) => {
@@ -62,9 +84,10 @@ function LandingMain() {
         await reload()
       } catch (e) {
         console.error('Failed to set active:', e)
+        reportActionFailure(e)
       }
     },
-    [reload],
+    [reload, reportActionFailure],
   )
 
   const handleCreate = useCallback(
@@ -74,10 +97,10 @@ function LandingMain() {
         await reload()
       } catch (e) {
         console.error('Failed to create:', e)
-        setError(e instanceof Error ? e.message : 'Failed to create competition')
+        reportActionFailure(e)
       }
     },
-    [reload],
+    [reload, reportActionFailure],
   )
 
   const handleDelete = useCallback(
@@ -87,6 +110,8 @@ function LandingMain() {
         await reload()
       } catch (e) {
         console.error('Failed to delete:', e)
+        // A fixed, translated text: the reasons thrown here (files left behind,
+        // competition in use) are internal English messages.
         setError(t('competition.deleteFailed'))
       }
     },
@@ -100,9 +125,10 @@ function LandingMain() {
         await reload()
       } catch (e) {
         console.error('Failed to set discipline:', e)
+        reportActionFailure(e)
       }
     },
-    [reload],
+    [reload, reportActionFailure],
   )
 
   const navigate = useCallback(
@@ -132,17 +158,54 @@ function LandingMain() {
             </Alert>
           )}
 
-          <CompetitionBar
-            competitions={competitions}
-            activeId={activeId}
-            loading={loading}
-            onSelect={handleSelect}
-            onCreate={handleCreate}
-            onDelete={handleDelete}
-            onChangeDiscipline={handleDiscipline}
-          />
+          {recovery && <RecoveryNotice recovery={recovery} onDismiss={() => setRecovery(null)} />}
 
-          {!cleanupDismissed && (
+          {loadFailed ? (
+            <Alert
+              severity="error"
+              // On a phone the button goes below the text; next to it, the text
+              // would be squeezed into a column one word wide.
+              sx={{
+                borderRadius: 2,
+                alignItems: 'center',
+                flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                '& .MuiAlert-message': { flex: '1 1 0' },
+                '& .MuiAlert-action': {
+                  flexBasis: { xs: '100%', sm: 'auto' },
+                  justifyContent: 'flex-end',
+                },
+              }}
+              action={
+                <Button
+                  color="error"
+                  variant="contained"
+                  size="small"
+                  disabled={loading}
+                  startIcon={
+                    loading ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon />
+                  }
+                  onClick={reload}
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  {t(loading ? 'competition.retrying' : 'competition.retry')}
+                </Button>
+              }
+            >
+              {t('competition.loadFailed')}
+            </Alert>
+          ) : (
+            <CompetitionBar
+              competitions={competitions}
+              activeId={activeId}
+              loading={index === null}
+              onSelect={handleSelect}
+              onCreate={handleCreate}
+              onDelete={handleDelete}
+              onChangeDiscipline={handleDiscipline}
+            />
+          )}
+
+          {!cleanupDismissed && !loadFailed && (
             <CleanupBanner
               candidates={cleanupCandidates}
               totalCount={competitions.length}
@@ -181,7 +244,7 @@ function LandingMain() {
             </Box>
           </Stack>
 
-          {!activeId && !loading && (
+          {!activeId && !loading && !loadFailed && (
             <Typography
               variant="body2"
               sx={{ textAlign: 'center', color: '#718096', mt: 2 }}

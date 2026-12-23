@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:web": "playwright test -c playwright.web.config.ts",
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@airq/competitions": "workspace:*",

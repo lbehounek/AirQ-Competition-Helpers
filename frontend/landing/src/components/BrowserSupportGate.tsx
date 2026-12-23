@@ -1,38 +1,23 @@
-import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Box, Button, Container, Link, Stack, Typography } from '@mui/material'
+import { Alert, Button, Container, Link, Stack, Typography } from '@mui/material'
 import { useI18n } from '../contexts/I18nContext'
 
-async function detectOpfs(): Promise<boolean> {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.storage) return false
-    if (typeof navigator.storage.getDirectory !== 'function') return false
-    const root = await navigator.storage.getDirectory()
-    return Boolean(root)
-  } catch {
-    return false
-  }
+/**
+ * Does this browser have OPFS at all?
+ *
+ * Only the presence of the API is checked. Opening it can also fail in a
+ * supported browser (private window, storage temporarily locked); reporting
+ * that as "unsupported browser" would send the user to download something else
+ * instead of retrying. The page itself shows that failure, with a retry.
+ */
+function hasOpfs(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function'
 }
 
 export function BrowserSupportGate({ children }: { children: ReactNode }) {
   const { t } = useI18n()
-  const [state, setState] = useState<'checking' | 'ok' | 'unsupported'>('checking')
 
-  useEffect(() => {
-    let cancelled = false
-    detectOpfs().then((ok) => {
-      if (!cancelled) setState(ok ? 'ok' : 'unsupported')
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  if (state === 'checking') {
-    return <Box sx={{ minHeight: '100vh' }} />
-  }
-
-  if (state === 'unsupported') {
+  if (!hasOpfs()) {
     return (
       <Container maxWidth="sm" sx={{ pt: 10 }}>
         <Alert severity="warning" sx={{ borderRadius: 2 }}>

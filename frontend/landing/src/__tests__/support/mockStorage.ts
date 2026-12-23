@@ -1,7 +1,8 @@
 import type {
   DirectoryHandle,
+  ReadJSONResult,
+  SafeReadStorage,
   StorageHandles,
-  StorageInterface,
 } from '@airq/shared-storage'
 
 export type MockDir = DirectoryHandle & { children: Map<string, MockDir>; files: Map<string, unknown> }
@@ -14,9 +15,9 @@ function makeMockDir(path: string): MockDir {
   } as MockDir
 }
 
-/** In-memory `StorageInterface`; `root` exposes the tree for assertions. */
+/** In-memory `SafeReadStorage`; `root` exposes the tree for assertions. */
 export function createMockStorage(): {
-  storage: StorageInterface
+  storage: SafeReadStorage
   handles: StorageHandles
   root: MockDir
 } {
@@ -25,7 +26,7 @@ export function createMockStorage(): {
 
   const handles: StorageHandles = { root, sessions }
 
-  const storage: StorageInterface = {
+  const storage: SafeReadStorage = {
     async init() {
       return handles
     },
@@ -40,6 +41,11 @@ export function createMockStorage(): {
     async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
       const v = (dir as MockDir).files.get(name)
       return v === undefined ? null : (v as T)
+    },
+    // The double never holds damaged files, so a file is either there or missing.
+    async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
+      const v = (dir as MockDir).files.get(name)
+      return v === undefined ? { status: 'missing' } : { status: 'ok', data: v as T }
     },
     async savePhotoFile() {},
     async getPhotoBlob() {

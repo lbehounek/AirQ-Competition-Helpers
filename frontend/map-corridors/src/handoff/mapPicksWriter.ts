@@ -7,7 +7,9 @@
 // (useMapPicksSync) to project picks into its candidate tray.
 //
 // Single writer; rapid calls coalesce on a 300ms debounce. Pagehide /
-// pre-nav code paths call flushPendingMapPicks() to skip the wait.
+// pre-nav code paths call flushPendingMapPicks() to skip the wait. A write that
+// failed stays owed until a later one succeeds, and `getMapPicksSaveState` lets
+// the UI say so.
 //
 // Wire-format types live in @airq/shared-handoff — both writer and
 // reader on both apps import from there, so a future field addition
@@ -130,13 +132,55 @@ export function buildMapPicks(
 // the app (map-corridors). When the (storage, dir) pair changes mid-debounce
 // (competition switch), the pending write is flushed FIRST so its bytes
 // land in the correct directory before scheduling against the new one.
-type PendingState = {
-  timer: ReturnType<typeof setTimeout>
+type OwedWrite = {
   storage: StorageInterface
   dir: DirectoryHandle
   picks: MapPickEntry[]
+  /** Runs while the write is only debounced, i.e. not issued yet. */
+  timer: ReturnType<typeof setTimeout> | null
+  /** The issued write, until it settles. */
+  writing: Promise<void> | null
 }
-let pending: PendingState | null = null
+/**
+ * The newest picks that are not on disk yet. Cleared only by their SUCCESSFUL
+ * write: when a failed one was dropped, "save again" had nothing to retry and
+ * reported success while the editor kept opening with the old selection.
+ */
+let owed: OwedWrite | null = null
+
+/**
+ * Whether the picks are on disk:
+ * - `stored`    nothing is owed
+ * - `pending`   debounced or being written
+ * - `failed`    the last attempt failed and none is running
+ * - `retrying`  the last attempt failed, the next one is being written
+ */
+export type MapPicksSaveState = 'stored' | 'pending' | 'failed' | 'retrying'
+let lastAttemptFailed = false
+let saveState: MapPicksSaveState = 'stored'
+const listeners = new Set<() => void>()
+
+/** Recompute `saveState` after a change of the module state; tell subscribers. */
+function publishSaveState(): void {
+  const next: MapPicksSaveState = !owed
+    ? 'stored'
+    : lastAttemptFailed
+      ? (owed.writing ? 'retrying' : 'failed')
+      : 'pending'
+  if (next === saveState) return
+  saveState = next
+  for (const listener of listeners) listener()
+}
+
+/** Current save state. A string, so it can be a `useSyncExternalStore` snapshot. */
+export const getMapPicksSaveState = (): MapPicksSaveState => saveState
+
+/** Call `listener` on every change of the save state; returns the unsubscribe. */
+export function subscribeMapPicksSaveState(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
 // Serializes writes so two flushes can't interleave and produce a torn JSON —
 // `StorageInterface.writeJSON` promises no ordering across overlapping calls
 // (see the header of utils/serialQueue.ts for why).
@@ -186,6 +230,33 @@ function executeWrite(
 }
 
 /**
+ * Issue the write of `entry` now, or join the one already running for it.
+ * Resolves/rejects with the outcome of that write. A failure leaves the entry
+ * owed, so the next flush tries it again.
+ */
+function writeOwed(entry: OwedWrite): Promise<void> {
+  if (entry.writing) return entry.writing
+  if (entry.timer) clearTimeout(entry.timer)
+  entry.timer = null
+  const settle = (failed: boolean) => {
+    entry.writing = null
+    // Superseded meanwhile: the outcome of the newer picks is the one that counts.
+    if (owed !== entry) return
+    if (!failed) owed = null
+    lastAttemptFailed = failed
+    publishSaveState()
+  }
+  // `settle` runs inside the returned promise, so whoever awaited it already
+  // sees the new state.
+  entry.writing = executeWrite(entry.storage, entry.dir, entry.picks).then(
+    () => settle(false),
+    (err: unknown) => { settle(true); throw err },
+  )
+  publishSaveState()
+  return entry.writing
+}
+
+/**
  * Schedule a debounced write. Subsequent calls within 300ms replace
  * the pending data — the latest call wins. Useful for collapsing rapid
  * flag toggles into a single disk write.
@@ -199,55 +270,48 @@ export function scheduleWriteMapPicks(
   dir: DirectoryHandle,
   picks: MapPickEntry[],
 ): void {
-  if (pending) {
-    const dirChanged = pending.storage !== storage || pending.dir !== dir
-    clearTimeout(pending.timer)
-    if (dirChanged) {
-      // Flush the pending write to its ORIGINAL dir before re-scheduling.
-      // Errors are swallowed here — there's no caller to surface them to
-      // and we must not block the new schedule.
-      const stale = pending
-      pending = null
-      void executeWrite(stale.storage, stale.dir, stale.picks).catch(err => {
-        console.error('[mapPicks] flush-on-dir-change failed:', err)
-      })
-    }
-  }
-  const timer = setTimeout(() => {
-    const p = pending
-    pending = null
-    if (!p) return
-    void executeWrite(p.storage, p.dir, p.picks).catch(err => {
+  const previous = owed
+  const entry: OwedWrite = { storage, dir, picks, timer: null, writing: null }
+  entry.timer = setTimeout(() => {
+    writeOwed(entry).catch((err: unknown) => {
       console.error('[mapPicks] debounced writeJSON failed:', err)
     })
   }, DEBOUNCE_MS)
-  pending = { timer, storage, dir, picks }
+  owed = entry
+  if (previous?.timer) clearTimeout(previous.timer)
+  if (previous && (previous.storage !== storage || previous.dir !== dir)) {
+    // Flush the pending write to its ORIGINAL dir. A failure is only logged:
+    // the save state describes the competition that is open now, and this must
+    // not block the new schedule.
+    lastAttemptFailed = false
+    writeOwed(previous).catch((err: unknown) => {
+      console.error('[mapPicks] flush-on-dir-change failed:', err)
+    })
+  }
+  publishSaveState()
 }
 
 /**
- * Cancel the debounce timer and execute the pending write immediately.
+ * Write the owed picks immediately: debounced ones, and ones whose last write
+ * failed. A write already running for them is awaited, not repeated.
  * Returns a Promise resolving when the write has settled, OR rejecting
  * if the underlying storage.writeJSON rejected — callers (Phase 9's
- * "Send to editor" handler) MUST catch this so the user sees a snackbar
+ * "Send to editor" handler) MUST catch this so the user sees a message
  * before the nav, otherwise a quota/permission failure silently navigates
  * the user to a stale handoff file.
  *
- * No-op (resolves) if there's nothing pending.
+ * No-op (resolves) if there's nothing owed.
  */
 export function flushPendingMapPicks(): Promise<void> {
-  if (!pending) return Promise.resolve()
-  const { timer, storage, dir, picks } = pending
-  clearTimeout(timer)
-  pending = null
-  return executeWrite(storage, dir, picks)
+  return owed ? writeOwed(owed) : Promise.resolve()
 }
 
 /** Test-only — drains the module-level state between tests. */
 export function _resetMapPicksWriterForTests(): void {
-  if (pending) {
-    clearTimeout(pending.timer)
-    pending = null
-  }
+  if (owed?.timer) clearTimeout(owed.timer)
+  owed = null
+  lastAttemptFailed = false
+  publishSaveState()
   // A brand-new queue rather than a drain: a write the previous test left in
   // flight must not end up ordered AHEAD of the next test's writes.
   writeQueue = createSerialQueue()

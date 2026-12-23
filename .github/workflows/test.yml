@@ -1,6 +1,10 @@
 name: Unit Tests
 
-# Runs the vitest suites and the typechecker for every workspace package.
+# Runs the vitest suites and the typechecker for every workspace package, plus
+# the node:test suites in scripts/. Lint is reported here but does not block yet.
+#
+# Also called by build-desktop.yml: a Windows release is created only after this
+# passes on the very commit being released.
 #
 # WHY THIS EXISTS: until it was added, NO workflow ran the unit tests. The only
 # test invocation in CI was `pnpm run test:e2e` in e2e.yml, so ~1900 vitest
@@ -19,10 +23,18 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Lets build-desktop.yml run this same suite as a job it waits for.
+  workflow_call:
 
 concurrency:
-  group: test-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per COMMIT for everything except pull requests. A shared group on
+  # main loses runs in two ways: `cancel-in-progress` stops the running one, and
+  # even without it GitHub keeps a single PENDING run per group and drops it when
+  # a newer merge queues. Either way a commit could be tagged and released while
+  # its checks never finished (TST-N06 / SEC-N08). For a pull request the group
+  # stays the branch, so a new push still replaces the superseded run.
+  group: test-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -30,6 +42,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Takes 2-3 minutes; a hung vitest worker would otherwise hold the runner for
+    # GitHub's 360-minute default.
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,24 +65,34 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      # Recursive on purpose: the hand-written package list that used to be here
+      # silently left out desktop (path-traversal tests included) and every
+      # typecheck but one. A new package joins by having the script, and
+      # scripts/ci-workflows.test.mjs fails if one has tests or a tsconfig but no
+      # script. One package at a time keeps the log readable.
+      - name: Typecheck (every package)
+        working-directory: frontend
+        run: pnpm -r --if-present --workspace-concurrency=1 run typecheck
+
       # No map tokens: these suites must pass without one, exactly as the
       # tokenless public web build does.
-      - name: Typecheck (map-corridors)
-        working-directory: frontend/map-corridors
-        run: pnpm exec tsc -b
-
-      - name: Unit tests
+      - name: Unit tests (every package)
         working-directory: frontend
-        run: |
-          set -euo pipefail
-          for pkg in @airq/map-corridors @airq/photo-helper @airq/landing @airq/competitions @airq/desktop; do
-            echo "::group::$pkg"
-            pnpm --filter "$pkg" test
-            echo "::endgroup::"
-          done
+        run: pnpm -r --if-present --workspace-concurrency=1 run test
 
-      # Standard-library node:test suite for the web bundle's clickjacking headers:
-      # fails if firebase.json loses frame-ancestors/X-Frame-Options or another
-      # header rule could override them. Needs no install.
-      - name: Framing headers (firebase.json)
-        run: node --test scripts/check-framing-headers.test.mjs
+      # node:test suites for what lives outside the packages: Firebase Hosting
+      # routing, cache and clickjacking headers (the committed firebase.json
+      # behind the emulator's engine), the rules these workflows must keep, and
+      # the legacy deploy scripts' refusal to run half-configured. They use the
+      # packages installed above.
+      - name: Repository checks (hosting, workflows, deploy scripts)
+        run: node --test scripts/*.test.mjs
+
+      # REPORTED ONLY: `continue-on-error` keeps the job green. On 2026-12-23
+      # lint failed with 177 errors in map-corridors (148 of them
+      # no-explicit-any) and 17 in photo-helper; see docs/TECH_DEBT.md item 14.
+      # Once those are cleared, delete `continue-on-error` to make it a gate.
+      - name: Lint (report only, does not block)
+        continue-on-error: true
+        working-directory: frontend
+        run: pnpm -r --no-bail --if-present --workspace-concurrency=1 run lint

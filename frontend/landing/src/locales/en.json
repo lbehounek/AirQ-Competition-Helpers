@@ -42,7 +42,15 @@
     "cleanupDetail": "Last change: {{date}} · Photos: {{photos}}",
     "cleanupProgress": "Deleting {{current}} of {{total}}: {{name}}",
     "cleanupConfirm": "Delete permanently ({{count}})",
-    "cleanupPartial": "Could not delete: {{names}}. Please try again. A competition that is open or has changed since this list was shown is not deleted."
+    "cleanupPartial": "Could not delete: {{names}}. Please try again. A competition that is open or has changed since this list was shown is not deleted.",
+    "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, close other tabs with this app and restart the browser. Storage may be unavailable in a private window.",
+    "retry": "Try again",
+    "retrying": "Loading…",
+    "actionFailed": "The change could not be saved: {{error}}",
+    "recoveredDamaged": "The list of competitions was damaged, so we rebuilt it from your saved data. Competitions found: {{count}}.",
+    "recoveredMissing": "The list of competitions was missing, so we rebuilt it from your saved data. Competitions found: {{count}}.",
+    "recoveredNone": "The list of competitions was damaged and no competitions were found in storage.",
+    "recoveredCheckDiscipline": "We do not know the discipline of these competitions, so they are shown as Rally. Check it before you open them: {{names}}"
   },
   "discipline": {
     "precision": "Precision",

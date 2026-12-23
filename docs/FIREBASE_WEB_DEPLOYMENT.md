@@ -17,6 +17,9 @@
 >   not ship. Tracked in `docs/TECH_DEBT.md`.
 > - **Map tokens:** the public web build ships with none at all, rather than the
 >   per-provider web tokens §4.5 anticipated.
+> - **Hosting rewrites and cache headers** differ from §4.2 (2026-12-23): `assets/`
+>   is excluded from the rewrites, and the immutable cache rules are generated per
+>   build by `scripts/hosting-config.mjs`.
 
 
 **Status:** Approved — Phase 1 can begin
