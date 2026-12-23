@@ -7,9 +7,8 @@ import { resetCompetitionServiceCaches } from './support/testHelpers';
 import { InMemoryStorage } from './support/inMemoryStorage';
 
 // The hook half of the persistence work: coalesced writes seen from above,
-// the CONDITIONAL rollback (a failed write whose payload a later call already
-// carried to disk must not roll the ref back or raise a banner), the
-// `samePhotoIds` gate on photo bytes, and the `flushPersistence` entry point.
+// what a failed save does to the edit (kept and marked unsaved, unless a later
+// call already carried it to disk), and the `flushPersistence` entry point.
 //
 // Scaffolded from useCompetitionSystem.candidates.test.tsx: the same in-memory
 // storage double, the same i18n / migration stubs.
@@ -163,7 +162,7 @@ describe('useCompetitionSystem — persistence', () => {
     expect(result.current.session!.sets.set1.photos[0].canvasState.brightness).toBe(5);
   });
 
-  it('does not roll back or raise a banner when a failed write was superseded', async () => {
+  it('does not raise a banner when a failed write was superseded', async () => {
     const result = await setup();
     const photoId = await seedPhoto(result);
     writeSpy.mockClear();
@@ -184,49 +183,30 @@ describe('useCompetitionSystem — persistence', () => {
 
     expect(result.current.session!.sets.set1.photos[0].canvasState.brightness).toBe(22);
     expect(result.current.error).toBeNull();
+    expect(result.current.saveProblem).toBeNull();
   });
 
-  it('still rolls back and reports when the failed write was the last one', async () => {
-    const result = await setup();
-    const photoId = await seedPhoto(result);
-    const before = result.current.session!.sets.set1.photos[0].canvasState.brightness;
-
-    failWriteJSON = (_dir, name) => (name === SESSION_FILE ? new Error('disk full') : null);
-
-    await act(async () => {
-      await result.current.updatePhotoState('set1', photoId, { brightness: 33 });
-    });
-
-    await waitFor(() => expect(result.current.error).toBeTruthy());
-    // The ref rolled back, so React state never advanced to the phantom value.
-    expect(result.current.session!.sets.set1.photos[0].canvasState.brightness).toBe(before);
-  });
-
-  it('does not resurrect a rolled-back edit at the next flush', async () => {
-    // The counterpart to the test above: once the UI has told the user the
-    // edit was NOT saved and rolled the ref back, the payload the service
-    // still owed must be dropped too — otherwise the very next drain (tab
-    // hidden, pagehide, competition switch) writes exactly the edit the
-    // banner disowned, and it reappears after a reload.
+  it('keeps an edit whose save failed, says so, and stores it at the next flush', async () => {
+    // Until 2026-12-23 a failed save undid the edit. Undoing raced later edits
+    // and dropped photos for good after two failures (LPH-N11), so the edit now
+    // stays on screen, marked unsaved.
     const result = await setup();
     const photoId = await seedPhoto(result);
     const competitionId = result.current.currentCompetition!.id;
-    const before = result.current.session!.sets.set1.photos[0].canvasState.brightness;
 
     failWriteJSON = (_dir, name) => (name === SESSION_FILE ? new Error('disk full') : null);
     await act(async () => {
       await result.current.updatePhotoState('set1', photoId, { brightness: 44 });
     });
-    await waitFor(() => expect(result.current.error).toBeTruthy());
+    expect(result.current.saveProblem?.sessionFailed).toBe(true);
+    expect(result.current.session!.sets.set1.photos[0].canvasState.brightness).toBe(44);
 
-    // Storage recovers. A retry is exactly what flush is FOR — but not of a
-    // payload whose author already disowned it.
     failWriteJSON = null;
     await act(async () => { await result.current.flushPersistence(); });
 
     const persisted = await readPersisted(competitionId);
-    expect(persisted!.sets.set1.photos[0].canvasState.brightness).toBe(before);
-    expect(result.current.session!.sets.set1.photos[0].canvasState.brightness).toBe(before);
+    expect(persisted!.sets.set1.photos[0].canvasState.brightness).toBe(44);
+    expect(result.current.saveProblem).toBeNull();
   });
 
   it('flushPersistence delegates to the service and swallows its failure', async () => {
@@ -239,7 +219,7 @@ describe('useCompetitionSystem — persistence', () => {
 
     flushSpy.mockRejectedValueOnce(new Error('storage gone'));
     await act(async () => {
-      await expect(result.current.flushPersistence()).resolves.toBeUndefined();
+      await expect(result.current.flushPersistence()).resolves.toBeNull();
     });
     expect(result.current.error).toBeNull();
   });
@@ -253,17 +233,15 @@ describe('useCompetitionSystem — persistence', () => {
     const photoId = result.current.session!.sets.set1.photos[0].id;
     savePhotoSpy.mockClear();
 
-    // A canvas edit touches no ids → `samePhotoIds` says nothing changed.
+    // A canvas edit adds no photo, so there is no file to write.
     await act(async () => {
       await result.current.updatePhotoState('set1', photoId, { brightness: 15 });
     });
     expect(savePhotoSpy).not.toHaveBeenCalled();
   });
 
-  // The three navigation choke points. A mode switch is observable through the
-  // blob-URL stripping it does (below); create / switch / delete are not — the
-  // add's queued task normally wins the race anyway — so what is pinned here is
-  // the ORDER, which is the actual contract: nothing that revokes blob URLs,
+  // The three navigation choke points. The add's queued task normally wins the
+  // race anyway, so what is pinned here is the ORDER, which is the actual contract: nothing that revokes blob URLs,
   // reassigns the active competition or writes a tombstone may run before the
   // owed payloads have been drained.
   it.each([
@@ -344,13 +322,12 @@ describe('useCompetitionSystem — persistence', () => {
     }
   });
 
-  it('flushes owed photo bytes before a mode switch strips the blob URLs', async () => {
+  it('stores photo files still owed when the mode is switched', async () => {
     const result = await setup();
     const competitionId = result.current.currentCompetition!.id;
 
-    // The add is deliberately NOT awaited: its payload carries live `blob:`
-    // URLs, and the mode switch below blanks them. The drain has to happen
-    // while they are still fetchable.
+    // The add is deliberately NOT awaited: its files can only be written
+    // through their `blob:` URLs, so the switch must not blank or revoke them.
     await act(async () => {
       const adding = result.current.addPhotosToSet([makeFile('a.jpg')], 'set1');
       await result.current.updateSessionMode('turningpoint');

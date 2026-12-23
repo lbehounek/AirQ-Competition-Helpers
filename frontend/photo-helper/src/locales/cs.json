@@ -143,7 +143,8 @@
     "description": "{{count}}/{{max}} fotek nahráno",
     "photos": "Fotky otočných bodů",
     "page1": "Stránka 1",
-    "page2": "Stránka 2"
+    "page2": "Stránka 2",
+    "roomForTenth": "Vejde se ještě 10. fotka. Přetáhněte soubor na mřížku, nebo ji sem pošlete z Kandidátů."
   },
   "competition": {
     "title": "Soutěž",
@@ -189,7 +190,8 @@
     "set2": "Sada 2",
     "title": {
       "placeholder": "Zadejte název pro {{setName}}..."
-    }
+    },
+    "overfilled": "{{setName}}: počet fotek je {{count}}, ale na stránku se jich vejde jen 10. Skrytých fotek: {{hidden}} – v PDF by chyběly. Odebírejte fotky nebo je přetahujte do Kandidátů, dokud jich nezbude 10; skryté fotky se pak zobrazí."
   },
   "upload": {
     "dragDrop": "Přetáhněte fotografie sem",
@@ -348,7 +350,11 @@
     "photoSetCapacityRemaining": "Sada {{set}} přijme už jen {{count}} dalších fotografií.",
     "setOverCapacity": "Sada už obsahuje {{current}} fotografií, ale aktuální limit je {{cap}}. Načtěte soutěž znovu nebo nejprve odeberte fotografie, než budete přidávat další.",
     "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
-    "competitionDeleteFailed": "Soutěž „{{name}}“ se nepodařilo smazat. Zkuste to prosím znovu."
+    "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu.",
+    "competitionCreateFailed": "Novou soutěž se nepodařilo vytvořit. Zkuste to prosím znovu.",
+    "competitionLoadFailed": "Soutěž se nepodařilo otevřít, proto zůstává otevřená ta předchozí. Její data se nezměnila.",
+    "competitionDeleteFailed": "Soutěž „{{name}}“ se nepodařilo smazat. Zkuste to prosím znovu.",
+    "saveBeforeSwitching": "Tato soutěž obsahuje změny, které ještě nejsou uložené. Nejprve je uložte, jinak byste o ně přišli."
   },
   "common": {
     "loading": "Načítání...",
@@ -372,7 +378,6 @@
     "dragHint": "Přetáhněte miniaturu na prázdné políčko, nebo použijte tlačítka pod každou fotografií.",
     "smartDropToast": "Přidáno {{count}} fotografií do Kandidátů — přetáhněte kteroukoli do políčka, aby se dostala do tisku.",
     "duplicatesSkipped": "Přeskočeno již importovaných fotografií: {{count}}.",
-    "reflowFailed": "Nepodařilo se přeřadit fotografie podle nového rozdělení sad ({{count}}) – mohou být ve špatné sadě. Akce se automaticky zopakuje.",
     "crossSetHint": "Přesun mezi sadami jde přes Kandidáty. Přetáhněte fotografii nejprve sem a pak do druhé sady.",
     "allFiltered": "Všichni kandidáti jsou skryti filtrem.",
     "thumbMissing": "Obrázek není k dispozici",
@@ -409,12 +414,45 @@
     "error": {
       "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v Koridorech a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
-      "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu."
+      "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
+      "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte."
     },
     "progress": {
       "rendering": "Vykresluji fotku {{done}} z {{total}}…",
       "composing": "Sestavuji PDF…",
       "saving": "Ukládám…"
     }
+  },
+  "startup": {
+    "loading": "Otevírám soutěž…",
+    "notFound": {
+      "title": "Soutěž nenalezena",
+      "body": "Možná byla smazána, nebo vznikla v jiném prohlížeči či na jiném počítači. Vraťte se na začátek a soutěž vyberte tam."
+    },
+    "unreadable": {
+      "title": "Soutěž se nepodařilo načíst",
+      "body": "Její data mohou být poškozená nebo dočasně nedostupná. Nic se nesmazalo ani nepřepsalo. Zkuste to znovu, nebo se vraťte na začátek."
+    },
+    "unsupported": {
+      "title": "Tento prohlížeč neumí ukládat fotky",
+      "body": "Editor potřebuje úložiště prohlížeče, které tu není k dispozici; příčinou může být i anonymní okno. Otevřete stránku v aktuální verzi Chromu, Edge nebo Firefoxu."
+    },
+    "storage": {
+      "title": "Úložiště se nepodařilo otevřít",
+      "body": "Zkontrolujte, zda je na disku volné místo a zda aplikace není otevřená v jiném okně, a zkuste to znovu."
+    }
+  },
+  "saveProblem": {
+    "sessionTitle": "Poslední změny nejsou uložené",
+    "photosTitle": "Neuložené fotky: {{count}}",
+    "body": "Jsou jen v paměti a po zavření stránky o ně přijdete. Uvolněte místo na disku a zkuste to znovu.",
+    "retrying": "Ukládám…",
+    "savingPhotos": "Ukládám fotky…"
+  },
+  "leaveUnsaved": {
+    "title": "Odejít bez uložení?",
+    "body": "Něco se nepodařilo uložit a zůstalo to jen v paměti. Když teď odejdete, přijdete o to.",
+    "stay": "Zůstat v editoru",
+    "leave": "Odejít bez uložení"
   }
 }

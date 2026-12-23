@@ -65,9 +65,9 @@ export function asErrResult(result: AddPhotosResult | undefined): Extract<AddPho
 /**
  * The private state the module-singleton `CompetitionService` carries between
  * calls: the three lazily-populated storage caches `ensureInitialized()`
- * checks, plus the three write-coalescing maps (owed session payloads, what
- * was last written to the index per id, and the ids whose index entry is
- * still owed). Declared separately because they are `private` and therefore
+ * checks, the three write-coalescing maps (owed session payloads, what was
+ * last written to the index per id, and the ids whose index entry is still
+ * owed), and the two photo maps (which files are on disk, which failed). Declared separately because they are `private` and therefore
  * absent from `CompetitionService`'s public type.
  */
 type CompetitionServiceCaches = {
@@ -77,6 +77,8 @@ type CompetitionServiceCaches = {
   pendingSessionWrites: Map<string, unknown>;
   indexTouch: Map<string, unknown>;
   indexDirty: Set<string>;
+  storedPhotoIds: Map<string, unknown>;
+  unsavedPhotos: Map<string, unknown>;
 };
 
 /**
@@ -108,4 +110,8 @@ export function resetCompetitionServiceCaches(service: CompetitionService): void
   caches.pendingSessionWrites.clear();
   caches.indexTouch.clear();
   caches.indexDirty.clear();
+  // `?.`: so the regressions of 2026-12-23 can still be run against the code
+  // from before the fix, which had neither map.
+  caches.storedPhotoIds?.clear();
+  caches.unsavedPhotos?.clear();
 }

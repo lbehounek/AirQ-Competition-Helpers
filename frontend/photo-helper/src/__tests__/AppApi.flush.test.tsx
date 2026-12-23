@@ -24,7 +24,7 @@ import type { ApiPhoto } from '../types/api';
 // `vi.mock` factories are hoisted above every const in the file, so the spies
 // they close over have to be hoisted with them.
 const { flushPersistence, flushPendingEditorPicks } = vi.hoisted(() => ({
-  flushPersistence: vi.fn(async () => {}),
+  flushPersistence: vi.fn(async () => null),
   flushPendingEditorPicks: vi.fn(async () => {}),
 }));
 

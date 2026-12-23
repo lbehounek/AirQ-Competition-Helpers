@@ -7,8 +7,9 @@ import { render, screen, cleanup } from '@testing-library/react';
 // shipped because tsc doesn't flag TDZ and NOTHING rendered AppApi:
 //   1. pmcSessionApi useMemo read `handleReflowError` declared ~100 lines below.
 //   2. (fix for 1) `handleReflowError` then read `t` declared ~80 lines below.
+// (That callback has since been removed; the memo and `t` are still there.)
 // This test mounts the real AppApi component. With `session: null` the component
-// bails to the light "Creating New Session…" branch, but the ENTIRE component
+// bails to the light start-up screen, but the ENTIRE component
 // body above that early return — every useMemo/useCallback and its deps array,
 // where TDZ throws — still executes. A reordered const that's used before its
 // declaration throws a ReferenceError during render and fails this test.
@@ -17,7 +18,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 // own body (the thing under test) rather than spinning up OPFS, WebGL, etc.
 vi.mock('../hooks/useCompetitionSystem', () => ({
   useCompetitionSystem: () => ({
-    // session null → early "Creating New Session…" return after the full body runs.
+    // session null → early return of the start-up screen after the full body runs.
     session: null,
     sessionId: null,
     loading: false,
@@ -41,7 +42,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     // Not invoked at mount — only from the pagehide/visibility handlers and
     // the two desktop nav buttons, which `await` it. Stubbed so the mock keeps
     // the shape `UseCompetitionSystemResult` actually declares.
-    flushPersistence: vi.fn(async () => {}),
+    flushPersistence: vi.fn(async () => null),
   }),
 }));
 vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));
@@ -79,6 +80,6 @@ describe('AppApi render smoke (TDZ guard)', () => {
     // before its declaration in the component body.
     expect(() => render(<AppApi />)).not.toThrow();
     // Reached the light early-return branch → the whole body ran cleanly.
-    expect(screen.getByText('Creating New Session...')).toBeInTheDocument();
+    expect(screen.getByText('startup.loading')).toBeInTheDocument();
   });
 });

@@ -13,6 +13,40 @@ new desktop release.
 ## [Unreleased]
 
 ### Fixed
+- **Photo Helper:** switching between track and turning-point sheets while photos
+  were still being saved no longer removes them, and a title typed just before
+  the switch no longer reverts.
+- **Photo Helper:** a change made while an earlier one was still saving could
+  silently undo it — a title, an adjustment or a whole batch of photos. Every
+  change now builds on the previous one.
+- **Photo Helper:** two quick drops can no longer put more photos into a set than
+  fit; what does not fit goes to Candidates. A competition already saved with an
+  overfilled set opens again instead of showing a blank page, says which set it
+  is, and blocks the PDF export until it fits. A rally turning-point page showing
+  nine photos now says that a tenth still fits.
+- **Photo Helper (web build):** adding or moving photos no longer turns pictures
+  already on the sheet into "Failed to load image". Each photo file is now
+  written only once, which also makes saving large competitions faster.
+- **Photo Helper:** photos and changes that could not be saved are no longer
+  reported as saved. They stay on screen, a message lists the photos and offers a
+  retry, and an image file is deleted only once its removal has been saved. The
+  message disappears as soon as everything is saved.
+- **Photo Helper:** leaving the editor (back to the menu or to photo placement)
+  while photos were still being saved could lose them without a word. The editor
+  now waits for them, and when they cannot be saved it asks before leaving.
+- **Photo Helper:** photos added while another competition was opening or being
+  created are no longer lost when they cannot be saved; the open competition stays
+  open and says so.
+- **Photo Helper:** a photo sent from the map at the moment you switch between
+  track and turning-point sheets no longer ends up without its picture.
+- **Photo Helper:** the endless "Creating New Session..." screen is gone. A
+  competition that is loading, missing or unreadable now says so in Czech or
+  English, with a retry and a way back to the start, and is never replaced by a
+  new empty one. A browser that cannot save files is told so instead of being
+  asked to free up disk space.
+- **Photo Helper:** the first competition created in the editor is no longer
+  listed twice, and deleting the last one opens a new one instead of a waiting
+  screen.
 - **Start screen (Windows app and web):** cleaning up old competitions no
   longer deletes anything on the first click. In the Windows app one press of
   "Vyčistit" used to remove every old competition with its photos at once. A
@@ -118,6 +152,12 @@ new desktop release.
   are now below the text.
 - **Photo Helper (web build):** when deleting the open competition fails, its photos
   stay visible instead of turning into broken images.
+- **Photo Helper:** on a phone, the "Saving photos…" notice is no longer cut off at
+  the edge of the header.
+- **Photo Helper:** "Saving photos…" now appears as soon as you import photos, not
+  only after all of them have been read.
+- **Photo Helper:** opening a damaged competition by link no longer makes it the one
+  that opens next time; the one you used before stays selected.
 
 ### Changed
 - **Windows app:** a new version appears on the download page only after all

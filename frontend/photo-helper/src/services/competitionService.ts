@@ -23,6 +23,7 @@ import {
   type DirectoryHandle,
   type StorageHandles,
 } from '@airq/shared-storage';
+import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 // By path, not as `@airq/competitions`: declaring the workspace dependency
 // means changing pnpm-lock.yaml (docs/TECH_DEBT.md #22).
 import {
@@ -55,6 +56,28 @@ const INDEX_REFRESH_MS = 10_000;
  * once and still be honest about what they take.
  */
 type ModeSets = { set1: ApiPhotoSet; set2: ApiPhotoSet };
+
+/** A photo whose image bytes could not be written, named so the user can find it. */
+export interface UnsavedPhoto {
+  id: string;
+  filename: string;
+}
+
+/**
+ * Every photo entry a session holds: the active sheets, BOTH mode buckets and
+ * the candidate tray. One photo can appear several times (the active sheets are
+ * mirrored in their bucket). Tolerates the missing containers of old records.
+ */
+const allSessionPhotos = (session: ApiPhotoSession): ApiPhoto[] => {
+  const collect = (sets?: ModeSets): ApiPhoto[] =>
+    sets ? [...(sets.set1?.photos || []), ...(sets.set2?.photos || [])] : [];
+  return [
+    ...collect(session.sets),
+    ...collect(session.setsTrack),
+    ...collect(session.setsTurning),
+    ...(session.candidates?.photos || []),
+  ];
+};
 
 /**
  * Narrow `unknown` to an indexable object, or `undefined`.
@@ -99,6 +122,12 @@ const countPersistedPhotos = (set: unknown): number => {
  *  3. Publish-before-enqueue: `updateCompetition` records the owed payload
  *     synchronously, before its first `await`, so a caller firing during
  *     `pagehide` has its snapshot registered even if the write never lands.
+ *  4. Photo bytes are IMMUTABLE per id: written once, when the photo is new,
+ *     and never again. On the web a `blob:` URL of a stored photo points at the
+ *     live OPFS file, and rewriting that file kills the URL (PAR-PH-N01).
+ *  5. Bytes go to disk BEFORE the `session.json` that names them, and a photo
+ *     whose bytes failed is left out of it: a reference on disk always has a
+ *     picture behind it (LPH-02).
  */
 export class CompetitionService {
   private storage: StorageInterface | null = null;
@@ -116,10 +145,24 @@ export class CompetitionService {
    * Newest payload still owed per competition id, published BEFORE the task is
    * enqueued. A burst of N saves therefore collapses to ONE write of the last
    * snapshot: the first task drains the entry, the rest find it gone and
-   * no-op. `updatePhotos` is OR-accumulated so a coalesced write never skips
-   * photo bytes an earlier call in the burst asked for.
+   * no-op.
    */
-  private pendingSessionWrites = new Map<string, { competition: Competition; updatePhotos: boolean }>();
+  private pendingSessionWrites = new Map<string, { competition: Competition }>();
+
+  /**
+   * Photo ids whose bytes are known to be on disk, per competition: written by
+   * this service or read back from storage. What decides whether a photo still
+   * needs writing, so it can depend neither on which edit triggers the save nor
+   * on a caller remembering to ask (LPH-N03, LPH-N11).
+   */
+  private storedPhotoIds = new Map<string, Set<string>>();
+
+  /**
+   * Photos whose bytes failed in the LAST write of each competition. Kept here,
+   * not only returned, because a coalesced caller that finds nothing left to
+   * write still has to learn that the write done on its behalf was incomplete.
+   */
+  private unsavedPhotos = new Map<string, UnsavedPhoto[]>();
 
   /**
    * What THIS service last wrote into the index for an id. Drives the
@@ -311,10 +354,10 @@ export class CompetitionService {
       { create: true }
     );
 
+    // Bytes first, as in `writeSessionNow`.
+    const unsaved = await this.saveNewPhotos(id, session, photosDir);
+    competition.session = this.withoutPhotos(competition.session, unsaved);
     await this.storage!.writeJSON(competitionDir, 'session.json', competition.session);
-
-    // Save photos to competition directory
-    await this.saveSessionPhotos(session, photosDir);
 
     // Update index — through the write queue, so a save still in flight for
     // another competition cannot read-modify-write over our new entry.
@@ -328,6 +371,11 @@ export class CompetitionService {
         photoCount: competition.photoCount,
         isActive: true // New competition becomes active
       };
+
+      // On an empty index the read above rebuilds it from the directories, and
+      // ours already exists: without this filter the very first competition was
+      // listed twice (STO-14, 2026-12-23).
+      index.competitions = index.competitions.filter(comp => comp.id !== id);
 
       // Set all others to inactive
       index.competitions.forEach(comp => comp.isActive = false);
@@ -365,9 +413,11 @@ export class CompetitionService {
       const photosDir = await this.storage!.getDirectoryHandle(
         competitionDir,
         'photos',
-        { create: false }
+        // Created when missing: an empty photo folder must not make an
+        // otherwise readable competition look damaged.
+        { create: true }
       );
-      const sessionWithUrls = await this.loadSessionPhotos(session, photosDir);
+      const sessionWithUrls = await this.loadSessionPhotos(id, session, photosDir);
 
       return {
         id,
@@ -383,8 +433,8 @@ export class CompetitionService {
   }
 
   /**
-   * Persist a competition. Signature unchanged; the BEHAVIOUR is now
-   * coalescing and serialized (see the class-head invariants).
+   * Persist a competition: coalescing and serialized (see the class-head
+   * invariants).
    *
    * A burst of saves for the same id — a slider drag, a pan, an apply-to-all
    * fan-out — collapses into ONE `session.json` write carrying the newest
@@ -392,23 +442,17 @@ export class CompetitionService {
    * it has settled, so `await updateCompetition(...)` keeps meaning "it is on
    * disk" and existing callers need no change.
    *
-   * Returns nothing; rejects with the underlying storage error when the write
-   * that ran for this call failed. A call whose payload was superseded before
-   * its task ran resolves without writing anything.
+   * Resolves with the photos whose bytes could NOT be written; they are left
+   * out of `session.json` and every later save tries them again. Rejects with
+   * the underlying storage error when `session.json` itself failed. A call whose
+   * payload was superseded before its task ran resolves without writing anything.
    */
-  async updateCompetition(competition: Competition, options?: { updatePhotos?: boolean }): Promise<void> {
+  async updateCompetition(competition: Competition): Promise<{ unsavedPhotos: UnsavedPhoto[] }> {
     const id = competition.id;
-    const prev = this.pendingSessionWrites.get(id);
     // Everything up to the enqueue is synchronous on purpose: a `pagehide`
     // caller must have its payload OWED before the first await, so a later
     // `flushPendingWrites()` can still find and write it.
-    const mine = {
-      competition,
-      // OR-accumulate: if any coalesced call in this burst wanted photo bytes
-      // written, the single surviving write must write them.
-      updatePhotos: Boolean(options?.updatePhotos) || Boolean(prev?.updatePhotos),
-    };
-    this.pendingSessionWrites.set(id, mine);
+    this.pendingSessionWrites.set(id, { competition });
 
     await this.writeQueue(async () => {
       await this.ensureInitialized();
@@ -417,46 +461,26 @@ export class CompetitionService {
       // snapshot on our behalf (or the competition was deleted meanwhile).
       if (!pending) return;
 
-      await this.writeSessionNow(pending.competition, pending.updatePhotos);
+      const written = await this.writeSessionNow(pending.competition);
       // Clear only on success AND identity — a newer publish that landed while
       // we were writing stays owed and is picked up by the next task.
       if (this.pendingSessionWrites.get(id) === pending) {
         this.pendingSessionWrites.delete(id);
       }
-      await this.refreshIndexEntryIfNeeded(pending.competition);
+      await this.refreshIndexEntryIfNeeded(written);
     });
+    return { unsavedPhotos: this.unsavedPhotos.get(id) ?? [] };
   }
 
   /**
-   * Forget the payload still owed for `competition`, but ONLY while it is
-   * still exactly that snapshot.
+   * Write one competition: the bytes of photos not stored yet, then
+   * `session.json`. Never enqueues — it is only ever called from inside a
+   * queued task.
    *
-   * Returns true when a payload was dropped, false when nothing was owed or a
-   * newer publish had already superseded it.
-   *
-   * WHY: `updateCompetition` deliberately keeps a FAILED payload owed so a
-   * later `flushPendingWrites` can retry it. That is right for a caller that
-   * kept the edit — but the editor hook ROLLS BACK on a failed persist and
-   * tells the user the edit was not saved. Without this escape hatch the next
-   * flush (tab hidden, pagehide, competition switch, goHome) would write the
-   * rolled-back edit to disk anyway, and it would reappear after a reload.
-   *
-   * The identity check is the whole safety of it: under coalescing a newer
-   * call may already have replaced the owed payload, and that newer state must
-   * survive — the roll-back only speaks for the snapshot it published itself.
+   * Returns the competition as it is now on disk, i.e. without the photos whose
+   * bytes failed, so the index counts what a reload would really show.
    */
-  discardPendingWrite(competition: Competition): boolean {
-    const pending = this.pendingSessionWrites.get(competition.id);
-    if (!pending || pending.competition !== competition) return false;
-    this.pendingSessionWrites.delete(competition.id);
-    return true;
-  }
-
-  /**
-   * Write one competition's `session.json` (and, when asked, its photo
-   * bytes). Never enqueues — it is only ever called from inside a queued task.
-   */
-  private async writeSessionNow(competition: Competition, updatePhotos: boolean): Promise<void> {
+  private async writeSessionNow(competition: Competition): Promise<Competition> {
     const competitionDir = await this.storage!.getDirectoryHandle(
       this.competitionsDir!,
       competition.id,
@@ -468,14 +492,10 @@ export class CompetitionService {
       { create: true }
     );
 
-    // Update session data
-    const sanitizedSession = this.sanitizeSessionForStorage(competition.session);
-    await this.storage!.writeJSON(competitionDir, 'session.json', sanitizedSession);
-
-    // Only update photos if explicitly requested (e.g., when photos actually changed)
-    if (updatePhotos) {
-      await this.saveSessionPhotos(competition.session, photosDir);
-    }
+    const unsaved = await this.saveNewPhotos(competition.id, competition.session, photosDir);
+    const session = this.withoutPhotos(this.sanitizeSessionForStorage(competition.session), unsaved);
+    await this.storage!.writeJSON(competitionDir, 'session.json', session);
+    return { ...competition, session };
   }
 
   /**
@@ -557,13 +577,13 @@ export class CompetitionService {
       // add entries we must not visit twice in this pass.
       for (const [id, pending] of [...this.pendingSessionWrites]) {
         try {
-          await this.writeSessionNow(pending.competition, pending.updatePhotos);
+          const persisted = await this.writeSessionNow(pending.competition);
           if (this.pendingSessionWrites.get(id) === pending) {
             this.pendingSessionWrites.delete(id);
           }
           written.set(id, {
-            name: pending.competition.name,
-            photoCount: this.calculatePhotoCount(pending.competition.session),
+            name: persisted.name,
+            photoCount: this.calculatePhotoCount(persisted.session),
           });
           // The session file moved; its index entry is now behind.
           this.indexDirty.add(id);
@@ -618,7 +638,7 @@ export class CompetitionService {
   /**
    * Deletion of specific photo files from a competition's `photos/`
    * directory. Used to reclaim OPFS storage for culled candidate photos —
-   * `saveSessionPhotos` deliberately never prunes (to protect non-active mode
+   * `saveNewPhotos` deliberately never prunes (to protect non-active mode
    * buckets), so per-photo deletes must be explicit (PR #62 review C3).
    *
    * Returns `{ failed }` listing ids whose individual delete operation
@@ -659,9 +679,14 @@ export class CompetitionService {
     for (const id of photoIds) {
       try {
         await this.storage!.deletePhotoFile(photosDir, id);
+        this.storedPhotoIds.get(competitionId)?.delete(id);
       } catch (err) {
-        console.warn(`deletePhotosByIds: failed to delete ${id}:`, err);
-        failed.push(id);
+        // No file is what the caller wanted: a photo whose bytes never made it
+        // to disk (full storage) can still be deleted without a false alarm.
+        if ((err as { name?: string } | null)?.name !== 'NotFoundError') {
+          console.warn(`deletePhotosByIds: failed to delete ${id}:`, err);
+          failed.push(id);
+        }
       }
       // Tray thumbnails live at `photos/thumbs/{id}.jpg` (written by the
       // candidate thumbnail tier and by map-corridors' import). Best-effort and
@@ -693,22 +718,27 @@ export class CompetitionService {
         // Clear the directory contents first
         await this.storage!.clearDirectory(competitionDir);
 
-        // Tombstone, INSIDE the queued task: FIFO guarantees every earlier task
-        // for this id has already finished, and any task enqueued after us finds
-        // nothing owed and no-ops. Dropping these outside the task would let a
-        // queued stale snapshot re-create session.json in a deleted directory.
-        this.pendingSessionWrites.delete(id);
-        this.indexDirty.delete(id);
-        this.indexTouch.delete(id);
-
         // OPFS swallows a file it could not remove (locked by another tab), so
         // look at what is left. Dropping the entry anyway would report success
         // while the photos kept taking up space with nothing pointing at them.
-        // After the tombstone, so a queued save cannot bring session.json back.
         const left = await this.storage!.listDirectory(competitionDir);
         if (left.length > 0) {
           throw new Error(`Competition ${id} was not fully deleted: ${left.length} item(s) left`);
         }
+
+        // Tombstone, INSIDE the queued task: FIFO guarantees every earlier task
+        // for this id has already finished, and any task enqueued after us finds
+        // nothing owed and no-ops. Dropping these outside the task would let a
+        // queued stale snapshot re-create session.json in a deleted directory.
+        //
+        // Only once the folder is really empty: after a failed delete the
+        // competition stays listed and open, so an edit made meanwhile is still
+        // owed. Dropped here, its save would report success without writing.
+        this.pendingSessionWrites.delete(id);
+        this.indexDirty.delete(id);
+        this.indexTouch.delete(id);
+        this.storedPhotoIds.delete(id);
+        this.unsavedPhotos.delete(id);
 
         // Note: For OPFS, we need to use a different approach
         // The storage abstraction handles directory deletion
@@ -744,6 +774,9 @@ export class CompetitionService {
         await this.saveCompetitionsIndex(index);
       } catch (error) {
         console.error('Failed to delete competition:', error);
+        // Here and not at the check above, because on Windows a locked file
+        // makes `clearDirectory` itself throw, with part of the files gone.
+        await this.forgetRemovedPhotos(id);
         throw new Error(`Failed to delete competition: ${id}`);
       }
     });
@@ -946,71 +979,158 @@ export class CompetitionService {
     };
   }
 
-  private async saveSessionPhotos(session: ApiPhotoSession, photosDir: DirectoryHandle): Promise<void> {
-    await this.ensureInitialized();
-
-    // Storage strategy: do NOT clear directory to avoid removing photos
-    // from the non-active mode bucket. Persist any photos that have fresh
-    // blob URLs; previously saved files remain available for loading.
-
-    // Collect photos across active sets and both mode buckets
-    const collect = (sets?: ModeSets): ApiPhoto[] =>
-      sets ? [...(sets.set1?.photos || []), ...(sets.set2?.photos || [])] : [];
-
-    const activePhotos = collect(session.sets);
-    const trackPhotos = collect(session.setsTrack);
-    const turningPhotos = collect(session.setsTurning);
-    const candidatePhotos = session.candidates?.photos || [];
-
-    // Deduplicate by id while preserving first occurrence with a blob url if available
-    const idToPhoto = new Map<string, ApiPhoto>();
-    const pushPhoto = (p: ApiPhoto) => {
-      if (!p || !p.id) return;
-      // Single `get` instead of `has` + `get`: the map never stores
-      // `undefined`, so a miss and an absent key are the same thing, and this
-      // avoids an assertion on the second lookup.
-      const existing = idToPhoto.get(p.id);
-      if (!existing) {
-        idToPhoto.set(p.id, p);
-        return;
-      }
-      // Prefer whichever copy still carries a live blob URL — only those can
-      // actually be fetched and written to disk in the loop below.
-      if ((!existing.url || !existing.url.startsWith('blob:')) && p.url && p.url.startsWith('blob:')) {
-        idToPhoto.set(p.id, p);
-      }
+  /**
+   * Copy of `session` with the given photos taken out of every container.
+   * Returns the same reference when there is nothing to take out.
+   */
+  private withoutPhotos(session: ApiPhotoSession, photos: UnsavedPhoto[]): ApiPhotoSession {
+    if (photos.length === 0) return session;
+    const ids = new Set(photos.map((p) => p.id));
+    const keep = <T extends { photos: ApiPhoto[] }>(holder: T): T =>
+      ({ ...holder, photos: holder.photos.filter((p) => !ids.has(p.id)) });
+    const keepSets = (sets: ModeSets): ModeSets => ({ set1: keep(sets.set1), set2: keep(sets.set2) });
+    return {
+      ...session,
+      sets: keepSets(session.sets),
+      ...(session.setsTrack ? { setsTrack: keepSets(session.setsTrack) } : {}),
+      ...(session.setsTurning ? { setsTurning: keepSets(session.setsTurning) } : {}),
+      ...(session.candidates ? { candidates: keep(session.candidates) } : {}),
     };
+  }
 
-    [...activePhotos, ...trackPhotos, ...turningPhotos, ...candidatePhotos].forEach(pushPhoto);
+  /** The (live, mutable) set of photo ids known to be on disk for a competition. */
+  private storedIdsFor(competitionId: string): Set<string> {
+    const known = this.storedPhotoIds.get(competitionId) ?? new Set<string>();
+    this.storedPhotoIds.set(competitionId, known);
+    return known;
+  }
 
-    for (const photo of idToPhoto.values()) {
-      if (photo.url && photo.url.startsWith('blob:')) {
-        try {
-          const response = await fetch(photo.url);
-          const blob = await response.blob();
-          const file = new File([blob], photo.filename, { type: blob.type });
-          await this.storage!.savePhotoFile(photosDir, photo.id, file);
-        } catch (error) {
-          console.warn(`Failed to save photo ${photo.id}:`, error);
-        }
+  /**
+   * After a delete that failed part-way, keep as stored only the photos whose
+   * files are still there. Returns nothing and never throws or enqueues: it runs
+   * inside the failing delete, whose own error is the one to report.
+   *
+   * Both directions matter, because the competition stays open and editable. A
+   * survivor that is forgotten gets rewritten by the next save, which kills its
+   * picture on screen (class-head invariant 4; review R2-1 of PR #152,
+   * 2026-12-23). A removed photo still counted as stored would be named in
+   * `session.json` with no file behind it (invariant 5).
+   *
+   * It only narrows the known ids, never adds from the listing: a write that
+   * failed can leave an empty file behind, and that photo is still owed.
+   */
+  private async forgetRemovedPhotos(competitionId: string): Promise<void> {
+    const known = this.storedPhotoIds.get(competitionId);
+    if (!known) return;
+    let names = new Set<string>();
+    try {
+      const competitionDir = await this.storage!.getDirectoryHandle(
+        this.competitionsDir!, competitionId, { create: false }
+      );
+      const photosDir = await this.storage!.getDirectoryHandle(competitionDir, 'photos', { create: false });
+      const files = (await this.storage!.listDirectory(photosDir)).filter((e) => !e.isDirectory);
+      // A file is named by its photo id, on Windows plus one image extension.
+      names = new Set(files.flatMap(({ name }) => [name, name.replace(/\.[^.]+$/, '')]));
+    } catch (err) {
+      // No `photos/` left, or it cannot be listed: count nothing as stored.
+      // Writing a picture once too often loses no bytes, a missing file does.
+      if ((err as { name?: string } | null)?.name !== 'NotFoundError') {
+        console.warn(`Could not list the photos left in ${competitionId}:`, err);
       }
+    }
+    for (const id of [...known]) {
+      if (!names.has(id)) known.delete(id);
     }
   }
 
-  private async loadSessionPhotos(session: ApiPhotoSession, photosDir: DirectoryHandle): Promise<ApiPhotoSession> {
+  /**
+   * Write the bytes of every photo in the session that is not on disk yet.
+   * Returns (and remembers) the ones that failed; it never throws for a single
+   * photo, so one unreadable file cannot keep the rest of the session unsaved.
+   *
+   * Skipped on purpose:
+   *  - ids already stored — bytes are immutable, and rewriting them breaks the
+   *    picture on screen (see the class-head invariant 4);
+   *  - `pm-` photos — Map Corridors wrote and owns those files;
+   *  - photos without a `blob:` URL — placeholders, and photos whose file could
+   *    not be read when the competition was opened. There is nothing to write,
+   *    and they are NOT reported: their entry on disk must survive.
+   *
+   * Nothing is ever pruned here, so files used only by the other mode are safe.
+   */
+  private async saveNewPhotos(
+    competitionId: string,
+    session: ApiPhotoSession,
+    photosDir: DirectoryHandle,
+  ): Promise<UnsavedPhoto[]> {
+    const stored = this.storedIdsFor(competitionId);
+    const isNew = (p: ApiPhoto): boolean =>
+      Boolean(p?.id) && Boolean(p.url?.startsWith('blob:'))
+      && !stored.has(p.id) && !p.id.startsWith(PM_PHOTO_ID_PREFIX);
+    // Keyed by id: the same photo is usually listed in `sets` and its bucket.
+    const newPhotos = new Map(allSessionPhotos(session).filter(isNew).map((p) => [p.id, p]));
+
+    const unsaved: UnsavedPhoto[] = [];
+    for (const photo of newPhotos.values()) {
+      try {
+        const response = await fetch(photo.url);
+        const blob = await response.blob();
+        const file = new File([blob], photo.filename, { type: blob.type });
+        await this.storage!.savePhotoFile(photosDir, photo.id, file);
+        stored.add(photo.id);
+      } catch (error) {
+        console.warn(`Failed to save photo ${photo.id}:`, error);
+        unsaved.push({ id: photo.id, filename: photo.filename });
+      }
+    }
+    this.unsavedPhotos.set(competitionId, unsaved);
+    return unsaved;
+  }
+
+  /**
+   * Read one stored photo as a fresh `blob:` URL, or `''` when it cannot be
+   * read. A successful read also proves the bytes are on disk.
+   */
+  private async readPhotoUrl(competitionId: string, photosDir: DirectoryHandle, photoId: string): Promise<string> {
+    try {
+      const blob = await this.storage!.getPhotoBlob(photosDir, photoId);
+      this.storedIdsFor(competitionId).add(photoId);
+      return URL.createObjectURL(blob);
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * Fresh `blob:` URLs for the given photos, keyed by id; unreadable photos are
+   * simply absent. Used when a mode switch reveals photos stored without a URL.
+   */
+  async loadPhotoUrls(competitionId: string, photoIds: string[]): Promise<Map<string, string>> {
+    const urls = new Map<string, string>();
+    if (photoIds.length === 0) return urls;
+    await this.ensureInitialized();
+    const competitionDir = await this.storage!.getDirectoryHandle(
+      this.competitionsDir!, competitionId, { create: false }
+    );
+    const photosDir = await this.storage!.getDirectoryHandle(competitionDir, 'photos', { create: true });
+    for (const id of photoIds) {
+      const url = await this.readPhotoUrl(competitionId, photosDir, id);
+      if (url) urls.set(id, url);
+    }
+    return urls;
+  }
+
+  private async loadSessionPhotos(
+    competitionId: string,
+    session: ApiPhotoSession,
+    photosDir: DirectoryHandle,
+  ): Promise<ApiPhotoSession> {
     await this.ensureInitialized();
 
     const loadPhotoUrls = async (photos: ApiPhoto[]): Promise<ApiPhoto[]> => {
       const updatedPhotos: ApiPhoto[] = [];
       for (const photo of photos) {
-        try {
-          const blob = await this.storage!.getPhotoBlob(photosDir, photo.id);
-          const url = URL.createObjectURL(blob);
-          updatedPhotos.push({ ...photo, url });
-        } catch {
-          // Photo file not found, keep without URL
-          updatedPhotos.push({ ...photo, url: '' });
-        }
+        updatedPhotos.push({ ...photo, url: await this.readPhotoUrl(competitionId, photosDir, photo.id) });
       }
       return updatedPhotos;
     };

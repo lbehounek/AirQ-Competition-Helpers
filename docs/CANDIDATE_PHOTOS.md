@@ -89,7 +89,7 @@ batch, which is an edge case. Keep it simple.
 `competitionService.ts` already touches `sets`, `setsTrack`, `setsTurning` in:
 
 - `sanitizeSessionForStorage` — strip `blob:` URLs before write
-- `saveSessionPhotos` — write photo blobs to disk
+- `saveNewPhotos` — write the files of photos not on disk yet
 - `loadSessionPhotos` — rebuild `blob:` URLs on load
 
 All three extend to handle `session.candidates` the same way. The candidate

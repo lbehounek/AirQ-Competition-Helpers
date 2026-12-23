@@ -22,7 +22,8 @@ import {
   TextField,
   Snackbar,
   Tooltip,
-  LinearProgress
+  LinearProgress,
+  CircularProgress
 } from '@mui/material';
 import {
   FlightTakeoff,
@@ -34,7 +35,7 @@ import {
   Map,
   HelpOutlined,
 } from '@mui/icons-material';
-import { useCompetitionSystem } from './hooks/useCompetitionSystem';
+import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSystem';
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
@@ -59,6 +60,9 @@ import { CreateCompetitionButton } from './components/CreateCompetitionButton';
 import { CleanupModal } from './components/CleanupModal';
 import { CandidateTray } from './components/CandidateTray';
 import { ImportPhotosControl } from './components/ImportPhotosControl';
+import { SaveProblemAlert } from './components/SaveProblemAlert';
+import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
+import { StartupScreen } from './components/StartupScreen';
 import { useAspectRatio } from './contexts/AspectRatioContext';
 import { useLabeling } from './contexts/LabelingContext';
 import { useI18n } from './contexts/I18nContext';
@@ -71,7 +75,10 @@ import { buildPdfSets } from './utils/buildPdfSets';
 import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
+import { findOverfilledSets } from './utils/findOverfilledSets';
 import { getGridCapacity } from './utils/getGridCapacity';
+import { goToPlacement } from './utils/goToPlacement';
+import { goToStart } from './utils/goToStart';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto } from './types/api';
 
@@ -130,12 +137,15 @@ function AppApi() {
     // Drains the persistence queue. Fired at every point where the page (or
     // the desktop shell) is about to stop running this renderer.
     flushPersistence,
+    startupFailure,
+    retryStartup,
+    saveProblem,
+    retrySave,
+    savingPhotos,
   } = sessionHookResult;
 
-  // i18n — declared near the top because `handleReflowError` (below) reads `t`
-  // in its body + deps, and that callback must precede the `pmcSessionApi`
-  // useMemo that consumes it. Declaring `t` lower would put it in the temporal
-  // dead zone at the callback's deps-array evaluation and crash on render.
+  // i18n — declared near the top: a callback below that lists `t` in its deps
+  // array would hit the temporal dead zone and crash on render if `t` came later.
   const { t } = useI18n();
 
   // Onboarding tour — replay from the "?" button; auto-start once on first run.
@@ -252,16 +262,6 @@ function AppApi() {
     return () => { cancelled = true; };
   }, [pmcCompetitionId]);
 
-  // Warning snackbar when a break-driven re-flow (set1↔set2) failed to persist
-  // for some placed picks during a map-picks sync. Declared BEFORE pmcSessionApi
-  // because that useMemo reads it in its factory + deps (a `const` used earlier
-  // would hit the temporal dead zone and throw on render).
-  const [reflowErrorToast, setReflowErrorToast] = useState<string | null>(null);
-  const handleReflowError = useCallback(
-    (failedCount: number) => setReflowErrorToast(t('candidates.reflowFailed', { count: failedCount })),
-    [t],
-  );
-
   const pmcSessionApi = useMemo(() => ({
     candidates: candidatePhotos,
     placedIds: placedPmIds,
@@ -275,8 +275,7 @@ function AppApi() {
     setCandidateFlag,
     setCandidateLabel,
     setCandidateFilename,
-    onReflowError: handleReflowError,
-  }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, setCandidateLabel, setCandidateFilename, handleReflowError]);
+  }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, setCandidateLabel, setCandidateFilename]);
 
   useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi);
 
@@ -314,6 +313,30 @@ function AppApi() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [flushPersistence]);
+
+  // True from the click on an exit until the page goes away or the user has to
+  // decide; saving a batch of photos can take seconds.
+  const [leaving, setLeaving] = useState(false);
+  // The exit the user asked for, held back because this work is not saved.
+  const [heldExit, setHeldExit] = useState<{ problem: SaveProblem; exit: () => Promise<void> } | null>(null);
+
+  /**
+   * Leave through `exit` once everything is saved, or ask first when something
+   * cannot be. EVERY button that leaves the editor must go through here: the
+   * unsaved photos exist only in this page's memory (LPH-02, 2026-12-23).
+   */
+  const leaveEditor = async (exit: () => Promise<void>) => {
+    setLeaving(true);
+    try {
+      const problem = await flushPersistence();
+      if (problem) setHeldExit({ problem, exit });
+      else await exit();
+    } finally {
+      // Also after a successful exit: the browser may bring this very page back
+      // from its cache when the user presses Back.
+      setLeaving(false);
+    }
+  };
 
   // Session identifiers and storage stats come from the OPFS-backed
   // useCompetitionSystem hook — no network round-trip, so availability is
@@ -618,8 +641,8 @@ function AppApi() {
   // while the editor is in turning-point mode. So: if already in TP mode, place
   // directly; otherwise switch mode first and let the effect below finish the
   // placement once `session.mode` has actually flipped (updateSessionMode is
-  // async and persistAndSet-based, so promoteCandidateToSlot can't be chained
-  // synchronously without a stale-session closure). Reuses the existing tested
+  // async, and `handleSendCandidateToSet` below reads the slot count from the
+  // rendered session, so it has to run after the switch has rendered). Reuses the existing tested
   // promote path — no new session-mutation logic.
   const [pendingTPSend, setPendingTPSend] = useState<string | null>(null);
 
@@ -858,6 +881,13 @@ function AppApi() {
     // Already exporting — ignore the click rather than queueing a second run.
     if (pdfProgress !== null) return;
 
+    // Photos past the page's last cell would be missing from the PDF without a
+    // word. Refuse instead; the warning above the sheets says what to do.
+    if (findOverfilledSets(session, pickEffectiveLayout(layoutMode, session.layoutMode), isPrecision).length > 0) {
+      setPdfError(t('pdf.error.overfilled'));
+      return;
+    }
+
     // Seed a zero-total 'render' tick so the indicator appears immediately;
     // `generatePDF` overwrites it with real counts on the first photo.
     setPdfProgress({ phase: 'render', done: 0, total: 0 });
@@ -958,23 +988,26 @@ function AppApi() {
   // Helper: safely apply a setting to all photos with sane defaults
   // applySettingToAll now provided by hook for atomic updates across photos
 
-  // No session created yet
+  // No competition is open: still loading, or it could not be opened.
   if (!session || !sessionId) {
     return (
-      <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
-        <Container maxWidth="md" sx={{ pt: 8 }}>
-          <Alert severity="info" sx={{ p: 4, textAlign: 'center' }}>
-            <Typography variant="h5" sx={{ mb: 2 }}>
-              Creating New Session...
-            </Typography>
-            <Typography>
-              Setting up your photo organization workspace
-            </Typography>
-          </Alert>
-        </Container>
-      </Box>
+      <StartupScreen
+        failure={startupFailure ?? null}
+        onRetry={() => { void retryStartup(); }}
+        // Nothing to save without a session, and waiting for the storage that
+        // may be what hangs would make this button dead.
+        onGoToStart={() => { void goToStart(); }}
+      />
     );
   }
+
+  // Sets saved by an older version with more photos than their page can show.
+  const overfilledSets = findOverfilledSets(session, layoutMode, isPrecision);
+  // Named as on screen: turning-point sheets are "pages", track sheets "sets".
+  const setLabel = (setKey: 'set1' | 'set2'): string =>
+    session.mode === 'turningpoint'
+      ? t(setKey === 'set1' ? 'turningpoint.page1' : 'turningpoint.page2')
+      : t(`sets.${setKey}`);
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
@@ -989,7 +1022,9 @@ function AppApi() {
             alignItems: 'center',
             justifyContent: 'space-between'
           }}>
-            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {/* Wraps on phones: in one line the status chip at the end lay
+                outside the Paper, whose `overflow: hidden` cut it off. */}
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', rowGap: 1, minWidth: 0 }}>
               {/* Shown whenever a competition is open, not only under Electron.
                   The web build DOES have somewhere to go — the landing app at
                   `/` — and gating on the bridge left a browser user stranded
@@ -997,31 +1032,9 @@ function AppApi() {
               {currentCompetition && (
                 <IconButton
                   size="small"
-                  onClick={async () => {
-                    // A bridge WITHOUT the channel is version skew, and a plain
-                    // `?.()` there would leave a dead button with nothing logged —
-                    // so that case is reported rather than silently ignored, and
-                    // the promise is caught so a rejected IPC is not an unhandled
-                    // rejection.
-                    const api = window.electronAPI;
-                    if (!api) {
-                      // Web build: drain first for the same reason as below, then
-                      // hand off to the launcher route.
-                      await flushPersistence();
-                      window.location.href = '/';
-                      return;
-                    }
-                    if (!api.goHome) {
-                      console.error('electronAPI.goHome is missing — desktop shell is out of date');
-                      return;
-                    }
-                    // Drain before the shell tears this renderer down — the
-                    // hook swallows and logs its own failures, so this never
-                    // blocks the navigation.
-                    await flushPersistence();
-                    void api.goHome().catch((err: unknown) => console.error('goHome failed', err));
-                  }}
-                  sx={{ color: 'white', mr: 0.5 }}
+                  onClick={() => { void leaveEditor(goToStart); }}
+                  disabled={leaving}
+                  sx={{ color: 'white', mr: 0.5, '&.Mui-disabled': { color: 'rgba(255,255,255,0.5)' } }}
                   title={t('app.backToMenu')}
                 >
                   <Home />
@@ -1031,36 +1044,10 @@ function AppApi() {
                 <Button
                   size="small"
                   variant="outlined"
-                  onClick={async () => {
-                    const params = new URLSearchParams(window.location.search);
-                    const compId = params.get('competitionId');
-                    const api = window.electronAPI;
-                    if (!api) {
-                      // Web build. Carry competitionId AND discipline across:
-                      // map-corridors reads its labelling mode from
-                      // `?discipline=`, and in the desktop path main.js stamps
-                      // that from the competitions index. There is no launcher
-                      // in between here, so this is the only place that can.
-                      await flushPersistence();
-                      const qs = new URLSearchParams();
-                      if (compId) qs.set('competitionId', compId);
-                      const disc = params.get('discipline');
-                      if (disc) qs.set('discipline', disc);
-                      window.location.href = `/map-corridors/?${qs.toString()}`;
-                      return;
-                    }
-                    if (!api.navigateToApp) {
-                      console.error('electronAPI.navigateToApp is missing — desktop shell is out of date');
-                      return;
-                    }
-                    // Same drain as goHome: the other app opens the same
-                    // competition directory, so an owed write must land first.
-                    await flushPersistence();
-                    void api.navigateToApp('map-corridors', compId)
-                      .catch((err: unknown) => console.error('navigateToApp failed', err));
-                  }}
+                  onClick={() => { void leaveEditor(goToPlacement); }}
+                  disabled={leaving}
                   startIcon={<Map sx={{ fontSize: 18 }} />}
-                  sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 1.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' } }}
+                  sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 1.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' }, '&.Mui-disabled': { color: 'rgba(255,255,255,0.5)', borderColor: 'rgba(255,255,255,0.3)' } }}
                 >
                   {t('app.switchToPlacement')}
                 </Button>
@@ -1070,7 +1057,18 @@ function AppApi() {
                 {t('app.title')}
               </Typography>
               {currentCompetition && (
-                <Chip label={currentCompetition.name} size="small" sx={{ ml: 2, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
+                <Chip label={currentCompetition.name} size="small" sx={{ ml: 2, minWidth: 0, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
+              )}
+              {/* Writing a batch of photos takes seconds; closing the window
+                  before it ends loses the rest, so the wait is shown. */}
+              {(savingPhotos || leaving) && (
+                <Chip
+                  role="status"
+                  size="small"
+                  icon={<CircularProgress size={14} color="inherit" />}
+                  label={t(savingPhotos ? 'saveProblem.savingPhotos' : 'saveProblem.retrying')}
+                  sx={{ ml: 1, bgcolor: 'rgba(255,255,255,0.2)', color: 'white', '& .MuiChip-icon': { color: 'white' } }}
+                />
               )}
             </Box>
             <Tooltip title={t('tour.help.button')}>
@@ -1321,6 +1319,14 @@ function AppApi() {
           </Alert>
         )}
 
+        {saveProblem && <SaveProblemAlert problem={saveProblem} onRetry={retrySave} />}
+
+        {overfilledSets.map(({ setKey, count, hidden }) => (
+          <Alert key={setKey} severity="warning" sx={{ mb: 3 }}>
+            {t('sets.overfilled', { setName: setLabel(setKey), count, hidden })}
+          </Alert>
+        ))}
+
         {/* Photo-map-culling handoff unavailable — surfaces the previously
             silent dir-resolution failure (cross-app sync would otherwise
             quietly miss every pick made in map-corridors). */}
@@ -1372,8 +1378,7 @@ function AppApi() {
             error={error}
             onFilesDropped={handleTurningPointFiles}
             /* Initial Rally drop can span 10-18 photos — distribute across
-               both sets instead of overflowing set1 invisibly. Precision stays
-               capped at 9 so single-set flow still applies. */
+               both sets instead of overflowing set1 invisibly. */
             onInitialFilesDropped={handleTurningPointInitialFiles}
             onPhotoClick={handlePhotoClickStable}
             onPhotoUpdate={handlePhotoUpdate}
@@ -1865,17 +1870,6 @@ function AppApi() {
         message={cleanupErrorToast ?? ''}
       />
 
-      {/* Re-flow failure surface — a moved set1↔set2 break couldn't re-paginate
-          some placed picks (OPFS quota / permission). Recoverable: it retries
-          on the next sync. Same Snackbar vocabulary as the other toasts. */}
-      <Snackbar
-        open={Boolean(reflowErrorToast)}
-        autoHideDuration={8000}
-        onClose={() => setReflowErrorToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={reflowErrorToast ?? ''}
-      />
-
       {/* Clipboard-paste failure surface — partial reads (some files rejected
           server-side for ext/size/symlinks), empty clipboards, IPC failures.
           Same Snackbar vocabulary as the other toasts so the user gets a
@@ -1887,6 +1881,14 @@ function AppApi() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={pasteError ?? ''}
       />
+
+      {heldExit && (
+        <LeaveUnsavedDialog
+          problem={heldExit.problem}
+          onStay={() => setHeldExit(null)}
+          onLeave={() => { setHeldExit(null); void heldExit.exit(); }}
+        />
+      )}
 
       {/* Post-export candidate cleanup dialog */}
       <Dialog

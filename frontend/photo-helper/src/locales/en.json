@@ -143,7 +143,8 @@
     "description": "{{count}}/{{max}} photos uploaded",
     "photos": "Turning Point Photos",
     "page1": "Page 1",
-    "page2": "Page 2"
+    "page2": "Page 2",
+    "roomForTenth": "A 10th photo still fits. Drag the file onto the grid, or send it here from Candidates."
   },
   "competition": {
     "title": "Competition",
@@ -189,7 +190,8 @@
     "set2": "Set 2",
     "title": {
       "placeholder": "Enter title for {{setName}}..."
-    }
+    },
+    "overfilled": "{{setName}} holds {{count}} photos, but the page has only 10 cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until 10 are left; the hidden ones then appear."
   },
   "upload": {
     "dragDrop": "Drag & drop photos here",
@@ -348,7 +350,11 @@
     "photoSetCapacityRemaining": "Set {{set}} can take only {{count}} more photo(s).",
     "setOverCapacity": "This set already has {{current}} photos but the cap is now {{cap}}. Please reload the competition or remove photos before adding more.",
     "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage.",
-    "competitionDeleteFailed": "The competition \"{{name}}\" could not be deleted. Please try again."
+    "updateFailed": "The change could not be made. Please try again.",
+    "competitionCreateFailed": "The new competition could not be created. Please try again.",
+    "competitionLoadFailed": "The competition could not be opened, so the previous one stays open. Its data was not changed.",
+    "competitionDeleteFailed": "The competition \"{{name}}\" could not be deleted. Please try again.",
+    "saveBeforeSwitching": "This competition has changes that are not saved yet. Save them first, otherwise they would be lost."
   },
   "common": {
     "loading": "Loading...",
@@ -372,7 +378,6 @@
     "dragHint": "Drag a thumbnail onto an empty slot to add it to the print set, or use the toolbar buttons below each photo.",
     "smartDropToast": "Added {{count}} photos to Candidates — drag any onto a slot to use them.",
     "duplicatesSkipped": "Skipped {{count}} photo(s) already imported.",
-    "reflowFailed": "Couldn't re-sort {{count}} photo(s) to the new set split — they may be on the wrong sheet. It will retry automatically.",
     "crossSetHint": "Cross-set moves go via the Candidates tray. Drag the photo there, then drag it into the other set.",
     "allFiltered": "All candidates are hidden by the filter.",
     "thumbMissing": "Image unavailable",
@@ -409,12 +414,45 @@
     "error": {
       "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Map Corridors and send them to the editor, or remove those cells in the editor, then export again.",
       "generic": "Couldn't create the PDF. Please try again.",
-      "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again."
+      "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
+      "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again."
     },
     "progress": {
       "rendering": "Rendering photo {{done}} of {{total}}…",
       "composing": "Composing PDF…",
       "saving": "Saving…"
     }
+  },
+  "startup": {
+    "loading": "Opening the competition…",
+    "notFound": {
+      "title": "Competition not found",
+      "body": "It may have been deleted, or it was created in another browser or on another computer. Go back to the start and choose a competition there."
+    },
+    "unreadable": {
+      "title": "The competition could not be read",
+      "body": "Its data may be damaged or temporarily unavailable. Nothing was deleted or overwritten. Try again, or go back to the start."
+    },
+    "unsupported": {
+      "title": "This browser cannot store photos",
+      "body": "The editor needs browser storage that is not available here; a private window can also be the cause. Open the page in a current version of Chrome, Edge or Firefox."
+    },
+    "storage": {
+      "title": "Storage could not be opened",
+      "body": "Check that the disk has free space and that the app is not open in another window, then try again."
+    }
+  },
+  "saveProblem": {
+    "sessionTitle": "The latest changes are not saved",
+    "photosTitle": "Photos not saved: {{count}}",
+    "body": "They are only in memory and will be lost when you close the page. Free up some disk space and try again.",
+    "retrying": "Saving…",
+    "savingPhotos": "Saving photos…"
+  },
+  "leaveUnsaved": {
+    "title": "Leave without saving?",
+    "body": "Something could not be saved and exists only in memory. If you leave now, it will be lost.",
+    "stay": "Stay in the editor",
+    "leave": "Leave without saving"
   }
 }

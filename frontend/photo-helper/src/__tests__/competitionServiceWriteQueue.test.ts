@@ -70,7 +70,7 @@ beforeEach(async () => {
     return id;
   };
   globalThis.URL.revokeObjectURL = (url: string) => { createdUrls.delete(url); };
-  // `saveSessionPhotos` fetches each blob: URL, which jsdom cannot do. A REAL
+  // `saveNewPhotos` fetches each blob: URL, which jsdom cannot do. A REAL
   // `Response` keeps the double honest against the genuine `fetch` signature;
   // bytes go in as an ArrayBuffer because undici's Response stringifies a
   // jsdom Blob to "[object Blob]".
@@ -266,22 +266,22 @@ describe('competitionService — coalescing serial write queue', () => {
     expect(writeSpy).not.toHaveBeenCalled();
   });
 
-  it('OR-accumulates updatePhotos across a coalesced burst', async () => {
+  it('writes a new photo once although the burst was coalesced', async () => {
     const { competitionService } = await import('../services/competitionService');
     const live = makeSession([makePhoto('p1')]);
     const created = await competitionService.createCompetition('Comp A', live);
-    await competitionService.updateCompetition(payload(created, live));
     clearWrites();
 
-    // A asks for photo bytes, B does not — but B's payload is the one written,
-    // so B's write must still carry A's photo request.
+    // Both snapshots hold the new photo p2; only the second one is written.
+    const withNew = makeSession([...live.sets.set1.photos, makePhoto('p2')]);
     await Promise.all([
-      competitionService.updateCompetition(payload(created, live, { brightness: 1 }), { updatePhotos: true }),
-      competitionService.updateCompetition(payload(created, live, { brightness: 2 })),
+      competitionService.updateCompetition(payload(created, withNew, { brightness: 1 })),
+      competitionService.updateCompetition(payload(created, withNew, { brightness: 2 })),
     ]);
 
     expect(countWrites(SESSION_FILE)).toBe(1);
-    expect(savePhotoSpy).toHaveBeenCalledTimes(1);
+    // p1 is on disk since `createCompetition` and must not be written again.
+    expect(savePhotoSpy.mock.calls.map(call => call[1])).toEqual(['p2']);
     const onDisk = await readSession(created.id);
     expect(onDisk!.sets.set1.photos[0].canvasState.brightness).toBe(2);
   });

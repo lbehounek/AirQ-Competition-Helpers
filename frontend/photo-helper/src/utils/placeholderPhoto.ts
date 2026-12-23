@@ -3,7 +3,7 @@
 // A placeholder is a normal ApiPhoto kept IN the slot array at its index, so the
 // SP/TP/FP numbering of the surrounding photos stays correct (labels are
 // index-based — see buildPdfSets / generateTurningPointLabels). It carries no
-// image bytes: url='' so it's never written to OPFS (saveSessionPhotos is
+// image bytes: url='' so it's never written to OPFS (saveNewPhotos is
 // blob-gated) and never loaded into the image cache. The editor renders it as a
 // blank labeled frame; the PDF draws a blank labeled cell instead of aborting.
 // See types/api.ts ApiPhoto.isPlaceholder.

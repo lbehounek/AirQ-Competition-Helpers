@@ -245,6 +245,10 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 - Vše se ukládá lokálně do **OPFS** (Origin Private File System) prohlížeče /
   Electronu, zvlášť pro každou soutěž — fotky, trať, rozhodnutí, štítky i
   rozdělení přečkají restart.
+- Když se fotku nebo změnu **nepodaří uložit** (třeba je plný disk), zůstane na
+  obrazovce a červené hlášení vypíše dotčené fotky. Uvolněte místo a klikněte na
+  **Opakovat**; pokud stránku zavřete dřív, přijdete o ně. Při odchodu do menu nebo
+  do rozmístění fotek se editor nejdřív zeptá.
 - Oba nástroje si předávají data jediným souborem `map-picks.json` na soutěž
   (jednosměrně, Map Corridors → Photo Helper). **Zrušení výběru** fotky v
   Map Corridors ji při dalším synchronizování odebere z editoru.
@@ -269,6 +273,8 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |
 | Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
+| Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, vraťte se **Zpět do hlavního menu** a soutěž otevřete odtud. Nic se nesmaže ani nenahradí prázdnou soutěží. |
+| Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude 10; do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
 | Export PDF hlásí chybějící snímky | Znovu naimportujte dotčené fotky v editoru, nebo odeberte tyto buňky, a exportujte znovu. |
 
 ---
