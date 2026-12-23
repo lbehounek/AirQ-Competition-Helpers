@@ -12,6 +12,13 @@ new desktop release.
 
 ## [Unreleased]
 
+### Added
+- **Web version only:** anonymous usage statistics on our own server: which
+  tools, imports and exports are used, and how often saving or exporting fails.
+  Names of competitions and files, photos, positions and exact counts are never
+  sent. The Windows app sends nothing. Inactive until the relay is deployed; see
+  `docs/architecture/web-statistics-design.md`.
+
 ### Fixed
 - **Photo Helper:** switching between track and turning-point sheets while photos
   were still being saved no longer removes them, and a title typed just before

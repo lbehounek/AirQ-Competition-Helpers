@@ -195,6 +195,53 @@ header. The same two headers must be set in that host's virtual-host
 configuration — an `.htaccess` `Header` line is not enough on OpenLiteSpeed,
 which ignores it — and verified with a GET there.
 
+## Statistics relay (`functions/`, deployed separately)
+
+The pages carry one tag (`/t.js`) that posts usage reports to `/c.php`, which
+Hosting rewrites to the function `relay` (europe-west1). Design:
+`docs/architecture/web-statistics-design.md`; events: `docs/analytics.md`.
+
+**`deploy-web.sh` never deploys the function.** Until it exists, `/c.php` fails,
+the apps work normally and there are no numbers. Order: function first, then
+Hosting; the other way round the Hosting deploy warns about a missing function.
+
+Once, by the project owner:
+
+1. Switch the project to the **Blaze** plan (functions need it) and set a budget
+   alert.
+2. Create both secrets. Use `printf %s`, because `echo` would add a line break,
+   and pipe the value from where it is kept, so that it is never on the screen or
+   in the shell history:
+
+   ```bash
+   printf %s "$(<command that prints the server address>)" | firebase functions:secrets:set UMAMI_BACKEND_URL --data-file=- --project airq-competition-helpers
+   printf %s "$(<command that prints the key>)" | firebase functions:secrets:set UMAMI_INGEST_KEY --data-file=- --project airq-competition-helpers
+   ```
+
+   `UMAMI_BACKEND_URL` is a secret only because this repository is public. Without
+   an ingest key set `UMAMI_INGEST_KEY` to `unset`; the relay then sends without it.
+
+Each time something in `functions/` or a secret changes:
+
+```bash
+pnpm --dir functions install --frozen-lockfile && pnpm --dir functions test
+firebase deploy --only functions:default:relay --project airq-competition-helpers
+```
+
+Check afterwards, with an empty report that is refused and stores nothing:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://airq-competition-helpers.web.app/c.php   # 400 = relay reached
+```
+
+- **Preview channels are not counted.** Their hostname is not in
+  `functions/src/config.js`, so the relay answers 204 and drops the report. A
+  custom domain has to be added there.
+- **The bundle guard** `scripts/check-web-bundle.mjs` runs at the end of
+  `build-web.sh`: every page has exactly the bare tag, `/t.js` is the vendored
+  file, and nothing downloadable explains it.
+- **Desktop builds** (`VITE_DESKTOP_BUILD=true`) contain neither.
+
 ## CI
 
 `build-web.yml` builds, runs the artifact guards, opens the built bundle in
