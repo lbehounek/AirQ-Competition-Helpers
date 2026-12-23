@@ -184,7 +184,6 @@ describe('editor header (review F1 of PR #152, 2026-12-23)', () => {
     // the Paper at 320 px. Without them it sat past the edge and was cut off.
     const gate = makeGate();
     storage.beforeWrite = (w) => (w.kind === 'photo' ? gate.opened : undefined);
-    markTourSeen();
     show(<AppApi />);
     await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
     const items = makeImageFiles('p', 1).map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
