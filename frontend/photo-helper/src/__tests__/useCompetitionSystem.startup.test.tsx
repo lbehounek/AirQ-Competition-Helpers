@@ -77,11 +77,14 @@ describe('start-up always ends in a defined state (2026-12-23)', () => {
   });
 
   it('reports an unreadable competition from the address', async () => {
-    const [first] = await seedTwo();
+    const [first, second] = await seedTwo();
     await breakSession(first);
     const { result } = await start(`/?competitionId=${first}`);
     expect(result.current.startupFailure).toBe('unreadable');
     expect(result.current.session).toBeNull();
+    // The next start without an id must still open the good one (review F3 of
+    // PR #152, 2026-12-23).
+    expect((await (await service()).getCompetitionsIndex()).activeCompetitionId).toBe(second);
   });
 
   it('STO-06: does not open a new empty competition in place of an unreadable one', async () => {

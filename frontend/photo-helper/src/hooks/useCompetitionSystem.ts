@@ -474,13 +474,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    * the map works with the id from the same address, so the two apps would then
    * edit different competitions without the user noticing.
    */
+   *
+   * It becomes the active one only once it has been read. Otherwise a damaged
+   * competition opened by link would also be what the next start without an id
+   * tries to open, instead of the good one used before.
   const openRequestedCompetition = useCallback(async (id: string) => {
     const index = await competitionService.getCompetitionsIndex();
     if (!index.competitions.some(c => c.id === id)) throw new StartupError('not-found');
-    await competitionService.setActiveCompetition(id);
     const competition = await migrateLoadedCompetition(await competitionService.getCompetition(id));
     if (!competition) throw new StartupError('unreadable');
     publishCompetition(competition);
+    await competitionService.setActiveCompetition(id);
   }, [migrateLoadedCompetition, publishCompetition]);
 
   /**
