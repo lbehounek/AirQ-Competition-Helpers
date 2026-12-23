@@ -808,11 +808,6 @@ let cleanupDismissed = false;
 // While a delete runs the dialog can be neither closed nor confirmed again.
 let cleanupInFlight = false;
 
-/** Translate `key` and fill its `{placeholders}`; names may contain "$&". */
-function tf(key, vars) {
-  return Object.entries(vars).reduce((msg, [k, v]) => msg.replace(`{${k}}`, () => String(v)), t(key));
-}
-
 /** Ask the main process for the current candidates and redraw the banner. */
 async function refreshCleanup() {
   let found = [];
