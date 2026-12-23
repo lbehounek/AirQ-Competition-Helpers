@@ -71,7 +71,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
     setCandidateFlag: vi.fn(), setCandidateLabel: vi.fn(), setCandidateFilename: vi.fn(),
     updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
-    flushPersistence: vi.fn(async () => {}),
+    flushPersistence: vi.fn(async () => null),
   }),
 }));
 vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));

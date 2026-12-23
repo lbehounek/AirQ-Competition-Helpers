@@ -445,5 +445,11 @@
     "body": "They are only in memory and will be lost when you close the page. Free up some disk space and try again.",
     "retrying": "Saving…",
     "savingPhotos": "Saving photos…"
+  },
+  "leaveUnsaved": {
+    "title": "Leave without saving?",
+    "body": "Something could not be saved and exists only in memory. If you leave now, it will be lost.",
+    "stay": "Stay in the editor",
+    "leave": "Leave without saving"
   }
 }

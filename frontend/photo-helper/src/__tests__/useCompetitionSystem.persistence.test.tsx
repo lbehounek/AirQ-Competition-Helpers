@@ -218,7 +218,7 @@ describe('useCompetitionSystem — persistence', () => {
 
     flushSpy.mockRejectedValueOnce(new Error('storage gone'));
     await act(async () => {
-      await expect(result.current.flushPersistence()).resolves.toBeUndefined();
+      await expect(result.current.flushPersistence()).resolves.toBeNull();
     });
     expect(result.current.error).toBeNull();
   });

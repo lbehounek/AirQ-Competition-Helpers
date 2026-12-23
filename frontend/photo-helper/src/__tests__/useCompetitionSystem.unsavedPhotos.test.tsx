@@ -172,6 +172,39 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     await expect(fetch(result.current.session!.sets.set1.photos[0].url)).resolves.toBeTruthy();
   });
 
+  it('a flush that repairs a failed save also clears the warning', async () => {
+    const { result } = await setup();
+    let failures = 1;
+    storage.beforeWrite = (w) => {
+      if (w.kind === 'json' && w.name === 'session.json' && failures-- > 0) throw quotaError();
+    };
+    // The tab is hidden right after typing, so both are queued together.
+    await act(async () => {
+      await Promise.all([result.current.updateSetTitle('set1', 'Typed'), result.current.flushPersistence()]);
+    });
+    expect((await onDisk(result)).sets.set1.title).toBe('Typed');
+    expect(result.current.saveProblem).toBeNull();
+  });
+
+  it('a flush reports photos whose write fails while it waits', async () => {
+    const { result } = await setup();
+    const gate = makeGate();
+    storage.beforeWrite = async (w) => {
+      if (w.kind === 'photo') { await gate.opened; throw quotaError(); }
+    };
+    let flushed: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      // The tray hashes the files first; they are in no session yet when the
+      // flush starts, and must be waited for all the same.
+      void result.current.addPhotosToCandidates(makeImageFiles('a', 2));
+      flushed = result.current.flushPersistence();
+    });
+    gate.open();
+    await act(async () => {
+      await expect(flushed).resolves.toMatchObject({ photos: [{ filename: 'a0.jpg' }, { filename: 'a1.jpg' }] });
+    });
+  });
+
   it('reports that photos are being saved until they are', async () => {
     const { result } = await setup();
     const gate = makeGate();
@@ -182,6 +215,93 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     gate.open();
     await act(async () => { await work; });
     expect(result.current.savingPhotos).toBe(false);
+  });
+});
+
+describe('edits made while another competition is opening (review of LPH-02, 2026-12-23)', () => {
+  const openCount = async () => {
+    const { competitionService } = await import('../services/competitionService');
+    return competitionService.getCompetitionsIndex();
+  };
+
+  it('does not switch away from photos that failed to save meanwhile', async () => {
+    const { result } = await setup();
+    const a = result.current.currentCompetition!.id;
+    await act(async () => { await result.current.createNewCompetition('B'); });
+    const b = result.current.currentCompetition!.id;
+
+    const gate = makeGate();
+    storage.beforeRead = (r) =>
+      (r.kind === 'json' && r.name === 'session.json' && r.path.endsWith(a) ? gate.opened : undefined);
+    storage.beforeWrite = (w) => { if (w.kind === 'photo') throw quotaError(); };
+    let switching: Promise<void> = Promise.resolve();
+    await act(async () => { switching = result.current.switchToCompetition(a); });
+    await act(async () => { await result.current.addPhotosToCandidates(makeImageFiles('late', 2)); });
+    gate.open();
+    await act(async () => { await switching; });
+
+    expect(result.current.currentCompetition!.id).toBe(b);
+    expect(result.current.saveProblem?.photos).toHaveLength(2);
+    expect(result.current.error).toBe('errors.saveBeforeSwitching');
+    for (const p of result.current.session!.candidates!.photos) await expect(fetch(p.url)).resolves.toBeTruthy();
+    // The next start must open B as well, not the one the switch gave up on.
+    expect((await openCount()).activeCompetitionId).toBe(b);
+
+    // Once saved, the same switch goes through.
+    storage.beforeWrite = null;
+    await act(async () => { await result.current.switchToCompetition(a); });
+    expect(result.current.currentCompetition!.id).toBe(a);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('does not replace them with a new competition, and leaves no empty one behind', async () => {
+    const { result } = await setup();
+    const a = result.current.currentCompetition!.id;
+    const gate = makeGate();
+    storage.beforeWrite = (w) => {
+      if (w.kind === 'photo') throw quotaError();
+      // The session.json of the competition being created.
+      if (w.name === 'session.json' && !w.path.endsWith(a)) return gate.opened;
+    };
+    let creating: Promise<void> = Promise.resolve();
+    await act(async () => { creating = result.current.createNewCompetition('B'); });
+    // Not awaited: on the unfixed code nothing reports the outcome either.
+    await act(async () => { void result.current.addPhotosToCandidates(makeImageFiles('late', 2)); });
+    gate.open();
+    await act(async () => { await creating; });
+
+    expect(result.current.currentCompetition!.id).toBe(a);
+    expect(result.current.saveProblem?.photos).toHaveLength(2);
+    expect(result.current.error).toBe('errors.saveBeforeSwitching');
+    const index = await openCount();
+    expect(index.competitions.map(c => c.id)).toEqual([a]);
+    expect(index.activeCompetitionId).toBe(a);
+    expect(result.current.competitions.map(c => c.id)).toEqual([a]);
+  });
+
+  it('opens the other competition when the late photos were saved', async () => {
+    const { result } = await setup();
+    const a = result.current.currentCompetition!.id;
+    await act(async () => { await result.current.createNewCompetition('B'); });
+    const b = result.current.currentCompetition!.id;
+    const readGate = makeGate();
+    const writeGate = makeGate();
+    storage.beforeRead = (r) =>
+      (r.kind === 'json' && r.name === 'session.json' && r.path.endsWith(a) ? readGate.opened : undefined);
+    storage.beforeWrite = (w) => (w.kind === 'photo' ? writeGate.opened : undefined);
+    let switching: Promise<void> = Promise.resolve();
+    await act(async () => { switching = result.current.switchToCompetition(a); });
+    await act(async () => { void result.current.addPhotosToCandidates(makeImageFiles('late', 2)); });
+    readGate.open();
+    // Let the switch reach the point where it has to wait for the photos.
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(result.current.currentCompetition!.id).toBe(b);
+    writeGate.open();
+    await act(async () => { await switching; });
+    expect(result.current.currentCompetition!.id).toBe(a);
+    const saved = await storage.readJSON<ApiPhotoSession>(
+      { path: `/competitions/${b}` } as DirectoryHandle, 'session.json');
+    expect(saved!.candidates!.photos).toHaveLength(2);
   });
 });
 

@@ -233,7 +233,8 @@ than a raw error.
   split all survive restarts.
 - If a photo or a change **cannot be saved** (for example, the disk is full), it
   stays on screen and a red message lists the photos concerned. Free up some space
-  and click **Retry**; closing the page before that loses them.
+  and click **Retry**; closing the page before that loses them. When you go back to
+  the menu or to photo placement, the editor asks first.
 - The two tools hand off through a single `map-picks.json` file per competition
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
   removes it from the editor on the next sync.

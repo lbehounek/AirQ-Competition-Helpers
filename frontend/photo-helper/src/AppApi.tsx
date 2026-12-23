@@ -35,7 +35,7 @@ import {
   Map,
   HelpOutlined,
 } from '@mui/icons-material';
-import { useCompetitionSystem } from './hooks/useCompetitionSystem';
+import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSystem';
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
@@ -61,6 +61,7 @@ import { CleanupModal } from './components/CleanupModal';
 import { CandidateTray } from './components/CandidateTray';
 import { ImportPhotosControl } from './components/ImportPhotosControl';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
+import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
 import { StartupScreen } from './components/StartupScreen';
 import { useAspectRatio } from './contexts/AspectRatioContext';
 import { useLabeling } from './contexts/LabelingContext';
@@ -76,6 +77,7 @@ import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
 import { getGridCapacity } from './utils/getGridCapacity';
+import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from './utils/goToStart';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto } from './types/api';
@@ -324,6 +326,30 @@ function AppApi() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [flushPersistence]);
+
+  // True from the click on an exit until the page goes away or the user has to
+  // decide; saving a batch of photos can take seconds.
+  const [leaving, setLeaving] = useState(false);
+  // The exit the user asked for, held back because this work is not saved.
+  const [heldExit, setHeldExit] = useState<{ problem: SaveProblem; exit: () => Promise<void> } | null>(null);
+
+  /**
+   * Leave through `exit` once everything is saved, or ask first when something
+   * cannot be. EVERY button that leaves the editor must go through here: the
+   * unsaved photos exist only in this page's memory (LPH-02, 2026-12-23).
+   */
+  const leaveEditor = async (exit: () => Promise<void>) => {
+    setLeaving(true);
+    try {
+      const problem = await flushPersistence();
+      if (problem) setHeldExit({ problem, exit });
+      else await exit();
+    } finally {
+      // Also after a successful exit: the browser may bring this very page back
+      // from its cache when the user presses Back.
+      setLeaving(false);
+    }
+  };
 
   // Session identifiers and storage stats come from the OPFS-backed
   // useCompetitionSystem hook — no network round-trip, so availability is
@@ -981,7 +1007,9 @@ function AppApi() {
       <StartupScreen
         failure={startupFailure ?? null}
         onRetry={() => { void retryStartup(); }}
-        onGoToStart={() => { void goToStart(flushPersistence); }}
+        // Nothing to save without a session, and waiting for the storage that
+        // may be what hangs would make this button dead.
+        onGoToStart={() => { void goToStart(); }}
       />
     );
   }
@@ -1015,8 +1043,9 @@ function AppApi() {
               {currentCompetition && (
                 <IconButton
                   size="small"
-                  onClick={() => { void goToStart(flushPersistence); }}
-                  sx={{ color: 'white', mr: 0.5 }}
+                  onClick={() => { void leaveEditor(goToStart); }}
+                  disabled={leaving}
+                  sx={{ color: 'white', mr: 0.5, '&.Mui-disabled': { color: 'rgba(255,255,255,0.5)' } }}
                   title={t('app.backToMenu')}
                 >
                   <Home />
@@ -1026,36 +1055,10 @@ function AppApi() {
                 <Button
                   size="small"
                   variant="outlined"
-                  onClick={async () => {
-                    const params = new URLSearchParams(window.location.search);
-                    const compId = params.get('competitionId');
-                    const api = window.electronAPI;
-                    if (!api) {
-                      // Web build. Carry competitionId AND discipline across:
-                      // map-corridors reads its labelling mode from
-                      // `?discipline=`, and in the desktop path main.js stamps
-                      // that from the competitions index. There is no launcher
-                      // in between here, so this is the only place that can.
-                      await flushPersistence();
-                      const qs = new URLSearchParams();
-                      if (compId) qs.set('competitionId', compId);
-                      const disc = params.get('discipline');
-                      if (disc) qs.set('discipline', disc);
-                      window.location.href = `/map-corridors/?${qs.toString()}`;
-                      return;
-                    }
-                    if (!api.navigateToApp) {
-                      console.error('electronAPI.navigateToApp is missing — desktop shell is out of date');
-                      return;
-                    }
-                    // Same drain as goHome: the other app opens the same
-                    // competition directory, so an owed write must land first.
-                    await flushPersistence();
-                    void api.navigateToApp('map-corridors', compId)
-                      .catch((err: unknown) => console.error('navigateToApp failed', err));
-                  }}
+                  onClick={() => { void leaveEditor(goToPlacement); }}
+                  disabled={leaving}
                   startIcon={<Map sx={{ fontSize: 18 }} />}
-                  sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 1.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' } }}
+                  sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 1.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' }, '&.Mui-disabled': { color: 'rgba(255,255,255,0.5)', borderColor: 'rgba(255,255,255,0.3)' } }}
                 >
                   {t('app.switchToPlacement')}
                 </Button>
@@ -1069,12 +1072,12 @@ function AppApi() {
               )}
               {/* Writing a batch of photos takes seconds; closing the window
                   before it ends loses the rest, so the wait is shown. */}
-              {savingPhotos && (
+              {(savingPhotos || leaving) && (
                 <Chip
                   role="status"
                   size="small"
                   icon={<CircularProgress size={14} color="inherit" />}
-                  label={t('saveProblem.savingPhotos')}
+                  label={t(savingPhotos ? 'saveProblem.savingPhotos' : 'saveProblem.retrying')}
                   sx={{ ml: 1, bgcolor: 'rgba(255,255,255,0.2)', color: 'white', '& .MuiChip-icon': { color: 'white' } }}
                 />
               )}
@@ -1900,6 +1903,14 @@ function AppApi() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={pasteError ?? ''}
       />
+
+      {heldExit && (
+        <LeaveUnsavedDialog
+          problem={heldExit.problem}
+          onStay={() => setHeldExit(null)}
+          onLeave={() => { setHeldExit(null); void heldExit.exit(); }}
+        />
+      )}
 
       {/* Post-export candidate cleanup dialog */}
       <Dialog

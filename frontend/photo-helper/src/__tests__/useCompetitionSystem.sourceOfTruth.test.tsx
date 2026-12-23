@@ -7,6 +7,7 @@
  *  - LPH-01   an edit made while a slower save finished erased the previous one
  *  - STO-04   a photo batch vanished when a third edit followed two saves
  *  - LPH-03   two quick drops overfilled a set
+ *  - review   a map pick arriving while the switch loads pictures had none
  *
  * The real hook and the real service run against a storage double whose writes
  * can be held open. Every one of these was lost only while a write was running.
@@ -132,6 +133,39 @@ describe('mode switch while a save is running (2026-12-23)', () => {
     const [photo] = result.current.session!.sets.set1.photos;
     expect(photo.id).toBe('pm-1');
     await expect(fetch(photo.url)).resolves.toBeTruthy();
+  });
+
+  it('review of LPH-N01: a pick that arrives while the switch loads pictures gets its picture too', async () => {
+    const result = await setup();
+    const comps = await storage.getDirectoryHandle((await storage.init()).root, 'competitions');
+    const comp = await storage.getDirectoryHandle(comps, result.current.currentCompetition!.id);
+    const photos = await storage.getDirectoryHandle(comp, 'photos', { create: true });
+    const { makeCanvasState } = await import('./support/testHelpers');
+    /** Store the file as the map does, then import the pick into the hidden mode. */
+    const importPick = async (id: string) => {
+      await storage.savePhotoFile(photos, id, makeImageFile(`${id}.jpg`));
+      const url = URL.createObjectURL(await storage.getPhotoBlob(photos, id));
+      await result.current.importPickToSets(
+        { id, sessionId: '', filename: `${id}.jpg`, label: '', canvasState: makeCanvasState(), url },
+        'turningpoint',
+      );
+    };
+    await act(async () => { await importPick('pm-1'); });
+
+    const gate = makeGate();
+    storage.beforeRead = (r) => (r.kind === 'photo' && r.photoId === 'pm-1' ? gate.opened : undefined);
+    let switching: Promise<void> = Promise.resolve();
+    await act(async () => { switching = result.current.updateSessionMode('turningpoint'); });
+    await act(async () => { await importPick('pm-2'); });
+    // Still loading pm-1, so pm-2 really did arrive in the middle.
+    expect(result.current.session!.mode).toBe('track');
+    gate.open();
+    await act(async () => { await switching; });
+
+    expect(result.current.session!.mode).toBe('turningpoint');
+    const shown = result.current.session!.sets.set1.photos;
+    expect(shown.map(p => p.id)).toEqual(['pm-1', 'pm-2']);
+    for (const p of shown) await expect(fetch(p.url)).resolves.toBeTruthy();
   });
 });
 

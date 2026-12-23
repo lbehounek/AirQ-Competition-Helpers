@@ -303,14 +303,14 @@ export interface UseCompetitionSystemResult {
   clearError: () => void;
   refreshCompetitions: () => Promise<void>;
   /**
-   * Drain queued `session.json` writes and apply any deferred
-   * `competitions-index.json` patch. Best-effort — it never rejects; a
-   * failure is logged and swallowed, because every caller is a navigation
-   * choke point where blocking or throwing would be worse than a lost edit.
-   * Fired on pagehide / visibility-hidden / desktop navigation, and before
-   * competition create / switch / delete and mode switch.
+   * Wait for the saves in progress, retry what failed and apply any deferred
+   * `competitions-index.json` patch. Never rejects. Resolves to what is STILL
+   * not on disk, or null when everything is: a caller that is about to discard
+   * the page or the session must look at it (LPH-02).
+   * Fired on pagehide / visibility-hidden / leaving the editor, and before
+   * competition create / switch / delete.
    */
-  flushPersistence: () => Promise<void>;
+  flushPersistence: () => Promise<SaveProblem | null>;
   getSessionStats: () => SessionStats;
   updateStorageStats: () => Promise<void>;
 }
@@ -345,6 +345,23 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // files may go only after it is, or a reload would list photos without a
   // picture (LPH-16).
   const bytesToFreeRef = useRef(new Set<string>());
+  // Additions and saves still running. A flush has to wait for their outcome:
+  // `saveProblem` knows nothing yet about a photo whose write is about to fail.
+  const runningSavesRef = useRef(new Set<Promise<unknown>>());
+
+  /** Register `work` with `settleRunningSaves` until it ends; returns `work`. */
+  const trackSave = useCallback(<T,>(work: Promise<T>): Promise<T> => {
+    const running = runningSavesRef.current;
+    const done = () => { running.delete(work); };
+    running.add(work);
+    work.then(done, done);
+    return work;
+  }, []);
+
+  /** Resolve once no save is running, including ones started while waiting. */
+  const settleRunningSaves = useCallback(async () => {
+    while (runningSavesRef.current.size > 0) await Promise.allSettled(runningSavesRef.current);
+  }, []);
 
   /** Record what is unsaved, for the screen and for the next flush. */
   const publishSaveProblem = useCallback((problem: SaveProblem | null) => {
@@ -550,7 +567,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    * for a fault that is often temporary. The edit stays, marked unsaved, with a
    * retry, and the next successful save of any kind includes it.
    */
-  const persistCompetition = useCallback(async (competition: Competition): Promise<boolean> => {
+  const persistCompetition = useCallback((competition: Competition): Promise<boolean> => trackSave((async () => {
     try {
       const { unsavedPhotos } = await competitionService.updateCompetition(competition);
       const live = currentCompetitionRef.current;
@@ -569,7 +586,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       }
       return false;
     }
-  }, [freeRemovedPhotoBytes, publishSaveProblem]);
+  })()), [freeRemovedPhotoBytes, publishSaveProblem, trackSave]);
 
   const retrySave = useCallback(async () => {
     const live = currentCompetitionRef.current;
@@ -578,21 +595,26 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
   /**
    * Force every write still owed out to disk, including a retry of work that
-   * failed to save earlier.
+   * failed to save earlier. Resolves to what is still unsaved, or null.
    *
-   * Returns a promise that resolves once the drain finished — or once it
-   * failed, which is logged and swallowed: this is called from `pagehide`,
-   * from visibility-hidden, and immediately before create/switch/delete, and
-   * none of those may be blocked by a storage error.
+   * Never rejects: `pagehide` and visibility-hidden have nobody to tell. Every
+   * other caller decides from the result whether it may go on.
    */
-  const flushPersistence = useCallback(async () => {
-    if (saveProblemRef.current) await retrySave();
+  const flushPersistence = useCallback(async (): Promise<SaveProblem | null> => {
+    await settleRunningSaves();
     try {
       await competitionService.flushPendingWrites();
     } catch (err) {
       console.warn('[useCompetitionSystem] flushPersistence failed (non-fatal):', err);
     }
-  }, [retrySave]);
+    // After the drain, not before: the drain may have written the very payload
+    // the alert is about, and only a save through `persistCompetition` clears
+    // the alert and frees removed files.
+    if (saveProblemRef.current) await retrySave();
+    // The page stayed editable meanwhile.
+    await settleRunningSaves();
+    return saveProblemRef.current;
+  }, [retrySave, settleRunningSaves]);
 
   /**
    * Flush before the open competition is replaced by another one. Resolves to
@@ -601,11 +623,32 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    * destroy them.
    */
   const flushBeforeReplacing = useCallback(async (): Promise<boolean> => {
-    await flushPersistence();
-    if (!saveProblemRef.current) return true;
+    if (!await flushPersistence()) return true;
     setError(t('errors.saveBeforeSwitching'));
     return false;
   }, [flushPersistence, t]);
+
+  /**
+   * Put `next` in place of the open competition. Resolves to false, with the
+   * open one kept and a message on screen, when it has unsaved work.
+   *
+   * WHY check again: the open competition stays editable while the next one
+   * loads, so photos pasted or sent from the map in that window may have failed
+   * to save after the first flush. Nothing is awaited between this check and
+   * the replacement.
+   */
+  const replaceCompetition = useCallback(async (next: Competition): Promise<boolean> => {
+    const owesWork = runningSavesRef.current.size > 0 || saveProblemRef.current !== null;
+    if (owesWork && !await flushBeforeReplacing()) {
+      revokeSessionBlobUrls(next.session);
+      return false;
+    }
+    // Read now, so that pictures added during the wait are released as well.
+    const previous = currentCompetitionRef.current;
+    publishCompetition(next);
+    if (previous) revokeSessionBlobUrls(previous.session);
+    return true;
+  }, [flushBeforeReplacing, publishCompetition]);
 
   // Competition Management Functions
   const createNewCompetition = useCallback(async (name?: string) => {
@@ -619,10 +662,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       const newCompetition = await competitionService.createCompetition(
         competitionName, makeEmptySession(competitionName, isPrecisionDiscipline),
       );
-      publishCompetition(newCompetition);
-      // Only now: had creation failed, the old competition would still be open
-      // and its pictures must keep working.
-      if (previous) revokeSessionBlobUrls(previous.session);
+      if (!await replaceCompetition(newCompetition)) {
+        // Refused: take the new, empty competition back. Best-effort, because
+        // the disk that just refused photos may refuse this too, and the
+        // message about the unsaved work matters more than an empty entry.
+        try {
+          await competitionService.deleteCompetition(newCompetition.id);
+          if (previous) await competitionService.setActiveCompetition(previous.id);
+        } catch (err) {
+          console.warn('[useCompetitionSystem] removing the unused new competition failed:', err);
+        }
+      }
       await refreshCompetitions();
     } catch (err) {
       console.error('Failed to create competition:', err);
@@ -630,7 +680,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     } finally {
       setLoading(false);
     }
-  }, [getDefaultCompetitionName, refreshCompetitions, flushBeforeReplacing, publishCompetition, isPrecisionDiscipline, t]);
+  }, [getDefaultCompetitionName, refreshCompetitions, flushBeforeReplacing, replaceCompetition, isPrecisionDiscipline, t]);
 
   const switchToCompetition = useCallback(async (id: string) => {
     try {
@@ -648,8 +698,10 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         if (previous) await competitionService.setActiveCompetition(previous.id);
         throw new StartupError('unreadable');
       }
-      publishCompetition(competition);
-      if (previous) revokeSessionBlobUrls(previous.session);
+      if (!await replaceCompetition(competition) && previous) {
+        // Refused: the next start must open the competition that stayed open.
+        await competitionService.setActiveCompetition(previous.id);
+      }
       await refreshCompetitions();
     } catch (err) {
       console.error('Failed to switch competition:', err);
@@ -657,7 +709,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     } finally {
       setLoading(false);
     }
-  }, [refreshCompetitions, flushBeforeReplacing, publishCompetition, migrateLoadedCompetition, t]);
+  }, [refreshCompetitions, flushBeforeReplacing, replaceCompetition, migrateLoadedCompetition, t]);
 
   const deleteCompetition = useCallback(async (id: string) => {
     try {
@@ -839,7 +891,9 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     // ADR-020 re-import dedup: skip any file whose bytes match a photo already
     // anywhere in the session (tray or any set) or repeat within this batch, so a
     // duplicate never creates a second candidate. The original is left untouched.
-    const { fresh } = await partitionFilesByContentHash(files, collectSessionContentHashes(session));
+    // Tracked: until the hashing ends these files are in no session, and leaving
+    // the editor would drop them without a word.
+    const { fresh } = await trackSave(partitionFilesByContentHash(files, collectSessionContentHashes(session)));
     let added = 0;
     await updateCurrentCompetition(live => {
       // Hashing took a while; the same file may have arrived in the meantime.
@@ -858,7 +912,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       };
     }, { addsPhotos: true });
     return { added, duplicates: files.length - added };
-  }, [updateCurrentCompetition, filesToPhotos, t]);
+  }, [updateCurrentCompetition, filesToPhotos, trackSave, t]);
 
   /**
    * Insert / replace a pre-built ApiPhoto. The bytes live in OPFS at
@@ -1524,22 +1578,32 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         try { URL.revokeObjectURL(url); } catch { /* best-effort */ }
       }
     };
+    // While pictures load the user may click the other mode or open another
+    // competition. The latest wish wins.
+    const stillWanted = () =>
+      requestedModeRef.current === mode && currentCompetitionRef.current?.id === start.id;
+    // Repeated on the LIVE session until nothing new turns up: the map can put
+    // another photo into the hidden sheets while the first ones load, and
+    // nothing would give it a picture after the switch. Each id is tried once,
+    // so an unreadable file cannot hold the switch up.
+    const attempted = new Set<string>();
+    const nextMissing = () => photoIdsMissingUrl(currentCompetitionRef.current?.session ?? start.session, mode)
+      .filter(id => !attempted.has(id));
     setLoading(true);
     setError(null);
-    try {
-      const missing = photoIdsMissingUrl(start.session, mode);
-      for (const [id, url] of await competitionService.loadPhotoUrls(start.id, missing)) urls.set(id, url);
-    } catch (err) {
-      // The switch is still useful: those photos show as "failed to load",
-      // which is what they are.
-      console.warn('[useCompetitionSystem] loading photos for the mode switch failed:', err);
-    } finally {
-      setLoading(false);
+    for (let missing = nextMissing(); missing.length > 0 && stillWanted(); missing = nextMissing()) {
+      missing.forEach(id => attempted.add(id));
+      try {
+        for (const [id, url] of await competitionService.loadPhotoUrls(start.id, missing)) urls.set(id, url);
+      } catch (err) {
+        // The switch is still useful: those photos show as "failed to load",
+        // which is what they are.
+        console.warn('[useCompetitionSystem] loading photos for the mode switch failed:', err);
+      }
     }
+    setLoading(false);
 
-    // While the pictures loaded the user may have clicked the other mode or
-    // opened another competition. The latest wish wins.
-    if (requestedModeRef.current !== mode || currentCompetitionRef.current?.id !== start.id) {
+    if (!stillWanted()) {
       revokeAll(urls.values());
       return;
     }

@@ -45,12 +45,18 @@ What follows from it:
   checks made outside can be outdated by the time the edit runs; that is how two
   quick drops used to put 12 photos into a 9-slot set.
 - **A mode switch is an ordinary edit** (`utils/switchSessionMode.ts`). Pictures
-  the incoming sheets have no link for are read first; the outgoing sheets keep
+  the incoming sheets have no link for are read first, repeatedly on the live
+  session, because the map can add another one meanwhile; the outgoing sheets keep
   their `blob:` URLs, because photos still being written need them.
 - **A failed save does not undo the edit.** It stays on screen and `saveProblem`
   says what is not on disk; `SaveProblemAlert` names the photos and offers a
-  retry. Any later successful save includes everything and clears it. Creating or
-  opening another competition is refused while something is unsaved.
+  retry. Any later successful save includes everything and clears it.
+- **Nothing unsaved is discarded silently.** Creating or opening another
+  competition is refused while something is unsaved. This is checked twice, before
+  loading the other one and right before it replaces the open one
+  (`replaceCompetition`), because the open one stays editable meanwhile. Leaving
+  the editor goes through `leaveEditor` (AppApi), which asks first
+  (`LeaveUnsavedDialog`).
 - **Start-up ends in a competition or a `startupFailure`** (`not-found`,
   `unreadable`, `unsupported`, `storage`), shown by `StartupScreen`. A first
   competition is created only when none exist, never in place of one that could
@@ -104,12 +110,17 @@ What follows from it:
 
 ## Flush points
 
-`useCompetitionSystem.flushPersistence()` (best-effort; logs and swallows) is
-called at every point where the renderer is about to stop running or the data
-underneath it is about to change. It also retries work that failed to save:
+`useCompetitionSystem.flushPersistence()` never rejects. It waits for the saves
+in progress (`runningSavesRef`; a photo whose write is about to fail is not in
+`saveProblem` yet), drains the service, retries what failed, and **returns what is
+still unsaved**, or null. It is called at every point where the renderer is about
+to stop running or the data underneath it is about to change. Only `pagehide` /
+visibility-hidden (nobody to ask) and delete (the user is discarding it) may
+ignore the result:
 
 - `pagehide` and `visibilitychange → hidden` (AppApi)
-- desktop **Back to menu** / **Switch to placement** (AppApi)
+- **Back to menu** / **Switch to placement**, desktop and web (`leaveEditor` in
+  AppApi)
 - competition **create / switch / delete** (the hook) — always *before* any
   `revokeSessionBlobUrls`, so queued photo files are written while their `blob:`
   URLs are alive. A mode switch needs no flush, it keeps the URLs

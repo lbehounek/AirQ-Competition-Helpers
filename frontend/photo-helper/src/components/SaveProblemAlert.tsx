@@ -3,6 +3,7 @@ import { Alert, AlertTitle, Box, Button, CircularProgress } from '@mui/material'
 import { Refresh } from '@mui/icons-material';
 import { useI18n } from '../contexts/I18nContext';
 import type { SaveProblem } from '../hooks/useCompetitionSystem';
+import { saveProblemTitle } from '../utils/saveProblemTitle';
 
 interface SaveProblemAlertProps {
   problem: SaveProblem;
@@ -45,11 +46,7 @@ export function SaveProblemAlert({ problem, onRetry }: SaveProblemAlertProps) {
         </Button>
       }
     >
-      <AlertTitle>
-        {problem.sessionFailed
-          ? t('saveProblem.sessionTitle')
-          : t('saveProblem.photosTitle', { count: problem.photos.length })}
-      </AlertTitle>
+      <AlertTitle>{saveProblemTitle(problem, t)}</AlertTitle>
       {t('saveProblem.body')}
       {problem.photos.length > 0 && (
         // Capped height: a full disk can fail dozens of photos at once.

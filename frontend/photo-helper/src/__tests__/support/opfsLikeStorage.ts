@@ -20,9 +20,16 @@ export type PendingWrite =
   | { kind: 'json'; name: string; path: string; data: unknown }
   | { kind: 'photo'; name: string; photoId: string };
 
+/** One read about to happen. */
+export type PendingRead =
+  | { kind: 'json'; name: string; path: string }
+  | { kind: 'photo'; photoId: string };
+
 export class OpfsLikeStorage extends InMemoryStorage {
   /** Await a gate or throw to make the write slow or fail. Null = instant success. */
   beforeWrite: ((write: PendingWrite) => Promise<void> | void) | null = null;
+  /** Same for reads: what happens to edits made while something is LOADING. */
+  beforeRead: ((read: PendingRead) => Promise<void> | void) | null = null;
   /** Photo ids in the order their bytes were actually written. */
   readonly photoWrites: string[] = [];
   /** Photo ids in the order their files were deleted. */
@@ -35,6 +42,16 @@ export class OpfsLikeStorage extends InMemoryStorage {
     const snapshot: unknown = JSON.parse(JSON.stringify(data));
     await this.beforeWrite?.({ kind: 'json', name, path: dir.path, data: snapshot });
     return super.writeJSON(dir, name, snapshot);
+  }
+
+  override async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
+    await this.beforeRead?.({ kind: 'json', name, path: dir.path });
+    return super.readJSON<T>(dir, name);
+  }
+
+  override async getPhotoBlob(photosDir: DirectoryHandle, photoId: string) {
+    await this.beforeRead?.({ kind: 'photo', photoId });
+    return super.getPhotoBlob(photosDir, photoId);
   }
 
   override async savePhotoFile(photosDir: DirectoryHandle, photoId: string, file: File) {

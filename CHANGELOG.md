@@ -29,7 +29,16 @@ new desktop release.
   written only once, which also makes saving large competitions faster.
 - **Photo Helper:** photos and changes that could not be saved are no longer
   reported as saved. They stay on screen, a message lists the photos and offers a
-  retry, and an image file is deleted only once its removal has been saved.
+  retry, and an image file is deleted only once its removal has been saved. The
+  message disappears as soon as everything is saved.
+- **Photo Helper:** leaving the editor (back to the menu or to photo placement)
+  while photos were still being saved could lose them without a word. The editor
+  now waits for them, and when they cannot be saved it asks before leaving.
+- **Photo Helper:** photos added while another competition was opening or being
+  created are no longer lost when they cannot be saved; the open competition stays
+  open and says so.
+- **Photo Helper:** a photo sent from the map at the moment you switch between
+  track and turning-point sheets no longer ends up without its picture.
 - **Photo Helper:** the endless "Creating New Session..." screen is gone. A
   competition that is loading, missing or unreadable now says so in Czech or
   English, with a retry and a way back to the start, and is never replaced by a

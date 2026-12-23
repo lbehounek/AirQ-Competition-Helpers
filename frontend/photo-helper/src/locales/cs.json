@@ -445,5 +445,11 @@
     "body": "Jsou jen v paměti a po zavření stránky o ně přijdete. Uvolněte místo na disku a zkuste to znovu.",
     "retrying": "Ukládám…",
     "savingPhotos": "Ukládám fotky…"
+  },
+  "leaveUnsaved": {
+    "title": "Odejít bez uložení?",
+    "body": "Něco se nepodařilo uložit a zůstalo to jen v paměti. Když teď odejdete, přijdete o to.",
+    "stay": "Zůstat v editoru",
+    "leave": "Odejít bez uložení"
   }
 }

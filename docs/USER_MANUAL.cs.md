@@ -236,7 +236,8 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
   rozdělení přečkají restart.
 - Když se fotku nebo změnu **nepodaří uložit** (třeba je plný disk), zůstane na
   obrazovce a červené hlášení vypíše dotčené fotky. Uvolněte místo a klikněte na
-  **Opakovat**; pokud stránku zavřete dřív, přijdete o ně.
+  **Opakovat**; pokud stránku zavřete dřív, přijdete o ně. Při odchodu do menu nebo
+  do rozmístění fotek se editor nejdřív zeptá.
 - Oba nástroje si předávají data jediným souborem `map-picks.json` na soutěž
   (jednosměrně, Map Corridors → Photo Helper). **Zrušení výběru** fotky v
   Map Corridors ji při dalším synchronizování odebere z editoru.

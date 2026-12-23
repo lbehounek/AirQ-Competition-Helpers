@@ -41,7 +41,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     // Not invoked at mount — only from the pagehide/visibility handlers and
     // the two desktop nav buttons, which `await` it. Stubbed so the mock keeps
     // the shape `UseCompetitionSystemResult` actually declares.
-    flushPersistence: vi.fn(async () => {}),
+    flushPersistence: vi.fn(async () => null),
   }),
 }));
 vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));

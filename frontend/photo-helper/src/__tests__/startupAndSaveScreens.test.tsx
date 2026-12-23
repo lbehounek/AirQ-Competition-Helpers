@@ -19,11 +19,11 @@ import { LayoutModeProvider } from '../contexts/LayoutModeContext';
 import type { StartupFailure } from '../hooks/useCompetitionSystem';
 import cs from '../locales/cs.json';
 import en from '../locales/en.json';
+import { markTourSeen } from '../onboarding/photoHelperTour';
 import { competitionService } from '../services/competitionService';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
-import { goToStart } from '../utils/goToStart';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
-import { OpfsLikeStorage, installBlobUrls } from './support/opfsLikeStorage';
+import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
 
 let storage: OpfsLikeStorage;
 
@@ -57,6 +57,7 @@ beforeEach(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 });
 afterEach(() => {
+  openAllGates();
   cleanup();
   window.history.replaceState(null, '', '/');
   delete window.electronAPI;
@@ -115,14 +116,63 @@ describe('start-up screen', () => {
   });
 });
 
-describe('back to start', () => {
-  it('saves first, then uses the desktop launcher when there is one', async () => {
-    const order: string[] = [];
-    window.electronAPI = {
-      goHome: async () => { order.push('home'); },
-    } as unknown as typeof window.electronAPI;
-    await goToStart(async () => { order.push('flush'); });
-    expect(order).toEqual(['flush', 'home']);
+describe.each([
+  ['back to the start', 'goHome', (texts: typeof cs) => texts.app.backToMenu],
+  ['switch to photo placement', 'navigateToApp', (texts: typeof cs) => texts.app.switchToPlacement],
+] as const)('leaving the editor: %s (review of LPH-02, 2026-12-23)', (_name, channel, label) => {
+  /** Open the app on the desktop bridge, paste two photos and hold their files. */
+  async function pasteAndLeave(texts: typeof cs, writesFail: boolean) {
+    const leave = vi.fn(async () => {});
+    window.electronAPI = { goHome: vi.fn(), navigateToApp: vi.fn(), [channel]: leave } as unknown as typeof window.electronAPI;
+    const gate = makeGate();
+    storage.beforeWrite = async (w) => {
+      if (w.kind !== 'photo') return;
+      await gate.opened;
+      if (writesFail) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    };
+    // The welcome tour is a dialog too.
+    markTourSeen();
+    show(<AppApi />);
+    // The start-up screen has a way back of its own; wait for the editor.
+    await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
+    const button = screen.getByRole('button', { name: label(texts) });
+    const items = makeImageFiles('p', 2).map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
+    await act(async () => { fireEvent.paste(document.body, { clipboardData: { items } }); });
+    expect(await screen.findByText(texts.saveProblem.savingPhotos, {}, { timeout: 10000 })).toBeInTheDocument();
+    await act(async () => { fireEvent.click(button); });
+    const disabledWhileSaving = button.hasAttribute('disabled');
+    await act(async () => { gate.open(); });
+    return { leave, button, disabledWhileSaving };
+  }
+
+  it('leaves once the photos are saved', async () => {
+    const { leave, disabledWhileSaving } = await pasteAndLeave(cs, false);
+    // The click visibly counts while the photos are written.
+    expect(disabledWhileSaving).toBe(true);
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it.each(LANGUAGES)('stays when they fail, and leaves only when told to (%s)', async (locale, texts) => {
+    window.localStorage.setItem('app-locale', locale);
+    const { leave, button } = await pasteAndLeave(texts, true);
+    // Long enough for the old behaviour, which left right after the failure.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+    expect(leave).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(texts.leaveUnsaved.title);
+    expect(dialog).toHaveTextContent(texts.saveProblem.photosTitle.replace('{{count}}', '2'));
+
+    fireEvent.click(screen.getByRole('button', { name: texts.leaveUnsaved.stay }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(leave).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+    // The photos are still listed, with their retry.
+    expect(screen.getAllByText('p0.jpg').length).toBeGreaterThan(0);
+
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button', { name: texts.leaveUnsaved.leave }));
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
   });
 });
 
