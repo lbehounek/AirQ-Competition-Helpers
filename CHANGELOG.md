@@ -16,8 +16,9 @@ new desktop release.
 - **Web version:** a page left open while a new version was published could later
   load a web page instead of the program part it needed, and the browser could
   remember that wrong answer for a year. Choosing a route file then did nothing,
-  without any message. A missing part is now reported as missing and never
-  remembered. Takes effect on the next web deployment.
+  without any message. The server now answers that a missing part is missing, and
+  the browser no longer remembers it, so reloading the page is enough. Takes
+  effect on the next web deployment.
 - **Web version:** a new version now shows up on the next page load. Until now
   the browser could keep the old start page and tools for up to an hour after a
   deployment.
