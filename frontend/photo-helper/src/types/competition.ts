@@ -30,6 +30,7 @@ export interface CompetitionsIndex {
 
 export interface CleanupCandidate {
   competition: CompetitionMetadata;
+  changedAt: number;              // Last change, epoch ms; show this, not `lastModified`
   reason: 'age' | 'excess';
   daysOld?: number;
   estimatedSizeMB?: number;

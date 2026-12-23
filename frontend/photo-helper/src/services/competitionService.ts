@@ -810,7 +810,9 @@ export class CompetitionService {
     candidates: CleanupCandidate[],
     openCompetitionId?: string,
   ): Promise<CleanupCandidate[]> {
-    return deleteCandidates(candidates, async (candidate) => {
+    // A refusal is thrown as a plain error on purpose: this dialog has one list
+    // for everything that was not deleted, so refused ones count as `failed`.
+    const { failed } = await deleteCandidates(candidates, async (candidate) => {
       const { id } = candidate.competition;
       const index = await this.getCompetitionsIndex();
       // Deleted by another tab meanwhile: the user has what they asked for.
@@ -823,6 +825,7 @@ export class CompetitionService {
       }
       await this.deleteCompetition(id);
     });
+    return failed;
   }
 
   // Migration from existing session

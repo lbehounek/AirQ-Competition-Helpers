@@ -141,6 +141,16 @@ describe('editor clean-up dialog', () => {
     expect((deleteButton() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  // Review of PR #151, finding F5, 2026-12-23: an entry without a readable last
+  // change is judged by its creation date, but was shown as "Invalid Date".
+  it('shows the creation date when the last change is unreadable', async () => {
+    const damaged = { ...(await seed('comp-damaged', 60, 60)), lastModified: 'nonsense' };
+    await writeIndex([await seed('comp-open', 1, 1), damaged], 'comp-open');
+    await renderEditorCleanup();
+    const line = await screen.findByText(/^cleanup\.lastChange/);
+    expect(line.textContent).toContain(new Date(daysAgo(60)).toLocaleDateString('cs-CZ'));
+  });
+
   it('stays closed for a competition created long ago but changed recently', async () => {
     await writeIndex([await seed('comp-open', 5, 1), await seed('comp-early', 60, 2)], 'comp-open');
     await renderEditorCleanup();
@@ -220,7 +230,7 @@ describe('competitionService.performCleanup', () => {
     // Reachable with a second tab: it can switch the active competition while
     // this tab still shows the dialog.
     const failed = await competitionService.performCleanup(
-      [open, active, old].map((competition) => ({ competition, reason: 'age' as const })),
+      [open, active, old].map((competition) => ({ competition, changedAt: Date.parse(competition.lastModified), reason: 'age' as const })),
       'comp-open',
     );
     expect(await storedIds()).toEqual(['comp-open', 'comp-active']);

@@ -117,8 +117,8 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
     return reason === 'age' ? <AgeIcon color="warning" /> : <ExcessIcon color="info" />;
   };
 
-  const formatDate = (dateString: string): string => {
-    return new Date(dateString).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB');
+  const formatDate = (epochMs: number): string => {
+    return new Date(epochMs).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB');
   };
 
   const estimatedFreedSpace = candidates
@@ -232,7 +232,7 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
                         <Typography variant="caption" sx={{
                           color: "text.secondary"
                         }}>
-                          {t('cleanup.lastChange', { date: formatDate(candidate.competition.lastModified) })}
+                          {t('cleanup.lastChange', { date: formatDate(candidate.changedAt) })}
                         </Typography>
                       </Box>
                     }

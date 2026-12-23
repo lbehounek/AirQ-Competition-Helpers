@@ -32,6 +32,8 @@ interface Props {
  * Names every competition a clean-up will delete and asks before doing it.
  * Mount it to open it. Shows the running delete, and on a partial failure
  * stays open with just the competitions that are left, ready for a retry.
+ * Those spared because they were opened or changed meanwhile are named, but not
+ * offered again: against the same old list they would be refused every time.
  */
 export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Props) {
   const { t, locale } = useI18n()
@@ -40,26 +42,31 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
   const [listed, setListed] = useState(candidates)
   const [current, setCurrent] = useState<{ name: string; position: number } | null>(null)
   const [failed, setFailed] = useState(false)
+  const [spared, setSpared] = useState<CleanupCandidate[]>([])
   const busy = current !== null
+  // Nothing left to confirm; the dialog is open only to say what was spared.
+  const finished = listed.length === 0
 
-  /** Delete everything listed, then close, or keep what could not be deleted. */
+  /** Delete everything listed, then close, or say what is left and why. */
   const handleConfirm = async () => {
     setFailed(false)
-    const notDeleted = await deleteCandidates(listed, onDelete, (candidate, position) =>
+    setSpared([])
+    const outcome = await deleteCandidates(listed, onDelete, (candidate, position) =>
       setCurrent({ name: candidate.competition.name, position }),
     )
     await onDeleted()
     setCurrent(null)
-    if (notDeleted.length === 0) {
+    if (outcome.failed.length === 0 && outcome.spared.length === 0) {
       onClose()
       return
     }
-    setListed(notDeleted)
-    setFailed(true)
+    setListed(outcome.failed)
+    setFailed(outcome.failed.length > 0)
+    setSpared(outcome.spared)
   }
 
-  const formatDate = (iso: string) =>
-    new Date(iso).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
+  const formatDate = (epochMs: number) =>
+    new Date(epochMs).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
 
   return (
     // Escape and a click outside must not hide a delete that is still running.
@@ -70,11 +77,13 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
       maxWidth="sm"
       aria-labelledby="cleanup-dialog-title"
     >
-      <DialogTitle id="cleanup-dialog-title">{t('competition.cleanupTitle')}</DialogTitle>
+      <DialogTitle id="cleanup-dialog-title">
+        {t(finished ? 'competition.cleanupDone' : 'competition.cleanupTitle')}
+      </DialogTitle>
       <DialogContent>
-        <DialogContentText>{t('competition.cleanupWarning')}</DialogContentText>
+        {!finished && <DialogContentText>{t('competition.cleanupWarning')}</DialogContentText>}
         <List dense>
-          {listed.map(({ competition, reason, daysOld }) => (
+          {listed.map(({ competition, changedAt, reason, daysOld }) => (
             <ListItem key={competition.id} divider disableGutters>
               <ListItemText
                 primary={competition.name}
@@ -83,8 +92,7 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
                     ? t('competition.cleanupReasonAge', { days: daysOld ?? '' })
                     : t('competition.cleanupReasonExcess'),
                   t('competition.cleanupDetail', {
-                    // An index entry may predate `lastModified`.
-                    date: formatDate(competition.lastModified || competition.createdAt),
+                    date: formatDate(changedAt),
                     photos: competition.photoCount,
                   }),
                 ].join(' · ')}
@@ -112,21 +120,30 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
             })}
           </Alert>
         )}
+        {spared.length > 0 && (
+          <Alert severity="warning" sx={{ mt: failed ? 1 : 0, overflowWrap: 'anywhere' }}>
+            {t('competition.cleanupSpared', {
+              names: spared.map((c) => c.competition.name).join(', '),
+            })}
+          </Alert>
+        )}
       </DialogContent>
       <DialogActions>
         {/* Focused first, so a stray Enter cancels instead of deleting. */}
         <Button autoFocus startIcon={<CloseIcon />} onClick={onClose} disabled={busy}>
-          {t('competition.cancelDelete')}
+          {t(finished ? 'competition.cleanupClose' : 'competition.cancelDelete')}
         </Button>
-        <Button
-          color="error"
-          variant="contained"
-          startIcon={<DeleteForeverIcon />}
-          onClick={handleConfirm}
-          disabled={busy}
-        >
-          {t('competition.cleanupConfirm', { count: listed.length })}
-        </Button>
+        {!finished && (
+          <Button
+            color="error"
+            variant="contained"
+            startIcon={<DeleteForeverIcon />}
+            onClick={handleConfirm}
+            disabled={busy}
+          >
+            {t('competition.cleanupConfirm', { count: listed.length })}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   )

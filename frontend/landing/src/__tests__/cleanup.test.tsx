@@ -207,6 +207,64 @@ describe('start page clean-up', () => {
     expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('Name edited')
   })
 
+  // Review of PR #151, finding F4, 2026-12-23: the spared competition stayed
+  // listed with its old date, so every "try again" was refused as well.
+  it('names a spared competition but offers a retry only for a failed one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const [open, edited, stuck] = [
+      await seed('open', 1, 1), await seed('edited', 60, 50), await seed('stuck', 60, 45, 2),
+    ]
+    await openPage([open, edited, stuck], 'open')
+    const clear = mock.storage.clearDirectory
+    let locked = true
+    mock.storage.clearDirectory = async (dir) => {
+      if (locked && dir.path.endsWith('/stuck')) return
+      await clear(dir)
+    }
+    await click(/^Clean up/)
+    mock.root.files.set(INDEX_FILE, {
+      competitions: [open, { ...edited, lastModified: daysAgo(0) }, stuck],
+      activeCompetitionId: 'open',
+      version: 1,
+    })
+    await click(/^Delete permanently/)
+    await settle()
+    const alerts = [...dialog()!.querySelectorAll('[role="alert"]')].map((a) => a.textContent)
+    expect(alerts).toHaveLength(2)
+    expect(alerts[0]).toMatch(/^Could not delete: Name stuck\./)
+    expect(alerts[1]).toMatch(/^Kept: Name edited\./)
+    expect([...dialog()!.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Name stuck'),
+    ])
+
+    // The retry now succeeds, so the dialog has nothing left to say.
+    locked = false
+    await click(/^Delete permanently \(1\)/)
+    await settle()
+    expect(storedIds()).toEqual(['open', 'edited'])
+  })
+
+  it('offers only "Close" when every listed competition was spared', async () => {
+    const [open, edited] = [await seed('open', 1, 1), await seed('edited', 60, 50)]
+    await openPage([open, edited], 'open', 'cz')
+    await click(/^Vyčistit/)
+    mock.root.files.set(INDEX_FILE, {
+      competitions: [open, { ...edited, lastModified: daysAgo(0) }],
+      activeCompetitionId: 'open',
+      version: 1,
+    })
+    await click(/^Trvale smazat/)
+    await settle()
+    expect(dialog()?.textContent).toMatch(/Ponecháno: Name edited\./)
+    expect(dialog()?.textContent).not.toMatch(/competition\.|\{\{/)
+    expect(button(/^Trvale smazat/)).toBeUndefined()
+    const close = button(/^Zavřít/)
+    expect(close?.querySelector('svg')).toBeTruthy()
+    await click(/^Zavřít/)
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(storedIds()).toEqual(['open', 'edited'])
+  })
+
   // Review of the clean-up change, 2026-12-23: the banner announced 1 old
   // competition, the dialog behind it deleted 3 and gave no reason for any.
   it('announces everything the dialog lists and says why each one is there', async () => {

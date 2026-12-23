@@ -20,6 +20,15 @@ describe.each([
   it.each(CLEANUP_CASES)('$name', ({ index, expected }) => {
     expect(summarize(rule.detectCleanupCandidates(index, { now: NOW_MS }))).toEqual(expected);
   });
+
+  // Review of PR #151, finding F5, 2026-12-23: the date to show, readable even
+  // when the entry's own `lastModified` is not.
+  it('carries the last change it decided by', () => {
+    const damaged = entry('damaged', 60, 0, { lastModified: 'nonsense' });
+    const index = { competitions: [damaged], activeCompetitionId: null, version: 1 };
+    const [candidate] = rule.detectCleanupCandidates(index, { now: NOW_MS });
+    expect(candidate.changedAt).toBe(Date.parse(daysAgo(60)));
+  });
 });
 
 describe('findCleanupCandidates (desktop, real files)', () => {
