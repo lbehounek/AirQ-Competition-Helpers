@@ -286,6 +286,41 @@ describe('an unreadable session.json (STO-01, LMC-07, PAR-MC-06, SEC-02, ARC-01)
   })
 })
 
+describe('the first load (review, 2026-12-23)', () => {
+  it('is shown, and a file dropped meanwhile does not blame the disk', async () => {
+    // Hold back the first read of the session, as on a slow start.
+    let release = () => {}
+    const gate = new Promise<void>((r) => { release = r })
+    const handle = await opfs.putText(SESSION, JSON.stringify(storedSession()))
+    const read = handle.getFile.bind(handle)
+    handle.getFile = async () => { await gate; return read() }
+    render(<StrictMode><I18nProvider><App /></I18nProvider></StrictMode>)
+    await settle()
+
+    expect.soft(screen.queryByTestId('session-loading')).toHaveTextContent('Načítám…')
+    expect.soft(button(/Načíst KML nebo fotky/)).toBeDisabled()
+    const dropped = file('early.kml', kml('EARLY'))
+    const canvas = document.querySelector('.MuiContainer-root > div')!
+    const dataTransfer = { types: ['Files'], files: [dropped] }
+    await act(async () => {
+      fireEvent.dragOver(canvas, { dataTransfer })
+      // `false` = default prevented; otherwise the browser would open the file.
+      expect(fireEvent.drop(canvas, { dataTransfer })).toBe(false)
+    })
+    await settle(100)
+    expect(screen.queryByTestId('route-notice')).toBeNull()
+
+    await act(async () => { release() })
+    await markersAreLoaded()
+    expect(screen.queryByTestId('session-loading')).toBeNull()
+    expect((await readJson(SESSION)).geojson).toEqual(route('old'))
+
+    // The very same drop works once the session is open.
+    await act(async () => { fireEvent.drop(canvas, { dataTransfer }) })
+    await waitFor(async () => expect(await storedOriginal()).toBe(kml('EARLY')))
+  })
+})
+
 describe('save status (LMC-N04, STO-N06, PAR-MC-07, UX-10)', () => {
   it('shows a failed save until a retry has stored the edit', async () => {
     await openMap()
@@ -305,6 +340,25 @@ describe('save status (LMC-N04, STO-N06, PAR-MC-07, UX-10)', () => {
     expect((await readJson(SESSION)).markers).toHaveLength(2)
     expect(screen.queryByText(/Poslední změny se nepodařilo uložit/)).toBeNull()
     expect(screen.getByTestId('save-status')).toHaveTextContent('Uloženo')
+  })
+
+  it('puts the button of the "not saved" message below its text on a phone (review, 2026-12-23)', async () => {
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    const alert = await screen.findByTestId('save-failed')
+
+    // jsdom has no layout and ignores the width in media queries, so this reads
+    // the rules themselves: `min-width:0` is every width, phones included.
+    const className = [...alert.classList].find((c) => /^css-/.test(c))!
+    const phoneRules = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule): rule is CSSMediaRule => 'media' in rule && /min-width:\s*0/.test((rule as CSSMediaRule).media.mediaText))
+      .flatMap((rule) => [...rule.cssRules].map((inner) => inner.cssText))
+      .filter((text) => text.includes(className))
+      .join(' ')
+    expect(phoneRules).toMatch(/flex-wrap:\s*wrap/)
+    expect(phoneRules).toMatch(/\.MuiAlert-action[^}]*flex-basis:\s*100%/)
   })
 
   it('shows that a save is running for as long as the write takes', async () => {
@@ -538,9 +592,13 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     let release = () => {}
     holdWrite = (n) => (n === 'session.json' ? new Promise((r) => { release = r }) : undefined)
     await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    expect(latest.panel!.sending).toBe(false)
     await click(name)
     await settle()
     expect(opened).not.toHaveBeenCalled()
+    // The wait is visible on the button in the photo panel and in the header too.
+    expect(latest.panel!.sending).toBe(true)
+    expect(button(/Editor fotek/).querySelector('[role="progressbar"]')).not.toBeNull()
 
     holdWrite = null
     await act(async () => { release() })

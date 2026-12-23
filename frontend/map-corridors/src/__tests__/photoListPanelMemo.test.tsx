@@ -109,6 +109,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('PhotoListPanel — send button', () => {
+  // Regression, 2026-12-23: with a slow save the button stayed enabled and
+  // unchanged, so a click seemed to do nothing and every further one started
+  // another run of saving and leaving.
+  it('shows the running save and takes no further clicks', () => {
+    const onSendToEditor = vi.fn()
+    const props = makeProps({ onSendToEditor })
+    const { rerender } = render(<PhotoListPanel {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'photo.list.sendToEditor:2' }))
+    expect(onSendToEditor).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+
+    rerender(<PhotoListPanel {...props} sending />)
+    const button = screen.getByRole('button', { name: 'save.saving' })
+    expect(button).toBeDisabled()
+    expect(button.querySelector('[role="progressbar"]')).not.toBeNull()
+    fireEvent.click(button)
+    expect(onSendToEditor).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('PhotoListPanel — memo boundary', () => {
   it('renders no row again when re-rendered with the identical props object', () => {
     const props = makeProps()
