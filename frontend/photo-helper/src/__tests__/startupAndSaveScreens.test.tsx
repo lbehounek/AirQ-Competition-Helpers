@@ -165,20 +165,45 @@ describe('sets and their capacity', () => {
     expect(generatePDF).not.toHaveBeenCalled();
   });
 
-  it('LPH-25: a full-looking turning-point page says a 10th photo fits', async () => {
-    const page = (count: number) => (
-      <TurningPointLayout
-        set1={{ title: '', photos: makePhotos(count) }} set2={{ title: '', photos: [] }}
-        loading={false} error={null} totalPhotoCount={count} isPrecision
-        onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotoMove={vi.fn()}
-      />
+  it('LPH-25: only a rally page that looks full offers a 10th photo', async () => {
+    const page = (count: number, isPrecision: boolean) => (
+      <Providers>
+        <TurningPointLayout
+          set1={{ title: '', photos: makePhotos(count) }} set2={{ title: '', photos: [] }}
+          loading={false} error={null} totalPhotoCount={count} isPrecision={isPrecision}
+          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotoMove={vi.fn()}
+        />
+      </Providers>
     );
-    const { rerender } = show(page(8));
+    const { rerender } = render(page(8, false));
     await waitFor(() => expect(screen.getByText(cs.turningpoint.page1)).toBeInTheDocument());
     expect(screen.queryByText(cs.turningpoint.roomForTenth)).toBeNull();
-    rerender(<Providers>{page(9)}</Providers>);
+    rerender(page(9, false));
     expect(screen.getByText(cs.turningpoint.roomForTenth)).toBeInTheDocument();
-    rerender(<Providers>{page(10)}</Providers>);
+    rerender(page(10, false));
     expect(screen.queryByText(cs.turningpoint.roomForTenth)).toBeNull();
+    // Precision was asked to end at 9 (feedback 2026-04-18), so no invitation.
+    rerender(page(9, true));
+    expect(screen.queryByText(cs.turningpoint.roomForTenth)).toBeNull();
+  });
+
+  it('precision turning points are offered 9 photos, rally 20 (feedback 2026-04-18)', async () => {
+    const empty = (isPrecision: boolean) => (
+      <Providers>
+        <TurningPointLayout
+          set1={{ title: '', photos: [] }} set2={{ title: '', photos: [] }}
+          loading={false} error={null} totalPhotoCount={0} isPrecision={isPrecision}
+          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotoMove={vi.fn()}
+        />
+      </Providers>
+    );
+    // One line together with the file-size limit, hence the regular expression.
+    const offered = (count: number) => new RegExp(
+      `\\b${cs.upload.slotsAvailable.replace('{{count}}', String(count)).replace('{{slotText}}', cs.upload.slots)}`,
+    );
+    const { rerender } = render(empty(true));
+    expect(await screen.findByText(offered(9))).toBeInTheDocument();
+    rerender(empty(false));
+    expect(screen.getByText(offered(20))).toBeInTheDocument();
   });
 });

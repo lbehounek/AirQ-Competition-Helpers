@@ -22,8 +22,8 @@ new desktop release.
 - **Photo Helper:** two quick drops can no longer put more photos into a set than
   fit; what does not fit goes to Candidates. A competition already saved with an
   overfilled set opens again instead of showing a blank page, says which set it
-  is, and blocks the PDF export until it fits. A turning-point page showing nine
-  photos now says that a tenth still fits.
+  is, and blocks the PDF export until it fits. A rally turning-point page showing
+  nine photos now says that a tenth still fits.
 - **Photo Helper (web build):** adding or moving photos no longer turns pictures
   already on the sheet into "Failed to load image". Each photo file is now
   written only once, which also makes saving large competitions faster.
