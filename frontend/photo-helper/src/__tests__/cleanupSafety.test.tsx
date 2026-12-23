@@ -1,0 +1,251 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { DirectoryHandle } from '@airq/shared-storage';
+import { CleanupModal } from '../components/CleanupModal';
+import { useCompetitionSystem } from '../hooks/useCompetitionSystem';
+import { competitionService } from '../services/competitionService';
+import type { CompetitionMetadata, CompetitionsIndex } from '../types/competition';
+import { resetCompetitionServiceCaches } from './support/testHelpers';
+import { InMemoryStorage } from './support/inMemoryStorage';
+
+// Regressions, 2026-12-23: STO-13 / LPH-13 / UX-06 / PAR-PH-N08 (the start-up
+// clean-up dialog offered the OPEN competition, already ticked, by creation
+// date, and also ran under the desktop launcher) and PAR-PH-04 / ARC-05 /
+// PAR-MC-N05 / SEC-N10 / STO-14 (emptied folders of deleted competitions came
+// back as ghost entries).
+//
+// The dialog is rendered on top of the real hook, the real service and an
+// in-memory storage, so "was it deleted" is read from the stored files.
+
+// Mounting MUI on a loaded machine takes seconds; a slow run is not a failure.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
+configure({ asyncUtilTimeout: 15_000 });
+
+let storageMock: InMemoryStorage;
+
+/**
+ * Lets a delete held back by a test finish. Called again after every test: the
+ * service's write queue is a module singleton, so a delete left hanging by a
+ * failed assertion would block every later test too.
+ */
+let releaseDelete = () => {};
+
+vi.mock('@airq/shared-storage', async () => {
+  const actual = await vi.importActual<typeof import('@airq/shared-storage')>('@airq/shared-storage');
+  return {
+    ...actual,
+    initStorage: vi.fn(async () => storageMock),
+    getStorage: vi.fn(() => storageMock),
+  };
+});
+
+// Keys instead of texts, with the params appended, so assertions do not depend
+// on wording but still see the numbers and names shown to the user.
+vi.mock('../contexts/I18nContext', () => {
+  const t = (key: string, params?: Record<string, unknown>) =>
+    params ? `${key}:${JSON.stringify(params)}` : key;
+  return { useI18n: () => ({ t, locale: 'cz' }) };
+});
+
+const ROOT = { path: '/' } as DirectoryHandle;
+const INDEX_FILE = 'competitions-index.json';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
+
+const emptySets = () => ({ set1: { title: '', photos: [] }, set2: { title: '', photos: [] } });
+
+/** Write one competition folder; returns its index entry. Ages are in days. */
+async function seed(id: string, created: number, changed: number): Promise<CompetitionMetadata> {
+  const competitions = await storageMock.getDirectoryHandle(ROOT, 'competitions', { create: true });
+  const dir = await storageMock.getDirectoryHandle(competitions, id, { create: true });
+  await storageMock.getDirectoryHandle(dir, 'photos', { create: true });
+  await storageMock.writeJSON(dir, 'session.json', {
+    id: `session-${id}`,
+    version: 1,
+    createdAt: daysAgo(created),
+    updatedAt: daysAgo(changed),
+    mode: 'track',
+    competition_name: `Name ${id}`,
+    sets: emptySets(),
+    setsTrack: emptySets(),
+    setsTurning: emptySets(),
+  });
+  return {
+    id,
+    name: `Name ${id}`,
+    createdAt: daysAgo(created),
+    lastModified: daysAgo(changed),
+    photoCount: 0,
+    isActive: false,
+  };
+}
+
+const writeIndex = (competitions: CompetitionMetadata[], activeCompetitionId: string | null) =>
+  storageMock.writeJSON(ROOT, INDEX_FILE, { competitions, activeCompetitionId, version: 1 });
+
+const storedIds = async () =>
+  (await storageMock.readJSON<CompetitionsIndex>(ROOT, INDEX_FILE))!.competitions.map((c) => c.id);
+
+const hasSession = async (id: string) =>
+  (await storageMock.readJSON({ path: `/competitions/${id}` } as DirectoryHandle, 'session.json')) !== null;
+
+/** The dialog wired exactly as AppApi wires it. */
+async function renderEditorCleanup() {
+  function Harness() {
+    const system = useCompetitionSystem();
+    return (
+      <>
+        <output data-testid="state">
+          {system.loading ? 'loading' : `open=${system.currentCompetition?.id}`}
+        </output>
+        <CleanupModal
+          open={system.cleanupCandidates.length > 0}
+          candidates={system.cleanupCandidates}
+          onConfirm={system.performCleanup}
+          onCancel={system.dismissCleanup}
+          loading={system.loading}
+        />
+      </>
+    );
+  }
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId('state').textContent).toMatch(/^open=/));
+}
+
+const deleteButton = () => screen.getByRole('button', { name: /cleanup\.(deleteSelected|deleting)/ });
+
+beforeEach(() => {
+  storageMock = new InMemoryStorage();
+  resetCompetitionServiceCaches(competitionService);
+});
+
+afterEach(async () => {
+  releaseDelete();
+  await competitionService.flushPendingWrites();
+  cleanup();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
+  delete (window as { electronAPI?: unknown }).electronAPI;
+});
+
+describe('editor clean-up dialog', () => {
+  it('never lists the open competition and ticks nothing in advance', async () => {
+    await writeIndex([await seed('comp-open', 60, 60), await seed('comp-old', 60, 60)], 'comp-open');
+    await renderEditorCleanup();
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Name comp-old')).toBeTruthy();
+    expect(within(dialog).queryByText('Name comp-open')).toBeNull();
+    const boxes = within(dialog).getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes.map((b) => b.checked)).toEqual([false]);
+    expect((deleteButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('stays closed for a competition created long ago but changed recently', async () => {
+    await writeIndex([await seed('comp-open', 5, 1), await seed('comp-early', 60, 2)], 'comp-open');
+    await renderEditorCleanup();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('stays closed when the desktop launcher manages competitions', async () => {
+    (window as { electronAPI?: unknown }).electronAPI = {};
+    window.history.replaceState(null, '', '/?competitionId=comp-open');
+    await writeIndex([await seed('comp-open', 5, 1), await seed('comp-old', 60, 60)], 'comp-open');
+    await renderEditorCleanup();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('deletes the ticked competition and leaves the open one alone', async () => {
+    await writeIndex([await seed('comp-open', 60, 60), await seed('comp-old', 60, 60)], 'comp-open');
+    await renderEditorCleanup();
+    for (const box of await screen.findAllByRole('checkbox')) {
+      if (!(box as HTMLInputElement).checked) fireEvent.click(box);
+    }
+    fireEvent.click(deleteButton());
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await storedIds()).toEqual(['comp-open']);
+    expect(await hasSession('comp-open')).toBe(true);
+    expect(await hasSession('comp-old')).toBe(false);
+    expect(screen.getByTestId('state').textContent).toBe('open=comp-open');
+  });
+
+  it('shows the running delete, names what failed and lets the user retry', async () => {
+    await writeIndex(
+      [await seed('comp-open', 1, 1), await seed('comp-stuck', 60, 60), await seed('comp-old', 60, 50)],
+      'comp-open',
+    );
+    const realClear = storageMock.clearDirectory.bind(storageMock);
+    let stuck = true;
+    const gate = new Promise<void>((resolve) => { releaseDelete = resolve; });
+    vi.spyOn(storageMock, 'clearDirectory').mockImplementation(async (dir) => {
+      await gate;
+      if (stuck && dir.path.endsWith('comp-stuck')) throw new Error('locked');
+      return realClear(dir);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await renderEditorCleanup();
+    for (const box of await screen.findAllByRole('checkbox')) {
+      if (!(box as HTMLInputElement).checked) fireEvent.click(box);
+    }
+    fireEvent.click(deleteButton());
+    await waitFor(() => expect(deleteButton().textContent).toBe('cleanup.deleting'));
+    expect((deleteButton() as HTMLButtonElement).disabled).toBe(true);
+    releaseDelete();
+
+    // One failure does not stop the other delete, and it is reported by name.
+    const alert = await screen.findByText(/cleanup\.failed/);
+    expect(alert.textContent).toContain('Name comp-stuck');
+    expect(alert.textContent).not.toContain('Name comp-old');
+    expect((await storedIds()).sort()).toEqual(['comp-open', 'comp-stuck']);
+
+    stuck = false;
+    fireEvent.click(deleteButton());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await storedIds()).toEqual(['comp-open']);
+  });
+});
+
+describe('competitionService.performCleanup', () => {
+  it('refuses the open and the active competition even when asked to delete them', async () => {
+    const [open, active, old] = [
+      await seed('comp-open', 60, 60),
+      await seed('comp-active', 60, 60),
+      await seed('comp-old', 60, 60),
+    ];
+    await writeIndex([open, active, old], 'comp-active');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Reachable with a second tab: it can switch the active competition while
+    // this tab still shows the dialog.
+    const failed = await competitionService.performCleanup(
+      [open, active, old].map((competition) => ({ competition, reason: 'age' as const })),
+      'comp-open',
+    );
+    expect(await storedIds()).toEqual(['comp-open', 'comp-active']);
+    expect(await hasSession('comp-open')).toBe(true);
+    expect(failed.map((c) => c.competition.id)).toEqual(['comp-open', 'comp-active']);
+  });
+});
+
+describe('rebuilding the competitions index', () => {
+  it('skips the empty folders deletion leaves behind', async () => {
+    await writeIndex([await seed('comp-a', 5, 5), await seed('comp-b', 4, 4)], 'comp-b');
+    await competitionService.deleteCompetition('comp-a');
+    await competitionService.deleteCompetition('comp-b');
+
+    const index = await competitionService.getCompetitionsIndex();
+    expect(index.competitions).toEqual([]);
+    expect(index.activeCompetitionId).toBeNull();
+  });
+
+  it('still recovers competitions with a session when the index is lost', async () => {
+    await seed('comp-real', 5, 5);
+    const competitions = await storageMock.getDirectoryHandle(ROOT, 'competitions');
+    await storageMock.getDirectoryHandle(competitions, 'comp-ghost', { create: true });
+
+    const index = await competitionService.getCompetitionsIndex();
+    expect(index.competitions.map((c) => [c.id, c.name])).toEqual([['comp-real', 'Name comp-real']]);
+  });
+});

@@ -22,10 +22,11 @@ import {
   type DirectoryHandle,
   type StorageHandles,
 } from '@airq/shared-storage';
+// By path, not as `@airq/competitions`: declaring the workspace dependency
+// means changing pnpm-lock.yaml (docs/TECH_DEBT.md #22).
+import { deleteCandidates, findCleanupCandidates } from '../../../competitions/src/cleanup';
 
 const COMPETITIONS_INDEX_FILE = 'competitions-index.json';
-const MAX_COMPETITIONS = 10;
-const MAX_AGE_DAYS = 30;
 
 /**
  * How stale `competitions-index.json`'s `lastModified` may get before a save
@@ -204,10 +205,15 @@ export class CompetitionService {
           // and "now" instead of writing a non-string into CompetitionMetadata.
           const raw = await this.storage!.readJSON<unknown>(compDir, 'session.json');
           const session = asRecord(raw);
-          const sets = asRecord(session?.sets);
-          const name = asString(session?.competition_name) || dir.name;
-          const createdAt = asString(session?.createdAt) || new Date().toISOString();
-          const lastModified = asString(session?.updatedAt) || createdAt;
+          // No readable session means nothing to open. On the web a deleted
+          // competition leaves its emptied folder behind (the storage layer
+          // cannot remove it), and listing that folder here brought deleted
+          // competitions back as "comp-…" entries that could not be opened.
+          if (!session) continue;
+          const sets = asRecord(session.sets);
+          const name = asString(session.competition_name) || dir.name;
+          const createdAt = asString(session.createdAt) || new Date().toISOString();
+          const lastModified = asString(session.updatedAt) || createdAt;
           const photoCount = countPersistedPhotos(sets?.set1) + countPersistedPhotos(sets?.set2);
 
           competitions.push({
@@ -733,55 +739,44 @@ export class CompetitionService {
   }
 
   // Cleanup Detection
+  /**
+   * Competitions to suggest for deletion, each with a rough size estimate.
+   *
+   * The rule itself (age by last change, count limit, never the active one)
+   * lives in `@airq/competitions`, shared with the start page and mirrored by
+   * the desktop launcher, so the surfaces cannot offer different ones.
+   */
   async detectCleanupCandidates(): Promise<CleanupCandidate[]> {
     const index = await this.getCompetitionsIndex();
-    const candidates: CleanupCandidate[] = [];
-    const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
-
-    // Check for age-based candidates
-    for (const comp of index.competitions) {
-      const createdAt = new Date(comp.createdAt);
-      if (createdAt < thirtyDaysAgo) {
-        const estimatedSize = await this.estimateCompetitionSize(comp.id);
-        candidates.push({
-          competition: comp,
-          reason: 'age',
-          daysOld: Math.floor((now.getTime() - createdAt.getTime()) / (24 * 60 * 60 * 1000)),
-          estimatedSizeMB: estimatedSize
-        });
-      }
-    }
-
-    // Check for excess candidates (>10 competitions)
-    if (index.competitions.length > MAX_COMPETITIONS) {
-      const sorted = [...index.competitions].sort((a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-      );
-
-      const excessCount = index.competitions.length - MAX_COMPETITIONS;
-      const excessCompetitions = sorted.slice(0, excessCount);
-
-      for (const comp of excessCompetitions) {
-        // Don't double-add if already in age candidates
-        if (!candidates.find(c => c.competition.id === comp.id)) {
-          const estimatedSize = await this.estimateCompetitionSize(comp.id);
-          candidates.push({
-            competition: comp,
-            reason: 'excess',
-            estimatedSizeMB: estimatedSize
-          });
-        }
-      }
-    }
-
-    return candidates;
+    const candidates = await findCleanupCandidates(index, this.storage!, this.competitionsDir!);
+    return Promise.all(
+      candidates.map(async (candidate) => ({
+        ...candidate,
+        estimatedSizeMB: await this.estimateCompetitionSize(candidate.competition.id),
+      })),
+    );
   }
 
-  async performCleanup(candidates: CleanupCandidate[]): Promise<void> {
-    for (const candidate of candidates) {
-      await this.deleteCompetition(candidate.competition.id);
-    }
+  /**
+   * Delete the confirmed candidates; one failure does not stop the others.
+   *
+   * The open and the active competition are refused here as well as left out
+   * of the suggestions: a second tab can switch the active competition while
+   * this one still shows the dialog.
+   *
+   * @returns the candidates that were NOT deleted (empty on full success).
+   */
+  async performCleanup(
+    candidates: CleanupCandidate[],
+    openCompetitionId?: string,
+  ): Promise<CleanupCandidate[]> {
+    return deleteCandidates(candidates, async (id) => {
+      const { activeCompetitionId } = await this.getCompetitionsIndex();
+      if (id === openCompetitionId || id === activeCompetitionId) {
+        throw new Error(`Refusing to clean up the competition in use: ${id}`);
+      }
+      await this.deleteCompetition(id);
+    });
   }
 
   // Migration from existing session
