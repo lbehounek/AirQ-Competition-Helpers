@@ -36,6 +36,12 @@ export interface CleanupCandidate {
   estimatedSizeMB?: number;
 }
 
+/** What a confirmed clean-up did NOT delete; both lists empty = all gone. */
+export interface CleanupOutcome {
+  failed: CleanupCandidate[];     // The delete itself went wrong; a retry makes sense
+  spared: CleanupCandidate[];     // Opened or changed meanwhile; a retry cannot help
+}
+
 export interface CleanupSuggestion {
   candidates: CleanupCandidate[];
   totalStorageToFree: string;     // "~25MB"

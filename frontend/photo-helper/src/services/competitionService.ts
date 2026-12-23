@@ -9,6 +9,7 @@ import type {
   CompetitionMetadata,
   CompetitionsIndex,
   CleanupCandidate,
+  CleanupOutcome,
   StorageStats
 } from '../types/competition';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidatePool } from '../types/api';
@@ -25,6 +26,7 @@ import {
 // By path, not as `@airq/competitions`: declaring the workspace dependency
 // means changing pnpm-lock.yaml (docs/TECH_DEBT.md #22).
 import {
+  CandidateSparedError,
   deleteCandidates,
   findCleanupCandidates,
   isStillCandidate,
@@ -804,15 +806,14 @@ export class CompetitionService {
    * open or edit a competition while this one still shows the dialog. The open
    * competition is refused even if another tab made a different one active.
    *
-   * @returns the candidates that were NOT deleted (empty on full success).
+   * @returns the candidates that were NOT deleted: `failed` ones are worth a
+   *   retry, `spared` ones were refused by that check (both empty on success).
    */
   async performCleanup(
     candidates: CleanupCandidate[],
     openCompetitionId?: string,
-  ): Promise<CleanupCandidate[]> {
-    // A refusal is thrown as a plain error on purpose: this dialog has one list
-    // for everything that was not deleted, so refused ones count as `failed`.
-    const { failed } = await deleteCandidates(candidates, async (candidate) => {
+  ): Promise<CleanupOutcome> {
+    return deleteCandidates(candidates, async (candidate) => {
       const { id } = candidate.competition;
       const index = await this.getCompetitionsIndex();
       // Deleted by another tab meanwhile: the user has what they asked for.
@@ -821,11 +822,10 @@ export class CompetitionService {
         id === openCompetitionId ||
         !(await isStillCandidate(candidate, index, this.storage!, this.competitionsDir!))
       ) {
-        throw new Error(`Refusing to clean up a competition in use or changed since it was listed: ${id}`);
+        throw new CandidateSparedError(id);
       }
       await this.deleteCompetition(id);
     });
-    return failed;
   }
 
   // Migration from existing session
