@@ -306,6 +306,10 @@ describe('LPH-03: capacity holds for overlapping additions (2026-12-23)', () => 
       ]);
     });
     expect(result.current.session!.candidates!.photos).toHaveLength(1);
-    expect(results).toEqual([{ added: 1, duplicates: 0 }, { added: 0, duplicates: 1 }]);
+    // Which of the two drops wins depends on whose hashing finishes first (on
+    // the CI runner it was the second, 2026-12-23), so compare without order:
+    // exactly one drop added the photo and the other reported a duplicate.
+    const byAdded = [...results].sort((x, y) => y.added - x.added);
+    expect(byAdded).toEqual([{ added: 1, duplicates: 0 }, { added: 0, duplicates: 1 }]);
   });
 });
