@@ -8,7 +8,8 @@
  * mistake shows no error: without the tag the apps work and only the numbers are
  * missing. It asserts:
  *
- *  - every app's index.html carries exactly one bare tag, before its own script;
+ *  - the page of every app exists and carries exactly one bare tag, before the
+ *    app's own script;
  *  - /t.js is our script, byte for byte, and exists only at the root;
  *  - nothing a visitor downloads explains the tag. Filter lists look for such
  *    words, see docs/architecture/web-statistics-design.md.
@@ -24,6 +25,11 @@ import { REPO_ROOT, appPrefixes } from './hosting-config.mjs';
 
 const USAGE = join(REPO_ROOT, 'frontend/shared-usage');
 
+/**
+ * The apps a complete bundle holds. Written down, because a list read from the
+ * bundle cannot miss anything.
+ */
+const APPS = ['/', '/photo-helper/', '/map-corridors/'];
 /** Words that must not appear in a page at all. */
 const PAGE_WORDS = /umami|analytics|tracking|pixel|\/api\/send/i;
 /**
@@ -69,8 +75,10 @@ export function checkWebBundle(publicDir) {
   const tag = expectedTag();
   const files = filesBelow(publicDir);
   const name = (file) => relative(publicDir, file).replaceAll('\\', '/');
-  const pages = appPrefixes(publicDir).flatMap((prefix) => {
+  // An app this script has never heard of is checked as well.
+  const pages = [...new Set([...APPS, ...appPrefixes(publicDir)])].flatMap((prefix) => {
     const page = join(publicDir, prefix, 'index.html');
+    if (!existsSync(page)) return [`${name(page)}: missing`];
     return pageProblems(readFileSync(page, 'utf8'), tag).map((p) => `${name(page)}: ${p}`);
   });
 

@@ -52,6 +52,10 @@ describe('one broken thing is reported', () => {
     'a telling file name': [{ 'assets/usageReports-x.js': '' }, /file name would be blocked/],
     'a missing script': [{ 't.js': null }, /t\.js: expected once.*nowhere/],
     'an edited script': [{ 't.js': '// edited' }, /differs from the vendored/],
+    // The guard took its pages from what the bundle holds, so an app that was
+    // missing altogether passed (review of 2026-12-23).
+    'a missing sub-app page': [{ 'photo-helper/index.html': null }, /^photo-helper\/index\.html: missing$/m],
+    'a missing start page': [{ 'index.html': null }, /^index\.html: missing$/m],
     'a second copy in a sub-app': [{ 'photo-helper/t.js': '' }, /t\.js: expected once/],
   };
   for (const [what, [changes, expected]] of Object.entries(cases)) {
