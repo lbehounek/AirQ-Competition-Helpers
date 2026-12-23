@@ -67,7 +67,9 @@ export interface MapPicksSyncSessionApi {
    * Re-flow an already-placed pick to the sheet its (moved) TP set-break now
    * dictates. Called for placed picks of the ACTIVE discipline whose
    * `entry.set` differs from where they sit. Returns whether a move happened.
-   * No-op internally when already correct. See set-split-suggestion-plan.md.
+   * No-op internally when already correct. Must not reject when saving fails:
+   * the photo has moved on screen, and the session hook reports the unsaved
+   * change itself (`saveProblem`). See set-split-suggestion-plan.md.
    */
   reconcilePlaced: (photoId: string, desiredSet: 'set1' | 'set2') => Promise<boolean> | boolean;
   /** Remove a candidate by id. Called when a `pm-` entry disappears from map-picks.json. */
@@ -92,15 +94,6 @@ export interface MapPicksSyncSessionApi {
    * timestamp / newer-wins (no editor-side filename edit exists).
    */
   setCandidateFilename: (photoId: string, filename: string) => Promise<void> | void;
-  /**
-   * Surface a count of placed picks whose break-driven re-flow failed to
-   * persist this pass (OPFS quota / permission). Optional — when omitted the
-   * failure is still logged and the pass still completes; the callback lets the
-   * app show the user a recoverable warning instead of silently leaving photos
-   * on the wrong answer sheet. Called once per pass with the aggregate count
-   * (only when > 0).
-   */
-  onReflowError?: (failedCount: number) => void;
 }
 
 const PM_PREFIX = PM_PHOTO_ID_PREFIX;
@@ -127,17 +120,16 @@ export async function syncMapPicksOnce(
   competitionDir: DirectoryHandle,
   photosDir: DirectoryHandle,
   session: MapPicksSyncSessionApi,
-): Promise<{ inserts: number; updates: number; deletes: number; reflowFailures: number }> {
+): Promise<{ inserts: number; updates: number; deletes: number }> {
   let inserts = 0;
   let updates = 0;
   let deletes = 0;
-  let reflowFailures = 0;
 
   const raw = await storage.readJSON<unknown>(competitionDir, MAP_PICKS_FILENAME);
   if (!isMapPicksFile(raw)) {
     // Absent or malformed file → nothing to sync. Don't delete pool
     // entries either; an absent file is "no info", not "no picks".
-    return { inserts, updates, deletes, reflowFailures };
+    return { inserts, updates, deletes };
   }
   const file = raw;
 
@@ -185,19 +177,8 @@ export async function syncMapPicksOnce(
           : entryFlag === 'pick-turning' ? 'turningpoint'
           : null;
         if (entry.set && placedMode === session.mode) {
-          // Guard the reflow per-entry, mirroring the getPhotoBlob handling
-          // below: a persist failure (OPFS quota / permission) here must NOT
-          // abort the whole pass and silently skip every later entry's
-          // insert/update/delete. Count the failure so the hook can surface it
-          // — a swallowed reflow leaves a photo on the WRONG answer sheet,
-          // discovered only on the printed PDF.
-          try {
-            const moved = await session.reconcilePlaced(entry.photoId, entry.set);
-            if (moved) updates++;
-          } catch (err) {
-            console.warn('[useMapPicksSync] reflow failed for', entry.photoId, err);
-            reflowFailures++;
-          }
+          const moved = await session.reconcilePlaced(entry.photoId, entry.set);
+          if (moved) updates++;
         }
         continue;
       }
@@ -286,7 +267,7 @@ export async function syncMapPicksOnce(
     deletes++;
   }
 
-  return { inserts, updates, deletes, reflowFailures };
+  return { inserts, updates, deletes };
 }
 
 function isNotFoundError(err: unknown): boolean {
@@ -333,13 +314,7 @@ export function useMapPicksSync(
         if (cancelled) return;
         try {
           const storage = getStorage();
-          const result = await syncMapPicksOnce(storage, competitionDir, photosDir, sessionRef.current);
-          // Surface reflow failures to the app so a silently-wrong answer-sheet
-          // split becomes a visible, recoverable warning. The pass already
-          // completed (per-entry guard); this is just the user-facing signal.
-          if (!cancelled && result.reflowFailures > 0) {
-            sessionRef.current.onReflowError?.(result.reflowFailures);
-          }
+          await syncMapPicksOnce(storage, competitionDir, photosDir, sessionRef.current);
         } catch (err) {
           if (!cancelled) console.warn('[useMapPicksSync] sync failed:', err);
         }

@@ -7,6 +7,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 // shipped because tsc doesn't flag TDZ and NOTHING rendered AppApi:
 //   1. pmcSessionApi useMemo read `handleReflowError` declared ~100 lines below.
 //   2. (fix for 1) `handleReflowError` then read `t` declared ~80 lines below.
+// (That callback has since been removed; the memo and `t` are still there.)
 // This test mounts the real AppApi component. With `session: null` the component
 // bails to the light start-up screen, but the ENTIRE component
 // body above that early return — every useMemo/useCallback and its deps array,

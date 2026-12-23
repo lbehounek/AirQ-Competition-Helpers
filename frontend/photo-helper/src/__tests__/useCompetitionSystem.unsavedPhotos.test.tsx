@@ -160,6 +160,20 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     expect(result.current.saveProblem).toBeNull();
   });
 
+  it('a map re-flow whose save fails still counts as moved and is reported here (review F2 of PR #152)', async () => {
+    // useMapPicksSync relies on this never rejecting: it has no failure path of
+    // its own, and a throw would skip the remaining picks of the pass.
+    const { result } = await setup();
+    await act(async () => { await result.current.addPhotosToSet([makeImageFile('a.jpg')], 'set1'); });
+    const id = result.current.session!.sets.set1.photos[0].id;
+    failSessionWrites();
+    let moved = false;
+    await act(async () => { moved = await result.current.reconcilePlacedToSets(id, 'set2'); });
+    expect(moved).toBe(true);
+    expect(result.current.session!.sets.set2.photos.map(p => p.id)).toEqual([id]);
+    expect(result.current.saveProblem).toMatchObject({ sessionFailed: true });
+  });
+
   it('refuses to open another competition while photos exist only in memory', async () => {
     const { result } = await setup();
     const id = result.current.currentCompetition!.id;

@@ -144,10 +144,8 @@ function AppApi() {
     savingPhotos,
   } = sessionHookResult;
 
-  // i18n — declared near the top because `handleReflowError` (below) reads `t`
-  // in its body + deps, and that callback must precede the `pmcSessionApi`
-  // useMemo that consumes it. Declaring `t` lower would put it in the temporal
-  // dead zone at the callback's deps-array evaluation and crash on render.
+  // i18n — declared near the top: a callback below that lists `t` in its deps
+  // array would hit the temporal dead zone and crash on render if `t` came later.
   const { t } = useI18n();
 
   // Onboarding tour — replay from the "?" button; auto-start once on first run.
@@ -264,16 +262,6 @@ function AppApi() {
     return () => { cancelled = true; };
   }, [pmcCompetitionId]);
 
-  // Warning snackbar when a break-driven re-flow (set1↔set2) failed to persist
-  // for some placed picks during a map-picks sync. Declared BEFORE pmcSessionApi
-  // because that useMemo reads it in its factory + deps (a `const` used earlier
-  // would hit the temporal dead zone and throw on render).
-  const [reflowErrorToast, setReflowErrorToast] = useState<string | null>(null);
-  const handleReflowError = useCallback(
-    (failedCount: number) => setReflowErrorToast(t('candidates.reflowFailed', { count: failedCount })),
-    [t],
-  );
-
   const pmcSessionApi = useMemo(() => ({
     candidates: candidatePhotos,
     placedIds: placedPmIds,
@@ -287,8 +275,7 @@ function AppApi() {
     setCandidateFlag,
     setCandidateLabel,
     setCandidateFilename,
-    onReflowError: handleReflowError,
-  }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, setCandidateLabel, setCandidateFilename, handleReflowError]);
+  }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, setCandidateLabel, setCandidateFilename]);
 
   useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi);
 
@@ -1879,17 +1866,6 @@ function AppApi() {
         onClose={() => setCleanupErrorToast(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={cleanupErrorToast ?? ''}
-      />
-
-      {/* Re-flow failure surface — a moved set1↔set2 break couldn't re-paginate
-          some placed picks (OPFS quota / permission). Recoverable: it retries
-          on the next sync. Same Snackbar vocabulary as the other toasts. */}
-      <Snackbar
-        open={Boolean(reflowErrorToast)}
-        autoHideDuration={8000}
-        onClose={() => setReflowErrorToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={reflowErrorToast ?? ''}
       />
 
       {/* Clipboard-paste failure surface — partial reads (some files rejected
