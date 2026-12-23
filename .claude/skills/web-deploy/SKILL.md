@@ -265,8 +265,8 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
   `functions/src/config.js`, so the relay answers 204 and drops the report. A
   custom domain has to be added there.
 - **`Referrer-Policy: strict-origin`** in `firebase.json` must stay: the apps have
-  the competition id in their address, and a laxer value sends it along with every
-  report. `check-web-hosting.test.mjs` and the browser smoke test check it.
+  the competition id in their address, and a laxer value sends it also in the
+  `Referer` header, which Google's request log keeps. `check-web-hosting.test.mjs` and the browser smoke test check it.
 - **The bundle guard** `scripts/check-web-bundle.mjs` runs at the end of
   `build-web.sh`: the pages of all three apps are there and have exactly the bare
   tag, `/t.js` is the vendored file, and nothing downloadable explains it.
