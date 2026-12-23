@@ -36,7 +36,7 @@ happened.
 | `cleanup_cancelled` | `at`: `banner`, `dialog` | the offer was turned down | Does the offer annoy, or does the list scare people off? | 2026-12-23 |
 | `save_failed` | none | saving started to fail (once until it recovers) | How often is work at risk? | 2026-12-23 |
 | `save_retried` | none | "Try again" was used | Do people notice the warning? | 2026-12-23 |
-| `save_recovered` | none | saving works again | Do failures go away? | 2026-12-23 |
+| `save_recovered` | none | saving works again; not when the unsaved competition was deleted or left | Do failures go away? | 2026-12-23 |
 | `leave_unsaved_choice` | `choice`: `stay`, `leave`, `retry` | answer to "not saved, leave anyway?" (`retry` on the map only) | Do people lose work knowingly? | 2026-12-23 |
 | `tour_started` | `tour`: `main`, `editor`; `start`: `auto`, `manual` | a guided tour began | Do people come back to the tour? | 2026-12-23 |
 | `tour_finished` | `tour` | the last step was reached | Is the tour short enough? | 2026-12-23 |

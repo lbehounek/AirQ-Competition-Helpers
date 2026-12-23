@@ -1595,7 +1595,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     if (!start) return;
     requestedModeRef.current = mode;
     if (start.session.mode === mode) return;
-    reportMode(mode);
 
     const urls = new Map<string, string>();
     // Revoke links nobody took over, whichever way this function ends.
@@ -1635,11 +1634,15 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     }
 
     let orphaned: string[] = [];
+    let switched = false;
     await updateCurrentCompetition(session => {
       const next = switchSessionMode(session, mode, { isPrecision: isPrecisionDiscipline, urls });
-      orphaned = next === session ? [...urls.values()] : collectOrphanedBlobUrls(session, next);
+      switched = next !== session;
+      orphaned = switched ? collectOrphanedBlobUrls(session, next) : [...urls.values()];
       return next;
     });
+    // Not on the click: a switch given up while pictures load did not happen.
+    if (switched) reportMode(mode);
     // After the save: until then a queued write may still read through them.
     revokeAll(orphaned);
   }, [updateCurrentCompetition, isPrecisionDiscipline]);

@@ -324,7 +324,8 @@ function AppApi() {
 
   const saveFailing = Boolean(saveProblem);
   const [reportSaveState] = useState(saveFailureReporter);
-  useEffect(() => reportSaveState(saveFailing), [reportSaveState, saveFailing]);
+  const savedWorkId = currentCompetition?.id;
+  useEffect(() => reportSaveState(saveFailing, savedWorkId), [reportSaveState, saveFailing, savedWorkId]);
   useEffect(() => {
     if (startupFailure) reportStartFailure(startupFailure);
   }, [startupFailure]);

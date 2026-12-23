@@ -81,10 +81,22 @@ describe('saveFailureReporter', () => {
     const send = vi.fn();
     page._t = { send };
     const report = saveFailureReporter();
-    [false, true, true, false, false].forEach(report);
+    [false, true, true, false, false].forEach((isFailing) => report(isFailing));
     expect(send.mock.calls.map(([name]) => name)).toEqual(['save_failed', 'save_recovered']);
     report(true);
     expect(send).toHaveBeenLastCalledWith('save_failed', undefined);
+  });
+  it('takes no other work for a recovery (review of 2026-12-24)', () => {
+    const send = vi.fn();
+    page._t = { send };
+    const report = saveFailureReporter();
+    report(true, 'a');
+    report(false, 'b'); // `a` was deleted with its unsaved photos
+    report(false, 'a');
+    expect(send.mock.calls.map(([name]) => name)).toEqual(['save_failed']);
+    report(true, 'b');
+    report(false, 'b');
+    expect(send.mock.calls).toEqual([['save_failed', undefined], ['save_failed', undefined], ['save_recovered', undefined]]);
   });
 });
 

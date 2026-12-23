@@ -12,7 +12,7 @@
  * The real hook and the real service run against a storage double whose writes
  * can be held open. Every one of these was lost only while a write was running.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { AddPhotosResult, ApiPhotoSession } from '../types/api';
@@ -166,6 +166,41 @@ describe('mode switch while a save is running (2026-12-23)', () => {
     const shown = result.current.session!.sets.set1.photos;
     expect(shown.map(p => p.id)).toEqual(['pm-1', 'pm-2']);
     for (const p of shown) await expect(fetch(p.url)).resolves.toBeTruthy();
+  });
+
+  it('reports a switch only when it happened (review of 2026-12-24)', async () => {
+    const modes: string[] = [];
+    const page = window as unknown as { _t?: { send: (name: string, data?: { mode?: string }) => void } };
+    page._t = { send: (name, data) => { if (name === 'mode_changed') modes.push(data!.mode!); } };
+    onTestFinished(() => { delete page._t; });
+
+    const result = await setup();
+    const comps = await storage.getDirectoryHandle((await storage.init()).root, 'competitions');
+    const comp = await storage.getDirectoryHandle(comps, result.current.currentCompetition!.id);
+    const photos = await storage.getDirectoryHandle(comp, 'photos', { create: true });
+    await storage.savePhotoFile(photos, 'pm-1', makeImageFile('pm-1.jpg'));
+    const { makeCanvasState } = await import('./support/testHelpers');
+    await act(async () => {
+      const url = URL.createObjectURL(await storage.getPhotoBlob(photos, 'pm-1'));
+      await result.current.importPickToSets(
+        { id: 'pm-1', sessionId: '', filename: 'pm-1.jpg', label: '', canvasState: makeCanvasState(), url },
+        'turningpoint',
+      );
+    });
+
+    // Changed their mind while the picture was loading.
+    const gate = makeGate();
+    storage.beforeRead = (r) => (r.kind === 'photo' && r.photoId === 'pm-1' ? gate.opened : undefined);
+    let switching: Promise<void> = Promise.resolve();
+    await act(async () => { switching = result.current.updateSessionMode('turningpoint'); });
+    await act(async () => { await result.current.updateSessionMode('track'); });
+    gate.open();
+    await act(async () => { await switching; });
+    expect(result.current.session!.mode).toBe('track');
+    expect(modes).toEqual([]);
+
+    await act(async () => { await result.current.updateSessionMode('turningpoint'); });
+    expect(modes).toEqual(['turning']);
   });
 });
 
