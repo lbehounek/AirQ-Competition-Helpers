@@ -160,9 +160,8 @@ surface in code review / release notes.
   `react-refresh/only-export-components` ×11 (every context file plus
   `PhotoEditorApi.tsx`, which exports `BASE_WIDTH` / `renderPhotoOnCanvas` /
   `cropImageToAspectRatio` / `drawCircle` alongside the component —
-  `pdfGenerator.ts` imports them), `react-hooks/set-state-in-effect` ×4
-  (`imageCache.ts` `useCachedImage`, `PhotoControls.tsx` ×2 prop-sync effects,
-  `CleanupModal.tsx`), `react-hooks/refs` ×1 (`useClipboardPaste.ts`),
+  `pdfGenerator.ts` imports them), `react-hooks/set-state-in-effect` ×3
+  (`imageCache.ts` `useCachedImage`, `PhotoControls.tsx` ×2 prop-sync effects), `react-hooks/refs` ×1 (`useClipboardPaste.ts`),
   `prefer-const` ×1 (`onboarding/photoHelperTour.ts`).
 - **Action:** Decide per rule. The `react-refresh` ones want the non-component
   exports moved into sibling modules (`contexts/aspectRatioOptions.ts`,
@@ -272,23 +271,21 @@ surface in code review / release notes.
 ---
 
 ### 22. Finish the `@airq/competitions` unification (photo-helper + desktop)
-- **Why:** `@airq/competitions` was extracted so competition CRUD, the
-  `MAX_COMPETITIONS` / `MAX_AGE_DAYS` policy and `detectCleanupCandidates` would
-  live in one place. Only `@airq/landing` was rewired. `photo-helper` and
-  `desktop` still carry their own copies, so **three** definitions of the same
-  policy are live:
-  - `frontend/competitions/src/constants.ts` (`MAX_COMPETITIONS`, `COMPETITIONS_INDEX_FILE`)
-  - `frontend/photo-helper/src/services/competitionService.ts` (~lines 26-27)
-  - `frontend/desktop/renderer/app.js` (~line 624) and `desktop/main.js` (~line 810)
-  plus two independent `detectCleanupCandidates` implementations
-  (`competitions/src/ops.ts`, `competitionService.ts`).
-- **Risk if left:** landing and photo-helper can disagree about which
-  competitions are stale. Changing a limit in one place silently changes what
-  one app offers to delete — against the user's own photo data.
-- **Action:** Phase 1.7 and 1.8 of `docs/FIREBASE_WEB_DEPLOYMENT.md` — import
-  the constants and `detectCleanupCandidates` from `@airq/competitions` in
-  `competitionService.ts` and the desktop IPC handlers, and delete the copies.
-- **Effort:** ~2-3 hours including desktop regression testing.
+- **Why:** `@airq/competitions` was extracted so competition CRUD and its policy
+  would live in one place. The clean-up rule is unified (2026-12-23):
+  `competitions/src/cleanup.ts` is used by landing and photo-helper, and the
+  desktop main process carries `desktop/lib/cleanupCandidates.js`, pinned to it
+  by a shared decision table (`competitions/__tests__/fixtures/cleanupCases.mjs`).
+  Still duplicated: index CRUD and `COMPETITIONS_INDEX_FILE` in
+  `photo-helper/src/services/competitionService.ts` and `desktop/main.js`, neither
+  of which runs `validateIndex` on the file it reads.
+- **Also:** photo-helper imports the package by relative path (and lists it in
+  `tsconfig.app.json`), because declaring the workspace dependency changes
+  `pnpm-lock.yaml`. Declare `"@airq/competitions": "workspace:*"` and switch the
+  import when the lockfile is next touched.
+- **Risk if left:** a malformed index is caught on the start page only.
+- **Action:** the rest of Phase 1.7 and 1.8 of `docs/FIREBASE_WEB_DEPLOYMENT.md`.
+- **Effort:** ~2 hours including desktop regression testing.
 - **Tags:** `dry`, `correctness`
 
 ### 23. `build-web.sh` cleans with `rm -rf`, which blocks scripted/agent deploys

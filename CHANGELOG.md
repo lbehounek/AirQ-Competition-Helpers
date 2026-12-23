@@ -12,6 +12,29 @@ new desktop release.
 
 ## [Unreleased]
 
+### Fixed
+- **Start screen (Windows app and web):** cleaning up old competitions no
+  longer deletes anything on the first click. In the Windows app one press of
+  "Vyčistit" used to remove every old competition with its photos at once. A
+  dialog now lists each competition with its name, the date of its last change
+  and its number of photos, and deletes only after you confirm. It shows which
+  one is being deleted, and if one cannot be deleted it names it and lets you
+  try again.
+- **Old competitions are recognised by their last change, not by the day they
+  were created.** An event prepared five weeks ahead and edited yesterday was
+  being offered for deletion. Editing only the route in Map Corridors now counts
+  as a change too. The competition you have selected is never offered.
+- **Photo Helper (web build):** the clean-up window that opens with the editor
+  no longer lists the open competition, and nothing is ticked in advance. It
+  shows that a delete is running and names what could not be deleted. In the
+  Windows app the window no longer appears; clean-up is on the start screen.
+- **Start screen (web build):** the "Vyčistit" button no longer does nothing
+  when the only old competition is the selected one. If some files of a
+  competition cannot be removed, the page says so and keeps the competition in
+  the list so you can try again, instead of reporting success.
+- **Web build:** deleted competitions no longer come back as nameless "comp-…"
+  entries that cannot be opened.
+
 ### Security
 - Updated the desktop runtime to Electron 42.11.16 and refreshed web, build,
   and test dependencies. The dependency audit now reports no known
