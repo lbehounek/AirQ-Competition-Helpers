@@ -71,22 +71,47 @@ const entriesById = (raw) => rawEntries(raw)
 const isIntactIndex = (raw) =>
   Array.isArray(asRecord(raw)?.competitions) && rawEntries(raw).every(isUsableEntry);
 
+/** The lists Map Corridors keeps the user's work in; the rest are settings. */
+const CORRIDORS_CONTENT_LISTS = ['markers', 'groundMarkers', 'noGpsPhotos'];
+
+/**
+ * Is this the session Map Corridors creates by merely being opened: no route and
+ * nothing placed? A missing field counts as empty, but a value of any unexpected
+ * type counts as content, because it may be damaged work of the user.
+ */
+const isUntouchedCorridorsSession = (raw) => {
+  const session = asRecord(raw);
+  if (!session || Array.isArray(raw)) return false;
+  const isEmptyList = (value) =>
+    value === undefined || value === null || (Array.isArray(value) && value.length === 0);
+  return (session.geojson === undefined || session.geojson === null)
+    && CORRIDORS_CONTENT_LISTS.every((key) => isEmptyList(session[key]));
+};
+
 /**
  * Build one index entry from a competition's own folder.
  *
  * `hint` is the entry an older index had for the same id. The folder wins for
  * everything it records itself; discipline and working folder exist only in the
  * index. Returns null for a folder with no content, which is a leftover and not
- * a competition.
+ * a competition. That includes a folder which Map Corridors created again after
+ * the deletion, by merely being opened. A real competition is not affected:
+ * creating one always writes its session.json.
  */
 function describeCompetition(competitionsDir, id, hint, now) {
   const dir = path.join(competitionsDir, id);
   const sessionRead = readJsonFileResult(path.join(dir, 'session.json'));
-  const corridorsRead = readJsonFileResult(path.join(dir, 'corridors', 'session.json'));
+  const corridorsDir = path.join(dir, 'corridors');
+  const corridorsRead = readJsonFileResult(path.join(corridorsDir, 'session.json'));
+  // Any other file there is content: the original KML, or the copy kept of a
+  // damaged map.
+  const corridorsUntouched = corridorsRead.status === 'ok'
+    && isUntouchedCorridorsSession(corridorsRead.data)
+    && fs.readdirSync(corridorsDir).every((name) => name === 'session.json');
 
   // An UNREADABLE session still counts as content: the photos next to it are the
   // user's data, and hiding the competition would hide them.
-  if (sessionRead.status === 'missing' && corridorsRead.status === 'missing') {
+  if (sessionRead.status === 'missing' && (corridorsRead.status === 'missing' || corridorsUntouched)) {
     const photosDir = path.join(dir, 'photos');
     if (!fs.existsSync(photosDir) || fs.readdirSync(photosDir).length === 0) return null;
   }
