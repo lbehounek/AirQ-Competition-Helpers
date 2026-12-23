@@ -11,6 +11,8 @@ import type {
   StorageStats
 } from '../types/competition';
 import type { ApiPhotoSession, ApiPhoto, ApiPhotoSet, CandidateFlag, AddPhotosResult } from '../types/api';
+import { countBucket, track } from '@airq/shared-usage';
+import { reportMode } from '../usageReports';
 import { competitionService, type UnsavedPhoto } from '../services/competitionService';
 import { migrationService } from '../services/migrationService';
 import { useI18n } from '../contexts/I18nContext';
@@ -669,7 +671,9 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       const newCompetition = await competitionService.createCompetition(
         competitionName, makeEmptySession(competitionName, isPrecisionDiscipline),
       );
-      if (!await replaceCompetition(newCompetition)) {
+      if (await replaceCompetition(newCompetition)) {
+        track('competition_created', { total: countBucket(competitions.length + 1) });
+      } else {
         // Refused: take the new, empty competition back. Best-effort, because
         // the disk that just refused photos may refuse this too, and the
         // message about the unsaved work matters more than an empty entry.
@@ -687,7 +691,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     } finally {
       setLoading(false);
     }
-  }, [getDefaultCompetitionName, refreshCompetitions, flushBeforeReplacing, replaceCompetition, isPrecisionDiscipline, t]);
+  }, [competitions.length, getDefaultCompetitionName, refreshCompetitions, flushBeforeReplacing, replaceCompetition, isPrecisionDiscipline, t]);
 
   const switchToCompetition = useCallback(async (id: string) => {
     try {
@@ -705,7 +709,9 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         if (previous) await competitionService.setActiveCompetition(previous.id);
         throw new StartupError('unreadable');
       }
-      if (!await replaceCompetition(competition) && previous) {
+      if (await replaceCompetition(competition)) {
+        track('competition_selected');
+      } else if (previous) {
         // Refused: the next start must open the competition that stayed open.
         await competitionService.setActiveCompetition(previous.id);
       }
@@ -729,6 +735,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       await flushPersistence();
 
       await competitionService.deleteCompetition(id);
+      track('competition_deleted');
 
       // If we deleted the current competition, open the new active one
       const previous = currentCompetitionRef.current;
@@ -1588,6 +1595,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     if (!start) return;
     requestedModeRef.current = mode;
     if (start.session.mode === mode) return;
+    reportMode(mode);
 
     const urls = new Map<string, string>();
     // Revoke links nobody took over, whichever way this function ends.

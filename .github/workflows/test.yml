@@ -59,7 +59,9 @@ jobs:
         with:
           node-version: '24.22.2'
           cache: 'pnpm'
-          cache-dependency-path: 'frontend/pnpm-lock.yaml'
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            functions/pnpm-lock.yaml
 
       - name: Install dependencies
         working-directory: frontend
@@ -79,6 +81,14 @@ jobs:
       - name: Unit tests (every package)
         working-directory: frontend
         run: pnpm -r --if-present --workspace-concurrency=1 run test
+
+      # The relay is not part of the frontend workspace: Cloud Build installs
+      # functions/ alone, from its own lockfile, which is checked here as well.
+      - name: Statistics relay (functions/)
+        working-directory: functions
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
 
       # node:test suites for what lives outside the packages: Firebase Hosting
       # routing, cache and clickjacking headers (the committed firebase.json

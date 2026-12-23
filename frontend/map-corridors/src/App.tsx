@@ -17,6 +17,7 @@ import { appendFeaturesToKML } from './utils/kmlMerge'
 import { rasterizeGroundMarkerSet } from './utils/groundMarkerPng'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
+import { countBucket, track } from '@airq/shared-usage'
 import { slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
 import { MapStyleSelector } from './components/MapStyleSelector'
 import { GROUND_MARKER_ICON } from './components/GroundMarkerIcons'
@@ -65,6 +66,19 @@ import {
 import { resolveSetBreakName } from './setSplit/partitionPicksBySet'
 import { useEditorPicksSync } from './hooks/useEditorPicksSync'
 import { useSerialQueue } from './hooks/useSerialQueue'
+import {
+  reportExport,
+  reportGroundSign,
+  reportLeaveChoice,
+  reportLoadChoice,
+  reportMapLeft,
+  reportMapStyle,
+  reportMarkerAdded,
+  reportPhotoFlagged,
+  reportPhotoImport,
+  reportRouteImported,
+  reportRouteRefused,
+} from './usageReports'
 
 // File-type routing for the dropzone. KML/GPX → existing corridor
 // parser, JPEG/PNG → photo import pipeline (Phase 3 of photo-map-culling,
@@ -277,6 +291,26 @@ function App() {
     preferredId: session?.mapStyleId,
     onChange: persistMapStyleId,
   })
+  // The user's own choice. The hook also changes the style by itself (an old id,
+  // a key that arrives late), which must not count as one.
+  const handleMapStyleChange = useCallback((id: MapStyleId) => {
+    if (id !== mapStyleId) reportMapStyle(id)
+    selectMapStyleId(id)
+  }, [mapStyleId, selectMapStyleId])
+
+  // One report when saving starts to fail and one when it works again, however
+  // many edits fail in between.
+  const reportedSaveFailed = useRef(false)
+  useEffect(() => {
+    if (saveFailed === reportedSaveFailed.current) return
+    reportedSaveFailed.current = saveFailed
+    if (saveFailed) track('save_failed')
+    else track('save_recovered')
+  }, [saveFailed])
+  const loadErrorKind = loadError?.kind
+  useEffect(() => {
+    if (loadErrorKind) track('session_load_failed', { kind: loadErrorKind })
+  }, [loadErrorKind])
   // Subscribe to token changes so `getStyleForId` is re-evaluated once an
   // async-arriving Mapbox/Mapy key lands. Without this, the memo would stay
   // on the first-render fallback style and handing a `mapbox://` URL to the
@@ -613,11 +647,14 @@ function App() {
     // The map shows one route. Said together with whatever happened to the first
     // file, so that a dropped RED + BLUE pair is never half-loaded in silence.
     const ignoredNames = ignored.map(f => f.name).join(', ')
-    const fail = (reason: RouteFailureReason | 'storage') => setRouteNotice({
-      severity: 'error',
-      text: t(`route.failed.${reason}`, { name: file.name })
-        + (ignoredNames ? ` ${t('route.ignored', { ignored: ignoredNames })}` : ''),
-    })
+    const fail = (reason: RouteFailureReason | 'storage') => {
+      reportRouteRefused(file, reason)
+      setRouteNotice({
+        severity: 'error',
+        text: t(`route.failed.${reason}`, { name: file.name })
+          + (ignoredNames ? ` ${t('route.ignored', { ignored: ignoredNames })}` : ''),
+      })
+    }
     try {
       // Rally honors the `use1NmAfterSp` flag; see `effectiveConfig` for details.
       const prepared = await prepareRoute(file, effectiveConfig)
@@ -631,6 +668,7 @@ function App() {
         fail('storage')
         return false
       }
+      reportRouteImported(file, prepared.warnings.length)
       setCourseWarnings(prepared.warnings)
       setWarningsDismissed(false)
       rememberSourceDir(file)
@@ -745,6 +783,7 @@ function App() {
         getExistingContentHashes,
         commit: recordImportedPhotos,
       })
+      reportPhotoImport(result)
       const dupCount = result.duplicates?.length ?? 0
       const dupSuffix = dupCount > 0 ? ` ${t('photo.import.duplicatesSkipped', { count: dupCount })}` : ''
       if (result.notSaved > 0) {
@@ -870,6 +909,9 @@ function App() {
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
+    const live = getLiveSession()
+    // Null when the stored map could not be opened: then there is nothing to count.
+    if (live) reportMapLeft(target, live)
     const api = window.electronAPI
     if (target === 'home') {
       if (api?.goHome) api.goHome()
@@ -890,7 +932,7 @@ function App() {
       // rendering with, so the two apps can never disagree.
       window.location.href = buildEditorHref(competitionId, effectiveDiscipline)
     }
-  }, [competitionId, effectiveDiscipline])
+  }, [competitionId, effectiveDiscipline, getLiveSession])
 
   /**
    * Save, then leave. When saving fails, stay and ask: the editor would open
@@ -912,6 +954,7 @@ function App() {
 
   /** Retry a failed save on request, and say when it has worked. */
   const handleRetrySave = useCallback(async () => {
+    track('save_retried')
     // Replaces a "not saved" message of a photo import, which would otherwise
     // stay on screen after it stopped being true.
     if (await saveEverything()) setSnack({ severity: 'success', text: t('save.recovered') })
@@ -974,6 +1017,7 @@ function App() {
   // an intermediate until Phase 8 moves the source of truth to
   // map-picks.json — see PhotoMarker type docstring.
   const setPhotoFlag = useCallback(async (markerId: string, flag: PhotoFlag | null) => {
+    reportPhotoFlagged(flag)
     await persistMarkers((prev) =>
       prev.map(m => {
         if (m.id !== markerId) return m
@@ -1008,6 +1052,7 @@ function App() {
   // The selector passes the chosen ROUTE turning point's waypoint name (e.g.
   // "TP4"), or null to clear the split.
   const handleSetBreakChange = useCallback((waypointName: string | null) => {
+    track('set_break_changed', { state: waypointName ? 'set' : 'cleared' })
     void setSetBreakWaypointName(waypointName)
   }, [setSetBreakWaypointName])
 
@@ -1035,6 +1080,7 @@ function App() {
   // deliberately leaves `labelUpdatedAt` untouched (see its docstring) so it
   // can't masquerade as a newer label edit in the cross-app sync.
   const handleCompareResolve = useCallback(async (winnerId: string, loserIds: readonly string[]) => {
+    track('variants_compared', { count: countBucket(loserIds.length + 1) })
     await persistMarkers((prev) => resolveVariantFlags(prev, winnerId, loserIds))
   }, [persistMarkers])
 
@@ -1052,7 +1098,7 @@ function App() {
   useEffect(() => {
     // Deferred inside scheduleAutoStartTour so the toolbar (the tour's anchors)
     // is mounted, and "seen" is marked only when it actually fires.
-    return scheduleAutoStartTour(() => startMapCorridorsTour(tRef.current))
+    return scheduleAutoStartTour(() => startMapCorridorsTour(tRef.current, 'auto'))
   }, [])
 
   const handleCompareVariants = useCallback((selected: readonly PhotoMarker[]) => {
@@ -1175,6 +1221,7 @@ function App() {
     if (!p) return
     setProvisionalPlacement(null)
     try {
+      reportPhotoFlagged(flag)
       const ok = await placeNoGpsPhoto(p.photoId, p.lng, p.lat, flag)
       if (!ok) setSnack({ severity: 'error', text: t('photo.tray.placeFailed') })
     } catch (err) {
@@ -1364,6 +1411,7 @@ function App() {
   const handleExportKML = useCallback(async () => {
     const originalKmlText = await loadOriginalKmlText()
     if (!originalKmlText) {
+      reportExport('kml', 'failed')
       alert(t('errors.noOriginalKml'))
       return
     }
@@ -1456,7 +1504,9 @@ function App() {
       }
       return
     }
+    // Reported on this path only: the desktop app above sends nothing.
     downloadKML(mergedKml, kmlFilename)
+    reportExport('kml', 'ok')
   }, [markers, groundMarkers, loadOriginalKmlText, t, competitionId, competitionName, importedKmlDir])
 
   const handlePrintMap = useCallback(async () => {
@@ -1493,6 +1543,7 @@ function App() {
         URL.revokeObjectURL(url)
       }
 
+      reportExport('map_print', 'ok')
       // Surface non-fatal warnings (e.g. ground markers rendered as fallback diamonds
       // because their SVG failed to load). On a competition map this matters.
       if (warnings.length) {
@@ -1500,6 +1551,7 @@ function App() {
       }
     } catch (err) {
       console.error('Map print failed:', err)
+      reportExport('map_print', 'failed')
       alert(err instanceof Error ? err.message : t('errors.printFailed'))
     }
   }, [t, importedKmlDir, competitionName])
@@ -1541,11 +1593,13 @@ function App() {
         try {
           win.focus()
           win.print()
+          reportExport('answer_sheet', 'ok')
         } catch (err) {
           // Match `handlePrintMap` — user should see why print failed, not
           // just a silent no-op. Common triggers: no printer configured,
           // iframe contentWindow detached, kiosk-restricted environment.
           console.error('Answer-sheet print failed:', err)
+          reportExport('answer_sheet', 'failed')
           alert(err instanceof Error ? err.message : t('errors.printFailed'))
         }
         // Give Electron a moment to present / dismiss the print dialog before
@@ -1562,6 +1616,7 @@ function App() {
   const handleMarkerAdd = useCallback((lng: number, lat: number) => {
     const id = `pm-${Math.random().toString(36).slice(2)}`
     persistMarkers(prev => [...prev, { id, lng, lat, name: '' }])
+    reportMarkerAdded('photo')
     setActiveMarkerId(id)
   }, [persistMarkers])
 
@@ -1606,6 +1661,7 @@ function App() {
   const handleGroundMarkerAdd = useCallback((lng: number, lat: number) => {
     const id = `gm-${Math.random().toString(36).slice(2)}`
     persistGroundMarkers(prev => [...prev, { id, lng, lat, type: DEFAULT_GROUND_MARKER_TYPE }])
+    reportMarkerAdded('ground')
     setActiveGroundMarkerId(id)
   }, [persistGroundMarkers])
 
@@ -1619,6 +1675,7 @@ function App() {
 
   const handleGroundMarkerTypeChange = useCallback((id: string, type: GroundMarkerType) => {
     persistGroundMarkers(prev => prev.map(gm => gm.id === id ? { ...gm, type } : gm))
+    reportGroundSign(type)
   }, [persistGroundMarkers])
 
   const handleGroundMarkerDelete = useCallback((id: string) => {
@@ -1748,7 +1805,7 @@ function App() {
             <Button variant="outlined" size="small" draggable onDragStart={onDragStartGroundMarker} startIcon={<Flag sx={{ fontSize: 16 }} />} title={t('app.dragToPlaceGround')}>{t('app.dragToPlaceGround')}</Button>
             <MapStyleSelector
               mapStyle={mapStyleId}
-              setMapStyle={selectMapStyleId}
+              setMapStyle={handleMapStyleChange}
               availableStyles={availableStyles}
               streetsLabel={t('app.toggleBase.streets')}
               aerialLabel={t('app.toggleBase.satellite')}
@@ -1764,7 +1821,10 @@ function App() {
                   <Checkbox
                     size="small"
                     checked={use1NmAfterSp}
-                    onChange={(e) => setUse1NmAfterSp(e.target.checked)}
+                    onChange={(e) => {
+                      track('first_mile_option_changed', { state: e.target.checked ? 'on' : 'off' })
+                      void setUse1NmAfterSp(e.target.checked)
+                    }}
                   />
                 }
                 label={t('app.use1NmAfterSp')}
@@ -1931,8 +1991,14 @@ function App() {
         <SessionLoadErrorDialog
           error={loadError}
           loading={isLoading}
-          onRetry={() => retryLoad()}
-          onStartEmpty={() => retryLoad({ discardDamaged: true })}
+          onRetry={() => {
+            reportLoadChoice('retry')
+            retryLoad()
+          }}
+          onStartEmpty={() => {
+            reportLoadChoice('start_empty')
+            retryLoad({ discardDamaged: true })
+          }}
           // Nothing to save on the way out: there is no open session.
           onHome={competitionId ? () => navigateTo('home') : undefined}
         />
@@ -1940,9 +2006,16 @@ function App() {
       {leaveTarget && (
         <LeaveUnsavedDialog
           saving={isLeaving}
-          onStay={() => setLeaveTarget(null)}
-          onRetry={() => { void leaveFor(leaveTarget) }}
+          onStay={() => {
+            reportLeaveChoice('stay')
+            setLeaveTarget(null)
+          }}
+          onRetry={() => {
+            reportLeaveChoice('retry')
+            void leaveFor(leaveTarget)
+          }}
           onLeave={() => {
+            reportLeaveChoice('leave')
             leavingUnsavedRef.current = true
             setLeaveTarget(null)
             navigateTo(leaveTarget)

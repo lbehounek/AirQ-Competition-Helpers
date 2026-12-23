@@ -16,6 +16,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close'
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever'
 import { deleteCandidates, type CleanupCandidate } from '@airq/competitions'
+import { countBucket, track } from '@airq/shared-usage'
 import { useI18n } from '../contexts/I18nContext'
 
 interface Props {
@@ -54,6 +55,10 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
     const outcome = await deleteCandidates(listed, onDelete, (candidate, position) =>
       setCurrent({ name: candidate.competition.name, position }),
     )
+    track('cleanup_confirmed', {
+      count: countBucket(listed.length),
+      result: outcome.failed.length + outcome.spared.length === 0 ? 'ok' : 'partial',
+    })
     await onDeleted()
     setCurrent(null)
     if (outcome.failed.length === 0 && outcome.spared.length === 0) {
@@ -65,6 +70,16 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
     setSpared(outcome.spared)
   }
 
+  /**
+   * Close on the user's request; blocked while a delete is running. Closing
+   * after a delete only acknowledges its result, so it is no cancellation.
+   */
+  const handleClose = () => {
+    if (busy) return
+    if (!finished && !failed) track('cleanup_cancelled', { at: 'dialog' })
+    onClose()
+  }
+
   const formatDate = (epochMs: number) =>
     new Date(epochMs).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
 
@@ -72,7 +87,7 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
     // Escape and a click outside must not hide a delete that is still running.
     <Dialog
       open
-      onClose={() => { if (!busy) onClose() }}
+      onClose={handleClose}
       fullWidth
       maxWidth="sm"
       aria-labelledby="cleanup-dialog-title"
@@ -130,7 +145,7 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
       </DialogContent>
       <DialogActions>
         {/* Focused first, so a stray Enter cancels instead of deleting. */}
-        <Button autoFocus startIcon={<CloseIcon />} onClick={onClose} disabled={busy}>
+        <Button autoFocus startIcon={<CloseIcon />} onClick={handleClose} disabled={busy}>
           {t(finished ? 'competition.cleanupClose' : 'competition.cancelDelete')}
         </Button>
         {!finished && (

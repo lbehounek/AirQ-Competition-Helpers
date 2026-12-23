@@ -9,7 +9,8 @@
  * time. If nothing else is left, the dialog stays open just to say so.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { countBucket, track } from '@airq/shared-usage';
 import {
   Dialog,
   DialogTitle,
@@ -64,6 +65,15 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
   // Nothing left to pick; the dialog is open only to say what was spared.
   const finished = candidates.length === 0;
 
+  // The list shrinks after a partial delete while the dialog stays open; the
+  // offer itself counts once.
+  const offerReported = useRef(false);
+  useEffect(() => {
+    if (!open || candidates.length === 0 || offerReported.current) return;
+    offerReported.current = true;
+    track('cleanup_offered', { count: countBucket(candidates.length) });
+  }, [open, candidates.length]);
+
   const handleToggleCandidate = (candidateId: string) => {
     const newSelected = new Set(selectedCandidates);
     if (newSelected.has(candidateId)) {
@@ -92,8 +102,11 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
     setDeleting(true);
     setFailed([]);
     setSpared([]);
+    // Reported in `finally`: a rejected delete is an incomplete one, too.
+    let complete = false;
     try {
       const outcome = await onConfirm(selected);
+      complete = outcome.failed.length + outcome.spared.length === 0;
       setFailed(outcome.failed);
       setSpared(outcome.spared);
       setSelectedCandidates(new Set(outcome.failed.map(c => c.competition.id)));
@@ -101,6 +114,7 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
       console.error('Cleanup failed:', err);
       setFailed(selected);
     } finally {
+      track('cleanup_confirmed', { count: countBucket(selected.length), result: complete ? 'ok' : 'partial' });
       setDeleting(false);
     }
   };
@@ -108,6 +122,8 @@ export const CleanupModal: React.FC<CleanupModalProps> = ({
   /** Close without deleting; blocked while a delete is still running. */
   const handleClose = () => {
     if (loading) return;
+    // Closing after a delete only acknowledges what could not be deleted.
+    if (!finished && failed.length === 0) track('cleanup_cancelled', { at: 'dialog' });
     setSelectedCandidates(new Set());
     setFailed([]);
     setSpared([]);

@@ -62,8 +62,23 @@ async function watch(page: Page, baseURL: string): Promise<Watch> {
   return seen
 }
 
+/** One usage report, decoded: the page script posts `p=BASE64(JSON)`. */
+interface Report { u: string; n?: string; d?: Record<string, unknown> }
+
+/** Answer the usage reports as the deployed relay does and collect them. */
+async function collectReports(page: Page): Promise<Report[]> {
+  const reports: Report[] = []
+  await page.context().route('**/c.php', async (route) => {
+    const form = new URLSearchParams(route.request().postData() ?? '')
+    reports.push(JSON.parse(Buffer.from(form.get('p') ?? '', 'base64').toString('utf8')))
+    await route.fulfill({ status: 204 })
+  })
+  return reports
+}
+
 test('landing → Map Corridors → home → Photo Helper → home in the built web bundle', async ({ page, baseURL }) => {
   const seen = await watch(page, baseURL!)
+  const reports = await collectReports(page)
   const name = 'Web Smoke 2026'
   const home = page.getByRole('button', { name: /Zpět do hlavního menu|Back to main menu/ })
 
@@ -108,5 +123,39 @@ test('landing → Map Corridors → home → Photo Helper → home in the built 
     await goHome()
   })
 
+  await test.step('each step was reported, without the competition', async () => {
+    const views = () => reports.filter((r) => !r.n).map((r) => new URL(r.u, baseURL).pathname)
+    await expect.poll(views).toEqual(['/', '/map-corridors/', '/', '/photo-helper/', '/'])
+    const events = reports.filter((r) => r.n).map((r) => ({ [r.n!]: r.d }))
+    // Leaving a page reports in the same moment; the browser must still send it.
+    expect(events).toEqual(expect.arrayContaining([
+      { competition_created: { total: '1' } },
+      { discipline_changed: { discipline: 'precision' } },
+      { app_opened: { app: 'map_corridors', discipline: 'precision' } },
+      { map_closed: { photos: '0', picked: '0', ground_signs: '0' } },
+      { app_opened: { app: 'photo_helper', discipline: 'precision' } },
+    ]))
+    expect(JSON.stringify(events)).not.toMatch(/Web Smoke|comp-/)
+  })
+
   expect(seen.problems).toEqual([])
 })
+
+// The pages may be deployed before the function that receives the reports, and
+// blockers cut either end. This server has no such function: /c.php is a 404.
+for (const [what, blocked] of [['is missing', null], ['and the page script are blocked', '**/t.js']] as const) {
+  test(`the pages work when the receiver of reports ${what}`, async ({ page, baseURL }) => {
+    const seen = await watch(page, baseURL!)
+    if (blocked) await page.context().route(blocked, (route) => route.abort('blockedbyclient'))
+    await page.goto('/')
+    await page.getByRole('button', { name: /Nová soutěž|New Competition/i }).click()
+    await page.getByRole('textbox').fill('Bez hlášení')
+    await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
+    await expect(page.getByRole('combobox')).toContainText('Bez hlášení')
+    await page.getByRole('button', { name: /Umístění fotek|Photo Placement/ }).click()
+    await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
+    // The request itself fails, by design; nothing may follow from it.
+    const own = /\/(c\.php|t\.js)\b|console: Failed to load resource/
+    expect(seen.problems.filter((p) => !own.test(p))).toEqual([])
+  })
+}

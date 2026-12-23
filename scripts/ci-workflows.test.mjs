@@ -157,6 +157,13 @@ describe('test.yml covers the whole workspace (ARC-06 / SEC-08 / TST-06 / TST-N0
   });
 });
 
+test('test.yml installs and tests functions/, which no workspace run reaches (2026-12-23)', () => {
+  const step = jobsOf('test.yml').test.steps.find((s) => s['working-directory'] === 'functions');
+  assert.match(step?.run ?? '', /pnpm install --frozen-lockfile/);
+  assert.match(step.run, /pnpm test/);
+  assert.ok(!step['continue-on-error']);
+});
+
 test('build-web.yml runs both browser suites on the built bundle (TST-01 / TST-15 / TST-N01, 2026-12-23)', () => {
   const runs = Object.values(jobsOf('build-web.yml')).flatMap(runsOf);
   const at = (re) => runs.findIndex((r) => re.test(r));

@@ -2,6 +2,7 @@ packages:
   - shared-storage
   - shared-discipline
   - shared-handoff
+  - shared-usage
   - photo-helper
   - map-corridors
   - landing

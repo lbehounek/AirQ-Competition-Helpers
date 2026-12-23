@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 import { assertLazyOnly, vendorChunks, type VendorRule } from '../vite.chunks'
+import { pageTag } from '../shared-usage/vitePlugin'
 
 // Monorepo-wide env file sits at the repo root so Mapbox/Mapy tokens don't
 // have to be duplicated per sub-app. `envDir` points Vite there for both
@@ -79,7 +80,7 @@ export default defineConfig(({ mode }) => {
         output: { manualChunks: vendorChunks(VENDOR_RULES) },
       },
     },
-    plugins: [react(), assertLazyOnly(LAZY_ONLY)],
+    plugins: [react(), assertLazyOnly(LAZY_ONLY), pageTag({ isDesktop })],
     server: {
       // Security: Only bind to localhost to prevent network exposure
       host: 'localhost',

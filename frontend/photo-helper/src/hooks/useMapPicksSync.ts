@@ -22,6 +22,7 @@ import {
   type MapPickEntry,
 } from '@airq/shared-handoff';
 import type { ApiPhoto, CandidateFlag } from '../types/api';
+import { reportPhotosAdded } from '../usageReports';
 import { createDefaultCanvasState } from './usePhotoSessionOPFS';
 
 // Re-export so existing call sites that imported MapPickEntry from
@@ -314,7 +315,9 @@ export function useMapPicksSync(
         if (cancelled) return;
         try {
           const storage = getStorage();
-          await syncMapPicksOnce(storage, competitionDir, photosDir, sessionRef.current);
+          const { inserts } = await syncMapPicksOnce(storage, competitionDir, photosDir, sessionRef.current);
+          // Most picks go straight to the sheet of their category.
+          reportPhotosAdded('map', inserts, 'set');
         } catch (err) {
           if (!cancelled) console.warn('[useMapPicksSync] sync failed:', err);
         }
