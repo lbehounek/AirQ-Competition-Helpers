@@ -16,9 +16,10 @@ new desktop release.
 - **Web version only:** anonymous usage statistics on our own server: which
   tools, imports and exports are used, and how often saving or exporting fails.
   Names of competitions and files, photos, positions and exact counts are never
-  part of an event. The page address, which holds the id of the open competition,
-  goes only to our own site, and the id is removed there before anything is stored.
-  The Windows app sends nothing. Inactive until the relay is deployed; see
+  part of an event, and the id of the open competition is in no report.
+  The reports go to another website of ours, so a strict blocker may stop them; the
+  apps work the same. The Windows app sends nothing. Inactive until the relay is
+  uploaded; see
   `docs/architecture/web-statistics-design.md`.
 
 ### Fixed

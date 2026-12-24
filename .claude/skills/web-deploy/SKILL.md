@@ -195,81 +195,65 @@ header. The same two headers must be set in that host's virtual-host
 configuration — an `.htaccess` `Header` line is not enough on OpenLiteSpeed,
 which ignores it — and verified with a GET there.
 
-## Statistics relay (`functions/`, deployed separately)
+## Statistics relay (`relay/a.php`, uploaded separately)
 
-The pages carry one tag (`/t.js`) that posts usage reports to `/c.php`, which
-Hosting rewrites to the function `relay` (europe-west1). Design:
-`docs/architecture/web-statistics-design.md`; events: `docs/analytics.md`.
+The pages carry one tag (`/t.js`) that posts usage reports to
+`https://behounek.it/a.php`, one PHP file on our own PHP hosting. The web itself
+stays on Firebase Hosting. Design: `docs/architecture/web-statistics-design.md`;
+events: `docs/analytics.md`.
 
-**`deploy-web.sh` never deploys the function.** Until it exists, `/c.php` fails,
-the apps work normally and there are no numbers. Order: function first, then
-Hosting; the other way round the Hosting deploy warns about a missing function.
+**`deploy-web.sh` never uploads the relay.** Until it is there, the reports fail,
+the apps work normally and there are no numbers. Order: relay first, then the web.
 
-Once, by the project owner:
+Once, two files **one level above the web root** of that hosting. They are never
+served, never in git, and no deploy touches them:
 
-1. Switch the project to the **Blaze** plan (functions need it) and set a budget
-   alert.
-2. Create both secrets. Use `printf %s`, because `echo` would add a line break,
-   and pipe the value from where it is kept, so that it is never on the screen or
-   in the shell history:
+| File | Content | |
+|---|---|---|
+| `umami-ingest.php` | `<?php return '<key>';` | exists, shared with the site's other relay |
+| `umami-backend.php` | `<?php return 'https://<statistics server>';` | new; scheme and host only |
 
-   ```bash
-   printf %s "$(<command that prints the server address>)" | pnpm --dir frontend exec firebase functions:secrets:set UMAMI_BACKEND_URL --data-file=- --project airq-competition-helpers
-   printf %s "$(<command that prints the key>)" | pnpm --dir frontend exec firebase functions:secrets:set UMAMI_INGEST_KEY --data-file=- --project airq-competition-helpers
-   ```
+This repository is public, so neither value may appear in it, in a commit message
+or in a PR. Write the file on the server or pipe the value there; do not print it.
 
-   `UMAMI_BACKEND_URL` is a secret only because this repository is public. Without
-   an ingest key set `UMAMI_INGEST_KEY` to `unset`; the relay then sends without it.
-3. **Before the first deploy**, keep Google's own request log of the relay from
-   being stored. Every entry holds the visitor's IP address and browser, and the
-   code cannot prevent that. The relay's own messages (errors) are not affected:
+Each time `relay/a.php` changes, which includes every new event or value
+(`docs/analytics.md`):
+
+1. Test it. Without PHP on the machine, in the image of the version the host runs:
 
    ```bash
-   gcloud logging sinks update _Default --project=airq-competition-helpers \
-     --add-exclusion='name=statistics-relay-requests,filter=resource.type="cloud_run_revision" AND resource.labels.service_name="relay" AND log_id("run.googleapis.com/requests")'
+   docker run --rm --network none -v "$PWD:/repo:ro" php:8.3-cli-alpine php /repo/relay/test/run.php
    ```
 
-Each time something in `functions/` or a secret changes:
+2. Upload **just that file** into the web root, as `a.php`. Nothing from
+   `relay/test/` belongs there.
+3. Put the same file into `public_html/` of that site's own repository. Its deploy
+   deletes files it does not know, and then the numbers would stop without a word.
+4. Check it with an empty report, which is refused and stores nothing:
 
-```bash
-pnpm --dir functions install --frozen-lockfile && pnpm --dir functions test
-pnpm --dir frontend exec firebase deploy --only functions:default:relay --project airq-competition-helpers --config "$PWD/firebase.json"
-```
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://behounek.it/a.php   # 400 = relay reached
+   ```
 
-Run it from the repo root; `--config` is absolute because `pnpm --dir frontend`
-runs the CLI in `frontend/`. The function is installed by the pnpm pinned as
-`packageManager` in `functions/package.json`, here, in CI and in Cloud Build; keep
-it equal to the one in `frontend/package.json` (a test checks it).
+   This does not check the two settings files. After the first upload and web
+   deploy open the live start page and look for the visit in the statistics. If it
+   is missing, the PHP error log of the hosting has a line starting with `a.php:`
+   that says why (address missing, key invalid, server failed), without any values.
 
-"Something in `functions/`" includes `src/catalogue.json`, the list of events the
-relay lets through. It changes with every new event or value (`docs/analytics.md`),
-and until the relay is deployed the new ones are dropped.
-
-Check afterwards, with an empty report that is refused and stores nothing:
-
-```bash
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://airq-competition-helpers.web.app/c.php   # 400 = relay reached
-```
-
-After the first deploy, open Map Corridors from the start page and wait a minute.
-The command below must print nothing. If it prints an entry, the exclusion above
-does not work: repair it, and check in the entry that `httpRequest.referer` is the
-bare origin, without `?competitionId=`.
-
-```bash
-gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="relay" AND log_id("run.googleapis.com/requests")' \
-  --project=airq-competition-helpers --freshness=1h --limit=1
-```
-
-- **Preview channels are not counted.** Their hostname is not in
-  `functions/src/config.js`, so the relay answers 204 and drops the report. A
-  custom domain has to be added there.
+- **Preview channels are not counted.** Their hostname is not in `HOSTNAMES` of
+  `relay/a.php`, so the relay answers 204 and drops the report. A custom domain has
+  to be added there.
+- **Local copies do not report.** `scripts/serve-web.mjs` and `vite preview` answer
+  `/t.js` with a 404, because the script would send to the real host. The smoke
+  test asks for the script with `--page-script` and answers the reports itself.
 - **`Referrer-Policy: strict-origin`** in `firebase.json` must stay: the apps have
-  the competition id in their address, and a laxer value sends it also in the
-  `Referer` header, which Google's request log keeps. `check-web-hosting.test.mjs` and the browser smoke test check it.
+  the competition id in their address, and a laxer value could send it in the
+  `Referer` header, which the access log of the PHP host keeps.
+  `check-web-hosting.test.mjs` and the browser smoke test check it.
 - **The bundle guard** `scripts/check-web-bundle.mjs` runs at the end of
   `build-web.sh`: the pages of all three apps are there and have exactly the bare
-  tag, `/t.js` is the vendored file, and nothing downloadable explains it.
+  tag, `/t.js` is the script the build plugin makes, and nothing downloadable
+  explains it.
 - **Desktop builds** (`VITE_DESKTOP_BUILD=true`) contain neither.
 
 ## CI
@@ -277,7 +261,7 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 `build-web.yml` builds, runs the artifact guards, opens the built bundle in
 Chromium (`landing/e2e-web`) and runs the landing's own e2e suite; it does not
 deploy. `test.yml` runs the vitest suite and the typecheck of every package that
-has one, plus `scripts/*.test.mjs`, and reports lint without blocking on it.
+has one, the tests of the relay (PHP), plus `scripts/*.test.mjs`, and reports lint without blocking on it.
 Until `test.yml` existed, **no workflow ran the unit
 tests at all** — the only CI test invocation was the Playwright e2e suite, so
 every regression guard in this repo ran solely on a developer's machine, and

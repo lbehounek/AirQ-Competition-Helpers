@@ -3,7 +3,8 @@
 What the web apps report about their use, and which question each report answers.
 How it works and what is never collected: [architecture/web-statistics-design.md](architecture/web-statistics-design.md).
 
-- **Web only.** The Windows app sends nothing.
+- **Web only.** The Windows app sends nothing. Preview channels and local copies are
+  not counted, and visitors with a strict blocker are missing.
 - Page views are reported by the page script; the page is `/`, `/photo-helper/` or
   `/map-corridors/`. The page also tells the apps apart where they share an event.
 - Values are fixed words. Counts and times are ranges: `0`, `1`, `2-5`, `6-10`,
@@ -19,8 +20,9 @@ here. Then write the relay's list anew:
 pnpm --dir frontend/shared-usage exec vitest run -u __tests__/catalogue.test.ts
 ```
 
-A test compares the four and fails when one differs. **Deploy the relay before the
-pages** (`web-deploy` skill): it drops every event and value it does not know.
+It rewrites only the list inside `relay/a.php`. A test compares the four and fails
+when one differs. **Upload the relay before deploying the pages** (`web-deploy`
+skill): it drops every event and value it does not know.
 Report a decision or an outcome, not every click, and an outcome only once it has
 happened.
 
