@@ -229,11 +229,17 @@ Each time `relay/a.php` changes, which includes every new event or value
    `relay/test/` belongs there.
 3. Put the same file into `public_html/` of that site's own repository. Its deploy
    deletes files it does not know, and then the numbers would stop without a word.
-4. Check it with an empty report, which is refused and stores nothing:
+4. Check it with a broken form, which is refused and stores nothing:
 
    ```bash
-   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://behounek.it/a.php   # 400 = relay reached
+   curl -s -w '%{http_code}\n' -H 'Content-Type: multipart/form-data' --data x https://behounek.it/a.php
    ```
+
+   `400` and nothing else = the relay is there and the host is set up right. Text
+   before the number (`Warning: Missing boundary…`) means that the host's PHP shows
+   its messages to visitors: set `display_errors = Off` in the PHP settings of the
+   hosting. PHP writes that text before the relay starts, so the relay cannot
+   prevent it. Look at the text, not at the status: on LiteSpeed it is 400 both ways.
 
    This does not check the two settings files. After the first upload and web
    deploy open the live start page and look for the visit in the statistics. If it

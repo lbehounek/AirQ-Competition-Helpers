@@ -20,7 +20,10 @@
  *  - it never logs the payload, the visitor's address, the key or the name of the
  *    statistics server;
  *  - the answer has no body. The page script would store a 200 with a body in the
- *    visitor's browser.
+ *    visitor's browser. One part of this is up to the host: PHP itself complains
+ *    about some hand-made requests before this file starts, and only
+ *    `display_errors = Off` in the host's php.ini keeps that out of the answer. The
+ *    upload steps check it.
  *
  * Status codes: 204 sent or dropped on purpose, 400 malformed, 405 not a POST,
  * 413 too large, 502 the statistics server failed, 500 a fault of this file.
@@ -358,8 +361,9 @@ function allowOurPages(): void
     }
 }
 
-// Whatever goes wrong, the visitor gets a status and nothing else: no PHP message,
-// and no stray character of a settings file (a line break after its closing tag is enough).
+// Whatever goes wrong from here on, the visitor gets a status and nothing else: no PHP
+// message, and no stray character of a settings file (a line break after its closing tag
+// is enough). What PHP printed before this file started cannot be taken back.
 ini_set('display_errors', '0');
 ob_start();
 try {

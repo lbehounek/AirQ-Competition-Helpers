@@ -67,18 +67,25 @@ function startServer(int $port, array $arguments): void
     fclose($socket);
 }
 
-[$relayPort, $statisticsPort, $untrustedPort, $closedPort] = [freePort(), freePort(), freePort(), freePort()];
+[$relayPort, $statisticsPort, $untrustedPort, $trustedPort, $closedPort] = [freePort(), freePort(), freePort(), freePort(), freePort()];
 startServer($relayPort, [
-    // The worst host: every message shown to the visitor and logged with values.
+    // Every message raised while the relay runs would be shown to the visitor and
+    // logged with values, so each test also proves that the relay prevents it. It
+    // cannot prevent what PHP prints before the file starts (too many variables, a
+    // form without a boundary): the host needs display_errors off for that, see
+    // the upload steps in .claude/skills/web-deploy/SKILL.md.
     '-d', 'error_reporting=-1', '-d', 'display_errors=1', '-d', 'display_startup_errors=1',
     '-d', 'log_errors=1', '-d', "error_log=$site/log", '-d', 'zend.exception_ignore_args=0',
     // The tests rewrite the settings files all the time.
     '-d', 'opcache.enable=0',
+    // The only certificate the relay trusts here.
+    '-d', "curl.cainfo=$site/trusted.pem",
     '-d', 'auto_prepend_file=' . __DIR__ . '/visitor.php',
     '-S', "127.0.0.1:$relayPort", '-t', "$site/public_html",
 ]);
 startServer($statisticsPort, ['-S', "127.0.0.1:$statisticsPort", __DIR__ . '/statistics-server.php']);
-startServer($untrustedPort, [__DIR__ . '/untrusted-server.php', (string) $untrustedPort]);
+startServer($untrustedPort, [__DIR__ . '/https-server.php', (string) $untrustedPort, 'IP:127.0.0.1', "$site/untrusted.pem"]);
+startServer($trustedPort, [__DIR__ . '/https-server.php', (string) $trustedPort, 'DNS:localhost', "$site/trusted.pem"]);
 
 // --- Helpers -------------------------------------------------------------------
 
@@ -480,6 +487,16 @@ test('a server with a certificate nobody signed is told nothing', function () {
     same(true, str_contains($result['log'], 'curl error 60'), "refused for another reason: {$result['log']}");
 });
 
+test('a server with a trusted certificate for another name is told nothing', function () {
+    global $trustedPort;
+    // Under its own name it is told the report, so the refusal below is about the name.
+    $result = send(body(report()), ['backend' => returning("https://localhost:$trustedPort")]);
+    same([204, 1], [$result['status'], count($result['received'])], $result['log']);
+    $result = send(body(report()), ['backend' => returning("https://127.0.0.1:$trustedPort")]);
+    same([502, []], [$result['status'], $result['received']]);
+    same(true, str_contains($result['log'], 'curl error 60'), "refused for another reason: {$result['log']}");
+});
+
 test('a server that does not answer is given up after three seconds', function () {
     $start = microtime(true);
     $result = send(body(report()), ['answer' => ['seconds' => 5]]);
@@ -505,14 +522,17 @@ test('only our own pages may read the status', function () {
 test('no log line holds the payload, the address, the key or the server name', function () {
     global $statisticsPort, $closedPort;
     $private = body(report(['n' => 'map_exported', 'd' => ['kind' => 'kml']]));
-    $secrets = [VISITOR, KEY, '127.0.0.1', 'stats.example.com', HOST, WEBSITE, 'map_exported', 'TestBrowser', substr($private, 2, 40)];
+    // The first label alone: PHP's message about a broken settings file quotes a piece of it.
+    $secrets = [VISITOR, KEY, '127.0.0.1', 'secretstats', HOST, WEBSITE, 'map_exported', 'TestBrowser', substr($private, 2, 40)];
     $situations = [
         [],
         ['key' => returning('bad key')],
         ['key' => null, 'answer' => ['status' => 403, 'body' => VISITOR]],
         ['backend' => null],
-        ['backend' => returning('stats.example.com')],
-        ['backend' => '<?php return stats.example.com'],
+        ['backend' => returning('secretstats.example.com')],
+        // Quotes forgotten. With the semicolon, otherwise it is only a syntax error
+        // and the message names nothing.
+        ['backend' => '<?php return secretstats.example.com;'],
         ['backend' => returning("http://127.0.0.1:$closedPort")],
         ['answer' => ['status' => 302, 'location' => "http://127.0.0.1:$statisticsPort/" . VISITOR]],
     ];
