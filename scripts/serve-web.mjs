@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { REPO_ROOT, buildHostingConfig, readFirebaseJson, staticRewrites } from './hosting-config.mjs';
+import { REPO_ROOT, buildHostingConfig, readFirebaseJson } from './hosting-config.mjs';
 
 /**
  * Load a package that firebase-tools itself depends on. Resolving it through
@@ -42,8 +42,7 @@ export function serveWeb(publicDir, { port = 0, firebaseJson = readFirebaseJson(
     port,
     hostname: '127.0.0.1',
     cwd: dirname(dir),
-    // superstatic fails a request whose rewrite it cannot serve with a 500.
-    config: { ...hosting, rewrites: staticRewrites(hosting.rewrites) },
+    config: hosting,
     compression: true,
   });
   return new Promise((resolveServer, reject) => {

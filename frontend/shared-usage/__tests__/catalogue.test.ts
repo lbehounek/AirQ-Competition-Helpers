@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { SITE_ID } from '../vitePlugin';
 
 const FRONTEND = path.resolve(__dirname, '../..');
 const APPS = ['landing', 'photo-helper', 'map-corridors'];
@@ -58,14 +59,38 @@ function catalogueFromTypes(): Record<string, Record<string, string[]>> {
   ]));
 }
 
+const RELAY = path.join(FRONTEND, '../relay/a.php');
+
+/**
+ * The relay with its list written anew from the types, everything else as it is.
+ * Throws when the place for the list is gone, or when a word would need quoting
+ * in PHP.
+ */
+function relayFromTypes(): string {
+  const quoted = (word: string) => {
+    if (!/^[a-z0-9_+-]+$/.test(word)) throw new Error(`not a plain word: ${word}`);
+    return `'${word}'`;
+  };
+  const events = Object.entries(catalogueFromTypes()).map(([event, fields]) => {
+    const list = Object.entries(fields).map(([field, values]) => `${quoted(field)} => [${values.map(quoted).join(', ')}]`);
+    return `    ${quoted(event)} => [${list.join(', ')}],\n`;
+  });
+  const parts = readFileSync(RELAY, 'utf8').split(/(?<=^const CATALOGUE = \[\n)(?: .*\n)*(?=\];\n\/\/ END CATALOGUE$)/m);
+  if (parts.length !== 2) throw new Error('relay/a.php has no place for the catalogue');
+  return parts.join(events.join(''));
+}
+
 describe('the event catalogue', () => {
-  // The relay is deployed without this workspace, so it carries a copy. After a
-  // change of events.ts write it anew with `pnpm exec vitest run -u` here, and
-  // deploy the relay: until then it drops what it does not know.
+  // The relay is one file on another host, so it carries a copy. After a change of
+  // events.ts write it anew with `pnpm exec vitest run -u` here, and upload the
+  // relay: until then it drops what it does not know.
   it('is exactly what the relay lets through', async () => {
-    const lists = catalogueFromTypes();
-    expect(Object.keys(lists).sort()).toEqual(typed);
-    await expect(`${JSON.stringify(lists, null, 2)}\n`).toMatchFileSnapshot('../../../functions/src/catalogue.json');
+    expect(Object.keys(catalogueFromTypes()).sort()).toEqual(typed);
+    await expect(relayFromTypes()).toMatchFileSnapshot(RELAY);
+  });
+  // A relay for another website id would drop every report without a word.
+  it('is reported under the website id the relay accepts', () => {
+    expect(readFileSync(RELAY, 'utf8')).toContain(`const WEBSITE_ID = '${SITE_ID}';`);
   });
   it('finds the events at all', () => {
     expect(typed.length).toBeGreaterThan(40);

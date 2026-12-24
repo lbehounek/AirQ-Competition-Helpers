@@ -26,14 +26,3 @@ updates:
     # Auto-rebase draft PRs when the target branch advances so pending
     # security bumps don't go stale.
     rebase-strategy: "auto"
-
-  # The statistics relay has its own lockfile (see functions/pnpm-workspace.yaml).
-  - package-ecosystem: "npm"
-    directory: "/functions"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "functions"
-    rebase-strategy: "auto"

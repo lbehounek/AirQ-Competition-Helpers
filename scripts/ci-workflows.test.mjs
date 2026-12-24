@@ -157,20 +157,9 @@ describe('test.yml covers the whole workspace (ARC-06 / SEC-08 / TST-06 / TST-N0
   });
 });
 
-test('test.yml installs and tests functions/, which no workspace run reaches (2026-12-23)', () => {
-  const step = jobsOf('test.yml').test.steps.find((s) => s['working-directory'] === 'functions');
-  assert.match(step?.run ?? '', /pnpm install --frozen-lockfile/);
-  assert.match(step.run, /pnpm test/);
-  assert.ok(!step['continue-on-error']);
-});
-
-// Without the field Cloud Build picks a pnpm by itself, so the deployed function
-// was installed by another version than the tested one (review of 2026-12-23).
-// pnpm reads the field, too, and switches to that version locally and in CI.
-test('functions/ and frontend/ are installed by the same, exactly pinned pnpm', () => {
-  const pinned = (dir) => JSON.parse(readFileSync(join(REPO_ROOT, dir, 'package.json'), 'utf8')).packageManager;
-  assert.match(pinned('functions') ?? '', /^pnpm@\d+\.\d+\.\d+$/);
-  assert.equal(pinned('functions'), pinned('frontend'));
+test('test.yml tests the statistics relay, which no workspace run reaches (2026-12-24)', () => {
+  const step = jobsOf('test.yml').test.steps.find((s) => s.run?.includes('php relay/test/run.php'));
+  assert.ok(step && !step['continue-on-error']);
 });
 
 test('build-web.yml runs both browser suites on the built bundle (TST-01 / TST-15 / TST-N01, 2026-12-23)', () => {

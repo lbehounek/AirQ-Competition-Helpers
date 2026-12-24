@@ -81,15 +81,6 @@ export function buildHostingConfig(firebaseJson, publicDir, publicValue = public
   return config;
 }
 
-/**
- * Rewrites a local server can answer by itself: those to a file. The ones to a
- * function would need a real project, so locally their address is a plain 404,
- * exactly as on a site where the function has not been deployed.
- */
-export function staticRewrites(rewrites = []) {
-  return rewrites.filter((r) => !r.function && !r.run);
-}
-
 /** The firebase.json committed at the repo root. */
 export function readFirebaseJson() {
   return JSON.parse(readFileSync(join(REPO_ROOT, 'firebase.json'), 'utf8'));
