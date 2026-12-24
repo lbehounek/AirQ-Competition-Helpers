@@ -77,6 +77,9 @@ export function CompetitionBar(props: Props) {
   const barSx = {
     display: 'flex',
     alignItems: 'center',
+    // On a phone the parts do not fit side by side; without this the "new
+    // competition" button was beyond the right edge (2026-12-24).
+    flexWrap: 'wrap',
     gap: 1.5,
     p: 1.5,
     pl: 2.25,
@@ -103,7 +106,7 @@ export function CompetitionBar(props: Props) {
             if (e.key === 'Escape') setMode('select')
           }}
           slotProps={{ htmlInput: { maxLength: 60 } }}
-          sx={{ flex: 1 }}
+          sx={{ flex: '1 1 180px', minWidth: 0 }}
         />
         <Button
           variant="contained"
@@ -125,7 +128,7 @@ export function CompetitionBar(props: Props) {
   if (mode === 'delete' && active) {
     return (
       <Paper elevation={0} sx={{ ...barSx, borderColor: '#FED7D7', bgcolor: '#FFF5F5' }}>
-        <Typography sx={{ fontWeight: 600, fontSize: '0.9rem', flex: 1, color: '#742A2A' }}>
+        <Typography sx={{ fontWeight: 600, fontSize: '0.9rem', flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere', color: '#742A2A' }}>
           {t('competition.deleteConfirmText', { name: active.name })}
         </Typography>
         <Button
@@ -167,7 +170,7 @@ export function CompetitionBar(props: Props) {
         onChange={handleSelect}
         disabled={loading || competitions.length === 0}
         displayEmpty
-        sx={{ flex: 1, bgcolor: '#F8FAFC' }}
+        sx={{ flex: '1 1 180px', minWidth: 0, bgcolor: '#F8FAFC' }}
       >
         {loading && (
           <MenuItem value="" disabled>
