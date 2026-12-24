@@ -15,6 +15,7 @@ import {
 } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import CookieIcon from '@mui/icons-material/CookieOutlined'
+import FingerprintIcon from '@mui/icons-material/Fingerprint'
 import InsightsIcon from '@mui/icons-material/InsightsOutlined'
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibraryOutlined'
 import PublicIcon from '@mui/icons-material/PublicOutlined'
@@ -29,6 +30,7 @@ import { useI18n } from '../contexts/I18nContext'
 const FACTS = [
   { key: 'use', Icon: InsightsIcon },
   { key: 'visit', Icon: PublicIcon },
+  { key: 'link', Icon: FingerprintIcon },
   { key: 'never', Icon: PhotoLibraryIcon },
   { key: 'storage', Icon: CookieIcon },
   { key: 'signal', Icon: ShieldIcon },

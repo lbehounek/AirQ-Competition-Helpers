@@ -83,15 +83,15 @@ describe('the start page', () => {
   })
 })
 
-// The visitor is told about the measuring wherever a visit is measured (decision of
-// 2026-12-24), which includes the page for an unsupported browser.
+// The start page tells the visitor about the measuring (decision of 2026-12-24),
+// also when it only says that the browser is not supported.
 describe('the footer', () => {
   it('names what is measured and what never is, and can be closed', async () => {
     await open(<App />, /Nová soutěž|New Competition/)
     expect(container.querySelector('footer')!.textContent).toMatch(/bez cookies|without cookies/)
     await click(/^Co měříme$|^What we measure$/)
     const facts = [...document.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent)
-    expect(facts).toHaveLength(5)
+    expect(facts).toHaveLength(6)
     // A missing text would show its key instead.
     expect(facts.join()).not.toContain('measuring.')
     expect(facts.join()).toContain('Global Privacy Control')

@@ -180,8 +180,7 @@ for (const [what, blocked] of [['is unreachable', null], ['and the page script a
   })
 }
 
-// Decisions of 2026-12-24: a browser with the privacy signal is not measured at
-// all, and the measuring never touches the browser's storage.
+// Decision of 2026-12-24: a browser with the privacy signal is not measured at all.
 test('nothing is sent from a browser that signals Global Privacy Control', async ({ page, baseURL }) => {
   const seen = await watch(page, baseURL!)
   const reports = await collectReports(page)
@@ -200,9 +199,21 @@ test('nothing is sent from a browser that signals Global Privacy Control', async
   expect(seen.problems).toEqual([])
 })
 
-test('the page script leaves the session storage empty, and the notice fits a phone', async ({ page, baseURL }) => {
+// Until 2026-12-24 the page script read `_ts` from the session storage on every load.
+test('the page script never asks the session storage, and the notice fits a phone', async ({ page, baseURL }) => {
   await watch(page, baseURL!)
   const reports = await collectReports(page)
+  const asked: string[] = []
+  await page.exposeFunction('noteStorage', (key: string) => { asked.push(key) })
+  await page.addInitScript(() => {
+    for (const name of ['getItem', 'setItem'] as const) {
+      const original = Storage.prototype[name] as (...args: string[]) => string | null
+      Storage.prototype[name] = function (this: Storage, ...args: string[]) {
+        if (this === sessionStorage) (window as unknown as { noteStorage(key: string): void }).noteStorage(args[0])
+        return original.apply(this, args)
+      } as never
+    }
+  })
   for (const [width, height] of [[320, 568], [375, 667], [440, 956], [844, 390]]) {
     await page.setViewportSize({ width, height })
     await page.goto('/')
@@ -210,7 +221,7 @@ test('the page script leaves the session storage empty, and the notice fits a ph
       await page.getByRole('button', { name: language, exact: true }).click()
       await page.getByRole('button', { name: /^Co měříme$|^What we measure$/ }).click()
       const dialog = page.getByRole('dialog')
-      await expect(dialog.getByRole('listitem')).toHaveCount(5)
+      await expect(dialog.getByRole('listitem')).toHaveCount(6)
       const overflow = await page.evaluate(() => {
         const wide = (e: Element) => e.scrollWidth - e.clientWidth
         return [document.documentElement, ...document.querySelectorAll('footer, [role="dialog"], [role="dialog"] li')].map(wide)
@@ -221,5 +232,5 @@ test('the page script leaves the session storage empty, and the notice fits a ph
     }
   }
   await expect.poll(() => reports.length).toBeGreaterThanOrEqual(4)
-  expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([])
+  expect(asked).toEqual([])
 })

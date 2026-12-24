@@ -69,7 +69,8 @@ flowchart LR
   fails, so a new version of the script cannot quietly undo them.
 - **Desktop.** With `VITE_DESKTOP_BUILD=true` the plugin adds neither tag nor
   script. `track()` finds no sender there and does nothing. The same holds in
-  development, in tests and when a browser blocks the script. The local servers for
+  development, in tests, when a browser blocks the script and when it signals Global
+  Privacy Control. The local servers for
   a finished build (`vite preview`, `scripts/serve-web.mjs`, which is also
   `pnpm hosting:emulate`) hold the script back, because it would report to the real
   host. A server that does not, such as the Firebase emulator, pollutes nothing: the
@@ -92,7 +93,8 @@ flowchart LR
 
 Filter lists block addresses and names that look like statistics, and then the
 numbers describe only visitors without a blocker. So nothing a visitor downloads
-explains itself: neutral file names, no comment beside the tag. This documentation
+explains itself: neutral file names, no comment beside the tag. The one exception is
+on purpose: the notice for visitors on the start page says it openly. This documentation
 and the source are public, so it is not a secret, only no invitation.
 `scripts/check-web-bundle.mjs` guards the built bundle.
 
@@ -116,7 +118,9 @@ the page script) are public.
 - No cookie, no advertising id, no profile across sites.
 - The visitor's IP address goes to our own server, which derives country and city
   and a session key from it. The relay takes it from the connection, never from
-  something the client says, and never logs it.
+  something the client says, and never logs it. The session key is a hash of the
+  address, the browser and a salt that changes every month, so visits of one
+  browser within a month are linked. The notice for visitors says so.
 - **Access log of the PHP host.** Like any web server, that host writes one line per
   request with the visitor's IP address, time and browser, and with the origin of
   our web as `Referer`. The line holds no event and no competition id: the report

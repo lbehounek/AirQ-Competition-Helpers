@@ -246,7 +246,8 @@ Each time `relay/a.php` changes, which includes every new event or value
    prevent it. Look at the text, not at the status: on LiteSpeed it is 400 both ways.
 
    This does not check the two settings files. After the first upload and web
-   deploy open the live start page and look for the visit in the statistics. If it
+   deploy open the live start page, in a browser without Global Privacy Control and
+   without a blocker, and look for the visit in the statistics. If it
    is missing, the PHP error log of the hosting has a line starting with `a.php:`
    that says why (address missing, key invalid, server failed), without any values.
 

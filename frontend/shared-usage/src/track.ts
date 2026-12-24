@@ -1,8 +1,9 @@
 // The one way the web apps report how they are used.
 //
 // The page script (/t.js, see ../vitePlugin.ts) puts a sender on the window. It
-// exists only in the web build: under Electron, in development, in tests and
-// when a browser blocks the script there is none, and every call is a no-op.
+// exists only in the web build: under Electron, in development, in tests, when a
+// browser blocks the script and when it signals Global Privacy Control there is
+// none, and every call is a no-op.
 
 import type { UsageEvents } from './events';
 
