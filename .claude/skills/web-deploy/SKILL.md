@@ -204,6 +204,8 @@ events: `docs/analytics.md`.
 
 **`deploy-web.sh` never uploads the relay.** Until it is there, the reports fail,
 the apps work normally and there are no numbers. Order: relay first, then the web.
+**Any `deploy-web.sh live` ships the tag**, also one made for an unrelated fix. So
+settle the open decisions at the end of the design document before the first one.
 
 Once, two files **one level above the web root** of that hosting. They are never
 served, never in git, and no deploy touches them:
@@ -226,9 +228,12 @@ Each time `relay/a.php` changes, which includes every new event or value
    ```
 
 2. Upload **just that file** into the web root, as `a.php`. Nothing from
-   `relay/test/` belongs there.
-3. Put the same file into `public_html/` of that site's own repository. Its deploy
-   deletes files it does not know, and then the numbers would stop without a word.
+   `relay/test/` belongs there. Then compare `sha256sum` of the file on the server
+   with `relay/a.php`: an old version answers the check below just as well and only
+   drops the events it does not know.
+3. Commit the same file to `public_html/` on `main` of that site's own repository,
+   and deploy that site only from there. Its deploy deletes files it does not know,
+   and then the numbers would stop without a word.
 4. Check it with a broken form, which is refused and stores nothing:
 
    ```bash
