@@ -204,8 +204,7 @@ events: `docs/analytics.md`.
 
 **`deploy-web.sh` never uploads the relay.** Until it is there, the reports fail,
 the apps work normally and there are no numbers. Order: relay first, then the web.
-**Any `deploy-web.sh live` ships the tag**, also one made for an unrelated fix. So
-settle the open decisions at the end of the design document before the first one.
+**Any `deploy-web.sh live` ships the tag**, also one made for an unrelated fix.
 
 Once, two files **one level above the web root** of that hosting. They are never
 served, never in git, and no deploy touches them:
@@ -247,7 +246,8 @@ Each time `relay/a.php` changes, which includes every new event or value
    prevent it. Look at the text, not at the status: on LiteSpeed it is 400 both ways.
 
    This does not check the two settings files. After the first upload and web
-   deploy open the live start page and look for the visit in the statistics. If it
+   deploy open the live start page, in a browser without Global Privacy Control and
+   without a blocker, and look for the visit in the statistics. If it
    is missing, the PHP error log of the hosting has a line starting with `a.php:`
    that says why (address missing, key invalid, server failed), without any values.
 

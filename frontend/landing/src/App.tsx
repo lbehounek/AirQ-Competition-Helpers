@@ -20,6 +20,7 @@ import { CleanupBanner } from './components/CleanupBanner'
 import { CleanupDialog } from './components/CleanupDialog'
 import { CompetitionBar } from './components/CompetitionBar'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
+import { MeasuringFooter } from './components/MeasuringFooter'
 import { RecoveryNotice } from './components/RecoveryNotice'
 
 type SubAppKey = 'photo-helper' | 'map-corridors'
@@ -165,7 +166,7 @@ function LandingMain() {
   )
 
   return (
-    <Box sx={{ minHeight: '100vh', position: 'relative' }}>
+    <Box sx={{ position: 'relative' }}>
       <LanguageSwitcher />
 
       <Box component="header" sx={{ pt: 6, pb: 1, textAlign: 'center', px: 2 }}>
@@ -277,8 +278,15 @@ function LandingMain() {
 
 export default function App() {
   return (
-    <BrowserSupportGate>
-      <LandingMain />
-    </BrowserSupportGate>
+    // The footer stays at the bottom of a short page and is there for an
+    // unsupported browser too, because that visit is measured as well.
+    <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ flexGrow: 1 }}>
+        <BrowserSupportGate>
+          <LandingMain />
+        </BrowserSupportGate>
+      </Box>
+      <MeasuringFooter />
+    </Box>
   )
 }

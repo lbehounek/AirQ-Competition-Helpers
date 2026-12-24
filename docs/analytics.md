@@ -4,7 +4,8 @@ What the web apps report about their use, and which question each report answers
 How it works and what is never collected: [architecture/web-statistics-design.md](architecture/web-statistics-design.md).
 
 - **Web only.** The Windows app sends nothing. Preview channels and local copies are
-  not counted, and visitors with a strict blocker are missing.
+  not counted. Visitors with a strict blocker or with Global Privacy Control switched
+  on are missing.
 - Page views are reported by the page script; the page is `/`, `/photo-helper/` or
   `/map-corridors/`. The page also tells the apps apart where they share an event.
 - Values are fixed words. Counts and times are ranges: `0`, `1`, `2-5`, `6-10`,

@@ -58,5 +58,17 @@
   "discipline": {
     "precision": "Precision",
     "rally": "Rally"
+  },
+  "measuring": {
+    "notice": "We measure how this site is used, without cookies.",
+    "more": "What we measure",
+    "title": "What we measure on this site",
+    "close": "Close",
+    "use": "Which pages and features are used, how far you scroll, approximate counts, and where something goes wrong.",
+    "visit": "Approximate location from the IP address, browser and device, language, screen size, the site you came from, and the site you leave for.",
+    "link": "A code made from your IP address and browser links your visits within a month. The log of our hosting also records the IP address and time.",
+    "never": "We never send photos, files, routes or competition names.",
+    "storage": "The measuring stores nothing in your browser. We do not give the data to advertising companies.",
+    "signal": "If your browser sends the Global Privacy Control signal, we measure nothing."
   }
 }
