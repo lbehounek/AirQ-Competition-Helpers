@@ -70,8 +70,10 @@ flowchart LR
 - **Desktop.** With `VITE_DESKTOP_BUILD=true` the plugin adds neither tag nor
   script. `track()` finds no sender there and does nothing. The same holds in
   development, in tests and when a browser blocks the script. The local servers for
-  a finished build (`vite preview`, `scripts/serve-web.mjs`) hold the script back,
-  because it would report to the real host.
+  a finished build (`vite preview`, `scripts/serve-web.mjs`, which is also
+  `pnpm hosting:emulate`) hold the script back, because it would report to the real
+  host. A server that does not, such as the Firebase emulator, pollutes nothing: the
+  relay drops reports from `localhost`.
 - **Relay.** `relay/a.php`, served as `https://behounek.it/a.php`. It answers an
   empty 204 for every proper report, stored or dropped. It is uploaded separately,
   so a **new event is dropped until the relay is uploaded again**; that is the

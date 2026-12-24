@@ -9,7 +9,7 @@
     "lint": "pnpm -r lint",
     "dev:landing": "pnpm --filter @airq/landing dev",
     "build:web": "bash ../scripts/build-web.sh",
-    "hosting:emulate": "firebase emulators:start --only hosting",
+    "hosting:emulate": "node ../scripts/serve-web.mjs ../public 5000",
     "hosting:preview": "firebase hosting:channel:deploy"
   },
   "devDependencies": {

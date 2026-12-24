@@ -249,9 +249,13 @@ Each time `relay/a.php` changes, which includes every new event or value
 - **Preview channels are not counted.** Their hostname is not in `HOSTNAMES` of
   `relay/a.php`, so the relay answers 204 and drops the report. A custom domain has
   to be added there.
-- **Local copies do not report.** `scripts/serve-web.mjs` and `vite preview` answer
-  `/t.js` with a 404, because the script would send to the real host. The smoke
-  test asks for the script with `--page-script` and answers the reports itself.
+- **Local copies do not report.** `scripts/serve-web.mjs` (also behind
+  `pnpm --dir frontend hosting:emulate`) and `vite preview` answer `/t.js` with a
+  404, because the script would send to the real host. The smoke test asks for the
+  script with `--page-script` and answers the reports itself. Do not open the bundle
+  through `firebase emulators:start` or another file server: those serve the script,
+  and each page view is then a request to the real relay (which drops it, because
+  the hostname is not ours).
 - **`Referrer-Policy: strict-origin`** in `firebase.json` must stay: the apps have
   the competition id in their address, and a laxer value could send it in the
   `Referer` header, which the access log of the PHP host keeps.

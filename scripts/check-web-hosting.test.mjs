@@ -11,11 +11,12 @@
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { checkWebHosting } from './check-web-hosting.mjs';
+import { REPO_ROOT } from './hosting-config.mjs';
 import { serveWeb } from './serve-web.mjs';
 
 const HTML = '<!doctype html><div id="root"></div>';
@@ -96,6 +97,13 @@ describe('committed firebase.json served by the Hosting engine (SEC-04 / PAR-MC-
     const { status } = await fetch(new URL('/t.js', baseUrl));
     server.close();
     assert.equal(status, 200);
+  });
+
+  // Review of 2026-12-24: this script started the Firebase emulator, which serves
+  // the page script, so pages opened for a test reported to the real host.
+  test('`pnpm hosting:emulate` starts this server, without the page script', () => {
+    const { scripts } = JSON.parse(readFileSync(join(REPO_ROOT, 'frontend/package.json'), 'utf8'));
+    assert.match(scripts['hosting:emulate'], /^node \.\.\/scripts\/serve-web\.mjs \.\.\/public \d+$/);
   });
 
   test('the server listens on loopback only', () => {
