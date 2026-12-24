@@ -39,6 +39,8 @@ import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSy
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
+import { countBucket, saveFailureReporter, track, type UsageEvents } from '@airq/shared-usage';
+import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportPhotosAdded, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import {
   buildEditorPicks,
@@ -173,7 +175,7 @@ function AppApi() {
     startPhotoHelperTour(tRef.current, tourOpts());
   }, []);
   useEffect(() => {
-    return scheduleAutoStartTour(() => startPhotoHelperTour(tRef.current, tourOpts()));
+    return scheduleAutoStartTour(() => startPhotoHelperTour(tRef.current, { ...tourOpts(), start: 'auto' }));
   }, []);
   // The editor modal also hosts its own "?" that highlights the controls in place.
   const startEditorTour = useCallback(() => startEditorModalTour(tRef.current), []);
@@ -320,6 +322,14 @@ function AppApi() {
   // The exit the user asked for, held back because this work is not saved.
   const [heldExit, setHeldExit] = useState<{ problem: SaveProblem; exit: () => Promise<void> } | null>(null);
 
+  const saveFailing = Boolean(saveProblem);
+  const [reportSaveState] = useState(saveFailureReporter);
+  const savedWorkId = currentCompetition?.id;
+  useEffect(() => reportSaveState(saveFailing, savedWorkId), [reportSaveState, saveFailing, savedWorkId]);
+  useEffect(() => {
+    if (startupFailure) reportStartFailure(startupFailure);
+  }, [startupFailure]);
+
   /**
    * Leave through `exit` once everything is saved, or ask first when something
    * cannot be. EVERY button that leaves the editor must go through here: the
@@ -371,6 +381,12 @@ function AppApi() {
   const { currentRatio } = useAspectRatio();
   const { generateLabel } = useLabeling();
   const { setLayoutMode, layoutMode } = useLayoutMode();
+  // Same rule as the warning above the sheets, which is computed further down,
+  // after the early return for "no competition".
+  const overfilledCount = session ? findOverfilledSets(session, layoutMode, isPrecision).length : 0;
+  useEffect(() => {
+    if (overfilledCount > 0) track('set_overfilled', { sets: countBucket(overfilledCount) });
+  }, [overfilledCount]);
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
   
@@ -431,6 +447,7 @@ function AppApi() {
   // 'ok'-arm tray-routing for the toast.
   const handleAddToSet = async (files: File[], setKey: 'set1' | 'set2') => {
     const result = await addPhotosToSet(files, setKey);
+    if (result?.kind === 'ok') reportPhotosAdded('drop', result.count, result.routedTo === 'tray' ? 'tray' : 'set');
     if (result?.kind === 'ok' && result.routedTo === 'tray' && result.count > 0) {
       setDropToast({ count: result.count });
     }
@@ -439,9 +456,10 @@ function AppApi() {
   // Wrapper around the hook's `addPhotosToCandidates` that surfaces the re-import
   // dedup (ADR-020). The dedup happens hook-side for every caller; this only adds
   // the toast at the user-facing import sites so a skipped duplicate isn't silent.
-  const handleAddCandidates = async (files: File[]) => {
+  const handleAddCandidates = async (files: File[], source: UsageEvents['photos_added']['source']) => {
     if (!addPhotosToCandidates) return;
     const r = await addPhotosToCandidates(files);
+    if (r) reportPhotosAdded(source, r.added, 'tray');
     if (r && r.duplicates > 0) setDupToast({ count: r.duplicates });
   };
 
@@ -450,6 +468,7 @@ function AppApi() {
   // the same way `handleAddToSet` does (PR #62 review I1).
   const handleInitialTurningPointDrop = async (files: File[]) => {
     const result = await addPhotosToTurningPoint(files);
+    if (result?.kind === 'ok') reportPhotosAdded('drop', result.count, result.routedTo === 'tray' ? 'tray' : 'set');
     if (result?.kind === 'ok' && result.routedTo === 'tray' && result.count > 0) {
       setDropToast({ count: result.count });
     }
@@ -463,7 +482,7 @@ function AppApi() {
   // loaded so a pre-mount paste can't race the session bootstrap.
   const { pasteError, clearPasteError } = useClipboardPaste({
     addFiles: (files) => {
-      void handleAddCandidates(files);
+      void handleAddCandidates(files, 'paste');
     },
     disabled: !session || !addPhotosToCandidates,
   });
@@ -853,6 +872,7 @@ function AppApi() {
     // Shuffle both sets in a single state update (no flickering, both sets update!)
     if (supportsShuffle && shufflePhotos) {
       await shufflePhotos('both');
+      track('sets_shuffled');
     }
 
     console.log('✨ Photo shuffle completed!');
@@ -885,12 +905,20 @@ function AppApi() {
     // word. Refuse instead; the warning above the sheets says what to do.
     if (findOverfilledSets(session, pickEffectiveLayout(layoutMode, session.layoutMode), isPrecision).length > 0) {
       setPdfError(t('pdf.error.overfilled'));
+      reportPdfFailure('overfilled');
       return;
     }
 
     // Seed a zero-total 'render' tick so the indicator appears immediately;
     // `generatePDF` overwrites it with real counts on the first photo.
     setPdfProgress({ phase: 'render', done: 0, total: 0 });
+    const report = reportPdfExport({
+      mode: session.mode,
+      layout: pickEffectiveLayout(layoutMode, session.layoutMode),
+      ratioId: currentRatio.id,
+      // Precision prints one sheet, whatever the second set still holds.
+      sheets: [session.sets.set1.photos.length, isPrecision ? 0 : session.sets.set2.photos.length],
+    });
     try {
       // Resolve via the pure helper so the precedence chain (context >
       // session > 'landscape') is unit-tested in isolation. See
@@ -908,6 +936,7 @@ function AppApi() {
       });
 
       await generatePDF(set1WithLabels, set2WithLabels, sessionId, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
+      report.finished();
 
       // Post-export prompt: offer to clean up unused candidate photos so the
       // user doesn't accumulate them across competitions. ~3 MB per photo
@@ -940,6 +969,7 @@ function AppApi() {
       // wrong there — the browser's module map caches the failed fetch, so every
       // retry fails identically until the page is reloaded. Say so instead.
       const chunkLoadFailed = Boolean((error as { chunkLoadFailed?: boolean } | null)?.chunkLoadFailed);
+      report.failed(chunkLoadFailed ? 'app' : failedCount > 0 ? 'photos' : 'other');
       setPdfError(
         chunkLoadFailed
           ? t('pdf.error.moduleLoad')
@@ -964,6 +994,7 @@ function AppApi() {
       // `clearAllCandidates` swallowed failures internally, making the
       // outer try/catch unreachable dead code).
       const result = await deleteCandidates(dialog.ids);
+      reportLeftovers('delete', result.deleted);
       setCleanupCandidatesDialog(null);
       // PR #62 review I6: when every snapshot id was promoted to a slot
       // between dialog-open and confirm, the dialog used to close with a
@@ -983,7 +1014,10 @@ function AppApi() {
       setCleanupErrorToast(message);
     }
   };
-  const handleCleanupCandidatesDecline = () => setCleanupCandidatesDialog(null);
+  const handleCleanupCandidatesDecline = () => {
+    if (cleanupCandidatesDialog) reportLeftovers('keep', cleanupCandidatesDialog.count);
+    setCleanupCandidatesDialog(null);
+  };
 
   // Helper: safely apply a setting to all photos with sane defaults
   // applySettingToAll now provided by hook for atomic updates across photos
@@ -993,7 +1027,10 @@ function AppApi() {
     return (
       <StartupScreen
         failure={startupFailure ?? null}
-        onRetry={() => { void retryStartup(); }}
+        onRetry={() => {
+          track('editor_start_retried');
+          void retryStartup();
+        }}
         // Nothing to save without a session, and waiting for the storage that
         // may be what hangs would make this button dead.
         onGoToStart={() => { void goToStart(); }}
@@ -1148,6 +1185,7 @@ function AppApi() {
                     onModeChangeComplete={(newMode) => {
                       // Sync with session when layout mode changes
                       updateLayoutMode(newMode);
+                      track('layout_changed', { layout: newMode });
                     }}
                   />
                 </Box>
@@ -1211,7 +1249,7 @@ function AppApi() {
                   </Typography>
                   <ImportPhotosControl
                     onFilesPicked={(files) => {
-                      void handleAddCandidates(files);
+                      void handleAddCandidates(files, 'import');
                     }}
                     disabled={!session || !addPhotosToCandidates}
                   />
@@ -1319,7 +1357,10 @@ function AppApi() {
           </Alert>
         )}
 
-        {saveProblem && <SaveProblemAlert problem={saveProblem} onRetry={retrySave} />}
+        {saveProblem && <SaveProblemAlert problem={saveProblem} onRetry={() => {
+          track('save_retried');
+          return retrySave();
+        }} />}
 
         {overfilledSets.map(({ setKey, count, hidden }) => (
           <Alert key={setKey} severity="warning" sx={{ mb: 3 }}>
@@ -1348,7 +1389,7 @@ function AppApi() {
           <Box data-tour="tray">
           <CandidateTray
             photos={candidatePhotos}
-            onAddFiles={(files) => { void handleAddCandidates(files); }}
+            onAddFiles={(files) => { void handleAddCandidates(files, 'tray'); }}
             onPhotoClick={handleCandidateClick}
             onSetFlag={(photoId, flag) => { if (setCandidateFlag) void setCandidateFlag(photoId, flag); }}
             onDelete={(photoId) => { if (removeCandidate) void removeCandidate(photoId); }}
@@ -1885,8 +1926,15 @@ function AppApi() {
       {heldExit && (
         <LeaveUnsavedDialog
           problem={heldExit.problem}
-          onStay={() => setHeldExit(null)}
-          onLeave={() => { setHeldExit(null); void heldExit.exit(); }}
+          onStay={() => {
+            reportLeaveChoice('stay');
+            setHeldExit(null);
+          }}
+          onLeave={() => {
+            reportLeaveChoice('leave');
+            setHeldExit(null);
+            void heldExit.exit();
+          }}
         />
       )}
 

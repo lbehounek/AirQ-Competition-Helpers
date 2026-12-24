@@ -17,6 +17,7 @@
   "dependencies": {
     "@airq/competitions": "workspace:*",
     "@airq/shared-storage": "workspace:*",
+    "@airq/shared-usage": "workspace:*",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@mui/icons-material": "9.4.0",

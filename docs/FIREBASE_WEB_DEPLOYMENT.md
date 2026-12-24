@@ -713,8 +713,8 @@ OPFS. Only then does Phase 3 (Firebase wiring) start.
    cp -r frontend/photo-helper/dist        public/photo-helper
    cp -r frontend/map-corridors/dist       public/map-corridors
    ```
-4. Verify: `bash scripts/build-web.sh && firebase emulators:start --only hosting`
-   → test landing + both sub-apps in browser at `http://localhost:5000/`.
+4. Verify: `bash scripts/build-web.sh && pnpm --dir frontend hosting:emulate`
+   → test landing + both sub-apps in browser at `http://127.0.0.1:5000/`.
 5. Dry-run real deploy: `firebase hosting:channel:deploy dryrun-local`
    (only after project created by user and CLI auth works).
 
@@ -859,7 +859,7 @@ All questions resolved 2026-04-18 (user created project, accepted defaults):
 - `pnpm -r exec vitest run` — 54 + 132 + any new landing tests pass
 - `bash scripts/build-web.sh` — full web bundle builds locally
 - `bash frontend/desktop/build.sh portable` — `.exe` still builds and runs
-- `firebase emulators:start --only hosting` + manual smoke test:
+- `pnpm --dir frontend hosting:emulate` + manual smoke test:
   - [ ] Landing loads, shows current competitions
   - [ ] Create a competition — appears in list
   - [ ] Switch discipline to precision — persists across page reload

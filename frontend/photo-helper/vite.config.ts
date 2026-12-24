@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 import { assertLazyOnly, vendorChunks, type VendorRule } from '../vite.chunks'
+import { pageTag } from '../shared-usage/vitePlugin'
 
 // Shared `.env` at the monorepo root (same pattern as map-corridors) — keeps
 // Mapbox/Mapy tokens and other VITE_* vars in one place.
@@ -27,12 +28,13 @@ const LAZY_ONLY = [/^@react-pdf\//, /^driver\.js$/]
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ENV_DIR, '')
+  const isDesktop = env.VITE_DESKTOP_BUILD === 'true'
   return {
     envDir: ENV_DIR,
     // Ensure assets load correctly when hosted under /photo-helper/
     // For desktop (Electron) builds, use relative paths
-    base: env.VITE_DESKTOP_BUILD === 'true' ? './' : (mode === 'production' ? '/photo-helper/' : '/'),
-    plugins: [react(), tailwindcss(), assertLazyOnly(LAZY_ONLY)],
+    base: isDesktop ? './' : (mode === 'production' ? '/photo-helper/' : '/'),
+    plugins: [react(), tailwindcss(), assertLazyOnly(LAZY_ONLY), pageTag({ isDesktop })],
     server: {
       // Security: Only bind to localhost to prevent network exposure
       host: 'localhost',

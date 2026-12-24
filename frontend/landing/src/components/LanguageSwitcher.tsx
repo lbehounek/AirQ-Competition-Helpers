@@ -1,4 +1,5 @@
 import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { track } from '@airq/shared-usage'
 import { useI18n } from '../contexts/I18nContext'
 import type { Locale } from '../locales'
 
@@ -36,7 +37,9 @@ export function LanguageSwitcher() {
   const { locale, setLocale } = useI18n()
 
   const handleChange = (_e: React.MouseEvent<HTMLElement>, next: Locale | null) => {
-    if (next) setLocale(next)
+    if (!next) return
+    setLocale(next)
+    track('language_changed', { language: next })
   }
 
   return (

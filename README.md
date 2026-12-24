@@ -6,7 +6,7 @@ Software for FAI competitions. Currently supports Rally Flying, with plans to ad
 
 There are two public tools today. A third tool is planned but will remain private. Its backend will not be published; however, any related frontend code will live in this repository.
 
-All current public tools are frontend-only. They do not require a backend. Persistence across reloads and across private sessions is implemented via OPFS (Origin Private File System).
+All current public tools are frontend-only. They do not require a backend: competitions and photos stay in the browser. The web version reports anonymous usage statistics through one small PHP file on our own hosting (`relay/a.php`), and works the same without it; see [docs/architecture/web-statistics-design.md](docs/architecture/web-statistics-design.md). Persistence across reloads and across private sessions is implemented via OPFS (Origin Private File System).
 
 ## Tools
 
@@ -44,6 +44,7 @@ Will be used to generate relay instructions for construction, which is feasible 
 │   ├── desktop/                # Windows app (Electron)
 │   ├── competitions/           # Competition list logic shared with the start page
 │   └── shared-*/               # Code shared by the apps
+├── relay/                      # Usage statistics of the web: one PHP file and its tests
 ├── scripts/                    # Web build, deployment and repository checks
 ├── deployment/                 # Superseded rsync scripts (do not use)
 └── README.md
@@ -105,6 +106,9 @@ merged commit; see [frontend/desktop](./frontend/desktop/README.md#cicd--release
 - [Corridor TP-skip investigation](./docs/CORRIDOR_TP_SKIP.md) — open bug: how
   KML/GPX parsing and turning-point detection work, and the four reproduced
   causes of a corridor joining two non-consecutive turning points.
+- [Usage statistics: design](./docs/architecture/web-statistics-design.md) ·
+  [event catalogue](./docs/analytics.md) — what the web version reports and what
+  it never does.
 - [CHANGELOG](./CHANGELOG.md) — what shipped in each desktop release.
 
 ## Notes on authorship

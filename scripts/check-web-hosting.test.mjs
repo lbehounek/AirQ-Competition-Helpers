@@ -11,11 +11,12 @@
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { checkWebHosting } from './check-web-hosting.mjs';
+import { REPO_ROOT } from './hosting-config.mjs';
 import { serveWeb } from './serve-web.mjs';
 
 const HTML = '<!doctype html><div id="root"></div>';
@@ -27,6 +28,7 @@ function writeBundle(overrides = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'web-hosting-')), 'public');
   const files = {
     'index.html': HTML,
+    't.js': '// page script',
     'assets/index-AAAA1111.js': 'export {}',
     'photo-helper/index.html': HTML,
     'photo-helper/vite.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -54,7 +56,7 @@ describe('committed firebase.json served by the Hosting engine (SEC-04 / PAR-MC-
   after(() => served.server.close());
   const get = async (path) => {
     const res = await fetch(new URL(path, served.baseUrl));
-    return { status: res.status, cache: res.headers.get('cache-control'), type: res.headers.get('content-type') };
+    return { status: res.status, referrerPolicy: res.headers.get('referrer-policy'), cache: res.headers.get('cache-control'), type: res.headers.get('content-type') };
   };
 
   test('entry pages, missing chunks and shipped assets all behave', async () => {
@@ -74,7 +76,34 @@ describe('committed firebase.json served by the Hosting engine (SEC-04 / PAR-MC-
   }
 
   test('a file without a hash in its name is not frozen for a year', async () => {
-    assert.deepEqual(await get('/photo-helper/vite.svg'), { status: 200, cache: 'no-cache', type: 'image/svg+xml' });
+    const { status, cache, type } = await get('/photo-helper/vite.svg');
+    assert.deepEqual({ status, cache, type }, { status: 200, cache: 'no-cache', type: 'image/svg+xml' });
+  });
+
+  // Review of 2026-12-23: the apps carry the competition id in their address, and
+  // the browser sent that whole address as Referer with every usage report, from
+  // where the access log of the receiving host could keep it. `no-referrer` would
+  // be too much: map providers check the origin.
+  test('requests from any page name only the origin they come from', async () => {
+    for (const path of ['/', '/photo-helper/?competitionId=x', '/map-corridors/?competitionId=x', '/map-corridors/deep/link', '/nope']) {
+      assert.equal((await get(path)).referrerPolicy, 'strict-origin', path);
+    }
+  });
+
+  // The page script reports to a real host from wherever it runs.
+  test('a local copy of the web does not serve the page script unless asked to', async () => {
+    assert.equal((await get('/t.js')).status, 404);
+    const { server, baseUrl } = await serveWeb(dir, { pageScript: true });
+    const { status } = await fetch(new URL('/t.js', baseUrl));
+    server.close();
+    assert.equal(status, 200);
+  });
+
+  // Review of 2026-12-24: this script started the Firebase emulator, which serves
+  // the page script, so pages opened for a test reported to the real host.
+  test('`pnpm hosting:emulate` starts this server, without the page script', () => {
+    const { scripts } = JSON.parse(readFileSync(join(REPO_ROOT, 'frontend/package.json'), 'utf8'));
+    assert.match(scripts['hosting:emulate'], /^node \.\.\/scripts\/serve-web\.mjs \.\.\/public \d+$/);
   });
 
   test('the server listens on loopback only', () => {

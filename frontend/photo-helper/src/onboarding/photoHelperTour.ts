@@ -4,6 +4,7 @@
 // steps for the sets / editing / tray which depend on the user's data — so the
 // tour works on a brand-new empty session. See mapCorridorsTour.ts.
 
+import { reportTour, type TourStart } from '@airq/shared-usage';
 import type { Config, Driver, DriveStep } from 'driver.js';
 // The stylesheet stays EAGER (≈3 kB): keeping it in `index-*.css` avoids a
 // runtime <style> injection from an async chunk under Electron's `app://`.
@@ -142,14 +143,19 @@ const onTourFailure = (err: unknown): void => {
  * Pure with respect to module state — everything it needs is an argument.
  */
 export function runEditorModalTour(driver: DriverFactory, t: T): Driver {
-  const d = driver({
+  const steps = buildEditorTourSteps(t);
+  // Opened only by the "?" inside the editor, never by itself.
+  const report = reportTour('editor', 'manual', steps.length);
+  const d: Driver = driver({
     showProgress: true,
     allowClose: true,
     overlayOpacity: 0.6,
     nextBtnText: t('tour.next'),
     prevBtnText: t('tour.prev'),
     doneBtnText: t('tour.done'),
-    steps: buildEditorTourSteps(t),
+    onHighlightStarted: () => report.shown(d.getActiveIndex()),
+    onDestroyed: () => report.closed(),
+    steps,
   });
   d.drive();
   return d;
@@ -168,6 +174,8 @@ export function startEditorModalTour(t: T): void {
 
 export interface PhotoHelperTourOpts {
   isPrecision?: boolean;
+  /** What started it: the first visit, or the Help button (default). */
+  start?: TourStart;
   /** Open the first available photo's editor modal; returns false if none. */
   openEditor?: () => boolean;
   /** Dismiss the editor modal. */
@@ -191,8 +199,9 @@ export function runPhotoHelperTour(
 ): Driver {
   // Back-compat: a bare boolean was the old `isPrecision` arg.
   const o: PhotoHelperTourOpts = typeof opts === 'boolean' ? { isPrecision: opts } : opts;
-  const { isPrecision = false, openEditor, closeEditor } = o;
+  const { isPrecision = false, start = 'manual', openEditor, closeEditor } = o;
   const steps = buildTourSteps(t, isPrecision);
+  const report = reportTour('main', start, steps.length);
   const photoIdx = steps.findIndex((s) => s.element === '[data-tour="editor-photo"]');
   const controlsIdx = steps.findIndex((s) => s.element === '[data-tour="editor"]');
 
@@ -204,7 +213,11 @@ export function runPhotoHelperTour(
     nextBtnText: t('tour.next'),
     prevBtnText: t('tour.prev'),
     doneBtnText: t('tour.done'),
-    onDestroyed: () => { closeEditor?.(); },
+    onHighlightStarted: () => report.shown(d.getActiveIndex()),
+    onDestroyed: () => {
+      report.closed();
+      closeEditor?.();
+    },
     onNextClick: () => {
       const i = d.getActiveIndex() ?? -1;
       // Entering the editor section → open the modal, let it render, then advance.

@@ -157,6 +157,11 @@ describe('test.yml covers the whole workspace (ARC-06 / SEC-08 / TST-06 / TST-N0
   });
 });
 
+test('test.yml tests the statistics relay, which no workspace run reaches (2026-12-24)', () => {
+  const step = jobsOf('test.yml').test.steps.find((s) => s.run?.includes('php relay/test/run.php'));
+  assert.ok(step && !step['continue-on-error']);
+});
+
 test('build-web.yml runs both browser suites on the built bundle (TST-01 / TST-15 / TST-N01, 2026-12-23)', () => {
   const runs = Object.values(jobsOf('build-web.yml')).flatMap(runsOf);
   const at = (re) => runs.findIndex((r) => re.test(r));

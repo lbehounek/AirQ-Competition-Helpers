@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, Container, Stack, Typography } from '@mui/material'
 import MapIcon from '@mui/icons-material/Map'
 import PhotoCameraBackIcon from '@mui/icons-material/PhotoCameraBack'
@@ -10,6 +10,7 @@ import type {
   Discipline,
   IndexRecovery,
 } from '@airq/competitions'
+import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
 import { landingStorage } from './services/landingStorage'
 import { alertWithButtonsSx } from './components/alertStyles'
@@ -22,6 +23,7 @@ import { LanguageSwitcher } from './components/LanguageSwitcher'
 import { RecoveryNotice } from './components/RecoveryNotice'
 
 type SubAppKey = 'photo-helper' | 'map-corridors'
+type CompetitionAction = UsageEvents['competition_action_failed']['action']
 
 function buildSubAppUrl(app: SubAppKey, competitionId: string, discipline: Discipline): string {
   const params = new URLSearchParams({ competitionId, discipline })
@@ -40,6 +42,8 @@ function LandingMain() {
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
   const [cleanupDismissed, setCleanupDismissed] = useState(false)
   const [cleanupOpen, setCleanupOpen] = useState(false)
+  // The list is reloaded after every change; the offer counts once per visit.
+  const cleanupReported = useRef(false)
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -47,14 +51,23 @@ function LandingMain() {
       const next = await landingStorage.getIndex()
       setIndex(next)
       setLoadFailed(false)
-      setCleanupCandidates(await landingStorage.getCleanupCandidates(next))
+      const candidates = await landingStorage.getCleanupCandidates(next)
+      setCleanupCandidates(candidates)
+      if (candidates.length > 0 && !cleanupReported.current) {
+        cleanupReported.current = true
+        track('cleanup_offered', { count: countBucket(candidates.length) })
+      }
       // Only ever set, never cleared here: the notice stays until dismissed, not
       // until the next reload that happens to find a healthy index.
       const repaired = landingStorage.takeRecovery()
-      if (repaired) setRecovery(repaired)
+      if (repaired) {
+        setRecovery(repaired)
+        track('recovery_shown', { cause: repaired.cause, count: countBucket(repaired.competitionCount) })
+      }
     } catch (e) {
       console.error('Failed to load competitions:', e)
       setLoadFailed(true)
+      track('list_load_failed')
     } finally {
       setLoading(false)
     }
@@ -73,8 +86,16 @@ function LandingMain() {
 
   /** Show why a change was not stored, in the user's language. */
   const reportActionFailure = useCallback(
-    (e: unknown) =>
-      setError(t('competition.actionFailed', { error: e instanceof Error ? e.message : String(e) })),
+    (action: CompetitionAction, e: unknown) => {
+      // A delete has a fixed, translated text: the reasons thrown there (files
+      // left behind, competition in use) are internal English messages.
+      setError(
+        action === 'delete'
+          ? t('competition.deleteFailed')
+          : t('competition.actionFailed', { error: e instanceof Error ? e.message : String(e) }),
+      )
+      track('competition_action_failed', { action })
+    },
     [t],
   )
 
@@ -82,10 +103,11 @@ function LandingMain() {
     async (id: string) => {
       try {
         await landingStorage.setActive(id)
+        track('competition_selected')
         await reload()
       } catch (e) {
         console.error('Failed to set active:', e)
-        reportActionFailure(e)
+        reportActionFailure('select', e)
       }
     },
     [reload, reportActionFailure],
@@ -95,38 +117,39 @@ function LandingMain() {
     async (name: string) => {
       try {
         await landingStorage.createCompetition(name)
+        track('competition_created', { total: countBucket(competitions.length + 1) })
         await reload()
       } catch (e) {
         console.error('Failed to create:', e)
-        reportActionFailure(e)
+        reportActionFailure('create', e)
       }
     },
-    [reload, reportActionFailure],
+    [competitions.length, reload, reportActionFailure],
   )
 
   const handleDelete = useCallback(
     async (id: string) => {
       try {
         await landingStorage.deleteCompetition(id)
+        track('competition_deleted')
         await reload()
       } catch (e) {
         console.error('Failed to delete:', e)
-        // A fixed, translated text: the reasons thrown here (files left behind,
-        // competition in use) are internal English messages.
-        setError(t('competition.deleteFailed'))
+        reportActionFailure('delete', e)
       }
     },
-    [reload, t],
+    [reload, reportActionFailure],
   )
 
   const handleDiscipline = useCallback(
     async (id: string, next: Discipline) => {
       try {
         await landingStorage.setDiscipline(id, next)
+        track('discipline_changed', { discipline: next })
         await reload()
       } catch (e) {
         console.error('Failed to set discipline:', e)
-        reportActionFailure(e)
+        reportActionFailure('discipline', e)
       }
     },
     [reload, reportActionFailure],
@@ -135,6 +158,7 @@ function LandingMain() {
   const navigate = useCallback(
     (app: SubAppKey) => {
       if (!activeId) return
+      track('app_opened', { app: app === 'photo-helper' ? 'photo_helper' : 'map_corridors', discipline })
       window.location.href = buildSubAppUrl(app, activeId, discipline)
     },
     [activeId, discipline],
@@ -200,7 +224,10 @@ function LandingMain() {
               candidates={cleanupCandidates}
               totalCount={competitions.length}
               onReview={() => setCleanupOpen(true)}
-              onDismiss={() => setCleanupDismissed(true)}
+              onDismiss={() => {
+                setCleanupDismissed(true)
+                track('cleanup_cancelled', { at: 'banner' })
+              }}
             />
           )}
 

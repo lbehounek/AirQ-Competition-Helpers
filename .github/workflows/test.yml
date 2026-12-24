@@ -1,7 +1,8 @@
 name: Unit Tests
 
 # Runs the vitest suites and the typechecker for every workspace package, plus
-# the node:test suites in scripts/. Lint is reported here but does not block yet.
+# the node:test suites in scripts/ and the PHP tests in relay/. Lint is reported
+# here but does not block yet.
 #
 # Also called by build-desktop.yml: a Windows release is created only after this
 # passes on the very commit being released.
@@ -79,6 +80,13 @@ jobs:
       - name: Unit tests (every package)
         working-directory: frontend
         run: pnpm -r --if-present --workspace-concurrency=1 run test
+
+      # The relay is one PHP file for our PHP hosting, tested behind PHP's own web
+      # server on 127.0.0.1. PHP is part of the runner image (8.3 on ubuntu-24.04),
+      # nothing is installed. The host runs 8.3 to 8.5: the test script prints the
+      # version it got and fails on an older one.
+      - name: Statistics relay (PHP 8.3 or newer)
+        run: php relay/test/run.php
 
       # node:test suites for what lives outside the packages: Firebase Hosting
       # routing, cache and clickjacking headers (the committed firebase.json

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { REPORT_ADDRESS } from '../../shared-usage/vitePlugin.ts'
 
 // TST-01 / TST-N01, 2026-12-23: no automated test opened Photo Helper or Map
 // Corridors in a browser, so a break in the WEB bundle alone (other renderer,
@@ -15,15 +16,18 @@ interface Watch {
   problems: string[]
   /** External map-tile URLs the map asked for. */
   tiles: string[]
+  /** How many usage reports were sent although nobody received them. */
+  lostReports: number
 }
 
 /**
  * Collect console errors, uncaught errors and bad script responses from now on,
  * and answer all external requests locally so that the result does not depend on
- * a tile provider. Returns live arrays.
+ * a tile provider. The host of the usage reports is down unless `collectReports`
+ * takes them over. Returns a live record.
  */
 async function watch(page: Page, baseURL: string): Promise<Watch> {
-  const seen: Watch = { problems: [], tiles: [] }
+  const seen: Watch = { problems: [], tiles: [], lostReports: 0 }
   const isOwn = (url: string) => new URL(url).origin === new URL(baseURL).origin
 
   page.on('console', (msg) => {
@@ -48,6 +52,10 @@ async function watch(page: Page, baseURL: string): Promise<Watch> {
 
   await page.context().route((url) => /^https?:$/.test(url.protocol) && !isOwn(url.href), async (route) => {
     const url = route.request().url()
+    if (url === REPORT_ADDRESS) {
+      seen.lostReports++
+      return route.abort('addressunreachable')
+    }
     if (/\/tile\//.test(url)) seen.tiles.push(url)
     await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG })
   })
@@ -62,8 +70,27 @@ async function watch(page: Page, baseURL: string): Promise<Watch> {
   return seen
 }
 
+/** One usage report, decoded: the page script posts `p=BASE64(JSON)`. */
+interface Report { u: string; n?: string; d?: Record<string, unknown>; referer?: string }
+
+/**
+ * Answer the usage reports as the relay (relay/a.php) does and collect them, each
+ * with the page address the browser itself added to the request (`referer`).
+ */
+async function collectReports(page: Page): Promise<Report[]> {
+  const reports: Report[] = []
+  await page.context().route(REPORT_ADDRESS, async (route) => {
+    const form = new URLSearchParams(route.request().postData() ?? '')
+    const report = JSON.parse(Buffer.from(form.get('p') ?? '', 'base64').toString('utf8'))
+    reports.push({ ...report, referer: (await route.request().allHeaders()).referer })
+    await route.fulfill({ status: 204 })
+  })
+  return reports
+}
+
 test('landing → Map Corridors → home → Photo Helper → home in the built web bundle', async ({ page, baseURL }) => {
   const seen = await watch(page, baseURL!)
+  const reports = await collectReports(page)
   const name = 'Web Smoke 2026'
   const home = page.getByRole('button', { name: /Zpět do hlavního menu|Back to main menu/ })
 
@@ -108,5 +135,47 @@ test('landing → Map Corridors → home → Photo Helper → home in the built 
     await goHome()
   })
 
+  await test.step('each step was reported, with no competition anywhere in the reports', async () => {
+    const views = () => reports.filter((r) => !r.n).map((r) => r.u)
+    await expect.poll(views).toEqual(['/', '/map-corridors/', '/', '/photo-helper/', '/'])
+    const events = reports.filter((r) => r.n).map((r) => ({ [r.n!]: r.d }))
+    // Leaving a page reports in the same moment; the browser must still send it.
+    expect(events).toEqual(expect.arrayContaining([
+      { competition_created: { total: '1' } },
+      { discipline_changed: { discipline: 'precision' } },
+      { app_opened: { app: 'map_corridors', discipline: 'precision' } },
+      { map_closed: { photos: '0', picked: '0', ground_signs: '0' } },
+      { app_opened: { app: 'photo_helper', discipline: 'precision' } },
+    ]))
+    // The whole report with the page address, the title and the header: the apps
+    // have the id in their address, and the request logs of the receiving host keep
+    // the header (review of 2026-12-23, Referrer-Policy).
+    expect(JSON.stringify(reports)).not.toMatch(/Web Smoke|comp-|competitionId/)
+    expect([...new Set(reports.map((r) => r.referer))]).toEqual([`${new URL(baseURL!).origin}/`])
+  })
+
   expect(seen.problems).toEqual([])
 })
+
+// The host of the reports can be down, and blockers cut either end: they know it is
+// another site than ours (since 2026-12-24).
+for (const [what, blocked] of [['is unreachable', null], ['and the page script are blocked', '**/t.js']] as const) {
+  test(`the pages work when the receiver of reports ${what}`, async ({ page, baseURL }) => {
+    const seen = await watch(page, baseURL!)
+    if (blocked) await page.context().route(blocked, (route) => route.abort('blockedbyclient'))
+    await page.goto('/')
+    await page.getByRole('button', { name: /Nová soutěž|New Competition/i }).click()
+    await page.getByRole('textbox').fill('Bez hlášení')
+    await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
+    await expect(page.getByRole('combobox')).toContainText('Bez hlášení')
+    await page.getByRole('button', { name: /Umístění fotek|Photo Placement/ }).click()
+    await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
+    // The start page, the new competition, the opened app and its page at least; none
+    // without the script. Otherwise the test would prove nothing.
+    if (blocked) expect(seen.lostReports).toBe(0)
+    else await expect.poll(() => seen.lostReports).toBeGreaterThanOrEqual(4)
+    // The request itself fails, by design; nothing may follow from it.
+    const own = /\/t\.js\b|console: Failed to load resource/
+    expect(seen.problems.filter((p) => !own.test(p))).toEqual([])
+  })
+}

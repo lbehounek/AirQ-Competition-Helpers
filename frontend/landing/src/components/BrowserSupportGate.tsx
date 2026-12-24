@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Alert, Button, Container, Link, Stack, Typography } from '@mui/material'
+import { track } from '@airq/shared-usage'
 import { useI18n } from '../contexts/I18nContext'
 
 /**
@@ -16,8 +17,13 @@ function hasOpfs(): boolean {
 
 export function BrowserSupportGate({ children }: { children: ReactNode }) {
   const { t } = useI18n()
+  const supported = hasOpfs()
 
-  if (!hasOpfs()) {
+  useEffect(() => {
+    if (!supported) track('browser_unsupported')
+  }, [supported])
+
+  if (!supported) {
     return (
       <Container maxWidth="sm" sx={{ pt: 10 }}>
         <Alert severity="warning" sx={{ borderRadius: 2 }}>

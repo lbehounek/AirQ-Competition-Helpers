@@ -4,7 +4,9 @@ import { ChevronLeft, ChevronRight, HelpOutlined } from '@mui/icons-material';
 import { PhotoEditorApi } from './PhotoEditorApi';
 import { PhotoControls } from './PhotoControls';
 import { useDebouncedCommit } from '../hooks/useDebouncedCommit';
+import { useEditReport } from '../hooks/useEditReport';
 import { useI18n } from '../contexts/I18nContext';
+import { reportAppliedToAll } from '../usageReports';
 import type { ApiPhoto } from '../types/api';
 import type { CanvasSetting, CanvasState, LabelPosition } from '../utils/canvasStatePatch';
 
@@ -79,6 +81,7 @@ export function PhotoEditorModalBody({
   const [preview, setPreview] = useState<{ photoId: string; patch: Partial<CanvasState> } | null>(null);
 
   const photoId = selected.photo.id;
+  const reportEdits = useEditReport(selected.photo);
 
   /**
    * Keys of the discrete action currently being committed, or null during a
@@ -142,8 +145,9 @@ export function PhotoEditorModalBody({
       ) as Partial<CanvasState>;
       return Object.keys(rest).length > 0 ? { photoId, patch: rest } : null;
     });
+    reportEdits(photoId, delta);
     onUpdate(selected.setKey, photoId, delta);
-  }, [onUpdate, selected.setKey, photoId]);
+  }, [onUpdate, reportEdits, selected.setKey, photoId]);
 
   // One debounce per MODAL, not per control panel: the two PhotoControls
   // instances edit the same photo, so a separate timer each would let one
@@ -192,11 +196,13 @@ export function PhotoEditorModalBody({
   // fanned out from the pre-edit value and then overwritten by our own commit.
   const handleApplyToAll = useCallback((setting: CanvasSetting, value: number) => {
     flush();
+    reportAppliedToAll(setting);
     applySettingToAll?.(setting, value);
   }, [flush, applySettingToAll]);
 
   const handleSyncLabelPositionToAll = useCallback((position: LabelPosition) => {
     flush();
+    reportAppliedToAll('labelPosition');
     applyLabelPositionToAll?.(position);
   }, [flush, applyLabelPositionToAll]);
 

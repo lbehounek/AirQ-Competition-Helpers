@@ -4,6 +4,7 @@
 // explanatory steps for features that only exist AFTER the user imports data
 // (categorize, set-split), so the tour works on a brand-new empty competition.
 
+import { reportTour, type TourStart } from '@airq/shared-usage';
 import type { Config, Driver, DriveStep } from 'driver.js';
 // The stylesheet stays EAGER (≈3 kB): keeping it in `index-*.css` avoids a
 // runtime <style> injection from an async chunk under Electron's `app://`.
@@ -94,15 +95,19 @@ const onTourFailure = (err: unknown): void => {
  * `Driver` (so a caller/test can inspect or destroy it). Pure with respect to
  * module state — everything it needs is an argument.
  */
-export function runMapCorridorsTour(driver: DriverFactory, t: T): Driver {
-  const d = driver({
+export function runMapCorridorsTour(driver: DriverFactory, t: T, start: TourStart = 'manual'): Driver {
+  const steps = buildTourSteps(t);
+  const report = reportTour('main', start, steps.length);
+  const d: Driver = driver({
     showProgress: true,
     allowClose: true,
     overlayOpacity: 0.6,
     nextBtnText: t('app.tour.next'),
     prevBtnText: t('app.tour.prev'),
     doneBtnText: t('app.tour.done'),
-    steps: buildTourSteps(t),
+    onHighlightStarted: () => report.shown(d.getActiveIndex()),
+    onDestroyed: () => report.closed(),
+    steps,
   });
   d.drive();
   return d;
@@ -114,10 +119,10 @@ export function runMapCorridorsTour(driver: DriverFactory, t: T): Driver {
  * so the popover appears once the chunk resolves (ms from disk/cache) instead
  * of synchronously, and a load failure is logged rather than thrown.
  */
-export function startMapCorridorsTour(t: T): void {
+export function startMapCorridorsTour(t: T, start: TourStart = 'manual'): void {
   void loadDriver()
     .then((driver) => {
-      runMapCorridorsTour(driver, t);
+      runMapCorridorsTour(driver, t, start);
     })
     .catch(onTourFailure);
 }

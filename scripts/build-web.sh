@@ -125,5 +125,10 @@ if ! ls "$WEB_OUT"/map-corridors/assets/maplibre-gl-worker-*.js >/dev/null 2>&1;
 fi
 echo "MapLibre worker asset present."
 
+# Without the tag every app works and only the usage numbers are missing, so
+# nobody would notice. Exits non-zero, which stops this script (set -e).
+echo "=== Checking the page tag ==="
+node scripts/check-web-bundle.mjs "$WEB_OUT"
+
 echo "=== Web bundle ready at $REPO_ROOT/$WEB_OUT ==="
 du -sh "$WEB_OUT"/* 2>/dev/null | sort

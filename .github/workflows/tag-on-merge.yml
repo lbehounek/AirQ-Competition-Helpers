@@ -9,7 +9,7 @@ on:
     branches: [main]
     # Everything that ends up in the Windows bundle. electron-builder packs
     # desktop/ and the built photo-helper and map-corridors, and those two compile
-    # in competitions (photo-helper imports it by path) and the three shared-*
+    # in competitions (photo-helper imports it by path) and the four shared-*
     # packages. Only landing is web-only, so it is left out. A fix made only in
     # shared-storage used to merge without ever reaching Windows users (SEC-16).
     # scripts/ci-workflows.test.mjs derives this list from the package manifests
@@ -22,6 +22,7 @@ on:
       - 'frontend/shared-discipline/**'
       - 'frontend/shared-handoff/**'
       - 'frontend/shared-storage/**'
+      - 'frontend/shared-usage/**'
       # Bundle splitting used by both sub-apps' vite.config.ts.
       - 'frontend/vite.chunks.ts'
       # Library versions, Electron's included. Also changes for web-only or

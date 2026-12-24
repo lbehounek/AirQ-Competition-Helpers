@@ -5,7 +5,7 @@
  * set (LPH-03, LPH-25). Real providers, real app component, real hook.
  */
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import AppApi from '../AppApi';
@@ -37,9 +37,9 @@ vi.mock('../utils/pdfGenerator', () => ({ generatePDF }));
 // jsdom cannot decode or draw images; the canvas has its own tests.
 vi.mock('../components/PhotoEditorApi', () => ({ PhotoEditorApi: () => null }));
 
-// Several cases render the whole app; the default 5 s is not enough on a busy
-// machine.
-vi.setConfig({ testTimeout: 30_000 });
+// Several cases render the whole app: 6 to 11 s each on a busy machine even when
+// this file runs alone, and over 30 s in a full run there (measured 2026-12-23).
+vi.setConfig({ testTimeout: 120_000 });
 
 const LANGUAGES = [['cz', cs], ['en', en]] as const;
 
@@ -157,6 +157,10 @@ describe.each([
 
   it.each(LANGUAGES)('stays when they fail, and leaves only when told to (%s)', async (locale, texts) => {
     window.localStorage.setItem('app-locale', locale);
+    const send = vi.fn();
+    const page = window as unknown as { _t?: { send: typeof send } };
+    page._t = { send };
+    onTestFinished(() => { delete page._t; });
     const { leave, button } = await pasteAndLeave(texts, true);
     // Long enough for the old behaviour, which left right after the failure.
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
@@ -175,6 +179,33 @@ describe.each([
     fireEvent.click(button);
     fireEvent.click(await screen.findByRole('button', { name: texts.leaveUnsaved.leave }));
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+    // Two photos and two attempts to leave are still one outage in the statistics.
+    expect(send.mock.calls.map(([name]) => name).filter((name) => name.startsWith('save_'))).toEqual(['save_failed']);
+  });
+});
+
+describe('statistics of a competition deleted with unsaved photos (review of 2026-12-24)', () => {
+  it('reports the failure, but no recovery', async () => {
+    const names: string[] = [];
+    const page = window as unknown as { _t?: { send: (name: string) => void } };
+    page._t = { send: (name) => { names.push(name); } };
+    onTestFinished(() => { delete page._t; });
+    storage.beforeWrite = (w) => {
+      if (w.kind === 'photo') throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    };
+    show(<AppApi />);
+    await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
+    const items = makeImageFiles('p', 1).map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
+    await act(async () => { fireEvent.paste(document.body, { clipboardData: { items } }); });
+    await waitFor(() => expect(names).toContain('save_failed'), { timeout: 10000 });
+
+    // By its text: the photo's own delete button has the same name, but only an icon.
+    fireEvent.click(screen.getByText(cs.common.delete, { selector: 'button' }));
+    fireEvent.click(await screen.findByRole('button', { name: cs.competition.delete.confirm }));
+    await waitFor(() => expect(names).toContain('competition_deleted'), { timeout: 10000 });
+    // The next competition is open and has nothing unsaved.
+    await waitFor(() => expect(screen.queryByText('p0.jpg')).toBeNull(), { timeout: 10000 });
+    expect(names.filter((name) => name.startsWith('save_'))).toEqual(['save_failed']);
   });
 });
 
