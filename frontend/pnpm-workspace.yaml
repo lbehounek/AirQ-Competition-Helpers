@@ -42,7 +42,7 @@ overrides:
   # conditional (`pkg@<patched`) with a caret target: it fires only while the
   # resolution would be vulnerable, and becomes a no-op once upstream moves on.
   # Do not convert these back to exact pins.
-  flatted: '^3.4.2'
+  flatted: '^3.6.1'
   lodash: '^4.18.1'
   picomatch: '^4.0.4'
   'yaml@<1.10.3': '^1.10.3'
@@ -71,13 +71,13 @@ overrides:
   # js-yaml: YAML merge-key chains force quadratic CPU, plus an empty
   # merge-source variant. Build-time only (electron-builder reads its own
   # config), but patch-level and free.
-  'js-yaml@>=4.0.0 <4.3.2': '^4.3.2'
+  'js-yaml@>=4.0.0 <4.3.3': '^4.3.3'
   # form-data: CRLF injection via unescaped field names. Build-time only.
-  'form-data@>=4.0.0 <4.0.6': '^4.0.6'
+  'form-data@>=4.0.0 <4.0.7': '^4.0.7'
   # undici: TLS certificate validation bypass, WebSocket DoS, and cross-origin
   # request routing. Reaches us only through jsdom, i.e. the test environment.
   # Separate 6.x and 8.x patches are listed in the November refresh below.
-  'undici@>=7.0.0 <7.30.1': '^7.30.1'
+  'undici@>=7.0.0 <7.30.4': '^7.30.4'
   # browserslist: ReDoS. Dev-time only (bundler target resolution).
   'browserslist@<4.28.7': '^4.28.7'
   # electron-builder was bumped to 26.15.3, but its optional peer
@@ -98,7 +98,7 @@ overrides:
   'uuid@<11.1.1': '^11.1.1'
   'esbuild@<0.28.1': '^0.28.1'
   '@babel/core@<7.29.6': '^7.29.6'
-  '@opentelemetry/core@<2.8.0': '^2.8.0'
+  '@opentelemetry/core@<2.12.2': '^2.12.2'
   '@humanfs/node@<0.16.8': '^0.16.8'
   'qs@<6.16.1': '^6.16.1'
   'fast-uri@>=3.0.0 <3.1.9': '^3.1.9'
@@ -108,10 +108,13 @@ overrides:
   'proxy-addr@<2.0.8': '^2.0.8'
   '@modelcontextprotocol/sdk@<1.32.0': '^1.32.0'
   'hono@<4.13.16': '^4.13.16'
-  '@hono/node-server@<2.1.6': '^2.1.6'
+  '@hono/node-server@<2.1.13': '^2.1.13'
   'zod@<4.6.6': '^4.6.6'
   'body-parser@>=2.0.0 <2.4.0': '^2.4.0'
-  'undici@>=6.0.0 <6.29.1': '^6.29.1'
-  'undici@>=8.0.0 <8.12.2': '^8.12.2'
-  'glob@>=9.0.0 <14.0.2': '^14.0.2'
+  'undici@>=6.0.0 <6.29.2': '^6.29.2'
+  'undici@>=8.0.0 <8.14.1': '^8.14.1'
+  'glob@>=9.0.0 <14.0.9': '^14.0.9'
   'minimatch@>=7.0.0 <11.0.1': '^11.0.1'
+  # GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing). app-builder-lib asks for
+  # `~7.7.3`, which excludes the patched 7.8.6 of the same major line.
+  'semver@>=7.0.0 <7.8.6': '^7.8.6'
