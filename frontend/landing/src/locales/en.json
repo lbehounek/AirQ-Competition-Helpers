@@ -58,5 +58,16 @@
   "discipline": {
     "precision": "Precision",
     "rally": "Rally"
+  },
+  "measuring": {
+    "notice": "We measure how this site is used, without cookies.",
+    "more": "What we measure",
+    "title": "What we measure on this site",
+    "close": "Close",
+    "use": "Which pages and features are used, approximate counts, and where something goes wrong.",
+    "visit": "Approximate location from the IP address, browser, language, screen size, and the site you came from.",
+    "never": "We never send photos, files, routes or competition names.",
+    "storage": "The measuring stores nothing in your browser. The data goes only to our own servers.",
+    "signal": "If your browser sends the Global Privacy Control signal, we measure nothing."
   }
 }

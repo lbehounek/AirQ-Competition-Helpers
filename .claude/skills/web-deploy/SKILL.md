@@ -204,8 +204,7 @@ events: `docs/analytics.md`.
 
 **`deploy-web.sh` never uploads the relay.** Until it is there, the reports fail,
 the apps work normally and there are no numbers. Order: relay first, then the web.
-**Any `deploy-web.sh live` ships the tag**, also one made for an unrelated fix. So
-settle the open decisions at the end of the design document before the first one.
+**Any `deploy-web.sh live` ships the tag**, also one made for an unrelated fix.
 
 Once, two files **one level above the web root** of that hosting. They are never
 served, never in git, and no deploy touches them:

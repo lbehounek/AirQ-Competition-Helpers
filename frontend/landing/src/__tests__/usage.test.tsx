@@ -83,6 +83,32 @@ describe('the start page', () => {
   })
 })
 
+// The visitor is told about the measuring wherever a visit is measured (decision of
+// 2026-12-24), which includes the page for an unsupported browser.
+describe('the footer', () => {
+  it('names what is measured and what never is, and can be closed', async () => {
+    await open(<App />, /Nová soutěž|New Competition/)
+    expect(container.querySelector('footer')!.textContent).toMatch(/bez cookies|without cookies/)
+    await click(/^Co měříme$|^What we measure$/)
+    const facts = [...document.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent)
+    expect(facts).toHaveLength(5)
+    // A missing text would show its key instead.
+    expect(facts.join()).not.toContain('measuring.')
+    expect(facts.join()).toContain('Global Privacy Control')
+    await click(/^Zavřít$|^Close$/)
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+  })
+  it('is there for an unsupported browser too', async () => {
+    uninstall()
+    uninstall = () => {}
+    await open(<App />, /Nepodporovaný prohlížeč|Unsupported browser/)
+    expect(container.querySelector('footer')).not.toBeNull()
+  })
+})
+
 it('a browser without the needed storage is reported once', async () => {
   uninstall()
   await open(<BrowserSupportGate><p>app</p></BrowserSupportGate>, /./)

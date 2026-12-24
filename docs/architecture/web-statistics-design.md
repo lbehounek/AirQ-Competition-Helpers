@@ -1,6 +1,6 @@
 # Web usage statistics
 
-Status: implemented on 2026-12-23, **not deployed**. Open decisions are at the end.
+Status: implemented on 2026-12-23, **not deployed**. The owner's decisions of 2026-12-24 are at the end.
 
 **Decision of 2026-12-24 (owner):** the web stays on Firebase Hosting, and the
 relay is one PHP file on our own PHP hosting, not a Firebase function. Reasons:
@@ -124,11 +124,15 @@ the page script) are public.
   hosting and has not been checked.
 - **What layer 4 costs.** A page view no longer says from which of our three pages
   the visitor came. `app_opened`, `map_closed` and `map_sent_to_editor` do.
-- **Browser storage.** The page script reads one value (`_ts`) from
-  `sessionStorage` on every load. It would also write it after a reply with a
-  body; the relay never sends one, so in practice nothing is stored. Whether
-  merely reading falls under the consent rule for "access to information in the
-  terminal equipment" is **not settled**; see decision 1.
+- **Browser storage.** The page script neither reads nor writes it, so the question
+  of consent for that does not arise. (Until 2026-12-24 it read one value from
+  `sessionStorage` on every load and never used it.)
+- **Global Privacy Control.** The tag carries `data-gpc`: when the browser sends that
+  signal, the page script ends before it sends anything, and `track()` finds no
+  sender. Such visits are missing from the numbers completely.
+- **What visitors are told.** One sentence in the footer of the start page, with the
+  details behind a link (`MeasuringFooter.tsx`). **Its texts must stay true**: when
+  this section or the catalogue changes what is sent, change them in both languages.
 
 ## Alternatives
 
@@ -148,15 +152,12 @@ Relay first, pages second; prerequisites and commands are in
 without the relay, there are just no numbers. Preview channels are not counted:
 their pages do report, but the relay drops every hostname that is not ours.
 
-## Open decisions
+## Owner's decisions of 2026-12-24
 
-1. **`sessionStorage` read without consent.** Recommended: remove the read from
-   the page script (the value is never used), in its own repository, before going
-   live. That ends the question instead of arguing about it.
-2. **Telling visitors.** The site says nothing about statistics today.
-   Recommended: a short sentence with a link in the start page footer before going
-   live.
-3. **Windows app.** Not measured. Recommended: keep it so; it would need its own
-   consent question and a different transport.
-4. **"Do not track" browser signals.** Not evaluated. Recommended: respect Global
-   Privacy Control in the page script together with decision 1.
+1. **Browser storage:** the unused read was removed from the page script, in its own
+   repository.
+2. **Telling visitors:** a short sentence with a link in the start page footer.
+3. **Windows app:** stays unmeasured. It would need its own consent question and a
+   different transport.
+4. **Privacy signal:** Global Privacy Control is respected. It is switched on by an
+   attribute of our tag, because the page script serves other sites as well.
