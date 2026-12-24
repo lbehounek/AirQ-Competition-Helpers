@@ -21,8 +21,12 @@ new desktop release.
   apps work the same. The Windows app sends nothing. Inactive until the relay is
   uploaded; see
   `docs/architecture/web-statistics-design.md`.
+- **Web version only:** the start page tells visitors what is measured, and a
+  browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Start page (web version):** on phones the "New competition" button was beyond
+  the right edge of the screen; the competition bar now wraps.
 - **Photo Helper:** switching between track and turning-point sheets while photos
   were still being saved no longer removes them, and a title typed just before
   the switch no longer reverts.
