@@ -10,7 +10,7 @@
  *
  *  - the page of every app exists and carries exactly one bare tag, before the
  *    app's own script;
- *  - /t.js is our script, byte for byte, and exists only at the root;
+ *  - /t.js is exactly the script the build plugin makes, and only at the root;
  *  - nothing a visitor downloads explains the tag. Filter lists look for such
  *    words, see docs/architecture/web-statistics-design.md.
  *
@@ -21,9 +21,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { REPO_ROOT, appPrefixes } from './hosting-config.mjs';
-
-const USAGE = join(REPO_ROOT, 'frontend/shared-usage');
+import { PAGE_TAG, pageScript } from '../frontend/shared-usage/vitePlugin.ts';
+import { appPrefixes } from './hosting-config.mjs';
 
 /**
  * The apps a complete bundle holds. Written down, because a list read from the
@@ -42,14 +41,6 @@ const CODE_WORDS = /umami|analytics|\/api\/send/i;
 /** Names under which a file would be blocked. */
 const FILE_WORDS = /umami|analytics|track|event|pixel|usage|stats/i;
 
-/** The exact tag, read from the plugin so that the id is written only once. */
-export function expectedTag() {
-  const source = readFileSync(join(USAGE, 'vitePlugin.ts'), 'utf8');
-  const id = /SITE_ID = '([0-9a-f-]{36})'/.exec(source)?.[1];
-  if (!id) throw new Error('SITE_ID not found in vitePlugin.ts');
-  return `<script defer src="/t.js" data-id="${id}"></script>`;
-}
-
 /** All files below a directory, as absolute paths. */
 function filesBelow(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -57,13 +48,13 @@ function filesBelow(dir) {
 }
 
 /** Problems of one page: tag missing, doubled, too late or explained. */
-function pageProblems(html, tag) {
+function pageProblems(html) {
   const problems = [];
-  const count = html.split(tag).length - 1;
+  const count = html.split(PAGE_TAG).length - 1;
   if (count !== 1) problems.push(`has ${count} page tags, expected 1`);
   if ((html.match(/t\.js/g) ?? []).length !== 1) problems.push('refers to t.js outside the exact tag');
   const appScript = html.indexOf('type="module"');
-  if (appScript >= 0 && html.indexOf(tag) > appScript) problems.push('loads the app before the page tag');
+  if (appScript >= 0 && html.indexOf(PAGE_TAG) > appScript) problems.push('loads the app before the page tag');
   if (html.includes('<!--')) problems.push('contains an HTML comment');
   const word = PAGE_WORDS.exec(html)?.[0];
   if (word) problems.push(`contains "${word}"`);
@@ -72,22 +63,20 @@ function pageProblems(html, tag) {
 
 /** Every problem of a bundle, as `path: problem` lines (empty = pass). */
 export function checkWebBundle(publicDir) {
-  const tag = expectedTag();
   const files = filesBelow(publicDir);
   const name = (file) => relative(publicDir, file).replaceAll('\\', '/');
   // An app this script has never heard of is checked as well.
   const pages = [...new Set([...APPS, ...appPrefixes(publicDir)])].flatMap((prefix) => {
     const page = join(publicDir, prefix, 'index.html');
     if (!existsSync(page)) return [`${name(page)}: missing`];
-    return pageProblems(readFileSync(page, 'utf8'), tag).map((p) => `${name(page)}: ${p}`);
+    return pageProblems(readFileSync(page, 'utf8')).map((p) => `${name(page)}: ${p}`);
   });
 
   const scripts = files.filter((f) => basename(f) === 't.js');
   const script = scripts.length === 1 && dirname(scripts[0]) === resolve(publicDir) ? scripts[0] : null;
-  const vendored = readFileSync(join(USAGE, 'vendor/t.js'));
   const scriptProblems = !script
     ? [`t.js: expected once, at the root; found ${scripts.length ? scripts.map(name).join(', ') : 'nowhere'}`]
-    : readFileSync(script).equals(vendored) ? [] : ['t.js: differs from the vendored script'];
+    : readFileSync(script, 'utf8') === pageScript() ? [] : ['t.js: differs from the script the build makes'];
 
   const names = files.map(name).filter((f) => FILE_WORDS.test(f)).map((f) => `${f}: file name would be blocked`);
   const code = files.filter((f) => /\.(m?js|css|json|svg|txt)$/.test(f)).flatMap((f) => {

@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
+import { REPORT_ADDRESS } from '../shared-usage/vitePlugin.ts'
 
 // Smoke test of the ASSEMBLED web bundle (landing + both sub-apps on one
 // origin), the thing that is deployed to Firebase Hosting. The default config
@@ -31,13 +32,20 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // Runners have no GPU, and the map needs WebGL: use the software renderer.
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    launchOptions: {
+      args: [
+        // Runners have no GPU, and the map needs WebGL: use the software renderer.
+        '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+        // The tests answer the usage reports themselves. Should one ever slip past
+        // them, it must not reach the real host: here its name does not exist.
+        `--host-resolver-rules=MAP ${new URL(REPORT_ADDRESS).hostname} ~NOTFOUND`,
+      ],
+    },
   },
 
   webServer: {
     // Same rewrites and headers as production, bound to 127.0.0.1 only.
-    command: `node "${path.join(REPO_ROOT, 'scripts/serve-web.mjs')}" "${BUNDLE}" ${PORT}`,
+    command: `node "${path.join(REPO_ROOT, 'scripts/serve-web.mjs')}" "${BUNDLE}" ${PORT} --page-script`,
     url: BASE_URL,
     // Never reuse: a server left over from another checkout would be tested
     // instead of this build.

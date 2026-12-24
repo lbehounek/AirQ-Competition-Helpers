@@ -6,14 +6,13 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { checkWebBundle, expectedTag } from './check-web-bundle.mjs';
-import { REPO_ROOT } from './hosting-config.mjs';
+import { PAGE_TAG as TAG, VENDORED_SCRIPT, pageScript } from '../frontend/shared-usage/vitePlugin.ts';
+import { checkWebBundle } from './check-web-bundle.mjs';
 
-const TAG = expectedTag();
 const PAGE = (tag = TAG, extra = '') =>
   `<!doctype html><html><head>${tag}<script type="module" src="/assets/a.js"></script>${extra}</head></html>`;
 
@@ -28,7 +27,7 @@ function bundle(changes = {}) {
     write(`${app}index.html`, PAGE());
     write(`${app}assets/a.js`, 'export const pixelRatio = 2');
   }
-  copyFileSync(join(REPO_ROOT, 'frontend/shared-usage/vendor/t.js'), join(dir, 't.js'));
+  write('t.js', pageScript());
   for (const [path, content] of Object.entries(changes)) {
     if (content === null) unlinkSync(join(dir, path));
     else write(path, content);
@@ -51,7 +50,9 @@ describe('one broken thing is reported', () => {
     'the address of the statistics API': [{ 'assets/a.js': 'fetch("/api/send")' }, /contains "\/api\/send"/],
     'a telling file name': [{ 'assets/usageReports-x.js': '' }, /file name would be blocked/],
     'a missing script': [{ 't.js': null }, /t\.js: expected once.*nowhere/],
-    'an edited script': [{ 't.js': '// edited' }, /differs from the vendored/],
+    'an edited script': [{ 't.js': '// edited' }, /differs from the script the build makes/],
+    // It would report to an address of the web itself, where nobody listens.
+    'the vendored script as it is': [{ 't.js': readFileSync(VENDORED_SCRIPT) }, /differs from the script the build makes/],
     // The guard took its pages from what the bundle holds, so an app that was
     // missing altogether passed (review of 2026-12-23).
     'a missing sub-app page': [{ 'photo-helper/index.html': null }, /^photo-helper\/index\.html: missing$/m],
