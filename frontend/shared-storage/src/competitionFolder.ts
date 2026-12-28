@@ -1,19 +1,21 @@
-import type { DirectoryHandle, StorageInterface } from './types';
+import { isUntouchedCorridorsSession } from '../../competitions/src/corridorsContent';
+import type { DirectoryHandle, SafeReadStorage } from './types';
 
 const isNotFound = (e: unknown): boolean => (e as { name?: string } | null)?.name === 'NotFoundError';
 
 /**
  * Was this competition deleted while a page still had it open, or did it never
  * exist? True only when BOTH the list was read and does not have it, AND its
- * folder has no `session.json`. Whatever cannot be read counts as "no": the
- * caller closes the user's work on a yes.
+ * folder has neither the editor's `session.json` nor a map with any work in it,
+ * which is also what a rebuilt list would bring back. Whatever cannot be read
+ * counts as "no": the caller closes the user's work on a yes.
  *
  * WHY: only the start page deletes, and a map or editor left open (another tab,
  * the browser's Back button) went on saving. The new file in the emptied folder
  * then brought the deleted competition back into the list (review of 2026-12-28).
  */
 export async function wasCompetitionDeleted(
-  storage: Pick<StorageInterface, 'readJSON' | 'getDirectoryHandle' | 'listDirectory'>,
+  storage: Pick<SafeReadStorage, 'readJSON' | 'readJSONResult' | 'getDirectoryHandle' | 'listDirectory'>,
   root: DirectoryHandle,
   id: string,
 ): Promise<boolean> {
@@ -23,18 +25,26 @@ export async function wasCompetitionDeleted(
     // A folder with a session is a competition the list lost, not a deleted one.
     const all = await storage.getDirectoryHandle(root, 'competitions', { create: false });
     const folder = await storage.getDirectoryHandle(all, id, { create: false });
-    return !(await storage.listDirectory(folder)).some((e) => e.name === 'session.json');
+    const entries = (await storage.listDirectory(folder)).map((e) => e.name);
+    if (entries.includes('session.json')) return false;
+    if (!entries.includes('corridors')) return true;
+    const map = await storage.readJSONResult(await storage.getDirectoryHandle(folder, 'corridors', { create: false }), 'session.json');
+    return map.status === 'missing' || (map.status === 'ok' && isUntouchedCorridorsSession(map.data));
   } catch (e) {
     return isNotFound(e);
   }
 }
 
 /**
- * Run a write of the editor's `session.json` while no other tab writes it.
+ * Run a write of the editor's `session.json`, or the deletion of the whole
+ * competition, while no other tab does either. Never nest two for one id: the
+ * inner one would wait for ever.
  *
  * The start page copies a new name into that file by reading and rewriting it
  * whole. Without the lock, a save of the editor in another tab that landed in
- * between was replaced by the older content. The browser frees the lock when a
+ * between was replaced by the older content. A deletion holds it too, so that a
+ * save is either finished before the folder is emptied, or finds the competition
+ * gone from the list. The browser frees the lock when a
  * tab closes. Where locks do not exist (tests), it simply runs.
  */
 export async function withSessionLock<T>(id: string, run: () => Promise<T>): Promise<T> {

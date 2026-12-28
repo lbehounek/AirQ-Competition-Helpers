@@ -266,4 +266,38 @@ describe('a competition deleted on the start page while the editor is open', () 
     await competitionService.flushPendingWrites();
     expect(await storage.readJSON(await folderOf(id), 'session.json')).toBeNull();
   });
+
+  // Second review of 2026-12-28: a big import takes seconds, long enough to go to
+  // the start page and delete the competition whose photos are being stored.
+  it('stays deleted when that happened while its photos were being stored', async () => {
+    const created = await storeCompetition('Smazaná');
+    const loaded = (await competitionService.getCompetition(created.id))!;
+    const url = URL.createObjectURL(new Blob(['x'], { type: 'image/jpeg' }));
+    const photo = { ...loaded.session.sets.set1.photos[0], id: 'new', filename: 'new.jpg', url };
+    const sets = { ...loaded.session.sets, set2: { title: '', photos: [photo] } };
+    const gate = makeGate();
+    let storing = false;
+    storage.beforeWrite = async (write) => { if (write.kind === 'photo') { storing = true; await gate.opened; } };
+    const save = competitionService.updateCompetition({ ...loaded, session: { ...loaded.session, sets } });
+    const outcome = expect(save).rejects.toMatchObject({ name: 'NotFoundError' });
+    await waitFor(() => expect(storing).toBe(true));
+    await deleteElsewhere(created.id);
+    gate.open();
+    await outcome;
+    expect(await storage.readJSON(await folderOf(created.id), 'session.json')).toBeNull();
+    expect(await competitionService.wasDeleted(created.id)).toBe(true);
+  });
+
+  it('is saved under the lock the start page takes for renaming and deleting', async () => {
+    const created = await storeCompetition('Otevřená');
+    const loaded = (await competitionService.getCompetition(created.id))!;
+    const request = vi.fn(async (_name: string, run: () => Promise<unknown>) => run());
+    vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: { request } } }));
+    try {
+      await competitionService.updateCompetition(loaded);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(request).toHaveBeenCalledWith(`airq-session-${created.id}`, expect.any(Function));
+  });
 });

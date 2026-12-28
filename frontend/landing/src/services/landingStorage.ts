@@ -233,20 +233,23 @@ export class LandingStorage {
   async deleteCompetition(id: string): Promise<{ activeCompetitionId: string | null }> {
     await this.initialize()
 
-    const current = await this.getIndex()
-    // Deleted by another tab meanwhile: the user has what they asked for.
-    if (!current.competitions.some((c) => c.id === id)) return { activeCompetitionId: current.activeCompetitionId }
+    // Held until the list is written: an editor finishing a save in between would
+    // still find the competition listed and put its session back into the folder.
+    return withSessionLock(id, async () => {
+      const current = await this.getIndex()
+      // Deleted by another tab meanwhile: the user has what they asked for.
+      if (!current.competitions.some((c) => c.id === id)) return { activeCompetitionId: current.activeCompetitionId }
 
-    await this.clearCompetitionDir(id)
-
-    let { index: next } = removeCompetition(current, id)
-    if (current.activeCompetitionId === id && next.competitions.length > 1) {
-      const changed = (c: CompetitionMetadata) => Date.parse(c.lastModified) || 0
-      const { competitions } = await this.withRealDates(next)
-      next = setActive(next, competitions.reduce((a, b) => (changed(b) > changed(a) ? b : a)).id)
-    }
-    await this.writeIndex(next)
-    return { activeCompetitionId: next.activeCompetitionId }
+      let { index: next } = removeCompetition(current, id)
+      if (current.activeCompetitionId === id && next.competitions.length > 1) {
+        const changed = (c: CompetitionMetadata) => Date.parse(c.lastModified) || 0
+        const { competitions } = await this.withRealDates(next)
+        next = setActive(next, competitions.reduce((a, b) => (changed(b) > changed(a) ? b : a)).id)
+      }
+      await this.clearCompetitionDir(id)
+      await this.writeIndex(next)
+      return { activeCompetitionId: next.activeCompetitionId }
+    })
   }
 
   async setActive(id: string): Promise<void> {

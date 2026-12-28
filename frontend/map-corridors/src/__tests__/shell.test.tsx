@@ -175,6 +175,27 @@ describe('the competition in the bar', () => {
     expect([...folder.children.keys()]).toEqual([])
   })
 
+  // Second review of 2026-12-28: leaving wrote the photo selection into the emptied folder.
+  it('writes nothing when it is left after its competition was deleted', async () => {
+    const goHome = vi.fn()
+    window.electronAPI = { goHome } as unknown as typeof window.electronAPI
+    await opfs.putText(INDEX, index('Smazaná'))
+    await opfs.putText('competitions/comp-1/session.json', '{}')
+    await open()
+    await until(() => label('home') === 'Smazaná')
+    // The selection written on opening must not be mistaken for a later one.
+    await wait(400)
+    const folder = await (await opfs.getDirectoryHandle('competitions')).getDirectoryHandle('comp-1')
+    for (const name of [...folder.children.keys()]) await folder.removeEntry(name)
+    const list = JSON.parse(index('x'))
+    await opfs.putText(INDEX, JSON.stringify({ ...list, competitions: list.competitions.slice(0, 1) }))
+
+    await click(step('home'))
+    await until(() => goHome.mock.calls.length > 0)
+    expect([...folder.children.keys()]).toEqual([])
+    expect(document.body.textContent).toContain('Soutěž nenalezena')
+  })
+
   it('makes no folder for a competition that does not exist', async () => {
     const list = JSON.parse(index('x'))
     await opfs.putText(INDEX, JSON.stringify({ ...list, competitions: list.competitions.slice(0, 1) }))

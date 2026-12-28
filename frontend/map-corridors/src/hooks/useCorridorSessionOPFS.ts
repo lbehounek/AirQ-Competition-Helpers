@@ -12,6 +12,7 @@ import {
   type SafeReadStorage,
   type DirectoryHandle,
   type ReadJSONResult, wasCompetitionDeleted } from '@airq/shared-storage'
+import { discardPendingMapPicks } from '../handoff/mapPicksWriter'
 import { useSerialQueue } from './useSerialQueue'
 
 /**
@@ -486,12 +487,15 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     sessionDirRef.current = null
     locationRef.current = null
     pendingWriteRef.current = null
+    // Here and not in an effect: whoever waits for this check may write next.
+    discardPendingMapPicks()
     setSession(null)
     setPhotosDir(null)
     setCompetitionDir(null)
     setSaveFailed(false)
     setSaveStatus('idle')
     setLoadError({ kind: 'deleted' })
+    setIsLoading(false)
   }, [])
 
   /**
@@ -702,7 +706,8 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
           // property of one code path. A failure is reported like any other
           // failed save; the user can still work and retry.
           await writeSession(storage, corridorsDir, loaded)
-          if (cancelled) return
+          // The second: closed as deleted, because that write failed.
+          if (cancelled || sessionDirRef.current !== corridorsDir) return
         }
         sessionRef.current = loaded
         setSession(loaded)

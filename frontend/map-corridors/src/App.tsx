@@ -61,7 +61,6 @@ import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
 import type { NoGpsPhoto, PhotoMarker } from './types/markers'
 import {
   buildMapPicks,
-  discardPendingMapPicks,
   flushPendingMapPicks,
   getMapPicksSaveState,
   scheduleWriteMapPicks,
@@ -332,9 +331,8 @@ function App() {
   useEffect(() => reportSaveState(saveFailed), [reportSaveState, saveFailed])
   const loadErrorKind = loadError?.kind
   useEffect(() => {
-    // A deleted competition is not a failed load, and nothing is owed to it.
-    if (loadErrorKind === 'deleted') discardPendingMapPicks()
-    else if (loadErrorKind) track('session_load_failed', { kind: loadErrorKind })
+    // A deleted competition is not a failed load.
+    if (loadErrorKind && loadErrorKind !== 'deleted') track('session_load_failed', { kind: loadErrorKind })
   }, [loadErrorKind])
   // Subscribe to token changes so `getStyleForId` is re-evaluated once an
   // async-arriving Mapbox/Mapy key lands. Without this, the memo would stay
@@ -897,11 +895,15 @@ function App() {
     // The map stays usable during the waits below, so an edit may arrive
     // meanwhile. Repeat until a pass ends with nothing newer than what it stored.
     for (;;) {
+      // Another tab may have deleted the competition; then the map closes here.
+      await closeIfDeleted()
       const sessionSaved = await flushSession()
       // Read AFTER the wait. The markers of the render that handled the click would
       // replace a photo selected meanwhile with the older list, and the editor
       // would open without it (review, 2026-12-23).
       const live = getLiveSession()
+      // Closed or never opened: there is nothing to store and nobody to ask.
+      if (!live) return true
       try {
         // Write the CURRENT picks here, THEN flush — don't rely on the debounced
         // [markers] effect having already scheduled the latest snapshot. A photo
@@ -911,7 +913,7 @@ function App() {
         // footer counts it: the "18 selected, 17 arrived" bug. Re-scheduling here
         // makes the handoff file authoritative over the visible count;
         // flushPendingMapPicks immediately drains this write.
-        if (storage && competitionDir && live) {
+        if (storage && competitionDir) {
           // Stamp each pick with its TP set-break sheet here too — this write must
           // agree with the debounced [markers] effect, else a break toggled just
           // before sending would be dropped from the authoritative handoff file.
@@ -931,7 +933,7 @@ function App() {
       if (!sessionSaved) return false
       if (getLiveSession() === live && !hasUnsavedSession()) return true
     }
-  }, [flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
+  }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
@@ -997,8 +999,8 @@ function App() {
     track('save_retried')
     // Replaces a "not saved" message of a photo import, which would otherwise
     // stay on screen after it stopped being true.
-    if (await saveEverything()) setSnack({ severity: 'success', text: t('save.recovered') })
-  }, [saveEverything, t])
+    if (await saveEverything() && getLiveSession()) setSnack({ severity: 'success', text: t('save.recovered') })
+  }, [getLiveSession, saveEverything, t])
 
   // Phase 8a — mirror the in-memory photo markers into map-picks.json
   // every time they change. The writer debounces (300ms) so rapid flag

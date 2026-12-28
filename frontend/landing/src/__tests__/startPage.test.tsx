@@ -194,6 +194,57 @@ describe('start page', { timeout: 60_000 }, () => {
     expect((await stored()).competitions[1].lastModified).toBe('2026-11-10T12:00:00Z')
   })
 
+  // Second review of 2026-12-28: the page could show the deleted competition again,
+  // or a spinner for ever, because the first load finished after the second.
+  it('is not taken back by a slow first load when something changed meanwhile', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    vi.resetModules()
+    const [{ default: App }, { I18nProvider }, { landingStorage }] = await Promise.all([
+      import('../App'), import('../contexts/I18nContext'), import('../services/landingStorage'),
+    ])
+    let finishFirst!: () => void
+    const held = new Promise<void>((r) => { finishFirst = r })
+    const real = landingStorage.withRealDates.bind(landingStorage)
+    let firstDone = false
+    vi.spyOn(landingStorage, 'withRealDates').mockImplementationOnce(async (index) => {
+      await held
+      firstDone = true
+      return real(index)
+    })
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>))
+    await until(() => expect(find('h1').textContent).toBe('Letos'))
+    await click(button('Smazat'))
+    await click(document.querySelector<HTMLElement>('[role="dialog"] .MuiButton-contained')!)
+    await until(() => expect(find('h1').textContent).toBe('Loni'))
+    finishFirst()
+    await until(() => expect(firstDone).toBe(true))
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(find('h1').textContent).toBe('Loni')
+    expect(find('[data-step="home"]').getAttribute('aria-label')).toBe('Loni')
+    expect(container.querySelector('main [role="status"]')).toBeNull()
+  })
+
+  it('keeps an editor in another tab from saving until the deleted competition is off the list', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    await opfs.putText(`competitions/${NOW}/session.json`, '{}')
+    let listedAtEnd: string[] = []
+    const request = vi.fn(async (_name: string, run: () => Promise<unknown>) => {
+      const result = await run()
+      listedAtEnd = (await stored()).competitions.map((c: { id: string }) => c.id)
+      return result
+    })
+    vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: { request } } }))
+    try {
+      vi.resetModules()
+      const { landingStorage } = await import('../services/landingStorage')
+      await landingStorage.deleteCompetition(NOW)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(request.mock.calls.map(([name]) => name)).toEqual([`airq-session-${NOW}`])
+    expect(listedAtEnd).toEqual([OLD])
+  })
+
   it('says when another tab deleted the competition, and shows the current list', async () => {
     await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
     await openPage()

@@ -141,9 +141,12 @@ ignore the result:
   `competitions/comp-…/` folder therefore stays behind.
 - **A page left open may belong to a deleted competition** (another tab, the
   browser's Back button). `wasCompetitionDeleted` (shared-storage) says so when the
-  list was read without it AND its folder has no `session.json`. The editor and the
-  map check on return to the page and after a failed write; the editor also before
-  writing a missing `session.json`, the map before creating its folder. They then
+  list was read without it AND its folder has neither a `session.json` nor a map with
+  work in it (`competitions/src/corridorsContent.ts`, the rule of the rebuild). The
+  editor and the map check on return to the page and after a failed write; the editor
+  also before writing a missing `session.json`, the map before creating its folder and
+  before leaving. A save and a delete of one competition exclude each other across
+  tabs (`withSessionLock`), so a long import cannot finish into an emptied folder. They then
   close it and drop what was owed: a file in the emptied folder would bring the
   competition back into the list.
 - A delete that leaves files behind (locked by another tab or program) fails and

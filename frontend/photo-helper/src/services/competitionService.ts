@@ -19,7 +19,7 @@ import {
   initStorage,
   createSerialQueue,
   type SerialQueue,
-  type StorageInterface,
+  type SafeReadStorage,
   type DirectoryHandle,
   type StorageHandles,
   wasCompetitionDeleted,
@@ -108,11 +108,11 @@ const countPersistedPhotos = (set: unknown): number => {
 
 /**
  * Persistence for competitions, over OPFS (web) or the native filesystem
- * (Electron) — both behind `StorageInterface`.
+ * (Electron) — both behind `SafeReadStorage`.
  *
  * WRITE-PATH INVARIANTS (see docs/PERSISTENCE.md). Every writer of
  * `session.json` or `competitions-index.json` in this renderer goes through
- * ONE FIFO `writeQueue`, because `StorageInterface.writeJSON` promises no
+ * ONE FIFO `writeQueue`, because `SafeReadStorage.writeJSON` promises no
  * ordering across overlapping calls and both files are whole-file snapshots.
  *
  *  1. PUBLIC mutators enqueue exactly once.
@@ -132,7 +132,7 @@ const countPersistedPhotos = (set: unknown): number => {
  *     picture behind it (LPH-02).
  */
 export class CompetitionService {
-  private storage: StorageInterface | null = null;
+  private storage: SafeReadStorage | null = null;
   private handles: StorageHandles | null = null;
   private competitionsDir: DirectoryHandle | null = null;
 
@@ -505,17 +505,7 @@ export class CompetitionService {
       competition.id,
       { create: false }
     );
-    // Deleting on the web empties the folder but cannot remove it, and a file
-    // written into it would bring the competition back (2026-12-28). The missing
-    // file alone does not mean that: after a delete that failed half way the
-    // competition is still listed, and this save has to write the file again.
-    // The folder is looked at first because it is much shorter to read than the
-    // list; one that cannot be listed is left to the write below.
-    const entries = await this.storage!.listDirectory(competitionDir).catch(() => null);
-    if (entries && !entries.some(e => e.name === 'session.json')
-      && await wasCompetitionDeleted(this.storage!, this.handles!.root, competition.id)) {
-      throw Object.assign(new Error(`Competition ${competition.id} was deleted`), { name: 'NotFoundError' });
-    }
+    await this.assertNotDeleted(competition.id, competitionDir);
     const photosDir = await this.storage!.getDirectoryHandle(
       competitionDir,
       'photos',
@@ -524,8 +514,31 @@ export class CompetitionService {
 
     const unsaved = await this.saveNewPhotos(competition.id, competition.session, photosDir);
     const session = this.withoutPhotos(this.sanitizeSessionForStorage(competition.session), unsaved);
-    await withSessionLock(competition.id, () => this.storage!.writeJSON(competitionDir, 'session.json', session));
+    await withSessionLock(competition.id, async () => {
+      // Again: storing the photos may have taken long enough for the user to go
+      // to the start page and delete the competition (review of 2026-12-28).
+      await this.assertNotDeleted(competition.id, competitionDir);
+      await this.storage!.writeJSON(competitionDir, 'session.json', session);
+    });
     return { ...competition, session };
+  }
+
+  /**
+   * Reject with a `NotFoundError` when the start page deleted this competition.
+   *
+   * Deleting on the web empties the folder but cannot remove it, and a file
+   * written into it would bring the competition back (2026-12-28). The missing
+   * file alone does not mean that: after a delete that failed half way the
+   * competition is still listed, and the save has to write the file again. The
+   * folder is looked at first because it is much shorter to read than the list;
+   * one that cannot be listed is left to the write that follows.
+   */
+  private async assertNotDeleted(id: string, competitionDir: DirectoryHandle): Promise<void> {
+    const entries = await this.storage!.listDirectory(competitionDir).catch(() => null);
+    if (entries && !entries.some(e => e.name === 'session.json')
+      && await wasCompetitionDeleted(this.storage!, this.handles!.root, id)) {
+      throw Object.assign(new Error(`Competition ${id} was deleted`), { name: 'NotFoundError' });
+    }
   }
 
   /**

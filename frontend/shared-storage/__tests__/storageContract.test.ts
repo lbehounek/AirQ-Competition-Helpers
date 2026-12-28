@@ -162,10 +162,18 @@ describe.each([
     ['not listed and without a folder', true, '{"competitions":[{"id":"other"}]}', []],
     ['in a damaged list', false, '{"competitions":[', []],
     ['in a list that is missing', false, null, []],
+    ['not listed, and its map was only opened', true, '{"competitions":[]}', ['corridors/session.json']],
   ])('tells whether a competition was deleted: %s', async (_case, deleted, index, files) => {
     if (index !== null) await backend.putRaw('competitions-index.json', index);
     for (const file of files) await backend.putRaw(`competitions/c1/${file}`, '{}');
     expect(await wasCompetitionDeleted(storage, handles.root, 'c1')).toBe(deleted);
+  });
+
+  // An old bookmark made such folders, and people worked in them.
+  it.each(['{"markers":[{"id":"m1"}]}', '{"damaged'])('does not call a map with work deleted: %s', async (map) => {
+    await backend.putRaw('competitions-index.json', '{"competitions":[]}');
+    await backend.putRaw('competitions/c1/corridors/session.json', map);
+    expect(await wasCompetitionDeleted(storage, handles.root, 'c1')).toBe(false);
   });
 });
 

@@ -92,18 +92,32 @@ function LandingMain() {
   // The list is reloaded after every change; the offer counts once per visit.
   const cleanupReported = useRef(false)
 
+  // Loads overlap when the user changes something before the first one has looked
+  // into every folder. The last one started wins; an older one would bring back
+  // the competition just deleted, or a spinner that never ends (2026-12-28).
+  const latestLoad = useRef(0)
+
   const reload = useCallback(async () => {
+    const run = ++latestLoad.current
+    const outdated = () => run !== latestLoad.current
     setLoading(true)
     try {
       const next = await landingStorage.getIndex()
+      if (outdated()) return
       setIndex(next)
       setLoadFailed(false)
       const openId = next.activeCompetitionId
-      if (openId) setProgress({ id: openId, data: await landingStorage.getProgress(openId) })
+      if (openId) {
+        const data = await landingStorage.getProgress(openId)
+        if (outdated()) return
+        setProgress({ id: openId, data })
+      }
       // After the open competition is on screen: it needs a look into every folder.
       const dated = await landingStorage.withRealDates(next)
+      if (outdated()) return
       setIndex(dated)
       const candidates = await landingStorage.getCleanupCandidates(dated)
+      if (outdated()) return
       setCleanupCandidates(candidates)
       if (candidates.length > 0 && !cleanupReported.current) {
         cleanupReported.current = true
@@ -117,11 +131,12 @@ function LandingMain() {
         track('recovery_shown', { cause: repaired.cause, count: countBucket(repaired.competitionCount) })
       }
     } catch (e) {
+      if (outdated()) return
       console.error('Failed to load competitions:', e)
       setLoadFailed(true)
       track('list_load_failed')
     } finally {
-      setLoading(false)
+      if (!outdated()) setLoading(false)
     }
   }, [])
 
