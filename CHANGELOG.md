@@ -19,9 +19,14 @@ new desktop release.
   both tools. The tools are called the same everywhere ("Foto editor" in Czech).
 - **The guided tours of both tools no longer start by themselves.** They are offered on the first
   visit and start from the question mark in the bar.
-- **Web version only:** the start page shows how far the competition is and which step
-  comes next. A first visit begins with a form instead of an empty menu. Earlier
-  competitions stay stored, under "Older competitions".
+- **New start page:** it shows how far the competition is and which step comes next. The
+  first start begins with a form instead of an empty menu. The Windows app and the web
+  have the same page now.
+- **Windows app:** your other competitions are listed on the start page under "Other
+  competitions", with the last change and the number of photos, and can be searched when
+  there are more than 8. On the web, earlier competitions stay under "Older competitions".
+- **Windows app:** the folder of a new competition is chosen in the form and is optional;
+  the folder window no longer opens by itself. The tour of the old start page is gone.
 - **Web version only:** competitions are created, renamed and deleted on the start
   page only; the Photo Editor no longer has its own second set of these controls.
 

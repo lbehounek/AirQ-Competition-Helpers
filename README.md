@@ -40,7 +40,7 @@ Will be used to generate relay instructions for construction, which is feasible 
 ├── frontend/
 │   ├── photo-helper/           # Photo editor (React + TypeScript, Material UI)
 │   ├── map-corridors/          # Rally corridors helper (React + TypeScript)
-│   ├── landing/                # Start page of the web version (competitions)
+│   ├── landing/                # Start page of the web and of the Windows app (competitions)
 │   ├── desktop/                # Windows app (Electron)
 │   ├── competitions/           # Competition list logic shared with the start page
 │   └── shared-*/               # Code shared by the apps

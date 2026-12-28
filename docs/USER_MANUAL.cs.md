@@ -40,14 +40,13 @@ se nespouští, při první návštěvě se jen nabídne.
    obě verze používají stejnou datovou složku.
 2. Aplikace záměrně není podepsaná, takže při prvním spuštění Windows SmartScreen
    zobrazí *„Windows protected your PC"*. Klikněte na **More info → Run anyway**.
-3. Otevře se rozcestník se dvěma dlaždicemi — **Photo Helper** a
-   **Map Corridors** — plus přepínač jazyka (čeština / angličtina) a nastavení
-   Mapbox tokenu.
+3. Otevře se úvodní stránka. Poprvé se zeptá na název soutěže; v horní liště je
+   přepínač jazyka (čeština / angličtina).
 
 ### Jednorázové nastavení mapy (Mapbox token)
 
-Map Corridors vykresluje mapové podklady. V nastavení **Mapbox** (z rozcestníku
-nebo přímo v aplikaci) jednou vložte svůj přístupový token Mapbox; uloží se
+Map Corridors vykresluje mapové podklady. V menu **Nastavení → Mapbox Token**
+jednou vložte svůj přístupový token Mapbox; uloží se
 lokálně a používá se opakovaně. Bez tokenu se nemusí vykreslit mapový podklad,
 ale zbytek postupu funguje.
 
@@ -61,8 +60,12 @@ Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v n�
   a rovnou začnete umístěním fotek. Příště úvodní stránka ukáže, co je hotové (fotky na
   mapě, fotky bez polohy, fotky na listech), a zvýrazní krok, kterým pokračovat.
   **Začít novou soutěž** tu dosavadní nesmaže: najdete ji dole pod **Starší soutěže**.
-- **V aplikaci pro Windows** vyberte nebo vytvořte **soutěž** — každá je samostatným pracovním prostorem se
-  svými fotkami, tratí a nastavením. Přepnutí soutěže nikdy nemíchá data.
+- **V aplikaci pro Windows** je úvodní stránka stejná a ostatní soutěže máte na očích pod
+  ní, v seznamu **Další soutěže**, s datem poslední změny a počtem fotek. Tlačítkem
+  **Otevřít** na soutěž přepnete; když jich je víc než 8, přibude hledání. Každá soutěž je
+  samostatná a má své fotky, trať a nastavení.
+  Nové soutěži můžete určit i **složku soutěže**: každé ukládání pak začne v ní. Složka
+  je nepovinná a síťové složky použít nejde.
 - Když některé soutěže nikdo neměnil déle než 30 dní nebo jich máte víc než 10,
   nabídne úvodní obrazovka **Vyčistit**. Vypíše každou soutěž s datem poslední
   změny, počtem fotek a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy

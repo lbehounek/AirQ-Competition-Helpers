@@ -1,11 +1,12 @@
 # AirQ Competition Helpers - Desktop App
 
-Windows desktop application bundling both **Photo Helper** and **Map Corridors** tools for FAI Rally Flying competitions.
+Windows desktop application bundling the start page, **Photo Helper** and **Map Corridors** for FAI Rally Flying competitions.
 
 ## Overview
 
-This Electron-based desktop app wraps the two web applications into a single Windows executable:
+This Electron-based desktop app wraps the web applications into a single Windows executable:
 
+- **Start page** (`frontend/landing`): the same page as on the web, with the library of competitions
 - **Photo Helper**: Photo organization and labeling for competition photos
 - **Map Corridors**: Interactive corridor visualization for rally flying
 
@@ -29,7 +30,7 @@ pnpm install
 ### 2. Build and Package
 
 ```bash
-# Build both apps and create BOTH Windows executables
+# Build the apps and create BOTH Windows executables
 cd frontend/desktop
 pnpm run package
 ```
@@ -45,7 +46,7 @@ The outputs will be in the `dist/` folder:
 ### Alternative Commands
 
 ```bash
-# Build both apps + both installers (same as above)
+# Build the apps + both installers (same as above)
 pnpm run package
 
 # Only one of the two targets
@@ -72,8 +73,7 @@ bash build.sh package  # NSIS installer + portable .exe
 frontend/desktop/
   main.js           # Electron main process
   preload.js        # Secure IPC bridge
-  renderer/
-    index.html      # Landing page / app selector
+  lib/              # Logic of the main process, tested without Electron
   icons/
     icon.svg        # App icon source
     icon.ico        # Windows icon (see below)
@@ -109,7 +109,8 @@ magick convert -background none icons/icon.svg -resize 512x512 icons/icon.png
 
 1. **Electron** provides a Chromium-based window to run the web apps
 2. **Custom Protocol** (`app://`) serves the built app files securely
-3. **Landing Page** allows switching between Photo Helper and Map Corridors
+3. **Start page** (`app://home/`, built from `frontend/landing`) manages the competitions and opens both tools.
+   It reaches the disk only through `preload.js`; the main process is the only writer of the list
 4. **electron-builder** packages everything into Windows executables
 
 ### Startup
@@ -117,12 +118,13 @@ magick convert -background none icons/icon.svg -resize 512x512 icons/icon.png
 The bundled sample competition (developer builds only — `sample-data/` is
 gitignored, so release builds contain none) is copied in the **background**
 after the window opens, not before it. The IPC channels that observe the
-competitions index — `competition-list`, `storage-init`, `sample-is-pending`,
+competitions index — `competition-list`, `competition-library`,
+`competition-cleanup-candidates`, `storage-init`, `sample-is-pending`,
 `sample-clear-pending`, `navigate-to-app` — await that copy via `sampleReady`
 (`main.js`), so nothing can ever see an index without the sample. The logic
 itself lives in `lib/sampleCompetition.js` and is unit-tested; the *wiring* —
-that each of those five channels is still wrapped in `afterSample` — is pinned by
-`__tests__/sampleGate.test.js`, so adding a sixth gated channel means adding it
+that each of those channels is still wrapped in `afterSample` — is pinned by
+`__tests__/sampleGate.test.js`, so adding another gated channel means adding it
 to that test's `GATED_CHANNELS` list.
 
 ## Build Configuration
@@ -177,7 +179,7 @@ Ensure `icons/icon.ico` exists. Generate it from the SVG source.
 
 ### Testing Changes
 
-1. Make changes to either web app
+1. Make changes to any of the web apps
 2. Run `pnpm run build:apps` to rebuild
 3. Run `pnpm run dev` to test in Electron
 
@@ -208,7 +210,7 @@ git push origin desktop-v1.2.0
 ```
 
 This triggers the workflow which:
-1. Builds both React apps (photo-helper, map-corridors)
+1. Builds the three React apps (landing, photo-helper, map-corridors)
 2. Packages a Windows NSIS installer and a portable .exe
 3. Runs the unit tests and the end-to-end tests on the tagged commit
 4. Creates a **draft** GitHub Release with both .exe files, once the build and the unit tests have passed

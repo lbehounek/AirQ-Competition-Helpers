@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { sanitizeFileName, validateStoragePath, validateUserDir } = require('./pathValidation');
+const { lastWorkedOnMs } = require('./cleanupCandidates');
 const { readJsonFileResult, writeJsonFile } = require('./jsonFile');
 
 /**
@@ -70,10 +71,17 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
      * Returns its index entry. If the optional working folder is rejected (UNC,
      * device namespace, length cap, vanished between pick and create) the
      * competition is still created, and `workingDirRejected: true` lets the
-     * launcher say so instead of the user's pick disappearing silently (round-5
+     * start page say so instead of the user's pick disappearing silently (round-5
      * follow-up to feedback 2026-05-03).
+     *
+     * The discipline is stored with the rest in one write. Set by a second call,
+     * a failure in between would report an error over a competition that exists,
+     * and trying again would make another one.
      */
-    create(name, workingDir) {
+    create(name, workingDir, discipline = 'rally') {
+      if (discipline !== 'precision' && discipline !== 'rally') {
+        throw new Error(`Invalid discipline: ${discipline}`);
+      }
       const id = `comp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const now = new Date().toISOString();
       const index = readIndex();
@@ -94,7 +102,7 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
       const metadata = {
         id,
         name,
-        discipline: 'rally',
+        discipline,
         createdAt: now,
         lastModified: now,
         photoCount: 0,
@@ -155,7 +163,8 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
 
     /**
      * Delete a competition with its folder. Returns the id of the competition
-     * that is active afterwards, or null.
+     * that is active afterwards, or null. After the active one is deleted that is
+     * the one worked on last, not the first of the list, which is usually the oldest.
      */
     remove(id) {
       const index = readIndex();
@@ -164,7 +173,11 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
 
       index.competitions = index.competitions.filter((c) => c.id !== id);
       if (index.activeCompetitionId === id) {
-        const next = index.competitions[0];
+        const competitionsDir = path.join(getRoot(), 'competitions');
+        const [next] = index.competitions
+          .map((c) => ({ c, at: lastWorkedOnMs(c, competitionsDir) ?? -Infinity }))
+          .sort((a, b) => (a.at === b.at ? 0 : b.at - a.at)) // two unknown dates: Infinity - Infinity is NaN
+          .map(({ c }) => c);
         if (next) next.isActive = true;
         index.activeCompetitionId = next ? next.id : null;
       }

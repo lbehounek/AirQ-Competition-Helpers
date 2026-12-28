@@ -1,0 +1,59 @@
+import type {
+  CleanupCandidate,
+  CompetitionMetadata,
+  CompetitionsIndex,
+  Discipline,
+  IndexRecovery,
+} from '@airq/competitions'
+import type { CompetitionProgress } from './readProgress'
+
+/** The settings file of the Windows app (map keys, language) had to be repaired. */
+export interface ConfigRecovery {
+  /** False: there was no good copy, so the map keys have to be entered again. */
+  restored: boolean
+  /** Name of the copy kept of the damaged file. */
+  damagedCopy: string
+}
+
+/** Repairs the user has to be told about. */
+export interface RecoveryNotices {
+  index?: IndexRecovery
+  config?: ConfigRecovery
+}
+
+/** The new competition, and whether its folder had to be left out. */
+export type CreatedCompetition = CompetitionMetadata & {
+  /** The chosen folder cannot be used; the competition exists without it. */
+  workingDirRejected?: boolean
+}
+
+/**
+ * All the start page needs from the storage of competitions. The web keeps them in
+ * the browser (`landingStorage.ts`). In the Windows app the main process does, and
+ * the page only asks it (`desktopStorage.ts`). `platform.ts` chooses.
+ */
+export interface StartPageStorage {
+  /** The list. Rejects when it cannot be read, and has changed nothing then. */
+  getIndex(): Promise<CompetitionsIndex>
+  /** Repairs not shown yet. Ask after `getIndex()`, which is what repairs. Never rejects. */
+  takeRecovery(): Promise<RecoveryNotices>
+  /** The user has read the notice. */
+  dismissRecovery(kind: keyof RecoveryNotices): Promise<void>
+  /** Create a competition and make it the open one. `workingDir` is for Windows only. */
+  createCompetition(name: string, discipline: Discipline, workingDir?: string): Promise<CreatedCompetition>
+  rename(id: string, name: string): Promise<void>
+  setDiscipline(id: string, discipline: Discipline): Promise<void>
+  setActive(id: string): Promise<void>
+  /** Delete a competition with its photos. The entry stays if files remain. */
+  deleteCompetition(id: string): Promise<unknown>
+  /** What to suggest for deletion; never the open competition. */
+  getCleanupCandidates(index: CompetitionsIndex): Promise<CleanupCandidate[]>
+  /**
+   * Delete one listed competition, checked again right before. Rejects with
+   * `CandidateSparedError` when it was opened or changed since it was listed;
+   * one that is already gone counts as deleted.
+   */
+  cleanUpCompetition(candidate: CleanupCandidate): Promise<void>
+  /** How far the competition is. Never rejects. */
+  getProgress(id: string): Promise<CompetitionProgress>
+}

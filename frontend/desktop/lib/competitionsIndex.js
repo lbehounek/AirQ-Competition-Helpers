@@ -1,7 +1,7 @@
 // The competitions index (`competitions-index.json`) on the desktop.
 //
 // THE RULE (STO-03, SEC-01): the index is a derived file. What the user must not
-// lose are the competition folders, and the index is the only way the launcher
+// lose are the competition folders, and the index is the only way the start page
 // reaches them. So a new index is created only when the file is CONFIRMED
 // missing; a damaged one is first copied aside and then rebuilt from the folders;
 // and when it cannot be read at all, nothing is written and the caller gets an
@@ -48,7 +48,7 @@ const dateFromId = (id) => {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 };
 
-/** Does the entry carry every field the launcher reads without checking? */
+/** Does the entry carry every field the start page reads without checking? */
 const isUsableEntry = (entry) => {
   const c = asRecord(entry);
   return Boolean(
@@ -201,7 +201,7 @@ function saveCompetitionsIndex(rootPath, index, log = console) {
  *
  * Returns `{ index, recovery }`. `recovery` is null when the index was fine, else
  * `{ cause: 'damaged'|'missing', damagedCopy, competitionCount,
- * unknownDiscipline }` for the launcher to show. Throws, having overwritten
+ * unknownDiscipline }` for the start page to show. Throws, having overwritten
  * nothing, when the index or the folders cannot be read, or when the repair
  * cannot be stored.
  *

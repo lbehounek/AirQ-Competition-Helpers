@@ -158,7 +158,9 @@ ignore the result:
   each delete (`isStillCandidate`) and spares what was opened or changed since
   the dialog listed it. `deleteCandidates` reports those as `spared`, apart from
   `failed`; every surface names both, but offers a retry only for failed ones.
-  The launcher has its own copy of that loop in `renderer/app.js`.
+  The start page of the Windows app is the same page (`landing`); its
+  `services/desktopStorage.ts` asks the main process for the candidates again
+  before each delete, because only that process may write the index.
 
 ---
 
@@ -277,7 +279,8 @@ file that is only being created can still be left empty if the tab dies first.
   answers, including for damaged and unreadable files.
 - `competitions/__tests__/indexStore.test.mjs`,
   `landing/src/__tests__/unreadableIndex.test.tsx`,
-  `desktop/__tests__/mainProcess.test.js`, `atomicWrite.test.js`,
+  `landing/src/__tests__/windows.test.tsx` (the start page over the real
+  `main.js`), `desktop/__tests__/mainProcess.test.js`, `atomicWrite.test.js`,
   `competitionsIndexParity.test.js` — damaged and unreadable files.
 - `map-corridors/src/__tests__/sessionSafety.test.tsx` — the Map Corridors section
   above, with the real app over an in-memory file system.

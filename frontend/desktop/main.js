@@ -11,11 +11,12 @@ const { loadCompetitionsIndex, saveCompetitionsIndex } = require('./lib/competit
 const { createCompetitionLibrary, requireCompetition } = require('./lib/competitionLibrary');
 const { openExternalSafely, handleNavigation } = require('./lib/externalUrl');
 const { buildTokenDialogHtml } = require('./lib/tokenDialog');
+const { APP_FOLDERS, resolveAppUrl } = require('./lib/appFiles');
 
 // What was repaired and the user has not acknowledged yet, by kind: `index` (the
 // list of competitions) and `config` (settings with the map keys). A repair can
-// happen in any handler, even before the launcher has loaded, so it is kept here
-// until the launcher has shown it and the user has dismissed it.
+// happen in any handler, even before the start page has loaded, so it is kept here
+// until the start page has shown it and the user has dismissed it.
 const recoveryNotices = new Map();
 
 // Per-dialog CSP nonce. Modal dialogs are loaded via `data:` URLs which inherit
@@ -85,75 +86,6 @@ function getResourcePath() {
   return path.join(process.resourcesPath);
 }
 
-/**
- * Resolve an `app://` URL to an absolute path on disk.
- *
- * Returns the file path to serve, or `null` when the request is for a build
- * asset under `<app>/assets/` that does not exist — the caller turns that into
- * a 404 (see `setupProtocol`). Every other miss inside a sub-app falls back to
- * that app's index.html so client-side routes keep working.
- *
- * @param {string} requestUrl the full `app://…` request URL
- * @returns {string|null} absolute file path, or null for a missing build asset
- */
-function resolveAppUrl(requestUrl) {
-  let url = requestUrl.replace('app://', '');
-  url = url.split('?')[0].split('#')[0];
-  url = decodeURIComponent(url);
-  if (process.platform === 'win32' && url.startsWith('/')) {
-    url = url.substring(1);
-  }
-
-  const resourcePath = getResourcePath();
-  let filePath;
-  let baseDir;
-
-  if (url.startsWith('photo-helper/')) {
-    baseDir = isDev
-      ? path.join(resourcePath, 'photo-helper', 'dist')
-      : path.join(resourcePath, 'photo-helper');
-    filePath = path.join(baseDir, url.replace('photo-helper/', ''));
-  } else if (url.startsWith('map-corridors/')) {
-    baseDir = isDev
-      ? path.join(resourcePath, 'map-corridors', 'dist')
-      : path.join(resourcePath, 'map-corridors');
-    filePath = path.join(baseDir, url.replace('map-corridors/', ''));
-  } else if (url.startsWith('home/')) {
-    baseDir = path.join(__dirname, 'renderer');
-    filePath = path.join(baseDir, url.replace('home/', ''));
-  } else {
-    baseDir = path.join(__dirname, 'renderer');
-    filePath = path.join(baseDir, url);
-  }
-
-  // Path traversal protection: ensure resolved path stays within base directory
-  const resolvedBase = path.resolve(baseDir);
-  const resolvedFile = path.resolve(filePath);
-  if (!resolvedFile.startsWith(resolvedBase + path.sep) && resolvedFile !== resolvedBase) {
-    filePath = path.join(resolvedBase, 'index.html');
-  }
-
-  // SPA fallback: if the file doesn't exist, serve the app's index.html so
-  // client-side routes resolve.
-  //
-  // EXCEPT under `<app>/assets/`, where Vite's content-hashed bundles live: a
-  // missing chunk there means a stale cached index.html is asking for a file we
-  // renamed in a later build. Handing it index.html answers a <script src> with
-  // HTML and a 200, and the renderer dies on "Unexpected token '<'" — a symptom
-  // that points nowhere near the real cause. Fail loudly with a 404 instead.
-  if (url.startsWith('photo-helper/') || url.startsWith('map-corridors/')) {
-    const appName = url.startsWith('photo-helper/') ? 'photo-helper' : 'map-corridors';
-    try { fs.statSync(filePath); } catch {
-      if (url.startsWith(`${appName}/assets/`)) return null;
-      filePath = isDev
-        ? path.join(resourcePath, appName, 'dist', 'index.html')
-        : path.join(resourcePath, appName, 'index.html');
-    }
-  }
-
-  return filePath;
-}
-
 const CSP = "default-src 'self' app: blob: data:; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' app:; style-src 'self' 'unsafe-inline' app:; img-src 'self' app: blob: data: https:; connect-src 'self' app: blob: data: https:; worker-src 'self' blob:";
 
 // Create custom protocol to serve local files
@@ -161,12 +93,10 @@ const CSP = "default-src 'self' app: blob: data:; script-src 'self' 'unsafe-eval
 function setupProtocol() {
   protocol.handle('app', async (request) => {
     try {
-      const filePath = resolveAppUrl(request.url);
-      // `null` = a missing file under `<app>/assets/`; see resolveAppUrl. Serve
-      // a real 404 rather than the SPA index.html, so a stale asset reference
-      // fails as a missing script instead of as broken JS.
+      const filePath = resolveAppUrl(request.url, { resourcePath: getResourcePath(), isDev });
+      // `null` = a missing build asset or an unknown app; see lib/appFiles.js.
       if (filePath === null) {
-        console.warn(`Protocol handler: missing build asset ${request.url}`);
+        console.warn(`Protocol handler: nothing to serve for ${request.url}`);
         return new Response('Not Found', { status: 404 });
       }
       const fileUrl = pathToFileURL(filePath).href;
@@ -226,7 +156,7 @@ function createWindow() {
     mainWindow.show();
   });
 
-  // Load the landing page
+  // Load the start page (frontend/landing)
   mainWindow.loadURL('app://home/index.html');
 
   // Open DevTools in development — but NOT under E2E, where the DevTools window
@@ -270,37 +200,37 @@ function buildCompetitionQuery(competitionId) {
   }
 }
 
-// Handle navigation between apps
-// Gated on `sampleReady`: reads the index for the discipline query string.
-safeHandle('navigate-to-app', afterSample(async (event, appName, competitionId) => {
-  const qs = buildCompetitionQuery(competitionId);
-  // Flush cache on every navigation in dev so rebuilt sub-app bundles
-  // replace the old ones. Electron's HTTP cache can otherwise hand the
-  // navigating window a stale index.html whose <script src> points at a
-  // bundle hash we've since replaced in `dist/`.
-  if (isDev && mainWindow) {
+/**
+ * Show one of the built apps in the main window.
+ *
+ * In development the HTTP cache is flushed first: it can otherwise hand the
+ * window a stale index.html whose <script src> points at a bundle hash that has
+ * since been replaced in `dist/`. A failed flush does not block the navigation,
+ * but it is logged, because it brings back the stale-bundle bug documented in
+ * `.claude/skills/windows-app/SKILL.md`.
+ */
+async function openPage(url) {
+  if (!mainWindow) return;
+  if (isDev) {
     try {
       await mainWindow.webContents.session.clearCache();
     } catch (err) {
-      // Don't block navigation on cache-flush failures, but do surface them —
-      // a silent failure here reintroduces the stale-bundle bug documented in
-      // `.claude/skills/windows-app/SKILL.md`.
-      console.warn('[navigate-to-app] session.clearCache() failed; bundle may be stale:', err);
+      console.warn('[openPage] session.clearCache() failed; bundle may be stale:', err);
     }
   }
-  if (appName === 'photo-helper') {
-    mainWindow.loadURL(`app://photo-helper/index.html${qs}`);
-  } else if (appName === 'map-corridors') {
-    mainWindow.loadURL(`app://map-corridors/index.html${qs}`);
-  } else if (appName === 'home') {
-    mainWindow.loadURL('app://home/index.html');
-  }
+  mainWindow.loadURL(url);
+}
+
+// Handle navigation between apps
+// Gated on `sampleReady`: reads the index for the discipline query string.
+safeHandle('navigate-to-app', afterSample(async (event, appName, competitionId) => {
+  if (!Object.hasOwn(APP_FOLDERS, appName)) throw new Error(`Unknown app: ${appName}`);
+  const query = appName === 'home' ? '' : buildCompetitionQuery(competitionId);
+  await openPage(`app://${appName}/index.html${query}`);
 }));
 
 // Handle going back to home
-safeHandle('go-home', () => {
-  mainWindow.loadURL('app://home/index.html');
-});
+safeHandle('go-home', () => openPage('app://home/index.html'));
 
 // Handle config get/set
 safeHandle('get-config', (event, key) => {
@@ -421,8 +351,9 @@ function safeHandle(channel, fn) {
 //     CompetitionService.initialize → storage.init; map-corridors'
 //     ElectronStorage.init), and photo-helper rewrites an index that looks
 //     empty, so it must not run before the sample is in it.
-//   - `competition-list` is the first call the launcher makes
-//     (renderer/app.js) and what map-corridors' App.tsx calls directly at mount.
+//   - `competition-library` is the first call the start page makes
+//     (landing/src/services/desktopStorage.ts), and `competition-list` is what
+//     map-corridors' App.tsx calls directly at mount.
 // The wait is zero in release builds, which bundle no sample.
 //
 // RULE: any new IPC handler that reads competitions-index.json or the
@@ -520,7 +451,7 @@ function startSampleCompetition() {
   } catch (e) {
     console.warn('[sample] start failed:', e);
     // `sampleReady` keeps its resolved value — a broken sample must never wedge
-    // the launcher or either sub-app.
+    // the start page or either sub-app.
   }
 }
 
@@ -649,7 +580,7 @@ function readCompetitionsIndex() {
   if (recovery) {
     recoveryNotices.set('index', recovery);
     // The menu shortcuts open the competition named in the config. Keep it equal
-    // to the one the launcher now shows as active.
+    // to the one the start page now shows as active.
     if (getConfigValue('activeCompetitionId') !== index.activeCompetitionId) {
       setConfigValue('activeCompetitionId', index.activeCompetitionId);
     }
@@ -669,7 +600,7 @@ const competitionLibrary = createCompetitionLibrary({
 });
 
 // Repairs the user has not acknowledged yet, as `{ index?, config? }`. They stay
-// until dismissed, so a reload of the launcher shows them again.
+// until dismissed, so a reload of the start page shows them again.
 safeHandle('recovery-notices-get', async () => Object.fromEntries(recoveryNotices));
 safeHandle('recovery-notices-dismiss', async (event, kind) => {
   recoveryNotices.delete(kind);
@@ -681,23 +612,38 @@ safeHandle('competition-list', afterSample(async () => {
   return readCompetitionsIndex();
 }));
 
-// Competitions the launcher may offer for deletion (never the active one).
-// Read-only: the launcher confirms with the user, then calls `competition-delete`
+const { findCleanupCandidates, withFactsFromDisk } = require('./lib/cleanupCandidates');
+const getCompetitionsPath = () => path.join(getPhotoSessionsPath(), 'competitions');
+
+// The same list for the start page, which shows when each competition was last
+// changed and how many photos it has. The index alone is wrong about both: Map
+// Corridors saves the route without touching it, and it counts only the photos on
+// the sheets. Read here rather than in the page, which would have to pull every
+// route through IPC for one date. Gated on `sampleReady`: reads the index.
+safeHandle('competition-library', afterSample(async () => {
+  const index = readCompetitionsIndex();
+  const competitions = await Promise.all(
+    index.competitions.map((c) => withFactsFromDisk(c, getCompetitionsPath())),
+  );
+  return { ...index, competitions };
+}));
+
+// Competitions the start page may offer for deletion (never the active one).
+// Read-only: the page confirms with the user, then calls `competition-delete`
 // per competition. Gated on `sampleReady`: reads the competitions index.
-const { findCleanupCandidates } = require('./lib/cleanupCandidates');
 safeHandle('competition-cleanup-candidates', afterSample(async () => (
-  findCleanupCandidates(readCompetitionsIndex(), path.join(getPhotoSessionsPath(), 'competitions'))
+  findCleanupCandidates(readCompetitionsIndex(), getCompetitionsPath())
 )));
 
 // Create a new competition
-safeHandle('competition-create', async (event, name, workingDir) => {
-  const metadata = competitionLibrary.create(name, workingDir);
+safeHandle('competition-create', async (event, name, workingDir, discipline) => {
+  const metadata = competitionLibrary.create(name, workingDir, discipline);
   // Store in config for quick access by menu shortcuts
   setConfigValue('activeCompetitionId', metadata.id);
   return metadata;
 });
 
-// Native folder-picker dialog. Used by the launcher's "New competition"
+// Native folder-picker dialog. Used by the start page's "New competition"
 // flow so the user can lock in their project folder up front (feedback
 // 2026-05-03). The path is NOT persisted here — caller is responsible for
 // passing it to `competition-create` or `competition-set-working-dir`.
@@ -708,8 +654,7 @@ safeHandle('competition-create', async (event, name, workingDir) => {
 // (c) a successful pick. Round-5 follow-up: the previous shape returned
 // `null` for both cancel AND validation rejection, so a UNC pick (a normal
 // thing on a corporate network drive) was indistinguishable from cancel
-// and the renderer flipped the OK button to "Vytvořit bez složky" without
-// telling the user why.
+// and the renderer went on without a folder without telling the user why.
 safeHandle('pick-directory', async (event, defaultDir, title) => {
   const startDir = validateUserDir(defaultDir) || app.getPath('documents');
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -795,7 +740,7 @@ safeHandle('competition-set-discipline', async (event, id, discipline) => {
   return target;
 });
 
-// Rename a competition. Updates the index metadata `name` (what the launcher
+// Rename a competition. Updates the index metadata `name` (what the start page
 // dropdown and all menu shortcuts display) and the per-competition session.json.
 // Feedback 2026-05-30: "on homepage it is not possible to rename an existing
 // competition".
@@ -1322,31 +1267,17 @@ function createMenu(locale = 'cs') {
         {
           label: t.home,
           accelerator: 'Alt+Home',
-          click: () => {
-            if (mainWindow) {
-              mainWindow.loadURL('app://home/index.html');
-            }
-          }
+          click: () => openPage('app://home/index.html')
         },
         {
           label: t.photoHelper,
           accelerator: 'Alt+1',
-          click: () => {
-            if (mainWindow) {
-              const qs = buildCompetitionQuery(getConfigValue('activeCompetitionId'));
-              mainWindow.loadURL(`app://photo-helper/index.html${qs}`);
-            }
-          }
+          click: () => openPage(`app://photo-helper/index.html${buildCompetitionQuery(getConfigValue('activeCompetitionId'))}`)
         },
         {
           label: t.mapCorridors,
           accelerator: 'Alt+2',
-          click: () => {
-            if (mainWindow) {
-              const qs = buildCompetitionQuery(getConfigValue('activeCompetitionId'));
-              mainWindow.loadURL(`app://map-corridors/index.html${qs}`);
-            }
-          }
+          click: () => openPage(`app://map-corridors/index.html${buildCompetitionQuery(getConfigValue('activeCompetitionId'))}`)
         },
         { type: 'separator' },
         {

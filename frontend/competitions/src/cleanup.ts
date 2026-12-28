@@ -23,7 +23,7 @@ export interface DetectCleanupOptions {
  * `null` means "age unknown", and such a competition is never offered: we do
  * not suggest deleting something we cannot date.
  */
-function lastChangeMs(competition: CompetitionMetadata): number | null {
+export function lastChangeMs(competition: CompetitionMetadata): number | null {
   const changed = Date.parse(competition.lastModified);
   if (!Number.isNaN(changed)) return changed;
   const created = Date.parse(competition.createdAt);

@@ -36,7 +36,7 @@ async function listCompetitionIds(page: LaunchedApp['page']): Promise<string[]> 
 }
 
 // Verifies the bundled sample competition is PRELOADED on launch (main.js
-// ensureSampleCompetition) and shows up in the launcher's competition list as a
+// ensureSampleCompetition) and shows up on the start page as a
 // normal, clearly-marked competition. Runs only when a sample is bundled (the
 // dev/e2e build reads frontend/desktop/sample-data, which is present locally);
 // CI has no sample, so this is skipped there.
@@ -50,7 +50,7 @@ test.afterEach(async () => {
   await closeApp(launched);
 });
 
-test('preloaded sample competition appears in the launcher (when a sample is bundled)', async () => {
+test('preloaded sample competition appears on the start page (when a sample is bundled)', async () => {
   const { page } = launched;
   const sampleAvailable = await page.evaluate(async () => {
     const api = (window as unknown as { electronAPI?: { sample?: { manifest?: () => Promise<{ available?: boolean }> } } }).electronAPI;
@@ -85,13 +85,10 @@ test('preloaded sample competition appears in the launcher (when a sample is bun
   });
   expect(await listCompetitionIds(page)).toContain('sample-plasy-blue');
 
-  // The launcher lists competitions in #competition-select; the preloaded sample
-  // is marked VZOR / SAMPLE. This only waits for the renderer to paint the
-  // option — the copy itself is already done (the gated call above awaited it).
-  await expect(page.locator('#competition-select')).toBeVisible();
-  await expect.poll(async () =>
-    page.locator('#competition-select option').filter({ hasText: /VZOR|SAMPLE/ }).count(),
-  ).toBeGreaterThan(0);
+  // The only competition of a new user, marked VZOR / SAMPLE, so it is the open one.
+  // This only waits for the page to paint it — the copy itself is already done (the
+  // gated call above awaited it).
+  await expect(page.locator('main h1')).toHaveText(/VZOR|SAMPLE/);
 
   // When a finalized competition is bundled, it's preloaded with photos already
   // in the editor sets — so opening the Photo Editor DIRECTLY shows them (no need

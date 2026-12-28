@@ -9,7 +9,7 @@
 #   ./build.sh package  # Build NSIS installer + portable .exe (needs Developer Mode or CI)
 set -e
 
-# Validate the argument BEFORE the sub-app builds: they take ~25 s, and the
+# Validate the argument BEFORE the app builds: they take ~25 s, and the
 # accepted token was renamed from `portable` to `package` when the NSIS target
 # landed, so a stale invocation should fail immediately rather than after them.
 MODE="${1:-dir}"
@@ -26,7 +26,10 @@ esac
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 FRONTEND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-echo "=== Building sub-apps ==="
+echo "=== Building the start page and both tools ==="
+cd "$FRONTEND_DIR/landing"
+VITE_DESKTOP_BUILD=true pnpm run build
+
 cd "$FRONTEND_DIR/map-corridors"
 VITE_DESKTOP_BUILD=true pnpm run build
 

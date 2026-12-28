@@ -85,6 +85,12 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      - name: Build start page
+        working-directory: frontend
+        env:
+          VITE_DESKTOP_BUILD: 'true'
+        run: pnpm --filter @airq/landing build
+
       - name: Build Photo Helper
         working-directory: frontend
         env:

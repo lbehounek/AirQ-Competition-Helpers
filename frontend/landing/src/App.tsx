@@ -7,24 +7,26 @@ import type {
   CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
-  IndexRecovery,
 } from '@airq/competitions'
 import { shellText, type ShellStep } from '@airq/shared-shell'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
-import { landingStorage, type CompetitionProgress } from './services/landingStorage'
+import { platform, type AppName } from './services/platform'
 import { nextStep, type EditorProgress, type MapProgress } from './services/progress'
+import type { CompetitionProgress } from './services/readProgress'
+import type { RecoveryNotices } from './services/startPageStorage'
 import { alertWithButtonsSx } from './components/alertStyles'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
 import { CleanupBanner } from './components/CleanupBanner'
 import { CleanupDialog } from './components/CleanupDialog'
 import { CompetitionHeader } from './components/CompetitionHeader'
+import { CompetitionLibrary } from './components/CompetitionLibrary'
 import { DeleteDialog } from './components/DeleteDialog'
 import { LandingBar } from './components/LandingBar'
 import { MeasuringFooter } from './components/MeasuringFooter'
 import { NewCompetitionForm } from './components/NewCompetitionForm'
 import { OlderCompetitions } from './components/OlderCompetitions'
-import { RecoveryNotice } from './components/RecoveryNotice'
+import { ConfigNotice, RecoveryNotice } from './components/RecoveryNotice'
 import { StepCard, type Fact } from './components/StepCard'
 import { PhotosPicture, RoutePicture } from './components/StepPictures'
 
@@ -33,17 +35,13 @@ type AppStep = Exclude<ShellStep, 'home'>
 type CompetitionAction = UsageEvents['competition_action_failed']['action'] | 'rename'
 type Translate = ReturnType<typeof useI18n>['t']
 
+const { storage } = platform
+
 /** Where each step lives and what it is called in the usage reports. */
 const APPS = {
   map: { path: 'map-corridors', event: 'map_corridors' },
   editor: { path: 'photo-helper', event: 'photo_helper' },
-} as const satisfies Record<AppStep, { path: string; event: UsageEvents['app_opened']['app'] }>
-
-/** Address of an app with the competition it should open. */
-function buildSubAppUrl(step: AppStep, competitionId: string, discipline: Discipline): string {
-  const params = new URLSearchParams({ competitionId, discipline })
-  return `/${APPS[step].path}/?${params.toString()}`
-}
+} as const satisfies Record<AppStep, { path: AppName; event: UsageEvents['app_opened']['app'] }>
 
 /** A line per count that is not zero. */
 const counted = (t: Translate, kind: Fact['kind'], key: string, count: number): Fact[] =>
@@ -79,7 +77,9 @@ function LandingMain() {
   // Separate from `error`: a failed LOAD replaces the competition (an empty form
   // would read as "you have no competitions") and offers a retry.
   const [loadFailed, setLoadFailed] = useState(false)
-  const [recovery, setRecovery] = useState<IndexRecovery | null>(null)
+  const [recovery, setRecovery] = useState<RecoveryNotices>({})
+  /** The new competition had to be created without the chosen folder (Windows). */
+  const [folderDropped, setFolderDropped] = useState(false)
   const [index, setIndex] = useState<CompetitionsIndex | null>(null)
   /** Tied to its competition, so that it is never shown under another one. */
   const [progress, setProgress] = useState<{ id: string; data: CompetitionProgress } | null>(null)
@@ -95,32 +95,40 @@ function LandingMain() {
   const reload = useCallback(async () => {
     setLoading(true)
     try {
-      const next = await landingStorage.getIndex()
+      const next = await storage.getIndex()
       setIndex(next)
       setLoadFailed(false)
       const openId = next.activeCompetitionId
-      if (openId) setProgress({ id: openId, data: await landingStorage.getProgress(openId) })
-      const candidates = await landingStorage.getCleanupCandidates(next)
+      if (openId) setProgress({ id: openId, data: await storage.getProgress(openId) })
+      const candidates = await storage.getCleanupCandidates(next)
       setCleanupCandidates(candidates)
       if (candidates.length > 0 && !cleanupReported.current) {
         cleanupReported.current = true
         track('cleanup_offered', { count: countBucket(candidates.length) })
       }
-      // Only ever set, never cleared here: the notice stays until dismissed, not
-      // until the next reload that happens to find a healthy index.
-      const repaired = landingStorage.takeRecovery()
-      if (repaired) {
-        setRecovery(repaired)
-        track('recovery_shown', { cause: repaired.cause, count: countBucket(repaired.competitionCount) })
-      }
     } catch (e) {
       console.error('Failed to load competitions:', e)
       setLoadFailed(true)
       track('list_load_failed')
-    } finally {
-      setLoading(false)
     }
+    // Asked for after a failure too: the settings may have been repaired although
+    // the list is unavailable. Only ever added, never cleared here: a notice stays
+    // until dismissed, not until the next reload that finds everything healthy.
+    const repaired = await storage.takeRecovery()
+    setRecovery((shown) => ({ ...shown, ...repaired }))
+    if (repaired.index) {
+      const { cause, competitionCount } = repaired.index
+      track('recovery_shown', { cause, count: countBucket(competitionCount) })
+    }
+    setLoading(false)
   }, [])
+
+  /** Take a notice off the page; the Windows app then stops keeping it. */
+  const dismissRecovery = (kind: keyof RecoveryNotices) => {
+    setRecovery((shown) => ({ ...shown, [kind]: undefined }))
+    // Not worth an error on the page: the notice only comes back at the next start.
+    storage.dismissRecovery(kind).catch((e) => console.error('Failed to dismiss a notice:', e))
+  }
 
   useEffect(() => {
     reload()
@@ -147,11 +155,19 @@ function LandingMain() {
   const discipline: Discipline = active?.discipline ?? 'rally'
   const shown = active && progress?.id === active.id ? progress.data : null
 
-  /** Leave for a step. The button shows it until the browser has the next page. */
-  const open = (step: AppStep, id: string, kind: Discipline) => {
+  /** Leave for a step. The button shows it until the next page is here. Resolves to false when it failed. */
+  const open = async (step: AppStep, id: string, kind: Discipline) => {
     setLeavingTo(step)
     track('app_opened', { app: APPS[step].event, discipline: kind })
-    window.location.href = buildSubAppUrl(step, id, kind)
+    try {
+      await platform.openApp(APPS[step].path, id, kind)
+      return true
+    } catch (e) {
+      console.error('Failed to open an app:', e)
+      setLeavingTo(null)
+      setError(t('competition.openFailed'))
+      return false
+    }
   }
 
   /** Show why a change was not stored, in the user's language. */
@@ -181,12 +197,20 @@ function LandingMain() {
     return true
   }
 
-  const create = async (name: string, kind: Discipline) => {
+  /** Create a competition and go on to the map. Resolves to false when it failed. */
+  const create = async (name: string, kind: Discipline, folder?: string) => {
     setError(null)
     try {
-      const created = await landingStorage.createCompetition(name, kind)
+      const created = await storage.createCompetition(name, kind, folder)
       track('competition_created', { total: countBucket(competitions.length + 1) })
-      open('map', created.id, kind)
+      // Without the folder it was meant to have, stay: on the map nobody would learn
+      // of it. The competition exists either way, so the form has done its work even
+      // when the map does not open, and trying again would create a second one.
+      if (created.workingDirRejected) setFolderDropped(true)
+      if (created.workingDirRejected || !(await open('map', created.id, kind))) {
+        await reload()
+        setCreating(false)
+      }
       return true
     } catch (e) {
       console.error('Failed to create:', e)
@@ -215,16 +239,32 @@ function LandingMain() {
     )
   }
 
-  const olderList = (
+  const others = competitions.filter((c) => c.id !== activeId)
+  /** Open another competition here, on the start page. */
+  const select = (id: string) =>
+    change('select', () => storage.setActive(id), () => { track('competition_selected'); setCreating(false) })
+  const olderList = platform.isDesktop ? (
+    <CompetitionLibrary
+      // Mounted anew like the list below, which here empties the search field.
+      key={`library-${activeId}`}
+      competitions={others}
+      busy={loading || leavingTo !== null}
+      onOpen={async (id) => {
+        // The opened competition is at the top, which a long list has pushed away.
+        if (await select(id)) document.documentElement.scrollTop = 0
+      }}
+      onDelete={setToDelete}
+    />
+  ) : (
     <OlderCompetitions
       // Mounted anew when the open competition changes: the list closes again.
       // Prefixed: the header next to it is keyed by the same id, and with two equal
       // keys React kept the header of the previous competition on the page.
       key={`older-${activeId}`}
-      competitions={competitions.filter((c) => c.id !== activeId)}
+      competitions={others}
       busy={loading || leavingTo !== null}
       defaultExpanded={!active}
-      onOpen={(id) => change('select', () => landingStorage.setActive(id), () => { track('competition_selected'); setCreating(false) })}
+      onOpen={select}
       onDelete={setToDelete}
     />
   )
@@ -240,12 +280,18 @@ function LandingMain() {
       <Container component="main" maxWidth="md" sx={{ pt: { xs: 3, sm: 5 }, pb: 6 }}>
         <Stack spacing={3}>
           {error && (
-            <Alert severity="error" onClose={() => setError(null)}>
+            <Alert severity="error" onClose={() => setError(null)} closeText={t('app.close')}>
               {error}
             </Alert>
           )}
 
-          {recovery && <RecoveryNotice recovery={recovery} onDismiss={() => setRecovery(null)} />}
+          {recovery.index && <RecoveryNotice recovery={recovery.index} onDismiss={() => dismissRecovery('index')} />}
+          {recovery.config && <ConfigNotice recovery={recovery.config} onDismiss={() => dismissRecovery('config')} />}
+          {folderDropped && (
+            <Alert severity="warning" onClose={() => setFolderDropped(false)} closeText={t('app.close')}>
+              {t('folder.dropped')}
+            </Alert>
+          )}
 
           {loadFailed ? (
             <Alert
@@ -295,9 +341,9 @@ function LandingMain() {
                 key={active.id}
                 competition={active}
                 discipline={discipline}
-                onRename={(name) => change('rename', () => landingStorage.rename(active.id, name))}
+                onRename={(name) => change('rename', () => storage.rename(active.id, name))}
                 onDiscipline={async (next) => {
-                  await change('discipline', () => landingStorage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
+                  await change('discipline', () => storage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
                 }}
                 onDelete={() => setToDelete(active)}
               />
@@ -308,7 +354,7 @@ function LandingMain() {
                   Boolean(shown!.editor && shown!.editor.track + shown!.editor.turning + shown!.editor.waiting > 0))}
               </Stack>
               <Box>
-                <Button variant="outlined" startIcon={<AddIcon />} disabled={leavingTo !== null} onClick={() => setCreating(true)}>
+                <Button data-action="new" variant="outlined" startIcon={<AddIcon />} disabled={leavingTo !== null} onClick={() => setCreating(true)}>
                   {t('competition.new')}
                 </Button>
               </Box>
@@ -331,7 +377,7 @@ function LandingMain() {
           {cleanupOpen && (
             <CleanupDialog
               candidates={cleanupCandidates}
-              onDelete={(candidate) => landingStorage.cleanUpCompetition(candidate)}
+              onDelete={(candidate) => storage.cleanUpCompetition(candidate)}
               onDeleted={reload}
               onClose={() => setCleanupOpen(false)}
             />
@@ -341,7 +387,7 @@ function LandingMain() {
             <DeleteDialog
               name={toDelete.name}
               onConfirm={async () => {
-                await change('delete', () => landingStorage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
+                await change('delete', () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
               }}
               onClose={() => setToDelete(null)}
             />
@@ -353,6 +399,8 @@ function LandingMain() {
 }
 
 export default function App() {
+  // The Windows app always has its storage and is not measured: no gate, no footer.
+  if (platform.isDesktop) return <LandingMain />
   return (
     // The footer stays at the bottom of a short page and is there for an
     // unsupported browser too, because that visit is measured as well.

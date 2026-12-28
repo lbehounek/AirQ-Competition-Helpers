@@ -14,8 +14,9 @@ frontend/
 ├── desktop/           # Electron main process
 │   ├── main.js        # Main process entry, IPC handlers, menu
 │   ├── preload.js     # Context bridge for renderer
-│   ├── renderer/      # Landing page HTML/CSS/JS
+│   ├── lib/           # Main-process logic, tested without Electron
 │   └── package.json   # Electron dependencies & build config
+├── landing/           # Start page React app, the same one as on the web
 ├── map-corridors/     # Map Corridors React app
 ├── photo-helper/      # Photo Helper React app
 ```
@@ -32,9 +33,10 @@ cd frontend/desktop && bash build.sh package # NSIS installer + portable .exe
 Or manually:
 
 ```bash
-# 1. Build sub-apps
-cd frontend/map-corridors && VITE_DESKTOP_BUILD=true npm run build
-cd frontend/photo-helper && VITE_DESKTOP_BUILD=true npm run build
+# 1. Build the start page and both tools
+cd frontend/landing && VITE_DESKTOP_BUILD=true pnpm run build
+cd frontend/map-corridors && VITE_DESKTOP_BUILD=true pnpm run build
+cd frontend/photo-helper && VITE_DESKTOP_BUILD=true pnpm run build
 
 # 2. Detect Electron version (hoisted in workspace, electron-builder can't find it)
 ELECTRON_VERSION=$(node -e "console.log(require('electron/package.json').version)")
@@ -52,7 +54,7 @@ Output: `frontend/desktop/dist/win-unpacked/AirQ Competition Helpers.exe`
 ### Known Issue: stale bundles after rebuild (dev mode)
 
 When you rebuild a sub-app and re-launch Electron (or navigate between sub-apps
-via the launcher), the window can keep running the **previous** JS bundle — the
+via the start page), the window can keep running the **previous** JS bundle — the
 console will show an `index-<old-hash>.js` in stack traces that doesn't match
 what's currently in `dist/`. Symptom: the fix you just made doesn't appear and
 reloading doesn't help.
@@ -174,6 +176,24 @@ custom `.nsh` script**. If one is ever needed, put it in
 directory (electron-builder's default `buildResources` location) is gitignored,
 so a script placed there would silently never be committed.
 
+## Start page (`app://home/`)
+
+Since 2026-12-28 it is `frontend/landing`, the page of the web; the hand-written
+`desktop/renderer` is gone. What differs on Windows is decided in one place,
+`landing/src/services/platform.ts`, by the presence of `window.electronAPI`:
+
+- **Storage:** `desktopStorage.ts` only asks over IPC. The main process stays the only
+  writer of the index, because it also keeps `activeCompetitionId`, the working folders and
+  the recovery notices.
+- **Library:** `CompetitionLibrary` instead of the folded "older competitions".
+- **Folder of a new competition:** `FolderField`, optional. When the main process refuses
+  it at the end (`workingDirRejected`), the page stays and says so.
+- **No footer and no reports:** the desktop build has no page tag.
+
+Tests: `landing/src/__tests__/windows.test.tsx` runs the page over the real `preload.js`
+and `main.js` (`desktop/__tests__/support/mainProcess.js`). Paths of `app://` are resolved
+in `desktop/lib/appFiles.js`; a missing file under `assets/` is a 404 for every app.
+
 ## Startup / sample competition
 
 The bundled sample competition is copied in the background **after** the window
@@ -183,7 +203,8 @@ and is unit-tested (`__tests__/sampleCompetition.test.js`); `main.js` starts it
 from `app.whenReady()` and exposes the promise as `sampleReady`.
 
 - **Gated** through `afterSample(...)` — they observe the competitions index or
-  the `.sample-pending` marker: `competition-list`, `storage-init`,
+  the `.sample-pending` marker: `competition-list`, `competition-library`,
+  `competition-cleanup-candidates`, `storage-init`,
   `sample-is-pending`, `sample-clear-pending`, `navigate-to-app`.
 - **Not gated**: `sample-manifest` and `sample-read-file` (the e2e spec calls
   `manifest()` first to decide whether to skip) and the menu's Alt+1/Alt+2
@@ -191,7 +212,7 @@ from `app.whenReady()` and exposes the promise as `sampleReady`.
 - **Rule:** any new IPC handler that reads `competitions-index.json` or
   `.sample-pending` must be wrapped in `afterSample`, or it can observe an index
   without the sample.
-- Callers worth remembering: `renderer/app.js` `loadCompetitions()`;
+- Callers worth remembering: `landing/src/services/desktopStorage.ts` `getIndex()`;
   map-corridors' `App.tsx`, which calls `competitions.list()` directly at mount;
   and both sub-apps' `storage.init()`.
 
@@ -202,14 +223,14 @@ response and a `clearCache()` on every navigation are all active.
 
 ## Testing Checklist
 
-1. Landing page loads correctly
+1. Start page loads: the form without a competition, otherwise the open one and "Další soutěže"
 2. Navigation to Photo Helper works
 3. Navigation to Map Corridors works
 4. Back to home navigation works (X button)
 5. Mapbox token settings dialog opens and saves
 6. External links open in default browser
 7. Menu items functional (zoom, fullscreen, devtools)
-8. Language switch persists across all apps (homepage, photo-helper, map-corridors)
+8. Language switch persists across all apps (start page, photo-helper, map-corridors)
 9. Menu labels update when language changes
 10. SVG flags display correctly (not emoji)
 
@@ -220,7 +241,8 @@ The app supports Czech (cs/cz) and English (en):
 - **Language persistence**: Stored in Electron config (`electronAPI.getConfig('locale')`) - shared across all apps
 - **Menu translations**: `main.js` has `menuTranslations` object, updated via `set-menu-locale` IPC
 - **React apps**: Each has `I18nContext.tsx` that reads/writes locale via Electron config
-- **Homepage**: `renderer/app.js` has full i18n system with `translations` object
+- **Start page**: `landing/src/contexts/I18nContext.tsx`. A text that must differ on Windows
+  (no "browser", no "tabs") has the same key again under `desktop` in `locales/*.json`
 
 When locale changes:
 1. React app calls `setLocale()`
@@ -249,7 +271,7 @@ release <tag> was not published". Re-running a published tag is refused. A dispa
 branch still only builds the exe as an artifact.
 
 The tag is made when a merge touches anything in the bundle: `desktop`,
-`photo-helper`, `map-corridors`, `shared-*`, `vite.chunks.ts` or the lockfile.
+`landing`, `photo-helper`, `map-corridors`, `shared-*`, `vite.chunks.ts` or the lockfile.
 `#none` in the PR title skips it.
 
 ### Every build: bump the version
@@ -275,7 +297,7 @@ git push origin desktop-v2.1.0
 ```
 
 This triggers `.github/workflows/build-desktop.yml` which:
-1. Builds both React apps
+1. Builds the three React apps
 2. Packages the NSIS installer + portable .exe
 3. Creates a draft GitHub Release with both .exe files, after the unit tests
 4. Publishes it, after the Playwright e2e suite
@@ -296,7 +318,7 @@ that will auto-tag — add a section to `CHANGELOG.md`:
 
 ### Added / Changed / Fixed / Security
 - One concise bullet per user-visible change, prefixed with the sub-app name
-  (**Photo Helper:** / **Map Corridors:** / **Desktop launcher:**) when applicable.
+  (**Photo Helper:** / **Map Corridors:** / **Start page:**) when applicable.
 ```
 
 Follow [Keep a Changelog](https://keepachangelog.com) conventions. Skip empty

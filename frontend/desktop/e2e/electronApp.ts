@@ -1,4 +1,4 @@
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -21,7 +21,7 @@ export interface LaunchedApp {
  * the "white screen on mount" class (e.g. a temporal-dead-zone ReferenceError)
  * that unit tests can't see in the packaged app.
  *
- * Requires the sub-apps to be built (served via the app:// protocol). Pass extra
+ * Requires the start page and both tools to be built (served via the app:// protocol). Pass extra
  * CLI/env if a test needs to seed a competition before the window opens.
  */
 export async function launchApp(): Promise<LaunchedApp> {
@@ -47,7 +47,6 @@ export async function launchApp(): Promise<LaunchedApp> {
       'airq.mapCorridors.onboarding.v1',
       'airq.mapCorridors.onboarding.v2',
       'airq.photoHelper.onboarding.v1',
-      'airq.launcher.onboarding.v1',
     ];
     try {
       for (const key of keys) window.localStorage.setItem(key, 'e2e');
@@ -56,13 +55,22 @@ export async function launchApp(): Promise<LaunchedApp> {
     }
   });
   // The init script applies to future loads; reload home so it also takes effect
-  // on the already-loaded launcher (suppresses its first-run tour deterministically).
+  // on the page that is already open.
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
   return { app, page, pageErrors, userDataDir };
 }
 
-/** Navigate the main window to a sub-app via the same IPC the launcher uses. */
+/**
+ * Wait until the start page shows its content: the open competition, or the form of
+ * the first visit. The bar alone is there while the list is still loading.
+ */
+export async function expectStartPage(page: Page): Promise<void> {
+  await expect(page.locator('[data-step="home"]')).toBeVisible();
+  await expect(page.locator('[data-card="map"], main form').first()).toBeVisible();
+}
+
+/** Navigate the main window to a sub-app via the same IPC the start page uses. */
 export async function navigateToApp(
   page: Page,
   appName: 'photo-helper' | 'map-corridors' | 'home',
@@ -80,7 +88,11 @@ export async function navigateToApp(
       api?.navigateToApp?.(name as string, id as string | undefined);
     },
     [appName, competitionId] as const,
-  );
+  ).catch((e: Error) => {
+    // The page this runs in is the one being left. When the next one is quick, it is
+    // gone before the call returns, which is success; `navigated` decides.
+    if (!e.message.includes('Execution context was destroyed')) throw e;
+  });
   await navigated;
   await page.waitForLoadState('domcontentloaded');
 }

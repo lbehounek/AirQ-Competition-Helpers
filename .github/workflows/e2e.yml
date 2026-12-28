@@ -1,8 +1,8 @@
 name: E2E (Electron)
 
 # Runs the Playwright end-to-end suite against the real Electron build. Electron
-# needs a desktop session, which the windows-latest runner provides. The sub-apps
-# are built first (served via the app:// protocol).
+# needs a desktop session, which the windows-latest runner provides. The start page
+# and both tools are built first (served via the app:// protocol).
 #
 # Also called by build-desktop.yml: a drafted Windows release goes public only
 # after this passes on the commit being released.
@@ -57,7 +57,7 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      - name: Build sub-apps (served via app:// in the Electron build)
+      - name: Build start page and tools (served via app:// in the Electron build)
         working-directory: frontend/desktop
         run: pnpm run build:apps
 

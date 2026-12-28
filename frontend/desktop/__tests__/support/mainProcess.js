@@ -7,17 +7,35 @@
 
 import Module, { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const MAIN = require.resolve('../../main.js');
+const PRELOAD = require.resolve('../../preload.js');
+
+/** Load a fresh copy of a CommonJS module that gets `electron` from here. */
+function loadWithElectron(file, electron) {
+  const originalLoad = Module._load;
+  Module._load = function load(request, ...rest) {
+    return request === 'electron' ? electron : originalLoad.call(this, request, ...rest);
+  };
+  try {
+    delete require.cache[file]; // each start is a new run of the app
+    require(file);
+  } finally {
+    Module._load = originalLoad;
+  }
+}
 
 /**
  * Start the main process over `userData`.
  *
  * `resourcesPath` is where a packaged app looks for the bundled sample; an empty
  * directory means a release without one. Returns `invoke(channel, ...args)`,
- * which calls a handler as the launcher would, plus what the app opened outside,
- * the windows it created and its menu.
+ * which calls a handler as the start page would, plus what the app opened outside,
+ * the windows it created, its menu, and `request(url)` for its `app://` files.
+ * `bridge()` is `window.electronAPI` as the real preload script makes it, and
+ * `pickFolder` is what the user does in the native folder window.
  */
 export async function startMainProcess({ userData, resourcesPath }) {
   const handlers = new Map();
@@ -25,6 +43,8 @@ export async function startMainProcess({ userData, resourcesPath }) {
   const external = [];
   const windows = [];
   let menuTemplate = null;
+  let serve = null;
+  const user = { pickFolder: async () => ({ canceled: true, filePaths: [] }) };
 
   class BrowserWindow {
     constructor(options) {
@@ -56,7 +76,7 @@ export async function startMainProcess({ userData, resourcesPath }) {
       quit: () => {},
     },
     BrowserWindow,
-    protocol: { registerSchemesAsPrivileged: () => {}, handle: () => {} },
+    protocol: { registerSchemesAsPrivileged: () => {}, handle: (_scheme, handler) => { serve = handler; } },
     ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); } },
     shell: { openExternal: async (url) => { external.push(url); } },
     globalShortcut: {},
@@ -64,29 +84,43 @@ export async function startMainProcess({ userData, resourcesPath }) {
       buildFromTemplate: (template) => { menuTemplate = template; return template; },
       setApplicationMenu: () => {},
     },
-    dialog: {},
-    net: {},
+    dialog: { showOpenDialog: (_window, options) => user.pickFolder(options) },
+    // The path itself is the answer: the tests ask which file would be sent.
+    net: { fetch: async (url) => new Response(fileURLToPath(url)) },
     clipboard: {},
     nativeImage: {},
     session: { defaultSession: { clearCache: async () => {} } },
   };
 
-  const originalLoad = Module._load;
-  Module._load = function load(request, ...rest) {
-    return request === 'electron' ? electron : originalLoad.call(this, request, ...rest);
-  };
   process.resourcesPath = resourcesPath;
-  try {
-    delete require.cache[MAIN]; // each start is a new run of the app
-    require(MAIN);
-    await new Promise((resolve) => { setImmediate(resolve); }); // whenReady().then(…)
-  } finally {
-    Module._load = originalLoad;
-  }
+  loadWithElectron(MAIN, electron);
+  await new Promise((resolve) => { setImmediate(resolve); }); // whenReady().then(…)
 
   const event = { senderFrame: { url: 'app://home/index.html' }, sender: { id: 1 } };
+  const invoke = (channel, ...args) => handlers.get(channel)(event, ...args);
   return {
-    invoke: (channel, ...args) => handlers.get(channel)(event, ...args),
+    invoke,
+    user,
+    menuLabels: () => menuTemplate.map((m) => m.label),
+    request: (url) => serve({ url }),
+    bridge: () => {
+      let exposed;
+      // The two things a page meets on the way: values arrive as copies, and an
+      // error as a new one with a prefixed message.
+      const overIpc = async (channel, ...args) => {
+        try {
+          return structuredClone(await invoke(channel, ...structuredClone(args)));
+        } catch (err) {
+          throw new Error(`Error invoking remote method '${channel}': ${err}`);
+        }
+      };
+      loadWithElectron(PRELOAD, {
+        contextBridge: { exposeInMainWorld: (_name, api) => { exposed = api; } },
+        ipcRenderer: { invoke: overIpc, on: () => {} },
+        webUtils: {},
+      });
+      return exposed;
+    },
     external,
     windows,
     /** Click a menu item, found by a predicate over its template. */
