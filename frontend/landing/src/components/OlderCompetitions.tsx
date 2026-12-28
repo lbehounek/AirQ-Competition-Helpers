@@ -7,6 +7,7 @@ import type { CompetitionMetadata } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
 
 interface Props {
+  /** With their real last change, see `landingStorage.withRealDates`. */
   competitions: CompetitionMetadata[]
   /** A change is being stored; nothing can be started meanwhile. */
   busy: boolean

@@ -38,6 +38,10 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Both tools:** a competition deleted on the start page while a tool still had it
+  open came back into the list. The tool now says that it no longer exists.
+- **Web version only:** after deleting the open competition, the one worked on last
+  opens, not the oldest one.
 - **Photo Placement (web version):** the name of the competition was missing in the
   header, in the exported KML and on the printed map.
 - **Both tools (web version):** the browser tab has an icon and a name in the chosen

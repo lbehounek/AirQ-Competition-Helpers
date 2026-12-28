@@ -11,8 +11,7 @@ import {
   loadOrCreateSessionId,
   type SafeReadStorage,
   type DirectoryHandle,
-  type ReadJSONResult,
-} from '@airq/shared-storage'
+  type ReadJSONResult, wasCompetitionDeleted } from '@airq/shared-storage'
 import { useSerialQueue } from './useSerialQueue'
 
 /**
@@ -140,10 +139,12 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
  *                 set when the user chose to start over and the copy of it could
  *                 not be stored, so the file was left alone.
  * - `unavailable` the storage or the file could not be read; a retry may help
+ * - `deleted`     the competition does not exist (any more)
  */
 export type SessionLoadError =
   | { kind: 'damaged'; copyFailed: boolean }
   | { kind: 'unavailable' }
+  | { kind: 'deleted' }
 
 export type CorridorsSession = {
   id: string
@@ -465,6 +466,34 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // (Phase 8 cross-app handoff). Null in the legacy flat-session path.
   const [competitionDir, setCompetitionDir] = useState<DirectoryHandle | null>(null)
 
+  // Where the open competition lives, for the check below.
+  const locationRef = useRef<{ root: DirectoryHandle; competitionId: string } | null>(null)
+  /**
+   * Close the map when its competition was deleted on the start page meanwhile.
+   * Called when the user returns to the page and after a failed write: a map left
+   * open would go on writing into the emptied folder (2026-12-28).
+   */
+  const closeIfDeleted = useCallback(async (): Promise<void> => {
+    const storage = storageRef.current
+    const location = locationRef.current
+    if (!storage || !location) return
+    if (!(await wasCompetitionDeleted(storage, location.root, location.competitionId))) return
+    // Another competition, or a new attempt, was opened during the check.
+    if (locationRef.current !== location || !isMountedRef.current) return
+    // The write targets first, as in the load effect: nothing may write any more.
+    sessionRef.current = null
+    storageRef.current = null
+    sessionDirRef.current = null
+    locationRef.current = null
+    pendingWriteRef.current = null
+    setSession(null)
+    setPhotosDir(null)
+    setCompetitionDir(null)
+    setSaveFailed(false)
+    setSaveStatus('idle')
+    setLoadError({ kind: 'deleted' })
+  }, [])
+
   /**
    * Queue one session write and report it in `saveStatus` / `saveFailed`.
    * Resolves with whether `next` (or something newer) reached the storage. Never
@@ -536,8 +565,9 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
       // While newer writes are queued the state is still "saving".
       if (writesInFlightRef.current === 0) setSaveStatus(saved ? 'saved' : 'failed')
     }
+    if (!saved) await closeIfDeleted()
     return saved
-  }, [enqueueSessionWrite])
+  }, [closeIfDeleted, enqueueSessionWrite])
 
   useEffect(() => {
     // Drop the live session BEFORE anything awaits. Partway through this effect
@@ -560,6 +590,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     // written to the competition.
     storageRef.current = null
     sessionDirRef.current = null
+    locationRef.current = null
     const discardDamaged = discardDamagedRef.current
     discardDamagedRef.current = false
     // Set when a newer load (a retry, another competition) has taken over, so a
@@ -611,6 +642,12 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
         if (competitionId) {
           // Scope under competitions/{competitionId}/{corridors,photos}/
           id = `corridors-${competitionId}`
+          // Before anything is created: an old bookmark or the Back button would
+          // otherwise make a folder and a file for a deleted competition.
+          if (await wasCompetitionDeleted(storage, handles.root, competitionId)) {
+            if (!cancelled) failLoad({ kind: 'deleted' })
+            return
+          }
           const competitionsDir = await storage.getDirectoryHandle(handles.root, 'competitions', { create: true })
           const compDir = await storage.getDirectoryHandle(competitionsDir, competitionId, { create: true })
           corridorsDir = await storage.getDirectoryHandle(compDir, 'corridors', { create: true })
@@ -651,6 +688,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
 
         storageRef.current = storage
         sessionDirRef.current = corridorsDir
+        locationRef.current = competitionId ? { root: handles.root, competitionId } : null
         setStorage(storage)
         setSessionId(id)
 
@@ -1090,5 +1128,6 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     flushSessionOnUnload,
     hasUnsavedSession,
     getLiveSession,
+    closeIfDeleted,
   }
 }

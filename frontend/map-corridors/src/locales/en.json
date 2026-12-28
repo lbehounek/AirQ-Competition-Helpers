@@ -231,6 +231,10 @@
     "failedDetail": "The latest changes could not be saved and exist only in this window. Check the free disk space and save them again. Do not close the window yet."
   },
   "load": {
+    "deleted": {
+      "title": "Competition not found",
+      "body": "It may have been deleted, or it was created in another browser or on another computer. Go back to the start and choose a competition there."
+    },
     "retry": "Try again",
     "loading": "Loading…",
     "unavailable": {

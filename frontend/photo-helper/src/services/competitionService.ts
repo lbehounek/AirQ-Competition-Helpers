@@ -22,6 +22,8 @@ import {
   type StorageInterface,
   type DirectoryHandle,
   type StorageHandles,
+  wasCompetitionDeleted,
+  withSessionLock,
 } from '@airq/shared-storage';
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 // By path, not as `@airq/competitions`: declaring the workspace dependency
@@ -387,6 +389,20 @@ export class CompetitionService {
     return competition;
   }
 
+  /**
+   * Whether the start page deleted this competition meanwhile. If so, whatever
+   * is still owed to it is dropped: there is nowhere to write it.
+   */
+  async wasDeleted(id: string): Promise<boolean> {
+    await this.ensureInitialized();
+    if (!await wasCompetitionDeleted(this.storage!, this.handles!.root, id)) return false;
+    this.pendingSessionWrites.delete(id);
+    this.unsavedPhotos.delete(id);
+    this.indexDirty.delete(id);
+    this.indexTouch.delete(id);
+    return true;
+  }
+
   async getCompetition(id: string): Promise<Competition | null> {
     await this.ensureInitialized();
 
@@ -489,6 +505,17 @@ export class CompetitionService {
       competition.id,
       { create: false }
     );
+    // Deleting on the web empties the folder but cannot remove it, and a file
+    // written into it would bring the competition back (2026-12-28). The missing
+    // file alone does not mean that: after a delete that failed half way the
+    // competition is still listed, and this save has to write the file again.
+    // The folder is looked at first because it is much shorter to read than the
+    // list; one that cannot be listed is left to the write below.
+    const entries = await this.storage!.listDirectory(competitionDir).catch(() => null);
+    if (entries && !entries.some(e => e.name === 'session.json')
+      && await wasCompetitionDeleted(this.storage!, this.handles!.root, competition.id)) {
+      throw Object.assign(new Error(`Competition ${competition.id} was deleted`), { name: 'NotFoundError' });
+    }
     const photosDir = await this.storage!.getDirectoryHandle(
       competitionDir,
       'photos',
@@ -497,7 +524,7 @@ export class CompetitionService {
 
     const unsaved = await this.saveNewPhotos(competition.id, competition.session, photosDir);
     const session = this.withoutPhotos(this.sanitizeSessionForStorage(competition.session), unsaved);
-    await this.storage!.writeJSON(competitionDir, 'session.json', session);
+    await withSessionLock(competition.id, () => this.storage!.writeJSON(competitionDir, 'session.json', session));
     return { ...competition, session };
   }
 

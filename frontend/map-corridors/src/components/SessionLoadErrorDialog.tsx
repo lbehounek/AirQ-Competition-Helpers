@@ -57,6 +57,21 @@ export function SessionLoadErrorDialog({ error, loading, onRetry, onStartEmpty, 
     )
   }
 
+  // Nothing to retry: the only way on is the list of competitions.
+  if (error.kind === 'deleted') {
+    return (
+      <Dialog open maxWidth="sm" fullWidth>
+        <DialogTitle>{t('load.deleted.title')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>{t('load.deleted.body')}</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="contained" onClick={onHome} startIcon={<Home />}>{t('app.backToMenu')}</Button>
+        </DialogActions>
+      </Dialog>
+    )
+  }
+
   const body = !damaged ? 'load.unavailable.body' : error.copyFailed ? 'load.damaged.copyFailed' : 'load.damaged.body'
   return (
     <Dialog open maxWidth="sm" fullWidth>

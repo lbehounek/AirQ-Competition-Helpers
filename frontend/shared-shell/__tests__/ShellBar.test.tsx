@@ -59,8 +59,19 @@ describe('ShellBar', () => {
   it('locks both steps, but not the start page, while there is no competition', async () => {
     await show({ competition: null, current: 'map' });
     expect(step('home').getAttribute('aria-label')).toBe('Nová soutěž');
-    expect([step('home').disabled, step('map').disabled, step('editor').disabled]).toEqual([false, true, true]);
+    expect(['home', 'map', 'editor'].map((id) => step(id).getAttribute('aria-disabled'))).toEqual([null, 'true', 'true']);
+    // The reason must reach the mouse and the keyboard; a `disabled` button takes neither.
     expect(step('editor').title).toBe('Nejdřív založte soutěž');
+    expect(step('editor').disabled).toBe(false);
+    await click(step('editor'));
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('does not claim there is no competition while the list is not known', async () => {
+    await show({ competition: null, competitionUnknown: true });
+    expect(step('home').getAttribute('aria-label')).toBe('Soutěž');
+    expect(step('map').title).not.toContain('založte');
+    expect(step('map').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('takes no second click while the app is saving before it leaves', async () => {

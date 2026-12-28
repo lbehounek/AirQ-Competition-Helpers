@@ -21,6 +21,8 @@ export interface ShellBarProps {
   current: ShellStep;
   /** The open competition; null while there is none, which disables steps 1 and 2. */
   competition: { name: string; discipline: Discipline } | null;
+  /** There is no `competition` only because the list is loading or unreadable. */
+  competitionUnknown?: boolean;
   /** Called for another step than the current one. The app saves first, then leaves. */
   onNavigate: (step: ShellStep) => void;
   /** Step the app is leaving for: it shows a spinner there and takes no more clicks. */
@@ -54,7 +56,7 @@ const focusSx = { '&.Mui-focusVisible': { outline: '3px solid #FFFFFF', outlineO
  * product than the apps behind it (Lukáš, 2026-12-28).
  */
 export function ShellBar({
-  current, competition, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp,
+  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp,
 }: ShellBarProps) {
   const t = (key: Parameters<typeof shellText>[1]) => shellText(locale, key);
 
@@ -68,10 +70,14 @@ export function ShellBar({
         data-step={id}
         aria-current={isCurrent ? 'page' : undefined}
         aria-label={label}
-        title={locked ? t('needsCompetition') : label}
-        disabled={locked || leavingTo !== null}
+        title={locked && !competitionUnknown ? t('needsCompetition') : label}
+        disabled={leavingTo !== null}
+        // Not `disabled`: such a button takes neither the mouse nor the focus, so
+        // nobody would learn from the title why the step is locked.
+        aria-disabled={locked || undefined}
+        disableRipple={locked}
         // The current step stays focusable for screen readers but does nothing.
-        onClick={() => { if (!isCurrent) onNavigate(id); }}
+        onClick={() => { if (!isCurrent && !locked) onNavigate(id); }}
         sx={{
           minWidth: 0, px: 2, gap: 1, fontWeight: 600, fontSize: 15, color: 'inherit',
           borderTop: '4px solid transparent', borderBottom: '4px solid transparent',
@@ -80,7 +86,7 @@ export function ShellBar({
           ...(isCurrent
             ? { bgcolor: 'rgba(255,255,255,0.16)', borderBottomColor: '#FFFFFF', cursor: 'default' }
             : { '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' } }),
-          ...(locked ? { opacity: 0.55 } : {}),
+          ...(locked ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
           ...focusSx,
           [NARROW]: { px: 1.25 },
           [PHONE]: {
@@ -131,7 +137,7 @@ export function ShellBar({
         aria-label={t('steps')}
         sx={{ display: 'flex', alignItems: 'stretch', flex: 1, minWidth: 0, [PHONE]: { order: 3, flex: '1 0 100%', bgcolor: 'rgba(0,0,0,0.12)' } }}
       >
-        {step('home', competition?.name ?? t('newCompetition'))}
+        {step('home', competition?.name ?? t(competitionUnknown ? 'competition' : 'newCompetition'))}
         {arrow}
         {step('map', t('map'), t('mapShort'))}
         {arrow}

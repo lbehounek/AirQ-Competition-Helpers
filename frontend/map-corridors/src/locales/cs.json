@@ -231,6 +231,10 @@
     "failedDetail": "Poslední změny se nepodařilo uložit, jsou jen v tomto okně. Zkontrolujte volné místo na disku a zkuste je uložit znovu. Okno zatím nezavírejte."
   },
   "load": {
+    "deleted": {
+      "title": "Soutěž nenalezena",
+      "body": "Možná byla smazána, nebo vznikla v jiném prohlížeči či na jiném počítači. Vraťte se na začátek a soutěž vyberte tam."
+    },
     "retry": "Zkusit znovu",
     "loading": "Načítám…",
     "unavailable": {

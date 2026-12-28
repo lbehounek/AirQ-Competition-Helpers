@@ -237,3 +237,33 @@ describe('language', () => {
     expect(events).toContainEqual(['language_changed', { language: 'en' }]);
   });
 });
+
+// Review of 2026-12-28: the editor stayed usable after its competition was deleted
+// on the start page, and its next save brought the competition back.
+describe('a competition deleted on the start page while the editor is open', () => {
+  const folderOf = async (id: string) =>
+    storage.getDirectoryHandle(await storage.getDirectoryHandle(ROOT, 'competitions'), id, { create: false });
+  /** What the start page does on the web: empties the folder, then drops the entry. */
+  const deleteElsewhere = async (id: string) => {
+    await storage.clearDirectory(await folderOf(id));
+    const index = (await storage.readJSON<CompetitionsIndex>(ROOT, INDEX_FILE))!;
+    await storage.writeJSON(ROOT, INDEX_FILE, { ...index, competitions: index.competitions.filter(c => c.id !== id), activeCompetitionId: null });
+  };
+
+  it.each([
+    ['on return to the page', () => { document.dispatchEvent(new Event('visibilitychange')); }],
+    ['on the next edit', () => { chooseLayout('portrait'); }],
+  ])('is closed %s and stays deleted', async (_when, trigger) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await storeCompetition('Jiná');
+    const { id } = await storeCompetition('Smazaná');
+    window.history.replaceState(null, '', `/?competitionId=${id}`);
+    await openEditor();
+    await deleteElsewhere(id);
+    await act(async () => { trigger(); });
+    expect(await screen.findByText(cs.startup.notFound.title)).toBeTruthy();
+    expect(await storage.readJSON(await folderOf(id), 'session.json')).toBeNull();
+    await competitionService.flushPendingWrites();
+    expect(await storage.readJSON(await folderOf(id), 'session.json')).toBeNull();
+  });
+});

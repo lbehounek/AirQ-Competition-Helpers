@@ -100,7 +100,10 @@ function LandingMain() {
       setLoadFailed(false)
       const openId = next.activeCompetitionId
       if (openId) setProgress({ id: openId, data: await landingStorage.getProgress(openId) })
-      const candidates = await landingStorage.getCleanupCandidates(next)
+      // After the open competition is on screen: it needs a look into every folder.
+      const dated = await landingStorage.withRealDates(next)
+      setIndex(dated)
+      const candidates = await landingStorage.getCleanupCandidates(dated)
       setCleanupCandidates(candidates)
       if (candidates.length > 0 && !cleanupReported.current) {
         cleanupReported.current = true
@@ -154,6 +157,12 @@ function LandingMain() {
     window.location.href = buildSubAppUrl(step, id, kind)
   }
 
+  // The message is at the top, the button may have been in the list at the bottom.
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'center' })
+  }, [error])
+
   /** Show why a change was not stored, in the user's language. */
   const reportActionFailure = (action: CompetitionAction, e: unknown) => {
     // A delete has a fixed, translated text: the reasons thrown there (files
@@ -166,14 +175,29 @@ function LandingMain() {
     if (action !== 'rename') track('competition_action_failed', { action })
   }
 
-  /** Run a change, then show the new state. Resolves to false when it failed. */
-  const change = async (action: CompetitionAction, run: () => Promise<unknown>, done?: () => void) => {
+  /** Whether another tab deleted it. Not being able to tell counts as no. */
+  const isGone = async (id: string): Promise<boolean> => {
+    try {
+      return !(await landingStorage.getIndex()).competitions.some((c) => c.id === id)
+    } catch {
+      return false
+    }
+  }
+
+  /** Run a change of `id`, then show the new state. Resolves to false when it failed. */
+  const change = async (action: CompetitionAction, id: string, run: () => Promise<unknown>, done?: () => void) => {
     setError(null)
     try {
       await run()
       done?.()
     } catch (e) {
       console.error(`Competition action failed (${action}):`, e)
+      if (await isGone(id)) {
+        // Trying again could never work, so the page shows the list as it is now.
+        setError(t('competition.gone'))
+        await reload()
+        return false
+      }
       reportActionFailure(action, e)
       return false
     }
@@ -224,7 +248,7 @@ function LandingMain() {
       competitions={competitions.filter((c) => c.id !== activeId)}
       busy={loading || leavingTo !== null}
       defaultExpanded={!active}
-      onOpen={(id) => change('select', () => landingStorage.setActive(id), () => { track('competition_selected'); setCreating(false) })}
+      onOpen={(id) => change('select', id, () => landingStorage.setActive(id), () => { track('competition_selected'); setCreating(false) })}
       onDelete={setToDelete}
     />
   )
@@ -233,6 +257,8 @@ function LandingMain() {
     <>
       <LandingBar
         competition={active && { name: active.name, discipline }}
+        // Not "New competition" while it is not known whether there is one.
+        competitionUnknown={loadFailed || index === null}
         leavingTo={leavingTo}
         onNavigate={(step) => { if (active && step !== 'home') open(step, active.id, discipline) }}
       />
@@ -240,7 +266,7 @@ function LandingMain() {
       <Container component="main" maxWidth="md" sx={{ pt: { xs: 3, sm: 5 }, pb: 6 }}>
         <Stack spacing={3} useFlexGap>
           {error && (
-            <Alert severity="error" onClose={() => setError(null)}>
+            <Alert ref={errorRef} severity="error" onClose={() => setError(null)}>
               {error}
             </Alert>
           )}
@@ -295,9 +321,9 @@ function LandingMain() {
                 key={active.id}
                 competition={active}
                 discipline={discipline}
-                onRename={(name) => change('rename', () => landingStorage.rename(active.id, name))}
+                onRename={(name) => change('rename', active.id, () => landingStorage.rename(active.id, name))}
                 onDiscipline={async (next) => {
-                  await change('discipline', () => landingStorage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
+                  await change('discipline', active.id, () => landingStorage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
                 }}
                 onDelete={() => setToDelete(active)}
               />
@@ -341,7 +367,7 @@ function LandingMain() {
             <DeleteDialog
               name={toDelete.name}
               onConfirm={async () => {
-                await change('delete', () => landingStorage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
+                await change('delete', toDelete.id, () => landingStorage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
               }}
               onClose={() => setToDelete(null)}
             />

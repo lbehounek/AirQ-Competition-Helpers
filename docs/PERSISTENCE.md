@@ -139,6 +139,13 @@ ignore the result:
 - `deleteCompetition` empties the competition's folder but cannot remove it:
   `StorageInterface` has no operation for that yet. On the web an empty
   `competitions/comp-…/` folder therefore stays behind.
+- **A page left open may belong to a deleted competition** (another tab, the
+  browser's Back button). `wasCompetitionDeleted` (shared-storage) says so when the
+  list was read without it AND its folder has no `session.json`. The editor and the
+  map check on return to the page and after a failed write; the editor also before
+  writing a missing `session.json`, the map before creating its folder. They then
+  close it and drop what was owed: a file in the emptied folder would bring the
+  competition back into the list.
 - A delete that leaves files behind (locked by another tab or program) fails and
   the competition stays listed and, if it was, open. `forgetRemovedPhotos` then
   narrows `storedPhotoIds` to the files that survived, so the next save rewrites
@@ -249,9 +256,10 @@ file that is only being created can still be left empty if the tab dies first.
 
 ## Known, accepted costs
 
-- The index's `lastModified` for the active competition may lag by up to 10 s.
-  The start page sorts by it, but it is a separate page and the editor flushes
-  before leaving for it.
+- The index's `lastModified` for the active competition may lag by up to 10 s
+  behind the editor, and the map never writes it. The start page therefore reads the
+  real last change from disk (`landingStorage.withRealDates`) before it sorts, shows
+  or decides anything by it.
 - Grid canvases behind the modal update on commit (≤150 ms after release)
   rather than per pointer-move.
 - A delta carrying a nested object (`whiteBalance`, `circle`) captures that

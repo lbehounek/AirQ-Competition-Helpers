@@ -61,6 +61,7 @@ import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
 import type { NoGpsPhoto, PhotoMarker } from './types/markers'
 import {
   buildMapPicks,
+  discardPendingMapPicks,
   flushPendingMapPicks,
   getMapPicksSaveState,
   scheduleWriteMapPicks,
@@ -261,6 +262,7 @@ function App() {
     flushSessionOnUnload,
     hasUnsavedSession,
     getLiveSession,
+    closeIfDeleted,
   } = useCorridorSessionOPFS(competitionId)
 
   // Read the competition's name from the list. It used to be read through Electron
@@ -286,12 +288,15 @@ function App() {
         .catch((err: unknown) => console.warn('[competition] name not available:', err))
     }
     refresh()
-    // It can be renamed on the start page in another tab while the map stays open.
-    const stopWatching = watchPageReturn(refresh)
+    // It can be renamed or deleted on the start page while the map stays open.
+    const stopWatching = watchPageReturn(() => {
+      refresh()
+      void closeIfDeleted()
+    })
     return () => { cancelled = true; stopWatching() }
     // `storage` is not used here, only waited for: when the storage did not open at
     // first and a retry has opened it, the name can be read as well.
-  }, [competitionId, storage])
+  }, [competitionId, storage, closeIfDeleted])
 
   // An edit is saved once BOTH files are: session.json and map-picks.json, the
   // photo selection the editor opens with. The user sees one status for the two.
@@ -327,7 +332,9 @@ function App() {
   useEffect(() => reportSaveState(saveFailed), [reportSaveState, saveFailed])
   const loadErrorKind = loadError?.kind
   useEffect(() => {
-    if (loadErrorKind) track('session_load_failed', { kind: loadErrorKind })
+    // A deleted competition is not a failed load, and nothing is owed to it.
+    if (loadErrorKind === 'deleted') discardPendingMapPicks()
+    else if (loadErrorKind) track('session_load_failed', { kind: loadErrorKind })
   }, [loadErrorKind])
   // Subscribe to token changes so `getStyleForId` is re-evaluated once an
   // async-arriving Mapbox/Mapy key lands. Without this, the memo would stay

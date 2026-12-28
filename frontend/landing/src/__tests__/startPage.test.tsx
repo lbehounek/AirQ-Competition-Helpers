@@ -63,7 +63,7 @@ describe('start page', { timeout: 60_000 }, () => {
   it('starts a first visit with the form and locks the later steps', async () => {
     await openPage()
     expect(find('form')).not.toBeNull()
-    expect(find('[data-step="map"]').hasAttribute('disabled')).toBe(true)
+    expect(find('[data-step="map"]').getAttribute('aria-disabled')).toBe('true')
     expect(button('Začít umístěním fotek').disabled).toBe(true)
     await click(button('Precision'))
     await type('form input', ' Jarní rally ')
@@ -109,6 +109,29 @@ describe('start page', { timeout: 60_000 }, () => {
     expect(JSON.parse((await opfs.text(`competitions/${NOW}/session.json`))!)).toMatchObject({ competition_name: 'Plzeň 2027', keep: 1 })
   })
 
+  it('does not touch the session while the editor in another tab is saving it', async () => {
+    const path = `competitions/${NOW}/session.json`
+    await putIndex([competition(NOW, 'Plzeň')], NOW)
+    await opfs.putText(path, JSON.stringify({ competition_name: 'Plzeň', photos: 'older' }))
+    let release!: () => void
+    const editorDone = new Promise<void>((r) => { release = r })
+    const request = vi.fn(async (_name: string, run: () => Promise<unknown>) => { await editorDone; return run() })
+    vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: { request } } }))
+    try {
+      await openPage()
+      await click(button('Přejmenovat'))
+      await type('form input', 'Plzeň 2027')
+      await click(button('Uložit název'))
+      await until(() => expect(request).toHaveBeenCalledWith(`airq-session-${NOW}`, expect.any(Function)))
+      await opfs.putText(path, JSON.stringify({ competition_name: 'Plzeň', photos: 'newer' }))
+      release()
+      await until(() => expect(find('h1').textContent).toBe('Plzeň 2027'))
+      expect(JSON.parse((await opfs.text(path))!)).toMatchObject({ competition_name: 'Plzeň 2027', photos: 'newer' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('keeps the typed name when it could not be stored', async () => {
     const file = await putIndex([competition(NOW, 'Plzeň')], NOW)
     await openPage()
@@ -136,6 +159,63 @@ describe('start page', { timeout: 60_000 }, () => {
     await until(() => expect(find('h1').textContent).toBe('Loni'))
     expect((await stored()).activeCompetitionId).toBe(OLD)
     expect(find(`[data-competition="${NOW}"]`)).not.toBeNull()
+  })
+
+  it('deletes the older competition that was confirmed, not the open one', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    await opfs.putText(`competitions/${OLD}/session.json`, '{"old":1}')
+    await opfs.putText(`competitions/${NOW}/session.json`, '{"now":1}')
+    await openPage()
+    await until(() => expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(false))
+    await click(find(`[data-competition="${OLD}"] [aria-label^="Smazat"]`))
+    await click(document.querySelector<HTMLElement>('[role="dialog"] .MuiButton-contained')!)
+    await until(() => expect(container.querySelector(`[data-competition="${OLD}"]`)).toBeNull())
+    expect(await stored()).toMatchObject({ activeCompetitionId: NOW, competitions: [{ id: NOW }] })
+    expect(await opfs.text(`competitions/${NOW}/session.json`)).toBe('{"now":1}')
+    expect(await opfs.text(`competitions/${OLD}/session.json`)).toBeNull()
+  })
+
+  // Review of 2026-12-28: Photo Placement does not touch the list, so weeks of work
+  // there looked like an abandoned competition next to its Delete button.
+  it('dates older competitions by the work on the map and opens the last used one after a delete', async () => {
+    const dated = (id: string, name: string, day: string) => ({ ...competition(id, name), createdAt: day, lastModified: day })
+    const MAP = 'comp-1785000000000-cccccc'
+    await putIndex([dated(OLD, 'Předloni', '2026-11-20T12:00:00Z'), dated(MAP, 'Loni', '2026-11-10T12:00:00Z'), competition(NOW, 'Letos')], NOW)
+    await opfs.putText(`competitions/${MAP}/corridors/session.json`, JSON.stringify({ updatedAt: '2026-12-20T12:00:00Z' }))
+    await openPage()
+    await until(() => expect(find(`[data-competition="${MAP}"]`).textContent).toContain('20. 12. 2026'))
+    expect([...container.querySelectorAll('[data-competition]')].map((e) => e.getAttribute('data-competition'))).toEqual([MAP, OLD])
+
+    await until(() => expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(false))
+    await click(button('Smazat'))
+    await click(document.querySelector<HTMLElement>('[role="dialog"] .MuiButton-contained')!)
+    await until(() => expect(find('h1').textContent).toBe('Loni'))
+    // The real date is for the eye only; the list keeps what it had.
+    expect((await stored()).competitions[1].lastModified).toBe('2026-11-10T12:00:00Z')
+  })
+
+  it('says when another tab deleted the competition, and shows the current list', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    await openPage()
+    await until(() => expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(false))
+    await putIndex([competition(NOW, 'Letos')], NOW)
+    await click(find(`[data-competition="${OLD}"] button`))
+    await until(() => expect(container.textContent).toContain('Tato soutěž už neexistuje'))
+    await until(() => expect(container.querySelector(`[data-competition="${OLD}"]`)).toBeNull())
+    expect(container.textContent).not.toContain('not found')
+  })
+
+  // The end-to-end test of the Back button loads a fresh page: Playwright turns
+  // the browser's back/forward cache off.
+  it('can be used again when the Back button restores it as it was left', async () => {
+    await putIndex([competition(NOW, 'Letos')], NOW)
+    await openPage()
+    const cards = () => [...container.querySelectorAll<HTMLButtonElement>('[data-card]')]
+    await click(cards()[0])
+    await until(() => expect(cards().map((c) => c.disabled)).toEqual([true, true]))
+    await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
+    await until(() => expect(cards().map((c) => c.disabled)).toEqual([false, false]))
+    expect(container.querySelector('[data-card] [role="progressbar"]')).toBeNull()
   })
 
   it('says that a new competition does not delete the current one', async () => {
