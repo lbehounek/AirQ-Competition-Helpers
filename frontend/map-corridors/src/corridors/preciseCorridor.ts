@@ -1,3 +1,4 @@
+import type { CourseWarning } from './courseWarnings'
 import type { Feature, FeatureCollection, GeoJSON, LineString, Point, Position } from 'geojson'
 // Individual @turf subpackages rather than the `@turf/turf` barrel (see
 // setSplit/partitionPicksBySet.ts) — same modules, no phantom dependency.
@@ -246,8 +247,8 @@ function clampedGateOffset(track: LonLatAlt[], fromIdx: number, toIdx: number, d
 }
 
 /** One phrasing for the clamp notice, used by all three gate call sites. */
-function clampWarning(fromName: string, toName: string, offsetNm: number, g: { offsetM: number, legM: number }): string {
-  return `${fromName} → ${toName}: the leg is only ${(g.legM / 1852).toFixed(2)} NM, so the ${offsetNm} NM gate was moved to ${(g.offsetM / 1852).toFixed(2)} NM after ${fromName}.`
+function clampWarning(fromName: string, toName: string, offsetNm: number, g: { offsetM: number, legM: number }): CourseWarning {
+  return { key: 'gateMoved', from: fromName, to: toName, gate: offsetNm, leg: (g.legM / 1852).toFixed(2), moved: (g.offsetM / 1852).toFixed(2) }
 }
 
 /**
@@ -374,7 +375,7 @@ export function generateSegmentedCorridors(
   dashedSegmentIndices: ReadonlySet<number>,
   spAfterNm: number = 5,
   tpAfterNm: number = 1
-): { leftSegments: Feature<LineString>[], rightSegments: Feature<LineString>[], endGates: Feature<LineString>[], warnings: string[] } {
+): { leftSegments: Feature<LineString>[], rightSegments: Feature<LineString>[], endGates: Feature<LineString>[], warnings: CourseWarning[] } {
   log('\n=== GENERATING SEGMENTED CORRIDORS ===')
   
   const NM = 1852
@@ -383,11 +384,11 @@ export function generateSegmentedCorridors(
   const endGates: Feature<LineString>[] = []
   // Every abandoned leg appends here. Dropping a corridor silently is what
   // let a whole competition ship on a map with five wrong legs.
-  const warnings: string[] = []
+  const warnings: CourseWarning[] = []
   
   // Step 1: Validate we have required waypoints
   if (!waypoints.sp || waypoints.tps.length === 0) {
-    warnings.push('No corridors: the course needs an SP and at least one turning point.')
+    warnings.push({ key: 'noPoints' })
     return { leftSegments, rightSegments, endGates, warnings }
   }
   
@@ -409,7 +410,7 @@ export function generateSegmentedCorridors(
     const prev = turningPointNumber(waypoints.tps[i - 1].name)
     const cur = turningPointNumber(waypoints.tps[i].name)
     if (cur !== prev + 1) {
-      warnings.push(`Corridor jumps ${waypoints.tps[i - 1].name} → ${waypoints.tps[i].name} — turning point numbers are not consecutive.`)
+      warnings.push({ key: 'skippedPoint', from: waypoints.tps[i - 1].name, to: waypoints.tps[i].name })
     }
   }
 
@@ -430,13 +431,13 @@ export function generateSegmentedCorridors(
 
     const gateOffset = clampedGateOffset(track, fromIdx, toIdx, offsetNm * NM)
     if (gateOffset === null) {
-      warnings.push(`No corridor ${from.name} → ${to.name}: the leg is too short to place the ${offsetNm} NM gate.`)
+      warnings.push({ key: 'legTooShort', from: from.name, to: to.name, gate: offsetNm })
       continue
     }
     if (gateOffset.clamped) warnings.push(clampWarning(from.name, to.name, offsetNm, gateOffset))
     const gateAlong = pointAtDistanceAlongTrack(track, fromIdx, gateOffset.offsetM)
     if (!gateAlong) {
-      warnings.push(`No corridor ${from.name} → ${to.name}: no usable track after ${from.name}.`)
+      warnings.push({ key: 'noTrack', from: from.name, to: to.name })
       continue
     }
     // Use the exact gate position and bearing; re-snapping loses both.
@@ -446,7 +447,7 @@ export function generateSegmentedCorridors(
     const fromSeg = Math.min(start.segmentIndex, end.segmentIndex)
     const toSeg = Math.max(start.segmentIndex, end.segmentIndex)
     if (!isSpanOnMain(fromSeg, toSeg, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet)) {
-      warnings.push(`No corridor ${from.name} → ${to.name}: the track is interrupted between them.`)
+      warnings.push({ key: 'interrupted', from: from.name, to: to.name })
       continue
     }
 
@@ -457,19 +458,19 @@ export function generateSegmentedCorridors(
     // a photo in a scenic leg attributes to the leg precisely BECAUSE the leg
     // has no corridor polygon.
     if (spanTouchesDashed(fromSeg, toSeg, sourceSegIdx, dashedSegmentIndices)) {
-      warnings.push(`No corridor ${from.name} → ${to.name}: the leg is drawn as a dashed line, so it carries no corridor.`)
+      warnings.push({ key: 'dashed', from: from.name, to: to.name })
       continue
     }
 
     const preciseSlice = buildPreciseSlice(track, start, { point: end.point, segmentIndex: end.segmentIndex })
     if (preciseSlice.length < 2) {
-      warnings.push(`No corridor ${from.name} → ${to.name}: the gate falls at or beyond ${to.name}.`)
+      warnings.push({ key: 'gateBeyond', from: from.name, to: to.name })
       continue
     }
 
     const lr = generateLeftRightCorridor(preciseSlice, leftDistanceM, rightDistanceM)
     if (!lr) {
-      warnings.push(`No corridor ${from.name} → ${to.name}: corridor geometry could not be built.`)
+      warnings.push({ key: 'notBuilt', from: from.name, to: to.name })
       continue
     }
     leftSegments.push(lineString(lr.left.geometry.coordinates as Position[], { segment: segmentName }))
@@ -510,7 +511,7 @@ function extractGateCenterCandidates(input: GeoJSON): Array<{ center: LonLatAlt,
   return out
 }
 
-function computeExactWaypoints(input: GeoJSON, track: LonLatAlt[], warnings: string[]): { sp?: LonLatAlt, tps: Array<{ name: string, coord: LonLatAlt }>, fp?: LonLatAlt, exactPointFeatures: Feature<Point>[] } {
+function computeExactWaypoints(input: GeoJSON, track: LonLatAlt[], warnings: CourseWarning[]): { sp?: LonLatAlt, tps: Array<{ name: string, coord: LonLatAlt }>, fp?: LonLatAlt, exactPointFeatures: Feature<Point>[] } {
   const named = findNamedPoints(input)
   const candidates = extractGateCenterCandidates(input)
   const exactPointFeatures: Feature<Point>[] = []
@@ -563,12 +564,12 @@ function computeExactWaypoints(input: GeoJSON, track: LonLatAlt[], warnings: str
         // precisely the case where the label is least trustworthy, and the
         // result moves the gate, the corridor start and the answer-sheet
         // distances that hang off this waypoint.
-        warnings.push(`${name}: its gate crosses the track ${Math.round(bestDist)} m from the label (limit ${MAX_EXACT_SNAP_M} m) — the label was snapped straight to the track instead.`)
+        warnings.push({ key: 'gateFarFromLabel', name, distance: Math.round(bestDist), limit: MAX_EXACT_SNAP_M })
       }
     }
     // Fallback: snap the label to the track as the exact point.
     if (bestIdx === -1) {
-      warnings.push(`${name}: no gate line found within ${MAX_GATE_SEARCH_M} m that crosses the track — the label was snapped straight to the track, so this point is only as accurate as the label.`)
+      warnings.push({ key: 'noGateLine', name, limit: MAX_GATE_SEARCH_M })
     }
     const snapped = nearestPointOnLine(trackLine, point([approx[0], approx[1]]))
     const [lon, lat] = getCoord(snapped)
@@ -596,10 +597,10 @@ function computeExactWaypoints(input: GeoJSON, track: LonLatAlt[], warnings: str
   return { ...result, exactPointFeatures }
 }
 
-export function buildPreciseCorridorsAndGates(input: GeoJSON, config: DisciplineConfig = DISCIPLINE_CONFIGS.rally): { gates: Feature<LineString>[], points: Feature<Point>[], exactPoints: Feature<Point>[], leftSegments: Feature<LineString>[], rightSegments: Feature<LineString>[], warnings: string[] } {
+export function buildPreciseCorridorsAndGates(input: GeoJSON, config: DisciplineConfig = DISCIPLINE_CONFIGS.rally): { gates: Feature<LineString>[], points: Feature<Point>[], exactPoints: Feature<Point>[], leftSegments: Feature<LineString>[], rightSegments: Feature<LineString>[], warnings: CourseWarning[] } {
   const { spAfterNm, tpAfterNm, leftDistanceM, rightDistanceM } = config
   const { track, sourceSegIdx, gapAfterIndex, segments, mainSegmentIndexSet, dashedSegmentIndices, diagnostics } = buildContinuousTrackWithSources(input)
-  const warnings: string[] = []
+  const warnings: CourseWarning[] = []
   const gates: Feature<LineString>[] = []
   const points: Feature<Point>[] = []
   const exactPoints: Feature<Point>[] = []
@@ -620,7 +621,7 @@ export function buildPreciseCorridorsAndGates(input: GeoJSON, config: Discipline
     const nextAfterSp = tps[0]?.coord ?? fp
     const spOffset = nextAfterSp ? clampedGateOffset(track, idx, nearestTrackIndex(track, nextAfterSp), spAfterNm * NM) : { offsetM: spAfterNm * NM, clamped: false, legM: 0 }
     if (spOffset === null) {
-      warnings.push(`No gate after SP: the first leg is too short to place the ${spAfterNm} NM gate.`)
+      warnings.push({ key: 'noGate', from: 'SP', gate: spAfterNm })
     } else {
       if (spOffset.clamped) warnings.push(clampWarning('SP', tps[0]?.name ?? 'FP', spAfterNm, spOffset))
       const gate = maybeBuildGateFromStartIdxDistance(track, idx, spOffset.offsetM, leftDistanceM, rightDistanceM, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet)
@@ -641,7 +642,7 @@ export function buildPreciseCorridorsAndGates(input: GeoJSON, config: Discipline
     const nextAfterTp = tps[i + 1]?.coord ?? fp
     const tpOffset = nextAfterTp ? clampedGateOffset(track, idx, nearestTrackIndex(track, nextAfterTp), tpAfterNm * NM) : { offsetM: tpAfterNm * NM, clamped: false, legM: 0 }
     if (tpOffset === null) {
-      warnings.push(`No gate after ${tp.name}: the leg is too short to place the ${tpAfterNm} NM gate.`)
+      warnings.push({ key: 'noGate', from: tp.name, gate: tpAfterNm })
     } else {
       if (tpOffset.clamped) warnings.push(clampWarning(tp.name, tps[i + 1]?.name ?? 'FP', tpAfterNm, tpOffset))
       const gate = maybeBuildGateFromStartIdxDistance(track, idx, tpOffset.offsetM, leftDistanceM, rightDistanceM, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet)
@@ -660,23 +661,23 @@ export function buildPreciseCorridorsAndGates(input: GeoJSON, config: Discipline
     warnings.push(...corridorSegments.warnings)
     // Note: endGates are available in corridorSegments.endGates if needed
   } else {
-    warnings.push('No corridors: the file contains no usable track geometry.')
+    warnings.push({ key: 'noGeometry' })
   }
 
   // Everything a reader needs in order to distrust this map, in one place.
   // A placemark the author meant as a turning point but named unusually used to
   // disappear without trace, and its corridor leg with it.
   if (named.unrecognised.length) {
-    warnings.push(`${named.unrecognised.length} placemark(s) not recognised as turning points: ${named.unrecognised.map(n => `"${n}"`).join(', ')}.`)
+    warnings.push({ key: 'unrecognised', count: named.unrecognised.length, names: named.unrecognised.map(n => `"${n}"`).join(', ') })
   }
   for (const run of diagnostics.mergedDashRuns) {
     const dashLen = Math.round(run.dashLengthMinM) === Math.round(run.dashLengthMaxM)
       ? `${Math.round(run.dashLengthMinM)} m`
       : `${Math.round(run.dashLengthMinM)}-${Math.round(run.dashLengthMaxM)} m`
-    warnings.push(`Reconstructed a leg drawn as ${run.dashes} dashes of ${dashLen} (${(run.spanM / 1000).toFixed(1)} km total) — measured, but no corridor is drawn along a dashed leg.`)
+    warnings.push({ key: 'dashesJoined', count: run.dashes, length: dashLen, total: (run.spanM / 1000).toFixed(1) })
   }
   if (diagnostics.gapCount > 0) {
-    warnings.push(`The track has ${diagnostics.gapCount} gap(s); no corridor is drawn across a gap.`)
+    warnings.push({ key: 'gaps', count: diagnostics.gapCount })
   }
 
   return { gates, points, exactPoints, leftSegments, rightSegments, warnings }

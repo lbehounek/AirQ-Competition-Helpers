@@ -20,9 +20,17 @@ const interpolate = (text: string, params?: Record<string, string | number>): st
   if (!params) return text
   return Object.keys(params).reduce((result, key) => {
     const placeholder = `{{${key}}}`
-    return result.replace(new RegExp(placeholder, 'g'), String(params[key]))
+    // A function: `$&` in a plain replacement (a point named so) would be a command.
+    return result.replace(new RegExp(placeholder, 'g'), () => String(params[key]))
   }, text)
 }
+
+/**
+ * A stored language as this app knows it, or null for anything else. `cs` is what
+ * older versions stored for Czech; the start page reads it the same way.
+ */
+const parseLocale = (stored: unknown): Locale | null =>
+  stored === 'cs' ? 'cz' : SUPPORTED_LOCALES.find(l => l.code === stored)?.code ?? null
 
 interface I18nProviderProps { children: ReactNode }
 
@@ -44,10 +52,8 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({ children }) => {
           stored = window.localStorage.getItem('app-locale')
         }
 
-        const codes = SUPPORTED_LOCALES.map(l => l.code)
-        if (stored && (codes as string[]).includes(stored)) {
-          setLocaleState(stored as Locale)
-        }
+        const known = parseLocale(stored)
+        if (known) setLocaleState(known)
       } catch (e) {
         console.warn('Failed to load locale:', e)
       }
@@ -58,6 +64,8 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({ children }) => {
 
   useEffect(() => {
     setTranslations(locales[locale])
+    // Read by screen readers and by the browser's offer to translate the page.
+    document.documentElement.lang = locale === 'cz' ? 'cs' : 'en'
   }, [locale])
 
   // Sync menu language on mount and when locale changes
@@ -68,9 +76,8 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({ children }) => {
   }, [locale, initialized])
 
   const setLocale = async (newLocale: Locale) => {
-    const codes = SUPPORTED_LOCALES.map(l => l.code)
-    const safe = (codes as string[]).includes(newLocale) ? newLocale : DEFAULT_LOCALE
-    setLocaleState(safe as Locale)
+    const safe = parseLocale(newLocale) ?? DEFAULT_LOCALE
+    setLocaleState(safe)
 
     try {
       // In Electron, use config storage

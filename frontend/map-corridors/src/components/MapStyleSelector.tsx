@@ -8,9 +8,11 @@ import {
   MenuItem,
   ClickAwayListener,
   Grow,
-  Typography,
+  Box,
 } from '@mui/material'
-import { ArrowDropDown } from '@mui/icons-material'
+import { ArrowDropDown, SatelliteAlt, Signpost } from '@mui/icons-material'
+import { useI18n } from '../contexts/I18nContext'
+import { TOOL_BUTTON } from './toolButton'
 import type { MapStyleDef, MapStyleId } from '../config/mapProviders'
 
 /**
@@ -25,9 +27,6 @@ type Props = {
   mapStyle: MapStyleId
   setMapStyle: (id: MapStyleId) => void
   availableStyles: MapStyleDef[]
-  streetsLabel?: string
-  aerialLabel?: string
-  size?: 'small' | 'medium' | 'large'
 }
 
 type Category = 'Streets' | 'Aerial'
@@ -36,10 +35,8 @@ export const MapStyleSelector: React.FC<Props> = ({
   mapStyle,
   setMapStyle,
   availableStyles,
-  streetsLabel = 'Map',
-  aerialLabel = 'Satellite',
-  size = 'small',
 }) => {
+  const { t } = useI18n()
   const [openCat, setOpenCat] = useState<Category | null>(null)
   const streetsRef = useRef<HTMLButtonElement | null>(null)
   const aerialRef = useRef<HTMLButtonElement | null>(null)
@@ -56,6 +53,9 @@ export const MapStyleSelector: React.FC<Props> = ({
   const activeAerial = isAerial ? currentDef : aerial[0]
   const streetsProvider = (activeStreets || streets[0])?.label || ''
   const aerialProvider = (activeAerial || aerial[0])?.label || ''
+
+  const streetsLabel = t('app.toggleBase.streets')
+  const aerialLabel = t('app.toggleBase.satellite')
 
   const handleMainClick = (category: Category) => {
     const group = category === 'Streets' ? streets : aerial
@@ -77,21 +77,26 @@ export const MapStyleSelector: React.FC<Props> = ({
 
   const handleClose = () => setOpenCat(null)
 
-  const btnSx = { textTransform: 'none' as const, fontSize: '0.8125rem', lineHeight: 1.4 }
+  // The chosen category is tinted, not filled: the filled button of the tools row
+  // is the import.
+  const buttonSx = (selected: boolean) => ({
+    ...TOOL_BUTTON.sx,
+    ...(selected ? { bgcolor: '#EBF5FF', color: 'primary.main', borderColor: 'primary.main', zIndex: 1 } : {}),
+  })
+  const arrowSx = (selected: boolean) => ({ ...buttonSx(selected), px: 0, minWidth: 28 })
 
-  // Child Typography spans default to `text.primary` (dark grey) which
-  // reads as unreadable grey-on-blue when this selector is dropped into a
-  // dark-themed app bar. Forcing `color: inherit` lets the Button's own
-  // color (white in the app bar, theme default elsewhere) propagate through.
+  // A phone gets the category alone; with both providers the group would be wider
+  // than a 320 px screen. The full text stays in the title.
   const renderLabel = (category: string, provider: string) => (
-    <>
-      <Typography component="span" sx={{ fontSize: '0.7rem', opacity: 0.7, mr: 0.5, color: 'inherit' }}>{category}:</Typography>
-      <Typography component="span" sx={{ fontSize: '0.8125rem', fontWeight: 500, color: 'inherit' }}>{provider}</Typography>
-    </>
+    <span>
+      {category}
+      <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' }, fontWeight: 400 }}>: {provider}</Box>
+    </span>
   )
 
+  // In a portal: the tools row scrolls sideways on a phone and would clip the menu.
   const renderDropdown = (category: Category, anchorRef: React.RefObject<HTMLButtonElement | null>, items: MapStyleDef[]) => (
-    <Popper open={openCat === category} anchorEl={anchorRef.current} transition disablePortal placement="bottom-start" sx={{ zIndex: 1300 }}>
+    <Popper open={openCat === category} anchorEl={anchorRef.current} transition placement="bottom-start" sx={{ zIndex: 1300 }}>
       {({ TransitionProps }) => (
         <Grow {...TransitionProps}>
           <Paper elevation={4} sx={{ mt: 0.5 }}>
@@ -117,21 +122,22 @@ export const MapStyleSelector: React.FC<Props> = ({
 
   return (
     <>
-      <ButtonGroup size={size} variant="outlined">
+      <ButtonGroup size="small" variant="outlined">
         <Button
           onClick={() => handleMainClick('Streets')}
-          variant={!isAerial ? 'contained' : 'outlined'}
-          sx={btnSx}
+          aria-pressed={!isAerial}
+          title={`${streetsLabel}: ${streetsProvider}`}
+          startIcon={<Signpost />}
+          sx={buttonSx(!isAerial)}
         >
           {renderLabel(streetsLabel, streetsProvider)}
         </Button>
         {streets.length > 1 && (
           <Button
             ref={streetsRef}
-            variant={!isAerial ? 'contained' : 'outlined'}
             onClick={(e) => handleArrowClick(e, 'Streets')}
-            sx={{ px: 0, minWidth: 28 }}
-            aria-label="Choose streets provider"
+            sx={arrowSx(!isAerial)}
+            aria-label={t('app.toggleBase.chooseStreets')}
           >
             <ArrowDropDown fontSize="small" />
           </Button>
@@ -139,18 +145,19 @@ export const MapStyleSelector: React.FC<Props> = ({
 
         <Button
           onClick={() => handleMainClick('Aerial')}
-          variant={isAerial ? 'contained' : 'outlined'}
-          sx={btnSx}
+          aria-pressed={isAerial}
+          title={`${aerialLabel}: ${aerialProvider}`}
+          startIcon={<SatelliteAlt />}
+          sx={buttonSx(isAerial)}
         >
           {renderLabel(aerialLabel, aerialProvider)}
         </Button>
         {aerial.length > 1 && (
           <Button
             ref={aerialRef}
-            variant={isAerial ? 'contained' : 'outlined'}
             onClick={(e) => handleArrowClick(e, 'Aerial')}
-            sx={{ px: 0, minWidth: 28 }}
-            aria-label="Choose satellite provider"
+            sx={arrowSx(isAerial)}
+            aria-label={t('app.toggleBase.chooseSatellite')}
           >
             <ArrowDropDown fontSize="small" />
           </Button>

@@ -11,11 +11,11 @@
       },
       "import": {
         "title": "1. Load the route & photos",
-        "body": "Drop a KML/GPX route and your JPG/PNG photos here (or drag them straight onto the map). Photos with GPS land on the map; photos without GPS go to the \"No GPS\" tray. Re-dropping the same file is skipped automatically."
+        "body": "Use this button to choose a KML/GPX route and your JPG/PNG photos, or drag them straight onto the map. Photos with GPS land on the map; photos without GPS go to the \"No GPS\" tray. Re-dropping the same file is skipped automatically."
       },
       "nogps": {
         "title": "2. Photos without GPS",
-        "body": "A photo with no GPS data appears in the \"No GPS\" tray. Drag it from the tray onto its real location on the map (or click its row to drop a movable pin) — that gives it a position. Until you place it, it won't transfer to the editor."
+        "body": "A photo with no GPS data appears in the \"No GPS\" tray. Drag it from the tray onto its real location on the map (or click its row to drop a movable pin) — that gives it a position. Until you place it, it won't transfer to the Photo Editor."
       },
       "categorize": {
         "title": "3. Sort your photos",
@@ -42,13 +42,12 @@
         "body": "Arrow keys pan the map. Hold Shift (or Ctrl) and press ← / → to rotate, ↑ / ↓ to tilt — the same controls as Google Earth. Page Up / Page Down or + / − zoom, N faces north, U looks straight down, and R resets the view. Hold a key to keep moving. The keys work wherever you last clicked, and never interrupt typing in a text field."
       },
       "send": {
-        "title": "9. Send to the editor",
-        "body": "When your selection is ready, send it to Photo Helper — the sets arrive pre-filled, ready to fine-tune and export to PDF. Unplaced No-GPS photos won't transfer (the panel warns you)."
+        "title": "9. Send to the Photo Editor",
+        "body": "When your selection is ready, send it to the Photo Editor — the sets arrive pre-filled, ready to fine-tune and export to PDF. Unplaced No-GPS photos won't transfer (the panel warns you)."
       },
       "help": {
         "title": "Replay anytime",
-        "body": "Open this tour again whenever you need it from this ? button.",
-        "button": "Show the tour"
+        "body": "Open this tour again whenever you need it from this ? button."
       }
     },
     "selectKml": "Select KML or photos",
@@ -56,23 +55,21 @@
     "printMap": "Print Map",
     "toggleBase": {
       "streets": "Streets",
-      "satellite": "Satellite"
+      "satellite": "Satellite",
+      "chooseStreets": "Choose the map provider",
+      "chooseSatellite": "Choose the satellite provider"
     },
     "dropHint": "Drop KML or photos",
     "answerSheet": "Show Answer Sheet",
     "dragToPlace": "Drag to place photo marker",
     "use1NmAfterSp": "Corridor 1 NM after start point",
-    "discipline": {
-      "precision": "Precision",
-      "rally": "Rally"
-    },
     "dragToPlaceGround": "Drag to place ground marker",
     "backToMenu": "Back to main menu",
-    "openEditor": "Photo Editor",
     "loadSample": "Load sample",
     "loadSampleFailed": "Couldn't load the sample competition.",
     "sampleName": "SAMPLE – {{label}}",
-    "courseWarnings": "Building corridors from this file required the following — check the map before printing it:"
+    "courseWarnings": "Building corridors from this file required the following — check the map before printing it:",
+    "unnamedCompetition": "Competition"
   },
   "photo": {
     "import": {
@@ -89,13 +86,12 @@
       "failureStorage": "{{count}} photos could not be saved (storage)",
       "failureStorageOne": "1 photo could not be saved (storage)",
       "unsupported": "Unsupported file: {{name}}",
-      "noCompetition": "Open a competition from the launcher before importing photos",
+      "noCompetition": "Open a competition from the start page before importing photos",
       "duplicatesSkipped": "({{count}} duplicate(s) skipped)",
       "allDuplicates": "All selected photos are already imported — skipped ({{count}}).",
       "notSaved": "The photos could not be saved to the competition (count: {{count}}). For now they are only on the map in this window."
     },
     "popup": {
-      "include": "Picked",
       "pickTrack": "Track photo",
       "pickTurning": "Turning-point photo",
       "skip": "Neutral",
@@ -136,11 +132,11 @@
       "noGps": "No GPS",
       "expand": "Show photo list",
       "collapse": "Hide photo list",
-      "sendToEditor": "Send to editor ({{count}})",
+      "sendToEditor": "Send to Photo Editor ({{count}})",
       "compareSelected": "Compare variants ({{count}})",
       "compareLimitTip": "At most {{max}} variants can be compared at once",
       "clearSelection": "Clear selection",
-      "noGpsNotPlaced": "No-GPS photos ({{count}}) aren't on the map yet — drag them onto the map or they won't transfer to the editor."
+      "noGpsNotPlaced": "No-GPS photos ({{count}}) aren't on the map yet — drag them onto the map or they won't transfer to the Photo Editor."
     },
     "compare": {
       "title": "Compare variants",
@@ -162,7 +158,7 @@
     "renamePlaceholder": "e.g. TP1",
     "renameSaveAria": "Save name",
     "handoff": {
-      "editorSyncFailed": "Couldn't apply latest labels from the editor."
+      "editorSyncFailed": "Couldn't apply latest labels from the Photo Editor."
     }
   },
   "groundPopup": {
@@ -230,8 +226,6 @@
   },
   "save": {
     "saving": "Saving…",
-    "saved": "Saved",
-    "failed": "Not saved",
     "retry": "Save again",
     "recovered": "Your changes are saved.",
     "failedDetail": "The latest changes could not be saved and exist only in this window. Check the free disk space and save them again. Do not close the window yet."
@@ -251,7 +245,7 @@
     "startEmpty": {
       "action": "Start with an empty map",
       "title": "Start with an empty map?",
-      "body": "You will have to load the route and place and label the photos and signs again. Candidate photos that came from the map will disappear from the photo editor. The damaged file is kept as a copy next to the new one.",
+      "body": "You will have to load the route and place and label the photos and signs again. Candidate photos that came from the map will disappear from the Photo Editor. The damaged file is kept as a copy next to the new one.",
       "cancel": "Back",
       "confirm": "Start with an empty map"
     }
@@ -271,8 +265,27 @@
   },
   "leave": {
     "title": "The changes could not be saved",
-    "body": "If you leave now, you lose the changes made since the last save, and the photo editor may not have the current selection of photos. Check the free disk space and save again.",
+    "body": "If you leave now, you lose the changes made since the last save, and the Photo Editor may not have the current selection of photos. Check the free disk space and save again.",
     "stay": "Stay",
     "anyway": "Leave without saving"
+  },
+  "courseWarning": {
+    "noPoints": "No corridors: the course needs an SP and at least one turning point.",
+    "noGeometry": "No corridors: the file contains no usable track geometry.",
+    "skippedPoint": "Corridor jumps {{from}} → {{to}} — turning point numbers are not consecutive.",
+    "noTrack": "No corridor {{from}} → {{to}}: no usable track after {{from}}.",
+    "interrupted": "No corridor {{from}} → {{to}}: the track is interrupted between them.",
+    "dashed": "No corridor {{from}} → {{to}}: the leg is drawn as a dashed line, so it carries no corridor.",
+    "gateBeyond": "No corridor {{from}} → {{to}}: the gate falls at or beyond {{to}}.",
+    "notBuilt": "No corridor {{from}} → {{to}}: corridor geometry could not be built.",
+    "legTooShort": "No corridor {{from}} → {{to}}: the leg is too short to place the {{gate}} NM gate.",
+    "gateMoved": "{{from}} → {{to}}: the leg is only {{leg}} NM, so the {{gate}} NM gate was moved to {{moved}} NM after {{from}}.",
+    "noGate": "No gate after {{from}}: the leg is too short to place the {{gate}} NM gate.",
+    "gateFarFromLabel": "{{name}}: its gate crosses the track {{distance}} m from the label (limit {{limit}} m) — the label was snapped straight to the track instead.",
+    "noGateLine": "{{name}}: no gate line found within {{limit}} m that crosses the track — the label was snapped straight to the track, so this point is only as accurate as the label.",
+    "unrecognised": "{{count}} placemark(s) not recognised as turning points: {{names}}.",
+    "dashesJoined": "Reconstructed a leg drawn as {{count}} dashes of {{length}} ({{total}} km total) — measured, but no corridor is drawn along a dashed leg.",
+    "gaps": "The track has {{count}} gap(s); no corridor is drawn across a gap.",
+    "failed": "Corridors could not be built from this file: {{error}}"
   }
 }

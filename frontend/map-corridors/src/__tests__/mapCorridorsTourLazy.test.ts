@@ -55,7 +55,7 @@ describe('mapCorridorsTour — lazy driver.js', () => {
   it('loads driver.js and drives the tour when started', async () => {
     const tour = await import('../onboarding/mapCorridorsTour');
 
-    expect(tour.startMapCorridorsTour(t)).toBeUndefined();
+    expect(tour.startMapCorridorsTour(t, 'cz')).toBeUndefined();
 
     await vi.waitFor(() => expect(driverMock).toHaveBeenCalledTimes(1));
     expect(state.driverEvaluated).toBe(true);
@@ -66,6 +66,8 @@ describe('mapCorridorsTour — lazy driver.js', () => {
     expect(cfg.prevBtnText).toBe('app.tour.prev');
     expect(cfg.doneBtnText).toBe('app.tour.done');
     expect(cfg.showProgress).toBe(true);
+    // Said "1 of 11" in Czech until 2026-12-28.
+    expect(cfg.progressText).toBe('{{current}} z {{total}}');
     expect(cfg.allowClose).toBe(true);
     expect(cfg.overlayOpacity).toBe(0.6);
     expect(fake.drive).toHaveBeenCalledTimes(1);
@@ -76,7 +78,7 @@ describe('mapCorridorsTour — lazy driver.js', () => {
     const local = { drive: vi.fn(), moveNext: vi.fn(), getActiveIndex: vi.fn(), destroy: vi.fn() };
     const factory = vi.fn(() => local);
 
-    const d = tour.runMapCorridorsTour(factory as never, t);
+    const d = tour.runMapCorridorsTour(factory as never, t, 'en');
 
     expect(d).toBe(local);
     expect(local.drive).toHaveBeenCalledTimes(1);
@@ -92,7 +94,7 @@ describe('mapCorridorsTour — lazy driver.js', () => {
     });
     const tour = await import('../onboarding/mapCorridorsTour');
 
-    expect(tour.startMapCorridorsTour(t)).toBeUndefined();
+    expect(tour.startMapCorridorsTour(t, 'cz')).toBeUndefined();
 
     await vi.waitFor(() => expect(error).toHaveBeenCalled());
     expect(String(error.mock.calls[0][0])).toContain('[onboarding]');

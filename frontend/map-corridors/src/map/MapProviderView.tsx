@@ -764,12 +764,12 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
               onClose={() => props.onMarkerClick?.(null)}
             >
               <div style={{ minWidth: 220, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <label style={{ fontSize: 12, color: '#374151' }}>Name</label>
+                <label style={{ fontSize: 12, color: '#374151' }}>{t('popup.name')}</label>
                 <input
                   type="text"
                   value={m.name}
                   onChange={(e) => props.onMarkerNameChange?.(m.id, e.target.value.slice(0, 30))}
-                  placeholder="Photo name"
+                  placeholder={t('photo.renamePlaceholder')}
                   style={{
                     padding: '6px 8px',
                     border: '1px solid #cbd5e1',
@@ -780,10 +780,10 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 {/* Distance info */}
                 <div style={{ fontSize: 12, color: '#374151' }}>
                   {props.markerDistanceNmById && props.markerDistanceNmById[m.id] != null
-                    ? (<span>Distance from previous TP: <strong>{props.markerDistanceNmById[m.id]?.toFixed(2)}</strong> NM</span>)
-                    : (<span>Outside corridors</span>)}
+                    ? (<span>{t('popup.distance', { nm: props.markerDistanceNmById[m.id]!.toFixed(2) })}</span>)
+                    : (<span>{t('popup.outside')}</span>)}
                 </div>
-                <div style={{ fontSize: 12, color: '#374151', marginTop: 6 }}>Label</div>
+                <div style={{ fontSize: 12, color: '#374151', marginTop: 6 }}>{t('popup.label')}</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 6 }}>
                   {(props.availableLabels ?? ALL_PHOTO_LABELS).map((L) => {
                     const used = (props.usedLabels || []).includes(L)
@@ -794,7 +794,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                         key={L}
                         onClick={() => !disabled && props.onMarkerLabelChange?.(m.id, L)}
                         disabled={disabled}
-                        title={disabled ? 'Already used' : `Set label ${L}`}
+                        title={disabled ? t('photo.popup.labelUsed') : `${t('photo.popup.labelSet')} ${L}`}
                         style={{
                           padding: '4px 0',
                           borderRadius: 6,

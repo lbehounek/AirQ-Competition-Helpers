@@ -6,6 +6,7 @@
 
 import type { Feature, GeoJSON } from 'geojson'
 import { buildPreciseCorridorsAndGates, type DisciplineConfig } from '../corridors/preciseCorridor'
+import type { CourseWarning } from '../corridors/courseWarnings'
 import { buildContinuousTrack } from '../corridors/segments'
 import type { ComputedRoute } from '../hooks/useCorridorSessionOPFS'
 
@@ -21,7 +22,7 @@ import type { ComputedRoute } from '../hooks/useCorridorSessionOPFS'
 export type RouteFailureReason = 'read' | 'app' | 'damaged' | 'noTrack' | 'build'
 
 export type PreparedRoute =
-  | { ok: true; route: ComputedRoute; warnings: string[]; originalKml: string | null }
+  | { ok: true; route: ComputedRoute; warnings: CourseWarning[]; originalKml: string | null }
   | { ok: false; reason: RouteFailureReason; error: unknown }
 
 /** Wrap features for the session, `null` when there are none. */
@@ -36,7 +37,7 @@ const collectionOrNull = (features: Feature[]): GeoJSON | null =>
 export function computeRoute(
   geojson: GeoJSON,
   config: DisciplineConfig,
-): { route: ComputedRoute; warnings: string[] } {
+): { route: ComputedRoute; warnings: CourseWarning[] } {
   const built = buildPreciseCorridorsAndGates(geojson, config)
   return {
     route: {
