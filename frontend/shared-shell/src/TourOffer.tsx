@@ -1,5 +1,7 @@
 import { Button, IconButton, Paper, Typography } from '@mui/material';
-import { Close, HelpOutlined, PlayArrow } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
+import HelpOutlined from '@mui/icons-material/HelpOutlined';
+import PlayArrow from '@mui/icons-material/PlayArrow';
 import { shellText, type ShellLocale } from './texts';
 
 interface TourOfferProps {

@@ -1,4 +1,6 @@
-import { Flag, Map, PhotoLibrary } from '@mui/icons-material';
+import Flag from '@mui/icons-material/Flag';
+import Map from '@mui/icons-material/Map';
+import PhotoLibrary from '@mui/icons-material/PhotoLibrary';
 import type { SvgIconProps } from '@mui/material';
 import type { ShellStep } from './ShellBar';
 

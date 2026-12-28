@@ -1,5 +1,12 @@
 import { Box, ButtonBase, CircularProgress, Tooltip } from '@mui/material';
-import { CheckCircle, ChevronRight, ErrorOutlined, FlightTakeoff, HelpOutlined, Language } from '@mui/icons-material';
+// One by one: every page and its tests load this package, and the icons as a
+// whole are over ten thousand modules.
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
+import FlightTakeoff from '@mui/icons-material/FlightTakeoff';
+import HelpOutlined from '@mui/icons-material/HelpOutlined';
+import Language from '@mui/icons-material/Language';
 import type { Discipline } from '@airq/shared-discipline';
 import { StepIcon } from './StepIcon';
 import { shellText, type ShellLocale } from './texts';
@@ -143,7 +150,7 @@ export function ShellBar({
             {saveStatus === 'saved' && <CheckCircle sx={{ fontSize: 17 }} />}
             {saveStatus === 'failed' && <ErrorOutlined sx={{ fontSize: 17 }} />}
             {/* Hidden from sight only: the icon alone says nothing to a screen reader. */}
-            <Box component="span" sx={{ [NARROW]: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }, [PHONE]: { position: 'static', width: 'auto', height: 'auto', clipPath: 'none' } }}>
+            <Box component="span" sx={{ [NARROW]: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' }, [PHONE]: { position: 'static', width: 'auto', height: 'auto', clipPath: 'none' } }}>
               {t(saveStatus)}
             </Box>
           </Box>
