@@ -31,7 +31,7 @@ export function NewCompetitionForm({ replaces, onCreate, onCancel }: Props) {
   }
 
   return (
-    <Paper component="form" variant="outlined" onSubmit={submit} sx={{ p: { xs: 2, sm: 4 }, maxWidth: 520, mx: 'auto', display: 'grid', gap: 2.5 }}>
+    <Paper component="form" variant="outlined" onSubmit={submit} sx={{ p: { xs: 2, sm: 4 }, width: '100%', maxWidth: 520, mx: 'auto', display: 'grid', gap: 2.5 }}>
       <Typography variant="h5" component="h2">{t('competition.newTitle')}</Typography>
       <TextField
         autoFocus

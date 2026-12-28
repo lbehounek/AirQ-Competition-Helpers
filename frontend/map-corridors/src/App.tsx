@@ -1802,7 +1802,9 @@ function App() {
               label={t('app.use1NmAfterSp')}
             />
           )}
-          <Box sx={{ flex: 1 }} />
+          {/* Results: a group of their own, so that they stay together at the right
+              end also when they wrap to a second row. */}
+          <Box sx={{ display: 'flex', flexWrap: 'inherit', gap: 1, ml: { sm: 'auto' } }}>
           {/* Answer sheet is meaningful only for Rally — Precision has no
               corridor "from-TP" notion (corridors are 100 m one-sided and
               the polygon is degenerate, so distances would be misleading,
@@ -1816,6 +1818,7 @@ function App() {
           {session?.geojson && (
             <Button {...TOOL_BUTTON} onClick={handlePrintMap} startIcon={<Print />}>{t('app.printMap')}</Button>
           )}
+          </Box>
         </Box>
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
@@ -1848,7 +1851,20 @@ function App() {
             </Box>
           </Alert>
         )}
-        <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw' }}>
+        <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw', position: 'relative' }}>
+          {/* Progress of a batch import, over the top edge of the map: the page
+              does not jump and the bar with its steps stays in sight. */}
+          {importProgress && importProgress.total > 0 && (
+            <Box role="status" sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}>
+              <LinearProgress
+                variant="determinate"
+                value={Math.round((importProgress.done / importProgress.total) * 100)}
+              />
+              <Box sx={{ bgcolor: 'primary.main', color: 'white', px: 2, py: 0.5, fontSize: 13 }}>
+                {t('photo.import.progress', { done: importProgress.done, total: importProgress.total })}
+              </Box>
+            </Box>
+          )}
           <Box
             sx={{ height: '100%', width: '100vw', position: 'relative' }}
             onDragOver={handleDragOver}
@@ -2084,20 +2100,9 @@ function App() {
         </DialogContent>
       </Dialog>
       {/* Phase 3 photo-import UX (docs/photo-map-culling).
-          LinearProgress sits below the controls row during a batch import.
-          Snackbar at top-right shows summary on completion + unsupported
-          hints. Both are non-blocking — user can keep working on the map. */}
-      {importProgress && importProgress.total > 0 && (
-        <Box sx={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 30 }}>
-          <LinearProgress
-            variant="determinate"
-            value={Math.round((importProgress.done / importProgress.total) * 100)}
-          />
-          <Box sx={{ bgcolor: 'primary.main', color: 'white', px: 2, py: 0.5, fontSize: 13 }}>
-            {t('photo.import.progress', { done: importProgress.done, total: importProgress.total })}
-          </Box>
-        </Box>
-      )}
+          The snackbar shows the summary on completion + unsupported hints. It is
+          at the bottom, as in the editor: at the top it covered the save state,
+          language and help in the bar. */}
       <TourOffer
         open={tourOffered}
         locale={locale}
@@ -2108,7 +2113,7 @@ function App() {
         open={snack !== null}
         autoHideDuration={snack?.severity === 'error' ? null : 6000}
         onClose={() => setSnack(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         {snack ? (
           <Alert severity={snack.severity} onClose={() => setSnack(null)} sx={{ width: '100%' }}>

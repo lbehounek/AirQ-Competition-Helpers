@@ -91,6 +91,9 @@ export const theme = createTheme({
           '&.MuiButton-colorPrimary': {
             background: 'linear-gradient(45deg, #1976D2 30%, #42A5F5 90%)',
             '&:hover': { background: 'linear-gradient(45deg, #0D47A1 30%, #1976D2 90%)' },
+            // Without this the gradient stays under dark grey text: unreadable,
+            // and the button does not look disabled.
+            '&.Mui-disabled': { background: '#E2E8F0', color: '#718096' },
           },
         },
       },

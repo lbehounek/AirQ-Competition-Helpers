@@ -238,7 +238,7 @@ function LandingMain() {
       />
 
       <Container component="main" maxWidth="md" sx={{ pt: { xs: 3, sm: 5 }, pb: 6 }}>
-        <Stack spacing={3}>
+        <Stack spacing={3} useFlexGap>
           {error && (
             <Alert severity="error" onClose={() => setError(null)}>
               {error}

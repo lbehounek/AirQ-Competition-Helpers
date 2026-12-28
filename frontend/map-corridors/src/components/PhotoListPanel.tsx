@@ -197,7 +197,8 @@ const GROUP_ORDER: readonly GroupKey[] = ['picksTurning', 'picksTrack', 'neutral
 export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanelProps) {
   const { t } = useI18n()
   const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, onSetBreakChange } = props
-  const [collapsedPanel, setCollapsedPanel] = useState(false)
+  // Starts folded on a phone, where an open list covers most of the map.
+  const [collapsedPanel, setCollapsedPanel] = useState(() => window.innerWidth < 600)
   // The list's own scroll box, published to the rows through
   // ThumbScrollRootContext. A callback ref into state (rather than a plain
   // ref) so mounting it re-renders and the rows' observers pick it up; it
@@ -360,7 +361,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
         bottom: 12,
         zIndex: 25,
         width: collapsedPanel ? 40 : 280,
-        maxWidth: '24vw',
+        // A quarter of a phone is too narrow to read anything in.
+        maxWidth: { xs: 'calc(100vw - 24px)', md: '24vw' },
         bgcolor: 'rgba(255,255,255,0.97)',
         display: 'flex',
         flexDirection: 'column',

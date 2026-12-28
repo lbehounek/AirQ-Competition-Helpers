@@ -35,7 +35,7 @@
       },
       "maptools": {
         "title": "7. Map tools",
-        "body": "Switch the base map (Streets / Satellite), drag a photo or ground marker onto the map, double-click a marker for a full-resolution preview, drag a marker to move the subject pin, and open \"Show Answer Sheet\", \"Print Map\" or \"Export KML\" from the toolbar. The printed map and the exported KML carry each photo's name, so renaming a photo in the list (or giving it an answer-sheet label) is what makes the export readable."
+        "body": "Switch the base map (Streets / Satellite), drag a photo or ground marker onto the map, double-click a marker for a full-resolution preview, drag a marker to move the subject pin, and open \"Answer sheet\", \"Print Map\" or \"Export KML\" from the toolbar. The printed map and the exported KML carry each photo's name, so renaming a photo in the list (or giving it an answer-sheet label) is what makes the export readable."
       },
       "keyboard": {
         "title": "8. Move the map with the keyboard",
@@ -60,7 +60,7 @@
       "chooseSatellite": "Choose the satellite provider"
     },
     "dropHint": "Drop KML or photos",
-    "answerSheet": "Show Answer Sheet",
+    "answerSheet": "Answer sheet",
     "dragToPlace": "Drag to place photo marker",
     "use1NmAfterSp": "Corridor 1 NM after start point",
     "dragToPlaceGround": "Drag to place ground marker",

@@ -150,7 +150,8 @@ test('start page → map → editor → start page in the built web bundle', asy
     expect(events).toEqual(expect.arrayContaining([
       { competition_created: { total: '1' } },
       { app_opened: { app: 'map_corridors', discipline: 'precision' } },
-      { map_closed: { photos: '0', picked: '0', ground_signs: '0' } },
+      // The step in the bar counts as going on to the editor, same as the button.
+      { map_sent_to_editor: { photos: '0', picked: '0', ground_signs: '0' } },
     ]))
     // The whole report with the page address, the title and the header: the apps
     // have the id in their address, and the request logs of the receiving host keep
