@@ -88,9 +88,10 @@ What follows from it:
   tries it again.
 - **Files are deleted last.** The hook deletes the file of a removed photo only
   after the `session.json` without it is on disk.
-- **The index leaves the hot path.** `competitions-index.json` carries only
-  `name` / `photoCount` / `lastModified`. It is rewritten immediately when
-  name or photoCount changed, otherwise at most every `INDEX_REFRESH_MS`
+- **The index leaves the hot path.** The editor writes only `photoCount` and
+  `lastModified` into `competitions-index.json`. The name belongs to the start
+  page: an editor left open in another tab would put an old name back. The entry
+  is rewritten immediately when photoCount changed, otherwise at most every `INDEX_REFRESH_MS`
   (10 s); a skipped `lastModified` is recorded in `indexDirty` and applied by
   the next flush. Canvas edits change none of those fields.
 - **`flushPendingWrites()`** retries session payloads left by failed writes,
@@ -249,8 +250,8 @@ file that is only being created can still be left empty if the tab dies first.
 ## Known, accepted costs
 
 - The index's `lastModified` for the active competition may lag by up to 10 s.
-  `CompetitionSelector` sorts by it, but its list is only refreshed on
-  create / switch / delete / rename — all of which flush first.
+  The start page sorts by it, but it is a separate page and the editor flushes
+  before leaving for it.
 - Grid canvases behind the modal update on commit (≤150 ms after release)
   rather than per pointer-move.
 - A delta carrying a nested object (`whiteBalance`, `circle`) captures that

@@ -12,6 +12,19 @@ new desktop release.
 
 ## [Unreleased]
 
+### Changed
+- **One bar in both tools:** competition › Photo Placement › Photo Editor, then the
+  save state, language and help. It replaces two different headers. The competition
+  name is now visible in Photo Placement too, and the language can be switched in
+  both tools. The tools are called the same everywhere ("Foto editor" in Czech).
+- **The guided tours of both tools no longer start by themselves.** They are offered on the first
+  visit and start from the question mark in the bar.
+- **Web version only:** the start page shows how far the competition is and which step
+  comes next. A first visit begins with a form instead of an empty menu. Earlier
+  competitions stay stored, under "Older competitions".
+- **Web version only:** competitions are created, renamed and deleted on the start
+  page only; the Photo Editor no longer has its own second set of these controls.
+
 ### Added
 - **Web version only:** anonymous usage statistics on our own server: which
   tools, imports and exports are used, and how often saving or exporting fails.
@@ -25,6 +38,14 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Photo Placement (web version):** the name of the competition was missing in the
+  header, in the exported KML and on the printed map.
+- **Both tools (web version):** the browser tab has an icon and a name in the chosen
+  language; the icon used to be a missing file.
+- **Czech texts:** "answer sheet", "Editor fotek" and the "1 of 11" of the tours were
+  English or named differently from the rest.
+- **Photo Placement:** the warnings about a loaded route (a leg without a corridor, a
+  moved gate, an unrecognised point) are in the chosen language; they were always English.
 - **Start page (web version):** on phones the "New competition" button was beyond
   the right edge of the screen; the competition bar now wraps.
 - **Photo Helper:** switching between track and turning-point sheets while photos
