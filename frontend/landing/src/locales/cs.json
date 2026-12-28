@@ -120,6 +120,7 @@
     },
     "competition": {
       "loadFailed": "Seznam soutěží se nepodařilo načíst. Uložená data zůstala beze změny. Zkuste to znovu; pokud to nepomůže, restartujte aplikaci.",
+      "gone": "Tato soutěž už neexistuje, nejspíš byla smazána v jiném okně aplikace. Seznam je teď aktuální.",
       "actionFailed": "Změnu se nepodařilo uložit. Zkuste to znovu; pokud to nepomůže, restartujte aplikaci.",
       "newKeepsOld": "Soutěž „{{name}}“ zůstane uložená mezi dalšími soutěžemi.",
       "older": "Další soutěže ({{count}})",

@@ -120,6 +120,7 @@
     },
     "competition": {
       "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, restart the app.",
+      "gone": "This competition no longer exists; it was probably deleted in another window of the app. The list is now up to date.",
       "actionFailed": "The change could not be saved. Try again; if that does not help, restart the app.",
       "newKeepsOld": "“{{name}}” stays saved among the other competitions.",
       "older": "Other competitions ({{count}})",

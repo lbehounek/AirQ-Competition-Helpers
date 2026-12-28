@@ -426,7 +426,8 @@ function LandingMain() {
 
           {toDelete && (
             <DeleteDialog
-              name={toDelete.name}
+              // Its entry of now: the real last change may have been read meanwhile.
+              competition={competitions.find((c) => c.id === toDelete.id) ?? toDelete}
               onConfirm={async () => {
                 await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
               }}

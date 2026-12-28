@@ -5,6 +5,7 @@ import HistoryIcon from '@mui/icons-material/History'
 import SearchIcon from '@mui/icons-material/Search'
 import { lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
+import { competitionDetail } from '../competitionDetail'
 import { CompetitionRow } from './CompetitionRow'
 
 interface Props {
@@ -39,16 +40,6 @@ export function CompetitionLibrary({ competitions, busy, onOpen, onDelete }: Pro
   const shown = competitions
     .filter((c) => plain(c.name).includes(wanted))
     .sort((a, b) => (lastChangeMs(b) ?? 0) - (lastChangeMs(a) ?? 0))
-
-  /** When it was changed and how many photos it has; an unreadable date is left out. */
-  const detail = (c: CompetitionMetadata) => {
-    const changed = lastChangeMs(c)
-    const date = changed === null ? null : new Date(changed).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
-    return [
-      ...(date ? [t('competition.changed', { date })] : []),
-      t('competition.photos', { count: c.photoCount }),
-    ].join(' · ')
-  }
 
   const open = async (id: string) => {
     setOpeningId(id)
@@ -91,7 +82,7 @@ export function CompetitionLibrary({ competitions, busy, onOpen, onDelete }: Pro
         <CompetitionRow
           key={c.id}
           competition={c}
-          detail={detail(c)}
+          detail={competitionDetail(t, locale, c)}
           busy={busy || openingId !== null}
           opening={openingId === c.id}
           onOpen={() => open(c.id)}

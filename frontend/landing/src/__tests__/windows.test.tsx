@@ -69,13 +69,14 @@ const closePage = async () => {
   root = null
 }
 /** Start the page as the window does; the main process keeps running between two starts. */
-async function openPage() {
+async function openPage(untilLoaded = true) {
   await closePage()
   window.electronAPI = bridge
   vi.resetModules()
   const [{ default: App }, { I18nProvider }] = await Promise.all([import('../App'), import('../contexts/I18nContext')])
   root = createRoot(container)
   await act(async () => root!.render(<I18nProvider><App /></I18nProvider>))
+  if (!untilLoaded) return
   await until(() => {
     expect(find('main')).not.toBeNull()
     expect(find('main > div > [role="status"]')).toBeNull()
@@ -132,6 +133,17 @@ describe('first start', () => {
     // The menu shortcuts open the same competition.
     expect(readJson<{ activeCompetitionId: string }>(configFile()).activeCompetitionId).toBe(created.id)
   })
+})
+
+it('does not offer to create the competition again when only the map did not open', async () => {
+  bridge = { ...bridge, navigateToApp: async () => { throw new Error('gone') } }
+  await openPage()
+  await type('form input', 'Jarní rally')
+  await click(button('Začít umístěním fotek'))
+  await until(() => expect(find('h1')?.textContent).toBe('Jarní rally'))
+  expect(find('form')).toBeNull()
+  expect(document.body.textContent).toContain('Aplikaci se nepodařilo otevřít.')
+  expect(ids()).toHaveLength(1)
 })
 
 describe('folder of a new competition', () => {
@@ -257,6 +269,54 @@ describe('library', () => {
     expect(fs.existsSync(path.join(sessions(), 'competitions', 'other'))).toBe(false)
   })
 
+  // The old start page named every new competition "Soutěž" (review of 2026-12-28).
+  it('says which of two competitions with the same name is to be deleted', async () => {
+    putIndex([seed('full', { name: 'Soutěž', changed: 4, photos: 3 }), seed('empty', { name: 'Soutěž', changed: 9 }), seed('open')], 'open')
+    await openPage()
+    const asked = async (id: string) => {
+      await click(row(id)!.querySelector<HTMLElement>('[aria-label^="Smazat"]'))
+      const text = dialog()!.textContent
+      await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Zrušit'))
+      await until(() => expect(dialog()).toBeNull())
+      return text
+    }
+    expect(await asked('full')).toContain(`Změněna ${new Date(daysAgo(4)).toLocaleDateString('cs-CZ')} · Fotek: 3`)
+    expect(await asked('empty')).toContain(`Změněna ${new Date(daysAgo(9)).toLocaleDateString('cs-CZ')} · Fotek: 0`)
+  })
+
+  it('says that a competition was deleted in another window, not in a tab', async () => {
+    const [open, gone] = [seed('open'), seed('gone')]
+    putIndex([open, gone], 'open')
+    await openPage()
+    putIndex([open], 'open')
+    await click(row('gone')!.querySelector<HTMLElement>('button'))
+    await until(() => expect(find('main [role="alert"]')?.textContent).toContain('v jiném okně aplikace'))
+    await until(() => expect(row('gone')).toBeNull())
+  })
+
+  it('shows the open competition before the last changes of all are read', async () => {
+    putIndex([seed('open'), seed('old', { changed: 9 })], 'open')
+    let read = () => {}
+    const { library } = bridge.competitions
+    bridge = { ...bridge, competitions: { ...bridge.competitions, library: async () => {
+      await new Promise<void>((resolve) => { read = resolve })
+      return library()
+    } } }
+    await openPage(false)
+    await until(() => expect(find('h1')?.textContent).toBe('Name open'))
+    expect(row('old')!.querySelector('button')!.disabled).toBe(true)
+    await act(async () => read())
+    await until(() => expect(row('old')!.querySelector('button')!.disabled).toBe(false))
+  })
+
+  it('stays usable when the last changes cannot be read', async () => {
+    putIndex([seed('open'), seed('old', { changed: 9 })], 'open')
+    bridge = { ...bridge, competitions: { ...bridge.competitions, library: async () => { throw new Error('EIO') } } }
+    await openPage()
+    expect(rows()).toEqual(['old'])
+    expect(find('main [role="alert"]')).toBeNull()
+  })
+
   it('counts one deleted by a second copy of the app as deleted, but not one that is still there', async () => {
     const [open, gone, stuck] = [seed('open'), seed('gone'), seed('stuck')]
     putIndex([open, gone, stuck], 'open')
@@ -297,6 +357,14 @@ describe('library', () => {
     await openPage()
     expect(find('h1')?.textContent).toBe('Name newer')
     expect(index().activeCompetitionId).toBe('newer')
+  })
+
+  it('shows the list even when that could not be stored', async () => {
+    putIndex([seed('old', { changed: 9 }), seed('newer', { changed: 2 })], null)
+    bridge = { ...bridge, competitions: { ...bridge.competitions, setActive: async () => { throw new Error('EBUSY') } } }
+    await openPage()
+    expect(find('h1')?.textContent).toBe('Name newer')
+    expect(rows()).toEqual(['old'])
   })
 
   it('leaves for an app with the open competition, and says when that failed', async () => {
@@ -431,6 +499,18 @@ describe('clean-up', () => {
     expect(button('Vyčistit')).toBeUndefined()
   })
 
+  it('does not offer the competition this page has open, whatever the main process says', async () => {
+    putIndex([seed('open', { changed: 60 }), seed('stale', { changed: 45 })], 'open')
+    const real = bridge.competitions
+    bridge = { ...bridge, competitions: { ...real, cleanupCandidates: async () => {
+      const [stale] = await real.cleanupCandidates()
+      return [stale, { ...stale, competition: { ...stale.competition, id: 'open', name: 'Name open' } }]
+    } } }
+    await openPage()
+    await review()
+    expect(listed()).toEqual([expect.stringContaining('Name stale')])
+  })
+
   it('withdraws the offer once the competition is opened', async () => {
     putIndex([seed('open'), seed('stale', { changed: 45 })], 'open')
     await openPage()
@@ -506,6 +586,10 @@ it('has a web text behind every Windows wording, with nothing left untranslated'
     const web = new Set(texts({ ...locale, desktop: {} }).map(([key]) => key))
     const own = texts(locale.desktop)
     expect(own.filter(([key]) => !web.has(key))).toEqual([])
-    expect(own.filter(([, text]) => /prohlížeč|browser|\bkart|\btab/i.test(text))).toEqual([])
+    // What Windows really shows: the web text wherever it has no wording of its own.
+    // The two sections are about the browser itself and never shown on Windows.
+    const shown = texts({ ...locale, desktop: {} })
+      .filter(([key]) => !/^(measuring|app\.browserUnsupported)\./.test(key) && !own.some(([k]) => k === key))
+    expect([...own, ...shown].filter(([, text]) => /prohlížeč|browser|\bkart|\btab/i.test(text))).toEqual([])
   }
 })

@@ -156,6 +156,13 @@ jobs:
             Write-Error 'expected both photo-helper-v*-setup.exe and photo-helper-v*-portable.exe in dist/'
             exit 1
           }
+          # The start page has to be inside, and built for Windows: t.js (statistics)
+          # exists only in a web build. Without it the app opens an empty window.
+          $landing = 'dist/win-unpacked/resources/landing'
+          if (-not (Test-Path "$landing/index.html") -or (Test-Path "$landing/t.js")) {
+            Write-Error "expected the Windows build of the start page in $landing"
+            exit 1
+          }
           Get-ChildItem dist/*.exe | Format-Table Name, Length
 
       - name: Upload executable

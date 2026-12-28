@@ -18,25 +18,42 @@ export class DesktopStorage implements StartPageStorage {
   }
 
   /**
-   * The list, read from disk by every call, with the real last change and number of
-   * photos of each competition (the map never writes the list). It has an open
-   * competition whenever there is any. None is open when the sample is the only one,
-   * for example; the one changed last is opened then, so that the page and the menu
-   * shortcuts have something to work with.
+   * The list, read from disk by every call. It has an open competition whenever there
+   * is any. None is open when the sample is the only one, for example; the one changed
+   * last is opened then, so that the page and the menu shortcuts have something to
+   * work with.
    */
   async getIndex(): Promise<CompetitionsIndex> {
-    const index = await this.api.competitions.library()
+    const index = await this.api.competitions.list()
     const { competitions, activeCompetitionId } = index
     if (competitions.length === 0 || competitions.some((c) => c.id === activeCompetitionId)) return index
-    const [latest] = [...competitions].sort((a, b) => (lastChangeMs(b) ?? 0) - (lastChangeMs(a) ?? 0))
+    const dated = (await this.withRealDates(index)).competitions
+    const [latest] = [...dated].sort((a, b) => (lastChangeMs(b) ?? 0) - (lastChangeMs(a) ?? 0))
     // The list itself is fine, so a failure here must not hide it from the user.
     await this.api.competitions.setActive(latest.id).catch((e: unknown) => console.error('Failed to open a competition:', e))
     return { ...index, activeCompetitionId: latest.id }
   }
 
-  /** Nothing to correct: `getIndex` has the real dates already, unlike the list on the web. */
+  /**
+   * The same list with the real last change and number of photos of each competition,
+   * which the map never writes into it. Apart from `getIndex`, because the main
+   * process reads every route for it: with many big ones the page would stay empty
+   * for that long. Never rejects: the list is usable without it.
+   */
   async withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex> {
-    return index
+    try {
+      const facts = new Map((await this.api.competitions.library()).competitions.map((c) => [c.id, c]))
+      return {
+        ...index,
+        competitions: index.competitions.map((c) => {
+          const { lastModified, photoCount } = facts.get(c.id) ?? c
+          return { ...c, lastModified, photoCount }
+        }),
+      }
+    } catch (e) {
+      console.error('Failed to read the last changes:', e)
+      return index
+    }
   }
 
   /** The main process keeps a notice until it is dismissed, so a reload shows it again. */
