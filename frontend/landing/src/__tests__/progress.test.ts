@@ -1,0 +1,64 @@
+/** The summary on the start page: what is done and which step comes next (2026-12-28). */
+import { describe, expect, it } from 'vitest'
+import { editorProgress, mapProgress, nextStep } from '../services/progress'
+
+const marker = (lng: number, lat: number, flag?: string) => ({ id: `m${lng}`, lng, lat, flag })
+const line = (coordinates: unknown) => ({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates } }] })
+const photos = (n: number, prefix = 'p') => ({ photos: Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}` })) })
+
+describe('mapProgress', () => {
+  it('counts photos on the map and beside it, without the rejected ones', () => {
+    expect(mapProgress({
+      geojson: line([[14, 50], [15, 50, 300]]),
+      markers: [marker(14, 50), marker(14.5, 50, 'pick-track'), marker(15, 50, 'reject')],
+      noGpsPhotos: [{ photoId: 'x' }],
+    })).toMatchObject({ hasRoute: true, placed: 2, withoutPosition: 1 })
+  })
+  it('keeps the shape of the route: a degree east is shorter than a degree north', () => {
+    const { sketch } = mapProgress({ geojson: line([[14, 49.5], [15, 50.5]]) })!
+    const [[from, to]] = sketch!.lines
+    expect(from[1]).toBeCloseTo(1)
+    expect(to[1]).toBeCloseTo(0)
+    expect(to[0] - from[0]).toBeCloseTo(Math.cos((50 * Math.PI) / 180))
+  })
+  it('draws a recorded track of any length from a few hundred points', () => {
+    const long = Array.from({ length: 200_000 }, (_, i) => [14 + i / 200_000, 50])
+    const { sketch } = mapProgress({ geojson: line(long) })!
+    expect(sketch!.lines[0].length).toBeLessThanOrEqual(201)
+    expect(sketch!.lines[0].at(-1)![0]).toBeCloseTo(1)
+  })
+  it('has nothing to draw for an empty competition, one point or nonsense', () => {
+    for (const session of [{}, { markers: [marker(14, 50)] }, { geojson: line([['a', null], 5]), markers: 'x' }]) {
+      expect(mapProgress(session)?.sketch).toBeNull()
+    }
+    expect(mapProgress(null)).toBeNull()
+  })
+})
+
+describe('editorProgress', () => {
+  it('counts both kinds of sheets whichever is open, and the photos beside them', () => {
+    const track = { set1: photos(9), set2: photos(7, 'q') }
+    const turning = { set1: photos(8, 't'), set2: photos(0) }
+    const stale = { set1: photos(1), set2: photos(0) }
+    const candidates = { photos: [{ id: 'c1' }, { id: 'c2', flag: 'reject' }] }
+    const expected = { track: 16, turning: 8, waiting: 1 }
+    expect(editorProgress({ mode: 'track', sets: track, setsTrack: stale, setsTurning: turning, candidates })).toMatchObject(expected)
+    expect(editorProgress({ mode: 'turningpoint', sets: turning, setsTrack: track, setsTurning: stale, candidates })).toMatchObject(expected)
+  })
+  it('reads a session without the newer fields', () => {
+    expect(editorProgress({ sets: { set1: photos(2) } })).toEqual({ track: 2, turning: 0, waiting: 0, photoIds: ['p0', 'p1'] })
+    expect(editorProgress('x')).toBeNull()
+  })
+})
+
+describe('nextStep', () => {
+  const map = (placed: number, withoutPosition = 0) => ({ hasRoute: true, placed, withoutPosition, sketch: null })
+  const editor = (track: number) => ({ track, turning: 0, waiting: 0, photoIds: [] })
+  it.each([
+    ['nothing done', map(0), editor(0), 'map'],
+    ['a photo still has no position', map(42, 4), editor(0), 'map'],
+    ['all photos are placed', map(42), editor(0), 'editor'],
+    ['work in the editor has begun', map(42, 4), editor(3), 'editor'],
+    ['nothing could be read', null, null, 'map'],
+  ] as const)('%s', (_name, m, e, step) => expect(nextStep(m, e)).toBe(step))
+})

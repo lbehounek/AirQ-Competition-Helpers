@@ -133,12 +133,12 @@ function makeSession(photos: ApiPhoto[] = []): ApiPhotoSession {
 
 /**
  * Build an update payload from a live (URL-carrying) session, optionally
- * overriding the competition name and the first photo's brightness.
+ * overriding the first photo's brightness and adding a photo.
  */
 function payload(
   base: Competition,
   liveSession: ApiPhotoSession,
-  opts: { name?: string; brightness?: number; extraPhoto?: ApiPhoto } = {},
+  opts: { brightness?: number; extraPhoto?: ApiPhoto } = {},
 ): Competition {
   const photos = liveSession.sets.set1.photos.map(p =>
     opts.brightness === undefined
@@ -147,7 +147,6 @@ function payload(
   const withExtra = opts.extraPhoto ? [...photos, opts.extraPhoto] : photos;
   return {
     ...base,
-    name: opts.name ?? base.name,
     session: {
       ...liveSession,
       sets: { ...liveSession.sets, set1: { ...liveSession.sets.set1, photos: withExtra } },
@@ -191,18 +190,27 @@ describe('competitionService — coalescing serial write queue', () => {
     expect(onDisk!.sets.set1.photos[0].canvasState.brightness).toBe(5);
   });
 
-  it('writes the index immediately when the name changed', async () => {
+  // Regression, 2026-12-28: only the start page renames. An editor left open in
+  // another tab still holds the old name, and its next save put it back.
+  it('never writes a name into the index, so a rename made elsewhere survives a save', async () => {
     const { competitionService } = await import('../services/competitionService');
     const live = makeSession([makePhoto('p1')]);
     const created = await competitionService.createCompetition('Comp A', live);
     await competitionService.updateCompetition(payload(created, live));
-    clearWrites();
 
-    await competitionService.updateCompetition(payload(created, live, { name: 'Renamed' }));
+    // The start page, on the same storage.
+    const index = (await readIndex())!;
+    await storageMock.writeJSON({ path: '/' } as DirectoryHandle, INDEX_FILE, {
+      ...index, competitions: index.competitions.map(c => ({ ...c, name: 'Renamed' })),
+    });
+    await competitionService.updateCompetition(payload(created, live, { extraPhoto: makePhoto('p2') }));
 
-    expect(countWrites(INDEX_FILE)).toBe(1);
-    const index = await readIndex();
-    expect(index!.competitions.find(c => c.id === created.id)!.name).toBe('Renamed');
+    const entry = (await readIndex())!.competitions.find(c => c.id === created.id)!;
+    expect(entry.photoCount).toBe(2);
+    expect(entry.name).toBe('Renamed');
+    // And the reader gets that name everywhere, the PDF header included.
+    const opened = await competitionService.getCompetition(created.id);
+    expect([opened!.name, opened!.session.competition_name]).toEqual(['Renamed', 'Renamed']);
   });
 
   it('writes the index immediately when the photo count changed', async () => {
@@ -416,26 +424,25 @@ describe('competitionService — coalescing serial write queue', () => {
     const { competitionService } = await import('../services/competitionService');
     const live = makeSession([makePhoto('p1')]);
     const created = await competitionService.createCompetition('Comp A', live);
-    // One good save so `indexTouch` holds {Comp A, 1} — the stale pair the flush
-    // must NOT fall back to.
+    // One good save so `indexTouch` holds a count of 1 — the stale value the
+    // flush must NOT fall back to.
     await competitionService.updateCompetition(payload(created, live));
 
-    // A rename that also adds a photo, whose session write fails: the payload
+    // An added photo whose session write fails: the payload
     // stays owed and its index patch never ran.
     failWriteJSON = (_dir, name) => (name === SESSION_FILE ? new Error('transient') : null);
-    const owed = payload(created, live, { name: 'Renamed', extraPhoto: makePhoto('p2') });
+    const owed = payload(created, live, { extraPhoto: makePhoto('p2') });
     await expect(competitionService.updateCompetition(owed)).rejects.toThrow('transient');
 
     failWriteJSON = null;
     await competitionService.flushPendingWrites();
 
     // The flush landed the session — so the index must describe THAT payload,
-    // not the {Comp A, 1} snapshot from the last successful index write.
+    // not the count of 1 from the last successful index write.
     const onDisk = await readSession(created.id);
     expect(onDisk!.sets.set1.photos).toHaveLength(2);
     const entry = (await readIndex())!.competitions.find(c => c.id === created.id)!;
     expect(entry.photoCount).toBe(2);
-    expect(entry.name).toBe('Renamed');
   });
 
   it('flushPendingWrites refreshes the index even with no prior successful index write', async () => {
@@ -459,21 +466,21 @@ describe('competitionService — coalescing serial write queue', () => {
     expect((await readIndex())!.competitions.find(c => c.id === created.id)!.photoCount).toBe(2);
   });
 
-  it('collapses a rename burst into one index write carrying the final name', async () => {
+  it('collapses a burst into one index write carrying the final photo count', async () => {
     const { competitionService } = await import('../services/competitionService');
     const live = makeSession([makePhoto('p1')]);
     const created = await competitionService.createCompetition('Comp A', live);
     clearWrites();
 
     await Promise.all([
-      competitionService.updateCompetition(payload(created, live, { name: 'Comp B' })),
-      competitionService.updateCompetition(payload(created, live, { name: 'Comp A' })),
-      competitionService.updateCompetition(payload(created, live, { name: 'Comp A', brightness: 7 })),
+      competitionService.updateCompetition(payload(created, live)),
+      competitionService.updateCompetition(payload(created, live, { brightness: 7 })),
+      competitionService.updateCompetition(payload(created, live, { extraPhoto: makePhoto('p2') })),
     ]);
 
     expect(countWrites(SESSION_FILE)).toBe(1);
     expect(countWrites(INDEX_FILE)).toBe(1);
     const index = await readIndex();
-    expect(index!.competitions.find(c => c.id === created.id)!.name).toBe('Comp A');
+    expect(index!.competitions.find(c => c.id === created.id)!.photoCount).toBe(2);
   });
 });

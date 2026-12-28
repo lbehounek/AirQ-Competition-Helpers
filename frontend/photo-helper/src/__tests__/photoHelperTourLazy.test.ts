@@ -74,7 +74,7 @@ describe('photoHelperTour — lazy driver.js', () => {
   it('loads driver.js for the in-modal editor tour too', async () => {
     const tour = await import('../onboarding/photoHelperTour');
 
-    expect(tour.startEditorModalTour(t)).toBeUndefined();
+    expect(tour.startEditorModalTour(t, 'cz')).toBeUndefined();
 
     await vi.waitFor(() => expect(driverMock).toHaveBeenCalledTimes(1));
     const cfg = captured as Config;

@@ -70,6 +70,7 @@ export default defineConfig(({ mode }) => {
     envDir: ENV_DIR,
     resolve: { alias: { ...webRendererAliases, 'virtual:maplibre-worker-url': workerUrlModule } },
     // For desktop (Electron) builds, use relative paths
+    // (index.html builds the address of its icon from this, as %BASE_URL%)
     base: env.VITE_DESKTOP_BUILD === 'true' ? './' : '/map-corridors/',
     // MapLibre calls `new Worker(url, {type: 'module'})` and only falls back to a
     // classic worker if that throws. Emitting ES-format workers matches the path

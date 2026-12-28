@@ -79,10 +79,10 @@ describe('MZB 2026 — the reported failure', () => {
 
   it('says why each dashed leg has no corridor', () => {
     const out = buildPreciseCorridorsAndGates(gj, DISCIPLINE_CONFIGS.rally)
-    const dashed = out.warnings.filter(w => w.includes('drawn as a dashed line'))
+    const dashed = out.warnings.filter(w => w.key === 'dashed')
     expect(dashed).toHaveLength(5)
-    for (const pair of ['TP 1 → TP 2', 'TP 2 → TP 3', 'TP 4 → TP 5', 'TP 5 → TP 6', 'TP 7 → FP']) {
-      expect(dashed.some(w => w.includes(pair)), `expected a no-corridor warning for ${pair}`).toBe(true)
+    for (const [from, to] of [['TP 1', 'TP 2'], ['TP 2', 'TP 3'], ['TP 4', 'TP 5'], ['TP 5', 'TP 6'], ['TP 7', 'FP']]) {
+      expect(dashed).toContainEqual({ key: 'dashed', from, to })
     }
   })
 
@@ -133,7 +133,7 @@ describe('MZB 2026 — the reported failure', () => {
     expect(diagnostics.droppedShortSegments).toBe(2)
 
     const out = buildPreciseCorridorsAndGates(gj, DISCIPLINE_CONFIGS.rally)
-    expect(out.warnings.filter(w => w.includes('Reconstructed a leg'))).toHaveLength(5)
+    expect(out.warnings.filter(w => w.key === 'dashesJoined')).toHaveLength(5)
   })
 })
 
@@ -148,7 +148,7 @@ describe('shipped fixtures are unaffected', () => {
     const out = buildPreciseCorridorsAndGates(gj, DISCIPLINE_CONFIGS.rally)
     expect(out.leftSegments).toHaveLength(legs)
     expect(buildContinuousTrackWithSources(gj).diagnostics.droppedShortSegments).toBe(dropped)
-    expect(out.warnings.filter(w => w.startsWith('No corridor '))).toHaveLength(0)
+    expect(out.warnings.filter(w => 'to' in w && w.key !== 'gateMoved' && w.key !== 'skippedPoint')).toHaveLength(0)
   })
 })
 
@@ -361,7 +361,7 @@ describe('a dashed leg spanning a single track edge', () => {
 
     const out = buildPreciseCorridorsAndGates(gj, DISCIPLINE_CONFIGS.rally)
     expect(legNames(out)).not.toContain('1NM-after-TP 1→FP')
-    expect(out.warnings.some(w => w.includes('TP 1 → FP') && w.includes('dashed'))).toBe(true)
+    expect(out.warnings.some(w => w.key === 'dashed' && w.from === 'TP 1' && w.to === 'FP')).toBe(true)
   })
 })
 
@@ -380,7 +380,7 @@ describe('corridors are never drawn across a gap', () => {
     ] as FeatureCollection['features'])
     const out = buildPreciseCorridorsAndGates(gj, DISCIPLINE_CONFIGS.rally)
     expect(legNames(out)).not.toContain('1NM-after-TP 1→TP 2')
-    expect(out.warnings.some(w => w.includes('TP 1 → TP 2') && w.includes('interrupted'))).toBe(true)
+    expect(out.warnings.some(w => w.key === 'interrupted' && w.from === 'TP 1' && w.to === 'TP 2')).toBe(true)
   })
 })
 
@@ -413,7 +413,7 @@ describe('a leg shorter than its gate offset', () => {
     // And the move is announced. A clamped gate is NOT at the rule-defined
     // distance, while the gate feature and the corridor label both still say
     // it is — moving it quietly is the defect this whole change exists to end.
-    expect(out.warnings.some(w => w.includes('TP 1 → TP 2') && w.includes('moved to'))).toBe(true)
+    expect(out.warnings.some(w => w.key === 'gateMoved' && w.from === 'TP 1' && w.to === 'TP 2')).toBe(true)
   })
 
   it('warns when the leg cannot hold a gate at all', () => {
@@ -426,7 +426,7 @@ describe('a leg shorter than its gate offset', () => {
       pointFeature('FP', [14, 50.3]),
     ] as FeatureCollection['features'])
     const out = buildPreciseCorridorsAndGates(gj, DISCIPLINE_CONFIGS.rally)
-    expect(out.warnings.some(w => w.includes('TP 1 → TP 2') && w.includes('too short'))).toBe(true)
+    expect(out.warnings.some(w => w.key === 'legTooShort' && w.from === 'TP 1' && w.to === 'TP 2')).toBe(true)
     // One impossible hop may not silently delete the legs around it.
     expect(legNames(out)).toContain('1NM-after-TP 2→FP')
   })
@@ -459,7 +459,7 @@ describe('turning-point names', () => {
     const named = findNamedPoints(gj)
     expect(named.unrecognised).toEqual(['OT 4'])
     expect(buildPreciseCorridorsAndGates(gj, DISCIPLINE_CONFIGS.rally).warnings
-      .some(w => w.includes('not recognised') && w.includes('OT 4'))).toBe(true)
+      .some(w => w.key === 'unrecognised' && w.names.includes('OT 4'))).toBe(true)
   })
 
   it('does not report scenic points, which are excluded on purpose', () => {

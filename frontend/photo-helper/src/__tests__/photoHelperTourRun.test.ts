@@ -144,6 +144,21 @@ describe('runPhotoHelperTour', () => {
   });
 });
 
+// Regression, 2026-12-28: driver.js wrote its English "1 of 11" in the Czech app.
+describe('the step counter follows the language', () => {
+  const counterOf = (start: (factory: never) => unknown) => {
+    const driver = { drive: vi.fn(), moveNext: vi.fn(), getActiveIndex: vi.fn(), destroy: vi.fn() };
+    let config: Config = {};
+    start(((cfg?: Config) => { config = cfg ?? {}; return driver; }) as never);
+    return config.progressText;
+  };
+
+  it.each([['cz', '{{current}} z {{total}}'], ['en', '{{current}} of {{total}}']] as const)('in %s', (locale, text) => {
+    expect(counterOf((factory) => runPhotoHelperTour(factory, t, { locale }))).toBe(text);
+    expect(counterOf((factory) => runEditorModalTour(factory, t, locale))).toBe(text);
+  });
+});
+
 describe('runEditorModalTour', () => {
   it('drives the in-modal steps with the injected factory', () => {
     const fake = { drive: vi.fn(), moveNext: vi.fn(), getActiveIndex: vi.fn(), destroy: vi.fn() };
@@ -153,7 +168,7 @@ describe('runEditorModalTour', () => {
       return fake;
     });
 
-    const d = runEditorModalTour(factory as never, t);
+    const d = runEditorModalTour(factory as never, t, 'cz');
 
     expect(d).toBe(fake);
     expect(fake.drive).toHaveBeenCalledTimes(1);

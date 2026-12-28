@@ -361,3 +361,23 @@ describe('PhotoListPanel — thumbnail I/O gating', () => {
     expect(first[1]).toBe(PHOTOS_DIR)
   })
 })
+
+// 2026-12-28: on a phone the open list covered most of the map right after an import.
+describe('PhotoListPanel on a phone', () => {
+  const width = window.innerWidth
+  afterEach(() => { window.innerWidth = width })
+
+  it('starts folded and opens on request', () => {
+    window.innerWidth = 375
+    render(<PhotoListPanel {...makeProps()} />)
+    expect(screen.queryByText('a.jpg')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'photo.list.expand' }))
+    expect(screen.getByText('a.jpg')).toBeTruthy()
+  })
+
+  it('starts open on a computer', () => {
+    window.innerWidth = 1280
+    render(<PhotoListPanel {...makeProps()} />)
+    expect(screen.getByText('a.jpg')).toBeTruthy()
+  })
+})

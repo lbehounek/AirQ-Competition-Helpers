@@ -429,7 +429,7 @@ describe('the photo selection for the editor (review of STO-N06 / STO-20, 2026-1
     let release = () => {}
     holdWrite = (name) => (name === heldFile ? new Promise((r) => { release = r }) : undefined)
     await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
-    await click(/Editor fotek/)
+    await click(/^Foto editor$/)
     await settle()
     expect(navigateToApp).not.toHaveBeenCalled()
     await act(async () => { latest.map!.onPhotoIncludeTrack!('pm-2') })
@@ -584,10 +584,14 @@ describe('route files (LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12)'
 })
 
 describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
-  it.each([
-    ['the menu', /Zpět do hlavního menu/, goHome],
-    ['the editor', /Editor fotek/, navigateToApp],
-  ])('waits for the last save before opening %s', async (_where, name, opened) => {
+  // The steps of the shared bar. The start page is named after the competition,
+  // here by the neutral word, because this storage holds no list of competitions.
+  const destinations = [
+    ['the start page', /^Soutěž$/, goHome],
+    ['the editor', /^Foto editor$/, navigateToApp],
+  ] as const
+
+  it.each(destinations)('waits for the last save before opening %s', async (_where, name, opened) => {
     await openMap()
     let release = () => {}
     holdWrite = (n) => (n === 'session.json' ? new Promise((r) => { release = r }) : undefined)
@@ -596,9 +600,9 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     await click(name)
     await settle()
     expect(opened).not.toHaveBeenCalled()
-    // The wait is visible on the button in the photo panel and in the header too.
+    // The wait is visible on the button in the photo panel and on the step in the bar.
     expect(latest.panel!.sending).toBe(true)
-    expect(button(/Editor fotek/).querySelector('[role="progressbar"]')).not.toBeNull()
+    expect(button(name).querySelector('[role="progressbar"]')).not.toBeNull()
 
     holdWrite = null
     await act(async () => { release() })
@@ -606,18 +610,18 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     expect((await readJson(SESSION)).markers).toHaveLength(2)
   })
 
-  it('asks when the last save failed, and does not trap the user', async () => {
+  it.each(destinations)('asks when the last save failed before opening %s, and does not trap the user', async (_where, name, opened) => {
     await openMap()
     refuseWrite = (name) => name === 'session.json'
     await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
     await settle()
-    await click(/Zpět do hlavního menu/)
+    await click(name)
     await settle()
-    expect(goHome).not.toHaveBeenCalled()
+    expect(opened).not.toHaveBeenCalled()
     expect(await screen.findByText('Změny se nepodařilo uložit')).toBeInTheDocument()
 
     await click(/Odejít bez uložení/)
-    expect(goHome).toHaveBeenCalledTimes(1)
+    expect(opened).toHaveBeenCalledTimes(1)
   })
 
   it('writes the newest state on pagehide, even behind a save that hangs', async () => {

@@ -6,9 +6,11 @@ import {
   isStillCandidate,
   loadCompetitionsIndex,
   removeCompetition,
+  renameCompetition,
   saveCompetitionsIndex,
   setActive,
   setDiscipline,
+  withFactsFromDisk,
 } from '@airq/competitions'
 import type {
   CleanupCandidate,
@@ -22,11 +24,22 @@ import type {
 import {
   createSerialQueue,
   initStorage,
+  withSessionLock,
   type DirectoryHandle,
   type SafeReadStorage,
   type SerialQueue,
   type StorageHandles,
 } from '@airq/shared-storage'
+
+import { editorProgress, mapProgress, type EditorProgress, type MapProgress } from './progress'
+
+/** What the start page shows about the open competition. Null: could not be read. */
+export interface CompetitionProgress {
+  map: MapProgress | null
+  editor: EditorProgress | null
+  /** Small pictures of the first photos on the sheets, as many as could be read. */
+  thumbs: Blob[]
+}
 
 type EmptySession = {
   id: string
@@ -120,7 +133,7 @@ export class LandingStorage {
     await saveCompetitionsIndex(this.storage!, this.location, index)
   }
 
-  async createCompetition(name: string): Promise<CompetitionMetadata> {
+  async createCompetition(name: string, discipline?: Discipline): Promise<CompetitionMetadata> {
     await this.initialize()
 
     // Before anything is created: if the list cannot be read, the new directory
@@ -129,7 +142,7 @@ export class LandingStorage {
     // would report the directory created in between as a recovered competition.
     const current = await this.getIndex()
 
-    const metadata = createMetadata({ name })
+    const metadata = createMetadata({ name, discipline })
     const compDir = await this.storage!.getDirectoryHandle(
       this.competitionsDir!,
       metadata.id,
@@ -172,6 +185,20 @@ export class LandingStorage {
   }
 
   /**
+   * The list with the last change of each competition as it really was. Photo
+   * Placement saves without touching the list, so by the list alone a
+   * competition worked on for weeks looks untouched since it was created, right
+   * next to its Delete button (review of 2026-12-28).
+   */
+  async withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex> {
+    await this.initialize()
+    const competitions = await Promise.all(
+      index.competitions.map((c) => withFactsFromDisk(c, this.storage!, this.competitionsDir!)),
+    )
+    return { ...index, competitions }
+  }
+
+  /**
    * Competitions to suggest for deletion: untouched the longest, never the
    * active one, with last change and photo count read from disk.
    */
@@ -197,20 +224,32 @@ export class LandingStorage {
     await this.deleteCompetition(id)
   }
 
-  /** Delete a competition with its photos. The entry stays if files remain. */
+  /**
+   * Delete a competition with its photos. The entry stays if files remain.
+   *
+   * When it was the open one, the one worked on last takes its place. The shared
+   * rule takes the first in the list, which is normally the oldest.
+   */
   async deleteCompetition(id: string): Promise<{ activeCompetitionId: string | null }> {
     await this.initialize()
 
-    const current = await this.getIndex()
-    if (!current.competitions.some((c) => c.id === id)) {
-      throw new Error(`Competition not found: ${id}`)
-    }
+    // Held until the list is written: an editor finishing a save in between would
+    // still find the competition listed and put its session back into the folder.
+    return withSessionLock(id, async () => {
+      const current = await this.getIndex()
+      // Deleted by another tab meanwhile: the user has what they asked for.
+      if (!current.competitions.some((c) => c.id === id)) return { activeCompetitionId: current.activeCompetitionId }
 
-    await this.clearCompetitionDir(id)
-
-    const { index: next } = removeCompetition(current, id)
-    await this.writeIndex(next)
-    return { activeCompetitionId: next.activeCompetitionId }
+      let { index: next } = removeCompetition(current, id)
+      if (current.activeCompetitionId === id && next.competitions.length > 1) {
+        const changed = (c: CompetitionMetadata) => Date.parse(c.lastModified) || 0
+        const { competitions } = await this.withRealDates(next)
+        next = setActive(next, competitions.reduce((a, b) => (changed(b) > changed(a) ? b : a)).id)
+      }
+      await this.clearCompetitionDir(id)
+      await this.writeIndex(next)
+      return { activeCompetitionId: next.activeCompetitionId }
+    })
   }
 
   async setActive(id: string): Promise<void> {
@@ -223,6 +262,70 @@ export class LandingStorage {
     const current = await this.getIndex()
     const next = setDiscipline(current, id, discipline)
     await this.writeIndex(next)
+  }
+
+  /**
+   * Rename a competition in the list, which is where every part of the app reads
+   * the name, and in the editor's session, which is used to rebuild a lost list.
+   */
+  async rename(id: string, name: string): Promise<void> {
+    const next = renameCompetition(await this.getIndex(), id, name)
+    await this.writeIndex(next)
+    // Best effort, as in the Windows app: a session that is missing or damaged
+    // must not fail the rename, and a damaged one is left as it is.
+    try {
+      const dir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, { create: false })
+      // The editor may be saving the same file in another tab.
+      await withSessionLock(id, async () => {
+        const session = await this.storage!.readJSONResult<Record<string, unknown>>(dir, 'session.json')
+        if (session.status !== 'ok' || !session.data || typeof session.data !== 'object') return
+        await this.storage!.writeJSON(dir, 'session.json', {
+          ...session.data,
+          competition_name: next.competitions.find((c) => c.id === id)!.name,
+          updatedAt: new Date().toISOString(),
+        })
+      })
+    } catch (e) {
+      console.error('The name was not copied into the session:', e)
+    }
+  }
+
+  /**
+   * How far the competition is, from the files of both apps. Never rejects: the
+   * summary is a help on the way to an app, not a condition for opening it.
+   */
+  async getProgress(id: string): Promise<CompetitionProgress> {
+    await this.initialize()
+    const storage = this.storage!
+    const folder = (parent: DirectoryHandle, name: string) => storage.getDirectoryHandle(parent, name, { create: false })
+    /** `missing` is a competition in which that app was not opened yet, hence `{}`. */
+    const read = async (path: string[]): Promise<unknown> => {
+      try {
+        const dir = await path.reduce(async (parent, name) => folder(await parent, name), folder(this.competitionsDir!, id))
+        const result = await storage.readJSONResult<unknown>(dir, 'session.json')
+        return result.status === 'ok' ? result.data : result.status === 'missing' ? {} : null
+      } catch (e) {
+        return (e as { name?: string } | null)?.name === 'NotFoundError' ? {} : null
+      }
+    }
+    const [mapSession, editorSession] = await Promise.all([read(['corridors']), read([])])
+    const editor = editorProgress(editorSession)
+    return { map: mapProgress(mapSession), editor, thumbs: await this.readThumbs(id, editor?.photoIds ?? []) }
+  }
+
+  /** The small pictures the apps have already made; photos without one are skipped. */
+  private async readThumbs(id: string, photoIds: string[]): Promise<Blob[]> {
+    if (photoIds.length === 0) return []
+    try {
+      const dir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, { create: false })
+      const photos = await this.storage!.getDirectoryHandle(dir, 'photos', { create: false })
+      const thumbs = await Promise.all(
+        photoIds.map((photoId) => this.storage!.getPhotoThumb(photos, photoId).catch(() => null)),
+      )
+      return thumbs.filter((blob): blob is Blob => blob !== null)
+    } catch {
+      return []
+    }
   }
 
   async getStorageStats(): Promise<StorageStats> {

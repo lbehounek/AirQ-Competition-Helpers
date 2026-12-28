@@ -4,6 +4,7 @@
 // steps for the sets / editing / tray which depend on the user's data — so the
 // tour works on a brand-new empty session. See mapCorridorsTour.ts.
 
+import { tourProgressText, type ShellLocale } from '@airq/shared-shell/texts';
 import { reportTour, type TourStart } from '@airq/shared-usage';
 import type { Config, Driver, DriveStep } from 'driver.js';
 // The stylesheet stays EAGER (≈3 kB): keeping it in `index-*.css` avoids a
@@ -142,12 +143,14 @@ const onTourFailure = (err: unknown): void => {
  * Returns the live `Driver` (so a caller/test can inspect or destroy it).
  * Pure with respect to module state — everything it needs is an argument.
  */
-export function runEditorModalTour(driver: DriverFactory, t: T): Driver {
+export function runEditorModalTour(driver: DriverFactory, t: T, locale: ShellLocale): Driver {
   const steps = buildEditorTourSteps(t);
   // Opened only by the "?" inside the editor, never by itself.
   const report = reportTour('editor', 'manual', steps.length);
   const d: Driver = driver({
     showProgress: true,
+    // Without it driver.js prints its English "1 of 11" in the Czech app.
+    progressText: tourProgressText(locale),
     allowClose: true,
     overlayOpacity: 0.6,
     nextBtnText: t('tour.next'),
@@ -164,18 +167,20 @@ export function runEditorModalTour(driver: DriverFactory, t: T): Driver {
 /** Launch the in-modal editor tour (the modal's "?" button). Loads driver.js
  *  lazily, so the popover appears once the chunk resolves (ms from disk/cache)
  *  rather than synchronously; failures are logged, never thrown. */
-export function startEditorModalTour(t: T): void {
+export function startEditorModalTour(t: T, locale: ShellLocale): void {
   void loadDriver()
     .then((driver) => {
-      runEditorModalTour(driver, t);
+      runEditorModalTour(driver, t, locale);
     })
     .catch(onTourFailure);
 }
 
 export interface PhotoHelperTourOpts {
   isPrecision?: boolean;
-  /** What started it: the first visit, or the Help button (default). */
+  /** What started it: the offer on the first visit, or the Help button (default). */
   start?: TourStart;
+  /** Language of the "3 of 11" counter; the other texts come through `t`. */
+  locale?: ShellLocale;
   /** Open the first available photo's editor modal; returns false if none. */
   openEditor?: () => boolean;
   /** Dismiss the editor modal. */
@@ -199,7 +204,7 @@ export function runPhotoHelperTour(
 ): Driver {
   // Back-compat: a bare boolean was the old `isPrecision` arg.
   const o: PhotoHelperTourOpts = typeof opts === 'boolean' ? { isPrecision: opts } : opts;
-  const { isPrecision = false, start = 'manual', openEditor, closeEditor } = o;
+  const { isPrecision = false, start = 'manual', locale = 'cz', openEditor, closeEditor } = o;
   const steps = buildTourSteps(t, isPrecision);
   const report = reportTour('main', start, steps.length);
   const photoIdx = steps.findIndex((s) => s.element === '[data-tour="editor-photo"]');
@@ -208,6 +213,8 @@ export function runPhotoHelperTour(
   let d: Driver;
   d = driver({
     showProgress: true,
+    // Without it driver.js prints its English "1 of 11" in the Czech app.
+    progressText: tourProgressText(locale),
     allowClose: true,
     overlayOpacity: 0.6,
     nextBtnText: t('tour.next'),
@@ -254,7 +261,7 @@ export function startPhotoHelperTour(t: T, opts: PhotoHelperTourOpts | boolean =
     .catch(onTourFailure);
 }
 
-/** True if the first-run tour hasn't been shown yet (never throws). */
+/** True if the tour hasn't been offered yet (never throws). */
 export function shouldAutoStartTour(): boolean {
   try {
     return window.localStorage.getItem(ONBOARDING_KEY) === null;
@@ -263,7 +270,7 @@ export function shouldAutoStartTour(): boolean {
   }
 }
 
-/** Mark the first-run tour as shown so it won't auto-start again. */
+/** Mark the tour as offered (or started) so it is not offered again. */
 export function markTourSeen(): void {
   try {
     window.localStorage.setItem(ONBOARDING_KEY, new Date().toISOString());
@@ -273,8 +280,9 @@ export function markTourSeen(): void {
 }
 
 /**
- * Schedule the first-run auto-start and return a cleanup. "Seen" is marked only
- * when the tour ACTUALLY fires (inside the timer), and the gate is read once at
+ * Schedule `run` for the first visit and return a cleanup. Since 2026-12-28 the
+ * caller only OFFERS the tour there; it never starts by itself. "Seen" is marked
+ * only when `run` ACTUALLY fires (inside the timer), and the gate is read once at
  * schedule time — callers must run this in a mount-once effect. (Same contract
  * as Map Corridors; see its review note about the [t]-identity re-render bug.)
  */

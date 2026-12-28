@@ -20,3 +20,7 @@
 ## Dev server
 
 - `.claude/skills/vite-dev-server/SKILL.md`: Vite (and Slidev) listens on localhost only, never `--host 0.0.0.0` or `host: true`. Exploited in the wild as CVE-2026-140097.
+
+## Shared frame
+
+- `.claude/skills/shared-shell/SKILL.md`: the bar, theme, step names and tours of all three screens live in `frontend/shared-shell`. Read it before changing a header, theme or navigation.

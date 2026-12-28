@@ -55,17 +55,14 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     sessionId: 'sess-1',
     loading: false,
     error: null,
-    competitions: [{ id: 'comp-1', name: 'Test Cup' }],
     currentCompetition: { id: 'comp-1', name: 'Test Cup' },
     storageStats: null,
-    isDesktopManaged: false,
+    saveStatus: 'idle' as const,
     candidatePhotos: [],
     getSessionStats: () => ({ totalPhotos: 2, set1Photos: 2, set2Photos: 0 }),
     addPhotosToSet: vi.fn(), removePhoto: vi.fn(), updatePhotoState: vi.fn(),
     updateSetTitle: vi.fn(), updateSetTitles: vi.fn(), updateSessionMode: vi.fn(),
-    updateLayoutMode: vi.fn(), updateSessionCompetitionName: vi.fn(), clearError: vi.fn(),
-    createNewCompetition: vi.fn(), switchToCompetition: vi.fn(), deleteCompetition: vi.fn(),
-    cleanupCandidates: vi.fn(), performCleanup: vi.fn(), dismissCleanup: vi.fn(),
+    updateLayoutMode: vi.fn(), clearError: vi.fn(),
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
@@ -118,10 +115,7 @@ vi.mock('../components/AspectRatioSelector', () => ({ AspectRatioSelector: () =>
 vi.mock('../components/LabelingSelector', () => ({ LabelingSelector: () => null }));
 vi.mock('../components/ModeSelector', () => ({ ModeSelector: () => null }));
 vi.mock('../components/LayoutModeSelector', () => ({ LayoutModeSelector: () => null }));
-vi.mock('../components/CompetitionSelector', () => ({ CompetitionSelector: () => null }));
-vi.mock('../components/CreateCompetitionButton', () => ({ CreateCompetitionButton: () => null }));
 vi.mock('../components/ImportPhotosControl', () => ({ ImportPhotosControl: () => null }));
-vi.mock('../components/CleanupModal', () => ({ CleanupModal: () => null }));
 vi.mock('../onboarding/photoHelperTour', () => ({
   startPhotoHelperTour: vi.fn(),
   startEditorModalTour: vi.fn(),

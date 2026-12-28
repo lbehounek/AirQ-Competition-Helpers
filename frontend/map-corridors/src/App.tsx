@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import './App.css'
 
 import { MapProviderView } from './map/MapProviderView'
 import type { MapProviderViewHandle, Overlay } from './map/MapProviderView'
@@ -8,18 +7,22 @@ import type { GeoJSON } from 'geojson'
 // import { buildBufferedCorridor } from './corridors/bufferCorridor'
 import { DISCIPLINE_CONFIGS } from './corridors/preciseCorridor'
 import type { Discipline } from './corridors/preciseCorridor'
+import { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
 
-import { Box, Button, Checkbox, Chip, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
-import { Download, Place, Print, Home, PhotoCamera, Flag, HelpOutlined } from '@mui/icons-material'
+import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
+import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
+import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep } from '@airq/shared-shell'
+import { findCompetition } from '@airq/competitions'
 import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './onboarding/mapCorridorsTour'
 import { downloadKML } from './utils/exportKML'
 import { appendFeaturesToKML } from './utils/kmlMerge'
 import { rasterizeGroundMarkerSet } from './utils/groundMarkerPng'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
-import { countBucket, saveFailureReporter, track } from '@airq/shared-usage'
-import { slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
+import { countBucket, saveFailureReporter, track, type TourStart } from '@airq/shared-usage'
+import { initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
 import { MapStyleSelector } from './components/MapStyleSelector'
+import { TOOL_BUTTON, toolButtonSx } from './components/toolButton'
 import { GROUND_MARKER_ICON } from './components/GroundMarkerIcons'
 import { useMapStyle } from './hooks/useMapStyle'
 import {
@@ -45,7 +48,7 @@ import { createImportQueue } from './photoImport/importQueue'
 import type { ImportFailureReason, ImportFailure, ImportedPhoto } from './photoImport/types'
 import { computeRoute, prepareRoute, type RouteFailureReason } from './routeImport/prepareRoute'
 import { NoGpsTray } from './components/NoGpsTray'
-import { SaveFailedAlert, SaveStatusIndicator } from './components/SaveStatus'
+import { SaveFailedAlert } from './components/SaveStatus'
 import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog'
 import { PhotoListPanel } from './components/PhotoListPanel'
@@ -163,10 +166,10 @@ function summarizeFailures(
 }
 
 function App() {
-  const { t } = useI18n()
+  const { t, locale, setLocale } = useI18n()
   // Keep document title in sync with current language
   useEffect(() => {
-    try { document.title = t('app.title') } catch {}
+    try { document.title = `${t('app.title')} · AirQ` } catch {}
   }, [t])
   // Both provider tokens live in the shared `mapProviders.ts` module. We
   // don't mirror them into React state because the style resolver and the
@@ -186,18 +189,9 @@ function App() {
 
   const urlDiscipline = useMemo(() => parseDisciplineFromSearch(window.location.search), [])
 
-  // Fetch competition name from index for display
+  // Shown in the bar and used in the names of exported files; see the effect
+  // below the session hook that reads it.
   const [competitionName, setCompetitionName] = useState<string | null>(null)
-  useEffect(() => {
-    if (!competitionId) return
-    const electronAPI = window.electronAPI
-    if (electronAPI?.competitions) {
-      electronAPI.competitions.list().then((index: any) => {
-        const comp = index?.competitions?.find((c: any) => c.id === competitionId)
-        if (comp) setCompetitionName(comp.name)
-      }).catch(() => {})
-    }
-  }, [competitionId])
 
   // Fetch Mapbox + Mapy.cz tokens from Electron config if running in desktop app,
   // falling back to Vite env vars in the browser build. Tokens are pushed into
@@ -267,7 +261,42 @@ function App() {
     flushSessionOnUnload,
     hasUnsavedSession,
     getLiveSession,
+    closeIfDeleted,
   } = useCorridorSessionOPFS(competitionId)
+
+  // Read the competition's name from the list. It used to be read through Electron
+  // only, so on the web it was missing in the header, in the exported KML and in
+  // the names of printed files (2026-12-28).
+  useEffect(() => {
+    if (!competitionId) return
+    let cancelled = false
+    const readName = async (): Promise<string | undefined> => {
+      const desktop = window.electronAPI?.competitions
+      if (desktop) return (await desktop.list())?.competitions?.find((c) => c.id === competitionId)?.name
+      // Read only: repairing a damaged list is up to the start page.
+      const opened = await initStorage()
+      const { root } = await opened.init()
+      return (await findCompetition(opened, root, competitionId))?.name
+    }
+    // Reads can overlap when the user switches windows quickly; the last one started wins.
+    let latest = 0
+    const refresh = () => {
+      const run = ++latest
+      readName()
+        .then((name) => { if (name && !cancelled && run === latest) setCompetitionName(name) })
+        .catch((err: unknown) => console.warn('[competition] name not available:', err))
+    }
+    refresh()
+    // It can be renamed or deleted on the start page while the map stays open.
+    const stopWatching = watchPageReturn(() => {
+      refresh()
+      void closeIfDeleted()
+    })
+    return () => { cancelled = true; stopWatching() }
+    // `storage` is not used here, only waited for: when the storage did not open at
+    // first and a retry has opened it, the name can be read as well.
+  }, [competitionId, storage, closeIfDeleted])
+
   // An edit is saved once BOTH files are: session.json and map-picks.json, the
   // photo selection the editor opens with. The user sees one status for the two.
   const picksSaveState = useSyncExternalStore(subscribeMapPicksSaveState, getMapPicksSaveState, getMapPicksSaveState)
@@ -302,7 +331,8 @@ function App() {
   useEffect(() => reportSaveState(saveFailed), [reportSaveState, saveFailed])
   const loadErrorKind = loadError?.kind
   useEffect(() => {
-    if (loadErrorKind) track('session_load_failed', { kind: loadErrorKind })
+    // A deleted competition is not a failed load.
+    if (loadErrorKind && loadErrorKind !== 'deleted') track('session_load_failed', { kind: loadErrorKind })
   }, [loadErrorKind])
   // Subscribe to token changes so `getStyleForId` is re-evaluated once an
   // async-arriving Mapbox/Mapy key lands. Without this, the memo would stay
@@ -567,7 +597,7 @@ function App() {
   // its own persistent banner rather than the snackbar: these decide whether
   // the printed map is trustworthy, and a toast that fades after six seconds is
   // exactly how the MZB 2026 rally shipped with five wrong legs unnoticed.
-  const [courseWarnings, setCourseWarnings] = useState<string[]>([])
+  const [courseWarnings, setCourseWarnings] = useState<CourseWarning[]>([])
   const [warningsDismissed, setWarningsDismissed] = useState(false)
   // Route import: the file being processed, and what went wrong with the last
   // one. The notice is a banner for the same reason as the course warnings: the
@@ -690,7 +720,7 @@ function App() {
       setComputedData(route)
     } catch (err) {
       console.error('buildPreciseCorridorsAndGates failed on recompute:', err)
-      setCourseWarnings([`Corridors could not be built from this file: ${err instanceof Error ? err.message : String(err)}`])
+      setCourseWarnings([{ key: 'failed', error: err instanceof Error ? err.message : String(err) }])
       setWarningsDismissed(false)
       setComputedData({ geojson: input, gates: null, points: null, exactPoints: null, leftSegments: null, rightSegments: null })
     } finally {
@@ -848,9 +878,10 @@ function App() {
     return importQueue.enqueue(files.length, (report) => runPhotoImport(storage, photosDir, files, report))
   }, [storage, photosDir, t, importQueue, runPhotoImport])
 
-  // Leaving for the menu or the editor. `isLeaving` covers the wait for the last
+  // Leaving for the menu or the editor. `leavingTo` covers the wait for the last
   // save; `leaveTarget` is set when that save failed and the user has to decide.
-  const [isLeaving, setIsLeaving] = useState(false)
+  const [leavingTo, setLeavingTo] = useState<'home' | 'editor' | null>(null)
+  const isLeaving = leavingTo !== null
   const [leaveTarget, setLeaveTarget] = useState<'home' | 'editor' | null>(null)
   // Set once the user has chosen to leave without saving, so the browser does
   // not ask the same question again (see the `beforeunload` effect).
@@ -864,11 +895,15 @@ function App() {
     // The map stays usable during the waits below, so an edit may arrive
     // meanwhile. Repeat until a pass ends with nothing newer than what it stored.
     for (;;) {
+      // Another tab may have deleted the competition; then the map closes here.
+      await closeIfDeleted()
       const sessionSaved = await flushSession()
       // Read AFTER the wait. The markers of the render that handled the click would
       // replace a photo selected meanwhile with the older list, and the editor
       // would open without it (review, 2026-12-23).
       const live = getLiveSession()
+      // Closed or never opened: there is nothing to store and nobody to ask.
+      if (!live) return true
       try {
         // Write the CURRENT picks here, THEN flush — don't rely on the debounced
         // [markers] effect having already scheduled the latest snapshot. A photo
@@ -878,7 +913,7 @@ function App() {
         // footer counts it: the "18 selected, 17 arrived" bug. Re-scheduling here
         // makes the handoff file authoritative over the visible count;
         // flushPendingMapPicks immediately drains this write.
-        if (storage && competitionDir && live) {
+        if (storage && competitionDir) {
           // Stamp each pick with its TP set-break sheet here too — this write must
           // agree with the debounced [markers] effect, else a break toggled just
           // before sending would be dropped from the authoritative handoff file.
@@ -898,7 +933,7 @@ function App() {
       if (!sessionSaved) return false
       if (getLiveSession() === live && !hasUnsavedSession()) return true
     }
-  }, [flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
+  }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
@@ -933,25 +968,39 @@ function App() {
    * (STO-20, UX-N11).
    */
   const leaveFor = useCallback(async (target: 'home' | 'editor') => {
-    setIsLeaving(true)
+    setLeavingTo(target)
     const saved = await saveEverything()
     // Reset even when navigating: the browser may restore this very page from its
     // back/forward cache, and the buttons must work then.
-    setIsLeaving(false)
+    setLeavingTo(null)
     setLeaveTarget(saved ? null : target)
     if (saved) navigateTo(target)
   }, [saveEverything, navigateTo])
 
-  // Phase 9 — Send-to-editor button handler, shared with the header button.
+  // Phase 9 — Send-to-editor button of the photo panel.
   const handleSendToEditor = useCallback(() => { void leaveFor('editor') }, [leaveFor])
+
+  /**
+   * A step in the bar. Always through `leaveFor`, never `navigateTo` directly: the
+   * map-picks writer waits 300 ms, so going straight away could drop the last flag
+   * or label. The bar does not call this for the step the user is on.
+   */
+  const handleNavigate = useCallback((step: ShellStep) => {
+    if (step !== 'map') void leaveFor(step)
+  }, [leaveFor])
+
+  const handleLocaleChange = (language: ShellLocale) => {
+    setLocale(language)
+    track('language_changed', { language })
+  }
 
   /** Retry a failed save on request, and say when it has worked. */
   const handleRetrySave = useCallback(async () => {
     track('save_retried')
     // Replaces a "not saved" message of a photo import, which would otherwise
     // stay on screen after it stopped being true.
-    if (await saveEverything()) setSnack({ severity: 'success', text: t('save.recovered') })
-  }, [saveEverything, t])
+    if (await saveEverything() && getLiveSession()) setSnack({ severity: 'success', text: t('save.recovered') })
+  }, [getLiveSession, saveEverything, t])
 
   // Phase 8a — mirror the in-memory photo markers into map-picks.json
   // every time they change. The writer debounces (300ms) so rapid flag
@@ -1077,22 +1126,19 @@ function App() {
     await persistMarkers((prev) => resolveVariantFlags(prev, winnerId, loserIds))
   }, [persistMarkers])
 
-  // Onboarding tour — replay from the "?" button; auto-start once on first run.
-  const handleStartTour = useCallback(() => {
+  // Onboarding tour. On the first visit it is only OFFERED: it used to start by
+  // itself and dim the page before the user had seen it (2026-12-28).
+  const [tourOffered, setTourOffered] = useState(false)
+  // Mount-once, with "seen" marked only when the offer really appears; see
+  // `scheduleAutoStartTour`.
+  useEffect(() => scheduleAutoStartTour(() => setTourOffered(true)), [])
+  /** `auto` = from the offer, `manual` = from the "?" button. */
+  const startTour = (start: TourStart) => {
+    // The offer would lie over the tour and offer what is already running.
+    setTourOffered(false)
     markTourSeen()
-    startMapCorridorsTour(t)
-  }, [t])
-  // `t`'s identity changes when I18nContext re-renders (e.g. after its async
-  // init), so we read it through a ref and run the auto-start effect ONCE on
-  // mount — otherwise a re-render would clear the timer and the re-run would
-  // see the just-set "seen" flag and never fire (PR #109 review bug).
-  const tRef = useRef(t)
-  tRef.current = t
-  useEffect(() => {
-    // Deferred inside scheduleAutoStartTour so the toolbar (the tour's anchors)
-    // is mounted, and "seen" is marked only when it actually fires.
-    return scheduleAutoStartTour(() => startMapCorridorsTour(tRef.current, 'auto'))
-  }, [])
+    startMapCorridorsTour(t, locale, start)
+  }
 
   const handleCompareVariants = useCallback((selected: readonly PhotoMarker[]) => {
     if (selected.length < 2) return
@@ -1470,8 +1516,8 @@ function App() {
     // stays sortable and self-identifying (e.g. corridors-plzen-2026.kml).
     // The inner KML <Document><name> keeps the human-readable name so
     // Google Earth's tree view shows "Plzeň 2026" rather than the slug.
-    // Both fall back to the legacy 'corridors_export' when no competition
-    // is loaded (web build, or no competitionId in the URL).
+    // Both fall back to the legacy 'corridors_export' when the name is not
+    // known (no competitionId in the URL, or not in the list).
     const slug = competitionName ? slugifyForFilename(competitionName) : ''
     const kmlFilename = slug ? `corridors-${slug}.kml` : 'corridors_export.kml'
     const kmlDocName = competitionName || 'corridors_export'
@@ -1716,122 +1762,79 @@ function App() {
   return (
     <>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100%' }}>
-        {/* Unified blue header */}
+        <ShellBar
+          current="map"
+          // Without a name (still loading, or not in the list) a neutral word: null
+          // would mean "no competition yet" and lock the steps.
+          competition={competitionId
+            ? { name: competitionName ?? t('app.unnamedCompetition'), discipline: effectiveDiscipline }
+            : null}
+          onNavigate={handleNavigate}
+          leavingTo={leavingTo}
+          saveStatus={saveStatus}
+          locale={locale}
+          onLocaleChange={handleLocaleChange}
+          onHelp={() => startTour('manual')}
+        />
+        {/* Tools of this step: import first, exports at the right end. On a phone it
+            is one row that scrolls sideways: wrapped, the nine tools of a rally took
+            half of the screen and left little of the map. */}
         <Box
-          sx={{
-            bgcolor: '#1565C0',
-            color: 'white',
-          }}
           data-print-hide="true"
+          data-testid="map-tools"
+          sx={{
+            px: { xs: 1, sm: 2 }, py: 1,
+            display: 'flex', alignItems: 'center', gap: 1,
+            flexWrap: { xs: 'nowrap', sm: 'wrap' }, overflowX: { xs: 'auto', sm: 'visible' },
+            '& > *': { flexShrink: 0, whiteSpace: 'nowrap' },
+            bgcolor: '#FFFFFF', borderBottom: '1px solid #E2E8F0',
+          }}
         >
-          {/* Title row */}
-          <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              {/* Not gated on window.electronAPI: in the web build there IS no
-                  Electron shell, and hiding this left a browser user with no way
-                  back to the launcher at all. `/` is the landing app's route. */}
-              {competitionId && (
-                <IconButton
+          <input type="file" multiple ref={fileInputRef} disabled={isLoading} onChange={onFileInputChange} accept=".kml,.gpx,.jpg,.jpeg,.png,application/vnd.google-earth.kml+xml,application/gpx+xml,image/jpeg,image/png" style={{ display: 'none' }} />
+          <Button variant="contained" size="small" sx={toolButtonSx} onClick={onClickSelectFile} disabled={isLoading} startIcon={<UploadFile />} data-tour="import">{t('app.selectKml')}</Button>
+          {sampleAvailable && (
+            <Button {...TOOL_BUTTON} onClick={loadSample} disabled={isLoading} startIcon={<FolderOpen />}>{t('app.loadSample')}</Button>
+          )}
+          <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartMarker} startIcon={<Place />} title={t('app.dragToPlace')}>{t('app.dragToPlace')}</Button>
+          {/* Shapes, not a flag: the flag is the start page in the bar above. */}
+          <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartGroundMarker} startIcon={<Category />} title={t('app.dragToPlaceGround')}>{t('app.dragToPlaceGround')}</Button>
+          <MapStyleSelector
+            mapStyle={mapStyleId}
+            setMapStyle={handleMapStyleChange}
+            availableStyles={availableStyles}
+          />
+          {effectiveDiscipline === 'rally' && (
+            <FormControlLabel
+              sx={{ mx: 0, '& .MuiFormControlLabel-label': { fontSize: 13, color: 'text.primary' } }}
+              control={
+                <Checkbox
                   size="small"
-                  onClick={() => { void leaveFor('home') }}
-                  disabled={isLeaving}
-                  sx={{ color: 'white' }}
-                  title={t('app.backToMenu')}
-                >
-                  {isLeaving ? <CircularProgress size={20} color="inherit" /> : <Home />}
-                </IconButton>
-              )}
-              {/* Routed through handleSendToEditor rather than calling
-                  navigateToApp directly. Two reasons: it carries the browser
-                  fallback (buildEditorHref stamps ?discipline=, which the web
-                  build has no launcher to supply), and it saves the session and
-                  the map-picks first — the map-picks writer debounces 300 ms, so navigating straight away could drop the last flag or
-                  label change. The panel's own button has always gone through
-                  this path; the header one did not. */}
-              {competitionId && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={handleSendToEditor}
-                  disabled={isLeaving}
-                  startIcon={isLeaving ? <CircularProgress size={18} color="inherit" /> : <PhotoCamera sx={{ fontSize: 18 }} />}
-                  sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 0.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' } }}
-                >
-                  {t('app.openEditor')}
-                </Button>
-              )}
-              <Typography variant="h6" sx={{ fontWeight: 600, color: 'white' }}>{t('app.title')}</Typography>
-              {competitionName && (
-                <Chip label={competitionName} size="small" sx={{ ml: 1, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
-              )}
-              <SaveStatusIndicator status={saveStatus} />
-            </Box>
-            <Tooltip title={t('app.tour.help.button')}>
-              <IconButton size="small" onClick={handleStartTour} sx={{ color: 'white' }} aria-label={t('app.tour.help.button')} data-tour="help">
-                <HelpOutlined />
-              </IconButton>
-            </Tooltip>
-          </Box>
-          {/* Controls row */}
-          <Box sx={{
-            px: 2, py: 0.75,
-            display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap',
-            bgcolor: 'rgba(0,0,0,0.1)',
-            '& .MuiButton-root': { color: 'white', borderColor: 'rgba(255,255,255,0.5)', fontSize: '0.8rem', textTransform: 'none' },
-            '& .MuiButton-contained': { bgcolor: 'rgba(255,255,255,0.2)', '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' } },
-            '& .MuiToggleButton-root': { color: 'rgba(255,255,255,0.7)', borderColor: 'rgba(255,255,255,0.3)', fontSize: '0.8rem', py: 0.25, px: 1.5,
-              '&.Mui-selected': { color: 'white', bgcolor: 'rgba(255,255,255,0.2)' } },
-            '& .MuiFormControlLabel-label': { color: 'white', fontSize: '0.8rem' },
-            '& .MuiCheckbox-root': { color: 'rgba(255,255,255,0.7)', '&.Mui-checked': { color: 'white' } },
-          }}>
-            <input type="file" multiple ref={fileInputRef} disabled={isLoading} onChange={onFileInputChange} accept=".kml,.gpx,.jpg,.jpeg,.png,application/vnd.google-earth.kml+xml,application/gpx+xml,image/jpeg,image/png" style={{ display: 'none' }} />
-            <Button variant="contained" size="small" onClick={onClickSelectFile} disabled={isLoading} data-tour="import">{t('app.selectKml')}</Button>
-            {sampleAvailable && (
-              <Button variant="outlined" size="small" onClick={loadSample} disabled={isLoading}>{t('app.loadSample')}</Button>
-            )}
-            {(session?.leftSegments || session?.rightSegments || session?.gates) && (
-              <Button variant="outlined" size="small" onClick={handleExportKML} startIcon={<Download sx={{ fontSize: 16 }} />}>{t('app.exportKml')}</Button>
-            )}
-            {session?.geojson && (
-              <Button variant="outlined" size="small" onClick={handlePrintMap} startIcon={<Print sx={{ fontSize: 16 }} />}>{t('app.printMap')}</Button>
-            )}
-            <Button variant="outlined" size="small" draggable onDragStart={onDragStartMarker} startIcon={<Place sx={{ fontSize: 16 }} />} title={t('app.dragToPlace')}>{t('app.dragToPlace')}</Button>
-            <Button variant="outlined" size="small" draggable onDragStart={onDragStartGroundMarker} startIcon={<Flag sx={{ fontSize: 16 }} />} title={t('app.dragToPlaceGround')}>{t('app.dragToPlaceGround')}</Button>
-            <MapStyleSelector
-              mapStyle={mapStyleId}
-              setMapStyle={handleMapStyleChange}
-              availableStyles={availableStyles}
-              streetsLabel={t('app.toggleBase.streets')}
-              aerialLabel={t('app.toggleBase.satellite')}
+                  checked={use1NmAfterSp}
+                  onChange={(e) => {
+                    track('first_mile_option_changed', { state: e.target.checked ? 'on' : 'off' })
+                    void setUse1NmAfterSp(e.target.checked)
+                  }}
+                />
+              }
+              label={t('app.use1NmAfterSp')}
             />
-            <Chip
-              label={effectiveDiscipline === 'precision' ? t('app.discipline.precision') : t('app.discipline.rally')}
-              size="small"
-              sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: 'white', fontWeight: 600 }}
-            />
-            {effectiveDiscipline === 'rally' && (
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={use1NmAfterSp}
-                    onChange={(e) => {
-                      track('first_mile_option_changed', { state: e.target.checked ? 'on' : 'off' })
-                      void setUse1NmAfterSp(e.target.checked)
-                    }}
-                  />
-                }
-                label={t('app.use1NmAfterSp')}
-              />
-            )}
-            <Box sx={{ flex: 1 }} />
-            {/* Answer sheet is meaningful only for Rally — Precision has no
-                corridor "from-TP" notion (corridors are 100 m one-sided and
-                the polygon is degenerate, so distances would be misleading,
-                feedback 2026-04-23). */}
-            {effectiveDiscipline !== 'precision' && (
-              <Button variant="outlined" size="small" onClick={() => setAnswerSheetOpen(true)}>{t('app.answerSheet')}</Button>
-            )}
+          )}
+          {/* Results: a group of their own, so that they stay together at the right
+              end also when they wrap to a second row. */}
+          <Box sx={{ display: 'flex', flexWrap: 'inherit', gap: 1, ml: { sm: 'auto' } }}>
+          {/* Answer sheet is meaningful only for Rally — Precision has no
+              corridor "from-TP" notion (corridors are 100 m one-sided and
+              the polygon is degenerate, so distances would be misleading,
+              feedback 2026-04-23). */}
+          {effectiveDiscipline !== 'precision' && (
+            <Button {...TOOL_BUTTON} onClick={() => setAnswerSheetOpen(true)} startIcon={<Assignment />}>{t('app.answerSheet')}</Button>
+          )}
+          {(session?.leftSegments || session?.rightSegments || session?.gates) && (
+            <Button {...TOOL_BUTTON} onClick={handleExportKML} startIcon={<Download />}>{t('app.exportKml')}</Button>
+          )}
+          {session?.geojson && (
+            <Button {...TOOL_BUTTON} onClick={handlePrintMap} startIcon={<Print />}>{t('app.printMap')}</Button>
+          )}
           </Box>
         </Box>
         {saveFailed && (
@@ -1861,11 +1864,24 @@ function App() {
           >
             <Typography variant="subtitle2" component="div">{t('app.courseWarnings')}</Typography>
             <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-              {courseWarnings.map((w, i) => <li key={i}>{w}</li>)}
+              {courseWarnings.map((w, i) => <li key={i}>{courseWarningText(t, w)}</li>)}
             </Box>
           </Alert>
         )}
-        <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw' }}>
+        <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw', position: 'relative' }}>
+          {/* Progress of a batch import, over the top edge of the map: the page
+              does not jump and the bar with its steps stays in sight. */}
+          {importProgress && importProgress.total > 0 && (
+            <Box role="status" sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}>
+              <LinearProgress
+                variant="determinate"
+                value={Math.round((importProgress.done / importProgress.total) * 100)}
+              />
+              <Box sx={{ bgcolor: 'primary.main', color: 'white', px: 2, py: 0.5, fontSize: 13 }}>
+                {t('photo.import.progress', { done: importProgress.done, total: importProgress.total })}
+              </Box>
+            </Box>
+          )}
           <Box
             sx={{ height: '100%', width: '100vw', position: 'relative' }}
             onDragOver={handleDragOver}
@@ -2101,25 +2117,22 @@ function App() {
         </DialogContent>
       </Dialog>
       {/* Phase 3 photo-import UX (docs/photo-map-culling).
-          LinearProgress sits below the controls row during a batch import.
-          Snackbar at top-right shows summary on completion + unsupported
-          hints. Both are non-blocking — user can keep working on the map. */}
-      {importProgress && importProgress.total > 0 && (
-        <Box sx={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 30 }}>
-          <LinearProgress
-            variant="determinate"
-            value={Math.round((importProgress.done / importProgress.total) * 100)}
-          />
-          <Box sx={{ bgcolor: 'primary.main', color: 'white', px: 2, py: 0.5, fontSize: 13 }}>
-            {t('photo.import.progress', { done: importProgress.done, total: importProgress.total })}
-          </Box>
-        </Box>
-      )}
+          The snackbar shows the summary on completion + unsupported hints. It is
+          at the bottom, as in the editor: at the top it covered the save state,
+          language and help in the bar. */}
+      <TourOffer
+        // It sits where the messages and the photos without GPS appear, and on a
+        // phone it would cover them. Whoever has those has already started.
+        open={tourOffered && snack === null && noGpsPhotos.length === 0}
+        locale={locale}
+        onStart={() => startTour('auto')}
+        onClose={() => setTourOffered(false)}
+      />
       <Snackbar
         open={snack !== null}
         autoHideDuration={snack?.severity === 'error' ? null : 6000}
         onClose={() => setSnack(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         {snack ? (
           <Alert severity={snack.severity} onClose={() => setSnack(null)} sx={{ width: '100%' }}>

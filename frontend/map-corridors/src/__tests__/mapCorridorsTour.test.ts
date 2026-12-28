@@ -10,8 +10,7 @@ import en from '../locales/en.json';
 import cs from '../locales/cs.json';
 
 // Every app.tour.* key the feature references — not just buildTourSteps' steps,
-// but also the driver button labels (startMapCorridorsTour) and the Help button
-// (App.tsx). A missing key in either locale renders the raw key to users.
+// but also the driver button labels (startMapCorridorsTour). A missing key in either locale renders the raw key to users.
 const ALL_TOUR_KEYS = [
   'app.tour.next', 'app.tour.prev', 'app.tour.done',
   'app.tour.welcome.title', 'app.tour.welcome.body',
@@ -24,7 +23,7 @@ const ALL_TOUR_KEYS = [
   'app.tour.maptools.title', 'app.tour.maptools.body',
   'app.tour.keyboard.title', 'app.tour.keyboard.body',
   'app.tour.send.title', 'app.tour.send.body',
-  'app.tour.help.title', 'app.tour.help.body', 'app.tour.help.button',
+  'app.tour.help.title', 'app.tour.help.body',
 ];
 
 // Echo translator: returns the key so we can assert which keys the steps use,
@@ -79,7 +78,7 @@ describe('buildTourSteps', () => {
   });
 });
 
-describe('i18n parity — ALL tour keys (steps + buttons + help)', () => {
+describe('i18n parity — ALL tour keys (steps + buttons)', () => {
   it.each(['en', 'cs'])('every tour key resolves in %s', (loc) => {
     const dict = loc === 'en' ? en : cs;
     const get = lookup(dict);
@@ -97,7 +96,7 @@ describe('scheduleAutoStartTour', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('fires the tour once after the delay AND marks seen only when it fires', () => {
+  it('fires once after the delay AND marks seen only when it fires', () => {
     const run = vi.fn();
     expect(window.localStorage.getItem(ONBOARDING_KEY)).toBeNull();
     const cleanup = scheduleAutoStartTour(run, 600);

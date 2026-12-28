@@ -82,7 +82,7 @@ beforeEach(() => {
   send.mockClear()
   page._t = { send }
   sessionApi.saveFailed = false
-  // The first-run tour would start by itself and report that.
+  // Keeps the offer of the tour off the page; shell.test.tsx covers it.
   markTourSeen()
   window.matchMedia = window.matchMedia || ((query: string) => ({
     matches: false, media: query, onchange: null,

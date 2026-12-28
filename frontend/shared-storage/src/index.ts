@@ -47,6 +47,10 @@ export { generateThumb, fitWithin, type GenerateThumbOpts } from './photoThumbs'
 // module header for why the interface itself provides none.
 export { createSerialQueue, type SerialQueue } from './serialQueue';
 
+// Shared by the pages that keep one competition open while another page may
+// rename or delete it.
+export { wasCompetitionDeleted, withSessionLock } from './competitionFolder';
+
 import type { SafeReadStorage, StorageType } from './types';
 import { OPFSStorage, opfsStorage } from './opfsStorage';
 import { ElectronStorage, electronStorage } from './electronStorage';

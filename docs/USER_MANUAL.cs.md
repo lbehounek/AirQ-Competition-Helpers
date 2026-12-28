@@ -4,14 +4,19 @@ Praktický návod pro **organizátory soutěží**, kteří připravují fotogra
 materiál pro letecké soutěže FAI (letecká rally a přesné létání). Pokrývá oba
 nástroje od začátku do konce:
 
-- **Map Corridors** — načtěte trať, najděte a vytřiďte fotky na mapě,
+- **Umístění fotek** (Map Corridors) — načtěte trať, najděte a vytřiďte fotky na mapě,
   kategorizujte je a zvolte, kde se odpovědní list rozdělí na stránky.
-- **Photo Helper** — rozmístěte vybrané fotky do tiskových sad, dolaďte každý
+- **Foto editor** (Photo Helper) — rozmístěte vybrané fotky do tiskových sad, dolaďte každý
   snímek a vyexportujte tisknutelné PDF.
 
 Oba nástroje si data předávají automaticky, takže přirozený postup je
-**Map Corridors → Photo Helper**. Vše se ukládá ve vašem počítači (bez účtu, bez
+**Umístění fotek → Foto editor**. Vše se ukládá ve vašem počítači (bez účtu, bez
 připojení k internetu); viz [Data a ukládání](#5-data-a-ukládání).
+
+V obou nástrojích je nahoře stejná modrá lišta: **soutěž › Umístění fotek ›
+Foto editor**. Kliknutím se mezi nimi přechází; aplikace předtím uloží poslední změny.
+Vpravo vidíte, jestli je uloženo, přepnete jazyk a otazníkem spustíte prohlídku. Sama
+se nespouští, při první návštěvě se jen nabídne.
 
 > 🇬🇧 English version: [USER_MANUAL.md](./USER_MANUAL.md).
 > Technické pozadí a interní detaily najdete v
@@ -50,7 +55,13 @@ ale zbytek postupu funguje.
 
 ## 2. Volba soutěže a disciplíny
 
-- Vyberte nebo vytvořte **soutěž** — každá je samostatným pracovním prostorem se
+Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v nástrojích.
+
+- **Na webu** pracujete s jednou soutěží. Při první návštěvě zadáte název a disciplínu
+  a rovnou začnete umístěním fotek. Příště úvodní stránka ukáže, co je hotové (fotky na
+  mapě, fotky bez polohy, fotky na listech), a zvýrazní krok, kterým pokračovat.
+  **Začít novou soutěž** tu dosavadní nesmaže: najdete ji dole pod **Starší soutěže**.
+- **V aplikaci pro Windows** vyberte nebo vytvořte **soutěž** — každá je samostatným pracovním prostorem se
   svými fotkami, tratí a nastavením. Přepnutí soutěže nikdy nemíchá data.
 - Když některé soutěže nikdo neměnil déle než 30 dní nebo jich máte víc než 10,
   nabídne úvodní obrazovka **Vyčistit**. Vypíše každou soutěž s datem poslední
@@ -74,7 +85,7 @@ Mapa zobrazuje vždy jen jednu trať. Když přetáhnete několik souborů trati
 první a aplikace ostatní vyjmenuje. Soubor, který je poškozený nebo neobsahuje trať,
 nic nezmění: dosavadní trať zůstane.
 
-V záhlaví vidíte, jestli jsou změny **uložené**. Přechod do menu nebo do editoru počká
+V horní liště vidíte, jestli jsou změny **uložené**. Přechod na úvod nebo do editoru počká
 na poslední uložení.
 
 ### 3.2 Import fotek
@@ -273,7 +284,7 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |
 | Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
-| Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, vraťte se **Zpět do hlavního menu** a soutěž otevřete odtud. Nic se nesmaže ani nenahradí prázdnou soutěží. |
+| Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, klikněte vlevo v horní liště na soutěž a otevřete ji z úvodní stránky. Nic se nesmaže ani nenahradí prázdnou soutěží. |
 | Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude 10; do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
 | Export PDF hlásí chybějící snímky | Znovu naimportujte dotčené fotky v editoru, nebo odeberte tyto buňky, a exportujte znovu. |
 

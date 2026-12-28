@@ -3,10 +3,14 @@
  * `goToStart`, it tears the page down: unsaved work is the caller's concern.
  * The other app opens the SAME competition directory, so an owed write has to
  * land before this is called.
+ *
+ * `openId` is the competition on screen. The address does not name one when the
+ * editor was opened without it, and the map would then show its own, empty place
+ * instead of the competition whose name is in the bar (2026-12-28).
  */
-export async function goToPlacement(): Promise<void> {
+export async function goToPlacement(openId?: string): Promise<void> {
   const params = new URLSearchParams(window.location.search);
-  const compId = params.get('competitionId');
+  const compId = params.get('competitionId') ?? openId ?? null;
   const api = window.electronAPI;
   if (!api) {
     // Web build. Carry competitionId AND discipline across: map-corridors reads

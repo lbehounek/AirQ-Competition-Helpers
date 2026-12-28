@@ -11,11 +11,11 @@
       },
       "import": {
         "title": "1. Načtěte trať a fotky",
-        "body": "Sem přetáhněte trať KML/GPX a fotky JPG/PNG (nebo je přetáhněte přímo na mapu). Fotky s GPS se umístí na mapu; fotky bez GPS jdou do zásobníku „Bez GPS“. Opětovné přetažení stejného souboru se automaticky přeskočí."
+        "body": "Tlačítkem vyberte trať KML/GPX a fotky JPG/PNG, nebo je přetáhněte přímo na mapu. Fotky s GPS se umístí na mapu; fotky bez GPS jdou do zásobníku „Bez GPS“. Opětovné přetažení stejného souboru se automaticky přeskočí."
       },
       "nogps": {
         "title": "2. Fotky bez GPS",
-        "body": "Fotka bez GPS dat se objeví v zásobníku „Bez GPS“. Přetáhněte ji ze zásobníku na její skutečné místo na mapě (nebo klikněte na její řádek a umístěte pohyblivý špendlík) – tím získá polohu. Dokud ji neumístíte, do editoru se nepřenese."
+        "body": "Fotka bez GPS dat se objeví v zásobníku „Bez GPS“. Přetáhněte ji ze zásobníku na její skutečné místo na mapě (nebo klikněte na její řádek a umístěte pohyblivý špendlík) – tím získá polohu. Dokud ji neumístíte, do Foto editoru se nepřenese."
       },
       "categorize": {
         "title": "3. Roztřiďte fotky",
@@ -35,20 +35,19 @@
       },
       "maptools": {
         "title": "7. Nástroje mapy",
-        "body": "Přepněte podkladovou mapu (Ulice / Satelit), přetáhněte na mapu fotku nebo pozemní značku, dvojklikem na značku zobrazíte náhled ve plném rozlišení, tažením značky posunete špendlík objektu a z lišty otevřete „Zobrazit odpovědní list“, „Tisk mapy“ nebo „Exportovat KML“. Vytisknutá mapa i exportované KML nesou název každé fotky — přejmenování fotky v seznamu (nebo přiřazení štítku odpovědního listu) proto rozhoduje o tom, jak bude export čitelný."
+        "body": "Přepněte podkladovou mapu (Mapa / Satelit), přetáhněte na mapu fotku nebo pozemní značku, dvojklikem na značku zobrazíte náhled ve plném rozlišení, tažením značky posunete špendlík objektu a z lišty otevřete „Odpovědní list“, „Tisk mapy“ nebo „Exportovat KML“. Vytisknutá mapa i exportované KML nesou název každé fotky — přejmenování fotky v seznamu (nebo přiřazení štítku odpovědního listu) proto rozhoduje o tom, jak bude export čitelný."
       },
       "keyboard": {
         "title": "8. Ovládání mapy klávesnicí",
         "body": "Šipky posouvají mapu. Se Shiftem (nebo Ctrl) šipky ← / → mapu otáčejí a ↑ / ↓ ji naklánějí — stejně jako v Google Earth. Page Up / Page Down nebo + / − přibližují a oddalují, N natočí mapu na sever, U přepne na pohled kolmo dolů a R obnoví výchozí pohled. Podržením klávesy se pohyb opakuje. Klávesy fungují bez ohledu na to, kam jste naposledy klikli, a nikdy nezasahují do psaní do textového pole."
       },
       "send": {
-        "title": "9. Odešlete do editoru",
+        "title": "9. Odešlete do Foto editoru",
         "body": "Až je výběr hotový, odešlete ho do Foto editoru – sady dorazí předvyplněné, připravené k doladění a exportu do PDF. Neumístěné fotky bez GPS se nepřenesou (panel vás upozorní)."
       },
       "help": {
         "title": "Spusťte kdykoli znovu",
-        "body": "Tuto prohlídku otevřete znovu kdykoli tímto tlačítkem ?.",
-        "button": "Zobrazit prohlídku"
+        "body": "Tuto prohlídku otevřete znovu kdykoli tímto tlačítkem ?."
       }
     },
     "selectKml": "Načíst KML nebo fotky",
@@ -56,23 +55,21 @@
     "printMap": "Tisk mapy",
     "toggleBase": {
       "streets": "Mapa",
-      "satellite": "Satelit"
+      "satellite": "Satelit",
+      "chooseStreets": "Vybrat poskytovatele mapy",
+      "chooseSatellite": "Vybrat poskytovatele satelitních snímků"
     },
-    "dropHint": "Přetáhni KML nebo fotky",
-    "answerSheet": "Zobrazit answer sheet",
-    "dragToPlace": "Přetáhni pro umístění fotky",
+    "dropHint": "Přetáhněte KML nebo fotky",
+    "answerSheet": "Odpovědní list",
+    "dragToPlace": "Přetáhněte na mapu: fotka",
     "use1NmAfterSp": "Koridor začíná 1 NM po SP",
-    "discipline": {
-      "precision": "Precision",
-      "rally": "Rally"
-    },
-    "dragToPlaceGround": "Přetáhni pro umístění znaku",
+    "dragToPlaceGround": "Přetáhněte na mapu: znak",
     "backToMenu": "Zpět do hlavního menu",
-    "openEditor": "Editor fotek",
     "loadSample": "Načíst ukázku",
     "loadSampleFailed": "Ukázkovou soutěž se nepodařilo načíst.",
     "sampleName": "VZOR – {{label}}",
-    "courseWarnings": "Při sestavování koridorů z tohoto souboru bylo nutné řešit tyto věci — zkontrolujte mapu, než ji vytisknete:"
+    "courseWarnings": "Při sestavování koridorů z tohoto souboru bylo nutné řešit tyto věci — zkontrolujte mapu, než ji vytisknete:",
+    "unnamedCompetition": "Soutěž"
   },
   "photo": {
     "import": {
@@ -89,13 +86,12 @@
       "failureStorage": "{{count}} fotek nelze uložit (úložiště)",
       "failureStorageOne": "1 fotku nelze uložit (úložiště)",
       "unsupported": "Nepodporovaný soubor: {{name}}",
-      "noCompetition": "Před importem fotek otevři soutěž z hlavního menu",
+      "noCompetition": "Před importem fotek otevřete soutěž z úvodní stránky",
       "duplicatesSkipped": "(přeskočeno duplikátů: {{count}})",
       "allDuplicates": "Všechny vybrané fotky už byly importované – přeskočeno ({{count}}).",
       "notSaved": "Fotky se nepodařilo uložit do soutěže (počet: {{count}}). Zatím jsou jen na mapě v tomto okně."
     },
     "popup": {
-      "include": "Vybrané",
       "pickTrack": "Fotka trati",
       "pickTurning": "Fotka otočného bodu",
       "skip": "Neutrální",
@@ -119,7 +115,7 @@
     },
     "tray": {
       "title": "Bez GPS ({{count}})",
-      "dragHint": "Přetáhni na mapu pro umístění",
+      "dragHint": "Přetáhněte na mapu",
       "expand": "Zobrazit fotky bez GPS",
       "collapse": "Skrýt fotky bez GPS",
       "placeFailed": "Umístění fotky se nezdařilo"
@@ -136,11 +132,11 @@
       "noGps": "Bez GPS",
       "expand": "Zobrazit seznam fotek",
       "collapse": "Skrýt seznam fotek",
-      "sendToEditor": "Poslat do editoru ({{count}})",
+      "sendToEditor": "Poslat do Foto editoru ({{count}})",
       "compareSelected": "Srovnat varianty ({{count}})",
       "compareLimitTip": "Najednou lze srovnávat nejvýše {{max}} varianty",
       "clearSelection": "Zrušit výběr",
-      "noGpsNotPlaced": "Fotky bez GPS ({{count}}) zatím nejsou na mapě – přetáhněte je na ni, jinak se do editoru nepřenesou."
+      "noGpsNotPlaced": "Fotky bez GPS ({{count}}) zatím nejsou na mapě – přetáhněte je na ni, jinak se do Foto editoru nepřenesou."
     },
     "compare": {
       "title": "Srovnání variant",
@@ -162,7 +158,7 @@
     "renamePlaceholder": "např. TP1",
     "renameSaveAria": "Uložit název",
     "handoff": {
-      "editorSyncFailed": "Nepodařilo se použít nejnovější popisky z editoru."
+      "editorSyncFailed": "Nepodařilo se použít nejnovější popisky z Foto editoru."
     }
   },
   "groundPopup": {
@@ -230,13 +226,15 @@
   },
   "save": {
     "saving": "Ukládám…",
-    "saved": "Uloženo",
-    "failed": "Neuloženo",
     "retry": "Uložit znovu",
     "recovered": "Změny jsou uložené.",
     "failedDetail": "Poslední změny se nepodařilo uložit, jsou jen v tomto okně. Zkontrolujte volné místo na disku a zkuste je uložit znovu. Okno zatím nezavírejte."
   },
   "load": {
+    "deleted": {
+      "title": "Soutěž nenalezena",
+      "body": "Možná byla smazána, nebo vznikla v jiném prohlížeči či na jiném počítači. Vraťte se na začátek a soutěž vyberte tam."
+    },
     "retry": "Zkusit znovu",
     "loading": "Načítám…",
     "unavailable": {
@@ -251,7 +249,7 @@
     "startEmpty": {
       "action": "Začít s prázdnou mapou",
       "title": "Začít s prázdnou mapou?",
-      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z editoru fotek zmizí kandidátní fotky, které do něj přišly z mapy. Poškozený soubor zůstane uložený jako kopie vedle nového.",
+      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z Foto editoru zmizí kandidátní fotky, které do něj přišly z mapy. Poškozený soubor zůstane uložený jako kopie vedle nového.",
       "cancel": "Zpět",
       "confirm": "Začít s prázdnou mapou"
     }
@@ -271,8 +269,27 @@
   },
   "leave": {
     "title": "Změny se nepodařilo uložit",
-    "body": "Když teď odejdete, přijdete o změny od posledního uložení a editor fotek nemusí mít aktuální výběr fotek. Zkontrolujte volné místo na disku a zkuste uložit znovu.",
+    "body": "Když teď odejdete, přijdete o změny od posledního uložení a Foto editor nemusí mít aktuální výběr fotek. Zkontrolujte volné místo na disku a zkuste uložit znovu.",
     "stay": "Zůstat",
     "anyway": "Odejít bez uložení"
+  },
+  "courseWarning": {
+    "noPoints": "Žádné koridory: trať potřebuje SP a alespoň jeden otočný bod.",
+    "noGeometry": "Žádné koridory: v souboru není použitelná trať.",
+    "skippedPoint": "Koridor vede {{from}} → {{to}}: čísla otočných bodů na sebe nenavazují.",
+    "noTrack": "Bez koridoru {{from}} → {{to}}: za bodem {{from}} není použitelná trať.",
+    "interrupted": "Bez koridoru {{from}} → {{to}}: trať je mezi nimi přerušená.",
+    "dashed": "Bez koridoru {{from}} → {{to}}: úsek je nakreslený čárkovaně, a proto koridor nemá.",
+    "gateBeyond": "Bez koridoru {{from}} → {{to}}: brána vychází na bod {{to}} nebo až za něj.",
+    "notBuilt": "Bez koridoru {{from}} → {{to}}: tvar koridoru se nepodařilo sestavit.",
+    "legTooShort": "Bez koridoru {{from}} → {{to}}: úsek je příliš krátký pro bránu {{gate}} NM.",
+    "gateMoved": "{{from}} → {{to}}: úsek má jen {{leg}} NM, brána {{gate}} NM je proto posunutá na {{moved}} NM za bod {{from}}.",
+    "noGate": "Bez brány za bodem {{from}}: úsek je příliš krátký pro bránu {{gate}} NM.",
+    "gateFarFromLabel": "{{name}}: brána protíná trať {{distance}} m od popisku (limit je {{limit}} m), bod je proto na trati v místě nejblíž popisku.",
+    "noGateLine": "{{name}}: do {{limit}} m není brána, která by trať protínala. Bod je na trati v místě nejblíž popisku a je jen tak přesný jako popisek.",
+    "unrecognised": "Místa nerozpoznaná jako otočné body ({{count}}): {{names}}.",
+    "dashesJoined": "Úsek nakreslený čárkovaně byl spojen (počet čárek: {{count}}, délka čárky: {{length}}, celkem {{total}} km). Je změřený, ale koridor se podél něj nekreslí.",
+    "gaps": "Trať je přerušená (počet mezer: {{count}}). Přes mezeru se koridor nekreslí.",
+    "failed": "Z tohoto souboru se nepodařilo sestavit koridory: {{error}}"
   }
 }

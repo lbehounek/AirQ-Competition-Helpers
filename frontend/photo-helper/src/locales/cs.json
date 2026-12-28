@@ -35,10 +35,6 @@
         "body": "Tuto prohlídku editoru otevřete znovu kdykoli tímto tlačítkem ?."
       }
     },
-    "modal": {
-      "title": "Ovládání úprav",
-      "body": "V okně upravíte Jas, Kontrast, Ostrost a Vyvážení bílé (Modrá↔Žlutá, Zelená↔Purpurová), Přiblížení a posun ořezu (tažením), zapnete Kruhové překrytí, porovnáte přes Zobrazit originál a vše vrátíte přes Resetovat vše – každý posuvník má i vlastní reset."
-    },
     "labels": {
       "title": "Štítky",
       "body": "Každé políčko je označené (čísla OB / SP·FP) pro odpovědní list. Můžete nastavit polohu štítku; číslování zůstává správné i kolem zástupných míst „bez fotky“."
@@ -63,17 +59,12 @@
   },
   "app": {
     "title": "Foto editor",
-    "subtitle": "Organizujte fotografie z navigačního letu do standardizovaných PDF rozvržení",
-    "backToMenu": "Zpět do hlavního menu",
-    "switchToPlacement": "Umístění fotek"
+    "documentTitle": "Foto editor · AirQ",
+    "backToMenu": "Zpět na začátek"
   },
   "modal": {
     "prevPhoto": "Předchozí fotka",
     "nextPhoto": "Další fotka"
-  },
-  "navigation": {
-    "overview": "Přehled",
-    "statistics": "Statistiky"
   },
   "photoFormat": {
     "title": "Formát fotografií",
@@ -139,51 +130,20 @@
     }
   },
   "turningpoint": {
-    "title": "Fotky otočných bodů",
-    "description": "{{count}}/{{max}} fotek nahráno",
     "photos": "Fotky otočných bodů",
     "page1": "Stránka 1",
     "page2": "Stránka 2",
     "roomForTenth": "Vejde se ještě 10. fotka. Přetáhněte soubor na mřížku, nebo ji sem pošlete z Kandidátů."
   },
   "competition": {
-    "title": "Soutěž",
-    "placeholder": "Zadejte název soutěže...",
-    "defaultName": "Název soutěže",
-    "numbered": "Soutěž {{number}}",
-    "createNew": "Vytvořit novou soutěž",
-    "current": "Aktuální: {{name}}",
-    "photos": "{{count}} fotografií",
-    "selectCompetition": "Vybrat soutěž",
-    "rename": {
-      "button": "Přejmenovat",
-      "title": "Přejmenovat soutěž",
-      "label": "Název soutěže",
-      "placeholder": "Zadejte nový název soutěže...",
-      "confirm": "Přejmenovat",
-      "cancel": "Zrušit"
-    },
-    "delete": {
-      "title": "Smazat soutěž",
-      "message": "Opravdu chcete smazat \"{{name}}\"?",
-      "warning": "Tuto akci nelze vrátit zpět. Všechny fotografie a nastavení budou trvale smazány.",
-      "confirm": "Smazat soutěž"
-    },
-    "helper": {
-      "leaveEmptyForDefault": "Ponechte prázdné pro výchozí pojmenování"
-    },
-    "currentCount": "Aktuální soutěže",
-    "reachingLimit": "Máte {{count}} soutěží. Jakmile dosáhnete 10, nejstarší bude automaticky navržena k čištění.",
-    "emptyState": "Žádné dostupné soutěže"
+    "numbered": "Soutěž {{number}}"
   },
   "actions": {
     "title": "Akce",
     "shuffle": {
-      "name": "Zamíchat",
-      "description": "Náhodné pořadí"
+      "name": "Zamíchat"
     },
-    "generatePdf": "Vytvořit PDF",
-    "resetSession": "Obnovit relaci"
+    "generatePdf": "Vytvořit PDF"
   },
   "sets": {
     "set1": "Sada 1",
@@ -194,15 +154,10 @@
     "overfilled": "{{setName}}: počet fotek je {{count}}, ale na stránku se jich vejde jen 10. Skrytých fotek: {{hidden}} – v PDF by chyběly. Odebírejte fotky nebo je přetahujte do Kandidátů, dokud jich nezbude 10; skryté fotky se pak zobrazí."
   },
   "upload": {
-    "dragDrop": "Přetáhněte fotografie sem",
-    "browse": "nebo klikněte pro procházení souborů",
     "supported": "Podporované: JPEG, PNG (max {{maxSize}}MB každý)",
     "clickOrDrop": "Klikněte, přetáhněte nebo vložte (Ctrl+V) obrázky",
     "dropImages": "Přetáhněte obrázky sem",
-    "maxFiles": "Maximálně {{count}} fotografií na sadu",
-    "currentCount": "{{current}}/{{max}} fotografií",
     "processing": "Zpracovávání fotografií...",
-    "setFull": "{{setName}} je plná ({{current}}/{{max}} fotografií)",
     "invalidFileType": "Neplatný typ souboru. Použijte pouze JPEG nebo PNG soubory.",
     "dropPhotosHere": "Přetáhněte {{count}} {{photoText}} sem",
     "photo": "fotografii",
@@ -210,7 +165,6 @@
     "slotsAvailable": "{{count}} {{slotText}} k dispozici",
     "slot": "místo",
     "slots": "míst",
-    "addTenthPhoto": "Přidat 10. fotku",
     "electronDialogFailed": "Výběr fotek se nepodařilo otevřít. Zkuste to znovu, nebo přetáhněte soubory z Průzkumníka.",
     "allFilesFailed": "Žádnou z {{count}} vybraných fotek se nepodařilo načíst. Ověřte, že soubory existují a jsou ve formátu JPEG/PNG do 30 MB.",
     "partialImport": "Načteno {{success}} z {{total}} fotek. {{failed}} se nepodařilo přečíst (poškozené, příliš velké nebo nejde o JPEG/PNG).",
@@ -227,9 +181,6 @@
   },
   "photo": {
     "clickToEdit": "Klikněte pro úpravu",
-    "position": "Pozice {{position}}",
-    "loadingFailed": "Nepodařilo se načíst obrázek.",
-    "tryAgain": "Zkuste to znovu nebo nahrajte jiný soubor.",
     "deleteTooltip": "Smazat fotografii",
     "noPhotoCell": "Bez fotky",
     "addNoPhoto": "Vložit „bez fotky“",
@@ -261,7 +212,6 @@
     "applyToAll": "Použít na vše",
     "showOriginal": "Zobrazit originál",
     "showEdited": "Zobrazit upravené",
-    "editPhoto": "Upravit fotografii {{label}}",
     "photoLabel": "Fotografie {{label}}",
     "zoomAndSharpness": "Přiblížení a ostrost",
     "closeEditor": "Zavřít editor",
@@ -278,22 +228,6 @@
     }
   },
   "session": {
-    "created": "Relace vytvořena {{time}}",
-    "version": "Verze {{version}}",
-    "photos": "{{count}} fotografií",
-    "available": "{{count}} dostupných",
-    "loading": "Načítání dat relace...",
-    "connecting": "Připojování k backend serveru...",
-    "backendUnavailable": "Připojení k backend serveru selhalo",
-    "backendConnected": "Backend připojen",
-    "checkConnection": "Ujistěte se, že Python backend server běží.",
-    "retryConnection": "Opakovat připojení",
-    "sessionId": "ID relace: {{id}}",
-    "totalPhotos": "Celkem fotografií: {{count}}",
-    "setPhotos": "{{setName}}: {{current}}/{{max}}",
-    "noActiveSession": "Žádná aktivní relace",
-    "newSessionInfo": "Nová relace bude automaticky vytvořena při nahrání první fotografie.",
-    "preview": "Náhled",
     "instructions": {
       "title": "Vítejte ve Foto editoru!",
       "subtitle": "Zde je návod, jak začít:",
@@ -306,48 +240,14 @@
   },
   "storage": {
     "warning": "Volné místo: {{percent}}% · Využito {{used}} / Kvóta {{quota}}",
-    "recheck": "Znovu zkontrolovat",
-    "status": {
-      "critical": "Kritické využití úložiště: {{percent}}%. Zvažte vyčištění starých soutěží.",
-      "high": "Vysoké využití úložiště: {{percent}}%. Zvažte brzké vyčištění starých soutěží.",
-      "normal": "Využití úložiště: {{percent}}%"
-    }
-  },
-  "cleanup": {
-    "title": "Návrhy čištění úložiště",
-    "subtitle": "Nalezeno {{count}} soutěží k vyčištění:",
-    "willFree": "Toto uvolní přibližně {{size}} úložiště.",
-    "keepAll": "Ponechat vše",
-    "deleteSelected": "Smazat vybrané",
-    "reviewDetails": "Prohlédnout detaily",
-    "ageReason": "Beze změny {{days}} dní, fotografií: {{photos}}",
-    "lastChange": "Poslední změna: {{date}}",
-    "deleting": "Mažu…",
-    "failed": "Nepodařilo se smazat: {{names}}. Zkuste to znovu tlačítkem Smazat vybrané.",
-    "spared": "Ponecháno: {{names}}. Soutěž je otevřená, od zobrazení seznamu se změnila, nebo už není nad limitem.",
-    "done": "Vyčištění dokončeno",
-    "close": "Zavřít",
-    "excessReason": "Přebytek - ponechávám nejnovějších {{max}}",
-    "postpone": "Připomenout později",
-    "autoCleanupInfo": "Automatické návrhy čištění pomáhají udržovat vaše úložiště organizované."
-  },
-  "opfs": {
-    "warning": "Tento prohlížeč nepodporuje trvalé uložení dat (OPFS). Po obnovení stránky se vaše změny nezachovají. Pro plnou funkčnost použijte Chrome, Firefox nebo Edge."
+    "recheck": "Znovu zkontrolovat"
   },
   "footer": {
     "copy": "Vytvořil {{name}} v roce {{year}} pro leteckou soutěžní komunitu.",
     "cta": "Kontaktujte mě."
   },
   "errors": {
-    "sessionNotFound": "Relace nenalezena",
-    "uploadFailed": "Nahrávání selhalo",
-    "pdfGenerationFailed": "Vytvoření PDF selhalo",
-    "photoUpdateFailed": "Nepodařilo se aktualizovat fotografii",
-    "photoRemovalFailed": "Nepodařilo se odebrat fotografii",
-    "shuffleFailed": "Nepodařilo se zamíchat fotografie",
     "noActiveCompetition": "Není zvolena žádná aktivní soutěž, do které by šlo přidat fotografie.",
-    "photoSetFull": "Sada {{set}} je plná. Nejprve odeberte fotografii.",
-    "photoSetCapacityRemaining": "Sada {{set}} přijme už jen {{count}} dalších fotografií.",
     "setOverCapacity": "Sada už obsahuje {{current}} fotografií, ale aktuální limit je {{cap}}. Načtěte soutěž znovu nebo nejprve odeberte fotografie, než budete přidávat další.",
     "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
     "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu.",
@@ -357,17 +257,9 @@
     "saveBeforeSwitching": "Tato soutěž obsahuje změny, které ještě nejsou uložené. Nejprve je uložte, jinak byste o ně přišli."
   },
   "common": {
-    "loading": "Načítání...",
     "retry": "Opakovat",
-    "cancel": "Zrušit",
-    "close": "Zavřít",
-    "save": "Uložit",
     "delete": "Smazat",
-    "edit": "Upravit",
-    "preview": "Náhled",
-    "selected": "Vybráno",
-    "selectAll": "Vybrat vše",
-    "selectNone": "Zrušit výběr"
+    "selected": "Vybráno"
   },
   "candidates": {
     "title": "Kandidáti ({{count}})",
@@ -383,12 +275,11 @@
     "thumbMissing": "Obrázek není k dispozici",
     "flag": {
       "pick": "Označit jako vybrané",
-      "neutral": "Zrušit označení",
       "reject": "Označit jako vyřazené"
     },
     "sendToSet1": "Přesunout do sady 1",
     "sendToSet2": "Přesunout do sady 2",
-    "sendToTP": "Poslat do TP fotek",
+    "sendToTP": "Poslat do fotek otočných bodů",
     "cleanup": {
       "title": "Smazat nepoužité kandidáty?",
       "message": "Máte {{count}} kandidátských fotografií, které nejsou v žádné sadě. Smazat je a uvolnit přibližně {{size}} MB úložiště?",
@@ -412,7 +303,7 @@
       "turningPoint": "Foto otočných bodů"
     },
     "error": {
-      "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v Koridorech a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
+      "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v aplikaci Umístění fotek a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
       "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte."
@@ -425,6 +316,7 @@
   },
   "startup": {
     "loading": "Otevírám soutěž…",
+    "competition": "Soutěž",
     "notFound": {
       "title": "Soutěž nenalezena",
       "body": "Možná byla smazána, nebo vznikla v jiném prohlížeči či na jiném počítači. Vraťte se na začátek a soutěž vyberte tam."
@@ -446,8 +338,7 @@
     "sessionTitle": "Poslední změny nejsou uložené",
     "photosTitle": "Neuložené fotky: {{count}}",
     "body": "Jsou jen v paměti a po zavření stránky o ně přijdete. Uvolněte místo na disku a zkuste to znovu.",
-    "retrying": "Ukládám…",
-    "savingPhotos": "Ukládám fotky…"
+    "retrying": "Ukládám…"
   },
   "leaveUnsaved": {
     "title": "Odejít bez uložení?",

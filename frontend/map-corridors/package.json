@@ -13,8 +13,10 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@airq/competitions": "workspace:*",
     "@airq/shared-discipline": "workspace:*",
     "@airq/shared-handoff": "workspace:*",
+    "@airq/shared-shell": "workspace:*",
     "@airq/shared-storage": "workspace:*",
     "@airq/shared-usage": "workspace:*",
     "@emotion/react": "^11.14.0",

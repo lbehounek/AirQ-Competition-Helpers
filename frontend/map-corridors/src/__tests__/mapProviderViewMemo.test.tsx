@@ -196,3 +196,22 @@ describe('MapProviderView — pin click routing', () => {
     expect(props.onMarkerDragEnd).toHaveBeenCalledWith('m3', 1, 2)
   })
 })
+
+describe('MapProviderView — popup of a point placed by hand', () => {
+  it('takes its texts from the translations (was English in Czech too, 2026-12-28)', () => {
+    const { container } = render(
+      <MapProviderView
+        {...makeProps()}
+        markers={[{ id: 'k1', lng: 14, lat: 50, name: '' }]}
+        activeMarkerId="k1"
+        availableLabels={['A']}
+      />,
+    )
+    const popup = container.querySelector('[data-testid="popup"]')!
+    expect(popup.textContent).toContain('popup.name')
+    expect(popup.textContent).toContain('popup.outside')
+    expect(popup.textContent).toContain('popup.label')
+    expect(popup.querySelector('input')!.placeholder).toBe('photo.renamePlaceholder')
+    expect([...popup.querySelectorAll('button')].map((b) => b.title)).toContain('photo.popup.labelSet A')
+  })
+})

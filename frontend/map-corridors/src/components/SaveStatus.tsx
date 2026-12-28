@@ -1,33 +1,6 @@
-import { Alert, Box, Button, CircularProgress } from '@mui/material'
-import { CheckCircle, ErrorOutlined, Replay } from '@mui/icons-material'
+import { Alert, Button, CircularProgress } from '@mui/material'
+import { Replay } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
-import type { SaveStatus } from '../hooks/useCorridorSessionOPFS'
-
-/**
- * State of the session write queue, for the blue header. Takes no space before
- * the first save, when there is nothing to say.
- */
-export function SaveStatusIndicator({ status }: { status: SaveStatus }) {
-  const { t } = useI18n()
-  if (status === 'idle') return null
-  const icon = {
-    saving: <CircularProgress size={14} color="inherit" />,
-    saved: <CheckCircle sx={{ fontSize: 16 }} />,
-    failed: <ErrorOutlined sx={{ fontSize: 16 }} />,
-  }[status]
-  return (
-    <Box
-      data-testid="save-status"
-      title={t(`save.${status}`)}
-      // The minimum width keeps the header from jumping: the text changes with
-      // every edit. A phone has room for the icon only.
-      sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: { xs: 0, sm: 90 }, fontSize: 13, whiteSpace: 'nowrap' }}
-    >
-      {icon}
-      <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{t(`save.${status}`)}</Box>
-    </Box>
-  )
-}
 
 interface SaveFailedAlertProps {
   /** A save is running right now. */

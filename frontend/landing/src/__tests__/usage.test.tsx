@@ -7,22 +7,26 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
-import App from '../App'
-import { BrowserSupportGate } from '../components/BrowserSupportGate'
-import { I18nProvider } from '../contexts/I18nContext'
 
 const NAME = 'Tajná soutěž 2026'
 const send = vi.fn()
 const page = window as unknown as { _t?: { send: typeof send } }
 
+/** Loaded anew for each test: the page's storage object lives as long as the page. */
+let App: typeof import('../App').default
+let BrowserSupportGate: typeof import('../components/BrowserSupportGate').BrowserSupportGate
+let I18nProvider: typeof import('../contexts/I18nContext').I18nProvider
 let uninstall: () => void
 let container: HTMLElement
 let root: Root
 
+/** A whole page is loaded here, which takes over a second on a busy machine. */
+const waitFor = <T,>(check: () => Promise<T>) => vi.waitFor(check, { timeout: 15_000 })
+
 /** Render and wait until the page contains `text`. */
 async function open(node: React.ReactNode, text: RegExp) {
   await act(async () => { root.render(<I18nProvider>{node}</I18nProvider>) })
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     await act(async () => {})
     expect(document.body.textContent).toMatch(text)
   })
@@ -34,17 +38,23 @@ const click = async (name: RegExp) => {
 }
 /** Wait for the event, then return its data. */
 const reported = (event: string) =>
-  vi.waitFor(async () => {
+  waitFor(async () => {
     await act(async () => {})
     const call = send.mock.calls.find(([name]) => name === event)
     expect(call, event).toBeDefined()
     return call![1]
   })
 
-beforeAll(() => {
+// The first import of Material UI takes seconds on a busy machine.
+beforeAll(async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-})
-beforeEach(() => {
+  await import('../App')
+}, 60_000)
+beforeEach(async () => {
+  vi.resetModules()
+  ;[{ default: App }, { BrowserSupportGate }, { I18nProvider }] = await Promise.all([
+    import('../App'), import('../components/BrowserSupportGate'), import('../contexts/I18nContext'),
+  ])
   send.mockClear()
   page._t = { send }
   uninstall = installOpfs(async () => opfs)
@@ -61,33 +71,47 @@ afterEach(async () => {
   delete page._t
 })
 
-describe('the start page', () => {
-  it('reports a new competition by the number of them, never by its name', async () => {
-    await open(<App />, /Nová soutěž|New Competition/)
-    await click(/Nová soutěž|New Competition/)
-    const input = document.querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, NAME)
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    await click(/^Vytvořit$|^Create$/)
-    expect(await reported('competition_created')).toEqual({ total: '1' })
+/** Type into the name field the way React notices. */
+const typeName = async (value: string) => {
+  const input = document.querySelector<HTMLInputElement>('form input')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const FIRST_VISIT = /Začít umístěním fotek|Start with photo placement/
 
-    await vi.waitFor(async () => {
+describe('the start page', { timeout: 60_000 }, () => {
+  it('reports a new competition by the number of them, never by its name', async () => {
+    await open(<App />, FIRST_VISIT)
+    await typeName(NAME)
+    await click(FIRST_VISIT)
+    expect(await reported('competition_created')).toEqual({ total: '1' })
+    expect(await reported('app_opened')).toEqual({ app: 'map_corridors', discipline: 'rally' })
+
+    // The browser brings the page back: the competition is there, ready to change.
+    await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
+    await waitFor(async () => {
       await act(async () => {})
-      expect(container.textContent).toContain(NAME)
+      expect(container.querySelector('h1')?.textContent).toBe(NAME)
     })
-    await click(/Precision/)
+    await click(/^Precision$/)
     expect(await reported('discipline_changed')).toEqual({ discipline: 'precision' })
     expect(JSON.stringify(send.mock.calls)).not.toMatch(/Tajná|comp-/)
+  })
+  it('reports the language switched in the shared bar', async () => {
+    await open(<App />, FIRST_VISIT)
+    await act(async () => { container.querySelector<HTMLElement>('[data-testid="language"]')!.click() })
+    expect(await reported('language_changed')).toEqual({ language: expect.stringMatching(/^(cz|en)$/) })
+    localStorage.clear()
   })
 })
 
 // The start page tells the visitor about the measuring (decision of 2026-12-24),
 // also when it only says that the browser is not supported.
-describe('the footer', () => {
+describe('the footer', { timeout: 60_000 }, () => {
   it('names what is measured and what never is, and can be closed', async () => {
-    await open(<App />, /Nová soutěž|New Competition/)
+    await open(<App />, FIRST_VISIT)
     expect(container.querySelector('footer')!.textContent).toMatch(/bez cookies|without cookies/)
     await click(/^Co měříme$|^What we measure$/)
     const facts = [...document.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent)
@@ -96,7 +120,7 @@ describe('the footer', () => {
     expect(facts.join()).not.toContain('measuring.')
     expect(facts.join()).toContain('Global Privacy Control')
     await click(/^Zavřít$|^Close$/)
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       await act(async () => {})
       expect(document.querySelector('[role="dialog"]')).toBeNull()
     })

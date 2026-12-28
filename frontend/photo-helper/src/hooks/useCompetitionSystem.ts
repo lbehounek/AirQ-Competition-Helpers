@@ -6,15 +6,15 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { 
   Competition, 
   CompetitionMetadata, 
-  CleanupCandidate,
-  CleanupOutcome,
   StorageStats
 } from '../types/competition';
 import type { ApiPhotoSession, ApiPhoto, ApiPhotoSet, CandidateFlag, AddPhotosResult } from '../types/api';
+import type { ShellSaveStatus } from '@airq/shared-shell';
 import { countBucket, track } from '@airq/shared-usage';
 import { reportMode } from '../usageReports';
 import { competitionService, type UnsavedPhoto } from '../services/competitionService';
 import { migrationService } from '../services/migrationService';
+import { watchPageReturn } from '@airq/shared-shell';
 import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { distributeRallyDrop } from '../utils/distributeRallyDrop';
@@ -185,15 +185,21 @@ export interface UseCompetitionSystemResult {
   retrySave: () => Promise<void>;
   /** True while newly added photos are being read or written to storage. */
   savingPhotos: boolean;
-  /** True when competition is managed by the desktop launcher (hide in-app selector) */
-  isDesktopManaged: boolean;
+  /**
+   * What the bar at the top may say about storage. 'saved' is a promise, so it
+   * is given only when a save of THIS competition finished in this visit,
+   * nothing is being written and nothing failed; before the first save it is
+   * 'idle', which shows no text at all.
+   */
+  saveStatus: ShellSaveStatus;
 
-  // Competition management
+  // Competition management. The editor has no controls for these since
+  // 2026-12-28 (the start page owns them); the hook keeps them because they
+  // carry the rules about unsaved work when one competition replaces another.
   createNewCompetition: (name?: string) => Promise<void>;
   switchToCompetition: (id: string) => Promise<void>;
   deleteCompetition: (id: string) => Promise<void>;
-  updateCompetitionName: (name: string) => Promise<void>;
-  
+
   // Session operations (proxied to current competition)
   session: ApiPhotoSession | null;
   sessionId: string | null;
@@ -205,7 +211,6 @@ export interface UseCompetitionSystemResult {
   updateSetTitles: (titles: { set1?: string; set2?: string }) => Promise<void>;
   updateSessionMode: (mode: 'track' | 'turningpoint') => Promise<void>;
   updateLayoutMode: (layoutMode: 'landscape' | 'portrait') => Promise<void>;
-  updateSessionCompetitionName: (competitionName: string) => Promise<void>;
   /** Move a photo within one set (drag-and-drop reorder in the grid). */
   reorderPhotos: (setKey: 'set1' | 'set2', fromIndex: number, toIndex: number) => Promise<void>;
   /** Fisher-Yates shuffle of one set, or both at once. */
@@ -295,13 +300,8 @@ export interface UseCompetitionSystemResult {
   deleteCandidates: (photoIds: string[]) => Promise<{ deleted: number; skipped: number }>;
   clearAllCandidates: () => Promise<void>;
   
-  // Cleanup & storage
-  cleanupCandidates: CleanupCandidate[];
+  // Storage
   storageStats: StorageStats | null;
-  checkCleanupNeeded: () => Promise<void>;
-  /** Resolves to what was not deleted, split by whether a retry can help. */
-  performCleanup: (candidates: CleanupCandidate[]) => Promise<CleanupOutcome>;
-  dismissCleanup: () => void;
   
   // Utilities
   clearError: () => void;
@@ -325,7 +325,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   const [competitions, setCompetitions] = useState<CompetitionMetadata[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([]);
   const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
 
   // THE authoritative session. Every operation reads it and replaces it
@@ -353,12 +352,21 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // Additions and saves still running. A flush has to wait for their outcome:
   // `saveProblem` knows nothing yet about a photo whose write is about to fail.
   const runningSavesRef = useRef(new Set<Promise<unknown>>());
+  // The same number for the screen: a ref does not render. Every write goes
+  // through `trackSave`, so 0 here really means that no write is pending.
+  const [savesRunning, setSavesRunning] = useState(0);
+  // Whether the open competition was written at least once in this visit.
+  const [savedInVisit, setSavedInVisit] = useState(false);
 
   /** Register `work` with `settleRunningSaves` until it ends; returns `work`. */
   const trackSave = useCallback(<T,>(work: Promise<T>): Promise<T> => {
     const running = runningSavesRef.current;
-    const done = () => { running.delete(work); };
+    const done = () => {
+      running.delete(work);
+      setSavesRunning(running.size);
+    };
     running.add(work);
+    setSavesRunning(running.size);
     work.then(done, done);
     return work;
   }, []);
@@ -382,10 +390,27 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     if (next?.id !== currentCompetitionRef.current?.id) {
       bytesToFreeRef.current.clear();
       publishSaveProblem(null);
+      setSavedInVisit(false);
     }
     currentCompetitionRef.current = next;
     setCurrentCompetition(next);
   }, [publishSaveProblem]);
+
+  /**
+   * Close the open competition when it was deleted on the start page, and say
+   * so. Resolves to whether that happened. Keeping it open would let the user go
+   * on working on something that cannot be stored any more (2026-12-28).
+   */
+  const closeIfDeleted = useCallback(async (): Promise<boolean> => {
+    const id = currentCompetitionRef.current?.id;
+    if (!id || !await competitionService.wasDeleted(id)) return false;
+    const open = currentCompetitionRef.current;
+    if (open?.id !== id) return false;
+    setStartupFailure('not-found');
+    publishCompetition(null);
+    revokeSessionBlobUrls(open.session);
+    return true;
+  }, [publishCompetition]);
 
   // The start-up run in progress. React StrictMode mounts twice; two parallel
   // runs on empty storage would each create a first competition.
@@ -439,11 +464,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     }
     return migrated;
   }, [isPrecisionDiscipline]);
-
-  // Whether we're running in desktop mode with an externally-selected competition
-  // `window.electronAPI` is declared globally by @airq/shared-storage and is
-  // absent in the plain web build — presence alone marks the desktop shell.
-  const isDesktopManaged = Boolean(externalCompetitionId && window.electronAPI);
 
   // Generate default competition name using i18n
   const getDefaultCompetitionName = useCallback((competitionCount?: number) => {
@@ -511,7 +531,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         else await openDefaultCompetition();
 
         await refreshCompetitions();
-        await checkCleanupNeeded();
       } catch (err) {
         console.error('Failed to initialize competition system:', err);
         setStartupFailure(startupFailureFrom(err));
@@ -584,10 +603,12 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // A photo removed while its write was failing is not a problem any more.
       const photos = unsavedPhotos.filter(p => isPhotoReferencedInSession(live.session, p.id));
       publishSaveProblem(photos.length > 0 ? { sessionFailed: false, photos } : null);
+      setSavedInVisit(true);
       await freeRemovedPhotoBytes(competition.id);
       return true;
     } catch (err) {
       console.error('Failed to save competition:', err);
+      if (await closeIfDeleted()) return false;
       // Only the newest snapshot speaks for the session: an older one that
       // failed is contained in the newer save, whose own result follows.
       if (currentCompetitionRef.current === competition) {
@@ -800,12 +821,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     }
     if (updatedSession === originalSession) return true;
 
-    // Check if competition name changed in session and sync it
-    const nameChanged = updatedSession.competition_name !== originalSession.competition_name;
-    const newCompetitionName = nameChanged && updatedSession.competition_name.trim()
-      ? updatedSession.competition_name.trim()
-      : current.name;
-
     // Whether storage usage may have moved. Id-and-order comparison, O(n) with
     // no allocation, because this runs on every slider commit.
     const photosChanged =
@@ -815,7 +830,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
     const updatedCompetition: Competition = {
       ...current,
-      name: newCompetitionName,
       session: updatedSession,
       lastModified: new Date().toISOString(),
       photoCount: updatedSession.sets.set1.photos.length + updatedSession.sets.set2.photos.length
@@ -830,11 +844,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       if (options?.addsPhotos) setPhotoSavesRunning(n => n - 1);
     }
 
-    // Refresh competitions list if name changed
-    if (nameChanged) {
-      await refreshCompetitions();
-    }
-
     // Update storage stats after any photo changes
     if (photosChanged) {
       try {
@@ -845,12 +854,36 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       }
     }
     return saved;
-  }, [refreshCompetitions, persistCompetition, publishCompetition, t]);
+  }, [persistCompetition, publishCompetition, t]);
 
-  /** Rename the open competition; its list entry follows the session's name. */
-  const updateCompetitionName = useCallback(async (name: string) => {
-    await updateCurrentCompetition(session => ({ ...session, competition_name: name }));
-  }, [updateCurrentCompetition]);
+  /**
+   * Take over a name changed on the start page while this page was not looked
+   * at. The normal way back loads the editor again and reads it anyway; this
+   * covers a second tab and the browser's back button, which can bring back the
+   * page exactly as it was left. Without it the bar and the PDF header would
+   * carry the old name (2026-12-28).
+   */
+  const adoptNameFromIndex = useCallback(async () => {
+    // `persistCompetition` recognises its own snapshot by identity when it
+    // reports a failure, so the session is not replaced under a running save.
+    await settleRunningSaves();
+    const id = currentCompetitionRef.current?.id;
+    if (!id) return;
+    try {
+      if (await closeIfDeleted()) return;
+      const index = await competitionService.getCompetitionsIndex();
+      const name = index.competitions.find(c => c.id === id)?.name;
+      const live = currentCompetitionRef.current;
+      if (!name || !live || live.id !== id || live.name === name) return;
+      // A save started during the read: leave it alone, the next return retries.
+      if (runningSavesRef.current.size > 0) return;
+      publishCompetition({ ...live, name, session: { ...live.session, competition_name: name } });
+    } catch (err) {
+      console.warn('[useCompetitionSystem] reading the current name failed:', err);
+    }
+  }, [closeIfDeleted, publishCompetition, settleRunningSaves]);
+
+  useEffect(() => watchPageReturn(() => void adoptNameFromIndex()), [adoptNameFromIndex]);
 
   /**
    * Free the files of photos an edit removed. `saved` is that edit's result:
@@ -1656,47 +1689,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     }));
   }, [updateCurrentCompetition]);
 
-  const updateSessionCompetitionName = useCallback(async (competitionName: string) => {
-    await updateCurrentCompetition(session => ({
-      ...session,
-      competition_name: competitionName,
-      version: session.version + 1,
-      updatedAt: new Date().toISOString()
-    }));
-  }, [updateCurrentCompetition]);
-
-  // Cleanup & Storage
-  const checkCleanupNeeded = useCallback(async () => {
-    // On the desktop the launcher owns clean-up (and all other competition
-    // management); asking again inside the editor would be a second prompt.
-    if (isDesktopManaged) return;
-    try {
-      const candidates = await competitionService.detectCleanupCandidates();
-      setCleanupCandidates(candidates);
-    } catch (err) {
-      console.warn('Failed to check cleanup candidates:', err);
-    }
-  }, [isDesktopManaged]);
-
-  const performCleanup = useCallback(async (candidates: CleanupCandidate[]) => {
-    // The open competition is never deleted here, so there is nothing to
-    // reload into the editor afterwards.
-    const outcome = await competitionService.performCleanup(
-      candidates,
-      currentCompetitionRef.current?.id,
-    );
-    await refreshCompetitions();
-    // An empty list closes the dialog, unless it has spared ones to name; what
-    // failed stays listed for a retry. Set last, right before the dialog gets
-    // the outcome, so that it does not vanish and reappear in between.
-    setCleanupCandidates(outcome.failed);
-    return outcome;
-  }, [refreshCompetitions]);
-
-  const dismissCleanup = useCallback(() => {
-    setCleanupCandidates([]);
-  }, []);
-
   // Storage monitoring
   const updateStorageStats = useCallback(async () => {
     try {
@@ -1734,6 +1726,15 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     };
   }, [currentCompetition]);
 
+  // In this order: a running write may still turn out either way, and a failure
+  // outweighs an older success. Hashing of added photos counts as saving too,
+  // because until it ends those files are nowhere but in memory.
+  const saveStatus: ShellSaveStatus =
+    savesRunning > 0 || photoSavesRunning > 0 ? 'saving'
+      : saveProblem ? 'failed'
+        : savedInVisit ? 'saved'
+          : 'idle';
+
   return {
     // Current state
     currentCompetition,
@@ -1745,14 +1746,13 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     saveProblem,
     retrySave,
     savingPhotos: photoSavesRunning > 0,
-    isDesktopManaged,
+    saveStatus,
 
     // Competition management
     createNewCompetition,
     switchToCompetition,
     deleteCompetition,
-    updateCompetitionName,
-    
+
     // Session operations
     session: currentCompetition?.session || null,
     sessionId: currentCompetition?.session?.id || null,
@@ -1763,7 +1763,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     updateSetTitles,
     updateSessionMode,
     updateLayoutMode,
-    updateSessionCompetitionName,
     // Methods to align with AppApi expectations
     reorderPhotos,
     shufflePhotos,
@@ -1789,12 +1788,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     deleteCandidates,
     clearAllCandidates,
     
-    // Cleanup & storage
-    cleanupCandidates,
+    // Storage
     storageStats,
-    checkCleanupNeeded,
-    performCleanup,
-    dismissCleanup,
     
     // Utilities
     clearError,

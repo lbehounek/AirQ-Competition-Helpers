@@ -1,34 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
-import { CleanupModal } from '../components/CleanupModal';
-import { useCompetitionSystem } from '../hooks/useCompetitionSystem';
 import { competitionService } from '../services/competitionService';
 import type { CompetitionMetadata, CompetitionsIndex } from '../types/competition';
 import { resetCompetitionServiceCaches } from './support/testHelpers';
 import { InMemoryStorage } from './support/inMemoryStorage';
 
-// Regressions, 2026-12-23: STO-13 / LPH-13 / UX-06 / PAR-PH-N08 (the start-up
-// clean-up dialog offered the OPEN competition, already ticked, by creation
-// date, and also ran under the desktop launcher) and PAR-PH-04 / ARC-05 /
-// PAR-MC-N05 / SEC-N10 / STO-14 (emptied folders of deleted competitions came
-// back as ghost entries).
+// Regressions, 2026-12-23: STO-13 / LPH-13 / UX-06 / PAR-PH-N08 (clean-up offered
+// the OPEN competition, by creation date) and PAR-PH-04 / ARC-05 / PAR-MC-N05 /
+// SEC-N10 / STO-14 (emptied folders of deleted competitions came back as ghost
+// entries).
 //
-// The dialog is rendered on top of the real hook, the real service and an
-// in-memory storage, so "was it deleted" is read from the stored files.
+// The editor's clean-up dialog is gone since 2026-12-28 (competitions are managed
+// on the start page only); these are the rules of the storage service under it.
+// "Was it deleted" is read from the stored files of an in-memory storage.
 
-// Mounting MUI on a loaded machine takes seconds; a slow run is not a failure.
+// Slow on a loaded machine; a slow run is not a failure.
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
-configure({ asyncUtilTimeout: 15_000 });
 
 let storageMock: InMemoryStorage;
-
-/**
- * Lets a delete held back by a test finish. Called again after every test: the
- * service's write queue is a module singleton, so a delete left hanging by a
- * failed assertion would block every later test too.
- */
-let releaseDelete = () => {};
 
 vi.mock('@airq/shared-storage', async () => {
   const actual = await vi.importActual<typeof import('@airq/shared-storage')>('@airq/shared-storage');
@@ -37,14 +26,6 @@ vi.mock('@airq/shared-storage', async () => {
     initStorage: vi.fn(async () => storageMock),
     getStorage: vi.fn(() => storageMock),
   };
-});
-
-// Keys instead of texts, with the params appended, so assertions do not depend
-// on wording but still see the numbers and names shown to the user.
-vi.mock('../contexts/I18nContext', () => {
-  const t = (key: string, params?: Record<string, unknown>) =>
-    params ? `${key}:${JSON.stringify(params)}` : key;
-  return { useI18n: () => ({ t, locale: 'cz' }) };
 });
 
 const ROOT = { path: '/' } as DirectoryHandle;
@@ -89,190 +70,22 @@ const storedIds = async () =>
 const hasSession = async (id: string) =>
   (await storageMock.readJSON({ path: `/competitions/${id}` } as DirectoryHandle, 'session.json')) !== null;
 
-/** The dialog wired exactly as AppApi wires it. */
-async function renderEditorCleanup() {
-  function Harness() {
-    const system = useCompetitionSystem();
-    return (
-      <>
-        <output data-testid="state">
-          {system.loading ? 'loading' : `open=${system.currentCompetition?.id}`}
-        </output>
-        <CleanupModal
-          open={system.cleanupCandidates.length > 0}
-          candidates={system.cleanupCandidates}
-          onConfirm={system.performCleanup}
-          onCancel={system.dismissCleanup}
-          loading={system.loading}
-        />
-      </>
-    );
-  }
-  render(<Harness />);
-  await waitFor(() => expect(screen.getByTestId('state').textContent).toMatch(/^open=/));
-}
-
-const deleteButton = () => screen.getByRole('button', { name: /cleanup\.(deleteSelected|deleting)/ });
-
 beforeEach(() => {
   storageMock = new InMemoryStorage();
   resetCompetitionServiceCaches(competitionService);
 });
 
 afterEach(async () => {
-  releaseDelete();
   await competitionService.flushPendingWrites();
-  cleanup();
   vi.restoreAllMocks();
-  window.history.replaceState(null, '', '/');
-  delete (window as { electronAPI?: unknown }).electronAPI;
-});
-
-describe('editor clean-up dialog', () => {
-  it('never lists the open competition and ticks nothing in advance', async () => {
-    await writeIndex([await seed('comp-open', 60, 60), await seed('comp-old', 60, 60)], 'comp-open');
-    await renderEditorCleanup();
-
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Name comp-old')).toBeTruthy();
-    expect(within(dialog).queryByText('Name comp-open')).toBeNull();
-    const boxes = within(dialog).getAllByRole<HTMLInputElement>('checkbox');
-    expect(boxes.map((b) => b.checked)).toEqual([false]);
-    expect((deleteButton() as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  // Review of PR #151, finding F5, 2026-12-23: an entry without a readable last
-  // change is judged by its creation date, but was shown as "Invalid Date".
-  it('shows the creation date when the last change is unreadable', async () => {
-    const damaged = { ...(await seed('comp-damaged', 60, 60)), lastModified: 'nonsense' };
-    await writeIndex([await seed('comp-open', 1, 1), damaged], 'comp-open');
-    await renderEditorCleanup();
-    const line = await screen.findByText(/^cleanup\.lastChange/);
-    expect(line.textContent).toContain(new Date(daysAgo(60)).toLocaleDateString('cs-CZ'));
-  });
-
-  it('stays closed for a competition created long ago but changed recently', async () => {
-    await writeIndex([await seed('comp-open', 5, 1), await seed('comp-early', 60, 2)], 'comp-open');
-    await renderEditorCleanup();
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('stays closed when the desktop launcher manages competitions', async () => {
-    (window as { electronAPI?: unknown }).electronAPI = {};
-    window.history.replaceState(null, '', '/?competitionId=comp-open');
-    await writeIndex([await seed('comp-open', 5, 1), await seed('comp-old', 60, 60)], 'comp-open');
-    await renderEditorCleanup();
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('deletes the ticked competition and leaves the open one alone', async () => {
-    await writeIndex([await seed('comp-open', 60, 60), await seed('comp-old', 60, 60)], 'comp-open');
-    await renderEditorCleanup();
-    for (const box of await screen.findAllByRole('checkbox')) {
-      if (!(box as HTMLInputElement).checked) fireEvent.click(box);
-    }
-    fireEvent.click(deleteButton());
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await storedIds()).toEqual(['comp-open']);
-    expect(await hasSession('comp-open')).toBe(true);
-    expect(await hasSession('comp-old')).toBe(false);
-    expect(screen.getByTestId('state').textContent).toBe('open=comp-open');
-  });
-
-  it('shows the running delete, names what failed and lets the user retry', async () => {
-    await writeIndex(
-      [await seed('comp-open', 1, 1), await seed('comp-stuck', 60, 60), await seed('comp-old', 60, 50)],
-      'comp-open',
-    );
-    const realClear = storageMock.clearDirectory.bind(storageMock);
-    let stuck = true;
-    const gate = new Promise<void>((resolve) => { releaseDelete = resolve; });
-    vi.spyOn(storageMock, 'clearDirectory').mockImplementation(async (dir) => {
-      await gate;
-      if (stuck && dir.path.endsWith('comp-stuck')) throw new Error('locked');
-      return realClear(dir);
-    });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    await renderEditorCleanup();
-    for (const box of await screen.findAllByRole('checkbox')) {
-      if (!(box as HTMLInputElement).checked) fireEvent.click(box);
-    }
-    fireEvent.click(deleteButton());
-    await waitFor(() => expect(deleteButton().textContent).toBe('cleanup.deleting'));
-    expect((deleteButton() as HTMLButtonElement).disabled).toBe(true);
-    releaseDelete();
-
-    // One failure does not stop the other delete, and it is reported by name.
-    const alert = await screen.findByText(/cleanup\.failed/);
-    expect(alert.textContent).toContain('Name comp-stuck');
-    expect(alert.textContent).not.toContain('Name comp-old');
-    expect((await storedIds()).sort()).toEqual(['comp-open', 'comp-stuck']);
-
-    stuck = false;
-    fireEvent.click(deleteButton());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await storedIds()).toEqual(['comp-open']);
-  });
-
-  // Review of PR #151, finding F4, 2026-12-23: a spared competition was offered
-  // for a retry that is refused every time, because it compares with the same
-  // old list.
-  it('names a spared competition apart from a failed one and retries only the failed one', async () => {
-    const [open, edited, stuckOne] = [
-      await seed('comp-open', 1, 1), await seed('comp-edited', 60, 60), await seed('comp-stuck', 60, 50),
-    ];
-    await writeIndex([open, edited, stuckOne], 'comp-open');
-    const realClear = storageMock.clearDirectory.bind(storageMock);
-    let stuck = true;
-    vi.spyOn(storageMock, 'clearDirectory').mockImplementation(async (dir) => {
-      if (stuck && dir.path.endsWith('comp-stuck')) throw new Error('locked');
-      return realClear(dir);
-    });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    await renderEditorCleanup();
-    for (const box of await screen.findAllByRole('checkbox')) fireEvent.click(box);
-    // Another tab saves the competition while this dialog still lists it.
-    await writeIndex([open, { ...edited, lastModified: daysAgo(0) }, stuckOne], 'comp-open');
-    fireEvent.click(deleteButton());
-
-    const failed = await screen.findByText(/cleanup\.failed/);
-    expect(failed.textContent).toContain('Name comp-stuck');
-    expect(failed.textContent).not.toContain('Name comp-edited');
-    const spared = screen.getByText(/cleanup\.spared/);
-    expect(spared.textContent).toContain('Name comp-edited');
-    expect(spared.textContent).not.toContain('Name comp-stuck');
-    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
-
-    stuck = false;
-    fireEvent.click(deleteButton());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((await storedIds()).sort()).toEqual(['comp-edited', 'comp-open']);
-  });
-
-  it('stays open to name what was spared, offering only "Close"', async () => {
-    const [open, edited] = [await seed('comp-open', 1, 1), await seed('comp-edited', 60, 60)];
-    await writeIndex([open, edited], 'comp-open');
-    await renderEditorCleanup();
-    fireEvent.click(await screen.findByRole('checkbox'));
-    await writeIndex([open, { ...edited, lastModified: daysAgo(0) }], 'comp-open');
-    fireEvent.click(deleteButton());
-
-    const spared = await screen.findByText(/cleanup\.spared/);
-    expect(spared.textContent).toContain('Name comp-edited');
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.queryByText(/cleanup\.failed/)).toBeNull();
-    expect(within(screen.getByRole('dialog')).getAllByRole('button').map((b) => b.textContent))
-      .toEqual(['cleanup.close']);
-    fireEvent.click(screen.getByRole('button', { name: 'cleanup.close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await storedIds()).toEqual(['comp-open', 'comp-edited']);
-  });
 });
 
 describe('competitionService.performCleanup', () => {
+  it('lists by the last change, not by the creation date', async () => {
+    await writeIndex([await seed('comp-open', 5, 1), await seed('comp-early', 60, 2)], 'comp-open');
+    expect(await competitionService.detectCleanupCandidates()).toEqual([]);
+  });
+
   it('refuses the open and the active competition even when asked to delete them', async () => {
     const [open, active, old] = [
       await seed('comp-open', 60, 60),
@@ -341,19 +154,15 @@ describe('a delete the browser did not finish', () => {
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await renderEditorCleanup();
-    for (const box of await screen.findAllByRole('checkbox')) fireEvent.click(box);
-    fireEvent.click(deleteButton());
-
-    const alert = await screen.findByText(/cleanup\.failed/);
-    expect(alert.textContent).toContain('Name comp-stuck');
-    expect(alert.textContent).not.toContain('Name comp-old');
+    const listed = await competitionService.detectCleanupCandidates();
+    const first = await competitionService.performCleanup(listed, 'comp-open');
+    expect(first.failed.map((c) => c.competition.id)).toEqual(['comp-stuck']);
+    expect(first.spared).toEqual([]);
     expect((await storedIds()).sort()).toEqual(['comp-open', 'comp-stuck']);
 
-    // Once the lock is gone, the same button finishes the job.
+    // Once the lock is gone, a retry with what failed finishes the job.
     stuck = false;
-    fireEvent.click(deleteButton());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await competitionService.performCleanup(first.failed, 'comp-open')).toEqual({ failed: [], spared: [] });
     expect(await storedIds()).toEqual(['comp-open']);
     expect(await hasSession('comp-stuck')).toBe(false);
   });

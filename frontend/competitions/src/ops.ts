@@ -132,6 +132,25 @@ export function setDiscipline(
   };
 }
 
+/** Longest competition name; the name fields of both platforms stop there too. */
+export const MAX_NAME_LENGTH = 60;
+
+/**
+ * Rename a competition. The name is trimmed and cut like in the Windows app
+ * (`desktop/lib/competitionLibrary.js`); an empty one is refused, because the
+ * list would show a blank line.
+ */
+export function renameCompetition(
+  index: CompetitionsIndex,
+  id: string,
+  name: string,
+  options?: TimestampOptions,
+): CompetitionsIndex {
+  const trimmed = name.trim().slice(0, MAX_NAME_LENGTH);
+  if (!trimmed) throw new Error('renameCompetition: the name must not be empty');
+  return touchCompetition(index, id, { name: trimmed }, options);
+}
+
 export function touchCompetition(
   index: CompetitionsIndex,
   id: string,

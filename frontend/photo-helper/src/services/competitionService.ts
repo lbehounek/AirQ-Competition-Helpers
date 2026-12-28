@@ -19,9 +19,11 @@ import {
   initStorage,
   createSerialQueue,
   type SerialQueue,
-  type StorageInterface,
+  type SafeReadStorage,
   type DirectoryHandle,
   type StorageHandles,
+  wasCompetitionDeleted,
+  withSessionLock,
 } from '@airq/shared-storage';
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 // By path, not as `@airq/competitions`: declaring the workspace dependency
@@ -106,11 +108,11 @@ const countPersistedPhotos = (set: unknown): number => {
 
 /**
  * Persistence for competitions, over OPFS (web) or the native filesystem
- * (Electron) — both behind `StorageInterface`.
+ * (Electron) — both behind `SafeReadStorage`.
  *
  * WRITE-PATH INVARIANTS (see docs/PERSISTENCE.md). Every writer of
  * `session.json` or `competitions-index.json` in this renderer goes through
- * ONE FIFO `writeQueue`, because `StorageInterface.writeJSON` promises no
+ * ONE FIFO `writeQueue`, because `SafeReadStorage.writeJSON` promises no
  * ordering across overlapping calls and both files are whole-file snapshots.
  *
  *  1. PUBLIC mutators enqueue exactly once.
@@ -130,7 +132,7 @@ const countPersistedPhotos = (set: unknown): number => {
  *     picture behind it (LPH-02).
  */
 export class CompetitionService {
-  private storage: StorageInterface | null = null;
+  private storage: SafeReadStorage | null = null;
   private handles: StorageHandles | null = null;
   private competitionsDir: DirectoryHandle | null = null;
 
@@ -169,7 +171,7 @@ export class CompetitionService {
    * "does the index actually need rewriting?" decision without reading the
    * file back on every save.
    */
-  private indexTouch = new Map<string, { name: string; photoCount: number; writtenAt: number }>();
+  private indexTouch = new Map<string, { photoCount: number; writtenAt: number }>();
 
   /** Ids whose index `lastModified` was skipped and is still owed. */
   private indexDirty = new Set<string>();
@@ -387,6 +389,20 @@ export class CompetitionService {
     return competition;
   }
 
+  /**
+   * Whether the start page deleted this competition meanwhile. If so, whatever
+   * is still owed to it is dropped: there is nowhere to write it.
+   */
+  async wasDeleted(id: string): Promise<boolean> {
+    await this.ensureInitialized();
+    if (!await wasCompetitionDeleted(this.storage!, this.handles!.root, id)) return false;
+    this.pendingSessionWrites.delete(id);
+    this.unsavedPhotos.delete(id);
+    this.indexDirty.delete(id);
+    this.indexTouch.delete(id);
+    return true;
+  }
+
   async getCompetition(id: string): Promise<Competition | null> {
     await this.ensureInitialized();
 
@@ -425,7 +441,10 @@ export class CompetitionService {
         createdAt: metadata.createdAt,
         lastModified: metadata.lastModified,
         photoCount: metadata.photoCount,
-        session: sessionWithUrls
+        // The index is where a rename on the start page lands; the copy in
+        // session.json is written there only when that file can be read. The PDF
+        // prints this field, so it must not say something else than the bar.
+        session: { ...sessionWithUrls, competition_name: metadata.name }
       };
     } catch {
       return null;
@@ -486,6 +505,7 @@ export class CompetitionService {
       competition.id,
       { create: false }
     );
+    await this.assertNotDeleted(competition.id, competitionDir);
     const photosDir = await this.storage!.getDirectoryHandle(
       competitionDir,
       'photos',
@@ -494,8 +514,31 @@ export class CompetitionService {
 
     const unsaved = await this.saveNewPhotos(competition.id, competition.session, photosDir);
     const session = this.withoutPhotos(this.sanitizeSessionForStorage(competition.session), unsaved);
-    await this.storage!.writeJSON(competitionDir, 'session.json', session);
+    await withSessionLock(competition.id, async () => {
+      // Again: storing the photos may have taken long enough for the user to go
+      // to the start page and delete the competition (review of 2026-12-28).
+      await this.assertNotDeleted(competition.id, competitionDir);
+      await this.storage!.writeJSON(competitionDir, 'session.json', session);
+    });
     return { ...competition, session };
+  }
+
+  /**
+   * Reject with a `NotFoundError` when the start page deleted this competition.
+   *
+   * Deleting on the web empties the folder but cannot remove it, and a file
+   * written into it would bring the competition back (2026-12-28). The missing
+   * file alone does not mean that: after a delete that failed half way the
+   * competition is still listed, and the save has to write the file again. The
+   * folder is looked at first because it is much shorter to read than the list;
+   * one that cannot be listed is left to the write that follows.
+   */
+  private async assertNotDeleted(id: string, competitionDir: DirectoryHandle): Promise<void> {
+    const entries = await this.storage!.listDirectory(competitionDir).catch(() => null);
+    if (entries && !entries.some(e => e.name === 'session.json')
+      && await wasCompetitionDeleted(this.storage!, this.handles!.root, id)) {
+      throw Object.assign(new Error(`Competition ${id} was deleted`), { name: 'NotFoundError' });
+    }
   }
 
   /**
@@ -515,17 +558,15 @@ export class CompetitionService {
     this.indexDirty.add(id);
 
     const needsWrite = !touch
-      || touch.name !== competition.name
       || touch.photoCount !== photoCount
       || now - touch.writtenAt >= INDEX_REFRESH_MS;
     if (!needsWrite) return;
 
     await this.writeIndexEntryNow(id, {
-      name: competition.name,
       photoCount,
       lastModified: new Date(now).toISOString(),
     });
-    this.indexTouch.set(id, { name: competition.name, photoCount, writtenAt: now });
+    this.indexTouch.set(id, { photoCount, writtenAt: now });
     this.indexDirty.delete(id);
   }
 
@@ -533,10 +574,14 @@ export class CompetitionService {
    * Patch one entry of `competitions-index.json` in place (read → splice →
    * write). A missing entry is a no-op: the competition was deleted, or the
    * index was rebuilt without it. Never enqueues.
+   *
+   * The name is deliberately not part of the patch. Only the start page renames;
+   * an editor left open in another tab would otherwise put the old name back
+   * with its next save (2026-12-28).
    */
   private async writeIndexEntryNow(
     id: string,
-    patch: Pick<CompetitionMetadata, 'name' | 'photoCount' | 'lastModified'>
+    patch: Pick<CompetitionMetadata, 'photoCount' | 'lastModified'>
   ): Promise<void> {
     const index = await this.getCompetitionsIndex();
     const metadataIndex = index.competitions.findIndex(c => c.id === id);
@@ -568,10 +613,10 @@ export class CompetitionService {
       // is dropped from `pendingSessionWrites` the moment it is written, so
       // without this note the index loop would fall back to `indexTouch` — the
       // values of the last SUCCESSFUL index write, which PREDATE the payload
-      // just flushed. A rename or a photo added by the retried write would then
+      // just flushed. A photo added by the retried write would then
       // be patched away again (and, with no `indexTouch` at all, the id would be
       // dropped from `indexDirty` and never refreshed).
-      const written = new Map<string, { name: string; photoCount: number }>();
+      const written = new Map<string, number>();
 
       // Snapshot the maps: the loops below await, and a concurrent publish may
       // add entries we must not visit twice in this pass.
@@ -581,10 +626,7 @@ export class CompetitionService {
           if (this.pendingSessionWrites.get(id) === pending) {
             this.pendingSessionWrites.delete(id);
           }
-          written.set(id, {
-            name: persisted.name,
-            photoCount: this.calculatePhotoCount(persisted.session),
-          });
+          written.set(id, this.calculatePhotoCount(persisted.session));
           // The session file moved; its index entry is now behind.
           this.indexDirty.add(id);
         } catch (err) {
@@ -607,24 +649,19 @@ export class CompetitionService {
           // just wrote, and only then the last index write. With none of the
           // three there is nothing to say.
           const fresh = pending
-            ? {
-                name: pending.competition.name,
-                photoCount: this.calculatePhotoCount(pending.competition.session),
-              }
+            ? this.calculatePhotoCount(pending.competition.session)
             : written.get(id);
-          const name = fresh?.name ?? touch?.name;
-          const photoCount = fresh?.photoCount ?? touch?.photoCount;
-          if (name === undefined || photoCount === undefined) {
+          const photoCount = fresh ?? touch?.photoCount;
+          if (photoCount === undefined) {
             this.indexDirty.delete(id);
             continue;
           }
           const now = Date.now();
           await this.writeIndexEntryNow(id, {
-            name,
             photoCount,
             lastModified: new Date(now).toISOString(),
           });
-          this.indexTouch.set(id, { name, photoCount, writtenAt: now });
+          this.indexTouch.set(id, { photoCount, writtenAt: now });
           this.indexDirty.delete(id);
         } catch (err) {
           firstError ??= err;

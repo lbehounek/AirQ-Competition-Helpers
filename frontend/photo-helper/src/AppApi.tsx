@@ -4,7 +4,6 @@ import {
   Typography,
   Box,
   Paper,
-  Chip,
   Alert,
   Button,
   IconButton,
@@ -19,27 +18,22 @@ import {
   DialogContent,
   DialogContentText,
   DialogActions,
-  TextField,
   Snackbar,
-  Tooltip,
-  LinearProgress,
-  CircularProgress
+  LinearProgress
 } from '@mui/material';
 import {
   FlightTakeoff,
   Close,
   PictureAsPdf,
+  Refresh,
   Shuffle,
-  Warning,
-  Home,
-  Map,
-  HelpOutlined,
 } from '@mui/icons-material';
 import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSystem';
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
-import { countBucket, saveFailureReporter, track, type UsageEvents } from '@airq/shared-usage';
+import { ShellBar, TourOffer, type ShellLocale, type ShellSaveStatus, type ShellStep } from '@airq/shared-shell';
+import { countBucket, saveFailureReporter, track, type TourStart, type UsageEvents } from '@airq/shared-usage';
 import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportPhotosAdded, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import {
@@ -57,14 +51,12 @@ import { LabelingSelector } from './components/LabelingSelector';
 import { ModeSelector } from './components/ModeSelector';
 import { TurningPointLayout } from './components/TurningPointLayout';
 import { LayoutModeSelector } from './components/LayoutModeSelector';
-import { CompetitionSelector } from './components/CompetitionSelector';
-import { CreateCompetitionButton } from './components/CreateCompetitionButton';
-import { CleanupModal } from './components/CleanupModal';
 import { CandidateTray } from './components/CandidateTray';
 import { ImportPhotosControl } from './components/ImportPhotosControl';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
 import { StartupScreen } from './components/StartupScreen';
+import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
 import { useLabeling } from './contexts/LabelingContext';
 import { useI18n } from './contexts/I18nContext';
@@ -107,21 +99,12 @@ function AppApi() {
     updateSetTitle,
     updateSessionMode,
     updateLayoutMode,
-    updateSessionCompetitionName,
     getSessionStats,
     clearError,
     // Competition-specific features (only available in OPFS mode)
     currentCompetition,
-    competitions,
-    createNewCompetition,
-    switchToCompetition,
-    deleteCompetition,
-    cleanupCandidates,
     storageStats,
-    performCleanup,
-    dismissCleanup,
     updateStorageStats,
-    isDesktopManaged,
     // Candidate pool operations (see docs/CANDIDATE_PHOTOS.md)
     addPhotosToCandidates,
     addExistingCandidate,
@@ -143,18 +126,27 @@ function AppApi() {
     retryStartup,
     saveProblem,
     retrySave,
-    savingPhotos,
+    saveStatus,
   } = sessionHookResult;
 
   // i18n — declared near the top: a callback below that lists `t` in its deps
   // array would hit the temporal dead zone and crash on render if `t` came later.
-  const { t } = useI18n();
+  const { t, locale, setLocale } = useI18n();
+  const handleLocaleChange = useCallback((next: ShellLocale) => {
+    setLocale(next);
+    track('language_changed', { language: next });
+  }, [setLocale]);
 
-  // Onboarding tour — replay from the "?" button; auto-start once on first run.
+  // Onboarding tour — replay from the "?" button; OFFERED once on the first run.
+  // It used to start by itself and dimmed the page before the user had seen it
+  // (2026-12-28).
   // `t`'s identity changes when I18nContext re-renders, so read it via a ref and
-  // run the auto-start effect ONCE on mount (see Map Corridors review note).
+  // run the first-run effect ONCE on mount (see Map Corridors review note).
+  const [tourOffer, setTourOffer] = useState(false);
   const tRef = useRef(t);
   tRef.current = t;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   // The "answer sheets" step differs by discipline (rally: Set 1/Set 2;
   // precision: a single sheet). `discipline` is parsed once at mount (above),
   // so a ref keeps the once-on-mount effect stable.
@@ -167,18 +159,19 @@ function AppApi() {
   const closeEditorForTourRef = useRef<() => void>(() => {});
   const tourOpts = () => ({
     isPrecision: isPrecisionRef.current,
+    locale: localeRef.current,
     openEditor: () => openEditorForTourRef.current(),
     closeEditor: () => closeEditorForTourRef.current(),
   });
-  const handleStartTour = useCallback(() => {
+  /** `auto` = from the first-run offer, `manual` = from the "?" button. */
+  const startTour = (start: TourStart) => {
     markTourSeen();
-    startPhotoHelperTour(tRef.current, tourOpts());
-  }, []);
-  useEffect(() => {
-    return scheduleAutoStartTour(() => startPhotoHelperTour(tRef.current, { ...tourOpts(), start: 'auto' }));
-  }, []);
+    setTourOffer(false);
+    startPhotoHelperTour(tRef.current, { ...tourOpts(), start });
+  };
+  useEffect(() => scheduleAutoStartTour(() => setTourOffer(true)), []);
   // The editor modal also hosts its own "?" that highlights the controls in place.
-  const startEditorTour = useCallback(() => startEditorModalTour(tRef.current), []);
+  const startEditorTour = useCallback(() => startEditorModalTour(tRef.current, localeRef.current), []);
 
   // Candidate photos — derived from session for stable rendering. The pool
   // is optional on older sessions, so default to empty.
@@ -316,9 +309,9 @@ function AppApi() {
     };
   }, [flushPersistence]);
 
-  // True from the click on an exit until the page goes away or the user has to
-  // decide; saving a batch of photos can take seconds.
-  const [leaving, setLeaving] = useState(false);
+  // Where the user is leaving for, from the click until the page goes away or
+  // they have to decide; saving a batch of photos can take seconds.
+  const [leavingTo, setLeavingTo] = useState<ShellStep | null>(null);
   // The exit the user asked for, held back because this work is not saved.
   const [heldExit, setHeldExit] = useState<{ problem: SaveProblem; exit: () => Promise<void> } | null>(null);
 
@@ -331,12 +324,12 @@ function AppApi() {
   }, [startupFailure]);
 
   /**
-   * Leave through `exit` once everything is saved, or ask first when something
-   * cannot be. EVERY button that leaves the editor must go through here: the
-   * unsaved photos exist only in this page's memory (LPH-02, 2026-12-23).
+   * Leave for `step` through `exit` once everything is saved, or ask first when
+   * something cannot be. EVERY control that leaves the editor must go through
+   * here: the unsaved photos exist only in this page's memory (LPH-02, 2026-12-23).
    */
-  const leaveEditor = async (exit: () => Promise<void>) => {
-    setLeaving(true);
+  const leaveEditor = async (step: ShellStep, exit: () => Promise<void>) => {
+    setLeavingTo(step);
     try {
       const problem = await flushPersistence();
       if (problem) setHeldExit({ problem, exit });
@@ -344,8 +337,12 @@ function AppApi() {
     } finally {
       // Also after a successful exit: the browser may bring this very page back
       // from its cache when the user presses Back.
-      setLeaving(false);
+      setLeavingTo(null);
     }
+  };
+  const handleNavigate = (step: ShellStep) => {
+    if (step === 'home') void leaveEditor(step, goToStart);
+    if (step === 'map') void leaveEditor(step, () => goToPlacement(currentCompetition?.id));
   };
 
   // Session identifiers and storage stats come from the OPFS-backed
@@ -365,7 +362,6 @@ function AppApi() {
   const reorderPhotos = supportsReorder ? sessionHookResult.reorderPhotos : undefined;
   const supportsShuffle = Boolean(sessionHookResult.shufflePhotos);
   const shufflePhotos = supportsShuffle ? sessionHookResult.shufflePhotos : undefined;
-  const updateCompetitionName = updateSessionCompetitionName;
   const supportsRefresh = Boolean(sessionHookResult.refreshSession);
   const refreshSession = supportsRefresh ? sessionHookResult.refreshSession : undefined;
   const supportsApplyToAll = Boolean(sessionHookResult.applySettingToAll);
@@ -390,14 +386,6 @@ function AppApi() {
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
   
-  // State for delete confirmation dialog
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [competitionToDelete, setCompetitionToDelete] = useState<{ id: string; name: string } | null>(null);
-
-  // State for rename competition dialog
-  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
-  const [renameText, setRenameText] = useState('');
-
   // Post-export cleanup dialog (offers to delete unused candidates after a
   // successful PDF generation). Snapshots BOTH the count AND the specific
   // candidate ids at export time so adding more candidates between dialog
@@ -501,7 +489,7 @@ function AppApi() {
 
   // Humanize bytes
   const formatBytes = (b?: number | null) => {
-    if (b == null) return 'unknown';
+    if (b == null) return '—';
     const units = ['B','KB','MB','GB','TB'];
     let v = b;
     let i = 0;
@@ -738,46 +726,6 @@ function AppApi() {
     } else {
       void removePhoto(setKey, photoId);
     }
-  };
-
-  // Delete confirmation handlers
-  const handleDeleteCompetitionClick = (competition: { id: string; name: string }) => {
-    setCompetitionToDelete(competition);
-    setDeleteConfirmOpen(true);
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (competitionToDelete) {
-      await deleteCompetition(competitionToDelete.id);
-      setDeleteConfirmOpen(false);
-      setCompetitionToDelete(null);
-    }
-  };
-
-  const handleDeleteCancel = () => {
-    setDeleteConfirmOpen(false);
-    setCompetitionToDelete(null);
-  };
-
-  // Rename confirmation handlers
-  const handleRenameClick = () => {
-    if (currentCompetition) {
-      setRenameText(currentCompetition.name);
-      setRenameDialogOpen(true);
-    }
-  };
-
-  const handleRenameConfirm = async () => {
-    if (renameText.trim() && currentCompetition) {
-      await updateCompetitionName(renameText.trim());
-      setRenameDialogOpen(false);
-      setRenameText('');
-    }
-  };
-
-  const handleRenameCancel = () => {
-    setRenameDialogOpen(false);
-    setRenameText('');
   };
 
   const handlePhotoMove = (setKey: 'set1' | 'set2', fromIndex: number, toIndex: number) => {
@@ -1027,6 +975,8 @@ function AppApi() {
     return (
       <StartupScreen
         failure={startupFailure ?? null}
+        discipline={discipline}
+        onLocaleChange={handleLocaleChange}
         onRetry={() => {
           track('editor_start_retried');
           void retryStartup();
@@ -1034,9 +984,17 @@ function AppApi() {
         // Nothing to save without a session, and waiting for the storage that
         // may be what hangs would make this button dead.
         onGoToStart={() => { void goToStart(); }}
+        onGoToPlacement={() => { void goToPlacement(); }}
       />
     );
   }
+
+  // Leaving starts with a save, which also covers writes the hook does not count
+  // (the competitions list). And while a photo is open for editing, its newest
+  // change may still wait for the slider to stop, which storage knows nothing
+  // about, so "saved" is not claimed then.
+  const shownSaveStatus: ShellSaveStatus =
+    leavingTo ? 'saving' : saveStatus === 'saved' && selectedPhoto ? 'idle' : saveStatus;
 
   // Sets saved by an older version with more photos than their page can show.
   const overfilledSets = findOverfilledSets(session, layoutMode, isPrecision);
@@ -1048,299 +1006,108 @@ function AppApi() {
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
-      <Container maxWidth={false} sx={{ pt: 4, px: { xs: 2, sm: 3, md: 4, lg: 5 } }}>
-        {/* Unified Header and Controls */}
-        <Paper elevation={2} sx={{ mb: 3, borderRadius: 2, overflow: 'hidden' }}>
-          {/* Blue Header Section */}
-          <Box sx={{
-            p: 2,
-            bgcolor: '#1565C0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between'
-          }}>
-            {/* Wraps on phones: in one line the status chip at the end lay
-                outside the Paper, whose `overflow: hidden` cut it off. */}
-            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', rowGap: 1, minWidth: 0 }}>
-              {/* Shown whenever a competition is open, not only under Electron.
-                  The web build DOES have somewhere to go — the landing app at
-                  `/` — and gating on the bridge left a browser user stranded
-                  inside the editor with no route back. */}
-              {currentCompetition && (
-                <IconButton
-                  size="small"
-                  onClick={() => { void leaveEditor(goToStart); }}
-                  disabled={leaving}
-                  sx={{ color: 'white', mr: 0.5, '&.Mui-disabled': { color: 'rgba(255,255,255,0.5)' } }}
-                  title={t('app.backToMenu')}
-                >
-                  <Home />
-                </IconButton>
-              )}
-              {currentCompetition && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => { void leaveEditor(goToPlacement); }}
-                  disabled={leaving}
-                  startIcon={<Map sx={{ fontSize: 18 }} />}
-                  sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.5)', textTransform: 'none', mr: 1.5, '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' }, '&.Mui-disabled': { color: 'rgba(255,255,255,0.5)', borderColor: 'rgba(255,255,255,0.3)' } }}
-                >
-                  {t('app.switchToPlacement')}
-                </Button>
-              )}
-              <FlightTakeoff sx={{ fontSize: 32, color: 'white', mr: 1.5 }} />
-              <Typography variant="h5" component="h1" sx={{ color: 'white', fontWeight: 600 }}>
-                {t('app.title')}
-              </Typography>
-              {currentCompetition && (
-                <Chip label={currentCompetition.name} size="small" sx={{ ml: 2, minWidth: 0, bgcolor: 'rgba(255,255,255,0.2)', color: 'white' }} />
-              )}
-              {/* Writing a batch of photos takes seconds; closing the window
-                  before it ends loses the rest, so the wait is shown. */}
-              {(savingPhotos || leaving) && (
-                <Chip
-                  role="status"
-                  size="small"
-                  icon={<CircularProgress size={14} color="inherit" />}
-                  label={t(savingPhotos ? 'saveProblem.savingPhotos' : 'saveProblem.retrying')}
-                  sx={{ ml: 1, bgcolor: 'rgba(255,255,255,0.2)', color: 'white', '& .MuiChip-icon': { color: 'white' } }}
-                />
-              )}
-            </Box>
-            <Tooltip title={t('tour.help.button')}>
-              <IconButton size="small" onClick={handleStartTour} sx={{ color: 'white' }} aria-label={t('tour.help.button')} data-tour="help">
-                <HelpOutlined />
-              </IconButton>
-            </Tooltip>
-          </Box>
+      <ShellBar
+        current="editor"
+        // The name comes from the competitions index, the place the start page
+        // writes a rename to.
+        competition={{ name: currentCompetition?.name ?? session.competition_name, discipline }}
+        onNavigate={handleNavigate}
+        leavingTo={leavingTo}
+        saveStatus={shownSaveStatus}
+        locale={locale}
+        onLocaleChange={handleLocaleChange}
+        onHelp={() => startTour('manual')}
+      />
+      {/* The bar shows where the user is; a screen reader still needs a page
+          heading, so it stays here, only out of sight. */}
+      <Typography component="h1" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>
+        {t('app.title')}
+      </Typography>
 
-          {/* White Content Section */}
-          <Box sx={{ bgcolor: 'background.paper' }}>
-            {/* Storage warning (gated) */}
-            {isStorageLow && (
-              <Box sx={{ p: 1 }}>
-                <Alert severity="warning" sx={{ mb: 1 }}>
-                  {t('storage.warning', {
-                    percent: storagePercentFree != null ? storagePercentFree : '—',
-                    used: formatBytes(storageUsedBytes),
-                    quota: formatBytes(storageQuotaBytes)
-                  })}
-                  <Button size="small" variant="text" onClick={updateStorageEstimate} sx={{ ml: 2 }}>
-                    {t('storage.recheck')}
-                  </Button>
-                </Alert>
-              </Box>
-            )}
-            {/* Photo Configuration */}
-            <Box sx={{ p: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Box sx={{ 
-                display: 'flex', 
-                gap: { xs: 1, sm: 2, md: 2.5 }, 
-                alignItems: { xs: 'stretch', md: 'center' }, 
-                justifyContent: 'center',
-                flexWrap: { xs: 'wrap', lg: 'wrap', xl: 'nowrap' }
-              }}>
-                {/* Photo Mode */}
-                <Box sx={{ display: 'flex', alignItems: { xs: 'center', xl: 'center' }, gap: 0.5, flexDirection: { xs: 'column', xl: 'row' } }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: "text.primary",
-                      fontWeight: 500,
-                      fontSize: '0.8rem',
-                      display: 'block',
-                      textAlign: { xs: 'center', xl: 'inherit' },
-                      width: { xs: '100%', xl: 'auto' },
-                      whiteSpace: { xl: 'nowrap' }
-                    }}>
-                    {t('mode.title')}
-                  </Typography>
-                  <ModeSelector 
-                    currentMode={session?.mode || 'track'} 
-                    onModeChange={updateSessionMode}
-                    compact
-                  />
-                </Box>
+      {/* Tools row: full width, directly under the bar, as on the map. */}
+      <Box
+        data-testid="tools-row"
+        sx={{
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center',
+          columnGap: { xs: 2, md: 3 }, rowGap: 1,
+          px: { xs: 2, sm: 3 }, py: 1.25, bgcolor: 'background.paper', borderBottom: '1px solid #E2E8F0',
+        }}
+      >
+        {/* First, as on the map: loading files is where the work starts.
+            Import is always visible (mirrors map-corridors' "Select KML"
+            button) so the user has a click-or-drop entry point regardless of
+            grid state (feedback M., 2026-05-15). Shuffle stays track-only since
+            it's mode-specific. */}
+        <ToolGroup label={t('actions.title')} labelHidden>
+          <ImportPhotosControl
+            onFilesPicked={(files) => {
+              void handleAddCandidates(files, 'import');
+            }}
+            disabled={!addPhotosToCandidates}
+          />
+          {session.mode === 'track' && (
+            <Button
+              onClick={handleShuffle}
+              disabled={
+                loading ||
+                !supportsShuffle ||
+                (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1)
+              }
+              variant="outlined"
+              size="small"
+              startIcon={<Shuffle />}
+              sx={{ fontSize: '0.75rem', px: 1.5, py: 0.5, minWidth: 'auto' }}
+            >
+              {t('actions.shuffle.name')}
+            </Button>
+          )}
+        </ToolGroup>
 
-                {/* Layout Mode (Portrait/Landscape) */}
-                <Box data-tour="layout" sx={{ display: 'flex', alignItems: { xs: 'center', xl: 'center' }, gap: 0.5, flexDirection: { xs: 'column', xl: 'row' } }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: "text.primary",
-                      fontWeight: 500,
-                      fontSize: '0.8rem',
-                      display: 'block',
-                      textAlign: { xs: 'center', xl: 'inherit' },
-                      width: { xs: '100%', xl: 'auto' },
-                      whiteSpace: { xl: 'nowrap' }
-                    }}>
-                    {t('layout.title')}
-                  </Typography>
-                  <LayoutModeSelector
-                    compact 
-                    set1Count={session?.sets.set1.photos.length || 0}
-                    set2Count={session?.sets.set2.photos.length || 0}
-                    onModeChangeComplete={(newMode) => {
-                      // Sync with session when layout mode changes
-                      updateLayoutMode(newMode);
-                      track('layout_changed', { layout: newMode });
-                    }}
-                  />
-                </Box>
+        <ToolGroup label={t('mode.title')}>
+          <ModeSelector currentMode={session.mode || 'track'} onModeChange={updateSessionMode} compact />
+        </ToolGroup>
 
-                {/* Photo Format */}
-                <Box sx={{ display: 'flex', alignItems: { xs: 'center', xl: 'center' }, gap: 0.5, flexDirection: { xs: 'column', xl: 'row' } }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: "text.primary",
-                      fontWeight: 500,
-                      fontSize: '0.8rem',
-                      display: 'block',
-                      textAlign: { xs: 'center', xl: 'inherit' },
-                      width: { xs: '100%', xl: 'auto' },
-                      whiteSpace: { xl: 'nowrap' }
-                    }}>
-                    {t('photoFormat.title')}
-                  </Typography>
-                  <AspectRatioSelector compact />
-                </Box>
+        {/* Portrait / landscape */}
+        <ToolGroup label={t('layout.title')} tour="layout">
+          <LayoutModeSelector
+            compact
+            set1Count={session.sets.set1.photos.length || 0}
+            set2Count={session.sets.set2.photos.length || 0}
+            onModeChangeComplete={(newMode) => {
+              // Sync with session when layout mode changes
+              updateLayoutMode(newMode);
+              track('layout_changed', { layout: newMode });
+            }}
+          />
+        </ToolGroup>
 
-                {/* Photo Labels — hidden for precision: rules mandate
-                    numbers, so there is no valid alternative to expose. */}
-                {!isPrecision && (
-                  <Box sx={{ display: 'flex', alignItems: { xs: 'center', xl: 'center' }, gap: 0.5, flexDirection: { xs: 'column', xl: 'row' } }}>
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        color: "text.primary",
-                        fontWeight: 500,
-                        fontSize: '0.8rem',
-                        display: 'block',
-                        textAlign: { xs: 'center', xl: 'inherit' },
-                        width: { xs: '100%', xl: 'auto' },
-                        whiteSpace: { xl: 'nowrap' }
-                      }}>
-                      {t('photoLabels.title')}
-                    </Typography>
-                    <LabelingSelector compact />
-                  </Box>
-                )}
+        <ToolGroup label={t('photoFormat.title')}>
+          <AspectRatioSelector compact />
+        </ToolGroup>
 
-                {/* Actions cluster — Import + Shuffle. Import is always
-                    visible (mirrors map-corridors' "Select KML" button)
-                    so the user has a click-or-drop entry point regardless
-                    of grid state (feedback M., 2026-05-15). Shuffle stays
-                    track-only since it's mode-specific. */}
-                <Box sx={{ display: 'flex', alignItems: { xs: 'center', xl: 'center' }, gap: 1, flexDirection: { xs: 'column', xl: 'row' } }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: "text.primary",
-                      fontWeight: 500,
-                      fontSize: '0.8rem',
-                      display: 'block',
-                      textAlign: { xs: 'center', xl: 'inherit' },
-                      width: { xs: '100%', xl: 'auto' }
-                    }}>
-                    {t('actions.title')}
-                  </Typography>
-                  <ImportPhotosControl
-                    onFilesPicked={(files) => {
-                      void handleAddCandidates(files, 'import');
-                    }}
-                    disabled={!session || !addPhotosToCandidates}
-                  />
-                  {session?.mode === 'track' && (
-                    <Button
-                      onClick={handleShuffle}
-                      disabled={
-                        loading ||
-                        !session ||
-                        !supportsShuffle ||
-                        (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1)
-                      }
-                      variant="outlined"
-                      size="small"
-                      startIcon={<Shuffle />}
-                      sx={{
-                        fontSize: '0.75rem',
-                        px: 1.5,
-                        py: 0.5,
-                        minWidth: 'auto'
-                      }}
-                    >
-                      {t('actions.shuffle.name')}
-                    </Button>
-                  )}
-                </Box>
-              </Box>
-            </Box>
+        {/* Hidden for precision: rules mandate numbers, so there is no valid
+            alternative to expose. */}
+        {!isPrecision && (
+          <ToolGroup label={t('photoLabels.title')}>
+            <LabelingSelector compact />
+          </ToolGroup>
+        )}
 
-            {/* Competition Management — hidden in desktop mode (managed by launcher) */}
-            {!isDesktopManaged && (
-              <Box sx={{ p: 2 }}>
-                <Typography
-                  variant="body2"
-                  sx={{
-                    color: "text.primary",
-                    fontWeight: 500,
-                    fontSize: '0.875rem',
-                    mb: 2
-                  }}>
-                  {t('competition.title')}
-                </Typography>
-                <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Box sx={{ flex: '1 1 300px', minWidth: 250 }}>
-                    <CompetitionSelector
-                      competitions={competitions || []}
-                      currentCompetitionId={currentCompetition?.id || null}
-                      onCompetitionChange={switchToCompetition}
-                      loading={loading}
-                    />
-                  </Box>
-                  <Box sx={{ flex: '0 0 auto', display: 'flex', gap: 1 }}>
-                    <CreateCompetitionButton
-                      onCreateCompetition={createNewCompetition}
-                      storageStats={storageStats}
-                      competitionCount={competitions?.length || 0}
-                      loading={loading}
-                    />
-                    {currentCompetition && (
-                      <>
-                        <Button
-                          variant="outlined"
-                          color="primary"
-                          size="small"
-                          onClick={handleRenameClick}
-                          disabled={loading}
-                          sx={{ minWidth: 'auto' }}
-                        >
-                          {t('competition.rename.button')}
-                        </Button>
-                        <Button
-                          variant="outlined"
-                          color="error"
-                          size="small"
-                          onClick={() => handleDeleteCompetitionClick({
-                            id: currentCompetition.id,
-                            name: currentCompetition.name
-                          })}
-                          disabled={loading}
-                          sx={{ minWidth: 'auto' }}
-                        >
-                          {t('common.delete')}
-                        </Button>
-                      </>
-                    )}
-                  </Box>
-                </Box>
-              </Box>
-            )}
-          </Box>
-        </Paper>
+      </Box>
+
+      <Container maxWidth={false} sx={{ pt: 3, px: { xs: 2, sm: 3, md: 4, lg: 5 } }}>
+        {isStorageLow && (
+          <Alert severity="warning" sx={{ mb: 3 }}>
+            {t('storage.warning', {
+              percent: storagePercentFree != null ? storagePercentFree : '—',
+              used: formatBytes(storageUsedBytes),
+              quota: formatBytes(storageQuotaBytes)
+            })}
+            <Button size="small" variant="text" startIcon={<Refresh />} onClick={updateStorageEstimate} sx={{ ml: 2 }}>
+              {t('storage.recheck')}
+            </Button>
+          </Alert>
+        )}
 
         {/* Global Error Display */}
         {error && (
@@ -1701,19 +1468,19 @@ function AppApi() {
         </Box>
       </Container>
 
-      {/* Footer */}
-      <Box component="footer" sx={{ py: 2, mt: 4, bgcolor: 'background.default' }}>
-        <Container maxWidth={false} sx={{ px: { xs: 2, sm: 3, md: 4, lg: 5 } }}>
-          <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#1565C0' }}>
-            <Typography variant="body2" align="center" sx={{ color: 'common.white' }}>
-              {t('footer.copy', { year: new Date().getFullYear(), name: 'Lukáš Běhounek' })} {' '}
-              <Link href="https://behounek.it" target="_blank" rel="noopener noreferrer" sx={{ color: 'inherit', textDecoration: 'underline' }}>
-                {t('footer.cta')}
-              </Link>
-            </Typography>
-          </Box>
-        </Container>
+      {/* One quiet line, like the footer of the start page. */}
+      <Box component="footer" data-print-hide="true" sx={{ px: 2, py: 2, textAlign: 'center', color: 'text.secondary' }}>
+        <Typography variant="body2" component="p">
+          <FlightTakeoff fontSize="small" sx={{ verticalAlign: 'text-bottom', mr: 0.75 }} />
+          {t('footer.copy', { year: new Date().getFullYear(), name: 'Lukáš Běhounek' })}{' '}
+          <Link href="https://behounek.it" target="_blank" rel="noopener noreferrer">
+            {t('footer.cta')}
+          </Link>
+        </Typography>
       </Box>
+
+      {/* On a phone it would lie under the messages at the bottom. */}
+      <TourOffer open={tourOffer && !(dropToast || dupToast || pdfError || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal
@@ -1768,93 +1535,6 @@ function AppApi() {
           </Box>
         </Fade>
       </Modal>
-
-      {/* Competition Cleanup Modal */}
-      <CleanupModal
-        open={cleanupCandidates?.length > 0}
-        candidates={cleanupCandidates || []}
-        onConfirm={performCleanup}
-        onCancel={dismissCleanup}
-        loading={loading}
-      />
-
-      {/* Delete Competition Confirmation Dialog */}
-      <Dialog
-        open={deleteConfirmOpen}
-        onClose={handleDeleteCancel}
-        aria-labelledby="delete-competition-title"
-        aria-describedby="delete-competition-description"
-      >
-        <DialogTitle id="delete-competition-title" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Warning color="error" />
-          {t('competition.delete.title')}
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText id="delete-competition-description">
-            {competitionToDelete && t('competition.delete.message', { name: competitionToDelete.name })}
-          </DialogContentText>
-          <DialogContentText sx={{ mt: 2, fontWeight: 600, color: 'error.main' }}>
-            {t('competition.delete.warning')}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleDeleteCancel} variant="outlined">
-            {t('common.cancel')}
-          </Button>
-          <Button 
-            onClick={handleDeleteConfirm} 
-            color="error" 
-            variant="contained"
-            disabled={loading}
-          >
-            {loading ? t('common.loading') : t('competition.delete.confirm')}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Rename Competition Dialog */}
-      <Dialog
-        open={renameDialogOpen}
-        onClose={handleRenameCancel}
-        aria-labelledby="rename-competition-title"
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle id="rename-competition-title">
-          {t('competition.rename.title')}
-        </DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            label={t('competition.rename.label')}
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={renameText}
-            onChange={(e) => setRenameText(e.target.value)}
-            placeholder={t('competition.rename.placeholder')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && renameText.trim()) {
-                handleRenameConfirm();
-              }
-            }}
-            sx={{ mt: 1 }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleRenameCancel}>
-            {t('competition.rename.cancel')}
-          </Button>
-          <Button
-            onClick={handleRenameConfirm}
-            variant="contained"
-            disabled={!renameText.trim() || loading}
-          >
-            {loading ? t('common.loading') : t('competition.rename.confirm')}
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       {/* Smart-drop notification — surfaces silent batches routed to the
           candidate tray so the user doesn't think their photos vanished. */}

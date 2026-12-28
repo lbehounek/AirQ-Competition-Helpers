@@ -15,6 +15,7 @@
  * directories, so change the two together.
  */
 import { COMPETITIONS_INDEX_FILE } from './constants';
+import { isUntouchedCorridorsSession } from './corridorsContent';
 import { isCompetitionMetadata, isValidDiscipline, validateIndex } from './ops';
 import type { CompetitionMetadata, CompetitionsIndex } from './types';
 
@@ -105,25 +106,6 @@ const countPhotos = (set: unknown): number => {
 const dateFromId = (id: string): string | undefined => {
   const ms = Number(/^comp-(\d{12,14})-/.exec(id)?.[1]);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
-};
-
-/** The lists Map Corridors keeps the user's work in; the rest are settings. */
-const CORRIDORS_CONTENT_LISTS = ['markers', 'groundMarkers', 'noGpsPhotos'];
-
-/**
- * Is this the session Map Corridors creates by merely being opened: no route and
- * nothing placed? A missing field counts as empty, but a value of any unexpected
- * type counts as content, because it may be damaged work of the user.
- */
-const isUntouchedCorridorsSession = (raw: unknown): boolean => {
-  const session = asRecord(raw);
-  if (!session || Array.isArray(raw)) return false;
-  const isEmptyList = (value: unknown) =>
-    value === undefined || value === null || (Array.isArray(value) && value.length === 0);
-  return (
-    (session.geojson === undefined || session.geojson === null) &&
-    CORRIDORS_CONTENT_LISTS.every((key) => isEmptyList(session[key]))
-  );
 };
 
 /** Is this parsed value an index in which every entry is usable as it stands? */
@@ -399,4 +381,19 @@ export async function loadCompetitionsIndex<TDir>(
   } catch (e) {
     throw unavailable('The rebuilt competitions index could not be saved', e);
   }
+}
+
+/**
+ * One competition as the list has it, or null when it is not there or the list
+ * cannot be read. For a page that only wants to SHOW the name: unlike
+ * `loadCompetitionsIndex` it never repairs or writes anything.
+ */
+export async function findCompetition<TDir>(
+  storage: Pick<IndexStorage<TDir>, 'readJSONResult'>,
+  root: TDir,
+  id: string,
+): Promise<CompetitionMetadata | null> {
+  const read = await storage.readJSONResult<unknown>(root, COMPETITIONS_INDEX_FILE);
+  if (read.status !== 'ok') return null;
+  return validateIndex(read.data).competitions.find((c) => c.id === id) ?? null;
 }

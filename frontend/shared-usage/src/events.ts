@@ -40,6 +40,7 @@ export interface UsageEvents {
   save_retried: None;
   save_recovered: None;
   leave_unsaved_choice: { choice: 'stay' | 'leave' | 'retry' };
+  /** `auto`: from the offer shown to a new user, `manual`: from the ? button. */
   tour_started: { tour: 'main' | 'editor'; start: 'auto' | 'manual' };
   tour_finished: { tour: 'main' | 'editor' };
   /** `seen`: how many steps had been shown when the user closed the tour. */

@@ -3,14 +3,20 @@
 A task-oriented guide for **competition organizers** preparing FAI Rally Flying
 (and Precision) photo material. It covers the two tools end-to-end:
 
-- **Map Corridors** — load the route, locate and cull your photos on the map,
+- **Photo Placement** (Map Corridors) — load the route, locate and cull your photos on the map,
   categorize them, and choose where the answer-sheet pages split.
-- **Photo Helper** — lay the selected photos into print sets, fine-tune each
+- **Photo Editor** (Photo Helper) — lay the selected photos into print sets, fine-tune each
   image, and export the printable PDF.
 
-The two tools share data automatically, so the natural flow is **Map Corridors →
-Photo Helper**. Everything is stored on your computer (no account, no internet
+The two tools share data automatically, so the natural flow is **Photo Placement →
+Photo Editor**. Everything is stored on your computer (no account, no internet
 required); see [Data & persistence](#data--persistence).
+
+Both tools have the same blue bar on top: **competition › Photo Placement › Photo
+Editor**. Click to move between them; the app saves your latest changes first. On the
+right you see whether everything is saved, switch the language, and start a guided tour
+with the question mark. The tour never starts by itself, it is only offered on the first
+visit.
 
 > 🇨🇿 Česká verze: [USER_MANUAL.cs.md](./USER_MANUAL.cs.md).
 
@@ -51,7 +57,14 @@ the rest of the workflow still works.
 
 ## 2. Pick a competition & discipline
 
-- Choose or create a **competition** — each one is an isolated workspace with its
+A competition is created, renamed and deleted on the start page only, not in the tools.
+
+- **On the web** you work with one competition. On the first visit you enter its name
+  and discipline and go straight to photo placement. Next time the start page shows what
+  is done (photos on the map, photos without a position, photos on the sheets) and
+  highlights the step to go on with. **Start a new competition** does not delete the
+  current one: it stays below under **Older competitions**.
+- **In the Windows app** choose or create a **competition** — each one is an isolated workspace with its
   own photos, route, and settings. Switching competitions never mixes data.
 - When some competitions have not been changed for over 30 days, or you have more
   than 10, the start screen offers to **Clean up**. It lists each one with its
@@ -76,7 +89,7 @@ The map shows one route at a time. If you drop several route files, the first on
 used and the app names the others. A file that is damaged or contains no route changes
 nothing: the current route stays.
 
-The header shows whether your changes are **saved**. Going to the menu or the editor
+The top bar shows whether your changes are **saved**. Going to the start page or the editor
 waits for the last save.
 
 ### 3.2 Import photos
@@ -271,7 +284,7 @@ than a raw error.
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |
 | "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
-| *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, go **Back to main menu** and open the competition from there. Nothing is deleted or replaced by an empty competition. |
+| *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, click the competition on the left of the top bar and open it from the start page. Nothing is deleted or replaced by an empty competition. |
 | A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until 10 are left; PDF export is blocked until then so that no photo goes missing. |
 | PDF export reports missing images | Re-import the affected photos in the editor, or remove those cells, then export again. |
 

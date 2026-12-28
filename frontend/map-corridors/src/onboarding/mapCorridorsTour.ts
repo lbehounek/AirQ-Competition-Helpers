@@ -4,6 +4,7 @@
 // explanatory steps for features that only exist AFTER the user imports data
 // (categorize, set-split), so the tour works on a brand-new empty competition.
 
+import { tourProgressText, type ShellLocale } from '@airq/shared-shell/texts';
 import { reportTour, type TourStart } from '@airq/shared-usage';
 import type { Config, Driver, DriveStep } from 'driver.js';
 // The stylesheet stays EAGER (≈3 kB): keeping it in `index-*.css` avoids a
@@ -95,11 +96,15 @@ const onTourFailure = (err: unknown): void => {
  * `Driver` (so a caller/test can inspect or destroy it). Pure with respect to
  * module state — everything it needs is an argument.
  */
-export function runMapCorridorsTour(driver: DriverFactory, t: T, start: TourStart = 'manual'): Driver {
+export function runMapCorridorsTour(
+  driver: DriverFactory, t: T, locale: ShellLocale, start: TourStart = 'manual',
+): Driver {
   const steps = buildTourSteps(t);
   const report = reportTour('main', start, steps.length);
   const d: Driver = driver({
     showProgress: true,
+    // Without it driver.js says "1 of 11" in the Czech app too (2026-12-28).
+    progressText: tourProgressText(locale),
     allowClose: true,
     overlayOpacity: 0.6,
     nextBtnText: t('app.tour.next'),
@@ -114,20 +119,20 @@ export function runMapCorridorsTour(driver: DriverFactory, t: T, start: TourStar
 }
 
 /**
- * Start the guided tour now (used by the Help button and first-run). Thin lazy
+ * Start the guided tour now (used by the Help button and the first-run offer). Thin lazy
  * wrapper around {@link runMapCorridorsTour}: driver.js is fetched on demand,
  * so the popover appears once the chunk resolves (ms from disk/cache) instead
  * of synchronously, and a load failure is logged rather than thrown.
  */
-export function startMapCorridorsTour(t: T, start: TourStart = 'manual'): void {
+export function startMapCorridorsTour(t: T, locale: ShellLocale, start: TourStart = 'manual'): void {
   void loadDriver()
     .then((driver) => {
-      runMapCorridorsTour(driver, t, start);
+      runMapCorridorsTour(driver, t, locale, start);
     })
     .catch(onTourFailure);
 }
 
-/** True if the first-run tour hasn't been shown yet (defaults to "show" on any
+/** True if the first-run tour hasn't been offered yet (defaults to "show" on any
  *  storage error, but never throws). */
 export function shouldAutoStartTour(): boolean {
   try {
@@ -137,7 +142,7 @@ export function shouldAutoStartTour(): boolean {
   }
 }
 
-/** Mark the first-run tour as shown so it won't auto-start again. */
+/** Mark the first-run tour as offered so it won't be offered again. */
 export function markTourSeen(): void {
   try {
     window.localStorage.setItem(ONBOARDING_KEY, new Date().toISOString());
@@ -147,14 +152,15 @@ export function markTourSeen(): void {
 }
 
 /**
- * Schedule the first-run auto-start and return a cleanup. Two correctness rules
+ * Schedule the first-run tour and return a cleanup. Since 2026-12-28 the app only
+ * OFFERS the tour from `run`, it no longer starts by itself. Two correctness rules
  * baked in (PR #109 review):
- *  - "Seen" is marked only when the tour ACTUALLY fires (inside the timer), not
+ *  - "Seen" is marked only when `run` ACTUALLY fires (inside the timer), not
  *    eagerly — so an unmount/cleanup before it fires doesn't permanently mark
- *    the user as onboarded without ever showing the tour.
+ *    the user as onboarded without ever offering the tour.
  *  - The gate is read once at schedule time; callers must run this in a
  *    mount-once effect (stable deps) so a re-render can't cancel-then-skip it.
- * `run` is injected (rather than calling startMapCorridorsTour directly) so the
+ * `run` is injected so the
  * scheduling/marking logic is unit-testable with fake timers.
  */
 export function scheduleAutoStartTour(run: () => void, delayMs = 600): () => void {

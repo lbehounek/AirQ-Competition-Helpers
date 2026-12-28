@@ -1,5 +1,12 @@
 import { createTheme } from '@mui/material/styles';
 
+/** Background of the bar on top of every page. White text on it has a contrast of 5.7 : 1. */
+export const SHELL_BLUE = '#1565C0';
+
+/**
+ * The one look of all three apps. Colours were chosen not to compete with the
+ * photos being judged; blue is the only accent.
+ */
 export const theme = createTheme({
   palette: {
     mode: 'light',
@@ -84,6 +91,9 @@ export const theme = createTheme({
           '&.MuiButton-colorPrimary': {
             background: 'linear-gradient(45deg, #1976D2 30%, #42A5F5 90%)',
             '&:hover': { background: 'linear-gradient(45deg, #0D47A1 30%, #1976D2 90%)' },
+            // Without this the gradient stays under dark grey text: unreadable,
+            // and the button does not look disabled.
+            '&.Mui-disabled': { background: '#E2E8F0', color: '#718096' },
           },
         },
       },
@@ -116,5 +126,3 @@ export const theme = createTheme({
   shape: { borderRadius: 8 },
   spacing: 8,
 });
-
-

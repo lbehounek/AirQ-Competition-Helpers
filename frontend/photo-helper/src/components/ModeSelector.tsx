@@ -41,7 +41,7 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ currentMode, onModeC
 
   if (compact) {
     return (
-      <ButtonGroup size="small" variant="outlined" sx={{ flexWrap: 'nowrap' }}>
+      <ButtonGroup size="small" variant="outlined" sx={{ flexWrap: 'nowrap', maxWidth: '100%' }}>
         {MODE_OPTIONS.map((option) => (
           <Button
             key={option.id}
@@ -53,7 +53,10 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ currentMode, onModeC
               px: 1.25,
               py: 0.4,
               minWidth: 'auto',
-              whiteSpace: 'nowrap'
+              // The Czech names do not fit side by side at 320 px, so there they
+              // may take two lines.
+              whiteSpace: { xs: 'normal', sm: 'nowrap' },
+              lineHeight: 1.3
             }}
           >
             {t(option.nameKey)}

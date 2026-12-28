@@ -3,6 +3,7 @@ packages:
   - shared-discipline
   - shared-handoff
   - shared-usage
+  - shared-shell
   - photo-helper
   - map-corridors
   - landing
