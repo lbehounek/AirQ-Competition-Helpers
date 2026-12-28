@@ -400,3 +400,18 @@ export async function loadCompetitionsIndex<TDir>(
     throw unavailable('The rebuilt competitions index could not be saved', e);
   }
 }
+
+/**
+ * One competition as the list has it, or null when it is not there or the list
+ * cannot be read. For a page that only wants to SHOW the name: unlike
+ * `loadCompetitionsIndex` it never repairs or writes anything.
+ */
+export async function findCompetition<TDir>(
+  storage: Pick<IndexStorage<TDir>, 'readJSONResult'>,
+  root: TDir,
+  id: string,
+): Promise<CompetitionMetadata | null> {
+  const read = await storage.readJSONResult<unknown>(root, COMPETITIONS_INDEX_FILE);
+  if (read.status !== 'ok') return null;
+  return validateIndex(read.data).competitions.find((c) => c.id === id) ?? null;
+}
