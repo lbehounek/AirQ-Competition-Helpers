@@ -81,6 +81,8 @@ function LandingMain() {
   /** The new competition had to be created without the chosen folder (Windows). */
   const [folderDropped, setFolderDropped] = useState(false)
   const [index, setIndex] = useState<CompetitionsIndex | null>(null)
+  /** `index` has the facts from disk, see `StartPageStorage.withRealDates`. */
+  const [factsRead, setFactsRead] = useState(false)
   /** Tied to its competition, so that it is never shown under another one. */
   const [progress, setProgress] = useState<{ id: string; data: CompetitionProgress } | null>(null)
   const [creating, setCreating] = useState(false)
@@ -105,6 +107,7 @@ function LandingMain() {
       const next = await storage.getIndex()
       if (outdated()) return
       setIndex(next)
+      setFactsRead(false)
       setLoadFailed(false)
       const openId = next.activeCompetitionId
       if (openId) {
@@ -116,6 +119,7 @@ function LandingMain() {
       const dated = await storage.withRealDates(next)
       if (outdated()) return
       setIndex(dated)
+      setFactsRead(dated !== next)
       const candidates = await storage.getCleanupCandidates(dated)
       if (outdated()) return
       setCleanupCandidates(candidates)
@@ -428,6 +432,7 @@ function LandingMain() {
             <DeleteDialog
               // Its entry of now: the real last change may have been read meanwhile.
               competition={competitions.find((c) => c.id === toDelete.id) ?? toDelete}
+              photosRead={factsRead}
               onConfirm={async () => {
                 await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
               }}

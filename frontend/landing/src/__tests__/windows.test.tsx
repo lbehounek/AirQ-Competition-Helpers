@@ -295,7 +295,7 @@ describe('library', () => {
   })
 
   it('shows the open competition before the last changes of all are read', async () => {
-    putIndex([seed('open'), seed('old', { changed: 9 })], 'open')
+    putIndex([seed('open', { photos: 2 }), seed('old', { changed: 9 })], 'open')
     let read = () => {}
     const { library } = bridge.competitions
     bridge = { ...bridge, competitions: { ...bridge.competitions, library: async () => {
@@ -304,9 +304,14 @@ describe('library', () => {
     } } }
     await openPage(false)
     await until(() => expect(find('h1')?.textContent).toBe('Name open'))
+    // The list says 0 photos, which nobody has checked yet.
+    await click(button('Smazat'))
+    expect(dialog()!.textContent).toContain('Změněna')
+    expect(dialog()!.textContent).not.toContain('Fotek')
     expect(row('old')!.querySelector('button')!.disabled).toBe(true)
     await act(async () => read())
     await until(() => expect(row('old')!.querySelector('button')!.disabled).toBe(false))
+    expect(dialog()!.textContent).toContain('Fotek: 2')
   })
 
   it('stays usable when the last changes cannot be read', async () => {
@@ -357,6 +362,15 @@ describe('library', () => {
     await openPage()
     expect(find('h1')?.textContent).toBe('Name newer')
     expect(index().activeCompetitionId).toBe('newer')
+  })
+
+  it('opens the one whose route was changed last, which the list does not know', async () => {
+    putIndex([seed('mapped', { changed: 9 }), seed('edited', { changed: 5 })], null)
+    const corridors = path.join(sessions(), 'competitions', 'mapped', 'corridors')
+    fs.mkdirSync(corridors)
+    fs.writeFileSync(path.join(corridors, 'session.json'), JSON.stringify({ updatedAt: daysAgo(2) }))
+    await openPage()
+    expect(find('h1')?.textContent).toBe('Name mapped')
   })
 
   it('shows the list even when that could not be stored', async () => {
