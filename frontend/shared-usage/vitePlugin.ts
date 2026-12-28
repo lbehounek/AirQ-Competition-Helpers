@@ -15,8 +15,12 @@ import type { Plugin } from 'vite'
 /** Our website id. Public by nature: it is in every page. */
 export const SITE_ID = '14ebe072-298f-4936-93b9-7978c2c74170'
 
-/** Exactly what the pages carry; the tests of the built bundle compare with it. */
-export const PAGE_TAG = `<script defer src="/t.js" data-id="${SITE_ID}"></script>`
+/**
+ * Exactly what the pages carry; the tests of the built bundle compare with it.
+ * `data-gpc` makes the page script send nothing when the browser signals Global
+ * Privacy Control (owner's decision of 2026-12-24).
+ */
+export const PAGE_TAG = `<script defer src="/t.js" data-id="${SITE_ID}" data-gpc></script>`
 
 /**
  * Where the page script sends its reports: relay/a.php on our own PHP hosting.

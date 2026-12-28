@@ -83,7 +83,14 @@ describe('pageScript', () => {
   });
 });
 
+it('the tag and the shipped script respect the privacy signal and leave the browser storage alone', () => {
+  expect(PAGE_TAG).toContain(' data-gpc>');
+  expect(pageScript()).toContain('"data-gpc"');
+  // 2026-12-24: the script read sessionStorage on every page, for nothing.
+  expect(pageScript()).not.toMatch(/sessionStorage|localStorage|cookie|indexedDB/);
+});
+
 it('the vendored script is the reviewed one, byte for byte (see vendor/README.md)', () => {
   const hash = createHash('sha256').update(readFileSync(VENDORED_SCRIPT)).digest('hex');
-  expect(hash).toBe('788e85ad958e9410fb81896b5ddc2bb08221d67b8ba8c245e67f7c81b73047b5');
+  expect(hash).toBe('1951a3be4444f2bb2040cf8b0f5c7238bf338608953366667a2269fa4ae6ca53');
 });

@@ -58,5 +58,17 @@
   "discipline": {
     "precision": "Precision",
     "rally": "Rally"
+  },
+  "measuring": {
+    "notice": "Měříme, jak se web používá, bez cookies.",
+    "more": "Co měříme",
+    "title": "Co na webu měříme",
+    "close": "Zavřít",
+    "use": "Které stránky a funkce se používají, jak daleko stránku projdete, přibližné počty a kde se něco nepovede.",
+    "visit": "Přibližné místo podle IP adresy, prohlížeč a zařízení, jazyk, velikost obrazovky, web, ze kterého jste přišli, a web, na který od nás odejdete.",
+    "link": "Z IP adresy a prohlížeče vzniká kód, který spojí vaše návštěvy během měsíce. IP adresu a čas zapisuje i protokol hostingu.",
+    "never": "Nikdy neposíláme fotky, soubory, trasy ani názvy soutěží.",
+    "storage": "Měření si do prohlížeče nic neukládá. Údaje nedáváme reklamním firmám.",
+    "signal": "Pokud váš prohlížeč vysílá signál Global Privacy Control, neměříme nic."
   }
 }

@@ -186,4 +186,27 @@ test.describe('Landing page — core flow', () => {
     const hidden = await banner.locator('.MuiAlert-message').evaluate((el) => el.scrollWidth - el.clientWidth)
     expect(hidden).toBe(0)
   })
+
+  // 2026-12-24: at phone widths the "new competition" button was beyond the right edge.
+  test('12. the competition bar fits a phone in every state', async ({ page }) => {
+    const fits = async (state: string) => {
+      for (const width of [320, 375, 440]) {
+        await page.setViewportSize({ width, height: 700 })
+        const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        expect(extra, `${state} at ${width} px`).toBeLessThanOrEqual(0)
+      }
+    }
+    for (const language of ['CZ', 'EN']) {
+      await page.getByRole('button', { name: language, exact: true }).click()
+      await fits(`${language}, before the first competition`)
+    }
+    await openCreateForm(page)
+    await fits('create form')
+    await page.getByRole('textbox').fill('MistrovstviCeskeRepublikyVLeteckeNavigaci2026SDlouhymNazvem')
+    await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
+    await expect(page.getByRole('combobox')).toContainText('Mistrovstvi')
+    await fits('a long name')
+    await page.getByRole('button', { name: /^Smazat$|^Delete$/ }).click()
+    await fits('delete question')
+  })
 })

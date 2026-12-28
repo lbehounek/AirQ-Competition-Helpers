@@ -179,3 +179,58 @@ for (const [what, blocked] of [['is unreachable', null], ['and the page script a
     expect(seen.problems.filter((p) => !own.test(p))).toEqual([])
   })
 }
+
+// Decision of 2026-12-24: a browser with the privacy signal is not measured at all.
+test('nothing is sent from a browser that signals Global Privacy Control', async ({ page, baseURL }) => {
+  const seen = await watch(page, baseURL!)
+  const reports = await collectReports(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true })
+  })
+  const script = page.waitForResponse('**/t.js')
+  await page.goto('/')
+  expect((await script).status()).toBe(200)
+  await page.getByRole('button', { name: /Nová soutěž|New Competition/i }).click()
+  await page.getByRole('textbox').fill('Bez měření')
+  await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
+  await page.getByRole('button', { name: /Umístění fotek|Photo Placement/ }).click()
+  await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
+  expect(reports).toEqual([])
+  expect(seen.problems).toEqual([])
+})
+
+// Until 2026-12-24 the page script read `_ts` from the session storage on every load.
+test('the page script never asks the session storage, and the notice fits a phone', async ({ page, baseURL }) => {
+  await watch(page, baseURL!)
+  const reports = await collectReports(page)
+  const asked: string[] = []
+  await page.exposeFunction('noteStorage', (key: string) => { asked.push(key) })
+  await page.addInitScript(() => {
+    for (const name of ['getItem', 'setItem'] as const) {
+      const original = Storage.prototype[name] as (...args: string[]) => string | null
+      Storage.prototype[name] = function (this: Storage, ...args: string[]) {
+        if (this === sessionStorage) (window as unknown as { noteStorage(key: string): void }).noteStorage(args[0])
+        return original.apply(this, args)
+      } as never
+    }
+  })
+  for (const [width, height] of [[320, 568], [375, 667], [440, 956], [844, 390]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/')
+    for (const language of ['CZ', 'EN']) {
+      await page.getByRole('button', { name: language, exact: true }).click()
+      await page.getByRole('button', { name: /^Co měříme$|^What we measure$/ }).click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByRole('listitem')).toHaveCount(6)
+      const overflow = await page.evaluate(() => {
+        const wide = (e: Element) => e.scrollWidth - e.clientWidth
+        return [document.documentElement, ...document.querySelectorAll('footer, [role="dialog"], [role="dialog"] li')].map(wide)
+      })
+      expect(Math.max(...overflow), `${width} px, ${language}`).toBeLessThanOrEqual(0)
+      await dialog.getByRole('button', { name: /^Zavřít$|^Close$/ }).click()
+      await expect(dialog).toBeHidden()
+    }
+  }
+  await expect.poll(() => reports.length).toBeGreaterThanOrEqual(4)
+  expect(asked).toEqual([])
+})
