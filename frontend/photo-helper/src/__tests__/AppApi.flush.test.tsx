@@ -6,7 +6,7 @@
  * edits is only one `session.json` write because the last one wins, so whatever
  * is still owed has to be drained before the page goes away or the competition
  * changes underneath it. Those drains were wired but never pinned — the effect
- * and the two desktop buttons could all be deleted with a green suite.
+ * and the two ways out in the bar could all be deleted with a green suite.
  *
  * The second half pins the dirs handed to the candidate tray. Thumb generation
  * is module-level and uncancellable, so a tray that is handed the PREVIOUS
@@ -16,7 +16,7 @@
 
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, act, waitFor } from '@testing-library/react';
+import { render, cleanup, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import { makeCanvasState } from './support/testHelpers';
 import type { ApiPhoto } from '../types/api';
@@ -32,7 +32,6 @@ const { flushPersistence, flushPendingEditorPicks } = vi.hoisted(() => ({
 let currentCompetition = { id: 'comp-A', name: 'Alpha' };
 /** Candidate ids of the competition currently returned by the mocked hook. */
 let candidateIds = ['a1'];
-let isDesktopManaged = false;
 
 const makePhoto = (id: string): ApiPhoto => ({
   id,
@@ -59,16 +58,13 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     sessionId: 'sess-1',
     loading: false,
     error: null,
-    competitions: [currentCompetition],
     currentCompetition,
     storageStats: null,
-    isDesktopManaged,
+    saveStatus: 'idle' as const,
     getSessionStats: () => ({ totalPhotos: 1, set1Photos: 1, set2Photos: 0 }),
     addPhotosToSet: vi.fn(), removePhoto: vi.fn(), updatePhotoState: vi.fn(),
     updateSetTitle: vi.fn(), updateSetTitles: vi.fn(), updateSessionMode: vi.fn(),
-    updateLayoutMode: vi.fn(), updateSessionCompetitionName: vi.fn(), clearError: vi.fn(),
-    createNewCompetition: vi.fn(), switchToCompetition: vi.fn(), deleteCompetition: vi.fn(),
-    cleanupCandidates: vi.fn(), performCleanup: vi.fn(), dismissCleanup: vi.fn(),
+    updateLayoutMode: vi.fn(), clearError: vi.fn(),
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
@@ -141,10 +137,7 @@ vi.mock('../components/AspectRatioSelector', () => ({ AspectRatioSelector: () =>
 vi.mock('../components/LabelingSelector', () => ({ LabelingSelector: () => null }));
 vi.mock('../components/ModeSelector', () => ({ ModeSelector: () => null }));
 vi.mock('../components/LayoutModeSelector', () => ({ LayoutModeSelector: () => null }));
-vi.mock('../components/CompetitionSelector', () => ({ CompetitionSelector: () => null }));
-vi.mock('../components/CreateCompetitionButton', () => ({ CreateCompetitionButton: () => null }));
 vi.mock('../components/ImportPhotosControl', () => ({ ImportPhotosControl: () => null }));
-vi.mock('../components/CleanupModal', () => ({ CleanupModal: () => null }));
 vi.mock('../onboarding/photoHelperTour', () => ({
   startPhotoHelperTour: vi.fn(),
   startEditorModalTour: vi.fn(),
@@ -153,6 +146,9 @@ vi.mock('../onboarding/photoHelperTour', () => ({
 }));
 
 import AppApi from '../AppApi';
+
+/** A step in the bar at the top. */
+const barStep = (step: 'home' | 'map') => document.querySelector<HTMLButtonElement>(`[data-step="${step}"]`)!;
 
 /** Force `document.visibilityState`, which jsdom exposes read-only. */
 function setVisibility(state: 'hidden' | 'visible') {
@@ -164,7 +160,6 @@ beforeEach(() => {
   trayRenders.length = 0;
   currentCompetition = { id: 'comp-A', name: 'Alpha' };
   candidateIds = ['a1'];
-  isDesktopManaged = false;
   setVisibility('visible');
   window.matchMedia = window.matchMedia || ((query: string) => ({
     matches: false, media: query, onchange: null,
@@ -218,7 +213,6 @@ describe('AppApi — desktop navigation drains before it leaves', () => {
     const goHome = vi.fn(async () => {});
     const navigateToApp = vi.fn(async () => {});
     (window as { electronAPI?: unknown }).electronAPI = { goHome, navigateToApp };
-    isDesktopManaged = true;
     return { goHome, navigateToApp };
   }
 
@@ -226,7 +220,7 @@ describe('AppApi — desktop navigation drains before it leaves', () => {
     const { goHome } = installBridge();
     render(<AppApi />);
 
-    await act(async () => { screen.getByTitle('app.backToMenu').click(); });
+    await act(async () => { barStep('home').click(); });
 
     await waitFor(() => expect(goHome).toHaveBeenCalledTimes(1));
     expect(flushPersistence).toHaveBeenCalledTimes(1);
@@ -240,9 +234,12 @@ describe('AppApi — desktop navigation drains before it leaves', () => {
     const { navigateToApp } = installBridge();
     render(<AppApi />);
 
-    await act(async () => { screen.getByRole('button', { name: /app.switchToPlacement/ }).click(); });
+    await act(async () => { barStep('map').click(); });
 
     await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1));
+    // The address names no competition here; the map still has to open the one
+    // whose name is in the bar, not its own empty place (2026-12-28).
+    expect(navigateToApp).toHaveBeenCalledWith('map-corridors', 'comp-A');
     expect(flushPersistence).toHaveBeenCalledTimes(1);
     // The other app opens the SAME competition directory — an owed write that
     // lands after it has read `session.json` is a lost edit, not a late one.

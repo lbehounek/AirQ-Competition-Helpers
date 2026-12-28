@@ -35,10 +35,6 @@
         "body": "Open this editor walkthrough again anytime from this ? button."
       }
     },
-    "modal": {
-      "title": "Editing controls",
-      "body": "Inside the modal you can adjust Brightness, Contrast, Sharpness and White Balance (Blue↔Yellow, Green↔Magenta), Zoom and reposition (drag) the crop, toggle a Circle overlay, compare with Show Original, and Reset all — each slider has its own reset too."
-    },
     "labels": {
       "title": "Labels",
       "body": "Each cell is labelled (TP numbers / SP·FP) for the answer sheet. You can set the label position; numbering stays correct around \"no photo\" placeholders."
@@ -63,17 +59,12 @@
   },
   "app": {
     "title": "Photo Editor",
-    "subtitle": "Organize your navigation flight photos into standardized PDF layouts",
-    "backToMenu": "Back to main menu",
-    "switchToPlacement": "Photo Placement"
+    "documentTitle": "Photo Editor · AirQ",
+    "backToMenu": "Back to the start page"
   },
   "modal": {
     "prevPhoto": "Previous photo",
     "nextPhoto": "Next photo"
-  },
-  "navigation": {
-    "overview": "Overview",
-    "statistics": "Statistics"
   },
   "photoFormat": {
     "title": "Photo Format",
@@ -139,51 +130,20 @@
     }
   },
   "turningpoint": {
-    "title": "Turning Point Photos",
-    "description": "{{count}}/{{max}} photos uploaded",
     "photos": "Turning Point Photos",
     "page1": "Page 1",
     "page2": "Page 2",
     "roomForTenth": "A 10th photo still fits. Drag the file onto the grid, or send it here from Candidates."
   },
   "competition": {
-    "title": "Competition",
-    "placeholder": "Enter competition name...",
-    "defaultName": "Competition Name",
-    "numbered": "Competition {{number}}",
-    "createNew": "Create New Competition",
-    "current": "Current: {{name}}",
-    "photos": "{{count}} photos",
-    "selectCompetition": "Select Competition",
-    "rename": {
-      "button": "Rename",
-      "title": "Rename Competition",
-      "label": "Competition Name",
-      "placeholder": "Enter new competition name...",
-      "confirm": "Rename",
-      "cancel": "Cancel"
-    },
-    "delete": {
-      "title": "Delete Competition",
-      "message": "Are you sure you want to delete \"{{name}}\"?",
-      "warning": "This action cannot be undone. All photos and settings will be permanently deleted.",
-      "confirm": "Delete Competition"
-    },
-    "helper": {
-      "leaveEmptyForDefault": "Leave empty to use default naming"
-    },
-    "currentCount": "Current competitions",
-    "reachingLimit": "You have {{count}} competitions. When you reach 10, the oldest will be automatically suggested for cleanup.",
-    "emptyState": "No competitions available"
+    "numbered": "Competition {{number}}"
   },
   "actions": {
     "title": "Actions",
     "shuffle": {
-      "name": "Shuffle",
-      "description": "Randomize order"
+      "name": "Shuffle"
     },
-    "generatePdf": "Generate PDF",
-    "resetSession": "Reset Session"
+    "generatePdf": "Generate PDF"
   },
   "sets": {
     "set1": "Set 1",
@@ -194,15 +154,10 @@
     "overfilled": "{{setName}} holds {{count}} photos, but the page has only 10 cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until 10 are left; the hidden ones then appear."
   },
   "upload": {
-    "dragDrop": "Drag & drop photos here",
-    "browse": "or click to browse files",
     "supported": "Supported: JPEG, PNG (max {{maxSize}}MB each)",
     "clickOrDrop": "Click, drop, or paste (Ctrl+V) images",
     "dropImages": "Drop images here",
-    "maxFiles": "Maximum {{count}} photos per set",
-    "currentCount": "{{current}}/{{max}} photos",
     "processing": "Processing photos...",
-    "setFull": "{{setName}} is full ({{current}}/{{max}} photos)",
     "invalidFileType": "Invalid file type. Please use JPEG or PNG files only.",
     "dropPhotosHere": "Drop {{count}} {{photoText}} here",
     "photo": "photo",
@@ -210,7 +165,6 @@
     "slotsAvailable": "{{count}} {{slotText}} available",
     "slot": "slot",
     "slots": "slots",
-    "addTenthPhoto": "Add 10th photo",
     "electronDialogFailed": "Could not open the photo picker. Try again, or drag photos from File Explorer.",
     "allFilesFailed": "None of the {{count}} selected photos could be read. Check the files exist and are JPEG/PNG under 30 MB.",
     "partialImport": "Imported {{success}} of {{total}} photos. {{failed}} could not be read (corrupted, too large, or not JPEG/PNG).",
@@ -227,9 +181,6 @@
   },
   "photo": {
     "clickToEdit": "Click to Edit",
-    "position": "Position {{position}}",
-    "loadingFailed": "Failed to load image.",
-    "tryAgain": "Please try again or upload a different file.",
     "deleteTooltip": "Delete photo",
     "noPhotoCell": "No photo",
     "addNoPhoto": "Insert \"no photo\"",
@@ -261,7 +212,6 @@
     "applyToAll": "Apply to All",
     "showOriginal": "Show Original",
     "showEdited": "Show Edited",
-    "editPhoto": "Edit Photo {{label}}",
     "photoLabel": "Photo {{label}}",
     "zoomAndSharpness": "Zoom and Sharpness",
     "closeEditor": "Close editor",
@@ -278,22 +228,6 @@
     }
   },
   "session": {
-    "created": "Session created {{time}}",
-    "version": "Version {{version}}",
-    "photos": "{{count}} photos",
-    "available": "{{count}} available",
-    "loading": "Loading session data...",
-    "connecting": "Connecting to Backend...",
-    "backendUnavailable": "Backend Connection Failed",
-    "backendConnected": "Backend Connected",
-    "checkConnection": "Please ensure the Python backend server is running.",
-    "retryConnection": "Retry Connection",
-    "sessionId": "Session ID: {{id}}",
-    "totalPhotos": "Total Photos: {{count}}",
-    "setPhotos": "{{setName}}: {{current}}/{{max}}",
-    "noActiveSession": "No Active Session",
-    "newSessionInfo": "A new session will be created automatically when you upload your first photo.",
-    "preview": "Preview",
     "instructions": {
       "title": "Welcome to Photo Editor!",
       "subtitle": "Here's how to get started:",
@@ -306,48 +240,14 @@
   },
   "storage": {
     "warning": "Storage free: {{percent}}% · Used {{used}} / Quota {{quota}}",
-    "recheck": "Recheck",
-    "status": {
-      "critical": "Critical storage usage: {{percent}}%. Consider cleaning up old competitions.",
-      "high": "High storage usage: {{percent}}%. You may want to clean up old competitions soon.",
-      "normal": "Storage usage: {{percent}}%"
-    }
-  },
-  "cleanup": {
-    "title": "Storage Cleanup Suggestions",
-    "subtitle": "Found {{count}} competitions to clean up:",
-    "willFree": "This will free approximately {{size}} of storage.",
-    "keepAll": "Keep All",
-    "deleteSelected": "Delete Selected",
-    "reviewDetails": "Review Details",
-    "ageReason": "Unchanged for {{days}} days, photos: {{photos}}",
-    "lastChange": "Last change: {{date}}",
-    "deleting": "Deleting…",
-    "failed": "Could not delete: {{names}}. Press Delete Selected to try again.",
-    "spared": "Kept: {{names}}. It is open, has changed since this list was shown, or is no longer over the limit.",
-    "done": "Clean-up finished",
-    "close": "Close",
-    "excessReason": "Excess - keeping newest {{max}}",
-    "postpone": "Remind me later",
-    "autoCleanupInfo": "Automatic cleanup suggestions help keep your storage organized."
-  },
-  "opfs": {
-    "warning": "Local persistence is not available in this browser. Work won’t be saved after reload. Recommended: Chrome, Firefox, or Edge."
+    "recheck": "Recheck"
   },
   "footer": {
     "copy": "Built in {{year}} by {{name}} for fellow aviators.",
     "cta": "Let's get in touch."
   },
   "errors": {
-    "sessionNotFound": "Session not found",
-    "uploadFailed": "Upload failed",
-    "pdfGenerationFailed": "PDF generation failed",
-    "photoUpdateFailed": "Failed to update photo",
-    "photoRemovalFailed": "Failed to remove photo",
-    "shuffleFailed": "Failed to shuffle photos",
     "noActiveCompetition": "No active competition to add photos to",
-    "photoSetFull": "Set {{set}} is full. Remove a photo first.",
-    "photoSetCapacityRemaining": "Set {{set}} can take only {{count}} more photo(s).",
     "setOverCapacity": "This set already has {{current}} photos but the cap is now {{cap}}. Please reload the competition or remove photos before adding more.",
     "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage.",
     "updateFailed": "The change could not be made. Please try again.",
@@ -357,17 +257,9 @@
     "saveBeforeSwitching": "This competition has changes that are not saved yet. Save them first, otherwise they would be lost."
   },
   "common": {
-    "loading": "Loading...",
     "retry": "Retry",
-    "cancel": "Cancel",
-    "close": "Close",
-    "save": "Save",
     "delete": "Delete",
-    "edit": "Edit",
-    "preview": "Preview",
-    "selected": "Selected",
-    "selectAll": "Select All",
-    "selectNone": "Select None"
+    "selected": "Selected"
   },
   "candidates": {
     "title": "Candidates ({{count}})",
@@ -383,7 +275,6 @@
     "thumbMissing": "Image unavailable",
     "flag": {
       "pick": "Mark as pick",
-      "neutral": "Clear flag",
       "reject": "Mark as rejected"
     },
     "sendToSet1": "Send to Set 1",
@@ -412,7 +303,7 @@
       "turningPoint": "TP photos"
     },
     "error": {
-      "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Map Corridors and send them to the editor, or remove those cells in the editor, then export again.",
+      "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Photo Placement and send them to the editor, or remove those cells in the editor, then export again.",
       "generic": "Couldn't create the PDF. Please try again.",
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
       "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again."
@@ -425,6 +316,7 @@
   },
   "startup": {
     "loading": "Opening the competition…",
+    "competition": "Competition",
     "notFound": {
       "title": "Competition not found",
       "body": "It may have been deleted, or it was created in another browser or on another computer. Go back to the start and choose a competition there."
@@ -446,8 +338,7 @@
     "sessionTitle": "The latest changes are not saved",
     "photosTitle": "Photos not saved: {{count}}",
     "body": "They are only in memory and will be lost when you close the page. Free up some disk space and try again.",
-    "retrying": "Saving…",
-    "savingPhotos": "Saving photos…"
+    "retrying": "Saving…"
   },
   "leaveUnsaved": {
     "title": "Leave without saving?",

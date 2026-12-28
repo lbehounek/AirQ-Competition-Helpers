@@ -7,7 +7,8 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { shellText, type ShellLocale, type ShellStep } from '@airq/shared-shell';
 import AppApi from '../AppApi';
 import { SaveProblemAlert } from '../components/SaveProblemAlert';
 import { StartupScreen } from '../components/StartupScreen';
@@ -48,10 +49,7 @@ beforeEach(() => {
   installBlobUrls(storage);
   resetCompetitionServiceCaches(competitionService);
   generatePDF.mockClear();
-  // The onboarding tour would start by itself over the screen under test. It is
-  // switched off for EVERY test: a tour that one slow test let start stays in
-  // document.body as a dialog and failed the "no dialog" checks of later tests
-  // on a loaded machine (seen 2026-12-23).
+  // The first-visit offer of the tour does not belong to the screens under test.
   window.localStorage.clear();
   markTourSeen();
   window.matchMedia ??= ((query: string) => ({
@@ -79,6 +77,17 @@ const Providers = ({ children }: { children: ReactNode }) => (
 );
 const show = (ui: ReactNode) => render(<Providers>{ui}</Providers>);
 
+/** The start-up screen with every callback a test does not care about filled in. */
+const startup = (props: Partial<ComponentProps<typeof StartupScreen>>) => (
+  <StartupScreen
+    failure={null} discipline="rally" onLocaleChange={vi.fn()}
+    onRetry={vi.fn()} onGoToStart={vi.fn()} onGoToPlacement={vi.fn()}
+    {...props}
+  />
+);
+/** A step in the bar at the top. */
+const barStep = (step: ShellStep) => document.querySelector<HTMLButtonElement>(`[data-step="${step}"]`)!;
+
 const makePhotos = (count: number): ApiPhoto[] =>
   Array.from({ length: count }, (_, i) => ({
     id: `p${i}`, sessionId: 's', url: '', label: '', filename: `p${i}.jpg`, canvasState: makeCanvasState(),
@@ -90,11 +99,23 @@ describe('start-up screen', () => {
 
     it('shows that it is loading, with a way back', async () => {
       const onGoToStart = vi.fn();
-      show(<StartupScreen failure={null} onRetry={vi.fn()} onGoToStart={onGoToStart} />);
+      show(startup({ onGoToStart }));
       expect(await screen.findByText(texts.startup.loading)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: texts.common.retry })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: texts.app.backToMenu }));
       expect(onGoToStart).toHaveBeenCalledTimes(1);
+      // 2026-12-28: the bar is there from the first moment, and its way to the
+      // start page works while the storage may still be hanging.
+      fireEvent.click(barStep('home'));
+      expect(onGoToStart).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not call the competition in the address a new one (2026-12-28)', async () => {
+      window.history.replaceState(null, '', '/?competitionId=comp-1');
+      show(startup({}));
+      await screen.findByText(texts.startup.loading);
+      expect(barStep('home').getAttribute('aria-label')).toBe(texts.startup.competition);
+      expect(barStep('home').getAttribute('aria-label')).not.toBe(shellText(locale, 'newCompetition'));
     });
 
     it.each<[StartupFailure, { title: string; body: string }]>([
@@ -104,7 +125,7 @@ describe('start-up screen', () => {
       ['storage', texts.startup.storage],
     ])('explains "%s" and offers a retry', async (failure, text) => {
       const onRetry = vi.fn();
-      show(<StartupScreen failure={failure} onRetry={onRetry} onGoToStart={vi.fn()} />);
+      show(startup({ failure, onRetry }));
       expect(await screen.findByText(text.title)).toBeInTheDocument();
       expect(screen.getByText(text.body)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: texts.common.retry }));
@@ -121,11 +142,11 @@ describe('start-up screen', () => {
 });
 
 describe.each([
-  ['back to the start', 'goHome', (texts: typeof cs) => texts.app.backToMenu],
-  ['switch to photo placement', 'navigateToApp', (texts: typeof cs) => texts.app.switchToPlacement],
-] as const)('leaving the editor: %s (review of LPH-02, 2026-12-23)', (_name, channel, label) => {
+  ['back to the start', 'goHome', 'home'],
+  ['switch to photo placement', 'navigateToApp', 'map'],
+] as const)('leaving the editor: %s (review of LPH-02, 2026-12-23)', (_name, channel, step) => {
   /** Open the app on the desktop bridge, paste two photos and hold their files. */
-  async function pasteAndLeave(texts: typeof cs, writesFail: boolean) {
+  async function pasteAndLeave(locale: ShellLocale, writesFail: boolean) {
     const leave = vi.fn(async () => {});
     window.electronAPI = { goHome: vi.fn(), navigateToApp: vi.fn(), [channel]: leave } as unknown as typeof window.electronAPI;
     const gate = makeGate();
@@ -137,10 +158,10 @@ describe.each([
     show(<AppApi />);
     // The start-up screen has a way back of its own; wait for the editor.
     await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
-    const button = screen.getByRole('button', { name: label(texts) });
+    const button = barStep(step);
     const items = makeImageFiles('p', 2).map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
     await act(async () => { fireEvent.paste(document.body, { clipboardData: { items } }); });
-    expect(await screen.findByText(texts.saveProblem.savingPhotos, {}, { timeout: 10000 })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('save-status')).toHaveTextContent(shellText(locale, 'saving')), { timeout: 10000 });
     await act(async () => { fireEvent.click(button); });
     const disabledWhileSaving = button.hasAttribute('disabled');
     await act(async () => { gate.open(); });
@@ -148,7 +169,7 @@ describe.each([
   }
 
   it('leaves once the photos are saved', async () => {
-    const { leave, disabledWhileSaving } = await pasteAndLeave(cs, false);
+    const { leave, disabledWhileSaving } = await pasteAndLeave('cz', false);
     // The click visibly counts while the photos are written.
     expect(disabledWhileSaving).toBe(true);
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
@@ -161,7 +182,7 @@ describe.each([
     const page = window as unknown as { _t?: { send: typeof send } };
     page._t = { send };
     onTestFinished(() => { delete page._t; });
-    const { leave, button } = await pasteAndLeave(texts, true);
+    const { leave, button } = await pasteAndLeave(locale, true);
     // Long enough for the old behaviour, which left right after the failure.
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
     expect(leave).not.toHaveBeenCalled();
@@ -173,7 +194,8 @@ describe.each([
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(leave).not.toHaveBeenCalled();
     expect(button).toBeEnabled();
-    // The photos are still listed, with their retry.
+    // The bar says so as well, and the photos are still listed with their retry.
+    expect(screen.getByTestId('save-status')).toHaveTextContent(shellText(locale, 'failed'));
     expect(screen.getAllByText('p0.jpg').length).toBeGreaterThan(0);
 
     fireEvent.click(button);
@@ -181,51 +203,6 @@ describe.each([
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
     // Two photos and two attempts to leave are still one outage in the statistics.
     expect(send.mock.calls.map(([name]) => name).filter((name) => name.startsWith('save_'))).toEqual(['save_failed']);
-  });
-});
-
-describe('statistics of a competition deleted with unsaved photos (review of 2026-12-24)', () => {
-  it('reports the failure, but no recovery', async () => {
-    const names: string[] = [];
-    const page = window as unknown as { _t?: { send: (name: string) => void } };
-    page._t = { send: (name) => { names.push(name); } };
-    onTestFinished(() => { delete page._t; });
-    storage.beforeWrite = (w) => {
-      if (w.kind === 'photo') throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
-    };
-    show(<AppApi />);
-    await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
-    const items = makeImageFiles('p', 1).map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
-    await act(async () => { fireEvent.paste(document.body, { clipboardData: { items } }); });
-    await waitFor(() => expect(names).toContain('save_failed'), { timeout: 10000 });
-
-    // By its text: the photo's own delete button has the same name, but only an icon.
-    fireEvent.click(screen.getByText(cs.common.delete, { selector: 'button' }));
-    fireEvent.click(await screen.findByRole('button', { name: cs.competition.delete.confirm }));
-    await waitFor(() => expect(names).toContain('competition_deleted'), { timeout: 10000 });
-    // The next competition is open and has nothing unsaved.
-    await waitFor(() => expect(screen.queryByText('p0.jpg')).toBeNull(), { timeout: 10000 });
-    expect(names.filter((name) => name.startsWith('save_'))).toEqual(['save_failed']);
-  });
-});
-
-describe('editor header (review F1 of PR #152, 2026-12-23)', () => {
-  it('shows the saving status in a header that wraps on a phone', async () => {
-    // jsdom has no layout, so this pins the styles that keep the chip inside
-    // the Paper at 320 px. Without them it sat past the edge and was cut off.
-    const gate = makeGate();
-    storage.beforeWrite = (w) => (w.kind === 'photo' ? gate.opened : undefined);
-    show(<AppApi />);
-    await screen.findByRole('heading', { level: 1 }, { timeout: 15000 });
-    const items = makeImageFiles('p', 1).map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
-    await act(async () => { fireEvent.paste(document.body, { clipboardData: { items } }); });
-    const chip = (await screen.findByText(cs.saveProblem.savingPhotos, {}, { timeout: 10000 })).closest('[role="status"]');
-    // The same row as the title, so the test would notice the chip moving out.
-    const row = chip!.parentElement!;
-    expect(row).toContainElement(screen.getByRole('heading', { level: 1 }));
-    expect(getComputedStyle(row).flexWrap).toBe('wrap');
-    expect(getComputedStyle(row).minWidth).toMatch(/^0(px)?$/);
-    await act(async () => { gate.open(); });
   });
 });
 

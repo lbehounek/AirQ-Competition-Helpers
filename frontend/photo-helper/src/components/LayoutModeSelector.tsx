@@ -83,7 +83,7 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
           onChange={handleModeChange}
           size="small"
           sx={{
-            height: 28,
+            minHeight: 28,
             '& .MuiToggleButton-root': {
               px: 1.25,
               py: 0.4,
@@ -100,7 +100,7 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
             <Tooltip title={t('layout.landscape.tooltip')} arrow placement="bottom">
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <CropLandscape fontSize="small" />
-                <span>{t('layout.landscape.short')}</span>
+                <span>{t('layout.landscape.name')} {t('layout.landscape.short')}</span>
               </Box>
             </Tooltip>
           </ToggleButton>
@@ -108,7 +108,7 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
             <Tooltip title={t('layout.portrait.tooltip')} arrow placement="bottom">
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <CropPortrait fontSize="small" />
-                <span>{t('layout.portrait.short')}</span>
+                <span>{t('layout.portrait.name')} {t('layout.portrait.short')}</span>
               </Box>
             </Tooltip>
           </ToggleButton>

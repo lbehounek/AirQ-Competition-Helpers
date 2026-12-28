@@ -11,10 +11,8 @@ frontend/src/
 │   ├── cs.json              ← Czech
 │   ├── index.ts             ← Types & exports
 │   └── README.md            ← This file
-├── contexts/
-│   └── I18nContext.tsx      ← Translation context
-└── components/
-    └── LanguageSwitcher.tsx ← Language selector
+└── contexts/
+    └── I18nContext.tsx      ← Translation context
 ```
 
 ## 📝 **Usage Examples**
@@ -28,7 +26,7 @@ function MyComponent() {
   
   return (
     <Typography variant="h1">
-      {t('app.title')} {/* → "Photo Helper" or "Foto Pomocník" */}
+      {t('app.title')} {/* → "Photo Editor" or "Foto editor" */}
     </Typography>
   );
 }
@@ -59,8 +57,8 @@ setLocale('cs'); // Switch to Czech
 ```json
 {
   "app": {
-    "title": "Photo Helper",
-    "subtitle": "Organize your navigation flight photos..."
+    "title": "Photo Editor",
+    "documentTitle": "Photo Editor · AirQ"
   },
   "photoFormat": {
     "title": "Photo Format:",
@@ -156,20 +154,7 @@ On app restart, the last selected language is restored.
 
 ## 🎨 **Language Switcher**
 
-The `LanguageSwitcher` component provides a card-based UI matching your app's design:
-
-```tsx
-import { LanguageSwitcher } from './components/LanguageSwitcher';
-
-// Use anywhere in your app
-<LanguageSwitcher />
-```
-
-Features:
-- Visual feedback for selected language
-- Flag emojis for easy recognition
-- Consistent styling with other selectors
-- Hover effects and transitions
+The language button is part of the shared bar (`ShellBar` in `@airq/shared-shell`); the app passes it `locale` and `setLocale`.
 
 ## 🛠️ **Implementation Details**
 

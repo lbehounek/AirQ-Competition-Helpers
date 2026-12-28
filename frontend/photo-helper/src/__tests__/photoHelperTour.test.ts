@@ -10,8 +10,8 @@ import {
 import en from '../locales/en.json';
 import cs from '../locales/cs.json';
 
-// Every tour.* key the feature references — steps + driver button labels + the
-// Help button. A missing key in either locale renders the raw key to users.
+// Every tour.* key the feature references — steps + driver button labels.
+// A missing key in either locale renders the raw key to users.
 const ALL_TOUR_KEYS = [
   'tour.next', 'tour.prev', 'tour.done',
   'tour.welcome.title', 'tour.welcome.body',
@@ -19,12 +19,11 @@ const ALL_TOUR_KEYS = [
   'tour.sets.titlePrecision', 'tour.sets.bodyPrecision',
   'tour.layout.title', 'tour.layout.body',
   'tour.edit.title', 'tour.edit.body',
-  'tour.modal.title', 'tour.modal.body',
   'tour.labels.title', 'tour.labels.body',
   'tour.tray.title', 'tour.tray.body',
   'tour.placeholder.title', 'tour.placeholder.body',
   'tour.export.title', 'tour.export.body',
-  'tour.help.title', 'tour.help.body', 'tour.help.button',
+  'tour.help.title', 'tour.help.body',
   'tour.editorTour.photo.title', 'tour.editorTour.photo.body',
   'tour.editorTour.controls.title', 'tour.editorTour.controls.body',
   'tour.editorTour.replay.title', 'tour.editorTour.replay.body',
@@ -92,7 +91,7 @@ describe('photoHelper first-run gate + scheduleAutoStartTour', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('auto-starts when unset, then never again after markTourSeen', () => {
+  it('fires when unset, then never again after markTourSeen', () => {
     expect(shouldAutoStartTour()).toBe(true);
     markTourSeen();
     expect(shouldAutoStartTour()).toBe(false);

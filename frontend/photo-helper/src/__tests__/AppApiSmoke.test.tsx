@@ -23,24 +23,21 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     sessionId: null,
     loading: false,
     error: null,
-    competitions: [],
     currentCompetition: null,
     storageStats: null,
-    isDesktopManaged: false,
+    saveStatus: 'idle' as const,
     // Callbacks referenced in deps arrays / the pmcSessionApi memo — never invoked
     // on the loading path, so bare stubs suffice.
     addPhotosToSet: vi.fn(), removePhoto: vi.fn(), updatePhotoState: vi.fn(),
     updateSetTitle: vi.fn(), updateSessionMode: vi.fn(), updateLayoutMode: vi.fn(),
-    updateSessionCompetitionName: vi.fn(), getSessionStats: vi.fn(), clearError: vi.fn(),
-    createNewCompetition: vi.fn(), switchToCompetition: vi.fn(), deleteCompetition: vi.fn(),
-    cleanupCandidates: vi.fn(), performCleanup: vi.fn(), dismissCleanup: vi.fn(),
+    getSessionStats: vi.fn(), clearError: vi.fn(),
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
     setCandidateFlag: vi.fn(), setCandidateLabel: vi.fn(), setCandidateFilename: vi.fn(),
     updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
     // Not invoked at mount — only from the pagehide/visibility handlers and
-    // the two desktop nav buttons, which `await` it. Stubbed so the mock keeps
+    // the two ways out in the bar, which `await` it. Stubbed so the mock keeps
     // the shape `UseCompetitionSystemResult` actually declares.
     flushPersistence: vi.fn(async () => null),
   }),

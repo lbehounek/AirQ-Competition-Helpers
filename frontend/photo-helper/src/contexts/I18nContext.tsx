@@ -40,7 +40,7 @@ const interpolate = (text: string, params?: Record<string, string | number>): st
   
   return Object.keys(params).reduce((result, key) => {
     const placeholder = `{{${key}}}`;
-    return result.replace(new RegExp(placeholder, 'g'), String(params[key]));
+    return result.replace(new RegExp(placeholder, 'g'), () => String(params[key]));
   }, text);
 };
 
@@ -70,9 +70,12 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({ children }) => {
           stored = window.localStorage.getItem('app-locale');
         }
 
+        // An older version stored the ISO code 'cs'; the apps share this value
+        // and use 'cz'.
+        const code = stored === 'cs' ? 'cz' : stored;
         const codes = SUPPORTED_LOCALES.map(l => l.code);
-        if (stored && (codes as string[]).includes(stored)) {
-          setLocaleState(stored as Locale);
+        if (code && (codes as string[]).includes(code)) {
+          setLocaleState(code as Locale);
         }
       } catch (e) {
         console.warn('Failed to load locale:', e);
@@ -85,6 +88,9 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({ children }) => {
   // Update translations when locale changes
   useEffect(() => {
     setTranslations(locales[locale]);
+    // The browser tab and screen readers follow the language as well.
+    document.documentElement.lang = locale === 'cz' ? 'cs' : 'en';
+    document.title = locales[locale].app.documentTitle;
   }, [locale]);
 
   // Sync menu language on mount and when locale changes
