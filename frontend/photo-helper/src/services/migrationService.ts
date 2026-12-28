@@ -45,12 +45,14 @@ export class MigrationService {
       }
 
       // Create first competition from existing session
-      const defaultName = getDefaultCompetitionName();
+      // The name the user gave it, if any: the list is where every page reads the
+      // name from, so a default there would replace it for good (2026-12-28).
+      const name = existingSession.competition_name?.trim() || getDefaultCompetitionName();
 
       // Prepare session with proper mode-specific sets for migration
       const migratedSession = this.prepareMigratedSession(existingSession);
 
-      const competition = await competitionService.createCompetition(defaultName, migratedSession);
+      const competition = await competitionService.createCompetition(name, migratedSession);
 
       // Clean up old session directory
       await this.cleanupOldSession();
@@ -58,7 +60,7 @@ export class MigrationService {
       return {
         migrated: true,
         competition,
-        message: `Successfully migrated existing session to "${defaultName}"`
+        message: `Successfully migrated existing session to "${name}"`
       };
 
     } catch (error) {

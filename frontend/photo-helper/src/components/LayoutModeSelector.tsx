@@ -78,6 +78,7 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
     return (
       <>
         <ToggleButtonGroup
+          color="primary"
           value={layoutMode}
           exclusive
           onChange={handleModeChange}

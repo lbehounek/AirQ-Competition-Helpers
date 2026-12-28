@@ -11,7 +11,7 @@ import { courseWarningText, type CourseWarning } from './corridors/courseWarning
 
 import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
 import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
-import { ShellBar, TourOffer, type ShellLocale, type ShellStep } from '@airq/shared-shell'
+import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { findCompetition } from '@airq/competitions'
 import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './onboarding/mapCorridorsTour'
 import { downloadKML } from './utils/exportKML'
@@ -261,6 +261,7 @@ function App() {
     flushSessionOnUnload,
     hasUnsavedSession,
     getLiveSession,
+    closeIfDeleted,
   } = useCorridorSessionOPFS(competitionId)
 
   // Read the competition's name from the list. It used to be read through Electron
@@ -277,13 +278,24 @@ function App() {
       const { root } = await opened.init()
       return (await findCompetition(opened, root, competitionId))?.name
     }
-    readName()
-      .then((name) => { if (name && !cancelled) setCompetitionName(name) })
-      .catch((err: unknown) => console.warn('[competition] name not available:', err))
-    return () => { cancelled = true }
+    // Reads can overlap when the user switches windows quickly; the last one started wins.
+    let latest = 0
+    const refresh = () => {
+      const run = ++latest
+      readName()
+        .then((name) => { if (name && !cancelled && run === latest) setCompetitionName(name) })
+        .catch((err: unknown) => console.warn('[competition] name not available:', err))
+    }
+    refresh()
+    // It can be renamed or deleted on the start page while the map stays open.
+    const stopWatching = watchPageReturn(() => {
+      refresh()
+      void closeIfDeleted()
+    })
+    return () => { cancelled = true; stopWatching() }
     // `storage` is not used here, only waited for: when the storage did not open at
     // first and a retry has opened it, the name can be read as well.
-  }, [competitionId, storage])
+  }, [competitionId, storage, closeIfDeleted])
 
   // An edit is saved once BOTH files are: session.json and map-picks.json, the
   // photo selection the editor opens with. The user sees one status for the two.
@@ -319,7 +331,8 @@ function App() {
   useEffect(() => reportSaveState(saveFailed), [reportSaveState, saveFailed])
   const loadErrorKind = loadError?.kind
   useEffect(() => {
-    if (loadErrorKind) track('session_load_failed', { kind: loadErrorKind })
+    // A deleted competition is not a failed load.
+    if (loadErrorKind && loadErrorKind !== 'deleted') track('session_load_failed', { kind: loadErrorKind })
   }, [loadErrorKind])
   // Subscribe to token changes so `getStyleForId` is re-evaluated once an
   // async-arriving Mapbox/Mapy key lands. Without this, the memo would stay
@@ -882,11 +895,15 @@ function App() {
     // The map stays usable during the waits below, so an edit may arrive
     // meanwhile. Repeat until a pass ends with nothing newer than what it stored.
     for (;;) {
+      // Another tab may have deleted the competition; then the map closes here.
+      await closeIfDeleted()
       const sessionSaved = await flushSession()
       // Read AFTER the wait. The markers of the render that handled the click would
       // replace a photo selected meanwhile with the older list, and the editor
       // would open without it (review, 2026-12-23).
       const live = getLiveSession()
+      // Closed or never opened: there is nothing to store and nobody to ask.
+      if (!live) return true
       try {
         // Write the CURRENT picks here, THEN flush — don't rely on the debounced
         // [markers] effect having already scheduled the latest snapshot. A photo
@@ -896,7 +913,7 @@ function App() {
         // footer counts it: the "18 selected, 17 arrived" bug. Re-scheduling here
         // makes the handoff file authoritative over the visible count;
         // flushPendingMapPicks immediately drains this write.
-        if (storage && competitionDir && live) {
+        if (storage && competitionDir) {
           // Stamp each pick with its TP set-break sheet here too — this write must
           // agree with the debounced [markers] effect, else a break toggled just
           // before sending would be dropped from the authoritative handoff file.
@@ -916,7 +933,7 @@ function App() {
       if (!sessionSaved) return false
       if (getLiveSession() === live && !hasUnsavedSession()) return true
     }
-  }, [flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
+  }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
@@ -982,8 +999,8 @@ function App() {
     track('save_retried')
     // Replaces a "not saved" message of a photo import, which would otherwise
     // stay on screen after it stopped being true.
-    if (await saveEverything()) setSnack({ severity: 'success', text: t('save.recovered') })
-  }, [saveEverything, t])
+    if (await saveEverything() && getLiveSession()) setSnack({ severity: 'success', text: t('save.recovered') })
+  }, [getLiveSession, saveEverything, t])
 
   // Phase 8a — mirror the in-memory photo markers into map-picks.json
   // every time they change. The writer debounces (300ms) so rapid flag
@@ -1802,7 +1819,9 @@ function App() {
               label={t('app.use1NmAfterSp')}
             />
           )}
-          <Box sx={{ flex: 1 }} />
+          {/* Results: a group of their own, so that they stay together at the right
+              end also when they wrap to a second row. */}
+          <Box sx={{ display: 'flex', flexWrap: 'inherit', gap: 1, ml: { sm: 'auto' } }}>
           {/* Answer sheet is meaningful only for Rally — Precision has no
               corridor "from-TP" notion (corridors are 100 m one-sided and
               the polygon is degenerate, so distances would be misleading,
@@ -1816,6 +1835,7 @@ function App() {
           {session?.geojson && (
             <Button {...TOOL_BUTTON} onClick={handlePrintMap} startIcon={<Print />}>{t('app.printMap')}</Button>
           )}
+          </Box>
         </Box>
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
@@ -1848,7 +1868,20 @@ function App() {
             </Box>
           </Alert>
         )}
-        <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw' }}>
+        <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw', position: 'relative' }}>
+          {/* Progress of a batch import, over the top edge of the map: the page
+              does not jump and the bar with its steps stays in sight. */}
+          {importProgress && importProgress.total > 0 && (
+            <Box role="status" sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}>
+              <LinearProgress
+                variant="determinate"
+                value={Math.round((importProgress.done / importProgress.total) * 100)}
+              />
+              <Box sx={{ bgcolor: 'primary.main', color: 'white', px: 2, py: 0.5, fontSize: 13 }}>
+                {t('photo.import.progress', { done: importProgress.done, total: importProgress.total })}
+              </Box>
+            </Box>
+          )}
           <Box
             sx={{ height: '100%', width: '100vw', position: 'relative' }}
             onDragOver={handleDragOver}
@@ -2084,22 +2117,13 @@ function App() {
         </DialogContent>
       </Dialog>
       {/* Phase 3 photo-import UX (docs/photo-map-culling).
-          LinearProgress sits below the controls row during a batch import.
-          Snackbar at top-right shows summary on completion + unsupported
-          hints. Both are non-blocking — user can keep working on the map. */}
-      {importProgress && importProgress.total > 0 && (
-        <Box sx={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 30 }}>
-          <LinearProgress
-            variant="determinate"
-            value={Math.round((importProgress.done / importProgress.total) * 100)}
-          />
-          <Box sx={{ bgcolor: 'primary.main', color: 'white', px: 2, py: 0.5, fontSize: 13 }}>
-            {t('photo.import.progress', { done: importProgress.done, total: importProgress.total })}
-          </Box>
-        </Box>
-      )}
+          The snackbar shows the summary on completion + unsupported hints. It is
+          at the bottom, as in the editor: at the top it covered the save state,
+          language and help in the bar. */}
       <TourOffer
-        open={tourOffered}
+        // It sits where the messages and the photos without GPS appear, and on a
+        // phone it would cover them. Whoever has those has already started.
+        open={tourOffered && snack === null && noGpsPhotos.length === 0}
         locale={locale}
         onStart={() => startTour('auto')}
         onClose={() => setTourOffered(false)}
@@ -2108,7 +2132,7 @@ function App() {
         open={snack !== null}
         autoHideDuration={snack?.severity === 'error' ? null : 6000}
         onClose={() => setSnack(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         {snack ? (
           <Alert severity={snack.severity} onClose={() => setSnack(null)} sx={{ width: '100%' }}>

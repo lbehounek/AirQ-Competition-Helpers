@@ -39,7 +39,9 @@ export function StepCard({ step, position, title, facts, picture, isNext, action
       onClick={onOpen}
       disabled={disabled}
       sx={{
-        flex: '1 1 0', minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', textAlign: 'left',
+        // Side by side only: stacked on a phone, a zero basis is a zero HEIGHT and
+        // `overflow: hidden` then left a thin line of each card (2026-12-28).
+        flex: { sm: '1 1 0' }, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', textAlign: 'left',
         bgcolor: 'background.paper', borderRadius: 3, overflow: 'hidden',
         // The same outer size with either border, so the cards stay level.
         border: isNext ? '2px solid' : '1px solid', p: isNext ? 0 : '1px',

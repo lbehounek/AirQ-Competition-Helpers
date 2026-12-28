@@ -120,7 +120,8 @@ export function NoGpsTray(props: NoGpsTrayProps) {
         bottom: 12,
         left: 12,
         zIndex: 25,
-        maxWidth: `${MAX_TRAY_WIDTH_VW}vw`,
+        // On a phone 20 % would be narrower than one thumbnail.
+        maxWidth: { xs: '45vw', sm: `${MAX_TRAY_WIDTH_VW}vw` },
         bgcolor: 'rgba(255,255,255,0.96)',
         display: 'flex',
         flexDirection: 'column',

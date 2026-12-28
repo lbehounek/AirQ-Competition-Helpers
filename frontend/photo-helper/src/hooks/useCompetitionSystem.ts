@@ -14,6 +14,7 @@ import { countBucket, track } from '@airq/shared-usage';
 import { reportMode } from '../usageReports';
 import { competitionService, type UnsavedPhoto } from '../services/competitionService';
 import { migrationService } from '../services/migrationService';
+import { watchPageReturn } from '@airq/shared-shell';
 import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { distributeRallyDrop } from '../utils/distributeRallyDrop';
@@ -395,6 +396,22 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     setCurrentCompetition(next);
   }, [publishSaveProblem]);
 
+  /**
+   * Close the open competition when it was deleted on the start page, and say
+   * so. Resolves to whether that happened. Keeping it open would let the user go
+   * on working on something that cannot be stored any more (2026-12-28).
+   */
+  const closeIfDeleted = useCallback(async (): Promise<boolean> => {
+    const id = currentCompetitionRef.current?.id;
+    if (!id || !await competitionService.wasDeleted(id)) return false;
+    const open = currentCompetitionRef.current;
+    if (open?.id !== id) return false;
+    setStartupFailure('not-found');
+    publishCompetition(null);
+    revokeSessionBlobUrls(open.session);
+    return true;
+  }, [publishCompetition]);
+
   // The start-up run in progress. React StrictMode mounts twice; two parallel
   // runs on empty storage would each create a first competition.
   const startupRunRef = useRef<Promise<void> | null>(null);
@@ -591,6 +608,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       return true;
     } catch (err) {
       console.error('Failed to save competition:', err);
+      if (await closeIfDeleted()) return false;
       // Only the newest snapshot speaks for the session: an older one that
       // failed is contained in the newer save, whose own result follows.
       if (currentCompetitionRef.current === competition) {
@@ -852,6 +870,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     const id = currentCompetitionRef.current?.id;
     if (!id) return;
     try {
+      if (await closeIfDeleted()) return;
       const index = await competitionService.getCompetitionsIndex();
       const name = index.competitions.find(c => c.id === id)?.name;
       const live = currentCompetitionRef.current;
@@ -862,22 +881,9 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     } catch (err) {
       console.warn('[useCompetitionSystem] reading the current name failed:', err);
     }
-  }, [publishCompetition, settleRunningSaves]);
+  }, [closeIfDeleted, publishCompetition, settleRunningSaves]);
 
-  useEffect(() => {
-    const onReturn = () => {
-      if (document.visibilityState === 'visible') void adoptNameFromIndex();
-    };
-    // Both are needed: a page restored from the back/forward cache fires
-    // `pageshow`, a tab that was only hidden fires `visibilitychange`.
-    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) onReturn(); };
-    document.addEventListener('visibilitychange', onReturn);
-    window.addEventListener('pageshow', onPageShow);
-    return () => {
-      document.removeEventListener('visibilitychange', onReturn);
-      window.removeEventListener('pageshow', onPageShow);
-    };
-  }, [adoptNameFromIndex]);
+  useEffect(() => watchPageReturn(() => void adoptNameFromIndex()), [adoptNameFromIndex]);
 
   /**
    * Free the files of photos an edit removed. `saved` is that edit's result:

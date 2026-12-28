@@ -121,6 +121,21 @@ describe('the competition in the bar', () => {
     expect(await opfs.text(INDEX)).toBe(text)
   })
 
+  // The name was read once, when the map opened, and a later rename in another
+  // tab or window stayed out of the bar and of the exported files.
+  it.each([
+    ['a tab shown again', () => document.dispatchEvent(new Event('visibilitychange'))],
+    ['a window next to the start page', () => window.dispatchEvent(new Event('focus'))],
+    ['the Back button', () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))],
+  ])('takes over a new name: %s', async (_what, comeBack) => {
+    await opfs.putText(INDEX, index('Původní'))
+    await open()
+    await until(() => label('home') === 'Původní')
+    await opfs.putText(INDEX, index('Nový název'))
+    await act(async () => { comeBack() })
+    await until(() => label('home') === 'Nový název')
+  })
+
   it('has its name in the desktop app', async () => {
     window.electronAPI = {
       competitions: { list: async () => JSON.parse(index('Plasy 2026')) },
@@ -137,7 +152,57 @@ describe('the competition in the bar', () => {
     await open()
     await wait(50)
     expect(label('home')).toBe('Soutěž')
-    expect(step('editor').disabled).toBe(false)
+    expect(step('editor').hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  // Review of 2026-12-28: the map stayed usable after the start page had deleted
+  // its competition, and an old bookmark made a new folder for it.
+  it('closes when the competition was deleted meanwhile, and writes nothing more', async () => {
+    await opfs.putText(INDEX, index('Smazaná'))
+    await opfs.putText('competitions/comp-1/session.json', '{}')
+    await open()
+    await until(() => label('home') === 'Smazaná')
+    // As the start page does it on the web: the empty folder stays.
+    const folder = await (await opfs.getDirectoryHandle('competitions')).getDirectoryHandle('comp-1')
+    for (const name of [...folder.children.keys()]) await folder.removeEntry(name)
+    const list = JSON.parse(index('x'))
+    await opfs.putText(INDEX, JSON.stringify({ ...list, competitions: list.competitions.slice(0, 1) }))
+
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await until(() => document.body.textContent!.includes('Soutěž nenalezena'))
+    await act(async () => { window.dispatchEvent(new Event('pagehide')) })
+    await wait(50)
+    expect([...folder.children.keys()]).toEqual([])
+  })
+
+  // Second review of 2026-12-28: leaving wrote the photo selection into the emptied folder.
+  it('writes nothing when it is left after its competition was deleted', async () => {
+    const goHome = vi.fn()
+    window.electronAPI = { goHome } as unknown as typeof window.electronAPI
+    await opfs.putText(INDEX, index('Smazaná'))
+    await opfs.putText('competitions/comp-1/session.json', '{}')
+    await open()
+    await until(() => label('home') === 'Smazaná')
+    // The selection written on opening must not be mistaken for a later one.
+    await wait(400)
+    const folder = await (await opfs.getDirectoryHandle('competitions')).getDirectoryHandle('comp-1')
+    for (const name of [...folder.children.keys()]) await folder.removeEntry(name)
+    const list = JSON.parse(index('x'))
+    await opfs.putText(INDEX, JSON.stringify({ ...list, competitions: list.competitions.slice(0, 1) }))
+
+    await click(step('home'))
+    await until(() => goHome.mock.calls.length > 0)
+    expect([...folder.children.keys()]).toEqual([])
+    expect(document.body.textContent).toContain('Soutěž nenalezena')
+  })
+
+  it('makes no folder for a competition that does not exist', async () => {
+    const list = JSON.parse(index('x'))
+    await opfs.putText(INDEX, JSON.stringify({ ...list, competitions: list.competitions.slice(0, 1) }))
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>))
+    await until(() => document.body.textContent!.includes('Soutěž nenalezena'))
+    expect(await opfs.text('competitions/comp-1/corridors/session.json')).toBeNull()
+    expect(opfs.children.has('competitions')).toBe(false)
   })
 
   it('leads to the start page when there is no competition', async () => {
@@ -145,7 +210,7 @@ describe('the competition in the bar', () => {
     const goHome = vi.fn()
     window.electronAPI = { goHome } as unknown as typeof window.electronAPI
     await open()
-    expect(step('editor').disabled).toBe(true)
+    expect(step('editor').getAttribute('aria-disabled')).toBe('true')
     await click(step('home'))
     await until(() => goHome.mock.calls.length > 0)
   })

@@ -1028,11 +1028,41 @@ function AppApi() {
       <Box
         data-testid="tools-row"
         sx={{
-          display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center',
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center',
           columnGap: { xs: 2, md: 3 }, rowGap: 1,
           px: { xs: 2, sm: 3 }, py: 1.25, bgcolor: 'background.paper', borderBottom: '1px solid #E2E8F0',
         }}
       >
+        {/* First, as on the map: loading files is where the work starts.
+            Import is always visible (mirrors map-corridors' "Select KML"
+            button) so the user has a click-or-drop entry point regardless of
+            grid state (feedback M., 2026-05-15). Shuffle stays track-only since
+            it's mode-specific. */}
+        <ToolGroup label={t('actions.title')} labelHidden>
+          <ImportPhotosControl
+            onFilesPicked={(files) => {
+              void handleAddCandidates(files, 'import');
+            }}
+            disabled={!addPhotosToCandidates}
+          />
+          {session.mode === 'track' && (
+            <Button
+              onClick={handleShuffle}
+              disabled={
+                loading ||
+                !supportsShuffle ||
+                (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1)
+              }
+              variant="outlined"
+              size="small"
+              startIcon={<Shuffle />}
+              sx={{ fontSize: '0.75rem', px: 1.5, py: 0.5, minWidth: 'auto' }}
+            >
+              {t('actions.shuffle.name')}
+            </Button>
+          )}
+        </ToolGroup>
+
         <ToolGroup label={t('mode.title')}>
           <ModeSelector currentMode={session.mode || 'track'} onModeChange={updateSessionMode} compact />
         </ToolGroup>
@@ -1063,34 +1093,6 @@ function AppApi() {
           </ToolGroup>
         )}
 
-        {/* Import is always visible (mirrors map-corridors' "Select KML"
-            button) so the user has a click-or-drop entry point regardless of
-            grid state (feedback M., 2026-05-15). Shuffle stays track-only since
-            it's mode-specific. */}
-        <ToolGroup label={t('actions.title')}>
-          <ImportPhotosControl
-            onFilesPicked={(files) => {
-              void handleAddCandidates(files, 'import');
-            }}
-            disabled={!addPhotosToCandidates}
-          />
-          {session.mode === 'track' && (
-            <Button
-              onClick={handleShuffle}
-              disabled={
-                loading ||
-                !supportsShuffle ||
-                (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1)
-              }
-              variant="outlined"
-              size="small"
-              startIcon={<Shuffle />}
-              sx={{ fontSize: '0.75rem', px: 1.5, py: 0.5, minWidth: 'auto' }}
-            >
-              {t('actions.shuffle.name')}
-            </Button>
-          )}
-        </ToolGroup>
       </Box>
 
       <Container maxWidth={false} sx={{ pt: 3, px: { xs: 2, sm: 3, md: 4, lg: 5 } }}>
@@ -1477,7 +1479,8 @@ function AppApi() {
         </Typography>
       </Box>
 
-      <TourOffer open={tourOffer} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      {/* On a phone it would lie under the messages at the bottom. */}
+      <TourOffer open={tourOffer && !(dropToast || dupToast || pdfError || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal

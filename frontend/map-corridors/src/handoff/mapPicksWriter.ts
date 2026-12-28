@@ -306,12 +306,20 @@ export function flushPendingMapPicks(): Promise<void> {
   return owed ? writeOwed(owed) : Promise.resolve()
 }
 
-/** Test-only — drains the module-level state between tests. */
-export function _resetMapPicksWriterForTests(): void {
+/**
+ * Forget picks that were not written yet, because their competition was deleted
+ * on the start page. Written now, they would put a file into its emptied folder.
+ */
+export function discardPendingMapPicks(): void {
   if (owed?.timer) clearTimeout(owed.timer)
   owed = null
   lastAttemptFailed = false
   publishSaveState()
+}
+
+/** Test-only — drains the module-level state between tests. */
+export function _resetMapPicksWriterForTests(): void {
+  discardPendingMapPicks()
   // A brand-new queue rather than a drain: a write the previous test left in
   // flight must not end up ordered AHEAD of the next test's writes.
   writeQueue = createSerialQueue()

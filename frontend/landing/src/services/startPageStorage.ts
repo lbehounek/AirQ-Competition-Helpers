@@ -35,6 +35,8 @@ export type CreatedCompetition = CompetitionMetadata & {
 export interface StartPageStorage {
   /** The list. Rejects when it cannot be read, and has changed nothing then. */
   getIndex(): Promise<CompetitionsIndex>
+  /** The list with the real last change of each competition, which the map never writes into it. */
+  withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex>
   /** Repairs not shown yet. Ask after `getIndex()`, which is what repairs. Never rejects. */
   takeRecovery(): Promise<RecoveryNotices>
   /** The user has read the notice. */

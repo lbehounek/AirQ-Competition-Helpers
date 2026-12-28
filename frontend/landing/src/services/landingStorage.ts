@@ -10,6 +10,7 @@ import {
   saveCompetitionsIndex,
   setActive,
   setDiscipline,
+  withFactsFromDisk,
 } from '@airq/competitions'
 import type {
   CleanupCandidate,
@@ -23,6 +24,7 @@ import type {
 import {
   createSerialQueue,
   initStorage,
+  withSessionLock,
   type DirectoryHandle,
   type SafeReadStorage,
   type SerialQueue,
@@ -180,6 +182,20 @@ export class LandingStorage implements StartPageStorage {
   }
 
   /**
+   * The list with the last change of each competition as it really was. Photo
+   * Placement saves without touching the list, so by the list alone a
+   * competition worked on for weeks looks untouched since it was created, right
+   * next to its Delete button (review of 2026-12-28).
+   */
+  async withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex> {
+    await this.initialize()
+    const competitions = await Promise.all(
+      index.competitions.map((c) => withFactsFromDisk(c, this.storage!, this.competitionsDir!)),
+    )
+    return { ...index, competitions }
+  }
+
+  /**
    * Competitions to suggest for deletion: untouched the longest, never the
    * active one, with last change and photo count read from disk.
    */
@@ -205,20 +221,32 @@ export class LandingStorage implements StartPageStorage {
     await this.deleteCompetition(id)
   }
 
-  /** Delete a competition with its photos. The entry stays if files remain. */
+  /**
+   * Delete a competition with its photos. The entry stays if files remain.
+   *
+   * When it was the open one, the one worked on last takes its place. The shared
+   * rule takes the first in the list, which is normally the oldest.
+   */
   async deleteCompetition(id: string): Promise<{ activeCompetitionId: string | null }> {
     await this.initialize()
 
-    const current = await this.getIndex()
-    if (!current.competitions.some((c) => c.id === id)) {
-      throw new Error(`Competition not found: ${id}`)
-    }
+    // Held until the list is written: an editor finishing a save in between would
+    // still find the competition listed and put its session back into the folder.
+    return withSessionLock(id, async () => {
+      const current = await this.getIndex()
+      // Deleted by another tab meanwhile: the user has what they asked for.
+      if (!current.competitions.some((c) => c.id === id)) return { activeCompetitionId: current.activeCompetitionId }
 
-    await this.clearCompetitionDir(id)
-
-    const { index: next } = removeCompetition(current, id)
-    await this.writeIndex(next)
-    return { activeCompetitionId: next.activeCompetitionId }
+      let { index: next } = removeCompetition(current, id)
+      if (current.activeCompetitionId === id && next.competitions.length > 1) {
+        const changed = (c: CompetitionMetadata) => Date.parse(c.lastModified) || 0
+        const { competitions } = await this.withRealDates(next)
+        next = setActive(next, competitions.reduce((a, b) => (changed(b) > changed(a) ? b : a)).id)
+      }
+      await this.clearCompetitionDir(id)
+      await this.writeIndex(next)
+      return { activeCompetitionId: next.activeCompetitionId }
+    })
   }
 
   async setActive(id: string): Promise<void> {
@@ -244,12 +272,15 @@ export class LandingStorage implements StartPageStorage {
     // must not fail the rename, and a damaged one is left as it is.
     try {
       const dir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, { create: false })
-      const session = await this.storage!.readJSONResult<Record<string, unknown>>(dir, 'session.json')
-      if (session.status !== 'ok' || !session.data || typeof session.data !== 'object') return
-      await this.storage!.writeJSON(dir, 'session.json', {
-        ...session.data,
-        competition_name: next.competitions.find((c) => c.id === id)!.name,
-        updatedAt: new Date().toISOString(),
+      // The editor may be saving the same file in another tab.
+      await withSessionLock(id, async () => {
+        const session = await this.storage!.readJSONResult<Record<string, unknown>>(dir, 'session.json')
+        if (session.status !== 'ok' || !session.data || typeof session.data !== 'object') return
+        await this.storage!.writeJSON(dir, 'session.json', {
+          ...session.data,
+          competition_name: next.competitions.find((c) => c.id === id)!.name,
+          updatedAt: new Date().toISOString(),
+        })
       })
     } catch (e) {
       console.error('The name was not copied into the session:', e)

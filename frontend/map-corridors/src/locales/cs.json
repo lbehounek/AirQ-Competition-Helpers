@@ -35,7 +35,7 @@
       },
       "maptools": {
         "title": "7. Nástroje mapy",
-        "body": "Přepněte podkladovou mapu (Mapa / Satelit), přetáhněte na mapu fotku nebo pozemní značku, dvojklikem na značku zobrazíte náhled ve plném rozlišení, tažením značky posunete špendlík objektu a z lišty otevřete „Zobrazit odpovědní list“, „Tisk mapy“ nebo „Exportovat KML“. Vytisknutá mapa i exportované KML nesou název každé fotky — přejmenování fotky v seznamu (nebo přiřazení štítku odpovědního listu) proto rozhoduje o tom, jak bude export čitelný."
+        "body": "Přepněte podkladovou mapu (Mapa / Satelit), přetáhněte na mapu fotku nebo pozemní značku, dvojklikem na značku zobrazíte náhled ve plném rozlišení, tažením značky posunete špendlík objektu a z lišty otevřete „Odpovědní list“, „Tisk mapy“ nebo „Exportovat KML“. Vytisknutá mapa i exportované KML nesou název každé fotky — přejmenování fotky v seznamu (nebo přiřazení štítku odpovědního listu) proto rozhoduje o tom, jak bude export čitelný."
       },
       "keyboard": {
         "title": "8. Ovládání mapy klávesnicí",
@@ -60,7 +60,7 @@
       "chooseSatellite": "Vybrat poskytovatele satelitních snímků"
     },
     "dropHint": "Přetáhněte KML nebo fotky",
-    "answerSheet": "Zobrazit odpovědní list",
+    "answerSheet": "Odpovědní list",
     "dragToPlace": "Přetáhněte na mapu: fotka",
     "use1NmAfterSp": "Koridor začíná 1 NM po SP",
     "dragToPlaceGround": "Přetáhněte na mapu: znak",
@@ -231,6 +231,10 @@
     "failedDetail": "Poslední změny se nepodařilo uložit, jsou jen v tomto okně. Zkontrolujte volné místo na disku a zkuste je uložit znovu. Okno zatím nezavírejte."
   },
   "load": {
+    "deleted": {
+      "title": "Soutěž nenalezena",
+      "body": "Možná byla smazána, nebo vznikla v jiném prohlížeči či na jiném počítači. Vraťte se na začátek a soutěž vyberte tam."
+    },
     "retry": "Zkusit znovu",
     "loading": "Načítám…",
     "unavailable": {

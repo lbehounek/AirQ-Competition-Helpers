@@ -3,6 +3,7 @@
 // a step name or a bar button is changed here, never in one of the apps.
 export { ShellBar } from './ShellBar';
 export type { ShellBarProps, ShellSaveStatus, ShellStep } from './ShellBar';
+export { watchPageReturn } from './pageReturn';
 export { StepIcon } from './StepIcon';
 export { TourOffer } from './TourOffer';
 export { shellText, tourProgressText } from './texts';

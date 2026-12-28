@@ -161,6 +161,11 @@ test.describe('Start page — core flow', () => {
         await page.setViewportSize({ width, height })
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(extra, `${state} at ${width} px`).toBeLessThanOrEqual(0)
+        // 2026-12-28: stacked cards had no height and showed as two thin lines.
+        for (const card of await page.locator('[data-card]').all()) {
+          const cut = await card.evaluate((el) => el.scrollHeight - el.clientHeight)
+          expect(cut, `${state} at ${width} px, content cut off a card`).toBeLessThanOrEqual(0)
+        }
       }
     }
     for (const which of ['Czech', 'English']) {

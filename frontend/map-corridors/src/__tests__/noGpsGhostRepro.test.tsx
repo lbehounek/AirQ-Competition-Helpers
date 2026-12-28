@@ -106,6 +106,7 @@ vi.mock('@airq/shared-storage', () => ({
   initStorage: async () => storage,
   loadOrCreateSessionId: () => 'legacy-session',
   deletePhotoThumb: async () => {},
+  wasCompetitionDeleted: async () => false,
 }))
 
 // Imported after the mock is registered so the hook binds to the double.

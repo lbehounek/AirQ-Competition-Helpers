@@ -28,11 +28,15 @@ Rules:
 3. **`saveStatus="saved"` only when it is true**: nothing pending and something was
    written in this visit. Otherwise `idle`.
 4. **A tour never starts by itself.**
-5. A page may come back from the browser's memory (Back button). State such as
+5. A page left open must notice that its competition was renamed or deleted on the
+   start page: `watchPageReturn` (shared-shell) says when to look,
+   `wasCompetitionDeleted` (shared-storage) says whether to close. Never write into
+   the folder of a deleted competition: one file brings it back into the list.
+6. A page may come back from the browser's memory (Back button). State such as
    `leavingTo` has to be reset on `pageshow` with `persisted`.
-6. New usage events need an entry in the relay's allow list (`relay/a.php`) and its
+7. New usage events need an entry in the relay's allow list (`relay/a.php`) and its
    upload, otherwise they are thrown away: see `docs/analytics.md`.
-7. Check 320, 375, 440 px and landscape after every change of the bar.
+8. Check 320, 375, 440 px and landscape after every change of the bar.
 
 The start page of the Windows app is `frontend/landing` too. A difference between the web and
 Windows belongs into `landing/src/services/platform.ts` or, for a text, under `desktop` in

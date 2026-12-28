@@ -92,21 +92,39 @@ function LandingMain() {
   // The list is reloaded after every change; the offer counts once per visit.
   const cleanupReported = useRef(false)
 
+  // Loads overlap when the user changes something before the first one has looked
+  // into every folder. The last one started wins; an older one would bring back
+  // the competition just deleted, or a spinner that never ends (2026-12-28).
+  const latestLoad = useRef(0)
+
   const reload = useCallback(async () => {
+    const run = ++latestLoad.current
+    const outdated = () => run !== latestLoad.current
     setLoading(true)
     try {
       const next = await storage.getIndex()
+      if (outdated()) return
       setIndex(next)
       setLoadFailed(false)
       const openId = next.activeCompetitionId
-      if (openId) setProgress({ id: openId, data: await storage.getProgress(openId) })
-      const candidates = await storage.getCleanupCandidates(next)
+      if (openId) {
+        const data = await storage.getProgress(openId)
+        if (outdated()) return
+        setProgress({ id: openId, data })
+      }
+      // After the open competition is on screen: it needs a look into every folder.
+      const dated = await storage.withRealDates(next)
+      if (outdated()) return
+      setIndex(dated)
+      const candidates = await storage.getCleanupCandidates(dated)
+      if (outdated()) return
       setCleanupCandidates(candidates)
       if (candidates.length > 0 && !cleanupReported.current) {
         cleanupReported.current = true
         track('cleanup_offered', { count: countBucket(candidates.length) })
       }
     } catch (e) {
+      if (outdated()) return
       console.error('Failed to load competitions:', e)
       setLoadFailed(true)
       track('list_load_failed')
@@ -120,7 +138,7 @@ function LandingMain() {
       const { cause, competitionCount } = repaired.index
       track('recovery_shown', { cause, count: countBucket(competitionCount) })
     }
-    setLoading(false)
+    if (!outdated()) setLoading(false)
   }, [])
 
   /** Take a notice off the page; the Windows app then stops keeping it. */
@@ -170,6 +188,12 @@ function LandingMain() {
     }
   }
 
+  // The message is at the top, the button may have been in the list at the bottom.
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'center' })
+  }, [error])
+
   /** Show why a change was not stored, in the user's language. */
   const reportActionFailure = (action: CompetitionAction, e: unknown) => {
     // A delete has a fixed, translated text: the reasons thrown there (files
@@ -182,14 +206,29 @@ function LandingMain() {
     if (action !== 'rename') track('competition_action_failed', { action })
   }
 
-  /** Run a change, then show the new state. Resolves to false when it failed. */
-  const change = async (action: CompetitionAction, run: () => Promise<unknown>, done?: () => void) => {
+  /** Whether another tab deleted it. Not being able to tell counts as no. */
+  const isGone = async (id: string): Promise<boolean> => {
+    try {
+      return !(await storage.getIndex()).competitions.some((c) => c.id === id)
+    } catch {
+      return false
+    }
+  }
+
+  /** Run a change of `id`, then show the new state. Resolves to false when it failed. */
+  const change = async (action: CompetitionAction, id: string, run: () => Promise<unknown>, done?: () => void) => {
     setError(null)
     try {
       await run()
       done?.()
     } catch (e) {
       console.error(`Competition action failed (${action}):`, e)
+      if (await isGone(id)) {
+        // Trying again could never work, so the page shows the list as it is now.
+        setError(t('competition.gone'))
+        await reload()
+        return false
+      }
       reportActionFailure(action, e)
       return false
     }
@@ -242,7 +281,7 @@ function LandingMain() {
   const others = competitions.filter((c) => c.id !== activeId)
   /** Open another competition here, on the start page. */
   const select = (id: string) =>
-    change('select', () => storage.setActive(id), () => { track('competition_selected'); setCreating(false) })
+    change('select', id, () => storage.setActive(id), () => { track('competition_selected'); setCreating(false) })
   const olderList = platform.isDesktop ? (
     <CompetitionLibrary
       // Mounted anew like the list below, which here empties the search field.
@@ -273,14 +312,16 @@ function LandingMain() {
     <>
       <LandingBar
         competition={active && { name: active.name, discipline }}
+        // Not "New competition" while it is not known whether there is one.
+        competitionUnknown={loadFailed || index === null}
         leavingTo={leavingTo}
         onNavigate={(step) => { if (active && step !== 'home') open(step, active.id, discipline) }}
       />
 
       <Container component="main" maxWidth="md" sx={{ pt: { xs: 3, sm: 5 }, pb: 6 }}>
-        <Stack spacing={3}>
+        <Stack spacing={3} useFlexGap>
           {error && (
-            <Alert severity="error" onClose={() => setError(null)} closeText={t('app.close')}>
+            <Alert ref={errorRef} severity="error" onClose={() => setError(null)} closeText={t('app.close')}>
               {error}
             </Alert>
           )}
@@ -341,9 +382,9 @@ function LandingMain() {
                 key={active.id}
                 competition={active}
                 discipline={discipline}
-                onRename={(name) => change('rename', () => storage.rename(active.id, name))}
+                onRename={(name) => change('rename', active.id, () => storage.rename(active.id, name))}
                 onDiscipline={async (next) => {
-                  await change('discipline', () => storage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
+                  await change('discipline', active.id, () => storage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
                 }}
                 onDelete={() => setToDelete(active)}
               />
@@ -387,7 +428,7 @@ function LandingMain() {
             <DeleteDialog
               name={toDelete.name}
               onConfirm={async () => {
-                await change('delete', () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
+                await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
               }}
               onClose={() => setToDelete(null)}
             />
