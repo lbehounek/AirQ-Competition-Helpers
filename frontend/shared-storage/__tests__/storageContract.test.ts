@@ -10,7 +10,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wasCompetitionDeleted, withSessionLock } from '../src/competitionFolder';
 import { ElectronStorage } from '../src/electronStorage';
 import { OPFSStorage } from '../src/opfsStorage';
 import type { SafeReadStorage, StorageHandles } from '../src/types';
@@ -150,6 +151,38 @@ describe.each([
     await expect(storage.getPhotoBlob(photos, 'nope')).rejects.toMatchObject({
       name: 'NotFoundError',
     });
+  });
+
+  // A yes closes the user's work, so everything uncertain has to be a no (2026-12-28).
+  it.each<[string, boolean, string | null, string[]]>([
+    ['listed', false, '{"competitions":[{"id":"c1"}]}', ['session.json']],
+    ['listed, although its delete stopped half way', false, '{"competitions":[{"id":"c1"}]}', ['photos/a.jpg']],
+    ['not listed, but its session is there', false, '{"competitions":[]}', ['session.json']],
+    ['not listed and its folder has no session', true, '{"competitions":[]}', ['photos/a.jpg']],
+    ['not listed and without a folder', true, '{"competitions":[{"id":"other"}]}', []],
+    ['in a damaged list', false, '{"competitions":[', []],
+    ['in a list that is missing', false, null, []],
+  ])('tells whether a competition was deleted: %s', async (_case, deleted, index, files) => {
+    if (index !== null) await backend.putRaw('competitions-index.json', index);
+    for (const file of files) await backend.putRaw(`competitions/c1/${file}`, '{}');
+    expect(await wasCompetitionDeleted(storage, handles.root, 'c1')).toBe(deleted);
+  });
+});
+
+describe('withSessionLock', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('asks the browser for the lock of that one competition and returns the result', async () => {
+    const request = vi.fn((_name: string, run: () => Promise<unknown>) => run());
+    vi.stubGlobal('navigator', { locks: { request } });
+    expect(await withSessionLock('c1', async () => 7)).toBe(7);
+    expect(request.mock.calls.map(([name]) => name)).toEqual(['airq-session-c1']);
+  });
+
+  it('runs without locks where the browser has none, and passes a failure on', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await withSessionLock('c1', async () => 7)).toBe(7);
+    await expect(withSessionLock('c1', async () => { throw new Error('disk full'); })).rejects.toThrow('disk full');
   });
 });
 
