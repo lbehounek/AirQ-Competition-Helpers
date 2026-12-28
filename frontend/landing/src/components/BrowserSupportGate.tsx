@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { Alert, Button, Container, Link, Stack, Typography } from '@mui/material'
 import { track } from '@airq/shared-usage'
 import { useI18n } from '../contexts/I18nContext'
+import { LandingBar } from './LandingBar'
 
 /**
  * Does this browser have OPFS at all?
@@ -25,7 +26,10 @@ export function BrowserSupportGate({ children }: { children: ReactNode }) {
 
   if (!supported) {
     return (
-      <Container maxWidth="sm" sx={{ pt: 10 }}>
+      <>
+      {/* Also here, for the language: the message has to be understood. */}
+      <LandingBar competition={null} onNavigate={() => {}} />
+      <Container maxWidth="sm" sx={{ pt: 5 }}>
         <Alert severity="warning" sx={{ borderRadius: 2 }}>
           <Stack spacing={2}>
             <Typography variant="h6" sx={{ fontWeight: 700 }}>
@@ -45,6 +49,7 @@ export function BrowserSupportGate({ children }: { children: ReactNode }) {
           </Stack>
         </Alert>
       </Container>
+      </>
     )
   }
 

@@ -1,34 +1,22 @@
 {
   "app": {
     "title": "Navigation Flying Tools",
-    "subtitle": "Select a competition and application",
     "browserUnsupported": {
       "title": "Unsupported browser",
       "body": "This application requires a modern browser with OPFS (Origin Private File System) support. Please use Chrome 108+, Edge 108+, Safari 15.2+, or Firefox 111+, or download the desktop version.",
       "downloadDesktop": "Download desktop version"
-    }
-  },
-  "corridors": {
-    "title": "Photo Placement",
-    "desc": "Locate competition photos on the track"
-  },
-  "helper": {
-    "title": "Photo Editor",
-    "desc": "Organize and label competition photos"
+    },
+    "documentTitle": "Competition preparation · AirQ",
+    "intro": "Place competition photos on the route, arrange them and print them. The photos stay in your browser."
   },
   "competition": {
-    "label": "Competition",
-    "new": "+ New Competition",
-    "loading": "Loading...",
-    "empty": "No competitions — create one",
-    "promptName": "New competition name:",
-    "defaultName": "Competition",
-    "selectFirst": "Select a competition first",
+    "new": "Start a new competition",
+    "loading": "Loading the competition…",
     "deleteBtn": "Delete",
     "confirmDelete": "Delete",
     "cancelDelete": "Cancel",
     "create": "Create",
-    "deleteConfirmText": "Delete \"{{name}}\"? This cannot be undone.",
+    "deleteConfirmText": "“{{name}}” will be deleted with all its photos. This cannot be undone.",
     "deleteFailed": "The competition could not be deleted. Please try again.",
     "cleanupAction": "Clean up",
     "cleanupDismiss": "Dismiss",
@@ -53,7 +41,24 @@
     "recoveredDamaged": "The list of competitions was damaged, so we rebuilt it from your saved data. Competitions found: {{count}}.",
     "recoveredMissing": "The list of competitions was missing, so we rebuilt it from your saved data. Competitions found: {{count}}.",
     "recoveredNone": "The list of competitions was damaged and no competitions were found in storage.",
-    "recoveredCheckDiscipline": "We do not know the discipline of these competitions, so they are shown as Rally. Check it before you open them: {{names}}"
+    "recoveredCheckDiscipline": "We do not know the discipline of these competitions, so they are shown as Rally. Check it before you open them: {{names}}",
+    "newTitle": "New competition",
+    "name": "Competition name",
+    "namePlaceholder": "e.g. Spring Rally 2027",
+    "discipline": "Discipline",
+    "start": "Start with photo placement",
+    "starting": "Creating the competition…",
+    "newKeepsOld": "“{{name}}” stays saved among the older competitions.",
+    "rename": "Rename",
+    "renameSave": "Save the name",
+    "older": "Older competitions ({{count}})",
+    "olderOpen": "Open",
+    "olderOpenNamed": "Open the competition {{name}}",
+    "deleteNamed": "Delete the competition {{name}}",
+    "changed": "Changed {{date}}",
+    "deleteTitle": "Delete the competition?",
+    "deleting": "Deleting…",
+    "saving": "Saving…"
   },
   "discipline": {
     "precision": "Precision",
@@ -70,5 +75,20 @@
     "never": "We never send photos, files, routes or competition names.",
     "storage": "The measuring stores nothing in your browser. We do not give the data to advertising companies.",
     "signal": "If your browser sends the Global Privacy Control signal, we measure nothing."
+  },
+  "progress": {
+    "route": "Route loaded",
+    "noRoute": "No route yet",
+    "placed": "Photos on the map: {{count}}",
+    "noPhotos": "No photos yet",
+    "withoutPosition": "Photos without a position: {{count}}",
+    "track": "Track photos: {{count}}",
+    "turning": "Turning point photos: {{count}}",
+    "waiting": "Photos not on a sheet: {{count}}",
+    "unknown": "The progress could not be read",
+    "continue": "Continue",
+    "begin": "Start",
+    "open": "Open",
+    "opening": "Opening…"
   }
 }

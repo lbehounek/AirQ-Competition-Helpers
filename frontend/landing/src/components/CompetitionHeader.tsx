@@ -1,0 +1,77 @@
+import { useState, type FormEvent } from 'react'
+import { Box, Button, CircularProgress, TextField, Typography } from '@mui/material'
+import CheckIcon from '@mui/icons-material/Check'
+import CloseIcon from '@mui/icons-material/Close'
+import DeleteIcon from '@mui/icons-material/DeleteOutlined'
+import EditIcon from '@mui/icons-material/EditOutlined'
+import { MAX_NAME_LENGTH, type CompetitionMetadata, type Discipline } from '@airq/competitions'
+import { useI18n } from '../contexts/I18nContext'
+import { DisciplineToggle } from './DisciplineToggle'
+
+interface Props {
+  competition: CompetitionMetadata
+  discipline: Discipline
+  /** Resolves to false when the name was not stored; the typed text then stays. */
+  onRename: (name: string) => Promise<boolean>
+  onDiscipline: (next: Discipline) => Promise<void>
+  onDelete: () => void
+}
+
+/** Name, discipline and removal of the open competition. The only place to change them. */
+export function CompetitionHeader({ competition, discipline, onRename, onDiscipline, onDelete }: Props) {
+  const { t } = useI18n()
+  /** The text being edited; null while the name is only shown. */
+  const [draft, setDraft] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    const name = draft?.trim()
+    if (busy || !name) return
+    if (name !== competition.name) {
+      setBusy(true)
+      const stored = await onRename(name)
+      setBusy(false)
+      if (!stored) return
+    }
+    setDraft(null)
+  }
+
+  const changeDiscipline = async (next: Discipline) => {
+    setBusy(true)
+    await onDiscipline(next)
+    setBusy(false)
+  }
+
+  if (draft !== null) {
+    return (
+      <Box component="form" onSubmit={save} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+        <TextField
+          autoFocus
+          size="small"
+          label={t('competition.name')}
+          value={draft}
+          disabled={busy}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape' && !busy) setDraft(null) }}
+          slotProps={{ htmlInput: { maxLength: MAX_NAME_LENGTH } }}
+          sx={{ flex: '1 1 220px', minWidth: 0 }}
+        />
+        <Button type="submit" variant="contained" disabled={busy || !draft.trim()} startIcon={busy ? <CircularProgress size={18} color="inherit" /> : <CheckIcon />}>
+          {t(busy ? 'competition.saving' : 'competition.renameSave')}
+        </Button>
+        <Button startIcon={<CloseIcon />} onClick={() => setDraft(null)} disabled={busy}>{t('competition.cancelDelete')}</Button>
+      </Box>
+    )
+  }
+
+  return (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+      <Typography variant="h4" component="h1" sx={{ minWidth: 0, overflowWrap: 'anywhere', mr: 1 }}>{competition.name}</Typography>
+      <DisciplineToggle value={discipline} onChange={changeDiscipline} disabled={busy} />
+      <Box sx={{ flexGrow: 1 }} />
+      <Button size="small" startIcon={<EditIcon />} onClick={() => setDraft(competition.name)} disabled={busy} sx={{ px: 1.5 }}>{t('competition.rename')}</Button>
+      <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={onDelete} disabled={busy} sx={{ px: 1.5 }}>{t('competition.deleteBtn')}</Button>
+    </Box>
+  )
+}

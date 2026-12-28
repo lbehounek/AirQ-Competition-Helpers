@@ -16,6 +16,7 @@ import {
   COMPETITIONS_INDEX_BACKUP_FILE,
   COMPETITIONS_INDEX_FILE,
   CompetitionsIndexUnavailableError,
+  findCompetition,
   loadCompetitionsIndex,
   saveCompetitionsIndex,
 } from '../src/index.ts';
@@ -305,5 +306,22 @@ describe('the backup of the index', () => {
     const index = { competitions: [entry(RALLY, 'Plzeň')], activeCompetitionId: RALLY, version: 1 };
     await expect(saveCompetitionsIndex(storage, location, index)).resolves.toBeUndefined();
     expect(await stored()).toEqual(index);
+  });
+});
+
+// 2026-12-28: Photo Placement had no name of the competition on the web.
+describe('findCompetition', () => {
+  it('finds one entry of the list', async () => {
+    await saveCompetitionsIndex(storage, location, { version: 1, activeCompetitionId: RALLY, competitions: [entry(RALLY, 'Plzeň'), entry(PRECISION, 'Brno')] });
+    expect((await findCompetition(storage, location.root, PRECISION))?.name).toBe('Brno');
+    expect(await findCompetition(storage, location.root, 'comp-unknown')).toBeNull();
+  });
+  it('answers null and writes nothing when the list is damaged or missing', async () => {
+    await putTwoCompetitions();
+    expect(await findCompetition(storage, location.root, RALLY)).toBeNull();
+    expect(await root.text(COMPETITIONS_INDEX_FILE)).toBeNull();
+    await root.putText(COMPETITIONS_INDEX_FILE, '{"compet');
+    expect(await findCompetition(storage, location.root, RALLY)).toBeNull();
+    expect(await root.text(COMPETITIONS_INDEX_FILE)).toBe('{"compet');
   });
 });

@@ -341,3 +341,21 @@ describe('validateIndex drops malformed elements', () => {
     expect(ops.validateIndex({ competitions: 'nope' }).competitions).toEqual([]);
   });
 });
+
+describe('renameCompetition', () => {
+  const index = makeIndex([makeMetadata({ id: 'a', name: 'Old' }), makeMetadata({ id: 'b', name: 'Other' })], 'a');
+
+  it('changes the name and the last change of that one competition only', () => {
+    const next = ops.renameCompetition(index, 'a', '  Nová rally ', { now: '2026-05-01T00:00:00.000Z' });
+    expect(next.competitions[0]).toEqual({ ...index.competitions[0], name: 'Nová rally', lastModified: '2026-05-01T00:00:00.000Z' });
+    expect(next.competitions[1]).toEqual(index.competitions[1]);
+    expect(next.activeCompetitionId).toBe('a');
+  });
+  it('cuts the name where the Windows app does', () => {
+    expect(ops.renameCompetition(index, 'a', 'x'.repeat(80)).competitions[0].name).toHaveLength(ops.MAX_NAME_LENGTH);
+  });
+  it('refuses a blank name and an unknown competition', () => {
+    expect(() => ops.renameCompetition(index, 'a', '   ')).toThrow(/empty/);
+    expect(() => ops.renameCompetition(index, 'zz', 'X')).toThrow(/not found/);
+  });
+});

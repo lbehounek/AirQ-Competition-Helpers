@@ -6,6 +6,7 @@ import {
   isStillCandidate,
   loadCompetitionsIndex,
   removeCompetition,
+  renameCompetition,
   saveCompetitionsIndex,
   setActive,
   setDiscipline,
@@ -27,6 +28,16 @@ import {
   type SerialQueue,
   type StorageHandles,
 } from '@airq/shared-storage'
+
+import { editorProgress, mapProgress, type EditorProgress, type MapProgress } from './progress'
+
+/** What the start page shows about the open competition. Null: could not be read. */
+export interface CompetitionProgress {
+  map: MapProgress | null
+  editor: EditorProgress | null
+  /** Small pictures of the first photos on the sheets, as many as could be read. */
+  thumbs: Blob[]
+}
 
 type EmptySession = {
   id: string
@@ -120,7 +131,7 @@ export class LandingStorage {
     await saveCompetitionsIndex(this.storage!, this.location, index)
   }
 
-  async createCompetition(name: string): Promise<CompetitionMetadata> {
+  async createCompetition(name: string, discipline?: Discipline): Promise<CompetitionMetadata> {
     await this.initialize()
 
     // Before anything is created: if the list cannot be read, the new directory
@@ -129,7 +140,7 @@ export class LandingStorage {
     // would report the directory created in between as a recovered competition.
     const current = await this.getIndex()
 
-    const metadata = createMetadata({ name })
+    const metadata = createMetadata({ name, discipline })
     const compDir = await this.storage!.getDirectoryHandle(
       this.competitionsDir!,
       metadata.id,
@@ -223,6 +234,67 @@ export class LandingStorage {
     const current = await this.getIndex()
     const next = setDiscipline(current, id, discipline)
     await this.writeIndex(next)
+  }
+
+  /**
+   * Rename a competition in the list, which is where every part of the app reads
+   * the name, and in the editor's session, which is used to rebuild a lost list.
+   */
+  async rename(id: string, name: string): Promise<void> {
+    const next = renameCompetition(await this.getIndex(), id, name)
+    await this.writeIndex(next)
+    // Best effort, as in the Windows app: a session that is missing or damaged
+    // must not fail the rename, and a damaged one is left as it is.
+    try {
+      const dir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, { create: false })
+      const session = await this.storage!.readJSONResult<Record<string, unknown>>(dir, 'session.json')
+      if (session.status !== 'ok' || !session.data || typeof session.data !== 'object') return
+      await this.storage!.writeJSON(dir, 'session.json', {
+        ...session.data,
+        competition_name: next.competitions.find((c) => c.id === id)!.name,
+        updatedAt: new Date().toISOString(),
+      })
+    } catch (e) {
+      console.error('The name was not copied into the session:', e)
+    }
+  }
+
+  /**
+   * How far the competition is, from the files of both apps. Never rejects: the
+   * summary is a help on the way to an app, not a condition for opening it.
+   */
+  async getProgress(id: string): Promise<CompetitionProgress> {
+    await this.initialize()
+    const storage = this.storage!
+    const folder = (parent: DirectoryHandle, name: string) => storage.getDirectoryHandle(parent, name, { create: false })
+    /** `missing` is a competition in which that app was not opened yet, hence `{}`. */
+    const read = async (path: string[]): Promise<unknown> => {
+      try {
+        const dir = await path.reduce(async (parent, name) => folder(await parent, name), folder(this.competitionsDir!, id))
+        const result = await storage.readJSONResult<unknown>(dir, 'session.json')
+        return result.status === 'ok' ? result.data : result.status === 'missing' ? {} : null
+      } catch (e) {
+        return (e as { name?: string } | null)?.name === 'NotFoundError' ? {} : null
+      }
+    }
+    const [mapSession, editorSession] = await Promise.all([read(['corridors']), read([])])
+    const editor = editorProgress(editorSession)
+    return { map: mapProgress(mapSession), editor, thumbs: await this.readThumbs(id, editor?.photoIds ?? []) }
+  }
+
+  /** The small pictures the apps have already made; photos without one are skipped. */
+  private async readThumbs(id: string, photoIds: string[]): Promise<Blob[]> {
+    if (photoIds.length === 0) return []
+    try {
+      const dir = await this.storage!.getDirectoryHandle(this.competitionsDir!, id, { create: false })
+      const photos = await this.storage!.getDirectoryHandle(dir, 'photos', { create: false })
+      const thumbs = await Promise.all(
+        photoIds.map((photoId) => this.storage!.getPhotoThumb(photos, photoId).catch(() => null)),
+      )
+      return thumbs.filter((blob): blob is Blob => blob !== null)
+    } catch {
+      return []
+    }
   }
 
   async getStorageStats(): Promise<StorageStats> {

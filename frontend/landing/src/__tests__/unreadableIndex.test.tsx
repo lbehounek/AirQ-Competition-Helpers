@@ -66,8 +66,9 @@ const closePage = async () => {
   root = null
 }
 
+// Below the bar only: the bar repeats the name and the discipline.
 const button = (name: string) =>
-  [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(name))
+  [...container.querySelectorAll<HTMLButtonElement>('main button')].find((b) => b.textContent?.includes(name))
 
 /**
  * Wait until the page contains the text; fails with what it shows instead. Each
@@ -123,7 +124,7 @@ describe('start page over an unreadable list of competitions', { timeout: 60_000
 
     expect(await opfs.text(INDEX)).toBe(index())
     // "No competitions, create one" would invite the user to start over.
-    expect(container.textContent).not.toContain(cs.competition.empty)
+    expect(container.querySelector('form')).toBeNull()
     expect(button(cs.competition.new)).toBeUndefined()
 
     file.readError = null
@@ -152,7 +153,7 @@ describe('start page over an unreadable list of competitions', { timeout: 60_000
     await waitForText('Seznam soutěží byl poškozený')
     expect(container.textContent).toContain('Počet nalezených soutěží: 1.')
     expect(container.textContent).toContain('zkontrolujte ji: Plzeň 2026')
-    expect(container.querySelector('[role="combobox"]')?.textContent).toContain('Plzeň 2026')
+    expect(container.querySelector('h1')?.textContent).toBe('Plzeň 2026')
 
     await closePage()
     await openPage()
@@ -200,5 +201,7 @@ describe('start page over an unreadable list of competitions', { timeout: 60_000
 })
 
 it('has every text in both languages', () => {
-  expect(Object.keys(cs.competition).sort()).toEqual(Object.keys(en.competition).sort())
+  const keys = (texts: object, path = ''): string[] =>
+    Object.entries(texts).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, `${path}${k}.`) : [path + k]))
+  expect(keys(cs).sort()).toEqual(keys(en).sort())
 })

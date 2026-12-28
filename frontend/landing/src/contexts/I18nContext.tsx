@@ -30,7 +30,7 @@ const getNestedValue = (obj: unknown, path: string): string => {
 const interpolate = (text: string, params?: Record<string, string | number>): string => {
   if (!params) return text
   return Object.keys(params).reduce((acc, key) => {
-    return acc.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), String(params[key]))
+    return acc.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), () => String(params[key]))
   }, text)
 }
 
@@ -52,7 +52,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       document.documentElement.lang = locale === 'cz' ? 'cs' : 'en'
-      document.title = translations.app.title
+      document.title = translations.app.documentTitle
     } catch {}
   }, [locale, translations])
 

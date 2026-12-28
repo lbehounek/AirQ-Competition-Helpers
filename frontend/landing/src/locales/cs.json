@@ -1,34 +1,22 @@
 {
   "app": {
     "title": "Nástroje pro navigační soutěže",
-    "subtitle": "Vyberte soutěž a aplikaci",
     "browserUnsupported": {
       "title": "Nepodporovaný prohlížeč",
       "body": "Tato aplikace potřebuje moderní prohlížeč s podporou OPFS (Origin Private File System). Použijte prosím Chrome 108+, Edge 108+, Safari 15.2+ nebo Firefox 111+, nebo si stáhněte desktopovou verzi.",
       "downloadDesktop": "Stáhnout desktopovou verzi"
-    }
-  },
-  "corridors": {
-    "title": "Umístění fotek",
-    "desc": "Určení polohy soutěžních fotek na trati"
-  },
-  "helper": {
-    "title": "Foto editor",
-    "desc": "Organizace a označování soutěžních fotek"
+    },
+    "documentTitle": "Příprava soutěže · AirQ",
+    "intro": "Umístěte soutěžní fotky na trať, seřaďte je a vytiskněte. Fotky zůstávají ve vašem prohlížeči."
   },
   "competition": {
-    "label": "Soutěž",
-    "new": "+ Nová soutěž",
-    "loading": "Načítání...",
-    "empty": "Žádné soutěže – vytvořte novou",
-    "promptName": "Název nové soutěže:",
-    "defaultName": "Soutěž",
-    "selectFirst": "Nejdříve vyberte soutěž",
+    "new": "Začít novou soutěž",
+    "loading": "Načítám soutěž…",
     "deleteBtn": "Smazat",
     "confirmDelete": "Smazat",
     "cancelDelete": "Zrušit",
     "create": "Vytvořit",
-    "deleteConfirmText": "Opravdu smazat \"{{name}}\"? Toto nelze vrátit.",
+    "deleteConfirmText": "Soutěž „{{name}}“ se smaže i se všemi fotkami. Nelze to vrátit.",
     "deleteFailed": "Soutěž se nepodařilo smazat. Zkuste to prosím znovu.",
     "cleanupAction": "Vyčistit",
     "cleanupDismiss": "Skrýt",
@@ -53,7 +41,24 @@
     "recoveredDamaged": "Seznam soutěží byl poškozený, proto jsme ho sestavili znovu z uložených dat. Počet nalezených soutěží: {{count}}.",
     "recoveredMissing": "Seznam soutěží chyběl, proto jsme ho sestavili znovu z uložených dat. Počet nalezených soutěží: {{count}}.",
     "recoveredNone": "Seznam soutěží byl poškozený a v úložišti jsme nenašli žádnou soutěž.",
-    "recoveredCheckDiscipline": "U těchto soutěží neznáme disciplínu a zobrazují se jako Rally. Než je otevřete, zkontrolujte ji: {{names}}"
+    "recoveredCheckDiscipline": "U těchto soutěží neznáme disciplínu a zobrazují se jako Rally. Než je otevřete, zkontrolujte ji: {{names}}",
+    "newTitle": "Nová soutěž",
+    "name": "Název soutěže",
+    "namePlaceholder": "např. Jarní rally 2027",
+    "discipline": "Disciplína",
+    "start": "Začít umístěním fotek",
+    "starting": "Zakládám soutěž…",
+    "newKeepsOld": "Soutěž „{{name}}“ zůstane uložená mezi staršími soutěžemi.",
+    "rename": "Přejmenovat",
+    "renameSave": "Uložit název",
+    "older": "Starší soutěže ({{count}})",
+    "olderOpen": "Otevřít",
+    "olderOpenNamed": "Otevřít soutěž {{name}}",
+    "deleteNamed": "Smazat soutěž {{name}}",
+    "changed": "Změněna {{date}}",
+    "deleteTitle": "Smazat soutěž?",
+    "deleting": "Mažu…",
+    "saving": "Ukládám…"
   },
   "discipline": {
     "precision": "Precision",
@@ -70,5 +75,20 @@
     "never": "Nikdy neposíláme fotky, soubory, trasy ani názvy soutěží.",
     "storage": "Měření si do prohlížeče nic neukládá. Údaje nedáváme reklamním firmám.",
     "signal": "Pokud váš prohlížeč vysílá signál Global Privacy Control, neměříme nic."
+  },
+  "progress": {
+    "route": "Trať je nahraná",
+    "noRoute": "Trať zatím není nahraná",
+    "placed": "Fotek na mapě: {{count}}",
+    "noPhotos": "Zatím žádné fotky",
+    "withoutPosition": "Fotek bez polohy: {{count}}",
+    "track": "Fotek na trati: {{count}}",
+    "turning": "Fotek otočných bodů: {{count}}",
+    "waiting": "Nezařazených fotek: {{count}}",
+    "unknown": "Stav se nepodařilo načíst",
+    "continue": "Pokračovat",
+    "begin": "Začít",
+    "open": "Otevřít",
+    "opening": "Otevírám…"
   }
 }

@@ -1,4 +1,6 @@
 import { ToggleButton, ToggleButtonGroup } from '@mui/material'
+import FlagIcon from '@mui/icons-material/OutlinedFlag'
+import TargetIcon from '@mui/icons-material/TrackChanges'
 import type { Discipline } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
 
@@ -8,40 +10,23 @@ interface Props {
   disabled?: boolean
 }
 
+/** Rally or precision. The names of the disciplines are the same in both languages. */
 export function DisciplineToggle({ value, onChange, disabled }: Props) {
   const { t } = useI18n()
-
-  const handle = (_e: React.MouseEvent<HTMLElement>, next: Discipline | null) => {
-    if (next) onChange(next)
-  }
-
   return (
     <ToggleButtonGroup
       value={value}
       exclusive
       size="small"
+      color="primary"
       disabled={disabled}
-      onChange={handle}
-      sx={{
-        '& .MuiToggleButton-root': {
-          textTransform: 'none',
-          fontSize: '0.85rem',
-          fontWeight: 500,
-          px: 1.75,
-          py: 0.75,
-          borderColor: '#E2E8F0',
-          color: '#4A5568',
-          bgcolor: '#F8FAFC',
-          '&.Mui-selected': {
-            bgcolor: '#1976D2',
-            color: '#FFFFFF',
-            '&:hover': { bgcolor: '#0D47A1' },
-          },
-        },
-      }}
+      aria-label={t('competition.discipline')}
+      // Clicking the pressed button reports null; one discipline is always set.
+      onChange={(_e, next: Discipline | null) => { if (next) onChange(next) }}
+      sx={{ bgcolor: 'background.paper', '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 600, px: 2, gap: 0.75 } }}
     >
-      <ToggleButton value="precision">{t('discipline.precision')}</ToggleButton>
-      <ToggleButton value="rally">{t('discipline.rally')}</ToggleButton>
+      <ToggleButton value="rally"><FlagIcon fontSize="small" />{t('discipline.rally')}</ToggleButton>
+      <ToggleButton value="precision"><TargetIcon fontSize="small" />{t('discipline.precision')}</ToggleButton>
     </ToggleButtonGroup>
   )
 }

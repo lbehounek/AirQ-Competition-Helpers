@@ -5,10 +5,10 @@ import './index.css'
 import App from './App.tsx'
 import { I18nProvider } from './contexts/I18nContext'
 import { locales, DEFAULT_LOCALE } from './locales'
-import { theme } from './theme'
+import { theme } from '@airq/shared-shell'
 
 try {
-  document.title = locales[DEFAULT_LOCALE].app.title
+  document.title = locales[DEFAULT_LOCALE].app.documentTitle
 } catch {}
 
 createRoot(document.getElementById('root')!).render(

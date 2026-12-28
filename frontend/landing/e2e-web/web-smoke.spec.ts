@@ -88,64 +88,69 @@ async function collectReports(page: Page): Promise<Report[]> {
   return reports
 }
 
-test('landing → Map Corridors → home → Photo Helper → home in the built web bundle', async ({ page, baseURL }) => {
+/** Start page: fill in the form and go on; ends on the map. */
+async function createCompetition(page: Page, name: string) {
+  await page.getByRole('textbox').fill(name)
+  await page.getByRole('button', { name: /^Začít umístěním fotek$|^Start with photo placement$/ }).click()
+  await page.waitForURL((url) => url.pathname === '/map-corridors/')
+}
+/** A step in the shared bar; the same one on every page. */
+const step = (page: Page, id: 'home' | 'map' | 'editor') => page.locator(`[data-step="${id}"]`)
+
+test('start page → map → editor → start page in the built web bundle', async ({ page, baseURL }) => {
   const seen = await watch(page, baseURL!)
   const reports = await collectReports(page)
   const name = 'Web Smoke 2026'
-  const home = page.getByRole('button', { name: /Zpět do hlavního menu|Back to main menu/ })
 
-  await test.step('create a competition on the landing page', async () => {
+  await test.step('create a competition; it opens the map', async () => {
     await page.goto('/')
-    await page.getByRole('button', { name: /Nová soutěž|New Competition/i }).click()
-    await page.getByRole('textbox').fill(name)
-    await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
-    await expect(page.getByRole('combobox')).toContainText(name)
-    // Not the default, so the check below proves that the choice is handed over.
-    await page.getByRole('button', { name: 'Precision' }).click()
-    await expect(page.getByRole('button', { name: 'Precision' })).toHaveAttribute('aria-pressed', 'true')
+    // Not the default, so the checks below prove that the choice is handed over.
+    await page.getByRole('button', { name: 'Precision', exact: true }).click()
+    await createCompetition(page, name)
   })
 
-  /** Open a sub-app from its card; it must receive the competition and discipline. */
-  const openApp = async (card: RegExp, path: string) => {
-    await page.getByRole('button', { name: card }).click()
-    await page.waitForURL((url) => url.pathname === path)
+  /** Every page shows the same bar, with this competition and the current step. */
+  const isOn = async (id: 'home' | 'map' | 'editor') => {
+    await expect(step(page, id)).toHaveAttribute('aria-current', 'page')
+    await expect(step(page, 'home')).toContainText(name)
+    await expect(step(page, 'home')).toContainText('Precision')
+  }
+  const handedOver = () => {
     const params = new URL(page.url()).searchParams
     expect(params.get('competitionId')).toMatch(/^comp-/)
     expect(params.get('discipline')).toBe('precision')
   }
-  /** Home must lead back to the landing with the competition still selected. */
-  const goHome = async () => {
-    await home.click()
-    await page.waitForURL((url) => url.pathname === '/')
-    await expect(page.getByRole('combobox')).toContainText(name)
-  }
 
   await test.step('Map Corridors shows its map', async () => {
-    await openApp(/Umístění fotek|Photo Placement/, '/map-corridors/')
+    handedOver()
+    await isOn('map')
     await expect(page.locator('[data-tour="import"]')).toBeVisible()
     await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
     // A renderer that died on start still leaves a canvas; it just asks for nothing.
     await expect.poll(() => seen.tiles.length, { message: 'the map requested no tiles' }).toBeGreaterThan(0)
-    await goHome()
   })
 
-  await test.step('Photo Helper shows its editor', async () => {
-    await openApp(/Foto editor|Photo Editor/, '/photo-helper/')
+  await test.step('straight to the editor, then back to the start page', async () => {
+    await step(page, 'editor').click()
+    await page.waitForURL((url) => url.pathname === '/photo-helper/')
+    handedOver()
+    await isOn('editor')
     await expect(page.locator('[data-tour="layout"]')).toBeVisible()
-    await goHome()
+    await step(page, 'home').click()
+    await page.waitForURL((url) => url.pathname === '/')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+    await isOn('home')
   })
 
   await test.step('each step was reported, with no competition anywhere in the reports', async () => {
     const views = () => reports.filter((r) => !r.n).map((r) => r.u)
-    await expect.poll(views).toEqual(['/', '/map-corridors/', '/', '/photo-helper/', '/'])
+    await expect.poll(views).toEqual(['/', '/map-corridors/', '/photo-helper/', '/'])
     const events = reports.filter((r) => r.n).map((r) => ({ [r.n!]: r.d }))
     // Leaving a page reports in the same moment; the browser must still send it.
     expect(events).toEqual(expect.arrayContaining([
       { competition_created: { total: '1' } },
-      { discipline_changed: { discipline: 'precision' } },
       { app_opened: { app: 'map_corridors', discipline: 'precision' } },
       { map_closed: { photos: '0', picked: '0', ground_signs: '0' } },
-      { app_opened: { app: 'photo_helper', discipline: 'precision' } },
     ]))
     // The whole report with the page address, the title and the header: the apps
     // have the id in their address, and the request logs of the receiving host keep
@@ -164,11 +169,7 @@ for (const [what, blocked] of [['is unreachable', null], ['and the page script a
     const seen = await watch(page, baseURL!)
     if (blocked) await page.context().route(blocked, (route) => route.abort('blockedbyclient'))
     await page.goto('/')
-    await page.getByRole('button', { name: /Nová soutěž|New Competition/i }).click()
-    await page.getByRole('textbox').fill('Bez hlášení')
-    await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
-    await expect(page.getByRole('combobox')).toContainText('Bez hlášení')
-    await page.getByRole('button', { name: /Umístění fotek|Photo Placement/ }).click()
+    await createCompetition(page, 'Bez hlášení')
     await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
     // The start page, the new competition, the opened app and its page at least; none
     // without the script. Otherwise the test would prove nothing.
@@ -190,10 +191,7 @@ test('nothing is sent from a browser that signals Global Privacy Control', async
   const script = page.waitForResponse('**/t.js')
   await page.goto('/')
   expect((await script).status()).toBe(200)
-  await page.getByRole('button', { name: /Nová soutěž|New Competition/i }).click()
-  await page.getByRole('textbox').fill('Bez měření')
-  await page.getByRole('button', { name: /^Vytvořit$|^Create$/ }).click()
-  await page.getByRole('button', { name: /Umístění fotek|Photo Placement/ }).click()
+  await createCompetition(page, 'Bez měření')
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
   expect(reports).toEqual([])
   expect(seen.problems).toEqual([])
@@ -218,7 +216,7 @@ test('the page script never asks the session storage, and the notice fits a phon
     await page.setViewportSize({ width, height })
     await page.goto('/')
     for (const language of ['CZ', 'EN']) {
-      await page.getByRole('button', { name: language, exact: true }).click()
+      if ((await page.getByTestId('language').textContent())?.trim() !== language) await page.getByTestId('language').click()
       await page.getByRole('button', { name: /^Co měříme$|^What we measure$/ }).click()
       const dialog = page.getByRole('dialog')
       await expect(dialog.getByRole('listitem')).toHaveCount(6)
