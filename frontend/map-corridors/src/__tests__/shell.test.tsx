@@ -121,6 +121,21 @@ describe('the competition in the bar', () => {
     expect(await opfs.text(INDEX)).toBe(text)
   })
 
+  // The name was read once, when the map opened, and a later rename in another
+  // tab or window stayed out of the bar and of the exported files.
+  it.each([
+    ['a tab shown again', () => document.dispatchEvent(new Event('visibilitychange'))],
+    ['a window next to the start page', () => window.dispatchEvent(new Event('focus'))],
+    ['the Back button', () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))],
+  ])('takes over a new name: %s', async (_what, comeBack) => {
+    await opfs.putText(INDEX, index('Původní'))
+    await open()
+    await until(() => label('home') === 'Původní')
+    await opfs.putText(INDEX, index('Nový název'))
+    await act(async () => { comeBack() })
+    await until(() => label('home') === 'Nový název')
+  })
+
   it('has its name in the desktop app', async () => {
     window.electronAPI = {
       competitions: { list: async () => JSON.parse(index('Plasy 2026')) },

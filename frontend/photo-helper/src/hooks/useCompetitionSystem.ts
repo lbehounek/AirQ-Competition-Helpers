@@ -14,6 +14,7 @@ import { countBucket, track } from '@airq/shared-usage';
 import { reportMode } from '../usageReports';
 import { competitionService, type UnsavedPhoto } from '../services/competitionService';
 import { migrationService } from '../services/migrationService';
+import { watchPageReturn } from '@airq/shared-shell';
 import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { distributeRallyDrop } from '../utils/distributeRallyDrop';
@@ -864,20 +865,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     }
   }, [publishCompetition, settleRunningSaves]);
 
-  useEffect(() => {
-    const onReturn = () => {
-      if (document.visibilityState === 'visible') void adoptNameFromIndex();
-    };
-    // Both are needed: a page restored from the back/forward cache fires
-    // `pageshow`, a tab that was only hidden fires `visibilitychange`.
-    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) onReturn(); };
-    document.addEventListener('visibilitychange', onReturn);
-    window.addEventListener('pageshow', onPageShow);
-    return () => {
-      document.removeEventListener('visibilitychange', onReturn);
-      window.removeEventListener('pageshow', onPageShow);
-    };
-  }, [adoptNameFromIndex]);
+  useEffect(() => watchPageReturn(() => void adoptNameFromIndex()), [adoptNameFromIndex]);
 
   /**
    * Free the files of photos an edit removed. `saved` is that edit's result:

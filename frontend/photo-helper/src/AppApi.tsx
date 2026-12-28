@@ -1479,7 +1479,8 @@ function AppApi() {
         </Typography>
       </Box>
 
-      <TourOffer open={tourOffer} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      {/* On a phone it would lie under the messages at the bottom. */}
+      <TourOffer open={tourOffer && !(dropToast || dupToast || pdfError || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal

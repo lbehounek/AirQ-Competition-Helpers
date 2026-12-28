@@ -11,7 +11,7 @@ import { courseWarningText, type CourseWarning } from './corridors/courseWarning
 
 import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
 import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
-import { ShellBar, TourOffer, type ShellLocale, type ShellStep } from '@airq/shared-shell'
+import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { findCompetition } from '@airq/competitions'
 import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './onboarding/mapCorridorsTour'
 import { downloadKML } from './utils/exportKML'
@@ -277,10 +277,18 @@ function App() {
       const { root } = await opened.init()
       return (await findCompetition(opened, root, competitionId))?.name
     }
-    readName()
-      .then((name) => { if (name && !cancelled) setCompetitionName(name) })
-      .catch((err: unknown) => console.warn('[competition] name not available:', err))
-    return () => { cancelled = true }
+    // Reads can overlap when the user switches windows quickly; the last one started wins.
+    let latest = 0
+    const refresh = () => {
+      const run = ++latest
+      readName()
+        .then((name) => { if (name && !cancelled && run === latest) setCompetitionName(name) })
+        .catch((err: unknown) => console.warn('[competition] name not available:', err))
+    }
+    refresh()
+    // It can be renamed on the start page in another tab while the map stays open.
+    const stopWatching = watchPageReturn(refresh)
+    return () => { cancelled = true; stopWatching() }
     // `storage` is not used here, only waited for: when the storage did not open at
     // first and a retry has opened it, the name can be read as well.
   }, [competitionId, storage])
@@ -2104,7 +2112,9 @@ function App() {
           at the bottom, as in the editor: at the top it covered the save state,
           language and help in the bar. */}
       <TourOffer
-        open={tourOffered}
+        // It sits where the messages and the photos without GPS appear, and on a
+        // phone it would cover them. Whoever has those has already started.
+        open={tourOffered && snack === null && noGpsPhotos.length === 0}
         locale={locale}
         onStart={() => startTour('auto')}
         onClose={() => setTourOffered(false)}
