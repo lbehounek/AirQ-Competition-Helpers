@@ -36,12 +36,16 @@ export type CorridorMatch = { startCoord?: [number, number]; startName: string }
  * `photosFromM` is how far after this waypoint the leg may hold photos, by the
  * rules of the discipline and the option of the competition. Without it nothing is
  * known about the leg, and it never takes a photo out of a corridor.
+ *
+ * `photosBesideM` is how far on each side of its track the leg may hold photos: the
+ * width of a corridor, also on a leg that has none. In precision it is on the left only.
  */
 export type RouteWaypoint = {
   name: string
   coord: [number, number]
   trackToNext?: ReadonlyArray<[number, number]>
   photosFromM?: number
+  photosBesideM?: { left: number; right: number }
 }
 
 /**
@@ -77,9 +81,10 @@ export const NEAREST_CORRIDOR_MAX_METERS = 50_000
  * corridors were built successfully: with all 8 MZB legs covered, 11 of 18
  * photos landed on whichever single leg was left uncovered.
  *
- * For a photo outside every corridor the governing invariant is: it must
- * never be attributed to a leg further away than the geometrically nearest
- * leg. What a corridor decides on its own is described at `matchInsideCorridors`.
+ * For a photo outside every corridor the governing invariant is: it is attributed
+ * to the geometrically nearest leg. The only exception is `legThatMayHoldPhoto`,
+ * and it never reaches further than a corridor would. What a corridor
+ * decides on its own is described at `matchInsideCorridors`.
  *
  * Build keys as `${from}→${to}`, exactly as written by the `segmentName`
  * template in `generateSegmentedCorridors` (which now uses each waypoint's own
@@ -96,7 +101,8 @@ export function legKey(fromName: string, toName: string): CoveredLegKey {
  * waypoint that leg starts in, or `null` when no leg is near enough.
  *
  * 1. Inside a corridor: see `matchInsideCorridors`.
- * 2. Otherwise the nearest leg, measured to its drawn track.
+ * 2. Otherwise the nearest leg, measured to its drawn track, unless the rules allow
+ *    no photo there and another leg may hold it: see `legThatMayHoldPhoto`.
  * 3. Without ordered waypoints: the corridor whose `startCoord` is closest,
  *    otherwise markers that drift outside the polygon by a metre would leave the
  *    answer sheet distance column blank (feedback 2026-04-23). Compared in
@@ -136,7 +142,7 @@ export function matchPointsToCorridors(
       // Every leg competes, covered or not — a photo that overshoots its own
       // corridor by a few dozen metres is still on that leg (see the
       // `CoveredLegKey` doc-comment), and a dashed leg has no corridor at all.
-      out[m.id] = legStart(waypoints[nearest.index])
+      out[m.id] = legStart(waypoints[legThatMayHoldPhoto(m, waypoints, nearest)])
     } else {
       out[m.id] = matchNearestStart(m, corridorPolygons)
     }
@@ -202,16 +208,24 @@ function matchInsideCorridors(
     if (distanceM < corridorM) { corridor = c; corridorM = distanceM }
   }
 
+  const hasCorridor = (w: RouteWaypoint) => corridorPolygons.some(c => c.startName === w.name)
   // Against a leg without a corridor the whole track counts: a line drawn against
   // the direction of flight can get a corridor from its very beginning.
   const corridorTrack = legOf(corridor)?.trackToNext
+  const wholeTrackM = corridorTrack ? distanceToPolylineM(target, corridorTrack) : -Infinity
+  // Such a corridor also covers the first miles, where its leg holds no photos. There
+  // it decides nothing against a leg that may hold the photo.
+  if (corridorTrack && corridorM > wholeTrackM + LEG_TIE_EPSILON_M) {
+    const other = nearestLegHolding(target, waypoints, index => !hasCorridor(waypoints[index]))
+    if (other !== null) return legStart(waypoints[other])
+  }
+
   let withoutCorridor: RouteWaypoint | null = null
   // Without a drawn track of the corridor's own leg there is nothing to compare
   // with, and no other leg may win.
-  let bestM = corridorTrack ? distanceToPolylineM(target, corridorTrack) - LEG_TIE_EPSILON_M : -Infinity
+  let bestM = wholeTrackM - LEG_TIE_EPSILON_M
   for (const w of waypoints) {
-    if (!w.trackToNext || w.photosFromM === undefined) continue
-    if (corridorPolygons.some(c => c.startName === w.name)) continue
+    if (!w.trackToNext || w.photosFromM === undefined || hasCorridor(w)) continue
     const nearest = nearestBeyond(target, w.trackToNext, w.photosFromM)
     if (!nearest || nearest.atStart || nearest.distanceM >= bestM) continue
     withoutCorridor = w
@@ -270,6 +284,10 @@ function matchNearestStart(m: PointForMatching, corridorPolygons: ReadonlyArray<
  */
 export const LEG_TIE_EPSILON_M = 0.01
 
+/** The line leg `index` is flown along: the drawn track, or the straight line where there is none. */
+const legLine = (waypoints: ReadonlyArray<RouteWaypoint>, index: number): ReadonlyArray<[number, number]> =>
+  waypoints[index].trackToNext ?? [waypoints[index].coord, waypoints[index + 1].coord]
+
 /** A leg by the index of the waypoint it starts in, and the point's distance to it. */
 type NearestLeg = { index: number; distanceM: number }
 
@@ -277,7 +295,8 @@ type NearestLeg = { index: number; distanceM: number }
  * The leg `waypoints[i] → waypoints[i+1]` whose track is nearest to the marker,
  * or null when the route has no leg. Applies no distance cap; the caller does.
  *
- * The guaranteed floor is the invariant that makes this function correct: the
+ * Geometry only; `legThatMayHoldPhoto` then looks at the rules. The guaranteed
+ * floor is the invariant that makes this function correct: the
  * returned leg is never further from the marker than the geometrically nearest
  * leg. `coveredLegs` is consulted ONLY to settle exact ties (see `CoveredLegKey`
  * above for why it must never exclude a leg again); without it a tie goes to the
@@ -299,7 +318,7 @@ function findNearestLeg(
   for (let index = 0; index < waypoints.length - 1; index++) {
     const from = waypoints[index]
     const to = waypoints[index + 1]
-    const distanceM = distanceToPolylineM([m.lng, m.lat], from.trackToNext ?? [from.coord, to.coord])
+    const distanceM = distanceToPolylineM([m.lng, m.lat], legLine(waypoints, index))
     if (!Number.isFinite(distanceM)) continue
     const covered = !!coveredLegs?.has(legKey(from.name, to.name))
     // Strictly nearer wins. Otherwise, on an exact tie, an uncovered
@@ -313,6 +332,66 @@ function findNearestLeg(
       best = { index, distanceM: Math.min(distanceM, bestM) }
       bestCovered = covered
     }
+  }
+  return best
+}
+
+/**
+ * The leg to print for a point outside every corridor whose nearest leg is
+ * `nearest`, as the index of the waypoint it starts in.
+ *
+ * Usually the nearest leg itself. But the first miles after SP and after a turning
+ * point hold no photos by the rules. When the nearest point of the leg lies there,
+ * the photo belongs to another leg that may hold it, if there is one: the last leg,
+ * dashed, crossing the first one 2 NM after SP lost its photos to SP, which printed
+ * a wrong turning point and distance (review, 2026-12-29). The same rule as inside a
+ * corridor, for a leg that has none.
+ *
+ * "May hold it" means what a corridor of that leg would contain: beside the part of
+ * its track that may hold photos and not further than a corridor reaches on that side.
+ * Before that part, or beyond the turning point where the leg ends, does not count,
+ * so a photo on the outer side of a turn stays where it was. A leg that has a
+ * corridor counts too: outside of a bend, or when its line is drawn backwards, the
+ * corridor may miss a place it should cover.
+ *
+ * Without such a leg the nearest one stays, wrong place or not: it is the best guess
+ * for a photo taken somewhere it should not be.
+ */
+function legThatMayHoldPhoto(
+  m: { lng: number; lat: number },
+  waypoints: ReadonlyArray<RouteWaypoint>,
+  nearest: NearestLeg,
+): number {
+  const target: [number, number] = [m.lng, m.lat]
+  const { photosFromM } = waypoints[nearest.index]
+  if (photosFromM === undefined) return nearest.index
+  const allowed = nearestBeyond(target, legLine(waypoints, nearest.index), photosFromM)
+  // The nearest point is in the part that may hold photos.
+  if (allowed && allowed.distanceM <= nearest.distanceM + LEG_TIE_EPSILON_M) return nearest.index
+
+  // The nearest leg takes part as well: it may cross its own first miles.
+  return nearestLegHolding(target, waypoints) ?? nearest.index
+}
+
+/**
+ * The nearest leg whose corridor would contain the point if every leg had one built
+ * exactly by the rules, as the index of the waypoint it starts in, or null. `isAsked`
+ * can leave legs out.
+ */
+function nearestLegHolding(
+  target: [number, number],
+  waypoints: ReadonlyArray<RouteWaypoint>,
+  isAsked: (index: number) => boolean = () => true,
+): number | null {
+  let best: number | null = null
+  let bestM = Infinity
+  for (let index = 0; index < waypoints.length - 1; index++) {
+    const { photosFromM, photosBesideM } = waypoints[index]
+    if (photosFromM === undefined || !photosBesideM || !isAsked(index)) continue
+    const beside = nearestBeyond(target, legLine(waypoints, index), photosFromM)
+    if (!beside || beside.atStart || beside.atEnd) continue
+    if (beside.distanceM > (beside.onLeft ? photosBesideM.left : photosBesideM.right)) continue
+    if (beside.distanceM < bestM) { best = index; bestM = beside.distanceM }
   }
   return best
 }

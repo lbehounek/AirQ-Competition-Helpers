@@ -1,7 +1,5 @@
+import { METRES_PER_DEGREE } from './pointGrid'
 import { calculateDistance } from './segments'
-
-/** Mean length of one degree of latitude in metres (Earth radius 6371 km, as in `calculateDistance`). */
-const METRES_PER_DEGREE = (Math.PI / 180) * 6_371_000
 
 /** The point of one straight line piece that is closest to a target. */
 export type NearestOnPiece = {
@@ -9,6 +7,8 @@ export type NearestOnPiece = {
   distanceM: number
   /** Position along the piece, 0 at its start and 1 at its end. */
   t: number
+  /** Whether the target lies to the left when looking from the start of the piece to its end. */
+  onLeft: boolean
 }
 
 /**
@@ -34,7 +34,9 @@ export function nearestOnPiece(
   // Two equal vertices (a point drawn twice, two waypoints at one place) have no
   // direction to project onto; measure to the point itself.
   const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared))
-  return { distanceM: Math.hypot(ax + t * dx, ay + t * dy), t }
+  // The target is the origin of the frame, so this is the cross product of the
+  // direction and the way from `a` to the target.
+  return { distanceM: Math.hypot(ax + t * dx, ay + t * dy), t, onLeft: dy * ax - dx * ay > 0 }
 }
 
 /** Distance in metres from `target` to the nearest point of `line`; Infinity for fewer than two vertices. */
@@ -59,17 +61,27 @@ export function polylineLengthM(line: ReadonlyArray<readonly [number, number, nu
   return total
 }
 
+/** The nearest point of a part of a line, see `nearestBeyond`. */
+export type NearestInPart = {
+  distanceM: number
+  /** It is the very beginning of the part: the target lies beside what was left out. */
+  atStart: boolean
+  /** It is the last point of the line: the target lies beyond it. */
+  atEnd: boolean
+  /** The target lies to the left of the line, in its direction. */
+  onLeft: boolean
+}
+
 /**
  * The nearest point of the part of `line` that lies more than `startM` metres from
- * its beginning. `atStart` says that it is the very beginning of that part: the
- * target then lies beside the part left out. Null when the line is not that long.
+ * its beginning. Null when the line is not that long.
  */
 export function nearestBeyond(
   target: readonly [number, number],
   line: ReadonlyArray<readonly [number, number, number?]>,
   startM: number,
-): { distanceM: number; atStart: boolean } | null {
-  let best: { distanceM: number; atStart: boolean } | null = null
+): NearestInPart | null {
+  let best: NearestInPart | null = null
   let alongM = 0
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]]
@@ -79,8 +91,10 @@ export function nearestBeyond(
     alongM += lengthM
     if (isLeftOut) continue
     const from: [number, number] = [a[0] + (b[0] - a[0]) * cut, a[1] + (b[1] - a[1]) * cut]
-    const { distanceM, t } = nearestOnPiece(target, from, b)
-    if (!best || distanceM < best.distanceM) best = { distanceM, atStart: best === null && t === 0 }
+    const { distanceM, t, onLeft } = nearestOnPiece(target, from, b)
+    if (!best || distanceM < best.distanceM) {
+      best = { distanceM, atStart: best === null && t === 0, atEnd: i === line.length - 1 && t === 1, onLeft }
+    }
   }
   return best
 }
