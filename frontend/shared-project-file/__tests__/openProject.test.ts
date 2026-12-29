@@ -133,6 +133,18 @@ describe.each(BACKENDS)('opening on $name', ({ create }) => {
     }
   });
 
+  it('says when files stayed behind, and removes them at the next start', async () => {
+    // The browser's storage does not report a file it could not delete.
+    const broken = watched(storage, (_step, _method, args) => { if (args[1] === 'corridors') throw new Error('EIO'); });
+    const stuck = new Proxy(broken, {
+      get: (target, key) => (key === 'clearDirectory' ? async () => {} : Reflect.get(target, key)),
+    });
+    expect(await openProject(stuck, project, options)).toMatchObject({ status: 'write-failed', cleanedUp: false });
+    expect((await stored()).noted).toHaveLength(1);
+    expect(await cleanUpInterruptedOpenings(storage)).toBe(1);
+    expect(await stored()).toEqual({ files: before, noted: [] });
+  });
+
   it('asks about missing photos before writing anything', async () => {
     const saved = await save(storage, rally().entry.id);
     const entries = await listZip(saved.file);
