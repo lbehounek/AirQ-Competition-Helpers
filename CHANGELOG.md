@@ -34,6 +34,14 @@ new desktop release.
   page only; the Photo Editor no longer has its own second set of these controls.
 
 ### Added
+- **A competition in one file:** save the route, photos, sheets and settings to one ZIP
+  file, as a backup or for another computer, and open it again. Files from the web open
+  in the Windows app and the other way round. Saving is on the start page next to every
+  competition and in the menu of both tools, opening is on the start page, also by dropping
+  the file there. Photos missing in the file are listed before it is saved or opened.
+  In the Windows app an opened file is added to your competitions; on the web it replaces the
+  current one, after offering to save it.
+- **Web version:** starting a new competition offers to save the current one to a file first.
 - **Web version only:** anonymous usage statistics on our own server: which
   tools, imports and exports are used, and how often saving or exporting fails.
   Names of competitions and files, photos, positions and exact counts are never
@@ -46,6 +54,8 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Photo Editor:** the page layout of a competition where it was never chosen was known
+  only to the browser it was open in. It is stored with the competition now.
 - **Web version:** the same competition open in the same tool in two tabs overwrote
   its own changes. Now one tab has it; the other one says so and can take it over, after
   the first one has saved its work. The map in one tab and the editor in another work

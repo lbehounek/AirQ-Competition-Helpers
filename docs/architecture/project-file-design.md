@@ -1,6 +1,6 @@
 # Soubor projektu — návrh formátu
 
-**Stav:** schváleno 2026-12-29 („.zip je ok, 2 ano, 3 ano“). Staví se.
+**Stav:** schváleno 2026-12-29 („.zip je ok, 2 ano, 3 ano“). Postaveno 2026-12-29: balíček `frontend/shared-project-file`, obrazovky na webu i ve Windows.
 **Zadání:** rozhodnutí 2 z 2026-12-23 („2 ano“): jeden soubor projektu společný pro web i Windows.
 **Podklad:** nález STO-16, návrh sdíleného jádra (R2, krok 4), stav `main` `d6b3b3c`.
 
@@ -94,6 +94,14 @@ Soubor může přijít od kohokoli, bere se jako cizí vstup.
 - **Úvodní stránka:** „Otevřít soutěž ze souboru“ vedle „Začít novou“; u soutěže „Uložit do souboru“. Na webu i ve Windows stejné.
 - **Editor a mapa:** „Uložit soutěž do souboru“ v nabídce společné lišty. Nejdřív se počká na rozdělané ukládání.
 - Při ukládání i otevírání je vidět průběh po fotkách a jde to zrušit.
+
+Jak je to postavené (2026-12-29):
+
+- **Soubor se nejdřív připraví, místo se vybírá až potom.** Prohlížeč vybraný soubor hned vyprázdní. Starší záloha by tak zmizela dřív, než by člověk dočetl, že v nové chybí tři fotky.
+- **Web ví, že je soubor zapsaný, jen v Chrome a Edge**, kde ho zapisuje sama stránka. Jinde je to běžné stažení a prohlížeč neprozradí, jak dopadlo. Okno to řekne a před smazáním soutěže si nechá potvrdit „Soubor mám, pokračovat“.
+- **„Začít novou“ na webu** má tři volby: uložit a pokračovat, pokračovat bez uložení, zrušit. Nic nemaže, soutěž zůstává mezi staršími. U prázdné soutěže se neptá.
+- **Windows** posílá velké soubory po částech přes hlavní proces. Přes text zabralo 100 fotek po 8 MB až 2 GB paměti, po částech 0,7 GB.
+- **Okna jsou jedna pro všechny stránky** (`src/screens`), texty každého stavu v `cs.json` a `en.json` vedle nich.
 
 ## Ověření
 

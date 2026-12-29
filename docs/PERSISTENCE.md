@@ -324,8 +324,9 @@ file that is only being created can still be left empty if the tab dies first.
 ## One competition in one file (2026-12-29)
 
 `frontend/shared-project-file` (`@airq/shared-project-file`) saves a competition to a
-plain ZIP and opens it again, on the web and on Windows. No screen uses it yet. The
-format and the reasons for it: `docs/architecture/project-file-design.md`.
+plain ZIP and opens it again, on the web and on Windows. The format and the reasons for
+it: `docs/architecture/project-file-design.md`. The dialogs are in the same package
+(`@airq/shared-project-file/screens`); the start page, the editor and the map only mount them.
 
 - **A field added to a stored type must be decided about.** The file is a described
   format, not a copy of the folder. `__tests__/sessionFields.test.ts` compares the types
@@ -340,11 +341,27 @@ format and the reasons for it: `docs/architecture/project-file-design.md`.
 - **The paper layout is always in the file.** The editor prints in the layout from the
   `localStorage` of its page and writes it into the session only after a click on the
   switch. On Windows every page has a `localStorage` of its own, so the editor has to
-  pass `layoutMode`; any other page gets `layoutUnknown` when the session has none.
+  pass `layoutMode`; any other page gets `layoutUnknown` when the session has none. To make
+  that rare, the editor stores the layout when it opens a competition without one
+  (`photo-helper/src/services/rememberLayout.ts`). It changes nothing else, neither
+  `version` nor a date nor the list, because nobody has edited the competition.
 - **Let the page save first.** `saveProject` reads the storage, and the editor and the
-  map keep the last changes in memory for a moment (see Flush points).
-- **Saving copies no photo.** The finished `Blob` refers to the stored files. Do not
-  change or delete the competition until the browser has written the download.
+  map keep the last changes in memory for a moment (see Flush points). The dialog waits
+  for `savePending`, the same routine that hands a competition over to another tab. When
+  it says no, no file is made: it would miss the changes without a word.
+- **Saving copies no photo.** The finished file refers to the stored ones. Do not
+  change or delete the competition until it has been written.
+- **"Saved" is said only when it is known** (`src/outside.ts`). Chrome and Edge let the
+  page write the chosen file itself (`showSaveFilePicker`), and Windows writes it in the
+  main process: `written`. Elsewhere it is a download, and no browser tells a page how a
+  download ended: `handed-over`. The dialog then says so, and nothing is deleted until the
+  user confirms that they have the file.
+- **The file is prepared before the user chooses a place.** The browser shows its window
+  only right after a click and empties the chosen file at once, so an older backup would
+  be gone before the warnings about the new one could be read.
+- **On the web an opened file replaces the current competition.** The order: check the
+  file, ask, write the new competition, delete the old one. Until the last step both are
+  stored, so there has to be room for both.
 - **Opening writes a new competition, the list last.** `checkProjectFile` reads the
   whole file and writes nothing; `openProject` then writes under a new id. A failure or
   a cancel removes what was written and leaves everything else as it was.
@@ -353,20 +370,32 @@ format and the reasons for it: `docs/architecture/project-file-design.md`.
   written. Only the editor's `session.json`, written last, says that it is whole. After a
   cancel, a failure or a crash the entry is removed together with the files.
 - **After a crash** the ids noted in `opening-projects.json` say what to remove.
-  `cleanUpInterruptedOpenings` has to run at the start of the start page, BEFORE the list
-  is loaded: an empty list is rebuilt from the folders and would take in half a competition.
+  The start page runs `cleanUpInterruptedOpenings` BEFORE it loads the list. A rebuild of
+  the list, which another page may start at any time, leaves noted ids out as long as they
+  have no editor `session.json` (`competitions/src/indexStore.ts` and
+  `desktop/lib/competitionsIndex.js`, held together by a parity test).
 - **`map-picks.json` is written again on opening** (`src/mapPicks.ts`), by the rules of
   `mapPicksWriter.ts`. The map writes it only once somebody opens the map, and the
   editor takes a missing file for "no news".
-- **Two seams.** `ProjectLocks` (the lock of the list) and `ProjectList` (who writes the
-  list). On Windows the list has to go through the main process.
-- `__tests__/fixtures/format-1.zip` is a file users may have. It must open for ever and
-  is never saved again.
+- **Who writes the list.** On the web `ProjectList` changes it under `withIndexLock`. On
+  Windows the main process does (`src/windows.ts`): `competition-add-opened` checks the
+  entry, lists it and makes it active; `competition-remove-unfinished` removes it.
+- **Windows sends files in parts of 8 MB** (`desktop/lib/projectFiles.js`). The page gets a
+  token and never a path, writing goes to a temporary file that is renamed at the end, and
+  an unfinished one is removed when it is cancelled, fails or the page goes away.
+- `__tests__/fixtures/format-1.zip` (web) and `format-1.windows.zip` are files users may
+  have. They must open for ever and are never saved again. The tests in Chromium open the
+  one from Windows and those in Electron the one from the web. To exchange files saved just
+  now, run both suites with `PROJECT_FILE_EXCHANGE=<folder>`.
 - 300 photos of 8 MB (2.52 GB), measured in headless Chromium on a desktop PC on
   2026-12-29: 14 s to save and 16 s more for the browser to write the download, 18 s to
   check and 26 s to write when opening. The page process stayed under 440 MB, all browser
-  processes under 700 MB, so the photos are not held in memory. Not measured on Windows,
-  where the bridge to the main process hands each photo over as text.
+  processes under 700 MB, so the photos are not held in memory.
+- 100 photos of 8 MB (839 MB) in Electron on Linux, on a busy machine, 2026-12-29. Photos
+  handed over as base64 text: up to 2.0 GB of memory for the whole app, 0.5 GB of it before
+  the start. In parts: 0.7 GB; 11 s to prepare and 19 s to write the file, 12 s to check and
+  33 s to write when opening. Only the photos written when opening still go as text, one at
+  a time. Not measured on Windows itself.
 
 ---
 

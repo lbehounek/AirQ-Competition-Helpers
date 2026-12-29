@@ -16,7 +16,7 @@ Both tools have the same blue bar on top: **competition › Photo Placement › 
 Editor**. Click to move between them; the app saves your latest changes first. On the
 right you see whether everything is saved, switch the language, and start a guided tour
 with the question mark. The tour never starts by itself, it is only offered on the first
-visit.
+visit. The three dots hold the command that saves the competition to a file.
 
 > 🇨🇿 Česká verze: [USER_MANUAL.cs.md](./USER_MANUAL.cs.md).
 
@@ -78,6 +78,7 @@ A competition is created, renamed and deleted on the start page only, not in the
   and deletes only after
   you confirm. The selected
   competition is never on the list. Deleting is permanent.
+- A whole competition can be kept in one file, see [5.1](#51-a-competition-in-one-file).
 - Choose the **discipline**: **Rally** (two answer sheets, set 1 / set 2) or
   **Precision** (a single sheet). The discipline changes which controls appear —
   e.g. the set-split selector is Rally-only.
@@ -296,6 +297,36 @@ than a raw error.
   open.
 - No backend, no account, no internet (beyond map tiles) is required.
 
+### 5.1 A competition in one file
+
+A whole competition (route, photos, sheets and settings) can be saved to one ZIP file: as
+a backup, for a colleague, or to move to another computer. A file from the web opens in
+the Windows app and the other way round.
+
+**Saving:** on the start page **Save to a file** next to any competition; in the map and the
+editor the menu with three dots at the top right → **Save the competition to a file**. The app
+prepares the file, names the photos that will be missing in it, and asks for the place after
+you click **Save the file**.
+
+- **The file contains the solution** (photo positions and the answer sheet). Do not give it to
+  the crews.
+- In Chrome and Edge the app knows that the file has been written. Firefox and Safari download
+  it like any other file and do not tell the app how it ended: look into your downloads.
+- Safari on a Mac may unpack a downloaded ZIP by itself. Just compress the folder again.
+
+**Opening:** on the start page **Open from a file**, or drop the file on the page.
+
+- **In the Windows app** it is added to the list as another competition.
+- **On the web** it replaces the current competition. The app asks first and offers to save that
+  one; it is deleted only after the new one is completely open. Until then there must be room
+  for both.
+- When photos are missing in the file, the app lists them and you decide whether to open it
+  without them.
+- Opening can be cancelled; your stored competitions stay as they were.
+
+On the web, **Start a new competition** offers to save the current one to a file as well. A
+browser may delete its data after some time, the file stays with you.
+
 ---
 
 ## 6. Troubleshooting
@@ -308,6 +339,11 @@ than a raw error.
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
+| "This is not a saved competition" | Choose the ZIP made by **Save to a file**. Routes (KML, GPX) and photos are loaded in Photo Placement. |
+| "The file is damaged" when opening a competition | It was not downloaded or copied completely. Copy it again from where it came from. |
+| "The file is from a newer version of the app" | Install the new version of the Windows app; on the web, reload the page. |
+| "There is not enough space for the competition" | Free some disk space. On the web there must be room for the old and the new competition for a moment: save the old one to a file, delete it and open the file again. |
+| A competition cannot be saved to a file because the latest changes were not saved | The file would miss them, so none was made. Free some disk space and press **Try again**. |
 | "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself after a few seconds. |
 | "The other tab does not answer" | Switch to the other tab, which wakes it up. **Continue without waiting** loses the changes it has not saved. |
 | "The other tab could not save all changes" | The competition stayed in the other tab and nothing was lost. Switch to it, save the changes and try again. |

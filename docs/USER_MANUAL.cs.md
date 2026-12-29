@@ -16,7 +16,7 @@ připojení k internetu); viz [Data a ukládání](#5-data-a-ukládání).
 V obou nástrojích je nahoře stejná modrá lišta: **soutěž › Umístění fotek ›
 Foto editor**. Kliknutím se mezi nimi přechází; aplikace předtím uloží poslední změny.
 Vpravo vidíte, jestli je uloženo, přepnete jazyk a otazníkem spustíte prohlídku. Sama
-se nespouští, při první návštěvě se jen nabídne.
+se nespouští, při první návštěvě se jen nabídne. Pod třemi tečkami je uložení soutěže do souboru.
 
 > 🇬🇧 English version: [USER_MANUAL.md](./USER_MANUAL.md).
 > Technické pozadí a interní detaily najdete v
@@ -72,6 +72,7 @@ Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v n�
   nabídne úvodní obrazovka **Vyčistit**. Vypíše každou soutěž s datem poslední
   změny, počtem fotek (nebo s tím, že se ho nepodařilo zjistit) a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
   není. Smazání je trvalé.
+- Celou soutěž můžete mít v jednom souboru, viz [5.1](#51-soutěž-v-jednom-souboru).
 - Zvolte **disciplínu**: **Rally** (dva odpovědní listy, Sada 1 / Sada 2) nebo
   **Přesné létání** (jeden list). Disciplína mění, které ovládací prvky se
   zobrazí — např. výběr rozdělení sad je pouze pro rally.
@@ -292,6 +293,32 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
   už máte otevřené.
 - Není potřeba žádný server, účet ani internet (kromě mapových podkladů).
 
+### 5.1 Soutěž v jednom souboru
+
+Celá soutěž (trať, fotky, archy i nastavení) jde uložit do jednoho souboru ZIP. Hodí se
+jako záloha, pro kolegu nebo pro přechod na jiný počítač. Soubor z webu otevřete ve
+Windows a naopak.
+
+**Uložení:** na úvodní stránce **Uložit do souboru** u kterékoli soutěže, v mapě a editoru
+nabídka se třemi tečkami vpravo nahoře → **Uložit soutěž do souboru**. Aplikace soubor
+připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Uložit soubor** se zeptá na místo.
+
+- **Soubor obsahuje řešení** (polohy fotek a odpovědní list). Nedávejte ho posádkám.
+- V Chrome a Edge aplikace pozná, že je soubor zapsaný. Firefox a Safari ho stáhnou jako
+  každý jiný soubor a aplikaci neřeknou, jestli se to povedlo: podívejte se do stažených souborů.
+- Safari na Macu může ZIP po stažení sám rozbalit. Složku stačí znovu zabalit.
+
+**Otevření:** na úvodní stránce **Otevřít ze souboru**, nebo soubor na stránku přetáhněte.
+
+- **Ve Windows** přibude do seznamu jako další soutěž.
+- **Na webu** nahradí současnou soutěž. Aplikace se nejdřív zeptá a nabídne její uložení;
+  smaže ji, až když je nová celá otevřená. Do té doby musí být místo pro obě.
+- Když v souboru chybí fotky, aplikace je vypíše a vy rozhodnete, jestli ho otevřít bez nich.
+- Otevírání můžete zrušit, uložené soutěže zůstanou beze změny.
+
+Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč může svoje data
+časem smazat, soubor vám zůstane.
+
 ---
 
 ## 6. Řešení potíží
@@ -304,6 +331,11 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | „Uložená data mapy jsou poškozená“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**. Pokud to nepomůže, volba **Začít s prázdnou mapou** uloží poškozený soubor jako kopii vedle nového, trať a umístění fotek ale budete muset zadat znovu. |
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
+| „Tohle není uložená soutěž“ | Vyberte ZIP, který vznikl tlačítkem **Uložit do souboru**. Trať (KML, GPX) a fotky se nahrávají v umístění fotek. |
+| „Soubor je poškozený“ při otevírání soutěže | Nestáhl nebo nezkopíroval se celý. Zkopírujte ho znovu z původního místa. |
+| „Soubor je z novější verze aplikace“ | Ve Windows nainstalujte novou verzi, na webu načtěte stránku znovu. |
+| „Pro soutěž není dost místa“ | Uvolněte místo na disku. Na webu musí být chvíli místo pro starou i novou soutěž: starou případně uložte do souboru, smažte ji a otevřete soubor znovu. |
+| Soutěž nejde uložit do souboru, protože se nepodařilo uložit poslední změny | Soubor by je neobsahoval, proto nevznikl. Uvolněte místo na disku a stiskněte **Zkusit znovu**. |
 | „Soutěž už máte otevřenou na jiné kartě“ | Stiskněte **Pokračovat zde**, nebo se vraťte na druhou kartu. Když ji zavřete, soutěž se za pár sekund otevře sama. |
 | „Druhá karta neodpovídá“ | Přepněte se na druhou kartu, tím se probudí. Když stisknete **Pokračovat bez čekání**, změny, které neuložila, se ztratí. |
 | „Na druhé kartě se nepodařilo uložit všechny změny“ | Soutěž zůstala na druhé kartě a nic se neztratilo. Přepněte se na ni, uložte změny a zkuste to znovu. |
