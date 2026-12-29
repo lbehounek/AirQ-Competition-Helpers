@@ -321,6 +321,55 @@ file that is only being created can still be left empty if the tab dies first.
 
 ---
 
+## One competition in one file (2026-12-29)
+
+`frontend/shared-project-file` (`@airq/shared-project-file`) saves a competition to a
+plain ZIP and opens it again, on the web and on Windows. No screen uses it yet. The
+format and the reasons for it: `docs/architecture/project-file-design.md`.
+
+- **A field added to a stored type must be decided about.** The file is a described
+  format, not a copy of the folder. `__tests__/sessionFields.test.ts` compares the types
+  of the apps with `src/documents.ts` and fails for a field nobody decided about:
+  carry it over, or leave it out with a reason. A new value of a closed list (a flag, a
+  colour) keeps `formatVersion`: an app that does not know it says "saved by a newer
+  version" about the files that use it, and opens the others.
+- **An odd stored value costs only itself.** When saving, it is left out alone, never
+  with the block around it; `editsLost` and `valuesLost` say so to the user. A photo with
+  an unusual id gets another one in the file. When the photos of a block cannot be read
+  at all, nothing is saved (`unreadable`).
+- **The paper layout is always in the file.** The editor prints in the layout from the
+  `localStorage` of its page and writes it into the session only after a click on the
+  switch. On Windows every page has a `localStorage` of its own, so the editor has to
+  pass `layoutMode`; any other page gets `layoutUnknown` when the session has none.
+- **Let the page save first.** `saveProject` reads the storage, and the editor and the
+  map keep the last changes in memory for a moment (see Flush points).
+- **Saving copies no photo.** The finished `Blob` refers to the stored files. Do not
+  change or delete the competition until the browser has written the download.
+- **Opening writes a new competition, the list last.** `checkProjectFile` reads the
+  whole file and writes nothing; `openProject` then writes under a new id. A failure or
+  a cancel removes what was written and leaves everything else as it was.
+- **Being in the list does not mean finished.** An empty list is rebuilt from the folders
+  by whichever page loads it, so a second page takes in a competition that is still being
+  written. Only the editor's `session.json`, written last, says that it is whole. After a
+  cancel, a failure or a crash the entry is removed together with the files.
+- **After a crash** the ids noted in `opening-projects.json` say what to remove.
+  `cleanUpInterruptedOpenings` has to run at the start of the start page, BEFORE the list
+  is loaded: an empty list is rebuilt from the folders and would take in half a competition.
+- **`map-picks.json` is written again on opening** (`src/mapPicks.ts`), by the rules of
+  `mapPicksWriter.ts`. The map writes it only once somebody opens the map, and the
+  editor takes a missing file for "no news".
+- **Two seams.** `ProjectLocks` (the lock of the list) and `ProjectList` (who writes the
+  list). On Windows the list has to go through the main process.
+- `__tests__/fixtures/format-1.zip` is a file users may have. It must open for ever and
+  is never saved again.
+- 300 photos of 8 MB (2.52 GB), measured in headless Chromium on a desktop PC on
+  2026-12-29: 14 s to save and 16 s more for the browser to write the download, 18 s to
+  check and 26 s to write when opening. The page process stayed under 440 MB, all browser
+  processes under 700 MB, so the photos are not held in memory. Not measured on Windows,
+  where the bridge to the main process hands each photo over as text.
+
+---
+
 ## Known, accepted costs
 
 - The index's `lastModified` for the active competition may lag by up to 10 s
@@ -370,6 +419,9 @@ file that is only being created can still be left empty if the tab dies first.
   editor's report to the list.
 - `src/__tests__/competitionsList.test.ts`, `rebuiltIndex.test.ts` — the editor's side
   of the list.
+- `shared-project-file/__tests__/` — a round trip on both backends, damaged and hostile
+  files, and a failure, a cancel and a crash at every single step. `e2e/` repeats the
+  main cases in a real Chromium; `pnpm run measure` measures time and memory.
 - `src/__tests__/serialQueue.test.ts` — the ordering primitive.
 - `src/__tests__/competitionServiceWriteQueue.test.ts` — coalescing, index
   throttle, flush isolation, write ordering.
