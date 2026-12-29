@@ -268,7 +268,17 @@ format and the reasons for it: `docs/architecture/project-file-design.md`.
 - **A field added to a stored type must be decided about.** The file is a described
   format, not a copy of the folder. `__tests__/sessionFields.test.ts` compares the types
   of the apps with `src/documents.ts` and fails for a field nobody decided about:
-  carry it over, or leave it out with a reason.
+  carry it over, or leave it out with a reason. A new value of a closed list (a flag, a
+  colour) keeps `formatVersion`: an app that does not know it says "saved by a newer
+  version" about the files that use it, and opens the others.
+- **An odd stored value costs only itself.** When saving, it is left out alone, never
+  with the block around it; `editsLost` and `valuesLost` say so to the user. A photo with
+  an unusual id gets another one in the file. When the photos of a block cannot be read
+  at all, nothing is saved (`unreadable`).
+- **The paper layout is always in the file.** The editor prints in the layout from the
+  `localStorage` of its page and writes it into the session only after a click on the
+  switch. On Windows every page has a `localStorage` of its own, so the editor has to
+  pass `layoutMode`; any other page gets `layoutUnknown` when the session has none.
 - **Let the page save first.** `saveProject` reads the storage, and the editor and the
   map keep the last changes in memory for a moment (see Flush points).
 - **Saving copies no photo.** The finished `Blob` refers to the stored files. Do not
@@ -276,6 +286,10 @@ format and the reasons for it: `docs/architecture/project-file-design.md`.
 - **Opening writes a new competition, the list last.** `checkProjectFile` reads the
   whole file and writes nothing; `openProject` then writes under a new id. A failure or
   a cancel removes what was written and leaves everything else as it was.
+- **Being in the list does not mean finished.** An empty list is rebuilt from the folders
+  by whichever page loads it, so a second page takes in a competition that is still being
+  written. Only the editor's `session.json`, written last, says that it is whole. After a
+  cancel, a failure or a crash the entry is removed together with the files.
 - **After a crash** the ids noted in `opening-projects.json` say what to remove.
   `cleanUpInterruptedOpenings` has to run at the start of the start page, BEFORE the list
   is loaded: an empty list is rebuilt from the folders and would take in half a competition.

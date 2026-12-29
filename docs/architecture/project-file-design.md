@@ -60,6 +60,7 @@ Fotky se ukládají bez komprese (JPG se zmenšit nedá), JSON také. Zápis je 
 - `manifest.json`: `{ "format": "airq-project", "formatVersion": 1, … }`.
 - Novější číslo, než aplikace zná → „Soubor je z novější verze aplikace“, nic se neotevře. Starší číslo → převod po krocích 1 → 2 → 3; každý převod má test nad skutečným souborem té verze, který zůstává v repu navždy.
 - Přidání nepovinného pole verzi nezvedá. Změna významu nebo odebrání ano.
+- Nová hodnota v uzavřeném seznamu (příznak fotky, barva kroužku, disciplína) verzi také nezvedá. Starší aplikace o souboru, který ji používá, řekne „z novější verze aplikace“, ne „poškozený“; ostatní soubory otevře dál. Hodnoty se ze seznamů neodebírají. (Doplněno 2026-12-29 po kontrole.)
 - Dnešní `session.version` počítá úpravy, **není** to verze dat. Do souboru se nepřenáší jako verze.
 
 ### 3. Uvnitř je popsaný formát, ne otisk úložiště
