@@ -472,8 +472,8 @@ describe('list that could not be read (STO-03, SEC-01, 2026-12-23)', () => {
 })
 
 // The dialog and the banner are those of the web, tested in cleanup.test.tsx. Here:
-// what depends on the main process. The list is as old as the open dialog, and a
-// second running copy of the app can change a competition meanwhile (2026-12-23).
+// what depends on the main process. The list is as old as the open dialog, and the
+// files can change meanwhile (2026-12-23).
 describe('clean-up', () => {
   /** What the main process was asked to delete. */
   const deleted: string[] = []
@@ -601,9 +601,10 @@ it('has a web text behind every Windows wording, with nothing left untranslated'
     const own = texts(locale.desktop)
     expect(own.filter(([key]) => !web.has(key))).toEqual([])
     // What Windows really shows: the web text wherever it has no wording of its own.
-    // The two sections are about the browser itself and never shown on Windows.
+    // Left out: two sections about the browser itself, and the warning about another
+    // tab. None of them is ever shown on Windows.
     const shown = texts({ ...locale, desktop: {} })
-      .filter(([key]) => !/^(measuring|app\.browserUnsupported)\./.test(key) && !own.some(([k]) => k === key))
+      .filter(([key]) => !/^(measuring\.|app\.browserUnsupported\.|competition\.deleteOpenElsewhere$)/.test(key) && !own.some(([k]) => k === key))
     expect([...own, ...shown].filter(([, text]) => /prohlížeč|browser|\bkart|\btab/i.test(text))).toEqual([])
   }
 })

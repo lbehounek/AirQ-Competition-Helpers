@@ -5,6 +5,7 @@ import type {
   Discipline,
   IndexRecovery,
 } from '@airq/competitions'
+import type { TabApp } from '@airq/shared-storage'
 import type { CompetitionProgress } from './readProgress'
 
 /** The settings file of the Windows app (map keys, language) had to be repaired. */
@@ -51,6 +52,11 @@ export interface StartPageStorage {
   setActive(id: string): Promise<void>
   /** Delete a competition with its photos. The entry stays if files remain. */
   deleteCompetition(id: string): Promise<unknown>
+  /**
+   * The apps that have the competition open in another tab now, to be named before it
+   * is deleted. Always empty in the Windows app, which has one window.
+   */
+  openElsewhere(id: string): Promise<TabApp[]>
   /** What to suggest for deletion; never the open competition. */
   getCleanupCandidates(index: CompetitionsIndex): Promise<CleanupCandidate[]>
   /**

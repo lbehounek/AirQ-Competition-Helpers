@@ -10,7 +10,7 @@
  *
  * Real hook and service on `OpfsLikeStorage`, whose files behave like OPFS.
  */
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhotoSession } from '../types/api';
@@ -51,15 +51,6 @@ async function setup() {
   return { result, unmount };
 }
 type Hook = Awaited<ReturnType<typeof setup>>['result'];
-
-/** Collect the names of the usage reports about competitions from now on. */
-function competitionReports(): string[] {
-  const names: string[] = [];
-  const page = window as unknown as { _t?: { send: (name: string) => void } };
-  page._t = { send: (name) => { if (name.startsWith('competition_')) names.push(name); } };
-  onTestFinished(() => { delete page._t; });
-  return names;
-}
 
 const compPath = (result: Hook) => `/competitions/${result.current.currentCompetition!.id}`;
 const onDisk = async (result: Hook): Promise<ApiPhotoSession> =>
@@ -124,107 +115,6 @@ describe('photo files are written once (PAR-PH-N01, 2026-12-23)', () => {
   });
 });
 
-// The first half (the URLs survive the failed delete itself) is pinned in
-// useCompetitionSystem.persistence.test.tsx. These need files that behave like
-// OPFS: the plain double keeps a URL alive even when its file is rewritten.
-describe('editing on after a delete that failed (review R2-1 of PR #152, 2026-12-23)', () => {
-  /** An open competition with `count` photos whose URLs point at the stored files. */
-  async function openStoredPhotos(count: number) {
-    const first = await setup();
-    await act(async () => { await first.result.current.addPhotosToSet(makeImageFiles('a', count), 'set1'); });
-    first.unmount();
-    await forgetServiceState();
-    const { result } = await setup();
-    storage.photoWrites.length = 0;
-    return { result, photos: result.current.session!.sets.set1.photos };
-  }
-  const deleteOpen = async (result: Hook) => {
-    await act(async () => { await result.current.deleteCompetition(result.current.currentCompetition!.id); });
-    expect(result.current.error).toBe('errors.competitionDeleteFailed');
-  };
-  /** Take an entry off the disk without touching blobs already read from it. */
-  const removeEntry = (dirPath: string, name: string) => {
-    const dir = storage.pathToEntry.get(dirPath);
-    if (dir?.kind !== 'dir' || !dir.children.delete(name)) throw new Error(`No ${name} in ${dirPath}`);
-  };
-  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
-
-  it('does not write the surviving files again, so their pictures stay', async () => {
-    const { result, photos } = await openStoredPhotos(2);
-    // What OPFS does with locked files: resolves, removes nothing.
-    vi.spyOn(storage, 'clearDirectory').mockResolvedValue(undefined);
-    await deleteOpen(result);
-    await act(async () => { await result.current.updateSetTitle('set1', 'Edited'); });
-
-    expect(storage.photoWrites).toEqual([]);
-    for (const p of photos) await expect(fetch(p.url)).resolves.toBeTruthy();
-    expect(result.current.saveProblem).toBeNull();
-    expect((await onDisk(result)).sets.set1).toMatchObject({ title: 'Edited', photos: photos.map(p => ({ id: p.id })) });
-  });
-
-  it('after a partial delete the next save restores session.json without the removed photo, and names it', async () => {
-    const { result, photos: [kept, removed] } = await openStoredPhotos(2);
-    const path = compPath(result);
-    const clearSpy = vi.spyOn(storage, 'clearDirectory').mockImplementation(async () => {
-      removeEntry(path, 'session.json');
-      await storage.deletePhotoFile({ path: `${path}/photos` } as DirectoryHandle, removed.id);
-    });
-    await deleteOpen(result);
-    await act(async () => { await result.current.updateSetTitle('set1', 'Edited'); });
-
-    expect(storage.photoWrites).toEqual([]);
-    await expect(fetch(kept.url)).resolves.toBeTruthy();
-    // A reference on disk always has a picture behind it (class-head invariant 5).
-    expect((await onDisk(result)).sets.set1).toMatchObject({ title: 'Edited', photos: [{ id: kept.id }] });
-    expect(result.current.saveProblem?.photos.map(p => p.id)).toEqual([removed.id]);
-
-    // The competition can still be deleted once the lock is gone.
-    clearSpy.mockRestore();
-    const id = result.current.currentCompetition!.id;
-    await act(async () => { await result.current.deleteCompetition(id); });
-    expect(result.current.error).toBeNull();
-    expect(result.current.competitions.map(c => c.id)).not.toContain(id);
-  });
-
-  it('writes a removed photo again when the delete stopped with an error, as on Windows', async () => {
-    // There a locked file makes the delete throw part-way, stored names carry an
-    // extension, and the picture on screen is a copy in memory that can be saved.
-    const { result, photos: [kept, removed] } = await openStoredPhotos(2);
-    const photosPath = `${compPath(result)}/photos`;
-    vi.spyOn(storage, 'clearDirectory').mockImplementation(async () => {
-      removeEntry(photosPath, removed.id);
-      throw new Error('EBUSY: resource busy or locked');
-    });
-    const list = storage.listDirectory.bind(storage);
-    vi.spyOn(storage, 'listDirectory').mockImplementation(async (dir) =>
-      (await list(dir)).map(e => (dir.path === photosPath ? { ...e, name: `${e.name}.jpg` } : e)));
-    await deleteOpen(result);
-    await act(async () => { await result.current.updateSetTitle('set1', 'Edited'); });
-
-    expect(storage.photoWrites).toEqual([removed.id]);
-    expect((await onDisk(result)).sets.set1.photos.map(p => p.id)).toEqual([kept.id, removed.id]);
-    expect(hasBytes(result, removed.id)).toBe(true);
-    expect(result.current.saveProblem).toBeNull();
-  });
-
-  it('saves an edit made while the delete was still running', async () => {
-    const { result } = await openStoredPhotos(1);
-    const gate = makeGate();
-    vi.spyOn(storage, 'clearDirectory').mockImplementation(() => gate.opened);
-    let deleting: Promise<void> = Promise.resolve();
-    let editing: Promise<void> = Promise.resolve();
-    await act(async () => { deleting = result.current.deleteCompetition(result.current.currentCompetition!.id); });
-    await waitFor(() => expect(storage.clearDirectory).toHaveBeenCalled());
-    await act(async () => { editing = result.current.updateSetTitle('set1', 'Meanwhile'); });
-    gate.open();
-    await act(async () => { await Promise.all([deleting, editing]); });
-
-    // No alert on screen, so the edit must really be on disk.
-    expect(result.current.saveProblem).toBeNull();
-    expect((await onDisk(result)).sets.set1.title).toBe('Meanwhile');
-  });
-});
-
 describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', () => {
   it('names the photo, keeps it out of session.json, and a retry saves it', async () => {
     const { result } = await setup();
@@ -282,21 +172,6 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     expect(moved).toBe(true);
     expect(result.current.session!.sets.set2.photos.map(p => p.id)).toEqual([id]);
     expect(result.current.saveProblem).toMatchObject({ sessionFailed: true });
-  });
-
-  it('refuses to open another competition while photos exist only in memory', async () => {
-    const { result } = await setup();
-    const id = result.current.currentCompetition!.id;
-    storage.beforeWrite = (w) => { if (w.kind === 'photo') throw quotaError(); };
-    await act(async () => { await result.current.addPhotosToSet([makeImageFile('big.jpg')], 'set1'); });
-    const reports = competitionReports();
-    await act(async () => { await result.current.createNewCompetition('Next'); });
-    await act(async () => { await result.current.switchToCompetition(id); });
-    expect(reports).toEqual([]);
-
-    expect(result.current.currentCompetition!.id).toBe(id);
-    expect(result.current.error).toBe('errors.saveBeforeSwitching');
-    await expect(fetch(result.current.session!.sets.set1.photos[0].url)).resolves.toBeTruthy();
   });
 
   it('a flush that repairs a failed save also clears the warning', async () => {
@@ -368,98 +243,6 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     // Whether the import rejects is not the point here, only that the wait ends.
     await act(async () => { await result.current.addPhotosToCandidates([file]).catch(() => {}); });
     expect(result.current.savingPhotos).toBe(false);
-  });
-});
-
-describe('edits made while another competition is opening (review of LPH-02, 2026-12-23)', () => {
-  const openCount = async () => {
-    const { competitionService } = await import('../services/competitionService');
-    return competitionService.getCompetitionsIndex();
-  };
-
-  it('does not switch away from photos that failed to save meanwhile', async () => {
-    const { result } = await setup();
-    const a = result.current.currentCompetition!.id;
-    await act(async () => { await result.current.createNewCompetition('B'); });
-    const b = result.current.currentCompetition!.id;
-
-    const reports = competitionReports();
-    const gate = makeGate();
-    storage.beforeRead = (r) =>
-      (r.kind === 'json' && r.name === 'session.json' && r.path.endsWith(a) ? gate.opened : undefined);
-    storage.beforeWrite = (w) => { if (w.kind === 'photo') throw quotaError(); };
-    let switching: Promise<void> = Promise.resolve();
-    await act(async () => { switching = result.current.switchToCompetition(a); });
-    await act(async () => { await result.current.addPhotosToCandidates(makeImageFiles('late', 2)); });
-    gate.open();
-    await act(async () => { await switching; });
-
-    expect(result.current.currentCompetition!.id).toBe(b);
-    expect(result.current.saveProblem?.photos).toHaveLength(2);
-    expect(result.current.error).toBe('errors.saveBeforeSwitching');
-    for (const p of result.current.session!.candidates!.photos) await expect(fetch(p.url)).resolves.toBeTruthy();
-    // The next start must open B as well, not the one the switch gave up on.
-    expect((await openCount()).activeCompetitionId).toBe(b);
-    expect(reports).toEqual([]);
-
-    // Once saved, the same switch goes through.
-    storage.beforeWrite = null;
-    await act(async () => { await result.current.switchToCompetition(a); });
-    expect(result.current.currentCompetition!.id).toBe(a);
-    expect(result.current.error).toBeNull();
-    expect(reports).toEqual(['competition_selected']);
-  });
-
-  it('does not replace them with a new competition, and leaves no empty one behind', async () => {
-    const { result } = await setup();
-    const a = result.current.currentCompetition!.id;
-    const reports = competitionReports();
-    const gate = makeGate();
-    storage.beforeWrite = (w) => {
-      if (w.kind === 'photo') throw quotaError();
-      // The session.json of the competition being created.
-      if (w.name === 'session.json' && !w.path.endsWith(a)) return gate.opened;
-    };
-    let creating: Promise<void> = Promise.resolve();
-    await act(async () => { creating = result.current.createNewCompetition('B'); });
-    // Not awaited: on the unfixed code nothing reports the outcome either.
-    await act(async () => { void result.current.addPhotosToCandidates(makeImageFiles('late', 2)); });
-    gate.open();
-    await act(async () => { await creating; });
-
-    expect(result.current.currentCompetition!.id).toBe(a);
-    expect(result.current.saveProblem?.photos).toHaveLength(2);
-    expect(result.current.error).toBe('errors.saveBeforeSwitching');
-    const index = await openCount();
-    expect(index.competitions.map(c => c.id)).toEqual([a]);
-    expect(index.activeCompetitionId).toBe(a);
-    expect(result.current.competitions.map(c => c.id)).toEqual([a]);
-    expect(reports).toEqual([]);
-  });
-
-  it('opens the other competition when the late photos were saved', async () => {
-    const { result } = await setup();
-    const a = result.current.currentCompetition!.id;
-    await act(async () => { await result.current.createNewCompetition('B'); });
-    const b = result.current.currentCompetition!.id;
-    const readGate = makeGate();
-    const writeGate = makeGate();
-    storage.beforeRead = (r) =>
-      (r.kind === 'json' && r.name === 'session.json' && r.path.endsWith(a) ? readGate.opened : undefined);
-    storage.beforeWrite = (w) => (w.kind === 'photo' ? writeGate.opened : undefined);
-    let switching: Promise<void> = Promise.resolve();
-    await act(async () => { switching = result.current.switchToCompetition(a); });
-    await act(async () => { void result.current.addPhotosToCandidates(makeImageFiles('late', 2)); });
-    readGate.open();
-    // Let the switch reach the point where it has to wait for the photos.
-    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect(result.current.currentCompetition!.id).toBe(b);
-    writeGate.open();
-    await act(async () => { await switching; });
-    expect(result.current.currentCompetition!.id).toBe(a);
-    const saved = await storage.readJSON<ApiPhotoSession>(
-      { path: `/competitions/${b}` } as DirectoryHandle, 'session.json');
-    expect(saved!.candidates!.photos).toHaveLength(2);
   });
 });
 

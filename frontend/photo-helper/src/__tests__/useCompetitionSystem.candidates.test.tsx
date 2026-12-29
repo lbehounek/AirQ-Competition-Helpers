@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import type { DirectoryHandle, StorageInterface } from '@airq/shared-storage';
+import type { DirectoryHandle, ReadJSONResult, SafeReadStorage } from '@airq/shared-storage';
 import {
   savePhotoThumb as savePhotoThumbImpl,
   getPhotoThumb as getPhotoThumbImpl,
@@ -51,7 +51,7 @@ function ensureChildDir(parent: Entry, name: string, create: boolean): Entry {
   return child;
 }
 
-class InMemoryStorage implements StorageInterface {
+class InMemoryStorage implements SafeReadStorage {
   root: Entry = makeDir();
   pathToEntry: Map<string, Entry> = new Map();
 
@@ -75,6 +75,11 @@ class InMemoryStorage implements StorageInterface {
     const entry = this.pathToEntry.get(dir.path);
     if (!entry || entry.kind !== 'dir') throw new Error(`Bad dir: ${dir.path}`);
     entry.children.set(name, { kind: 'json', data: JSON.parse(JSON.stringify(data)) });
+  }
+  /** The list of competitions is read this way (2026-12-29). */
+  async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
+    const data = await this.readJSON<T>(dir, name);
+    return data === null ? { status: 'missing' } : { status: 'ok', data };
   }
   async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
     const entry = this.pathToEntry.get(dir.path);

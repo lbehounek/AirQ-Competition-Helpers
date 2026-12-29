@@ -17,6 +17,7 @@
     "confirmDelete": "Delete",
     "cancelDelete": "Cancel",
     "deleteConfirmText": "“{{name}}” will be deleted with all its photos. This cannot be undone.",
+    "deleteOpenElsewhere": "The competition is open in another tab right now ({{apps}}). Deleting it closes it there, and changes that are not saved yet are lost.",
     "gone": "This competition no longer exists; it was probably deleted in another tab. The list is now up to date.",
     "deleteFailed": "The competition could not be deleted. Please try again.",
     "cleanupAction": "Clean up",

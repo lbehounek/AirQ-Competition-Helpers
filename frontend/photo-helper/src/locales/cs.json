@@ -250,11 +250,7 @@
     "noActiveCompetition": "Není zvolena žádná aktivní soutěž, do které by šlo přidat fotografie.",
     "setOverCapacity": "Sada už obsahuje {{current}} fotografií, ale aktuální limit je {{cap}}. Načtěte soutěž znovu nebo nejprve odeberte fotografie, než budete přidávat další.",
     "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
-    "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu.",
-    "competitionCreateFailed": "Novou soutěž se nepodařilo vytvořit. Zkuste to prosím znovu.",
-    "competitionLoadFailed": "Soutěž se nepodařilo otevřít, proto zůstává otevřená ta předchozí. Její data se nezměnila.",
-    "competitionDeleteFailed": "Soutěž „{{name}}“ se nepodařilo smazat. Zkuste to prosím znovu.",
-    "saveBeforeSwitching": "Tato soutěž obsahuje změny, které ještě nejsou uložené. Nejprve je uložte, jinak byste o ně přišli."
+    "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu."
   },
   "common": {
     "retry": "Opakovat",

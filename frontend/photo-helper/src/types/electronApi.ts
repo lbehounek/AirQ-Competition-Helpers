@@ -26,7 +26,8 @@
  * `isClipboardPasteAvailable()`.
  */
 
-export {};
+import type { Discipline } from '@airq/shared-discipline';
+import type { CompetitionMetadata, CompetitionsIndex } from './competition';
 
 declare module '@airq/shared-storage' {
   interface ElectronStorageAPI {
@@ -58,11 +59,18 @@ declare module '@airq/shared-storage' {
     >;
 
     /**
-     * Competition index channels. Only the working-directory pair is declared
-     * here — that is all the photo-helper touches; the launcher's create /
-     * rename / delete channels stay out of this app's type surface.
+     * The list of competitions, which only the main process writes. The editor asks
+     * for these calls through `services/competitionsList.ts`; rename and the choice
+     * of the discipline belong to the start page and stay out of this type.
      */
     competitions?: {
+      list?: () => Promise<CompetitionsIndex>;
+      create?: (name: string, workingDir?: string, discipline?: Discipline) => Promise<CompetitionMetadata>;
+      setActive?: (id: string) => Promise<unknown>;
+      /** Only to take back a competition the editor has just failed to create. */
+      delete?: (id: string) => Promise<unknown>;
+      /** Resolves to false when the competition is not in the list any more. */
+      reportSaved?: (id: string, photoCount: number) => Promise<boolean>;
       getWorkingDir?: (id: string) => Promise<string | null>;
       setWorkingDir?: (id: string, dir: string) => Promise<unknown>;
     };

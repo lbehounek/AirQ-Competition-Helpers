@@ -187,18 +187,6 @@ export class MigrationService {
       // Non-fatal error, migration was successful
     }
   }
-
-  /**
-   * Check if the app is running in legacy mode (needs migration)
-   */
-  async needsMigration(): Promise<boolean> {
-    try {
-      const index = await competitionService.getCompetitionsIndex();
-      return index.competitions.length === 0;
-    } catch {
-      return true; // If we can't read index, assume migration needed
-    }
-  }
 }
 
 // Singleton instance

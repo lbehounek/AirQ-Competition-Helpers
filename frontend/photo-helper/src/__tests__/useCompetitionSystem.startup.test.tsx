@@ -7,7 +7,7 @@ import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
-import { resetCompetitionServiceCaches } from './support/testHelpers';
+import { makeEmptySession, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeImageFile } from './support/opfsLikeStorage';
 
 let storage: OpfsLikeStorage;
@@ -57,8 +57,7 @@ async function seedTwo(): Promise<[string, string]> {
   const { result, unmount } = await start();
   await act(async () => { await result.current.addPhotosToSet([makeImageFile('a.jpg')], 'set1'); });
   const first = result.current.currentCompetition!.id;
-  await act(async () => { await result.current.createNewCompetition('Second'); });
-  const second = result.current.currentCompetition!.id;
+  const { id: second } = await (await service()).createCompetition('Second', makeEmptySession('Second'));
   unmount();
   resetCompetitionServiceCaches(await service());
   return [first, second];
@@ -129,32 +128,18 @@ describe('start-up always ends in a defined state (2026-12-23)', () => {
     expect(await competitionCount()).toBe(1);
   });
 
-  it('a failed switch keeps the open competition, now and after a restart', async () => {
-    const [first, second] = await seedTwo();
-    const { result } = await start(`/?competitionId=${first}`);
-    await breakSession(second);
-    await act(async () => { await result.current.switchToCompetition(second); });
-
-    expect(result.current.currentCompetition!.id).toBe(first);
-    expect(result.current.error).toBe('errors.competitionLoadFailed');
-    await expect(fetch(result.current.session!.sets.set1.photos[0].url)).resolves.toBeTruthy();
-    expect((await (await service()).getCompetitionsIndex()).activeCompetitionId).toBe(first);
-  });
-
-  it('STO-14: deleting the last competition opens a fresh one, listed once', async () => {
+  it('STO-14: the first competition is listed once', async () => {
     const { result } = await start();
-    const deleted = result.current.currentCompetition!.id;
-    await act(async () => { await result.current.deleteCompetition(deleted); });
-    expect(result.current.session).not.toBeNull();
-    expect(result.current.currentCompetition!.id).not.toBe(deleted);
     expect(result.current.competitions.map(c => c.id)).toEqual([result.current.currentCompetition!.id]);
   });
 
   it('a rebuilt index does not list a deleted competition', async () => {
     const [first, second] = await seedTwo();
     const svc = await service();
-    await svc.deleteCompetition(second);
+    // What the start page leaves behind: the folder cannot be removed, only emptied.
+    await storage.clearDirectory({ path: `/competitions/${second}` } as DirectoryHandle);
     await storage.writeJSON((await storage.init()).root, 'competitions-index.json', null);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const index = await svc.getCompetitionsIndex();
     expect(index.competitions.map(c => c.id)).toEqual([first]);
   });

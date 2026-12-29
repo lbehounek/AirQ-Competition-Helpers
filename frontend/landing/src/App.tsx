@@ -70,6 +70,9 @@ function editorFacts(t: Translate, editor: EditorProgress | null): Fact[] {
   ]
 }
 
+/** Outside the component, so that the dialog asks once and not at every render. */
+const openElsewhere = (id: string) => storage.openElsewhere(id)
+
 function LandingMain() {
   const { t, locale } = useI18n()
   const [loading, setLoading] = useState(true)
@@ -432,6 +435,7 @@ function LandingMain() {
             <DeleteDialog
               // Its entry of now: the real last change may have been read meanwhile.
               competition={competitions.find((c) => c.id === toDelete.id) ?? toDelete}
+              openElsewhere={openElsewhere}
               photosRead={factsRead}
               onConfirm={async () => {
                 await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))

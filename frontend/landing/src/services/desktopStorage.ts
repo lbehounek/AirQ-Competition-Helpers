@@ -86,7 +86,12 @@ export class DesktopStorage implements StartPageStorage {
     await this.api.competitions.setActive(id)
   }
 
-  /** One already deleted, by a second running copy of the app, counts as deleted. */
+  /** Nothing is ever open elsewhere: the app runs once and has one window. */
+  async openElsewhere(): Promise<[]> {
+    return []
+  }
+
+  /** One that is already gone, by a repeated click for example, counts as deleted. */
   async deleteCompetition(id: string): Promise<void> {
     try {
       await this.api.competitions.delete(id)
@@ -116,8 +121,8 @@ export class DesktopStorage implements StartPageStorage {
 
   /**
    * Asked again right before each deletion: the user confirmed what the dialog
-   * showed, and a second running copy of the app may have opened, edited or deleted
-   * the competition since. The condition is that of `isStillCandidate` in
+   * showed, and that may be old. The app runs only once since 2026-12-29, but the
+   * files can change without it (a restored backup, another program). The condition is that of `isStillCandidate` in
    * `@airq/competitions`; the main process has already read the disk for it.
    */
   async cleanUpCompetition(candidate: CleanupCandidate): Promise<void> {
