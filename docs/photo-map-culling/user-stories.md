@@ -336,9 +336,10 @@ matches a contiguous section of the route instead of an arbitrary fill order.
 - The chosen TP is marked with a scissors badge on the map, and a **"Set 2"**
   divider appears in the pick groups at the cut.
 - Rally only — the selector is hidden for precision (single-set).
-- Changing the selection re-flows already-placed photos in the editor to match,
-  preserving each photo's crop and label; photos that don't fit a full sheet
-  go to the candidate tray. A track photo with no usable position, or a
+- Changing the selection moves already-placed photos whose set has changed to the other
+  sheet in the editor, preserving each photo's crop and label. When that sheet is full
+  they stay where they are and are reported, and a photo placed by hand stays until its
+  set changes (2026-12-29). A track photo with no usable position, or a
   turning-point photo whose name does not tell its point, gets no set and is
   filled in the editor's normal order.
 - The split is stored per competition (`setBreakWaypointName`) and survives a
@@ -356,6 +357,6 @@ printed sheet instead of shifting up.
   position with a blank labelled cell ("No photo") in both the editor and the
   exported PDF.
 - The placeholder counts as an occupied slot — it is never auto-evicted, and a
-  re-flow that can't fit a real photo around it sends that photo to the tray
-  rather than removing the reservation.
+  photo the split wants there stays on its own sheet rather than removing the
+  reservation.
 - Placeholders never enter the candidate tray and never block export.

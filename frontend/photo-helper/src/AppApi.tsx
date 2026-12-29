@@ -70,7 +70,13 @@ import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
-import { findWaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
+import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
+import { blockedMapMoves, removedMapPhotos } from './utils/mapSyncRules';
+import { printedSheets } from './utils/mapChanges';
+import { useMapChanges } from './hooks/useMapChanges';
+import { MapChangesNotice } from './components/MapChangesNotice';
+import { BlockedMapMovesAlert } from './components/BlockedMapMovesAlert';
+import { RemovedMapPhotosLine } from './components/RemovedMapPhotosLine';
 import { getGridCapacity } from './utils/getGridCapacity';
 import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from './utils/goToStart';
@@ -80,9 +86,13 @@ import type { ApiPhoto, ApiPhotoSession } from './types/api';
 /** What the user agreed to with "Export anyway". Anything beyond it is asked again. */
 interface ExportConsent {
   labels?: LabelProblems;
-  /** Ids of the turning-point photos the user agreed to leave out, see `missingTurningIds`. */
+  /** Ids of the photos in the question about turning points, see `questionedTurningIds`. */
   waitingTurning?: readonly string[];
 }
+
+/** Ids of all photos the question about turning points lists. */
+const questionedTurning = ({ ids, onTrackSheets, unmarked }: WaitingTurningPhotos): string[] =>
+  [...ids, ...onTrackSheets, ...unmarked];
 
 function AppApi() {
   // Desktop launcher passes `?discipline=precision|rally` when opening this app
@@ -118,8 +128,11 @@ function AppApi() {
     addPhotosToCandidates,
     addExistingCandidate,
     importPickToSets,
-    reconcilePlacedToSets,
+    applyMapPicks,
+    settleMapPlacement,
     removeCandidate,
+    dropUnsentCandidate,
+    returnRemovedMapPhotos,
     promoteCandidateToSlot,
     addPlaceholderToSet,
     demoteSlotToCandidate,
@@ -268,22 +281,49 @@ function AppApi() {
     return () => { cancelled = true; };
   }, [pmcCompetitionId]);
 
+  // Labels of a session, on screen, in the edit dialog and in the PDF. Declared here,
+  // because the sync below compares them before and after each of its writes.
+  const { currentLabeling } = useLabeling();
+  const labelsInputOf = useCallback((of: ApiPhotoSession): LabelCheckInput => ({
+    mode: of.mode === 'turningpoint' ? 'turningpoint' : 'track',
+    isPrecision,
+    set1: of.sets.set1,
+    set2: of.sets.set2,
+    chosen: currentLabeling.id,
+    onMap: getLabelingMode(discipline),
+    mapLabels: of.mapLabels,
+    markerLabels: of.mapMarkerLabels,
+    notMeasured: of.mapNotMeasured,
+  }), [isPrecision, currentLabeling.id, discipline]);
+  /** What would be printed in one mode, also in the one that is not on screen. */
+  const printedSheetsOf = useCallback((of: ApiPhotoSession, mode: ApiPhotoSession['mode']) => {
+    const stored = mode === 'track' ? of.setsTrack : of.setsTurning;
+    const none = { title: '', photos: [] };
+    const sets = mode === of.mode ? of.sets : stored ?? { set1: none, set2: none };
+    return printedSheets(labelsInputOf({ ...of, mode, sets }));
+  }, [labelsInputOf]);
+  // Changes made by the sync wait for a confirmation before the PDF (2026-12-29).
+  const mapChanges = useMapChanges(getLiveCompetition, printedSheetsOf, currentCompetition?.id ?? null, session);
+  const { watch: watchMapWrite, syncDone } = mapChanges;
+
+  const removedPhotos = useMemo(() => (session ? removedMapPhotos(session) : []), [session]);
   const pmcSessionApi = useMemo(() => ({
     candidates: candidatePhotos,
     placedIds: placedPmIds,
-    // Active discipline — drives which placed picks reflow on a break change
-    // (only the visible discipline; the other reconciles when it's shown).
+    removedIds: new Set(removedPhotos.map(p => p.id)),
+    // Only the sheets on screen follow a changed split; the others when they are shown.
     mode: session?.mode ?? 'track',
     addCandidate: addExistingCandidate,
-    importPick: importPickToSets,
-    reconcilePlaced: reconcilePlacedToSets,
-    removeCandidate,
+    // Watched = the writes that can change what is printed.
+    importPick: watchMapWrite(importPickToSets),
+    applyPicks: watchMapWrite(applyMapPicks),
+    removeCandidate: dropUnsentCandidate,
     setCandidateFlag,
-    applyMapLabels,
+    applyMapLabels: watchMapWrite(applyMapLabels),
     setCandidateFilename,
-  }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, applyMapLabels, setCandidateFilename]);
+  }), [candidatePhotos, placedPmIds, removedPhotos, session?.mode, addExistingCandidate, watchMapWrite, importPickToSets, applyMapPicks, dropUnsentCandidate, setCandidateFlag, applyMapLabels, setCandidateFilename]);
 
-  const syncWithMap = useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi, pmcSyncUnavailable);
+  const syncWithMap = useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi, pmcSyncUnavailable, syncDone);
 
   // Last-chance drains. `pagehide` covers tab close / navigation;
   // visibility-hidden fires earlier and far more reliably on mobile, where
@@ -371,19 +411,7 @@ function AppApi() {
   const applyLabelPositionToAll = supportsApplyLabelPositionToAll ? sessionHookResult.applyLabelPositionToAll : undefined;
   
   const { currentRatio } = useAspectRatio();
-  const { currentLabeling } = useLabeling();
   // The one source of the labels on screen, in the edit dialog and in the PDF.
-  const labelsInputOf = useCallback((of: ApiPhotoSession): LabelCheckInput => ({
-    mode: of.mode === 'turningpoint' ? 'turningpoint' : 'track',
-    isPrecision,
-    set1: of.sets.set1,
-    set2: of.sets.set2,
-    chosen: currentLabeling.id,
-    onMap: getLabelingMode(discipline),
-    mapLabels: of.mapLabels,
-    markerLabels: of.mapMarkerLabels,
-    notMeasured: of.mapNotMeasured,
-  }), [isPrecision, currentLabeling.id, discipline]);
   const labelsInput = useMemo(() => session && labelsInputOf(session), [session, labelsInputOf]);
   const sheetLabels = useMemo(() => labelsInput && computeSheetLabels(labelsInput), [labelsInput]);
   const { setLayoutMode, layoutMode } = useLayoutMode();
@@ -403,9 +431,15 @@ function AppApi() {
     [session, isPrecision],
   );
   const waitingTurningIds = waitingTurning?.ids ?? [];
-  // What the question before the PDF is about: those, and those on a track sheet.
+  // What the question before the PDF is about: those, those on a track sheet, and those
+  // on the turning-point sheet that are not turning points on the map any more.
   // The message above the sheets is only about the first kind, which did not fit.
-  const missingTurningIds = [...waitingTurningIds, ...waitingTurning?.onTrackSheets ?? []];
+  const questionedTurningIds = waitingTurning ? questionedTurning(waitingTurning) : [];
+  // The label tells which cell it is: a file name is not visible on the sheet.
+  const unmarkedTurning = !session ? [] : (['set1', 'set2'] as const).flatMap(setKey =>
+    session.sets[setKey].photos.flatMap((p, i) => (session.mode === 'turningpoint' && waitingTurning?.unmarked.includes(p.id)
+      ? `${sheetLabels?.[setKey][i] ?? ''}: ${p.filename}`
+      : [])));
   const [dismissedWaiting, setDismissedWaiting] = useState<readonly string[]>([]);
   if (dismissedWaiting.some(id => !waitingTurningIds.includes(id))) {
     setDismissedWaiting(dismissedWaiting.filter(id => waitingTurningIds.includes(id)));
@@ -429,7 +463,7 @@ function AppApi() {
   const labelProblems = useMemo(() => labelsInput && findLabelProblems(labelsInput), [labelsInput]);
   const [exportQuestion, setExportQuestion] = useState<'labels' | 'waitingTurning' | null>(null);
   if (exportQuestion === 'labels' && !labelProblems) setExportQuestion(null);
-  if (exportQuestion === 'waitingTurning' && missingTurningIds.length === 0) setExportQuestion(null);
+  if (exportQuestion === 'waitingTurning' && questionedTurningIds.length === 0) setExportQuestion(null);
 
   // Snackbar shown when smart-drop routes a slot-targeted batch into the
   // candidate tray (because the batch exceeded remaining slot capacity).
@@ -459,6 +493,17 @@ function AppApi() {
   const [pdfProgress, setPdfProgress] = useState<PdfProgress | null>(null);
   // The step before it: waiting for the letters of the map.
   const [readingMap, setReadingMap] = useState(false);
+  // The message about changes from the map, which may be far above the PDF button. Each
+  // refused export goes up by one, so that the page scrolls to it every time; done in
+  // an effect, because the message may appear only with the same render.
+  const mapChangesRef = useRef<HTMLDivElement>(null);
+  const [heldExports, setHeldExports] = useState(0);
+  useEffect(() => {
+    if (heldExports === 0) return;
+    // jsdom has no scrolling.
+    mapChangesRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    mapChangesRef.current?.focus({ preventScroll: true });
+  }, [heldExports]);
   const exportBusy = readingMap || pdfProgress !== null;
   // A PDF of this kind was made although the map could not be read again.
   const [mapNotRead, setMapNotRead] = useState<'track' | 'turningpoint' | null>(null);
@@ -878,10 +923,14 @@ function AppApi() {
     if (exportBusy) return;
 
     setReadingMap(true);
+    // Changes that come from here on were not on screen at the click, not even those of
+    // the first sync after opening, which is not announced otherwise.
+    const mapWaitOver = mapChanges.waitForPdf();
     let mapRead: boolean;
     try {
       mapRead = await syncWithMap();
     } finally {
+      mapWaitOver();
       setReadingMap(false);
     }
     // From here on only `live`: `session` and everything derived from it in this
@@ -898,13 +947,19 @@ function AppApi() {
       return;
     }
 
+    // The map has changed what is printed, now or on the way back to this window. The
+    // same button cannot confirm it: its click may have begun before the change.
+    if (mapChanges.isHeld()) {
+      setHeldExports(n => n + 1);
+      return;
+    }
+
     const input = labelsInputOf(live.session);
     const labels = computeSheetLabels(input);
-    // The map has just added, removed or moved a photo, and the labels go by
-    // position: a photo added at the end would print as FP and the real one as TP,
-    // although the user has never seen that order. Let him look first. Letters from
-    // the map belong to the photo, so there the order does not matter.
-    if (!labels.usesMapLetters && !samePrintedPhotos(session, live.session, isPrecision)) {
+    // The user himself changed the sheets while the map was being read, and labels go
+    // by position. Letters from the map belong to the photo, there the order is free.
+    if (live.session.mode !== session.mode
+      || (!labels.usesMapLetters && !samePrintedPhotos(session, live.session, isPrecision))) {
       setPdfError(t('pdf.error.sheetsChanged'));
       return;
     }
@@ -912,9 +967,8 @@ function AppApi() {
     // Asked whenever such a photo waits, also when a place on the sheet is free:
     // taking one photo off is the natural first step after "it does not fit", and
     // until the waiting one is placed the last photo is still printed as FP.
-    const missing = findWaitingTurningPhotos(live.session, isPrecision);
     if (input.mode === 'turningpoint'
-      && [...missing.ids, ...missing.onTrackSheets].some(id => !accepted.waitingTurning?.includes(id))) {
+      && questionedTurning(findWaitingTurningPhotos(live.session, isPrecision)).some(id => !accepted.waitingTurning?.includes(id))) {
       setExportQuestion('waitingTurning');
       return;
     }
@@ -1078,6 +1132,7 @@ function AppApi() {
 
   // Sets saved by an older version with more photos than their page can show.
   const overfilledSets = findOverfilledSets(session, layoutMode, isPrecision);
+  const blockedMoves = blockedMapMoves(session, isPrecision);
   // Named as on screen: turning-point sheets are "pages", track sheets "sets".
   const setLabel = (setKey: 'set1' | 'set2'): string =>
     session.mode === 'turningpoint'
@@ -1208,6 +1263,20 @@ function AppApi() {
           return retrySave();
         }} />}
 
+        {mapChanges.changes.length > 0 && (
+          <MapChangesNotice
+            ref={mapChangesRef}
+            changes={mapChanges.changes}
+            version={mapChanges.version}
+            sheetName={setLabel}
+            oneSheet={isPrecision}
+            onConfirm={mapChanges.confirm}
+          />
+        )}
+        {blockedMoves.length > 0 && (
+          <BlockedMapMovesAlert photos={blockedMoves} onKeep={() => void settleMapPlacement(blockedMoves.map(p => p.id))} />
+        )}
+
         {overfilledSets.map(({ setKey, count, hidden, limit }) => (
           <Alert key={setKey} severity="warning" sx={{ mb: 3 }}>
             {t('sets.overfilled', { setName: setLabel(setKey), count, hidden, limit })}
@@ -1284,6 +1353,8 @@ function AppApi() {
           />
           </Box>
         )}
+        {/* Also without the tray: the last photo may be the one that was removed. */}
+        {removedPhotos.length > 0 && <RemovedMapPhotosLine photos={removedPhotos} onReturn={returnRemovedMapPhotos} />}
 
         {/* Conditional Layout based on mode */}
         {session?.mode === 'turningpoint' ? (
@@ -1525,6 +1596,12 @@ function AppApi() {
             </Button>
           </Box>
 
+          {mapChanges.changes.length > 0 && !readingMap && (
+            <Typography variant="caption" sx={{ textAlign: 'center', color: 'text.secondary' }}>
+              {t('mapChanges.pdfWaits')}
+            </Typography>
+          )}
+
           {readingMap && (
             <Box sx={{ width: '100%', maxWidth: 360 }} role="status">
               <LinearProgress sx={{ height: 6, borderRadius: 3 }} />
@@ -1762,11 +1839,12 @@ function AppApi() {
       {exportQuestion === 'waitingTurning' && (
         <WaitingTurningDialog
           waiting={waitingTurningIds.length}
-          onTrackSheets={missingTurningIds.length - waitingTurningIds.length}
+          onTrackSheets={waitingTurning?.onTrackSheets.length ?? 0}
+          unmarked={unmarkedTurning}
           onBack={() => setExportQuestion(null)}
           onExport={() => {
             setExportQuestion(null);
-            void handleGeneratePDF({ waitingTurning: missingTurningIds });
+            void handleGeneratePDF({ waitingTurning: questionedTurningIds });
           }}
         />
       )}

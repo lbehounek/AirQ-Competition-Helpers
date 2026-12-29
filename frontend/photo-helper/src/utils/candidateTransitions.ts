@@ -18,6 +18,7 @@
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidateFlag } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
+import { isRemovedMapPhoto } from './mapSyncRules';
 
 type SetKey = 'set1' | 'set2';
 
@@ -63,7 +64,7 @@ const withoutTrayKeys = (photo: ApiPhoto): Omit<ApiPhoto, 'flag' | 'returnedFrom
  * point on the map is taken off the TRACK sheet, and it is the turning-point sheet
  * that misses it from then on.
  */
-const flagOnReturn = (photo: ApiPhoto, session: ApiPhotoSession): CandidateFlag => {
+export const flagOnReturn = (photo: ApiPhoto, session: ApiPhotoSession): CandidateFlag => {
   if (!photo.id.startsWith(PM_PHOTO_ID_PREFIX)) return 'pick';
   if (session.mapNotMeasured?.includes(photo.id)) return 'pick-turning';
   return session.mode === 'turningpoint' ? 'pick-turning' : 'pick-track';
@@ -217,16 +218,20 @@ export function updateCandidateCanvasState(
 
 export interface RouteImportedPickResult {
   session: ApiPhotoSession;
-  /** Where the imported photo landed. 'tray' = both sets full (or set2 unavailable). */
-  placement: SetKey | 'tray';
   /**
-   * A live `blob:` URL the caller should revoke. Set in two cases:
+   * Where the imported photo landed. 'tray' = both sets full (or set2 unavailable),
+   * 'none' = the user has removed it, so it was not imported.
+   */
+  placement: SetKey | 'tray' | 'none';
+  /**
+   * A live `blob:` URL the caller should revoke. Set in these cases:
    *   1. The photo landed in an INACTIVE mode bucket — those buckets store
    *      photos with `url: ''` (regenerated from OPFS on mode-load, mirroring
    *      the sanitisation `updateSessionMode` already applies to the outgoing
    *      bucket), so the URL created at import time is now orphaned.
    *   2. The idempotency guard short-circuited (the id is already placed) —
    *      the URL minted for this duplicate attempt is redundant.
+   *   3. The photo was not imported ('none').
    * A fresh active-set / tray placement keeps the live URL and returns
    * `undefined`.
    */
@@ -290,6 +295,11 @@ export function routeImportedPickIntoSets(
   }
   if (getCandidatePhotos(session).some((p) => p.id === photo.id)) {
     return { session, placement: 'tray', revokeUrl: photo.url };
+  }
+  // Removed by the user, possibly while this very sync was reading the picture
+  // (2026-12-29). Decided here, on the live session, as everything about the import.
+  if (isRemovedMapPhoto(session, photo.id)) {
+    return { session, placement: 'none', revokeUrl: photo.url };
   }
 
   const capacity = getGridCapacity({
@@ -367,93 +377,4 @@ export function routeImportedPickIntoSets(
     placement: target,
     revokeUrl: photo.url,
   };
-}
-
-export interface ReconcilePlacedResult {
-  session: ApiPhotoSession;
-  /** True if the photo was moved (caller persists + counts it); false = no-op. */
-  moved: boolean;
-}
-
-/**
- * Re-flow a single ALREADY-PLACED map pick to the sheet the map now says it
- * belongs to, because the user moved their TP set-break in map-corridors
- * (`MapPickEntry.set`). Implements the "map owns set membership" half of the
- * reconcile: cross-sheet membership is the corridors break's call, so if the
- * photo's current sheet differs from `desiredSet` we move it; within-sheet
- * order and crops stay the user's (the existing photo object is moved intact,
- * never recreated — so `canvasState` + `label` survive).
- *
- * ACTIVE discipline only — the photo must live in `session.sets` (live blob
- * URLs). Inactive-bucket photos carry `url: ''` and would render blank if
- * overflowed into the always-visible candidate tray; they reconcile when their
- * discipline becomes active (useMapPicksSync re-runs on mode change). The
- * caller guarantees this by only invoking for the active discipline.
- *
- * If the target sheet is at capacity the photo overflows to the candidate tray
- * (re-flagged with its category so the tray colours it), never cross-spilled
- * into the other sheet. No-op (same session ref, `moved: false`) when the photo
- * isn't in the active sets, is already in the right sheet, or under precision
- * (single-set). Pure — no blob-URL churn (a move reuses the live URL).
- */
-export function reconcilePlacedToDesiredSet(
-  session: ApiPhotoSession,
-  photoId: string,
-  desiredSet: SetKey,
-  isPrecision: boolean,
-): ReconcilePlacedResult {
-  if (isPrecision) return { session, moved: false };
-
-  const set1 = session.sets.set1.photos;
-  const set2 = session.sets.set2.photos;
-  const inSet1 = set1.some((p) => p.id === photoId);
-  const inSet2 = set2.some((p) => p.id === photoId);
-  const currentSet: SetKey | null = inSet1 ? 'set1' : inSet2 ? 'set2' : null;
-  if (!currentSet) return { session, moved: false }; // not in the active sets
-  if (currentSet === desiredSet) return { session, moved: false }; // already right
-
-  const photo = (currentSet === 'set1' ? set1 : set2).find((p) => p.id === photoId)!;
-
-  // Remove from the current sheet, preserving the other photos' order.
-  let newSet1 = currentSet === 'set1' ? set1.filter((p) => p.id !== photoId) : [...set1];
-  let newSet2 = currentSet === 'set2' ? set2.filter((p) => p.id !== photoId) : [...set2];
-
-  const capacity = getGridCapacity({
-    mode: session.mode,
-    layoutMode: (session as unknown as { layoutMode?: string }).layoutMode,
-  }, isPrecision);
-  // The destination sheet is the OTHER one (currentSet !== desiredSet), so the
-  // removal above didn't touch it — its current length is the capacity gate.
-  // A "no photo" placeholder occupies a real grid slot, so it IS counted here
-  // (PR #103 review, GAP 3 — decided): a placeholder is a deliberate reservation
-  // for a missing turning point, it cannot itself go to the tray
-  // (`demoteSlotToCandidate` blocks placeholders), and the reflow cannot know an
-  // incoming photo corresponds to that specific missing TP. So when a placeholder
-  // fills the last slot, the displaced real pick overflows to the tray (surfaced
-  // for manual resolution) rather than evicting the placeholder or busting the
-  // printable grid. `routeImportedPickIntoSets`' first-import gate counts them
-  // the same way, so the two paths stay consistent.
-  const targetLen = desiredSet === 'set1' ? newSet1.length : newSet2.length;
-
-  let candidates = getCandidatePhotos(session);
-  if (targetLen >= capacity) {
-    // Target sheet full → overflow to the tray, re-flagged with its category.
-    const categoryFlag: CandidateFlag = session.mode === 'track' ? 'pick-track' : 'pick-turning';
-    candidates = [...candidates, { ...photo, flag: categoryFlag }];
-  } else if (desiredSet === 'set1') {
-    newSet1 = [...newSet1, { ...photo }];
-  } else {
-    newSet2 = [...newSet2, { ...photo }];
-  }
-
-  const nextSets = {
-    set1: { ...session.sets.set1, photos: newSet1 },
-    set2: { ...session.sets.set2, photos: newSet2 },
-  };
-  const next: ApiPhotoSession = { ...session, sets: nextSets, candidates: { photos: candidates } };
-  // Mirror into the active mode bucket so a later mode switch doesn't resurrect
-  // the pre-move state (same pattern as promoteCandidateToSlot).
-  const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
-  (next as unknown as Record<string, unknown>)[modeKey] = nextSets;
-  return { session: bumpVersion(next), moved: true };
 }

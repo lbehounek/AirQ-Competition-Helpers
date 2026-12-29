@@ -276,10 +276,12 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     const { result } = await setup();
     await act(async () => { await result.current.addPhotosToSet([makeImageFile('a.jpg')], 'set1'); });
     const id = result.current.session!.sets.set1.photos[0].id;
+    // The first sync only takes over where the photo is; the wish has to change.
+    await act(async () => { await result.current.applyMapPicks([{ photoId: id, set: 'set1' }], new Set([id])); });
     failSessionWrites();
-    let moved = false;
-    await act(async () => { moved = await result.current.reconcilePlacedToSets(id, 'set2'); });
-    expect(moved).toBe(true);
+    let moved = 0;
+    await act(async () => { moved = await result.current.applyMapPicks([{ photoId: id, set: 'set2' }], new Set([id])); });
+    expect(moved).toBe(1);
     expect(result.current.session!.sets.set2.photos.map(p => p.id)).toEqual([id]);
     expect(result.current.saveProblem).toMatchObject({ sessionFailed: true });
   });

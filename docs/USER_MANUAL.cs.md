@@ -139,7 +139,9 @@ Fotky jsou seskupené podle rozhodnutí: **Otočné body – vybrané**,
 - **Přetáhnout řádek mezi oběma skupinami vybraných** a přeřadit otočný ↔ traťový.
 - **Přejmenovat** fotku (tužka) na pracovní název jako `TP1` — vlastní název ji
   doprovází do editoru, aniž by se měnil původní název souboru.
-- **Smazat** fotku ze soutěže (✕).
+- **Smazat** fotku ze soutěže (✕). Pokud ji má Foto editor na listu, zůstane tam i se
+  snímkem, ale nemá už štítek z mapy. Pokud jen čeká v Kandidátech, zmizí i odtud. Co
+  z toho platí, řekne dotaz před smazáním.
 
 ### 3.5 Ovládání mapy klávesnicí
 
@@ -255,8 +257,15 @@ a zůstane, dokud ho nezavřete nebo věc nevyřešíte. Sundejte fotku, která 
 nepatří, a čekající přetáhněte na její místo, nebo přebytečné fotce zrušte na mapě
 označení otočného bodu.
 
-Pokud **změníte rozdělení** zpět v Map Corridors a vrátíte se, editor přerovná
-umístěné fotky tak, aby odpovídaly, a **zachová ořez i štítek** každé fotky.
+Pokud **změníte rozdělení** zpět v Map Corridors a vrátíte se, fotky, kterým se sada
+změnila, se přesunou na druhý list **i s ořezem a štítkem**. Fotka, kterou jste umístili
+ručně, zůstane, kam jste ji dali, dokud se na mapě její sada nezmění. Když je druhý list
+plný, fotka zůstane na svém místě a upozornění ji vypíše.
+
+**Když mapa na listech něco změní**, zpráva nad nimi to vypíše: fotky, které přibyly,
+přesunuly se nebo byly odebrány, a popisky, které se posunuly. Prohlédněte listy a
+klikněte na **Zkontrolováno**; PDF na to čeká. Tlačítko začne fungovat až po vteřině,
+aby zprávu nepotvrdilo náhodné kliknutí.
 
 **Štítky traťových fotek určuje mapa.** Když tam štítek změníte, prohodíte nebo
 odeberete a vrátíte se do editoru, změna se projeví i na fotkách, které už jsou na
@@ -289,8 +298,9 @@ označená buňka a nikdy nebrání exportu.
 ### 4.4 Ruční přidání nebo odebrání fotek
 
 Pomocí **Přidat fotky** importujete přímo do editoru (duplicity se přeskočí).
-Odebrání fotky, která přišla z mapy, ji odebere jen z listu — sdílený snímek
-zůstane k dispozici, takže opětovné odeslání z Map Corridors dál funguje.
+Fotka z mapy, kterou odeberete z listu nebo z Kandidátů, se sama nevrátí. Řádek pod
+Kandidáty říká, které fotky jste odebrali; **Vrátit do Kandidátů** je vrátí i s úpravami.
+Vrátí se i tehdy, když takové fotce na mapě zrušíte výběr a později ji tam vyberete znovu.
 
 ### 4.5 Export PDF
 
@@ -316,6 +326,8 @@ Tlačítkem **Zpět** se vrátíte a štítky opravíte v aplikaci Umístění f
 
 **Fotky otočných bodů:** editor se zeptá, když některá fotka označená na mapě jako otočný
 bod na listu chybí, protože ještě čeká v **Kandidátech** nebo leží na traťovém listu.
+Zeptá se i tehdy, když fotka na listu už na mapě otočný bod není nebo tam není vybraná, a
+takové fotky vypíše.
 Zvolte **Zpět**, nebo **Exportovat i tak**, když jste ji vynechali záměrně.
 
 Když se mapu načíst nepodaří, PDF se přesto vytvoří podle toho, co editor načetl
@@ -334,7 +346,8 @@ naposledy. Upozornění pak řekne, co máte zkontrolovat.
   do rozmístění fotek se editor nejdřív zeptá.
 - Oba nástroje si předávají data jediným souborem `map-picks.json` na soutěž
   (jednosměrně, Map Corridors → Photo Helper). **Zrušení výběru** fotky v
-  Map Corridors ji při dalším synchronizování odebere z editoru.
+  Map Corridors ji při dalším synchronizování odebere z Kandidátů. Fotka, která už je
+  na listu, tam zůstane.
 - Není potřeba žádný server, účet ani internet (kromě mapových podkladů).
 
 ---
@@ -362,7 +375,9 @@ naposledy. Upozornění pak řekne, co máte zkontrolovat.
 | Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude tolik, kolik upozornění uvádí (10, u otočných bodů v přesném létání 9); do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
 | *„Fotky ze sady 2 jsme vrátili do Kandidátů“* | Přesné létání má jen jednu sadu a fotky v sadě 2 nebyly vidět ani se netiskly. Teď jsou v **Kandidátech** i s úpravami; ty, které na list patří, na něj přetáhněte. |
 | *„Na stránku otočných bodů se vejde nejvýše 9 fotek…“* (v rally 10), nebo před PDF dotaz *„Na listu chybí fotky z mapy“* | Na mapě je jako otočný bod označených víc fotek, než se vejde na list, a poslední fotka na listu by se vytiskla jako FP. Fotky vyměňte, nebo přebytečným zrušte na mapě označení otočného bodu a vraťte se do editoru. Dotaz přijde i tehdy, když fotka otočného bodu leží na traťovém listu: přetáhněte ji do Kandidátů a pak na list otočných bodů. |
-| *„PDF se zatím nevytvořilo: fotky na listech se právě změnily podle mapy“* | Na mapě mezitím přibyla nebo se přesunula fotka a popisky jdou podle pořadí. Zkontrolujte listy a export spusťte znovu. |
+| *„Fotky na listech se změnily podle mapy“* a PDF se nevytvoří | Na mapě se mezitím něco změnilo. Porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export spusťte znovu. |
+| *„PDF se zatím nevytvořilo: fotky na listech se mezitím změnily“* | Listy jste změnili, zatímco se PDF připravovalo. Zkontrolujte je a export spusťte znovu. |
+| Fotka vybraná na mapě v editoru chybí | Možná jste ji tam odebrali. Podívejte se pod **Kandidáty** na řádek s odebranými fotkami a klikněte na **Vrátit do Kandidátů**. |
 | Export PDF hlásí chybějící snímky | Znovu naimportujte dotčené fotky v editoru, nebo odeberte tyto buňky, a exportujte znovu. |
 
 ---

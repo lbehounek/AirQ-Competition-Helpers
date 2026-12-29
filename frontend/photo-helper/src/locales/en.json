@@ -256,7 +256,8 @@
     "retry": "Retry",
     "delete": "Delete",
     "close": "Close",
-    "selected": "Selected"
+    "selected": "Selected",
+    "andMore": "and {{count}} more"
   },
   "candidates": {
     "title": "Candidates ({{count}})",
@@ -309,7 +310,31 @@
     "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Drag them from there to Candidates and then onto the turning-point sheet.",
     "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
     "back": "Go back",
-    "exportAnyway": "Export anyway"
+    "exportAnyway": "Export anyway",
+    "titleUnmarked": "Photos on the sheet are not turning points on the map",
+    "unmarked": "These photos are no longer marked as turning points on the map, but the PDF will label them as such:",
+    "unmarkedHint": "If they do not belong on the sheet, remove them or drag them to Candidates."
+  },
+  "mapChanges": {
+    "title": "The photos on the sheets have changed to match the map",
+    "hint": "Check the sheets. The PDF waits until you confirm the changes.",
+    "added": "{{file}}: added, {{place}}",
+    "moved": "{{file}}: moved, {{from}} → {{place}}",
+    "takenOff": "{{file}}: taken off, {{from}}",
+    "relabelled": "{{file}}: {{from}} → {{to}}",
+    "place": "{{sheet}}, {{label}}",
+    "noLabel": "no label",
+    "confirm": "Checked",
+    "pdfWaits": "The PDF waits until you confirm the changes from the map, above the sheets."
+  },
+  "blockedMoves": {
+    "message": "On the map these photos belong to the other sheet, but it is full. They stayed where they were: {{files}}.",
+    "keep": "Leave them here"
+  },
+  "removedPhotos": {
+    "message": "Removed photos from the map ({{count}}): {{files}}",
+    "return": "Return to Candidates",
+    "returning": "Returning…"
   },
   "pdf": {
     "promotional": {
@@ -326,7 +351,7 @@
       "generic": "Couldn't create the PDF. Please try again.",
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
       "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again.",
-      "sheetsChanged": "The PDF was not created yet: the photos on the sheets have just changed to match the map. Labels follow the order, so check the sheets and export again."
+      "sheetsChanged": "The PDF was not created yet: the photos on the sheets have changed meanwhile. Check the sheets and export again."
     },
     "mapNotRead": "The labels could not be read from the map. The PDF has the ones the editor read last. Compare them with the answer sheet.",
     "mapNotReadTurning": "The map could not be read. The PDF has the turning-point photos the editor read last. Check that none is missing.",

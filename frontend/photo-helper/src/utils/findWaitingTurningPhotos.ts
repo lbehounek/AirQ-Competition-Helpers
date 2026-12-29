@@ -10,6 +10,12 @@ export interface WaitingTurningPhotos {
    * there as track photos and changed on the map afterwards.
    */
   onTrackSheets: string[];
+  /**
+   * The opposite: map photos on a turning-point sheet that the map does not mark as
+   * turning points (now a track photo, not chosen, or deleted there). They are printed
+   * as TPn all the same, and shift the numbers after them.
+   */
+  unmarked: string[];
   /** Whether a turning-point page is full, so that they could not get on it. */
   pageFull: boolean;
   /** How many photos one turning-point page takes. */
@@ -38,6 +44,7 @@ export interface WaitingTurningPhotos {
  * A placed photo has no flag, so for the track sheets the answer comes from
  * `mapNotMeasured`, which every sync writes: the picks that are turning points. The
  * check of the track labels lists the same photos, but only before the TRACK PDF.
+ * The same field tells which placed photos stopped being turning points (2026-12-29).
  */
 export function findWaitingTurningPhotos(
   session: Pick<ApiPhotoSession, 'mode' | 'sets' | 'setsTrack' | 'setsTurning' | 'candidates' | 'mapNotMeasured'>,
@@ -50,6 +57,8 @@ export function findWaitingTurningPhotos(
   const pages = printed(sheets);
   const trackPages = printed(session.mode === 'turningpoint' ? session.setsTrack : session.sets);
   const turningOnMap = new Set(session.mapNotMeasured);
+  // Absent until a sync has read the map: then nobody knows, and nothing is claimed.
+  const mapIsKnown = session.mapNotMeasured !== undefined;
   return {
     ids: (session.candidates?.photos ?? [])
       .filter(p => p.flag === 'pick-turning' && p.id.startsWith(PM_PHOTO_ID_PREFIX))
@@ -57,6 +66,10 @@ export function findWaitingTurningPhotos(
     onTrackSheets: trackPages
       .flatMap(page => page?.photos ?? [])
       .filter(p => turningOnMap.has(p.id))
+      .map(p => p.id),
+    unmarked: (mapIsKnown ? pages : [])
+      .flatMap(page => page?.photos ?? [])
+      .filter(p => p.id.startsWith(PM_PHOTO_ID_PREFIX) && !turningOnMap.has(p.id))
       .map(p => p.id),
     pageFull: pages.some(page => (page?.photos.length ?? 0) >= limit),
     limit,

@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { PictureAsPdf, Undo, Warning } from '@mui/icons-material';
 import { useI18n } from '../contexts/I18nContext';
 
@@ -7,6 +7,8 @@ interface WaitingTurningDialogProps {
   waiting: number;
   /** How many still lie on a track sheet, see `findWaitingTurningPhotos`. */
   onTrackSheets: number;
+  /** Photos on the sheet that the map no longer marks as turning points, e.g. `TP2: a.jpg`. */
+  unmarked: readonly string[];
   onBack: () => void;
   onExport: () => void;
 }
@@ -15,21 +17,32 @@ interface WaitingTurningDialogProps {
  * Asked before a turning-point PDF that would miss photos the map marked as
  * turning points: its last photo is printed as FP, whichever it is (LPH-25,
  * 2026-12-29). It asks instead of refusing, because the organiser may have left
- * the photo out on purpose.
+ * the photo out on purpose. Also asked about the opposite, photos that are printed as
+ * turning points although the map no longer marks them so (2026-12-29).
  */
-export function WaitingTurningDialog({ waiting, onTrackSheets, onBack, onExport }: WaitingTurningDialogProps) {
+export function WaitingTurningDialog({ waiting, onTrackSheets, unmarked, onBack, onExport }: WaitingTurningDialogProps) {
   const { t } = useI18n();
+  const someMissing = waiting > 0 || onTrackSheets > 0;
   return (
     <Dialog open onClose={onBack} aria-labelledby="waiting-turning-title" aria-describedby="waiting-turning-body">
       <DialogTitle id="waiting-turning-title" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Warning color="warning" />
-        {t('turningWaiting.title')}
+        {t(someMissing ? 'turningWaiting.title' : 'turningWaiting.titleUnmarked')}
       </DialogTitle>
       <DialogContent>
         <DialogContentText id="waiting-turning-body" component="div">
           {waiting > 0 && <p>{t('turningWaiting.inCandidates', { count: waiting })}</p>}
           {onTrackSheets > 0 && <p>{t('turningWaiting.onTrackSheets', { count: onTrackSheets })}</p>}
-          <p>{t('turningWaiting.consequence')}</p>
+          {someMissing && <p>{t('turningWaiting.consequence')}</p>}
+          {unmarked.length > 0 && (
+            <>
+              <p>{t('turningWaiting.unmarked')}</p>
+              <Box component="ul" sx={{ pl: 2.5, listStyle: 'disc', overflowWrap: 'anywhere' }}>
+                {unmarked.map(photo => <li key={photo}>{photo}</li>)}
+              </Box>
+              <p>{t('turningWaiting.unmarkedHint')}</p>
+            </>
+          )}
         </DialogContentText>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>

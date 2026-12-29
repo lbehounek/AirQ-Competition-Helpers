@@ -1,5 +1,12 @@
 # Plan: set1↔set2 split at a user-chosen turning point
 
+> **Changed 2026-12-29:** a placed photo now follows the split only when the split
+> CHANGES, stays on its sheet when the other one is full (it used to go to the tray), and
+> what the user placed by hand stays. `reconcilePlacedToDesiredSet` is replaced by
+> `applyMapPicks` in `utils/mapSyncRules.ts`. See "What the sync leaves to the user" in
+> [`CANDIDATE_PHOTOS.md`](../CANDIDATE_PHOTOS.md); where this plan says otherwise, that
+> document is right.
+
 **Status:** IMPLEMENTED + REBASED onto current `main` (2026-06-22). Green gate:
 shared-handoff + map-corridors `tsc -b` clean, photo-helper `tsc --noEmit`
 clean; vitest map-corridors **728 ✓** (+2 todo) / photo-helper **478 ✓**

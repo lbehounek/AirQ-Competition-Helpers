@@ -15,7 +15,7 @@
  * rules instead of inventing a divergent layout.
  */
 
-import type { DirectoryHandle, StorageInterface } from '@airq/shared-storage';
+import type { DirectoryHandle, ReadJSONResult, StorageInterface } from '@airq/shared-storage';
 import {
   savePhotoThumb as savePhotoThumbImpl,
   getPhotoThumb as getPhotoThumbImpl,
@@ -91,6 +91,14 @@ export class InMemoryStorage implements StorageInterface {
     const file = entry.children.get(name);
     if (!file || file.kind !== 'json') return null;
     return JSON.parse(JSON.stringify(file.data)) as T;
+  }
+
+  /** As the real backends: never rejects. "Unreadable" has to be mocked by the test. */
+  async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
+    const entry = this.pathToEntry.get(dir.path);
+    const file = entry?.kind === 'dir' ? entry.children.get(name) : undefined;
+    if (!file || file.kind !== 'json') return { status: 'missing' };
+    return { status: 'ok', data: JSON.parse(JSON.stringify(file.data)) as T };
   }
 
   async savePhotoFile(photosDir: DirectoryHandle, photoId: string, file: File) {

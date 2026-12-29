@@ -256,7 +256,8 @@
     "retry": "Opakovat",
     "delete": "Smazat",
     "close": "Zavřít",
-    "selected": "Vybráno"
+    "selected": "Vybráno",
+    "andMore": "a další ({{count}})"
   },
   "candidates": {
     "title": "Kandidáti ({{count}})",
@@ -309,7 +310,31 @@
     "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Přetáhněte je odtud do Kandidátů a pak na list otočných bodů.",
     "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
     "back": "Zpět",
-    "exportAnyway": "Exportovat i tak"
+    "exportAnyway": "Exportovat i tak",
+    "titleUnmarked": "Na listu jsou fotky, které na mapě nejsou otočné body",
+    "unmarked": "Tyto fotky už na mapě nejsou označené jako otočné body, ale v PDF budou mít jejich popisky:",
+    "unmarkedHint": "Pokud na list nepatří, odeberte je z něj nebo je přetáhněte do Kandidátů."
+  },
+  "mapChanges": {
+    "title": "Fotky na listech se změnily podle mapy",
+    "hint": "Zkontrolujte listy. PDF počká, dokud změny nepotvrdíte.",
+    "added": "{{file}}: přibyla, {{place}}",
+    "moved": "{{file}}: přesunuta, {{from}} → {{place}}",
+    "takenOff": "{{file}}: odebrána, {{from}}",
+    "relabelled": "{{file}}: {{from}} → {{to}}",
+    "place": "{{sheet}}, {{label}}",
+    "noLabel": "bez štítku",
+    "confirm": "Zkontrolováno",
+    "pdfWaits": "PDF čeká, až nahoře nad listy potvrdíte změny podle mapy."
+  },
+  "blockedMoves": {
+    "message": "Podle mapy patří tyto fotky na druhý list, ten je ale plný. Zůstaly, kde byly: {{files}}.",
+    "keep": "Nechat je tady"
+  },
+  "removedPhotos": {
+    "message": "Odebrané fotky z mapy ({{count}}): {{files}}",
+    "return": "Vrátit do Kandidátů",
+    "returning": "Vracím…"
   },
   "pdf": {
     "promotional": {
@@ -326,7 +351,7 @@
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
       "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte.",
-      "sheetsChanged": "PDF se zatím nevytvořilo: fotky na listech se právě změnily podle mapy. Popisky jdou podle pořadí, proto listy zkontrolujte a export spusťte znovu."
+      "sheetsChanged": "PDF se zatím nevytvořilo: fotky na listech se mezitím změnily. Zkontrolujte listy a export spusťte znovu."
     },
     "mapNotRead": "Štítky z mapy se nepodařilo načíst. V PDF jsou ty, které editor načetl naposledy. Porovnejte je s odpovědním listem.",
     "mapNotReadTurning": "Mapu se nepodařilo načíst. V PDF jsou fotky otočných bodů, které editor načetl naposledy. Zkontrolujte, že žádná nechybí.",

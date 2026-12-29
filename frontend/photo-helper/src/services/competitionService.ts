@@ -26,6 +26,7 @@ import {
   withSessionLock,
 } from '@airq/shared-storage';
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
+import { photosKeptForMap } from './mapPhotoFiles';
 // By path, not as `@airq/competitions`: declaring the workspace dependency
 // means changing pnpm-lock.yaml (docs/TECH_DEBT.md #22).
 import {
@@ -683,13 +684,17 @@ export class CompetitionService {
    * cleanup dialog, see PR #62 review CRIT-3) inspect this list; callers
    * doing background per-photo cleanup ignore it. A missing competition
    * directory is treated as success (the files are gone by definition).
+   *
+   * Files of photos the map still has are left alone and not reported, see
+   * `photosKeptForMap`.
    */
   async deletePhotosByIds(competitionId: string, photoIds: string[]): Promise<{ failed: string[] }> {
     if (photoIds.length === 0) return { failed: [] };
     await this.ensureInitialized();
+    let competitionDir: DirectoryHandle;
     let photosDir: DirectoryHandle;
     try {
-      const competitionDir = await this.storage!.getDirectoryHandle(
+      competitionDir = await this.storage!.getDirectoryHandle(
         this.competitionsDir!,
         competitionId,
         { create: false }
@@ -713,7 +718,9 @@ export class CompetitionService {
       return { failed: photoIds };
     }
     const failed: string[] = [];
+    const kept = await photosKeptForMap(this.storage!, competitionDir, photoIds);
     for (const id of photoIds) {
+      if (kept.has(id)) continue;
       try {
         await this.storage!.deletePhotoFile(photosDir, id);
         this.storedPhotoIds.get(competitionId)?.delete(id);

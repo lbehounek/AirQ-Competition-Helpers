@@ -91,7 +91,8 @@ What follows from it:
   is left out of `session.json` and returned in `unsavedPhotos`; the next save
   tries it again.
 - **Files are deleted last.** The hook deletes the file of a removed photo only
-  after the `session.json` without it is on disk.
+  after the `session.json` without it is on disk. `deletePhotosByIds` leaves the file of
+  a `pm-` photo alone while the map still has it (`services/mapPhotoFiles.ts`).
 - **The index leaves the hot path.** The editor writes only `photoCount` and
   `lastModified` into `competitions-index.json`. The name belongs to the start
   page: an editor left open in another tab would put an old name back. The entry
@@ -186,7 +187,9 @@ ignore the result:
   whole session. A failed write stays owed (`pendingWriteRef`) until one succeeds.
 - **Every setter resolves to a boolean** saying whether the edit is stored, and never
   rejects. Code that reports success or deletes files must check it: the photo import
-  reports "not saved", and `removePhoto` keeps the photo file.
+  reports "not saved", and `removePhoto` keeps the photo file. It also keeps it while
+  the editor has the photo, see "The file of a photo goes with its last holder" in
+  [`CANDIDATE_PHOTOS.md`](./CANDIDATE_PHOTOS.md).
 - **`map-picks.json` counts as well.** It holds the photo selection the editor opens
   with. `handoff/mapPicksWriter.ts` debounces it, keeps a failed write owed and
   publishes `getMapPicksSaveState`.

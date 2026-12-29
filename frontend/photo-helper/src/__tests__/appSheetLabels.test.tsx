@@ -147,11 +147,15 @@ describe('labels from the map to the paper', () => {
     await waitFor(() => expect(sessionWrites.length).toBeGreaterThan(0));
     const saved = sessionWrites.map(s => s.sets.set1.photos.map(p => p.label).join(''));
     expect(new Set(saved)).toEqual(new Set(['BA']));
-    expect(sessionWrites).toHaveLength(1);
+    // The second one: this session is from before the wishes of the map were remembered.
+    await waitFor(() => expect(sessionWrites).toHaveLength(2));
+    expect(sessionWrites[1].mapPicks).toHaveLength(3);
 
     await clickExport();
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
     expect(printed()).toEqual(['pm-1=B', 'pm-2=A', 'pm-3=C']);
+    // The export has read the map again, and nothing was new.
+    expect(sessionWrites).toHaveLength(2);
   });
 
   it('UX-N02, LPH-07 2026-12-29: grid, edit dialog and PDF show the same labels', async () => {

@@ -412,6 +412,18 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
     const { sets } = await onDisk(id);
     expect([...ids(sets.set1.photos), ...ids(sets.set2.photos)]).toEqual(expected);
   });
+  /** The message about changes from the map holds the PDF; confirm it as a person does. */
+  const confirmChanges = async () => {
+    await screen.findByTestId('map-changes');
+    // Looked up each time: another change brings another button.
+    const button = () => screen.getByTestId('map-changes-confirm');
+    expect(generatePDF).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(button()).toBeEnabled(), { timeout: 5_000 });
+    fireEvent.pointerDown(button());
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.queryByTestId('map-changes')).toBeNull());
+  };
   const text = (key: 'inCandidates' | 'onTrackSheets', count: number) => cs.turningWaiting[key].replace('{{count}}', String(count));
 
   it('a turning point that has just come does not take over FP unseen', async () => {
@@ -423,11 +435,7 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
 
     await sendFromMap(id, turningPicks(4));
     exportPdf();
-    expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
-    expect(generatePDF).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    // Now the user has seen the order.
+    await confirmChanges();
     exportPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     expect(printed()).toEqual(['pm-0:SP', 'pm-1:TP1', 'pm-2:TP2', 'pm-3:FP']);
@@ -443,14 +451,13 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
 
     await sendFromMap(id, picks('set2'));
     exportPdf();
-    expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
-    expect(generatePDF).not.toHaveBeenCalled();
+    await confirmChanges();
     exportPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     expect(printed().at(-1)).toBe('pm-x:FP');
   });
 
-  it('track photos: only labels that go by position hold the PDF back', async () => {
+  it('track photos: an added one holds the PDF back, a changed letter of the map does not', async () => {
     const id = await store({ mode: 'track', discipline: 'rally' });
     const track = (...labels: string[]) => labels.map((label, i) => ({ photoId: `pm-${i}`, flag: 'pick-track' as const, label }));
     await sendFromMap(id, track('', ''));
@@ -459,14 +466,13 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
     await onSheets(id, ['pm-0', 'pm-1']);
     await sendFromMap(id, track('', '', ''));
     exportPdf();
-    expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
-    expect(generatePDF).not.toHaveBeenCalled();
+    await confirmChanges();
 
     // A letter of the map belongs to its photo, wherever that lies.
-    await sendFromMap(id, track('C', 'B', 'A', 'D'));
+    await sendFromMap(id, track('C', 'B', 'A'));
     exportPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    expect(printed()).toEqual(['pm-0:C', 'pm-1:B', 'pm-2:A', 'pm-3:D']);
+    expect(printed()).toEqual(['pm-0:C', 'pm-1:B', 'pm-2:A']);
   });
 
   it('a photo that has just not fitted is asked about, and agreeing to it does not cover the next one', async () => {

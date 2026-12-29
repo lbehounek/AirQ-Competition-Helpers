@@ -84,6 +84,21 @@ export interface CandidatePool {
   photos: ApiPhoto[];
 }
 
+/**
+ * What the map said about one photo in the last sync, and what of it was carried out.
+ * WHY: without it every sync looked like a new wish, and undid what the user had done
+ * by hand in the editor (2026-12-29). See `utils/mapSyncRules.ts`.
+ */
+export interface MapPickMemory {
+  photoId: string;
+  /** Whether the map sent it. False is kept for photos that are still here. */
+  sent: boolean;
+  /** The sheet the map wants it on. Absent = the map leaves it to the editor. */
+  wanted?: 'set1' | 'set2';
+  /** The last such wish that was carried out, or that the user has answered by hand. */
+  applied?: 'set1' | 'set2';
+}
+
 export interface ApiPhotoSession {
   id: string;
   version: number;
@@ -139,4 +154,12 @@ export interface ApiPhotoSession {
    * on the map after it had been placed.
    */
   mapNotMeasured?: string[];
+  /**
+   * Photos from the map the user removed here while the map keeps sending them. They
+   * are not imported again, and can be returned to Candidates with their edits
+   * (2026-12-29). Stored with `url: ''`; not printed and not shown. Absent = none.
+   */
+  removedMapPhotos?: ApiPhoto[];
+  /** Absent in sessions from before 2026-12-29, until the next sync with the map. */
+  mapPicks?: MapPickMemory[];
 }

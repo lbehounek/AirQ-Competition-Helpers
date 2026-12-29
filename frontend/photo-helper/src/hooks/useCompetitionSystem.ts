@@ -34,9 +34,18 @@ import {
   updateCandidateCanvasState as updateCandidateCanvasStatePure,
   routeImportedPickIntoSets,
   insertPlaceholderIntoSet,
-  reconcilePlacedToDesiredSet,
+  flagOnReturn,
 } from '../utils/candidateTransitions';
 import { applyMapLabels as applyMapLabelsPure, type MapLabels } from '../utils/applyMapLabels';
+import {
+  applyMapPicks as applyMapPicksPure,
+  isRemovedMapPhoto,
+  rememberRemovedPhoto,
+  removedMapPhotos,
+  returnRemovedPhotos,
+  settlePlacement,
+  type MapPickWish,
+} from '../utils/mapSyncRules';
 import { invalidateCandidateThumb } from '../utils/candidateThumbs';
 import { createPlaceholderPhoto, PLACEHOLDER_ID_PREFIX } from '../utils/placeholderPhoto';
 import { collectSessionContentHashes, partitionFilesByContentHash } from '../utils/contentHash';
@@ -267,13 +276,18 @@ export interface UseCompetitionSystemResult {
    */
   importPickToSets: (photo: ApiPhoto, targetMode: 'track' | 'turningpoint', desiredSet?: 'set1' | 'set2') => Promise<void>;
   /**
-   * Re-flow an already-placed pick to the sheet its TP set-break now dictates
-   * (the user moved the break in map-corridors). Active discipline only.
-   * Returns whether a move happened. See
-   * docs/photo-map-culling/set-split-suggestion-plan.md.
+   * Carry out what one sync from the map says about sheets and removed photos
+   * (`utils/mapSyncRules`). Returns how many photos moved to the other sheet.
    */
-  reconcilePlacedToSets: (photoId: string, desiredSet: 'set1' | 'set2') => Promise<boolean>;
+  applyMapPicks: (wishes: readonly MapPickWish[], sent: ReadonlySet<string>) => Promise<number>;
+  /** The user leaves these photos on their sheet although the map wants them on the other. */
+  settleMapPlacement: (photoIds: readonly string[]) => Promise<void>;
+  /** The user removes a photo. One from the map is remembered and can be returned. */
   removeCandidate: (photoId: string) => Promise<void>;
+  /** The map no longer sends the photo: take it out of the tray without remembering it. */
+  dropUnsentCandidate: (photoId: string) => Promise<void>;
+  /** Put the removed map photos back into the tray, with their edits. */
+  returnRemovedMapPhotos: () => Promise<void>;
   promoteCandidateToSlot: (candidateId: string, setKey: 'set1' | 'set2', slotIndex: number) => Promise<void>;
   /**
    * Insert a "no photo" placeholder at `slotIndex` (turning-point mode), holding
@@ -939,7 +953,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   /**
    * Free the files of photos an edit removed. `saved` is that edit's result:
    * when the removal is not on disk yet, the files are kept and freed after the
-   * save that finally includes it. Returns the ids that could not be deleted.
+   * save that finally includes it. Returns the ids that could not be deleted. A file
+   * the map still needs stays, see `photosKeptForMap`; the map then deletes it.
    */
   const deletePhotoBytes = useCallback(async (
     competitionId: string, photoIds: string[], saved: boolean,
@@ -1032,6 +1047,11 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    */
   const addExistingCandidate = useCallback(async (photo: ApiPhoto) => {
     await updateCurrentCompetition(session => {
+      // Removed by the user while the sync was reading the picture (2026-12-29).
+      if (isRemovedMapPhoto(session, photo.id)) {
+        URL.revokeObjectURL(photo.url);
+        return session;
+      }
       const existing = session.candidates?.photos ?? [];
       // Revoke the displaced photo's blob URL before dropping its
       // reference. Without this, every re-sync of the same id (the
@@ -1088,25 +1108,37 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   }, [updateCurrentCompetition, isPrecisionDiscipline]);
 
   /**
-   * Re-flow an already-placed map pick to the sheet its (possibly-moved) TP
-   * set-break now dictates. Active discipline only — see
-   * `reconcilePlacedToDesiredSet`. Returns whether a move happened so the
-   * caller (useMapPicksSync) can count it; an already-correct photo changes
-   * nothing and so costs no write. A failed save is reported by `saveProblem`
-   * like any other: the photo HAS moved, it just is not on disk yet.
+   * Carry out what one sync from the map says about sheets and removed photos, see
+   * `utils/mapSyncRules`. Returns how many photos moved. A failed save is reported by
+   * `saveProblem` like any other: the photos HAVE moved, it just is not on disk yet.
    */
-  const reconcilePlacedToSets = useCallback(async (
-    photoId: string,
-    desiredSet: 'set1' | 'set2',
-  ): Promise<boolean> => {
-    let moved = false;
-    await updateCurrentCompetition(session => {
-      const result = reconcilePlacedToDesiredSet(session, photoId, desiredSet, isPrecisionDiscipline);
+  const applyMapPicks = useCallback(async (
+    wishes: readonly MapPickWish[],
+    sent: ReadonlySet<string>,
+  ): Promise<number> => {
+    const compId = currentCompetitionRef.current?.id;
+    let moved = 0;
+    let forgotten: string[] = [];
+    const saved = await updateCurrentCompetition(session => {
+      const result = applyMapPicksPure(session, wishes, sent, isPrecisionDiscipline);
       moved = result.moved;
+      forgotten = result.forgotten.filter(id => !isPhotoReferencedInSession(result.session, id));
       return result.session;
     });
+    if (compId && forgotten.length > 0) {
+      try {
+        await deletePhotoBytes(compId, forgotten, saved);
+      } catch (err) {
+        console.warn('applyMapPicks: deletePhotosByIds failed:', err);
+      }
+    }
     return moved;
-  }, [updateCurrentCompetition, isPrecisionDiscipline]);
+  }, [updateCurrentCompetition, deletePhotoBytes, isPrecisionDiscipline]);
+
+  /** The user leaves these photos where they are although the map wants them elsewhere. */
+  const settleMapPlacement = useCallback(async (photoIds: readonly string[]) => {
+    await updateCurrentCompetition(session => settlePlacement(session, photoIds));
+  }, [updateCurrentCompetition]);
 
   /**
    * Add files to the active sheets, or send the WHOLE batch to the tray when it
@@ -1252,23 +1284,19 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // after a mode-switch round-trip.
       const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
       next[modeKey] = nextSets;
-      referencedElsewhere = isPhotoReferencedInSession(next, photoId);
-      return next;
+      // A photo from the map would come back with the next sync (2026-12-29).
+      const remembered = photoToRemove ? rememberRemovedPhoto(next, photoToRemove, flagOnReturn(photoToRemove, session)) : next;
+      referencedElsewhere = isPhotoReferencedInSession(remembered, photoId);
+      return remembered;
     });
-    // EXCEPTION: pm-prefixed photos are owned by map-corridors (shared
-    // `competitions/{compId}/photos/` dir). Deleting the file here strands the
-    // map marker — `getPhotoBlob` then NotFoundErrors on the next
-    // `useMapPicksSync` pass and the entry is silently skipped, so a re-Send
-    // brings back FEWER photos than were picked. Mirrors the guard in
-    // `removeCandidate` / `deleteCandidates` (user feedback 2026-05-17 added it
-    // there but THIS set-deletion path was missed — feedback 2026-06-19:
-    // "deleted in editor, re-sent 9, only 7 returned"). map-corridors' own
-    // hard-delete is the canonical place to free pm- bytes.
-    const isMapOwned = photoId.startsWith('pm-');
+    // A photo from the map gets here only when nothing brings it back. Its file is
+    // shared with the map, so `deletePhotosByIds` asks whether the map still has it:
+    // deleting it regardless left fewer photos after the next "send" (feedback
+    // 2026-06-19), never deleting it left files nobody uses.
     // Placeholders carry no OPFS file (url=''); a delete would throw a swallowed
     // NotFoundError. Skip the file-delete for them too.
     const isPlaceholder = photoId.startsWith(PLACEHOLDER_ID_PREFIX);
-    if (compId && !referencedElsewhere && !isMapOwned && !isPlaceholder) {
+    if (compId && !referencedElsewhere && !isPlaceholder) {
       try {
         await deletePhotoBytes(compId, [photoId], saved);
       } catch (err) {
@@ -1286,7 +1314,12 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // so the branching logic is unit-testable and identical across the two
   // hook implementations. See docs/CANDIDATE_PHOTOS.md.
 
-  const removeCandidate = useCallback(async (photoId: string) => {
+  /**
+   * Take one photo out of the tray. `byMap` = the map does not send it any more; without
+   * it the user removed it, which is remembered so that the next sync does not bring it
+   * back (2026-12-29).
+   */
+  const takeCandidateOut = useCallback(async (photoId: string, { byMap }: { byMap: boolean }) => {
     const compId = currentCompetitionRef.current?.id;
     // Drop the in-memory thumb and bump the photo's epoch BEFORE anything
     // else. A generation still queued behind the tray's concurrency limiter
@@ -1308,26 +1341,19 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
           console.warn(`removeCandidate: revoke failed for ${photoId}:`, err);
         }
       }
-      const next = removeCandidatePure(session, photoId);
+      const without = removeCandidatePure(session, photoId);
+      const next = target && !byMap ? rememberRemovedPhoto(without, target, target.flag ?? 'pick') : without;
       referencedElsewhere = isPhotoReferencedInSession(next, photoId);
       return next;
     });
     // Free the OPFS file (PR #62 review C3). `saveNewPhotos` never prunes,
     // so without an explicit delete the file orphans and storage stats lie.
-    //
-    // EXCEPTION: pm-prefixed photos are owned by map-corridors (shared
-    // `competitions/{compId}/photos/` directory). Deleting the file here
-    // strands map-corridors' marker — `getPhotoBlob` then throws
-    // NotFoundError on the next `useMapPicksSync` pass and the entry is
-    // silently skipped, so a re-Send brings back nothing. The map-corridors
-    // hard-delete path (`removePhoto` in `useCorridorSessionOPFS`) is the
-    // canonical place to delete pm- bytes, and it cleans up both the
-    // marker and the file in one shot. User feedback 2026-05-17.
-    const isMapOwned = photoId.startsWith('pm-');
+    // The file of a photo the map still has stays, see `photosKeptForMap`
+    // (user feedback 2026-05-17: deleted here, it could not be sent again).
     // Placeholders carry no OPFS file (url=''); a delete would throw a swallowed
     // NotFoundError. Skip the file-delete for them too.
     const isPlaceholder = photoId.startsWith(PLACEHOLDER_ID_PREFIX);
-    if (compId && !referencedElsewhere && !isMapOwned && !isPlaceholder) {
+    if (compId && !referencedElsewhere && !isPlaceholder) {
       try {
         await deletePhotoBytes(compId, [photoId], saved);
       } catch (err) {
@@ -1335,6 +1361,34 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       }
     }
   }, [updateCurrentCompetition, deletePhotoBytes]);
+
+  const removeCandidate = useCallback((photoId: string) => takeCandidateOut(photoId, { byMap: false }), [takeCandidateOut]);
+  const dropUnsentCandidate = useCallback((photoId: string) => takeCandidateOut(photoId, { byMap: true }), [takeCandidateOut]);
+
+  /**
+   * Put the removed map photos back into Candidates, with their edits. The pictures are
+   * loaded first; one that cannot be loaded shows that it is missing, as after opening.
+   */
+  const returnRemovedMapPhotos = useCallback(async () => {
+    const start = currentCompetitionRef.current;
+    if (!start) return;
+    let urls = new Map<string, string>();
+    try {
+      urls = await competitionService.loadPhotoUrls(start.id, removedMapPhotos(start.session).map(p => p.id));
+    } catch (err) {
+      console.warn('[useCompetitionSystem] loading the removed photos failed:', err);
+    }
+    const used = new Set<string>();
+    if (currentCompetitionRef.current?.id === start.id) {
+      await updateCurrentCompetition(session => {
+        const next = returnRemovedPhotos(session, urls);
+        next.candidates?.photos.forEach(p => used.add(p.url));
+        return next;
+      });
+    }
+    // Links of photos that were returned or forgotten meanwhile.
+    for (const url of urls.values()) if (!used.has(url)) URL.revokeObjectURL(url);
+  }, [updateCurrentCompetition]);
 
   const promoteCandidateToSlot = useCallback(async (
     candidateId: string,
@@ -1356,9 +1410,11 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         : slotIndex < 0
           ? 0
           : slotIndex;
+      // Placed by hand: the split on the map must not move it away again (2026-12-29).
+      const placed = promoteCandidateToSlotPure(session, candidateId, setKey, safeIndex);
+      const next = placed === session ? session : settlePlacement(placed, [candidateId]);
       // Mirror the slot mutation into the active mode bucket so a subsequent
       // mode switch doesn't resurrect pre-promotion state from the bucket.
-      const next = promoteCandidateToSlotPure(session, candidateId, setKey, safeIndex);
       const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
       next[modeKey] = next.sets;
       return next;
@@ -1471,17 +1527,12 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
           }
         }
         next = removeCandidatePure(next, id);
+        // As in `removeCandidate`: photos from the map would come back.
+        if (target) next = rememberRemovedPhoto(next, target, target.flag ?? 'pick');
       }
       // Only delete the OPFS files that no other container references —
       // protects against a promotion racing the delete (PR #62 review IMP-2).
-      // Also exclude `pm-` prefixed photos: those are owned by map-corridors
-      // (shared `competitions/{compId}/photos/`); deleting them here strands
-      // the map marker and silently breaks the next `useMapPicksSync` pass
-      // (`getPhotoBlob` → NotFoundError → entry skipped). See removeCandidate
-      // for the symmetric guard and user feedback 2026-05-17 rationale.
-      safeIds = presentIds.filter(id =>
-        !isPhotoReferencedInSession(next, id) && !id.startsWith('pm-')
-      );
+      safeIds = presentIds.filter(id => !isPhotoReferencedInSession(next, id));
       return next;
     });
     if (compId && safeIds.length > 0) {
@@ -1838,8 +1889,11 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     addPhotosToCandidates,
     addExistingCandidate,
     importPickToSets,
-    reconcilePlacedToSets,
+    applyMapPicks,
+    settleMapPlacement,
     removeCandidate,
+    dropUnsentCandidate,
+    returnRemovedMapPhotos,
     promoteCandidateToSlot,
     addPlaceholderToSet,
     demoteSlotToCandidate,

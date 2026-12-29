@@ -253,6 +253,9 @@ in the tray.
 - The question also counts photos that still **lie on a track sheet** although the map
   has made them turning points (`mapNotMeasured`). The message does not: they did not
   fail to fit. Before the track PDF the same photos are in the list of labels.
+- It also lists the opposite: map photos **on the turning-point sheet that the map does
+  not mark as turning points** any more, because they are track photos now, not picked or
+  deleted (2026-12-29). They would be printed as TPn. Only once a sync has read the map.
 - Photos the user added themselves are not counted: nobody said that they belong
   on the sheet. The track PDF is not held back.
 
@@ -261,14 +264,61 @@ turning point* in map-corridors, each pick crosses the handoff with an explicit
 `set` (`set1`/`set2`), except a turning-point photo whose name does not say its
 point (see [`RALLY_TP_PHOTOS.md`](./RALLY_TP_PHOTOS.md)). The import targets that sheet directly (overflow → tray,
 **never cross-spilled** into the other sheet); absent `set` falls back to the
-`set1 → set2 → tray` fill above. **Re-flow:** if the user later moves the break,
-a placed pick whose `set` changed is moved to the right sheet on the next sync
-(`reconcilePlacedToDesiredSet`), preserving its `canvasState` + `label` — the
-"map owns set membership" half of the reconcile. Re-flow runs for the **active**
-discipline only (inactive-bucket photos carry `url: ''` and would render blank if
-overflowed into the always-visible tray); the sync re-runs on `session.mode`
-change so the newly-shown discipline reconciles promptly. Full design:
+`set1 → set2 → tray` fill above. A photo already on a sheet follows
+a later change of the split, see the next section. Full design:
 `docs/photo-map-culling/set-split-suggestion-plan.md`.
+
+### What the sync leaves to the user
+
+Until 2026-12-29 every sync compared "what the map wants" with "what is here" and
+corrected the difference, so decisions made in the editor were undone, mostly by the
+sync right before the PDF. The rules now live in `utils/mapSyncRules.ts`; the session
+remembers what they need in two optional fields.
+
+**Removed stays removed** (`session.removedMapPhotos`). A map photo the user removes
+from a sheet or from Candidates, the clean-up after the PDF included, is not imported
+again while the map keeps sending it. The whole photo is remembered, so a line under
+Candidates can return it with its crop and adjustments.
+
+- The memory ends when the map stops sending the photo; choosing it again brings it.
+  Un-picking and picking it again *between two syncs* is not noticed: then the line
+  returns it.
+- Nothing is remembered when the photo is still on a sheet of the other mode, or when
+  the map does not send it any more. That removal is final.
+- A row of `map-picks.json` that is damaged but names its photo counts as sent. It
+  neither ends the memory nor takes the photo out of Candidates.
+- The sync itself takes photos out of Candidates by `dropUnsentCandidate`, which is not
+  a removal by the user.
+
+**Placed by hand stays** (`session.mapPicks`: per photo `sent`, `wanted`, `applied`).
+The split on the map moves a placed photo only when its wish has changed since it was
+last carried out.
+
+- Placing a photo by hand answers the present wish (`settlePlacement`).
+- A photo without a memory (an older session) takes its present sheet as what the map
+  wanted.
+- A photo never leaves its sheet because the wanted one is full. It stays, and a message
+  names it; "Leave them here" settles it. When room appears first, the next sync moves it.
+  "No photo" cells count as occupied.
+- Only the sheets on screen follow. The change of the others stays noted and is carried
+  out when they are shown (the sync runs again on `session.mode`). Precision moves nothing.
+
+**Nothing unseen is printed** (`utils/mapChanges.ts`, `hooks/useMapChanges.ts`). When a
+sync adds, moves or takes off a photo on a sheet, or shifts the label of any photo
+there, a message lists the changes and the PDF waits for its button "Checked".
+
+- Every write of the sync that can change the sheets is compared before and after, so
+  edits the user makes meanwhile do not get into the list.
+- A changed letter of a map photo on that same photo is not listed: it belongs to the
+  photo. Letters of photos added in the editor are, because they take what is left.
+- One message for all changes since the last confirmation, against what the user saw
+  then. What no longer differs disappears from it.
+- The first sync of an opened editor is not announced, unless the PDF button was clicked
+  while it ran. Changes on the sheets of the other mode are announced when they are shown.
+- The button works a second after the last change and after the last return to the window,
+  and only for a click that began on it. So neither the click that brings the window to
+  the front nor a double click confirms anything.
+- It lives in memory only. Opening the editor again shows the sheets as they are.
 
 **Mode policy — never auto-switch.** `pick-track` → track sets, `pick-turning`
 → turning sets, regardless of which discipline the user is currently viewing. A
@@ -316,8 +366,23 @@ returns to the page never re-inserts a duplicate. A same-run guard
 **Known consequences (consistent with hand-promotion).** Once a `pm-` photo is
 placed in a set it is **detached** from most of the map-pick mirror: a later
 un-pick, re-categorisation or filename edit in map-corridors is **not**
-propagated. This is identical to what already happens when a user manually
-promotes a map candidate into a slot.
+propagated, and neither is its deletion there. Before a turning-point PDF the editor
+asks about such photos, see "Turning points that do not fit are announced".
+
+**The file of a photo goes with its last holder** (STO-12, LPH-06, 2026-12-29). Both apps
+use one file per map photo. It used to be deleted with the photo on the map, also under a
+photo on a sheet here, and never by the editor. Now each app first stores its session
+without the photo, then asks the session of the other one (`photoHolders.ts` in
+`@airq/shared-handoff`):
+
+- The map keeps the file while the editor has the photo on a sheet of any mode, in
+  Candidates or among the removed ones. Its question before deleting says which.
+- The editor keeps it while the map has the photo, picked or not.
+- A session that is missing or unreadable proves nothing: the file stays. So does it when
+  the map was started over after a damaged session, because the copy of that one may
+  still be rescued.
+
+The map has no bulk deletion of photos, and loading another route keeps them all.
 
 **The letter is the exception: the map owns it, always** (2026-12-29). Every sync
 writes the letters of the map onto all photos that came from it: both sheets of
@@ -402,11 +467,11 @@ steps 4 and 5 concern different sheets.
 
 1. Read `map-picks.json` once more (`useMapPicksSync`).
 2. A set holds more photos than its page has cells: refuse.
-3. The labels go by position and step 1 added, removed or moved a photo on the
-   sheets: refuse and ask the user to look at them and export again. A photo added at
-   the end takes over FP, and nobody has seen that yet.
+3. Changes made by the map wait for a confirmation: show them and stop, see "Nothing
+   unseen is printed". Clicking the PDF button again confirms nothing. The same step
+   refuses when the user himself changed the sheets while the map was being read.
 4. Turning-point sheets: ask when a photo that the map marks as a turning point is
-   not on them, see "Turning points that do not fit are announced".
+   not on them, or one it does not mark is, see "Turning points that do not fit are announced".
 5. Track sheets: ask about the labels (`utils/findLabelProblems.ts`), see below.
 
 "Export anyway" starts again from step 1 and passes only if the list the user agreed

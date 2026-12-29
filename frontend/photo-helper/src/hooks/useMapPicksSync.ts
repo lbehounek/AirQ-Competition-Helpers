@@ -25,6 +25,7 @@ import { watchPageReturn } from '@airq/shared-shell';
 import type { ApiPhoto, CandidateFlag } from '../types/api';
 import { reportPhotosAdded } from '../usageReports';
 import { readMapLabels, type MapLabels } from '../utils/applyMapLabels';
+import type { MapPickWish } from '../utils/mapSyncRules';
 import { createDefaultCanvasState } from './usePhotoSessionOPFS';
 
 // Re-export so existing call sites that imported MapPickEntry from
@@ -47,12 +48,11 @@ export interface MapPicksSyncSessionApi {
    * leaves the candidate pool, so the candidates-only dedup can't see it).
    */
   placedIds: ReadonlySet<string>;
+  /** Photos the user removed in the editor: never imported while the map sends them. */
+  removedIds: ReadonlySet<string>;
   /**
-   * The active discipline. A placed pick only re-flows on a TP-break change
-   * when it belongs to the discipline currently shown — the other discipline's
-   * sheets live in an inactive bucket with `url: ''` (can't render in the
-   * always-visible tray) and reconcile when they become active. Drives the
-   * `reconcilePlaced` gate below.
+   * The active discipline. Only its sheets follow a changed split on the map; the
+   * others do when they are shown, which is why a change of it starts a sync.
    */
   mode: 'track' | 'turningpoint';
   /** Insert a pre-built ApiPhoto. Called for `pm-` entries not yet in the pool. */
@@ -68,15 +68,17 @@ export interface MapPicksSyncSessionApi {
    */
   importPick: (photo: ApiPhoto, targetMode: 'track' | 'turningpoint', desiredSet?: 'set1' | 'set2') => Promise<void> | void;
   /**
-   * Re-flow an already-placed pick to the sheet its (moved) TP set-break now
-   * dictates. Called for placed picks of the ACTIVE discipline whose
-   * `entry.set` differs from where they sit. Returns whether a move happened.
-   * No-op internally when already correct. Must not reject when saving fails:
-   * the photo has moved on screen, and the session hook reports the unsaved
-   * change itself (`saveProblem`). See set-split-suggestion-plan.md.
+   * Once per sync, after the imports: the sheet the map wants for each pick, and the ids
+   * of everything it sends, damaged rows included. Moves placed photos whose wish has
+   * changed and forgets removed photos that are no longer sent (`utils/mapSyncRules`).
+   * Returns how many moved. Must not reject when saving fails: the photos have moved on
+   * screen, and the session hook reports the unsaved change itself (`saveProblem`).
    */
-  reconcilePlaced: (photoId: string, desiredSet: 'set1' | 'set2') => Promise<boolean> | boolean;
-  /** Remove a candidate by id. Called when a `pm-` entry disappears from map-picks.json. */
+  applyPicks: (wishes: readonly MapPickWish[], sent: ReadonlySet<string>) => Promise<number> | number;
+  /**
+   * Remove a candidate by id. Called when a `pm-` entry disappears from map-picks.json,
+   * so it must not count as a removal by the user.
+   */
   removeCandidate: (photoId: string) => Promise<void> | void;
   /** Update flag in place; preserves canvasState + photo-helper-owned fields. */
   setCandidateFlag: (photoId: string, flag: CandidateFlag) => Promise<void> | void;
@@ -154,6 +156,7 @@ export async function syncMapPicksOnce(
   // duplicate row in map-picks.json would otherwise place the same photo
   // twice. Combined with `placedIds` this guards both within and across runs.
   const placedThisRun = new Set<string>();
+  const wishes: MapPickWish[] = [];
 
   for (const entry of file.picks) {
     // Per-row validation — drop malformed entries individually so a
@@ -164,35 +167,24 @@ export async function syncMapPicksOnce(
         entry && typeof entry === 'object' && 'photoId' in entry
           ? (entry as { photoId: unknown }).photoId
           : '<unknown>';
+      // The map does send this photo, only nothing more can be read about it. Taken for
+      // "no longer sent", it would throw the photo out of the tray (2026-12-29).
+      if (typeof id === 'string' && id.startsWith(PM_PREFIX)) remoteIds.add(id);
       console.warn('[useMapPicksSync] dropped malformed map-picks entry:', { photoId: id, entry });
       continue;
     }
     if (!entry.photoId.startsWith(PM_PREFIX)) continue;
     remoteIds.add(entry.photoId);
+    wishes.push({ photoId: entry.photoId, ...(entry.set ? { set: entry.set } : {}) });
+    if (session.removedIds.has(entry.photoId)) continue;
     const entryFlag = normalizeCandidateFlag(entry.flag);
     const existing = localById.get(entry.photoId);
     if (!existing) {
-      // Already auto-routed into a set on a previous (or this) sync. Don't
-      // re-insert into the tray. But the user may have moved their TP
-      // set-break, so a placed pick can now belong in the OTHER sheet —
-      // re-flow it. Only for the ACTIVE discipline: the other discipline's
-      // sheets live in an inactive bucket with `url: ''` and would render
-      // blank if overflowed into the always-visible tray, so they reconcile
-      // when shown (the hook re-runs on mode change). `entry.set` absent → no
-      // break → leave the photo where it is (map only owns membership when it
-      // expresses one; flag/filename edits stay detached. The letter is already
-      // up to date, `applyMapLabels` above covers placed photos).
-      if (session.placedIds.has(entry.photoId) || placedThisRun.has(entry.photoId)) {
-        const placedMode =
-          entryFlag === 'pick-track' ? 'track'
-          : entryFlag === 'pick-turning' ? 'turningpoint'
-          : null;
-        if (entry.set && placedMode === session.mode) {
-          const moved = await session.reconcilePlaced(entry.photoId, entry.set);
-          if (moved) updates++;
-        }
-        continue;
-      }
+      // Already on a sheet since a previous (or this) sync. Don't re-insert it into
+      // the tray. Its letter is already up to date (`applyMapLabels` above), its
+      // sheet is `applyPicks`' business below, and flag/filename edits on the map
+      // stay detached from placed photos.
+      if (session.placedIds.has(entry.photoId) || placedThisRun.has(entry.photoId)) continue;
       // Narrow the swallow to NotFoundError — other storage errors
       // (permission revoked, InvalidStateError) shouldn't silently
       // collapse into "photo missing".
@@ -279,6 +271,9 @@ export async function syncMapPicksOnce(
     deletes++;
   }
 
+  // Last, on the session that has all the photos of this sync.
+  updates += await session.applyPicks(wishes, remoteIds);
+
   return { inserts, updates, deletes, fileRead: true };
 }
 
@@ -308,12 +303,16 @@ const FOLDERS_POLL_MS = 50;
  * the PDF. Resolves, never rejects, to whether the file of the map was read; false
  * means the letters are those of an earlier sync. `foldersFailed` tells it that
  * the folders will not come, so there is nothing to wait for.
+ *
+ * `onDone` is called after every sync that was not cancelled, whether it read the file or not,
+ * and before `syncNow` resolves.
  */
 export function useMapPicksSync(
   competitionDir: DirectoryHandle | null,
   photosDir: DirectoryHandle | null,
   session: MapPicksSyncSessionApi,
   foldersFailed = false,
+  onDone?: () => void,
 ): () => Promise<boolean> {
   // Mirror `session` into a ref so the later runs
   // see the LIVE candidates + callbacks. Capturing `session` in the
@@ -325,6 +324,8 @@ export function useMapPicksSync(
   useEffect(() => { sessionRef.current = session; }, [session]);
   const foldersFailedRef = useRef(foldersFailed);
   useEffect(() => { foldersFailedRef.current = foldersFailed; }, [foldersFailed]);
+  const onDoneRef = useRef(onDone);
+  useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
   // Starts a run for the competition that is open now; null while its folders are not.
   const runRef = useRef<(() => Promise<boolean>) | null>(null);
 
@@ -358,6 +359,9 @@ export function useMapPicksSync(
       } catch (err) {
         if (!cancelled) console.warn('[useMapPicksSync] sync failed:', err);
         return false;
+      } finally {
+        // A cancelled one belongs to a competition or a mode that is not open any more.
+        if (!cancelled) onDoneRef.current?.();
       }
     };
     const run = (): Promise<boolean> => {
@@ -381,9 +385,9 @@ export function useMapPicksSync(
       clearTimeout(returnTimer);
       stopWatching();
     };
-    // `session.mode` is a dep so switching discipline re-runs the sync: we only
-    // re-flow the ACTIVE discipline's placed picks on a break change, so the
-    // newly-shown discipline must reconcile the moment it becomes active rather
+    // `session.mode` is a dep so switching discipline re-runs the sync: only the
+    // ACTIVE discipline's placed picks follow a changed split, so the
+    // newly-shown discipline must do so the moment it becomes active rather
     // than waiting for the next return to the page. `competitionDir`/`photosDir`
     // identity is stable per competition; mode is a primitive so this doesn't
     // thrash. All other live state is read through `sessionRef`.

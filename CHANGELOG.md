@@ -104,19 +104,32 @@ new desktop release.
   In rally such photos used to be left out without a word.
 - **Photo Editor:** switching a set of 10 photos to landscape no longer warns that the 10th
   photo will be hidden. All ten are shown and printed there (5×2). The tour said the same.
+- **Photo Editor:** a photo from the map that you removed came back at the next visit or
+  right before the PDF. It now stays removed. A line under Candidates says which photos
+  you removed and can return them with their edits.
+- **Photo Editor:** a photo you moved to the other set by hand was moved back, or put into
+  Candidates, when the map had a split. It now moves only when its set changes on the map,
+  and never leaves its sheet because the other one is full.
+- **Both tools:** deleting a photo on the map also destroyed its picture on the sheet in the
+  Photo Editor. It now stays on the sheet, without a label from the map, and the question
+  before deleting says so. The picture file is deleted once neither tool needs it.
 
 *Check before the PDF*
 
 - **Photo Editor:** the map is read again right before the PDF and when you click into the
   editor window. With the map and the editor open side by side, the PDF could be printed
-  with labels already changed on the map. If that adds or moves a photo on sheets labelled
-  by position, the PDF waits until you have looked at the new order.
+  with labels already changed on the map.
+- **Photo Editor:** when the map adds, moves or takes off a photo on a sheet, or a label
+  shifts because of it, a message lists the changes and the PDF waits until you click
+  "Checked". A click that only brings the window to the front, or a double click, does not
+  confirm it.
 - **Photo Editor, track photos:** photos with a duplicate label, without a label or missing
   from the answer sheet are listed, and you decide whether to go back or to export anyway.
   The list also has photos that were changed to turning-point photos on the map, and photos
   added in the editor that would print the label of a marker on the map.
 - **Photo Editor, turning points:** the editor asks when a photo marked on the map as a
   turning point is not on the sheet, because the last photo there is always printed as FP.
+  It also asks about photos on the sheet that are no longer turning points on the map.
 
 *Map*
 

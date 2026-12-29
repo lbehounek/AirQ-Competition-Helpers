@@ -38,10 +38,11 @@ function fakeSession(
   initialCandidates: ApiPhoto[] = [],
   placed: string[] = [],
   mode: 'track' | 'turningpoint' = 'track',
+  removed: string[] = [],
 ): MapPicksSyncSessionApi & {
   addCandidate: Mock
   importPick: Mock
-  reconcilePlaced: Mock
+  applyPicks: Mock
   removeCandidate: Mock
   setCandidateFlag: Mock
   applyMapLabels: Mock
@@ -56,9 +57,9 @@ function fakeSession(
     // Auto-routes category picks into sets — modelled as "leaves the candidate
     // pool" (the real helper clears the flag and moves it into a set bucket).
     importPick: vi.fn(async (_p: ApiPhoto, _mode: 'track' | 'turningpoint', _set?: 'set1' | 'set2') => { /* placed in a set */ }),
-    // Re-flow stub — by default reports "no move" (already correct). Tests that
-    // exercise a break change override the resolved value.
-    reconcilePlaced: vi.fn(async (_id: string, _set: 'set1' | 'set2') => false),
+    removedIds: new Set(removed),
+    // "Nothing moved". The rules themselves are tested in mapSyncRules.test.ts.
+    applyPicks: vi.fn(async (_wishes: unknown, _sent: ReadonlySet<string>) => 0),
     removeCandidate: vi.fn(async (id: string) => {
       const idx = candidates.findIndex(p => p.id === id)
       if (idx >= 0) candidates.splice(idx, 1)
@@ -78,7 +79,7 @@ function fakeSession(
   return api as MapPicksSyncSessionApi & {
     addCandidate: Mock
     importPick: Mock
-    reconcilePlaced: Mock
+    applyPicks: Mock
     removeCandidate: Mock
     setCandidateFlag: Mock
     applyMapLabels: Mock
@@ -281,52 +282,46 @@ describe('syncMapPicksOnce — reflow on TP set-break change (placed picks)', ()
       picks: [{ photoId: 'pm-x', filename: 'pm-x.jpg', flag: 'pick-track', set: 'set2' }],
     })
     const session = fakeSession([], ['pm-x'], 'track') // active = track, pm-x placed
-    session.reconcilePlaced.mockResolvedValueOnce(true) // a move happened
+    session.applyPicks.mockResolvedValueOnce(1) // a move happened
     const result = await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.reconcilePlaced).toHaveBeenCalledWith('pm-x', 'set2')
+    expect(session.applyPicks).toHaveBeenCalledWith([{ photoId: 'pm-x', set: 'set2' }], new Set(['pm-x']))
     expect(result.updates).toBe(1)
     expect(session.importPick).not.toHaveBeenCalled() // not a re-insert
     expect(storage.getPhotoBlob).not.toHaveBeenCalled() // placed → no blob fetch
   })
 
-  it('does NOT re-flow a placed pick of the INACTIVE discipline (reconciles when shown)', async () => {
+  it('hands over all picks once, after the imports; one without a split has no sheet', async () => {
     const storage = fakeStorage()
     storage.readJSON.mockResolvedValue({
       version: 1,
       updatedAt: 'x',
-      picks: [{ photoId: 'pm-tp', filename: 'pm-tp.jpg', flag: 'pick-turning', set: 'set2' }],
+      picks: [pmEntry('pm-x', 'pick-track'), { ...pmEntry('pm-tp', 'pick-turning'), set: 'set2' }],
     })
-    // Active discipline is track, but the pick is turning → defer.
-    const session = fakeSession([], ['pm-tp'], 'track')
+    storage.getPhotoBlob.mockResolvedValue(new Blob([new Uint8Array(8)], { type: 'image/jpeg' }))
+    const session = fakeSession([], ['pm-x'], 'track')
     await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.reconcilePlaced).not.toHaveBeenCalled()
+    expect(session.applyPicks.mock.calls).toEqual([[[{ photoId: 'pm-x' }, { photoId: 'pm-tp', set: 'set2' }], new Set(['pm-x', 'pm-tp'])]])
+    expect(session.importPick.mock.invocationCallOrder[0]).toBeLessThan(session.applyPicks.mock.invocationCallOrder[0])
   })
 
-  it('does NOT re-flow a placed pick when no break is set (entry.set absent)', async () => {
+  it('a damaged row says nothing about the sheet, but the photo IS sent (2026-12-29)', async () => {
     const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [pmEntry('pm-x', 'pick-track')], // no `set`
-    })
-    const session = fakeSession([], ['pm-x'], 'track')
+    storage.readJSON.mockResolvedValue({ version: 1, updatedAt: 'x', picks: [{ photoId: 'pm-x', flag: 'nonsense' }] })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const session = fakeSession([existing('pm-x')])
     const result = await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.reconcilePlaced).not.toHaveBeenCalled()
-    expect(result.updates).toBe(0)
+    expect(session.applyPicks).toHaveBeenCalledWith([], new Set(['pm-x']))
+    expect(result.deletes).toBe(0)
   })
 
-  it('counts no update when the placed pick is already in the right sheet (reconcile no-op)', async () => {
+  it('does not import a photo the user removed in the editor (2026-12-29)', async () => {
     const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [{ photoId: 'pm-x', filename: 'pm-x.jpg', flag: 'pick-track', set: 'set1' }],
-    })
-    const session = fakeSession([], ['pm-x'], 'track')
-    // default reconcilePlaced resolves false (no move)
+    storage.readJSON.mockResolvedValue({ version: 1, updatedAt: 'x', picks: [pmEntry('pm-x')] })
+    const session = fakeSession([], [], 'track', ['pm-x'])
     const result = await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.reconcilePlaced).toHaveBeenCalledWith('pm-x', 'set1')
-    expect(result.updates).toBe(0)
+    expect(result.inserts).toBe(0)
+    expect(session.importPick).not.toHaveBeenCalled()
+    expect(storage.getPhotoBlob).not.toHaveBeenCalled()
   })
 })
 
@@ -538,7 +533,8 @@ describe('syncMapPicksOnce — concurrency & blob URL leak guards (CRITICAL bugs
       mode: 'track' as const,
       addCandidate: vi.fn(async () => undefined),
       importPick: vi.fn(async () => undefined),
-      reconcilePlaced: vi.fn(async () => false),
+      removedIds: new Set<string>(),
+      applyPicks: vi.fn(async () => 0),
       removeCandidate: vi.fn(async () => undefined),
       setCandidateFlag: vi.fn(async () => undefined),
       applyMapLabels: vi.fn(async () => false),
@@ -595,13 +591,9 @@ describe('syncMapPicksOnce — delete path (ADR-019 cleanup)', () => {
     expect(session.removeCandidate).not.toHaveBeenCalled()
   })
 
-  // ADR-019 cleanup pass interaction with the new guard layer: a pm-
-  // entry that FAILS isMapPickEntry is treated as absent — the photo
-  // is NOT added to remoteIds. If a local copy of that id exists, the
-  // cleanup pass should delete it (the row "disappeared" from the
-  // writer's perspective). Pinning this so a future loosening of the
-  // guard doesn't silently turn malformed rows into "preserve local".
-  it('malformed pm- entry causes existing local copy to be deleted (treated as absent for cleanup)', async () => {
+  // A damaged row still names its photo, so the map does send it. Until 2026-12-29 it
+  // counted as "no longer sent" and took the photo, with its edits, out of Candidates.
+  it('2026-12-29: a malformed pm- entry does not take the local copy out of Candidates', async () => {
     const storage = fakeStorage()
     storage.readJSON.mockResolvedValue({
       version: 1,
@@ -621,8 +613,8 @@ describe('syncMapPicksOnce — delete path (ADR-019 cleanup)', () => {
       storage as unknown as StorageInterface,
       competitionDir, photosDir, session,
     )
-    expect(result.deletes).toBe(1)
-    expect(session.removeCandidate).toHaveBeenCalledWith('pm-bad')
+    expect(result.deletes).toBe(0)
+    expect(session.removeCandidate).not.toHaveBeenCalled()
     expect(session.setCandidateFlag).toHaveBeenCalledWith('pm-good', 'pick-track')
     expect(warn).toHaveBeenCalled() // dropped row was logged
     warn.mockRestore()

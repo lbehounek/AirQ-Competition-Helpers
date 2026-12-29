@@ -98,7 +98,7 @@ function relabelSheets<T extends Sheets | undefined>(sheets: T, labelOf: MapLabe
 
 /**
  * Session with the letters of the map on every photo it holds: the sheets on
- * screen, the stored sheets of both modes and the tray, and with what the check
+ * screen, the stored sheets of both modes, the tray and the removed photos, and with what the check
  * before the PDF has to know about the rest of the map. All in one step, so a swap
  * of two letters never passes through a state where both photos have the same one.
  * Positions, edits and photos added in the editor stay as they are.
@@ -111,13 +111,15 @@ export function applyMapLabels(session: ApiPhotoSession, labels: MapLabels): Api
   const setsTrack = relabelSheets(session.setsTrack, labels.labelOf);
   const setsTurning = relabelSheets(session.setsTurning, labels.labelOf);
   const tray = session.candidates && relabelPhotos(session.candidates.photos, labels.labelOf);
+  // They can be returned and placed before the next sync.
+  const removed = session.removedMapPhotos && relabelPhotos(session.removedMapPhotos, labels.labelOf);
   const onMarkers = labels.onMarkers ?? session.mapMarkerLabels ?? [];
   const sameMap = sameList(session.mapLabels ?? [], labels.inUse)
     && sameList(session.mapMarkerLabels ?? [], onMarkers)
     && sameList(session.mapNotMeasured ?? [], labels.notMeasured);
   if (
     sets === session.sets && setsTrack === session.setsTrack && setsTurning === session.setsTurning &&
-    tray === session.candidates?.photos && sameMap
+    tray === session.candidates?.photos && removed === session.removedMapPhotos && sameMap
   ) return session;
   return {
     ...session,
@@ -125,6 +127,7 @@ export function applyMapLabels(session: ApiPhotoSession, labels: MapLabels): Api
     ...(setsTrack ? { setsTrack } : {}),
     ...(setsTurning ? { setsTurning } : {}),
     ...(tray ? { candidates: { photos: tray } } : {}),
+    ...(removed ? { removedMapPhotos: removed } : {}),
     mapLabels: [...labels.inUse],
     mapMarkerLabels: [...onMarkers],
     mapNotMeasured: [...labels.notMeasured],
