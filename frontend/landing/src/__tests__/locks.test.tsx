@@ -167,7 +167,7 @@ describe('deleting a competition that is open in another tab (STO-11, 2026-12-29
     const root = createRoot(document.body.appendChild(document.createElement('div')))
     const show = (apps: ('map' | 'editor')[]) => act(async () => root.render(
       <I18nProvider>
-        <DeleteDialog key={apps.join()} competition={entry(A, 'Plzeň')} photosRead openElsewhere={async () => apps} onConfirm={async () => {}} onClose={() => {}} />
+        <DeleteDialog key={apps.join()} competition={entry(A, 'Plzeň')} openElsewhere={async () => apps} onConfirm={async () => {}} onClose={() => {}} />
       </I18nProvider>,
     ))
     await show(['map', 'editor'])
