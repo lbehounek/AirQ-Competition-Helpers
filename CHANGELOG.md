@@ -40,7 +40,8 @@ new desktop release.
   competition and in the menu of both tools, opening is on the start page, also by dropping
   the file there. Photos missing in the file are listed before it is saved or opened.
   In the Windows app an opened file is added to your competitions; on the web it replaces the
-  current one, after offering to save it.
+  current one, after offering to save it. The current one stays when it was changed in
+  another tab meanwhile, or when it was saved as a download.
 - **Web version:** starting a new competition offers to save the current one to a file first.
 - **Web version only:** anonymous usage statistics on our own server: which
   tools, imports and exports are used, and how often saving or exporting fails.

@@ -354,17 +354,31 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
 - **"Saved" is said only when it is known** (`src/outside.ts`). Chrome and Edge let the
   page write the chosen file itself (`showSaveFilePicker`), and Windows writes it in the
   main process: `written`. Elsewhere it is a download, and no browser tells a page how a
-  download ended: `handed-over`. The dialog then says so, and nothing is deleted until the
-  user confirms that they have the file.
+  download ended: `handed-over`. The dialog then says so, and **nothing is deleted after
+  a download**: the browser reads the photos from the storage until the download ends, so
+  deleting them broke it and neither copy was left (tried with 858 MB in Chromium,
+  2026-12-29). The replaced competition stays among the older ones.
 - **The file is prepared before the user chooses a place.** The browser shows its window
   only right after a click and empties the chosen file at once, so an older backup would
-  be gone before the warnings about the new one could be read.
+  be gone before the warnings about the new one could be read. For the same reason the
+  current competition, saved before an older backup is opened, gets a name with the time
+  (`fileNameBeside`): with the name alone the browser offered the very file being opened.
 - **On the web an opened file replaces the current competition.** The order: check the
   file, ask, write the new competition, delete the old one. Until the last step both are
   stored, so there has to be room for both.
+- **The old one is deleted only as the user knew it** (`src/competitionState.ts`). What the
+  start page read when it was loaded may be hours old. So the competition is read again
+  before the question, after the click, and once more in
+  `LandingStorage.deleteUnchanged` when no tab can write to it any more. The stamp is
+  `version` and `updatedAt` of both sessions, plus the apps that have it open. With news
+  before the writing the dialog asks again; with news at the end the old one stays in the
+  list and the page says so. "Is it empty" follows the same rule.
 - **Opening writes a new competition, the list last.** `checkProjectFile` reads the
   whole file and writes nothing; `openProject` then writes under a new id. A failure or
-  a cancel removes what was written and leaves everything else as it was.
+  a cancel removes what was written and leaves everything else as it was. It can be
+  cancelled until the list is about to be written, also while that waits for its lock;
+  `onLastStep` then switches the cancel button off. A file that can no longer be read by
+  then is `unreadable`, not a failure to write, and is not offered for a second try.
 - **Being in the list does not mean finished.** An empty list is rebuilt from the folders
   by whichever page loads it, so a second page takes in a competition that is still being
   written. Only the editor's `session.json`, written last, says that it is whole. After a
@@ -382,7 +396,8 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   entry, lists it and makes it active; `competition-remove-unfinished` removes it.
 - **Windows sends files in parts of 8 MB** (`desktop/lib/projectFiles.js`). The page gets a
   token and never a path, writing goes to a temporary file that is renamed at the end, and
-  an unfinished one is removed when it is cancelled, fails or the page goes away.
+  an unfinished one is removed when it is cancelled, fails or the page goes away, which
+  includes a reload and a crash (`did-start-navigation`, `render-process-gone` in `main.js`).
 - `__tests__/fixtures/format-1.zip` (web) and `format-1.windows.zip` are files users may
   have. They must open for ever and are never saved again. The tests in Chromium open the
   one from Windows and those in Electron the one from the web. To exchange files saved just

@@ -305,14 +305,18 @@ připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Ulož
 
 - **Soubor obsahuje řešení** (polohy fotek a odpovědní list). Nedávejte ho posádkám.
 - V Chrome a Edge aplikace pozná, že je soubor zapsaný. Firefox a Safari ho stáhnou jako
-  každý jiný soubor a aplikaci neřeknou, jestli se to povedlo: podívejte se do stažených souborů.
+  každý jiný soubor a aplikaci neřeknou, jestli se to povedlo. Počkejte, až prohlížeč ukáže
+  stažení jako dokončené, a dřív soutěž nemažte.
 - Safari na Macu může ZIP po stažení sám rozbalit. Složku stačí znovu zabalit.
 
 **Otevření:** na úvodní stránce **Otevřít ze souboru**, nebo soubor na stránku přetáhněte.
 
 - **Ve Windows** přibude do seznamu jako další soutěž.
 - **Na webu** nahradí současnou soutěž. Aplikace se nejdřív zeptá a nabídne její uložení;
-  smaže ji, až když je nová celá otevřená. Do té doby musí být místo pro obě.
+  smaže ji, až když je nová celá otevřená. Do té doby musí být místo pro obě. Když se současná
+  soutěž mezitím změní nebo otevře na jiné kartě, aplikace se zeptá znovu. Když ji uložíte
+  stažením (Firefox, Safari), zůstane mezi staršími soutěžemi; smažte ji tam, až bude stažení
+  dokončené.
 - Když v souboru chybí fotky, aplikace je vypíše a vy rozhodnete, jestli ho otevřít bez nich.
 - Otevírání můžete zrušit, uložené soutěže zůstanou beze změny.
 

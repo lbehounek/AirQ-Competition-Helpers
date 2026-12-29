@@ -311,7 +311,8 @@ you click **Save the file**.
 - **The file contains the solution** (photo positions and the answer sheet). Do not give it to
   the crews.
 - In Chrome and Edge the app knows that the file has been written. Firefox and Safari download
-  it like any other file and do not tell the app how it ended: look into your downloads.
+  it like any other file and do not tell the app how it ended. Wait until the browser shows the
+  download as finished, and do not delete the competition before that.
 - Safari on a Mac may unpack a downloaded ZIP by itself. Just compress the folder again.
 
 **Opening:** on the start page **Open from a file**, or drop the file on the page.
@@ -319,7 +320,9 @@ you click **Save the file**.
 - **In the Windows app** it is added to the list as another competition.
 - **On the web** it replaces the current competition. The app asks first and offers to save that
   one; it is deleted only after the new one is completely open. Until then there must be room
-  for both.
+  for both. If the current one was changed or opened in another tab meanwhile, the app asks
+  again. If you save it as a download (Firefox, Safari), it stays among the older competitions;
+  delete it there once the download has finished.
 - When photos are missing in the file, the app lists them and you decide whether to open it
   without them.
 - Opening can be cancelled; your stored competitions stay as they were.

@@ -98,7 +98,9 @@ Soubor může přijít od kohokoli, bere se jako cizí vstup.
 Jak je to postavené (2026-12-29):
 
 - **Soubor se nejdřív připraví, místo se vybírá až potom.** Prohlížeč vybraný soubor hned vyprázdní. Starší záloha by tak zmizela dřív, než by člověk dočetl, že v nové chybí tři fotky.
-- **Web ví, že je soubor zapsaný, jen v Chrome a Edge**, kde ho zapisuje sama stránka. Jinde je to běžné stažení a prohlížeč neprozradí, jak dopadlo. Okno to řekne a před smazáním soutěže si nechá potvrdit „Soubor mám, pokračovat“.
+- **Web ví, že je soubor zapsaný, jen v Chrome a Edge**, kde ho zapisuje sama stránka. Jinde je to běžné stažení a prohlížeč neprozradí, jak dopadlo. Okno to řekne a po stažení se nic nemaže: prohlížeč čte fotky z úložiště až do konce stahování. Nahrazená soutěž proto zůstane mezi staršími a smaže ji uživatel.
+- **Stará soutěž se maže, jen když je pořád taková, o jaké uživatel rozhodl.** Když ji mezitím někdo změnil nebo otevřel na jiné kartě, okno se zeptá znovu; když se to stane až na konci, soutěž zůstane mezi staršími. (Doplněno 2026-12-29 po kontrole.)
+- **Současná soutěž uložená před otevřením zálohy dostane do názvu i čas**, aby nepřepsala zálohu ze stejného dne, která se právě otevírá.
 - **„Začít novou“ na webu** má tři volby: uložit a pokračovat, pokračovat bez uložení, zrušit. Nic nemaže, soutěž zůstává mezi staršími. U prázdné soutěže se neptá.
 - **Windows** posílá velké soubory po částech přes hlavní proces. Přes text zabralo 100 fotek po 8 MB až 2 GB paměti, po částech 0,7 GB.
 - **Okna jsou jedna pro všechny stránky** (`src/screens`), texty každého stavu v `cs.json` a `en.json` vedle nich.
