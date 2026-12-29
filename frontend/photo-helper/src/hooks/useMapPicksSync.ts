@@ -23,6 +23,7 @@ import {
 } from '@airq/shared-handoff';
 import type { ApiPhoto, CandidateFlag } from '../types/api';
 import { reportPhotosAdded } from '../usageReports';
+import { readMapLabels, type MapLabels } from '../utils/applyMapLabels';
 import { createDefaultCanvasState } from './usePhotoSessionOPFS';
 
 // Re-export so existing call sites that imported MapPickEntry from
@@ -78,11 +79,11 @@ export interface MapPicksSyncSessionApi {
   /** Update flag in place; preserves canvasState + photo-helper-owned fields. */
   setCandidateFlag: (photoId: string, flag: CandidateFlag) => Promise<void> | void;
   /**
-   * Update label in place (bidirectional label sync, Phase A).
-   * Called when remote `entry.labelUpdatedAt` is newer than the local
-   * `labelUpdatedAt`. Empty string = explicit clear.
+   * Take over the letters of the map for ALL photos the editor holds: placed ones
+   * on both sheets of both modes and the tray, in one session write. Returns
+   * whether anything changed. The map owns the letters, see `applyMapLabels`.
    */
-  setCandidateLabel: (photoId: string, label: string) => Promise<void> | void;
+  applyMapLabels: (labels: MapLabels) => Promise<boolean> | boolean;
   /**
    * Update the display filename in place. User feedback 2026-05-17
    * (Martin Hrivna): map-corridors now lets the user rename imported
@@ -91,8 +92,7 @@ export interface MapPicksSyncSessionApi {
    * (`entry.filename` → `ApiPhoto.filename`), but a rename of a photo
    * ALREADY in the editor's pool would otherwise be ignored — the prior
    * update branch only diffed `flag` and `label`. Map-corridors is the
-   * authority for `filename` on `pm-` entries; one-way sync, no
-   * timestamp / newer-wins (no editor-side filename edit exists).
+   * authority for `filename` on `pm-` entries; one-way sync.
    */
   setCandidateFilename: (photoId: string, filename: string) => Promise<void> | void;
 }
@@ -134,6 +134,12 @@ export async function syncMapPicksOnce(
   }
   const file = raw;
 
+  // Letters first and all at once. Before anything is inserted or moved, so a
+  // letter handed from one photo to another is never on both (UX-02, 2026-12-29:
+  // placed photos used to keep the letter they came with for good).
+  const labels = readMapLabels(file);
+  if (await session.applyMapLabels(labels)) updates++;
+
   const remoteIds = new Set<string>();
   // Local index of pm-prefixed candidates. Mutated as we insert so a
   // second pass (or a duplicate entry in the file) sees the just-inserted
@@ -171,7 +177,8 @@ export async function syncMapPicksOnce(
       // blank if overflowed into the always-visible tray, so they reconcile
       // when shown (the hook re-runs on mode change). `entry.set` absent → no
       // break → leave the photo where it is (map only owns membership when it
-      // expresses one; flag/label/filename edits stay detached, as before).
+      // expresses one; flag/filename edits stay detached. The letter is already
+      // up to date, `applyMapLabels` above covers placed photos).
       if (session.placedIds.has(entry.photoId) || placedThisRun.has(entry.photoId)) {
         const placedMode =
           entryFlag === 'pick-track' ? 'track'
@@ -205,9 +212,8 @@ export async function syncMapPicksOnce(
         url,
         filename: entry.filename,
         canvasState: createDefaultCanvasState(),
-        label: entry.label ?? '',
+        label: labels.labelOf(entry.photoId) ?? '',
         flag: entryFlag,
-        ...(entry.labelUpdatedAt ? { labelUpdatedAt: entry.labelUpdatedAt } : {}),
       };
       // Category-flagged picks auto-route into their discipline's sets on
       // first import; everything else (defensive — only picks cross the
@@ -230,22 +236,11 @@ export async function syncMapPicksOnce(
         await session.setCandidateFlag(entry.photoId, entryFlag);
         touched = true;
       }
-      // Bidirectional label sync — newer wins. Equal timestamps → local
-      // wins (deterministic tie-break for in-flight edits).
-      const remoteLabel = entry.label ?? '';
-      const remoteAt = entry.labelUpdatedAt;
-      const localAt = existing.labelUpdatedAt;
-      const remoteIsNewer = remoteAt && (!localAt || remoteAt > localAt);
-      if (remoteIsNewer && existing.label !== remoteLabel) {
-        await session.setCandidateLabel(entry.photoId, remoteLabel);
-        touched = true;
-      }
-      // One-way filename sync (map-corridors → editor). No timestamp
-      // because the editor doesn't have a rename UI — every divergence
-      // is the map's authoritative value. Without this branch, a rename
-      // in map-corridors AFTER first Send is silently lost: the insert
-      // branch picks it up on the first sync, but subsequent renames hit
-      // the update branch which used to ignore `filename`.
+      // One-way filename sync (map-corridors → editor). The editor has no
+      // rename UI, so every divergence is the map's authoritative value.
+      // Without this branch, a rename in map-corridors AFTER first Send is
+      // silently lost: the insert branch picks it up on the first sync, but
+      // subsequent renames hit the update branch which used to ignore it.
       if (existing.filename !== entry.filename) {
         await session.setCandidateFilename(entry.photoId, entry.filename);
         touched = true;

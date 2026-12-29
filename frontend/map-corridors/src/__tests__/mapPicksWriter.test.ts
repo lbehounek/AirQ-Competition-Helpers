@@ -37,6 +37,10 @@ describe('buildMapPickEntry', () => {
     expect(buildMapPickEntry(pm({ photoId: 'pid', label: 'A' }))!.label).toBe('A')
   })
 
+  it('omits the letter a rejected photo of an old session still stores (UX-N03, 2026-12-29)', () => {
+    expect(buildMapPickEntry(pm({ photoId: 'pid', flag: 'reject', label: 'A' }))!.label).toBeUndefined()
+  })
+
   it('omits label when absent (cleaner downstream diff)', () => {
     expect(buildMapPickEntry(pm({ photoId: 'pid' }))!.label).toBeUndefined()
   })

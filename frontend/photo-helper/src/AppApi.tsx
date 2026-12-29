@@ -36,12 +36,8 @@ import { ShellBar, TourOffer, type ShellLocale, type ShellSaveStatus, type Shell
 import { countBucket, saveFailureReporter, track, type TourStart, type UsageEvents } from '@airq/shared-usage';
 import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportPhotosAdded, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
-import {
-  buildEditorPicks,
-  flushPendingEditorPicks,
-  scheduleWriteEditorPicks,
-} from './handoff/editorPicksWriter';
 import { getStorage, type DirectoryHandle } from '@airq/shared-storage';
+import { getLabelingMode } from '@airq/shared-discipline';
 import { GridSizedDropZone } from './components/GridSizedDropZone';
 import { PhotoGridApi } from './components/PhotoGridApi';
 import { EditableHeading } from './components/EditableHeading';
@@ -55,6 +51,7 @@ import { CandidateTray } from './components/CandidateTray';
 import { ImportPhotosControl } from './components/ImportPhotosControl';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
+import { LabelCheckDialog } from './components/LabelCheckDialog';
 import { StartupScreen } from './components/StartupScreen';
 import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
@@ -62,10 +59,11 @@ import { useLabeling } from './contexts/LabelingContext';
 import { useI18n } from './contexts/I18nContext';
 import { useLayoutMode } from './contexts/LayoutModeContext';
 import { generatePDF, type PdfProgress } from './utils/pdfGenerator';
-import { generateTurningPointLabels } from './utils/imageProcessing';
 import { resolveDiscipline } from './utils/parseDiscipline';
 import type { Discipline } from './utils/parseDiscipline';
 import { buildPdfSets } from './utils/buildPdfSets';
+import { computeSheetLabels, type SheetLabelsInput } from './utils/sheetLabels';
+import { findLabelProblems } from './utils/findLabelProblems';
 import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
@@ -115,7 +113,7 @@ function AppApi() {
     addPlaceholderToSet,
     demoteSlotToCandidate,
     setCandidateFlag,
-    setCandidateLabel,
+    applyMapLabels,
     setCandidateFilename,
     updateCandidatePhotoState,
     deleteCandidates,
@@ -268,25 +266,11 @@ function AppApi() {
     reconcilePlaced: reconcilePlacedToSets,
     removeCandidate,
     setCandidateFlag,
-    setCandidateLabel,
+    applyMapLabels,
     setCandidateFilename,
-  }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, setCandidateLabel, setCandidateFilename]);
+  }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, applyMapLabels, setCandidateFilename]);
 
   useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi);
-
-  // Phase B — write photo-helper-picks.json on every candidate change so
-  // map-corridors picks up label edits made in this app. Debounced 300ms
-  // by the writer; pagehide flushes best-effort.
-  useEffect(() => {
-    if (!pmcCompetitionDir) return;
-    try {
-      const storage = getStorage();
-      const picks = buildEditorPicks(candidatePhotos);
-      scheduleWriteEditorPicks(storage, pmcCompetitionDir, picks);
-    } catch (err) {
-      console.warn('[AppApi] scheduleWriteEditorPicks failed:', err);
-    }
-  }, [candidatePhotos, pmcCompetitionDir]);
 
   // Last-chance drains. `pagehide` covers tab close / navigation;
   // visibility-hidden fires earlier and far more reliably on mobile, where
@@ -295,7 +279,6 @@ function AppApi() {
   // bounds what a missed one can cost to the very last interaction.
   useEffect(() => {
     const flushAll = () => {
-      void flushPendingEditorPicks();
       void flushPersistence();
     };
     const onVisibilityChange = () => {
@@ -375,7 +358,18 @@ function AppApi() {
   const applyLabelPositionToAll = supportsApplyLabelPositionToAll ? sessionHookResult.applyLabelPositionToAll : undefined;
   
   const { currentRatio } = useAspectRatio();
-  const { generateLabel } = useLabeling();
+  const { currentLabeling } = useLabeling();
+  // The one source of the labels on screen, in the edit dialog and in the PDF.
+  const labelsInput = useMemo<SheetLabelsInput | null>(() => session && {
+    mode: session.mode === 'turningpoint' ? 'turningpoint' : 'track',
+    isPrecision,
+    set1: session.sets.set1,
+    set2: session.sets.set2,
+    chosen: currentLabeling.id,
+    onMap: getLabelingMode(discipline),
+    mapLabels: session.mapLabels,
+  }, [session, isPrecision, currentLabeling.id, discipline]);
+  const sheetLabels = useMemo(() => labelsInput && computeSheetLabels(labelsInput), [labelsInput]);
   const { setLayoutMode, layoutMode } = useLayoutMode();
   // Same rule as the warning above the sheets, which is computed further down,
   // after the early return for "no competition".
@@ -391,6 +385,13 @@ function AppApi() {
   // candidate ids at export time so adding more candidates between dialog
   // open and confirm doesn't sweep them away (PR #62 review IMP-4).
   const [cleanupCandidatesDialog, setCleanupCandidatesDialog] = useState<{ count: number; sizeMB: number; ids: string[] } | null>(null);
+
+  // Asking about the labels before the export. The problems are derived, not
+  // stored: a sync from the map may solve them while the dialog is open, and then
+  // it closes by itself instead of listing what is no longer true.
+  const labelProblems = useMemo(() => labelsInput && findLabelProblems(labelsInput), [labelsInput]);
+  const [labelCheckOpen, setLabelCheckOpen] = useState(false);
+  if (labelCheckOpen && !labelProblems) setLabelCheckOpen(false);
 
   // Snackbar shown when smart-drop routes a slot-targeted batch into the
   // candidate tray (because the batch exceeded remaining slot capacity).
@@ -475,13 +476,13 @@ function AppApi() {
     disabled: !session || !addPhotosToCandidates,
   });
 
-  // selectedPhoto.setKey === 'candidates' for tray-source photos. Label is
-  // empty in that case (tray photos have no slot index). The modal reuses
-  // the same editor and persistence dispatches to the right hook method.
+  // selectedPhoto.setKey === 'candidates' for tray-source photos. The modal
+  // reuses the same editor and persistence dispatches to the right hook method.
+  // Its label is not kept here but looked up at render (`selectedLabel`), so a
+  // sync from the map while the dialog is open shows there too.
   const [selectedPhoto, setSelectedPhoto] = useState<{
     photo: ApiPhoto;
     setKey: 'set1' | 'set2' | 'candidates';
-    label: string;
   } | null>(null);
 
   const stats = getSessionStats();
@@ -521,37 +522,13 @@ function AppApi() {
   // just grid columns within landscape — but can be re-evaluated if it also
   // feels confusing.)
 
-  // Label for a slotted photo at a given index in set1/set2, mirroring the grid
-  // labels (mode-aware). Extracted so photo-click AND modal prev/next nav share
-  // one source of truth. Candidate (tray) photos have no slot index → ''.
-  const computeLabelForSlot = (setKey: 'set1' | 'set2', photoIndex: number): string => {
-    if (session?.mode === 'turningpoint') {
-      // Turning point mode: SP, TP1, TP2, ..., FP
-      const set1Count = session.sets.set1.photos.length;
-      // Precision mode hides set2 in the UI, so labels also ignore it
-      // (keeps SP/TP/FP sequence anchored to the single visible grid).
-      const set2Count = isPrecision ? 0 : session.sets.set2.photos.length;
-      const turningPointLabels = generateTurningPointLabels(set1Count, set2Count, session.layoutMode || 'landscape');
-      return (setKey === 'set1' ? turningPointLabels.set1[photoIndex] : turningPointLabels.set2[photoIndex]) || 'X';
-    }
-    // Track mode: use labeling context (letters or numbers) with offset
-    if (setKey === 'set1') {
-      return generateLabel(photoIndex);
-    }
-    const set1Count = session?.sets.set1?.photos?.length || 0;
-    return generateLabel(photoIndex, set1Count); // Continue sequence from Set 1
-  };
-
   const handlePhotoClick = (photo: ApiPhoto, setKey: 'set1' | 'set2') => {
-    const setPhotos = session?.sets[setKey].photos || [];
-    const photoIndex = setPhotos.findIndex((p: ApiPhoto) => p.id === photo.id);
-    setSelectedPhoto({ photo, setKey, label: computeLabelForSlot(setKey, photoIndex) });
+    setSelectedPhoto({ photo, setKey });
   };
 
-  // Click handler for tray thumbs — opens the same editor modal, label is
-  // empty because tray photos have no slot index yet.
+  // Click handler for tray thumbs — opens the same editor modal.
   const handleCandidateClick = (photo: ApiPhoto) => {
-    setSelectedPhoto({ photo, setKey: 'candidates', label: '' });
+    setSelectedPhoto({ photo, setKey: 'candidates' });
   };
 
   // Tour hooks: open the first available photo (set1 → set2 → tray) so the editor
@@ -578,7 +555,7 @@ function AppApi() {
     : [];
 
   // Step to the previous/next photo within the same set/pool. Clamps at the
-  // ends (no wrap), regenerating the label for slotted photos.
+  // ends (no wrap).
   const navigateModalPhoto = useCallback((dir: -1 | 1) => {
     setSelectedPhoto(prev => {
       if (!prev) return prev;
@@ -589,16 +566,15 @@ function AppApi() {
       if (idx === -1) return prev;
       const nextIdx = idx + dir;
       if (nextIdx < 0 || nextIdx >= list.length) return prev;
-      const nextPhoto = list[nextIdx];
-      const label = prev.setKey === 'candidates' ? '' : computeLabelForSlot(prev.setKey, nextIdx);
-      return { photo: nextPhoto, setKey: prev.setKey, label };
+      return { photo: list[nextIdx], setKey: prev.setKey };
     });
-  // computeLabelForSlot closes over session/isPrecision/generateLabel; session
-  // is the meaningful dependency for the list + label recompute.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, isPrecision, generateLabel]);
+  }, [session]);
 
   const modalIndex = selectedPhoto ? modalPhotoList.findIndex((p: ApiPhoto) => p.id === selectedPhoto.photo.id) : -1;
+  // A tray photo is not printed, so it has no label.
+  const selectedLabel = selectedPhoto && selectedPhoto.setKey !== 'candidates'
+    ? sheetLabels?.[selectedPhoto.setKey][modalIndex] ?? ''
+    : '';
   const canPrev = modalIndex > 0;
   const canNext = modalIndex >= 0 && modalIndex < modalPhotoList.length - 1;
 
@@ -841,6 +817,7 @@ function AppApi() {
     }
   };
 
+  /** Export button: refuse, ask about the labels, or export right away. */
   const handleGeneratePDF = async () => {
     if (!session || !sessionId) {
       console.error('No session available for PDF generation');
@@ -856,6 +833,17 @@ function AppApi() {
       reportPdfFailure('overfilled');
       return;
     }
+
+    if (labelProblems) {
+      setLabelCheckOpen(true);
+      return;
+    }
+    await exportPdf();
+  };
+
+  /** Make and store the PDF. Callers have done the checks of `handleGeneratePDF`. */
+  const exportPdf = async () => {
+    if (!session || !sessionId || !sheetLabels || pdfProgress !== null) return;
 
     // Seed a zero-total 'render' tick so the indicator appears immediately;
     // `generatePDF` overwrites it with real counts on the first photo.
@@ -875,12 +863,10 @@ function AppApi() {
       // (feedback 2026-04-26 #5).
       const effectiveLayout = pickEffectiveLayout(layoutMode, session.layoutMode);
       const { set1WithLabels, set2WithLabels } = buildPdfSets({
-        mode: session.mode,
-        layoutMode: effectiveLayout,
         isPrecision,
         set1: session.sets.set1,
         set2: session.sets.set2,
-        generateLabel,
+        labels: sheetLabels,
       });
 
       await generatePDF(set1WithLabels, set2WithLabels, sessionId, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
@@ -1089,7 +1075,7 @@ function AppApi() {
             alternative to expose. */}
         {!isPrecision && (
           <ToolGroup label={t('photoLabels.title')}>
-            <LabelingSelector compact />
+            <LabelingSelector compact lockedTo={sheetLabels?.usesMapLetters ? getLabelingMode(discipline) : undefined} />
           </ToolGroup>
         )}
 
@@ -1263,6 +1249,8 @@ function AppApi() {
                         // warns, then permits it), and the PDF prints all 10 as
                         // 5×2 — so a fixed 3×3 here hid the 10th photo on screen
                         // right up until it appeared on the printed sheet.
+                        labels={sheetLabels?.set1 ?? []}
+                        labelMode="track"
                         slotsOverride={set1Grid.slots}
                         columnsOverride={set1Grid.columns}
                       />
@@ -1308,7 +1296,6 @@ function AppApi() {
                       <PhotoGridApi
                         photoSet={session.sets.set2}
                         setKey="set2"
-                        labelOffset={session.sets.set1.photos.length} // Continue sequence from Set 1
                         onPhotoUpdate={set2Handlers.onPhotoUpdate}
                         onPhotoRemove={set2Handlers.onPhotoRemove}
                         onPhotoClick={set2Handlers.onPhotoClick}
@@ -1316,6 +1303,8 @@ function AppApi() {
                         onFilesDropped={set2Handlers.onFilesDropped}
                         onCandidateDropped={set2Handlers.onCandidateDropped}
                         onCrossSetDropRejected={handleCrossSetDropRejected}
+                        labels={sheetLabels?.set2 ?? []}
+                        labelMode="track"
                         slotsOverride={set2Grid.slots}
                         columnsOverride={set2Grid.columns}
                       />
@@ -1518,7 +1507,7 @@ function AppApi() {
                  overlay inside is id-keyed instead, so a stale one is ignored
                  without a remount. */
               <PhotoEditorModalBody
-                selected={selectedPhoto}
+                selected={{ ...selectedPhoto, label: selectedLabel }}
                 sessionMode={session?.mode}
                 onUpdate={handlePhotoUpdate}
                 onClose={closeModal}
@@ -1614,6 +1603,18 @@ function AppApi() {
             reportLeaveChoice('leave');
             setHeldExit(null);
             void heldExit.exit();
+          }}
+        />
+      )}
+
+      {labelCheckOpen && labelProblems && (
+        <LabelCheckDialog
+          problems={labelProblems}
+          sheetName={setLabel}
+          onBack={() => setLabelCheckOpen(false)}
+          onExport={() => {
+            setLabelCheckOpen(false);
+            void exportPdf();
           }}
         />
       )}

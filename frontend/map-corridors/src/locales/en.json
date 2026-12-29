@@ -99,7 +99,8 @@
       "thumbMissing": "Thumbnail unavailable",
       "label": "Label",
       "labelSet": "Set label",
-      "labelUsed": "Already used"
+      "labelUsed": "Already used",
+      "labelRejected": "A rejected photo has no label. First return it to the selected or neutral ones."
     },
     "map": {
       "resetNorth": "Reset map to north",
@@ -156,10 +157,7 @@
     },
     "renameTooltip": "Rename photo",
     "renamePlaceholder": "e.g. TP1",
-    "renameSaveAria": "Save name",
-    "handoff": {
-      "editorSyncFailed": "Couldn't apply latest labels from the Photo Editor."
-    }
+    "renameSaveAria": "Save name"
   },
   "groundPopup": {
     "type": "Marker type"

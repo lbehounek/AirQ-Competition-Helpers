@@ -34,7 +34,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
-    setCandidateFlag: vi.fn(), setCandidateLabel: vi.fn(), setCandidateFilename: vi.fn(),
+    setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(), setCandidateFilename: vi.fn(),
     updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
     // Not invoked at mount — only from the pagehide/visibility handlers and
     // the two ways out in the bar, which `await` it. Stubbed so the mock keeps
@@ -53,7 +53,7 @@ vi.mock('../contexts/AspectRatioContext', () => ({
   useAspectRatio: () => ({ currentRatio: undefined }),
 }));
 vi.mock('../contexts/LabelingContext', () => ({
-  useLabeling: () => ({ generateLabel: vi.fn() }),
+  useLabeling: () => ({ currentLabeling: { id: 'letters' } }),
 }));
 vi.mock('../contexts/LayoutModeContext', () => ({
   useLayoutMode: () => ({ setLayoutMode: vi.fn(), layoutMode: 'landscape' }),

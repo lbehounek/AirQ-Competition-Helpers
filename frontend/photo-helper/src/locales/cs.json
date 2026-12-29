@@ -107,6 +107,7 @@
   },
   "photoLabels": {
     "title": "Popisky fotografií",
+    "fromMap": "Určuje mapa – podle štítků z aplikace Umístění fotek.",
     "types": {
       "letters": {
         "name": "Písmena",
@@ -291,6 +292,17 @@
     "handoff": {
       "unavailable": "Synchronizace s mapou není k dispozici — výběry provedené v mapě se zde neobjeví, dokud nebude úložiště obnoveno."
     }
+  },
+  "labelCheck": {
+    "title": "Zkontrolujte popisky fotografií",
+    "intro": "Štítky se přiřazují na mapě v aplikaci Umístění fotek. PDF by teď neodpovídalo odpovědnímu listu:",
+    "duplicate": "Popisek {{label}} má více fotek:",
+    "unlabelled": "Vytisknou se bez popisku:",
+    "notInAnswerSheet": "Nemají na mapě platný štítek, takže nejsou v odpovědním listu:",
+    "place": "{{sheet}}, {{position}}. fotka: {{name}} (vytiskne se {{label}})",
+    "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}",
+    "back": "Zpět",
+    "exportAnyway": "Exportovat i tak"
   },
   "pdf": {
     "promotional": {

@@ -55,6 +55,7 @@ import { PhotoListPanel } from './components/PhotoListPanel'
 import { PhotoCompareModal } from './components/PhotoCompareModal'
 import { PhotoPreviewModal } from './components/PhotoPreviewModal'
 import { resolveVariantFlags } from './photoVariants/resolveVariantFlags'
+import { applyPhotoFlag, assignLabel, labelHolders } from './photoLabels/photoLabels'
 import { resolveActivePhotoId } from './activePhoto/activePhoto'
 import { isProvisionalValid, type ProvisionalPlacement } from './provisionalPlacement/provisionalPlacement'
 import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
@@ -63,11 +64,11 @@ import {
   buildMapPicks,
   flushPendingMapPicks,
   getMapPicksSaveState,
+  buildOtherLabels,
   scheduleWriteMapPicks,
   subscribeMapPicksSaveState,
 } from './handoff/mapPicksWriter'
 import { resolveSetBreakName } from './setSplit/partitionPicksBySet'
-import { useEditorPicksSync } from './hooks/useEditorPicksSync'
 import { useSerialQueue } from './hooks/useSerialQueue'
 import {
   reportExport,
@@ -385,20 +386,14 @@ function App() {
   // only — no marker mutation.
   const [previewPhotoId, setPreviewPhotoId] = useState<string | null>(null)
   const answerSheetRef = useRef<HTMLDivElement | null>(null)
-  const usedLabels = useMemo(() => {
-    const set = new Set<PhotoLabel>()
-    for (const m of markers) if (m.label) set.add(m.label)
-    return Array.from(set)
-  }, [markers])
+  // One source for the answer sheet and for the greyed-out letters of the
+  // pickers. A rejected photo holds no letter; see photoLabels.ts.
+  const labelToMarker = useMemo(() => labelHolders(markers), [markers])
+  const usedLabels = useMemo(() => Array.from(labelToMarker.keys()), [labelToMarker])
 
   // Ground markers state
   const groundMarkers: readonly GroundMarker[] = session?.groundMarkers ?? EMPTY_GROUND_MARKERS
   const [activeGroundMarkerId, setActiveGroundMarkerId] = useState<string | null>(null)
-  const labelToMarker = useMemo(() => {
-    const mp = new Map<PhotoLabel, typeof markers[number]>()
-    for (const m of markers) if (m.label) mp.set(m.label, m)
-    return mp
-  }, [markers])
 
   // Avoid infinite recompute loops by memoizing last compute signature
   const lastComputeSigRef = useRef<{ geojson: GeoJSON; discipline: Discipline; use1NmAfterSp: boolean } | null>(null)
@@ -923,6 +918,7 @@ function App() {
             storage,
             competitionDir,
             buildMapPicks(live.markers, buildRouteWaypoints(live.exactPoints), breakName),
+            buildOtherLabels(live.markers),
           )
         }
         await flushPendingMapPicks()
@@ -1012,7 +1008,7 @@ function App() {
     // for precision (single-set) so the editor uses its default fill.
     const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
     const picks = buildMapPicks(markers, routeWaypoints, breakName)
-    scheduleWriteMapPicks(storage, competitionDir, picks)
+    scheduleWriteMapPicks(storage, competitionDir, picks, buildOtherLabels(markers))
   }, [markers, storage, competitionDir, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
 
   // Pagehide-flush. Fire-and-forget per ADR-009 (async OPFS won't fully
@@ -1046,30 +1042,13 @@ function App() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [saveStatus, hasUnsavedSession])
 
-  // Phase C — read photo-helper-picks.json on competition load and on
-  // visibilitychange. Newer-wins applies remote labels to local markers.
-  // Failures surface via the snack — without this, a sync that rejected
-  // (e.g. quota at persistMarkers) silently diverged from disk.
-  const handleEditorSyncError = useCallback((_err: unknown) => {
-    setSnack({ severity: 'warning', text: t('photo.handoff.editorSyncFailed') })
-  }, [t])
-  useEditorPicksSync(storage, competitionDir, persistMarkers, handleEditorSyncError)
-
   // Phase 5 photo-popup action handlers. `flag` lives on PhotoMarker as
   // an intermediate until Phase 8 moves the source of truth to
   // map-picks.json — see PhotoMarker type docstring.
   const setPhotoFlag = useCallback(async (markerId: string, flag: PhotoFlag | null) => {
     reportPhotoFlagged(flag)
-    await persistMarkers((prev) =>
-      prev.map(m => {
-        if (m.id !== markerId) return m
-        if (flag === null) {
-          const { flag: _ignored, ...rest } = m
-          return rest as typeof m
-        }
-        return { ...m, flag }
-      }),
-    )
+    const now = new Date().toISOString()
+    await persistMarkers((prev) => applyPhotoFlag(prev, markerId, flag, now))
   }, [persistMarkers])
 
   const handlePhotoIncludeTrack = useCallback((markerId: string) => {
@@ -1118,12 +1097,12 @@ function App() {
   // can't observe a half-resolved session if they hard-reload mid-write.
   // The losers stay in OPFS (files + thumbs) — the rejected state alone
   // hides their markers from the map, and the user can undo by un-rejecting
-  // from the list panel. This is a flag-only mutation — `resolveVariantFlags`
-  // deliberately leaves `labelUpdatedAt` untouched (see its docstring) so it
-  // can't masquerade as a newer label edit in the cross-app sync.
+  // from the list panel. The losers release their letters; see
+  // `resolveVariantFlags` for when the winner takes one over.
   const handleCompareResolve = useCallback(async (winnerId: string, loserIds: readonly string[]) => {
     track('variants_compared', { count: countBucket(loserIds.length + 1) })
-    await persistMarkers((prev) => resolveVariantFlags(prev, winnerId, loserIds))
+    const now = new Date().toISOString()
+    await persistMarkers((prev) => resolveVariantFlags(prev, winnerId, loserIds, now))
   }, [persistMarkers])
 
   // Onboarding tour. On the first visit it is only OFFERED: it used to start by
@@ -1401,7 +1380,12 @@ function App() {
       // partial/empty map-picks.json — the "editor shows only one photo" bug.
       if (storage && competitionDir) {
         const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
-        scheduleWriteMapPicks(storage, competitionDir, buildMapPicks(flaggedMarkers, routeWaypoints, breakName))
+        scheduleWriteMapPicks(
+          storage,
+          competitionDir,
+          buildMapPicks(flaggedMarkers, routeWaypoints, breakName),
+          buildOtherLabels(flaggedMarkers),
+        )
         await flushPendingMapPicks()
       }
       // Mark the competition as a sample/VZOR so it's clearly a demo, not a real
@@ -1678,16 +1662,8 @@ function App() {
   }, [persistMarkers])
 
   const handleMarkerLabelChange = useCallback((id: string, label: PhotoLabel) => {
-    persistMarkers(prev => {
-      const current = prev.find(m => m.id === id)
-      if (!current) return prev
-      const isUsedElsewhere = prev.some(m => m.id !== id && m.label === label)
-      if (isUsedElsewhere) return prev
-      // Stamp labelUpdatedAt so the editor's sync reads "newer than mine"
-      // and adopts the change. Required for bidirectional label sync
-      // (Phase D of photo-map-culling).
-      return prev.map(m => m.id === id ? { ...m, label, labelUpdatedAt: new Date().toISOString() } : m)
-    })
+    const now = new Date().toISOString()
+    persistMarkers(prev => assignLabel(prev, id, label, now))
   }, [persistMarkers])
 
   const handleMarkerLabelClear = useCallback((id: string) => {

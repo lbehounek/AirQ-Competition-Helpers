@@ -48,6 +48,20 @@ function renderPopup(overrides: Partial<PhotoMarkerPopupProps> = {}) {
   return { props, onIncludeTrack, onIncludeTurning, onSkip, onReject, trackBtn, turningBtn }
 }
 
+describe('PhotoMarkerPopup — letters', () => {
+  it('offers no letter for a rejected photo and says why (UX-N03, 2026-12-29)', () => {
+    renderPopup({ flag: 'reject', label: 'A', availableLabels: ['A', 'B'], onLabelChange: vi.fn() })
+    expect(screen.queryByRole('button', { name: 'A' })).toBeNull()
+    expect(screen.getByText('photo.popup.labelRejected')).toBeInTheDocument()
+  })
+
+  it('offers the letters for any other photo', () => {
+    renderPopup({ flag: 'pick-track', availableLabels: ['A', 'B'], onLabelChange: vi.fn() })
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument()
+    expect(screen.queryByText('photo.popup.labelRejected')).toBeNull()
+  })
+})
+
 describe('PhotoMarkerPopup — track/turning button wiring', () => {
   it('renders both category buttons plus skip and reject', () => {
     renderPopup()

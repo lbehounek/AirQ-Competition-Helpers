@@ -23,9 +23,8 @@ import type { ApiPhoto } from '../types/api';
 
 // `vi.mock` factories are hoisted above every const in the file, so the spies
 // they close over have to be hoisted with them.
-const { flushPersistence, flushPendingEditorPicks } = vi.hoisted(() => ({
+const { flushPersistence } = vi.hoisted(() => ({
   flushPersistence: vi.fn(async () => null),
-  flushPendingEditorPicks: vi.fn(async () => {}),
 }));
 
 /** Competition currently returned by the mocked hook; swapped to drive a switch. */
@@ -68,16 +67,10 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
-    setCandidateFlag: vi.fn(), setCandidateLabel: vi.fn(), setCandidateFilename: vi.fn(),
+    setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(), setCandidateFilename: vi.fn(),
     updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
     flushPersistence,
   }),
-}));
-
-vi.mock('../handoff/editorPicksWriter', () => ({
-  buildEditorPicks: () => [],
-  scheduleWriteEditorPicks: vi.fn(),
-  flushPendingEditorPicks,
 }));
 
 // Directory resolution: `competitions/{id}/photos`, keyed by path exactly like
@@ -107,7 +100,7 @@ vi.mock('../contexts/AspectRatioContext', async (importOriginal) => ({
 }));
 vi.mock('../contexts/LabelingContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/LabelingContext')>()),
-  useLabeling: () => ({ generateLabel: (i: number) => String.fromCharCode(65 + i) }),
+  useLabeling: () => ({ currentLabeling: { id: 'letters' } }),
 }));
 vi.mock('../contexts/LayoutModeContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/LayoutModeContext')>()),
@@ -173,14 +166,13 @@ afterEach(() => {
 });
 
 describe('AppApi — last-chance drains', () => {
-  it('flushes persistence and the editor picks on pagehide', async () => {
+  it('flushes persistence on pagehide', async () => {
     render(<AppApi />);
     expect(flushPersistence).not.toHaveBeenCalled();
 
     await act(async () => { window.dispatchEvent(new Event('pagehide')); });
 
     expect(flushPersistence).toHaveBeenCalledTimes(1);
-    expect(flushPendingEditorPicks).toHaveBeenCalledTimes(1);
   });
 
   it('flushes when the page is hidden, but not when it becomes visible', async () => {
@@ -195,7 +187,6 @@ describe('AppApi — last-chance drains', () => {
     setVisibility('hidden');
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(flushPersistence).toHaveBeenCalledTimes(1);
-    expect(flushPendingEditorPicks).toHaveBeenCalledTimes(1);
   });
 
   it('stops flushing once unmounted', async () => {

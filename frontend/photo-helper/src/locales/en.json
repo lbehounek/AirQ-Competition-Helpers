@@ -107,6 +107,7 @@
   },
   "photoLabels": {
     "title": "Photo Labels",
+    "fromMap": "Set by the map: labels come from Photo Placement.",
     "types": {
       "letters": {
         "name": "Letters",
@@ -291,6 +292,17 @@
     "handoff": {
       "unavailable": "Cross-app sync with the map view is unavailable — picks made in the map won't appear here until storage is restored."
     }
+  },
+  "labelCheck": {
+    "title": "Check the photo labels",
+    "intro": "Labels are assigned on the map, in Photo Placement. As it is now, the PDF would not match the answer sheet:",
+    "duplicate": "Label {{label}} is on more than one photo:",
+    "unlabelled": "Printed without a label:",
+    "notInAnswerSheet": "Without a valid label on the map, so not in the answer sheet:",
+    "place": "{{sheet}}, photo {{position}}: {{name}} (prints as {{label}})",
+    "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}",
+    "back": "Go back",
+    "exportAnyway": "Export anyway"
   },
   "pdf": {
     "promotional": {

@@ -3,7 +3,7 @@ import { Box, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { GridSizedDropZone } from './GridSizedDropZone';
 import { PhotoGridApi } from './PhotoGridApi';
 import { useI18n } from '../contexts/I18nContext';
-import { generateTurningPointLabels } from '../utils/imageProcessing';
+import { computeSheetLabels } from '../utils/sheetLabels';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { gridShapeFor } from '../utils/gridShapeFor';
@@ -70,17 +70,12 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
 
-  // Calculate turning point labels based on actual photo counts. In precision
-  // mode set2 is hidden, so we pass 0 for its count — the label generator
-  // produces SP + TP1..TPn + FP from the (capped) total.
-  const effectiveSet2Count = isPrecision ? 0 : set2.photos.length;
-  // Memoized: the label arrays are handed to `PhotoGridApi`, whose memo
-  // comparator compares them by CONTENT precisely because this used to be a
-  // fresh pair of arrays on every render of this component.
-  const turningPointLabels = useMemo(
-    () => generateTurningPointLabels(set1.photos.length, effectiveSet2Count, layoutMode),
-    [set1.photos.length, effectiveSet2Count, layoutMode],
-  );
+  // The same function the edit dialog and the PDF use. The alphabets do not
+  // matter here: turning points are SP, TP1 ... FP by position. A fresh pair of
+  // arrays per render is fine, `PhotoGridApi` compares them by content.
+  const turningPointLabels = computeSheetLabels({
+    mode: 'turningpoint', isPrecision, set1, set2, chosen: 'letters', onMap: 'letters',
+  });
   const initialDropMax = isPrecision ? PRECISION_TURNING_MAX_PHOTOS : 2 * TURNING_POINT_PER_SET;
   // Undefined = the grid's own limit for the current layout.
   const maxPerSet = isPrecision ? undefined : TURNING_POINT_PER_SET;
@@ -200,7 +195,8 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 onFilesDropped={handleSet1Files}
                 onCandidateDropped={handleSet1Candidate}
                 onAddPlaceholder={handleSet1AddPlaceholder}
-                customLabels={turningPointLabels.set1}
+                labels={turningPointLabels.set1}
+                labelMode="turningpoint"
                 maxPhotosOverride={maxPerSet}
                 slotsOverride={set1Grid.slots}
                 columnsOverride={set1Grid.columns}
@@ -226,7 +222,8 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 onFilesDropped={handleSet2Files}
                 onCandidateDropped={handleSet2Candidate}
                 onAddPlaceholder={handleSet2AddPlaceholder}
-                customLabels={turningPointLabels.set2}
+                labels={turningPointLabels.set2}
+                labelMode="turningpoint"
                 maxPhotosOverride={maxPerSet}
                 slotsOverride={set2Grid.slots}
                 columnsOverride={set2Grid.columns}

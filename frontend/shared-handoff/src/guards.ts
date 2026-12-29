@@ -6,8 +6,6 @@
 // keys; we just refuse rows whose declared fields don't pass.
 
 import type {
-  EditorPickEntry,
-  EditorPicksFile,
   MapPickEntry,
   MapPicksFile,
   WireFlag,
@@ -15,7 +13,6 @@ import type {
 
 /** Canonical filenames; pin once so a typo on one side fails at compile time. */
 export const MAP_PICKS_FILENAME = 'map-picks.json' as const;
-export const EDITOR_PICKS_FILENAME = 'photo-helper-picks.json' as const;
 
 /** Prefix that marks a photo as map-originated. Readers gate inclusion on this. */
 export const PM_PHOTO_ID_PREFIX = 'pm-' as const;
@@ -49,9 +46,7 @@ function isOptionalString(x: unknown): x is string | undefined {
 }
 
 // `labelUpdatedAt` may be absent (no label history) but if present must
-// be a non-empty string — empty timestamp is meaningless and would
-// confuse the lexicographic newer-wins comparison. Mirrors the editor
-// side, where the field is required-and-non-empty.
+// be a non-empty string — an empty timestamp is meaningless.
 function isOptionalNonEmptyString(x: unknown): x is string | undefined {
   return x === undefined || (typeof x === 'string' && x.length > 0);
 }
@@ -110,18 +105,14 @@ export function isMapPicksFile(x: unknown): x is MapPicksFile {
   return true;
 }
 
-export function isEditorPickEntry(x: unknown): x is EditorPickEntry {
-  if (!isObject(x)) return false;
-  if (typeof x.photoId !== 'string' || x.photoId.length === 0) return false;
-  if (typeof x.label !== 'string') return false;
-  if (typeof x.labelUpdatedAt !== 'string' || x.labelUpdatedAt.length === 0) return false;
-  return true;
-}
-
-export function isEditorPicksFile(x: unknown): x is EditorPicksFile {
-  if (!isObject(x)) return false;
-  if (x.version !== 1) return false;
-  if (typeof x.updatedAt !== 'string') return false;
-  if (!Array.isArray(x.picks)) return false;
-  return true;
+/**
+ * `file.otherLabels` as a map, or `null` when the file does not carry the field
+ * (written before 2026-12-29). Rows with a wrong type are dropped one by one, as
+ * `picks` are. A Map, so that a key like `__proto__` is only a key.
+ */
+export function readOtherLabels(file: MapPicksFile): ReadonlyMap<string, string> | null {
+  const raw: unknown = file.otherLabels;
+  if (!isObject(raw)) return null;
+  const rows = Object.entries(raw).filter((row): row is [string, string] => typeof row[1] === 'string');
+  return new Map(rows);
 }

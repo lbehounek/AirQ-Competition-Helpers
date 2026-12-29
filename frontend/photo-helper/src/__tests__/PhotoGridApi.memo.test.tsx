@@ -63,11 +63,6 @@ vi.mock('../contexts/AspectRatioContext', () => ({
   useAspectRatio: () => RATIO,
 }));
 
-const LABELING = { generateLabel: (index: number, offset = 0) => String.fromCharCode(65 + index + offset) };
-vi.mock('../contexts/LabelingContext', () => ({
-  useLabeling: () => LABELING,
-}));
-
 let gridImplRenders = 0;
 const LAYOUT = {
   layoutMode: 'landscape' as const,
@@ -118,6 +113,8 @@ function baseProps(overrides: Partial<GridProps> = {}): GridProps {
   return {
     photoSet: set([photo('a'), photo('b'), photo('c')]),
     setKey: 'set1',
+    labels: [...'ABCDEFGHI'],
+    labelMode: 'track',
     onPhotoUpdate: vi.fn(),
     onPhotoRemove: vi.fn(),
     onPhotoClick: vi.fn(),
@@ -272,9 +269,8 @@ describe('PhotoGridApi preserved behaviours', () => {
 
   it('the "No photo" affordance appears only on the first empty turning-point slot', () => {
     const onAddPlaceholder = vi.fn();
-    const customLabels = ['SP', 'TP1', 'FP'];
     const { getAllByText } = render(
-      <PhotoGridApi {...baseProps({ onAddPlaceholder, customLabels })} />,
+      <PhotoGridApi {...baseProps({ onAddPlaceholder, labels: ['SP', 'TP1', 'FP'], labelMode: 'turningpoint' })} />,
     );
 
     const buttons = getAllByText('photo.addNoPhoto');
@@ -285,7 +281,7 @@ describe('PhotoGridApi preserved behaviours', () => {
     expect(onAddPlaceholder).toHaveBeenCalledWith(3);
   });
 
-  it('does not show the "No photo" affordance in track mode (no customLabels)', () => {
+  it('does not show the "No photo" affordance in track mode', () => {
     const { queryByText } = render(<PhotoGridApi {...baseProps({ onAddPlaceholder: vi.fn() })} />);
     expect(queryByText('photo.addNoPhoto')).toBeNull();
   });
@@ -347,29 +343,43 @@ describe('PhotoGridApi preserved behaviours', () => {
   });
 });
 
+describe('PhotoGridApi labels', () => {
+  it('shows the given label in every cell, also the empty ones, and nothing where none is given', () => {
+    // UX-N02 2026-12-29: the grid used to count `A B C` itself and so showed other
+    // letters than the PDF.
+    const { container } = render(
+      <PhotoGridApi {...baseProps({ photoSet: set([photo('a')]), labels: ['Q', 'R'] })} />,
+    );
+    const cells = [...container.querySelectorAll('.MuiPaper-root')].map(cell => cell.textContent);
+    expect(cells[1]).toContain('R');
+    expect(cells[2]).not.toMatch(/[A-Z]$/);
+    expect(container.textContent).not.toContain('C');
+  });
+});
+
 describe('PhotoGridApi memo comparator', () => {
-  it('skips the render when customLabels is a fresh array of the SAME strings', () => {
-    const shared = baseProps({ customLabels: ['SP', 'TP1', 'FP'] });
+  it('skips the render when labels is a fresh array of the SAME strings', () => {
+    const shared = baseProps({ labels: ['SP', 'TP1', 'FP'] });
     const { rerender } = render(<PhotoGridApi {...shared} />);
     const rendersAfterMount = gridImplRenders;
 
     // Everything identical except a brand-new labels array — exactly what
     // TurningPointLayout produced before it memoized `generateTurningPointLabels`.
-    rerender(<PhotoGridApi {...shared} customLabels={['SP', 'TP1', 'FP']} />);
+    rerender(<PhotoGridApi {...shared} labels={['SP', 'TP1', 'FP']} />);
     expect(gridImplRenders).toBe(rendersAfterMount);
   });
 
   it('re-renders when a label actually changes', () => {
-    const shared = baseProps({ customLabels: ['SP', 'TP1', 'FP'] });
+    const shared = baseProps({ labels: ['SP', 'TP1', 'FP'] });
     const { rerender } = render(<PhotoGridApi {...shared} />);
     const rendersAfterMount = gridImplRenders;
 
-    rerender(<PhotoGridApi {...shared} customLabels={['SP', 'TP2', 'FP']} />);
+    rerender(<PhotoGridApi {...shared} labels={['SP', 'TP2', 'FP']} />);
     expect(gridImplRenders).toBeGreaterThan(rendersAfterMount);
   });
 
   it('re-renders when any non-label prop changes identity', () => {
-    const shared = baseProps({ customLabels: ['SP', 'TP1', 'FP'] });
+    const shared = baseProps({ labels: ['SP', 'TP1', 'FP'] });
     const { rerender } = render(<PhotoGridApi {...shared} />);
     const rendersAfterMount = gridImplRenders;
 

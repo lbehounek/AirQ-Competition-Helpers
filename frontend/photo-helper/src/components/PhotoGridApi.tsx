@@ -7,7 +7,6 @@ import { PhotoEditorApi } from './PhotoEditorApi';
 import { isValidImageFile } from '../utils/imageProcessing';
 import { useElectronPhotoImport } from '../hooks/useElectronPhotoImport';
 import { useAspectRatio } from '../contexts/AspectRatioContext';
-import { useLabeling } from '../contexts/LabelingContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { getImageCache } from '../utils/imageCache';
@@ -39,8 +38,13 @@ interface PhotoGridApiProps {
    * previously silently ignored).
    */
   onCrossSetDropRejected?: () => void;
-  labelOffset?: number; // Offset for label sequence (e.g., set2 continues from where set1 left off)
-  customLabels?: string[]; // Custom labels to use instead of generated ones (for turning point mode)
+  /**
+   * Label of each cell, photos first, from `computeSheetLabels`. The grid only
+   * shows them, so it cannot disagree with the edit dialog or the PDF.
+   */
+  labels: string[];
+  /** Kind of sheet; the label burned into the photo is sized by it. */
+  labelMode: 'track' | 'turningpoint';
   /**
    * Override the photo cap from `layoutConfig.maxPhotosPerSet`. Used by precision
    * track mode (feedback 2026-04-18): the layout auto-switches between 9 and 10
@@ -376,22 +380,19 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
 });
 
 /**
- * Element-wise comparison of the two optional label arrays.
- * @returns true when both are absent, or both hold the same strings in order.
+ * Element-wise comparison of the two label arrays.
+ * @returns true when both hold the same strings in order.
  */
-function sameStringArray(a: string[] | undefined, b: string[] | undefined): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.length !== b.length) return false;
-  return a.every((value, i) => value === b[i]);
+function sameStringArray(a: string[], b: string[]): boolean {
+  return a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
 }
 
 /**
  * `React.memo` comparator for the grid.
  *
- * Everything is compared by identity except `customLabels`, which
- * `TurningPointLayout` rebuilds with `generateTurningPointLabels` on every one
- * of its renders — an unavoidable fresh array that would defeat a plain
- * shallow memo. Callbacks are deliberately NOT ignored: `useStableCallback`
+ * Everything is compared by identity except `labels`: `computeSheetLabels`
+ * builds a fresh array for every change of the session, mostly with the same
+ * strings, which would defeat a plain shallow memo. Callbacks are deliberately NOT ignored: `useStableCallback`
  * refreshes its ref in a layout effect of THIS component's subtree, so
  * skipping the render would freeze the old closure and silently drop later
  * updates. That makes this memo correct today (it never serves a stale
@@ -402,10 +403,10 @@ function sameStringArray(a: string[] | undefined, b: string[] | undefined): bool
 function arePhotoGridPropsEqual(a: PhotoGridApiProps, b: PhotoGridApiProps): boolean {
   const keys = Object.keys({ ...a, ...b }) as (keyof PhotoGridApiProps)[];
   for (const key of keys) {
-    if (key === 'customLabels') continue;
+    if (key === 'labels') continue;
     if (!Object.is(a[key], b[key])) return false;
   }
-  return sameStringArray(a.customLabels, b.customLabels);
+  return sameStringArray(a.labels, b.labels);
 }
 
 const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
@@ -418,20 +419,14 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   onPhotoMove,
   onCandidateDropped,
   onCrossSetDropRejected,
-  labelOffset = 0,
-  customLabels,
+  labels,
+  labelMode,
   maxPhotosOverride,
   slotsOverride,
   columnsOverride,
   onAddPlaceholder,
 }) => {
   const { currentRatio, isTransitioning } = useAspectRatio();
-  const { generateLabel } = useLabeling();
-
-  // Turning-point sets supply customLabels (SP/TP1../FP); track sets don't.
-  // Reuse that existing signal to size the burned-in photo label per discipline
-  // (track −20%, turning −35%; feedback 2026-06-19).
-  const labelMode: 'track' | 'turningpoint' = customLabels ? 'turningpoint' : 'track';
 
   // Drag and drop state
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -475,23 +470,10 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   const gridSlots: GridSlot[] = Array.from({ length: effectiveSlots }, (_, index) => {
     const photo = photoSet.photos[index] || null;
 
-    // Only show labels when there's a photo, or in track mode for empty slots
-    let label = '';
-    if (photo) {
-      // Photo exists - always show label
-      label = customLabels && customLabels[index]
-        ? customLabels[index]
-        : generateLabel(index, labelOffset);
-    } else if (!customLabels) {
-      // Empty slot in track mode - show label
-      label = generateLabel(index, labelOffset);
-    }
-    // Empty slot in turning point mode - no label (label stays empty string)
-
     return {
       id: `${setKey}-slot-${index}`,
       index,
-      label,
+      label: labels[index] ?? '',
       photo
     };
   });
@@ -670,7 +652,7 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
 };
 
 /**
- * Memoized public export. See `arePhotoGridPropsEqual` for why `customLabels`
+ * Memoized public export. See `arePhotoGridPropsEqual` for why `labels`
  * needs a content comparison and why the callbacks do not get one.
  */
 export const PhotoGridApi = React.memo(PhotoGridApiImpl, arePhotoGridPropsEqual);

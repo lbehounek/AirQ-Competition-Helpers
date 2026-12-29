@@ -36,6 +36,12 @@ export interface ApiPhoto {
   url: string;
   filename: string;
   canvasState: Photo['canvasState']; // Inherits from main Photo type
+  /**
+   * Letter or number the MAP gave the photo, `''` = none. The editor only shows
+   * it (`applyMapLabels`). What is printed comes from `computeSheetLabels`, which
+   * also names the photos without one. Older sessions may store a `labelUpdatedAt`
+   * next to it; nothing reads it.
+   */
   label: string;
   uploadedAt?: string; // Optional for backward compatibility
   /**
@@ -45,14 +51,6 @@ export interface ApiPhoto {
    */
   flag?: CandidateFlag;
   gps?: ApiPhotoGps;
-  /**
-   * ISO 8601 stamp of when `label` was last set, in EITHER app
-   * (set by photo-helper directly OR by useMapPicksSync mirroring a
-   * map-corridors edit). Drives the cross-app "newer wins" tie-break
-   * in `useEditorPicksSync` (map side) and `useMapPicksSync` (editor
-   * side). Absent on legacy data.
-   */
-  labelUpdatedAt?: string;
   /**
    * SHA-1 hex of the original file bytes (ADR-020). Set when a photo is
    * imported via the editor's "Add photos" path so re-importing the same file
@@ -116,4 +114,10 @@ export interface ApiPhotoSession {
    * carry it; readers treat absent as landscape (the historical default).
    */
   layoutMode?: 'landscape' | 'portrait';
+  /**
+   * Letters in use on the map as of the last sync, also by photos that are not
+   * here (neutral ones). The answer sheet has a line for each of them, so the
+   * editor must not print one on a photo of its own. Absent before the first sync.
+   */
+  mapLabels?: string[];
 }

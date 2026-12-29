@@ -23,6 +23,7 @@ import {
   type MapPicksFile,
 } from '@airq/shared-handoff'
 import { comparePhotoMarkers, type PhotoMarker } from '../types/markers'
+import { heldLabel } from '../photoLabels/photoLabels'
 import { partitionPicksByRouteTP } from '../setSplit/partitionPicksBySet'
 import type { RouteWaypoint } from '../corridors/matchPoints'
 import { createSerialQueue } from '../utils/serialQueue'
@@ -48,7 +49,8 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
     filename: marker.displayName ?? marker.name,
     flag,
   }
-  if (marker.label) entry.label = marker.label
+  const label = heldLabel(marker)
+  if (label) entry.label = label
   if (marker.labelUpdatedAt) entry.labelUpdatedAt = marker.labelUpdatedAt
   // GPS — emit `capturedAt` for photos that had EXIF GPS; `subjectAt`
   // only when the subject differs from the capture point (i.e., the
@@ -128,6 +130,23 @@ export function buildMapPicks(
   return out
 }
 
+/**
+ * Letters of the photos that are NOT in `picks`: photoId -> letter.
+ *
+ * A photo can lie on a printed sheet and no longer be among the picks (neutral,
+ * rejected or deleted on the map). The editor keeps it there, so it has to learn
+ * what became of its letter; without this it kept printing one that already
+ * belonged to another photo. A photo in neither list holds no letter.
+ */
+export function buildOtherLabels(markers: readonly PhotoMarker[]): Record<string, string> {
+  const labels: Record<string, string> = {}
+  for (const m of markers) {
+    const label = heldLabel(m)
+    if (m.photoId && label && !isPickFlag(m.flag)) labels[m.photoId] = label
+  }
+  return labels
+}
+
 // Module-level scheduler state. Per spec there's exactly one writer in
 // the app (map-corridors). When the (storage, dir) pair changes mid-debounce
 // (competition switch), the pending write is flushed FIRST so its bytes
@@ -136,6 +155,7 @@ type OwedWrite = {
   storage: StorageInterface
   dir: DirectoryHandle
   picks: MapPickEntry[]
+  otherLabels: Record<string, string> | undefined
   /** Runs while the write is only debounced, i.e. not issued yet. */
   timer: ReturnType<typeof setTimeout> | null
   /** The issued write, until it settles. */
@@ -213,6 +233,7 @@ function executeWrite(
   storage: StorageInterface,
   dir: DirectoryHandle,
   picks: MapPickEntry[],
+  otherLabels: Record<string, string> | undefined,
 ): Promise<void> {
   const file: MapPicksFile = {
     version: 1,
@@ -222,6 +243,7 @@ function executeWrite(
     // date the file to whenever the disk caught up.
     updatedAt: new Date().toISOString(),
     picks,
+    ...(otherLabels ? { otherLabels } : {}),
   }
   // Queued, so it starts only after any prior write has SETTLED (success OR
   // failure — one failure must not permanently break the chain). The returned
@@ -248,7 +270,7 @@ function writeOwed(entry: OwedWrite): Promise<void> {
   }
   // `settle` runs inside the returned promise, so whoever awaited it already
   // sees the new state.
-  entry.writing = executeWrite(entry.storage, entry.dir, entry.picks).then(
+  entry.writing = executeWrite(entry.storage, entry.dir, entry.picks, entry.otherLabels).then(
     () => settle(false),
     (err: unknown) => { settle(true); throw err },
   )
@@ -264,14 +286,18 @@ function writeOwed(entry: OwedWrite): Promise<void> {
  * When the (storage, dir) pair differs from the pending one, the pending
  * write is flushed immediately so its bytes land in the correct directory
  * (covers the competition-switch race).
+ *
+ * `otherLabels` comes from `buildOtherLabels`. Left out, the file says nothing
+ * about photos outside `picks` and the editor keeps the letters it has.
  */
 export function scheduleWriteMapPicks(
   storage: StorageInterface,
   dir: DirectoryHandle,
   picks: MapPickEntry[],
+  otherLabels?: Record<string, string>,
 ): void {
   const previous = owed
-  const entry: OwedWrite = { storage, dir, picks, timer: null, writing: null }
+  const entry: OwedWrite = { storage, dir, picks, otherLabels, timer: null, writing: null }
   entry.timer = setTimeout(() => {
     writeOwed(entry).catch((err: unknown) => {
       console.error('[mapPicks] debounced writeJSON failed:', err)

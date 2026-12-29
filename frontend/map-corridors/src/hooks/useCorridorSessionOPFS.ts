@@ -402,7 +402,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // Mirror of `session` for stable setters. Closure-over-`session` would
   // freeze the value seen by `setMarkers` etc. at the render where the
   // setter was created, so a stale setter captured by a long-lived effect
-  // (e.g. visibilitychange in useEditorPicksSync) would overwrite the live
+  // (e.g. on visibilitychange) would overwrite the live
   // session with the captured one and silently drop intermediate edits.
   const sessionRef = useRef<CorridorsSession | null>(null)
   useEffect(() => { sessionRef.current = session }, [session])

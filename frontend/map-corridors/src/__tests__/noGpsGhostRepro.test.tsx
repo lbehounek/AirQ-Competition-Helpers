@@ -295,7 +295,7 @@ describe('two overlapping handlePhotoFiles runs', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 3. Placement racing the editor-picks sync (the return-from-photo-helper path)
+// 3. Placement racing another write of the markers
 // ---------------------------------------------------------------------------
 
 describe('placeNoGpsPhoto racing a whole-session write', () => {
@@ -306,9 +306,9 @@ describe('placeNoGpsPhoto racing a whole-session write', () => {
       await api.current.setNoGpsPhotos(() => [trayEntry(7)] as any)
     })
 
-    // The user drags the tray photo onto the map; concurrently the visibility
-    // change fired by returning from photo-helper runs useEditorPicksSync, whose
-    // setMarkers call re-persists the WHOLE session from `sessionRef.current`.
+    // The user drags the tray photo onto the map; concurrently another edit
+    // calls setMarkers, which re-persists the WHOLE session from
+    // `sessionRef.current`. (Found with the former label sync from the editor.)
     await outsideAct(async () => {
       const place = api.current.placeNoGpsPhoto('pm-7', 14.05, 50.12, 'pick-track')
       const sync = api.current.setMarkers(prev =>
@@ -431,7 +431,7 @@ describe('interleaving fuzz over every noGpsPhotos/markers mutation', () => {
       const ops: (() => Promise<unknown>)[] = [
         () => api.current.placeNoGpsPhoto('pm-3', 14.05, 50.12, 'pick-track'),
         () => api.current.placeNoGpsPhoto('pm-4', 14.06, 50.13, 'pick-turning'),
-        // The editor-picks sync: a whole-session rewrite driven by markers only.
+        // A whole-session rewrite driven by markers only.
         () => api.current.setMarkers(prev =>
           prev.map(m => ({ ...m, label: 'A', labelUpdatedAt: '2026-07-23T10:00:00Z' })),
         ),

@@ -36,6 +36,7 @@ import {
   insertPlaceholderIntoSet,
   reconcilePlacedToDesiredSet,
 } from '../utils/candidateTransitions';
+import { applyMapLabels as applyMapLabelsPure, type MapLabels } from '../utils/applyMapLabels';
 import { invalidateCandidateThumb } from '../utils/candidateThumbs';
 import { createPlaceholderPhoto, PLACEHOLDER_ID_PREFIX } from '../utils/placeholderPhoto';
 import { collectSessionContentHashes, partitionFilesByContentHash } from '../utils/contentHash';
@@ -270,13 +271,10 @@ export interface UseCompetitionSystemResult {
   demoteSlotToCandidate: (setKey: 'set1' | 'set2', photoId: string) => Promise<void>;
   setCandidateFlag: (photoId: string, flag: CandidateFlag) => Promise<void>;
   /**
-   * Set or clear a candidate's label. Stamps `labelUpdatedAt = now()`
-   * so the cross-app sync can decide newer-wins against map-corridors'
-   * `map-picks.json`. Empty string is an explicit clear (vs. undefined
-   * which means "no change" — but the API uses the empty-string idiom
-   * to keep `ApiPhoto.label: string` non-nullable).
+   * Take over the letters of the map for all photos at once, wherever they are.
+   * Returns whether anything changed. See `applyMapLabels`.
    */
-  setCandidateLabel: (photoId: string, label: string) => Promise<void>;
+  applyMapLabels: (labels: MapLabels) => Promise<boolean>;
   /**
    * Set the display filename in place. Called by `useMapPicksSync` when
    * map-corridors renames a `pm-` photo after it's already been handed
@@ -1342,25 +1340,20 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     await updateCurrentCompetition(session => setCandidateFlagPure(session, photoId, flag));
   }, [updateCurrentCompetition]);
 
-  // Phase A of bidirectional label sync. Stamps labelUpdatedAt so
-  // useEditorPicksSync on the map side can decide newer-wins against
-  // its own marker.labelUpdatedAt. Empty string = explicit clear.
-  const setCandidateLabel = useCallback(async (photoId: string, label: string) => {
+  const applyMapLabels = useCallback(async (labels: MapLabels): Promise<boolean> => {
+    let changed = false;
     await updateCurrentCompetition(session => {
-      const existing = session.candidates?.photos ?? [];
-      const next = existing.map(p => p.id === photoId
-        ? { ...p, label, labelUpdatedAt: new Date().toISOString() }
-        : p);
-      return { ...session, candidates: { photos: next } };
+      const next = applyMapLabelsPure(session, labels);
+      changed = next !== session;
+      return next;
     });
+    return changed;
   }, [updateCurrentCompetition]);
 
   // One-way filename sync — map-corridors is authoritative for the
   // display name on `pm-` candidates. `useMapPicksSync` calls this when
   // it observes `existing.filename !== entry.filename` on an
-  // already-inserted entry. No timestamp pairing because there's no
-  // editor-side rename UI; if one is added later, mirror the
-  // labelUpdatedAt newer-wins pattern.
+  // already-inserted entry.
   const setCandidateFilename = useCallback(async (photoId: string, filename: string) => {
     await updateCurrentCompetition(session => {
       const existing = session.candidates?.photos ?? [];
@@ -1782,7 +1775,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     addPlaceholderToSet,
     demoteSlotToCandidate,
     setCandidateFlag,
-    setCandidateLabel,
+    applyMapLabels,
     setCandidateFilename,
     updateCandidatePhotoState,
     deleteCandidates,

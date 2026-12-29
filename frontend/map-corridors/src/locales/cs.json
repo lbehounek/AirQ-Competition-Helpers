@@ -99,7 +99,8 @@
       "thumbMissing": "Náhled není k dispozici",
       "label": "Štítek",
       "labelSet": "Přiřadit štítek",
-      "labelUsed": "Již použito"
+      "labelUsed": "Již použito",
+      "labelRejected": "Odmítnutá fotka nemá štítek. Nejdřív ji vraťte mezi vybrané nebo neutrální."
     },
     "map": {
       "resetNorth": "Otočit mapu na sever",
@@ -156,10 +157,7 @@
     },
     "renameTooltip": "Přejmenovat fotografii",
     "renamePlaceholder": "např. TP1",
-    "renameSaveAria": "Uložit název",
-    "handoff": {
-      "editorSyncFailed": "Nepodařilo se použít nejnovější popisky z Foto editoru."
-    }
+    "renameSaveAria": "Uložit název"
   },
   "groundPopup": {
     "type": "Typ znaku"

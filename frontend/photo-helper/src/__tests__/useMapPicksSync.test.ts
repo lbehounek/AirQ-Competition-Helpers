@@ -5,6 +5,7 @@ import {
   syncMapPicksOnce,
   type MapPicksSyncSessionApi,
 } from '../hooks/useMapPicksSync'
+import type { MapLabels } from '../utils/applyMapLabels'
 import type { ApiPhoto } from '../types/api'
 
 // jsdom shim for URL.createObjectURL (used by syncMapPicksOnce on insert)
@@ -43,7 +44,7 @@ function fakeSession(
   reconcilePlaced: Mock
   removeCandidate: Mock
   setCandidateFlag: Mock
-  setCandidateLabel: Mock
+  applyMapLabels: Mock
   setCandidateFilename: Mock
 } {
   const candidates = [...initialCandidates]
@@ -66,13 +67,9 @@ function fakeSession(
       const found = candidates.find(p => p.id === id)
       if (found) found.flag = flag
     }),
-    setCandidateLabel: vi.fn(async (id: string, label: string) => {
-      const found = candidates.find(p => p.id === id)
-      if (found) {
-        found.label = label
-        found.labelUpdatedAt = new Date().toISOString()
-      }
-    }),
+    // "Nothing differed", as the real one says for an unchanged file. What it does
+    // to a session is tested in applyMapLabels.test.ts.
+    applyMapLabels: vi.fn(async (_labels: MapLabels) => false),
     setCandidateFilename: vi.fn(async (id: string, filename: string) => {
       const found = candidates.find(p => p.id === id)
       if (found) found.filename = filename
@@ -84,7 +81,7 @@ function fakeSession(
     reconcilePlaced: Mock
     removeCandidate: Mock
     setCandidateFlag: Mock
-    setCandidateLabel: Mock
+    applyMapLabels: Mock
     setCandidateFilename: Mock
   }
 }
@@ -404,105 +401,35 @@ describe('syncMapPicksOnce — update path', () => {
   })
 })
 
-describe('syncMapPicksOnce — label sync (bidirectional)', () => {
-  it('propagates label on insert', async () => {
+describe('syncMapPicksOnce — letters of the map', () => {
+  /** Run one sync against a file with these rows; letters of other photos optional. */
+  async function sync(session: ReturnType<typeof fakeSession>, picks: unknown[], otherLabels?: Record<string, string>) {
     const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [{
-        photoId: 'pm-new', filename: 'a.jpg', flag: 'pick-track',
-        label: 'A', labelUpdatedAt: '2024-01-01T00:00:00Z',
-      }],
-    })
+    storage.readJSON.mockResolvedValue({ version: 1, updatedAt: 'x', picks, ...(otherLabels ? { otherLabels } : {}) })
     storage.getPhotoBlob.mockResolvedValue(new Blob([new Uint8Array(8)], { type: 'image/jpeg' }))
+    return syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
+  }
+
+  it('carries the letter on a new photo', async () => {
     const session = fakeSession([])
-    await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    // pick-track auto-routes into a set; the label rides along on the photo.
-    expect(session.importPick).toHaveBeenCalledTimes(1)
-    const inserted = session.importPick.mock.calls[0][0] as ApiPhoto
-    expect(inserted.label).toBe('A')
-    expect(inserted.labelUpdatedAt).toBe('2024-01-01T00:00:00Z')
+    await sync(session, [{ ...pmEntry('pm-new'), label: 'A', labelUpdatedAt: '2024-01-01T00:00:00Z' }])
+    expect((session.importPick.mock.calls[0][0] as ApiPhoto).label).toBe('A')
   })
 
-  it('updates label when remote labelUpdatedAt is newer than local', async () => {
-    const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [{
-        photoId: 'pm-abc', filename: 'a.jpg', flag: 'pick-track',
-        label: 'B', labelUpdatedAt: '2024-02-01T00:00:00Z',
-      }],
-    })
-    const local: ApiPhoto = { ...existing('pm-abc', 'pick-track'), label: 'A', labelUpdatedAt: '2024-01-01T00:00:00Z' }
-    const session = fakeSession([local])
-    await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.setCandidateLabel).toHaveBeenCalledWith('pm-abc', 'B')
+  it('UX-02 2026-12-29: hands over the letters of placed photos, all in one call', async () => {
+    const session = fakeSession([], ['pm-1', 'pm-2'])
+    session.applyMapLabels.mockResolvedValueOnce(true)
+    const result = await sync(session, [{ ...pmEntry('pm-1'), label: 'B' }, { ...pmEntry('pm-2'), label: 'A' }], { 'pm-3': 'C' })
+    expect(session.applyMapLabels).toHaveBeenCalledTimes(1)
+    const labels = session.applyMapLabels.mock.calls[0][0] as MapLabels
+    expect(['pm-1', 'pm-2', 'pm-3', 'pm-4'].map(labels.labelOf)).toEqual(['B', 'A', 'C', ''])
+    expect(result.updates).toBe(1)
   })
 
-  it('keeps local label when local labelUpdatedAt is newer (local-wins on edits-in-flight)', async () => {
-    const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [{
-        photoId: 'pm-abc', filename: 'a.jpg', flag: 'pick-track',
-        label: 'A', labelUpdatedAt: '2024-01-01T00:00:00Z',
-      }],
-    })
-    const local: ApiPhoto = { ...existing('pm-abc', 'pick-track'), label: 'B', labelUpdatedAt: '2024-02-01T00:00:00Z' }
-    const session = fakeSession([local])
-    await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.setCandidateLabel).not.toHaveBeenCalled()
-  })
-
-  it('tie-break: equal timestamps → local wins (no update)', async () => {
-    const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [{
-        photoId: 'pm-abc', filename: 'a.jpg', flag: 'pick-track',
-        label: 'A', labelUpdatedAt: '2024-01-01T00:00:00Z',
-      }],
-    })
-    const local: ApiPhoto = { ...existing('pm-abc', 'pick-track'), label: 'B', labelUpdatedAt: '2024-01-01T00:00:00Z' }
-    const session = fakeSession([local])
-    await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.setCandidateLabel).not.toHaveBeenCalled()
-  })
-
-  it('applies remote label when local has no labelUpdatedAt (legacy data)', async () => {
-    const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [{
-        photoId: 'pm-abc', filename: 'a.jpg', flag: 'pick-track',
-        label: 'C', labelUpdatedAt: '2024-01-01T00:00:00Z',
-      }],
-    })
-    const local: ApiPhoto = { ...existing('pm-abc', 'pick-track'), label: 'A' }
-    const session = fakeSession([local])
-    await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.setCandidateLabel).toHaveBeenCalledWith('pm-abc', 'C')
-  })
-
-  it('propagates a label CLEAR (empty string) when remote is newer', async () => {
-    const storage = fakeStorage()
-    storage.readJSON.mockResolvedValue({
-      version: 1,
-      updatedAt: 'x',
-      picks: [{
-        photoId: 'pm-abc', filename: 'a.jpg', flag: 'pick-track',
-        label: '', labelUpdatedAt: '2024-02-01T00:00:00Z',
-      }],
-    })
-    const local: ApiPhoto = { ...existing('pm-abc', 'pick-track'), label: 'A', labelUpdatedAt: '2024-01-01T00:00:00Z' }
-    const session = fakeSession([local])
-    await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.setCandidateLabel).toHaveBeenCalledWith('pm-abc', '')
+  it('takes the letters over before it adds a photo, so a released letter is never twice', async () => {
+    const session = fakeSession([], ['pm-old'])
+    await sync(session, [{ ...pmEntry('pm-new'), label: 'A' }], {})
+    expect(session.applyMapLabels.mock.invocationCallOrder[0]).toBeLessThan(session.importPick.mock.invocationCallOrder[0])
   })
 })
 
@@ -511,8 +438,7 @@ describe('syncMapPicksOnce — label sync (bidirectional)', () => {
 // User feedback 2026-05-17 (Martin Hrivna): renaming `DSC_0123.JPG`
 // → `TP1` in map-corridors after Send had no effect — the insert
 // branch picked up `entry.filename` correctly on first sync, but
-// subsequent renames hit the update branch which used to diff only
-// `flag` and `label`. The fix adds a filename diff + setCandidateFilename.
+// subsequent renames hit the update branch which used to ignore it. The fix adds a filename diff + setCandidateFilename.
 describe('syncMapPicksOnce — filename one-way sync (rename of existing pm- candidate)', () => {
   it('calls setCandidateFilename when remote filename differs from local', async () => {
     const storage = fakeStorage()
@@ -613,7 +539,7 @@ describe('syncMapPicksOnce — concurrency & blob URL leak guards (CRITICAL bugs
       reconcilePlaced: vi.fn(async () => false),
       removeCandidate: vi.fn(async () => undefined),
       setCandidateFlag: vi.fn(async () => undefined),
-      setCandidateLabel: vi.fn(async () => undefined),
+      applyMapLabels: vi.fn(async () => false),
       setCandidateFilename: vi.fn(async () => undefined),
     }
     const result = await syncMapPicksOnce(

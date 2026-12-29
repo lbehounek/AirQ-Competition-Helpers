@@ -5,29 +5,26 @@
 //
 // File layout on disk (OPFS, per competition):
 //   competitions/{compId}/map-picks.json          ← written by map-corridors
-//   competitions/{compId}/photo-helper-picks.json ← written by photo-helper
+//
+// Labels go one way, map → editor. Competitions from before 2026-12-29 may
+// still contain photo-helper-picks.json, the former way back; nobody reads it.
 //
 // See:
 //   ADR-005 — one-way map-picks.json
 //   ADR-017 — flag lives in map-picks.json only
 //   ADR-019 — upsert + delete semantics on read
-//   docs/photo-map-culling/label-sync-plan.md — bidirectional label rules
 
 export type {
   MapPickEntry,
   MapPicksFile,
-  EditorPickEntry,
-  EditorPicksFile,
   WireFlag,
 } from './types';
 export {
   MAP_PICKS_FILENAME,
-  EDITOR_PICKS_FILENAME,
   PM_PHOTO_ID_PREFIX,
   isWireFlag,
   isPickFlag,
   isMapPickEntry,
   isMapPicksFile,
-  isEditorPickEntry,
-  isEditorPicksFile,
+  readOtherLabels,
 } from './guards';

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import {
   Box,
   Card,
@@ -8,12 +8,17 @@ import {
   ButtonGroup,
   Button
 } from '@mui/material';
-import { Pin, Looks3, FormatListNumbered } from '@mui/icons-material';
-import { useLabeling, LABELING_OPTIONS } from '../contexts/LabelingContext';
+import { Pin, Looks3, FormatListNumbered, LockOutlined } from '@mui/icons-material';
+import { useLabeling, LABELING_OPTIONS, type LabelingOption } from '../contexts/LabelingContext';
 import { useI18n } from '../contexts/I18nContext';
 
 interface LabelingSelectorProps {
   compact?: boolean;
+  /**
+   * Set while the letters come from the map: the choice is shown as this one and
+   * cannot be changed, with the reason next to it.
+   */
+  lockedTo?: LabelingOption['id'];
 }
 
 const getLabelingIcon = (id: string) => {
@@ -27,42 +32,66 @@ const getLabelingIcon = (id: string) => {
   }
 };
 
-export const LabelingSelector: React.FC<LabelingSelectorProps> = ({ compact = false }) => {
+export const LabelingSelector: React.FC<LabelingSelectorProps> = ({ compact = false, lockedTo }) => {
   const { currentLabeling, setLabeling } = useLabeling();
   const { t } = useI18n();
 
+  const selectedId = lockedTo ?? currentLabeling.id;
+  const reasonId = useId();
+
   const handleCardClick = (option: typeof LABELING_OPTIONS[0]) => {
-    setLabeling(option);
+    if (!lockedTo) setLabeling(option);
   };
+
+  const reason = lockedTo && (
+    <Typography
+      id={reasonId}
+      variant="caption"
+      sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
+    >
+      <LockOutlined sx={{ fontSize: 14 }} />
+      {t('photoLabels.fromMap')}
+    </Typography>
+  );
 
   if (compact) {
     return (
-      <ButtonGroup size="small" variant="outlined" sx={{ flexWrap: 'nowrap' }}>
-        {LABELING_OPTIONS.map((option) => (
-          <Button
-            key={option.id}
-            onClick={() => handleCardClick(option)}
-            variant={currentLabeling.id === option.id ? 'contained' : 'outlined'}
-            startIcon={getLabelingIcon(option.id)}
-            sx={{ 
-              fontSize: '0.72rem',
-              px: 1.25,
-              py: 0.4,
-              minWidth: 'auto',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            {t(`photoLabels.types.${option.id}.name`)}
-          </Button>
-        ))}
-      </ButtonGroup>
+      <>
+        <ButtonGroup
+          size="small"
+          variant="outlined"
+          disabled={Boolean(lockedTo)}
+          aria-describedby={lockedTo && reasonId}
+          sx={{ flexWrap: 'nowrap' }}
+        >
+          {LABELING_OPTIONS.map((option) => (
+            <Button
+              key={option.id}
+              onClick={() => handleCardClick(option)}
+              variant={selectedId === option.id ? 'contained' : 'outlined'}
+              aria-pressed={selectedId === option.id}
+              startIcon={getLabelingIcon(option.id)}
+              sx={{ 
+                fontSize: '0.72rem',
+                px: 1.25,
+                py: 0.4,
+                minWidth: 'auto',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {t(`photoLabels.types.${option.id}.name`)}
+            </Button>
+          ))}
+        </ButtonGroup>
+        {reason}
+      </>
     );
   }
 
   return (
     <Box role="radiogroup" sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
       {LABELING_OPTIONS.map((option) => {
-        const isSelected = currentLabeling.id === option.id;
+        const isSelected = selectedId === option.id;
         
         return (
           <Card
@@ -70,6 +99,7 @@ export const LabelingSelector: React.FC<LabelingSelectorProps> = ({ compact = fa
             onClick={() => handleCardClick(option)}
             role="radio"
             aria-checked={isSelected}
+            aria-disabled={Boolean(lockedTo)}
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -142,6 +172,7 @@ export const LabelingSelector: React.FC<LabelingSelectorProps> = ({ compact = fa
           </Card>
         );
       })}
+      {reason}
     </Box>
   );
 };

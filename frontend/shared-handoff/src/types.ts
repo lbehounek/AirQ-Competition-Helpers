@@ -45,9 +45,12 @@ export interface MapPickEntry {
     };
     subjectAt?: { lng: number; lat: number };
   };
-  /** Empty/absent ≠ explicit clear here — see EditorPickEntry for the clear semantics. */
+  /** Letter or number of the photo. The map owns it: absent = the photo has none. */
   label?: string;
-  /** ISO 8601 — when label was last set in map-corridors. Drives bidirectional sync resolution. */
+  /**
+   * ISO 8601: when the label last changed on the map. Informative; the editor
+   * always takes the label of the file, so nothing compares these times.
+   */
   labelUpdatedAt?: string;
   /**
    * Target print sheet within the photo's discipline, when the user has
@@ -56,7 +59,7 @@ export interface MapPickEntry {
    * routes the photo into that sheet (overflow → candidate tray) instead of
    * its default `set1 → set2 → tray` capacity fill. Absent = no break chosen
    * (or the photo is precision/single-set) → editor uses the default fill.
-   * One-way (map → editor); the reverse channel never carries it. See
+   * See
    * docs/photo-map-culling/set-split-suggestion-plan.md.
    */
   set?: 'set1' | 'set2';
@@ -66,30 +69,11 @@ export interface MapPicksFile {
   version: 1;
   updatedAt: string;
   picks: MapPickEntry[];
-}
-
-/**
- * One row in `photo-helper-picks.json` — photo-helper's incoming
- * label edits, headed back to map-corridors. ONLY tracks `pm-`-prefixed
- * candidates; photo-helper-originated photos stay in the editor.
- *
- * The empty-string label has explicit meaning here: "user cleared the
- * label" — distinct from map-corridors' absent-means-no-info idiom on
- * MapPickEntry. The asymmetry exists because editor-side never emits a
- * row at all unless `labelUpdatedAt` is set, so absence is unambiguous;
- * map-corridors-side can emit a row purely for flag/gps and may legitimately
- * have no label history.
- */
-export interface EditorPickEntry {
-  photoId: string;
-  /** Empty string = explicit clear. */
-  label: string;
-  /** ISO 8601 — required; readers drop entries without it. */
-  labelUpdatedAt: string;
-}
-
-export interface EditorPicksFile {
-  version: 1;
-  updatedAt: string;
-  picks: EditorPickEntry[];
+  /**
+   * Labels of map photos that are not in `picks` (neutral ones), photoId -> label.
+   * The editor may still have such a photo on a sheet. When the field is there, a
+   * photo found neither here nor in `picks` has no label; files written before
+   * 2026-12-29 lack the field and say nothing about those photos.
+   */
+  otherLabels?: Record<string, string>;
 }
