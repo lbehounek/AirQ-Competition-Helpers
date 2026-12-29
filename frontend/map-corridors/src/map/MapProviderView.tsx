@@ -6,6 +6,7 @@ import type { LngLatBoundsLike, LngLatLike, StyleSpecification } from 'mapbox-gl
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
+import { getStyleAttribution } from '../config/mapProviders'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
@@ -521,6 +522,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       return captureMapForPrint({
         bbox: bbox as [[number, number], [number, number]],
         style: mapStyle,
+        attribution: getStyleAttribution(mapStyle),
         accessToken: mapboxAccessToken,
         overlays: printOverlays,
         markers: printMarkers,

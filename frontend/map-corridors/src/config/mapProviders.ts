@@ -171,6 +171,12 @@ export type MapStyleDef = {
   category: MapStyleCategory
   /** Which provider token must be present for this style to be usable. */
   requiredToken: ProviderId | null
+  /**
+   * Whom to credit, as plain text. Only for a style that is an address: its sources
+   * are not known here. An inline style says it in its `sources`, where the map
+   * library reads it for the map on screen. See `getStyleAttribution`.
+   */
+  attribution?: string
   getStyle: () => string | StyleSpecification
 }
 
@@ -183,11 +189,11 @@ export type MapStyleDef = {
 export const MAP_STYLES: MapStyleDef[] = [
   // Streets
   { id: 'mapy-basic', label: 'Mapy.com', category: 'Streets', requiredToken: 'mapy', getStyle: () => mapyBasicStyle() },
-  { id: 'mapbox-streets', label: 'Mapbox Streets', category: 'Streets', requiredToken: 'mapbox', getStyle: () => 'mapbox://styles/mapbox/streets-v12' },
+  { id: 'mapbox-streets', label: 'Mapbox Streets', category: 'Streets', requiredToken: 'mapbox', attribution: '© Mapbox © OpenStreetMap', getStyle: () => 'mapbox://styles/mapbox/streets-v12' },
   { id: 'esri-streets', label: 'ESRI Streets', category: 'Streets', requiredToken: null, getStyle: () => esriStreetsStyle },
   // Aerial
   { id: 'mapy-aerial', label: 'Mapy.com Aerial', category: 'Aerial', requiredToken: 'mapy', getStyle: () => mapyAerialStyle() },
-  { id: 'mapbox-satellite', label: 'Mapbox Satellite', category: 'Aerial', requiredToken: 'mapbox', getStyle: () => 'mapbox://styles/mapbox/satellite-v9' },
+  { id: 'mapbox-satellite', label: 'Mapbox Satellite', category: 'Aerial', requiredToken: 'mapbox', attribution: '© Mapbox © OpenStreetMap © Maxar', getStyle: () => 'mapbox://styles/mapbox/satellite-v9' },
   { id: 'esri-satellite', label: 'ESRI Satellite', category: 'Aerial', requiredToken: null, getStyle: () => esriSatelliteStyle },
 ]
 
@@ -245,6 +251,24 @@ export function getStyleForId(styleId: string): string | StyleSpecification {
   }
   const fallback = getAvailableStyles()[0]
   return fallback ? fallback.getStyle() : esriStreetsStyle
+}
+
+/**
+ * Whom to credit for the map drawn with `style`, as one line of plain text.
+ *
+ * Takes the style itself and not its id, because `getStyleForId` may have replaced a
+ * map that cannot be used with another one, and the credit belongs to what is drawn.
+ * For a style this module does not know the answer is '' and a warning in the log:
+ * naming nobody is better than naming the wrong owner.
+ */
+export function getStyleAttribution(style: string | StyleSpecification): string {
+  if (typeof style !== 'string') {
+    const credits = Object.values(style.sources).map(s => ('attribution' in s ? s.attribution : undefined))
+    return [...new Set(credits.filter(Boolean))].join(' ')
+  }
+  const credit = MAP_STYLES.find(s => s.getStyle() === style)?.attribution
+  if (!credit) console.warn(`[mapProviders] No attribution known for the style "${style}"`)
+  return credit ?? ''
 }
 
 /** True iff the given id matches a known style that's currently usable. */

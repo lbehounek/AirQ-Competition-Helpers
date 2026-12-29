@@ -38,6 +38,8 @@ type PrintOptions = {
   bbox: [[number, number], [number, number]] // [[minLng, minLat], [maxLng, maxLat]]
   /** `mapbox://` URL, hosted style JSON URL, or an inline `StyleSpecification`. */
   style: string | StyleSpecification
+  /** Whom to credit for that style; the caller knows the providers, this file does not. */
+  attribution: string
   accessToken?: string
   overlays: OverlayConfig[]
   markers: MarkerConfig[]
@@ -138,7 +140,7 @@ export function resolveLabelCollisions(
  * Auto-detects landscape vs portrait from the track bounding box.
  */
 export async function captureMapForPrint(options: PrintOptions): Promise<PrintCaptureResult> {
-  const { bbox, style, accessToken, overlays, markers } = options
+  const { bbox, style, attribution, accessToken, overlays, markers } = options
   const warnings: string[] = []
 
   const dims = detectOrientation(bbox)
@@ -185,12 +187,18 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // Chromium resets the graphics process when one picture takes it too long, and a
     // whole A4 can on a slow computer. Nothing throws then: the canvas is simply
     // empty, and a blank sheet was saved as a finished print (2026-12-29).
-    let contextLost = false
-    map.once('webglcontextlost', () => { contextLost = true })
+    // Every wait below races against this, because a map without its context never
+    // reports 'load' or 'idle': the user waited 15 s for an English timeout message.
+    const contextLost = new Promise<never>((_, reject) => {
+      map.once('webglcontextlost', () => reject(new PrintContextLostError('The WebGL context was lost during the print')))
+    })
+    // It may also be lost between two waits; the next one reports it, so the browser
+    // must not call it an unhandled error in the meantime.
+    contextLost.catch(() => {})
 
     // Wait for style to load
     await withTimeout(
-      new Promise<void>(resolve => map.once('load', () => resolve())),
+      Promise.race([contextLost, new Promise<void>(resolve => map.once('load', () => resolve()))]),
       TIMEOUT_MS,
       'Map style load timed out'
     )
@@ -251,7 +259,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
 
     // Wait for all tiles + layers to render
     await withTimeout(
-      new Promise<void>(resolve => map.once('idle', () => resolve())),
+      Promise.race([contextLost, new Promise<void>(resolve => map.once('idle', () => resolve()))]),
       TIMEOUT_MS,
       'Map tile rendering timed out'
     )
@@ -464,16 +472,17 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     ctx.textAlign = 'right'
     ctx.textBaseline = 'bottom'
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
-    ctx.fillText('\u00A9 Mapbox \u00A9 OpenStreetMap', offscreen.width - 8 * scaleX, offscreen.height - 4 * scaleY)
+    ctx.fillText(attribution, offscreen.width - 8 * scaleX, offscreen.height - 4 * scaleY)
 
-    const blob = await new Promise<Blob>((resolve, reject) => {
+    const encoded = new Promise<Blob>((resolve, reject) => {
       offscreen.toBlob(b => {
         if (b) resolve(b)
         else reject(new Error('Canvas toBlob returned null'))
       }, 'image/png')
     })
-    // Asked only now: making the PNG waits for the drawing, so a reset is known.
-    if (contextLost) throw new PrintContextLostError('The WebGL context was lost during the print')
+    // Making the PNG waits for the drawing, so a reset during it is known by its end.
+    // `contextLost` comes first in the race: a loss wins over a finished (blank) PNG.
+    const blob = await Promise.race([contextLost, encoded])
     return { blob, warnings }
   } finally {
     map.remove()

@@ -315,14 +315,6 @@ surface in code review / release notes.
   and print the one command — uniform, but one manual step per deploy.
 - **Effort:** ~15 minutes once decided. **Tags:** `tooling`, `dx`
 
-### 24. The printed map always credits Mapbox and OpenStreetMap
-- **Why:** `mapCapture.ts` writes "© Mapbox © OpenStreetMap" into every printed map, also
-  when it is an ESRI or a Mapy.com one. The map on screen names the right source.
-  (This number used to be "web export unverified since maplibre v6"; the print of
-  MapLibre was measured on 2026-12-29 by `desktop/e2e/mapEngine.spec.ts` and is right.)
-- **Action:** print the `attribution` of the style's own sources.
-- **Effort:** ~30 minutes. **Tags:** `licence`
-
 ### 25. `redraw()` in @vis.gl/react-maplibre uses a field maplibre v6 renamed
 - **Why:** `@vis.gl/react-maplibre@8.1.3`'s `maplibre.js` still does
   `map._frame.cancel()` / `map._render()`; maplibre 6.9.0 renamed `_frame` to

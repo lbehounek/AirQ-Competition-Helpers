@@ -53,7 +53,13 @@ new desktop release.
   nothing until the next start of the page. A message now offers to load the map again
   and saves your work first.
 - **Photo Placement:** when the graphics card gave up during the print of the map, an
-  empty sheet was saved as if it had worked. The app now says so and saves nothing.
+  empty sheet was saved as if it had worked. The app now says so and saves nothing, and
+  it says so at once, also when it happens while the map is still loading.
+- **Photo Placement:** the printed map always named Mapbox and OpenStreetMap as its source,
+  also when an ESRI or a Mapy.com map was printed. It now names the source of the printed map.
+- **Windows app:** the window for the Mapbox token said that satellite imagery requires it.
+  It now says that the token is optional and only adds the Mapbox maps. This window and
+  the one for the Mapy.cz key are in the chosen language; they were always English.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

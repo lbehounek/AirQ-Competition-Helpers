@@ -181,7 +181,8 @@ Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdán�
 
 - **Tisk mapy** uloží aktuální pohled jako obrázek A4 v rozlišení 300 DPI.
   Výsledek je vždy přesně A4 bez ohledu na nastavené měřítko zobrazení
-  ve Windows.
+  ve Windows. Drobný text v pravém dolním rohu uvádí zdroj vytištěné mapy
+  (ESRI, Mapy.com, Mapbox).
 - **Exportovat KML** zapíše trať, koridory, pozemní značky a špendlíky fotek do
   souboru `.kml`, který otevřete v Google Earth.
 

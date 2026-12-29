@@ -144,7 +144,7 @@ describe('the printed map', () => {
       runIn(async () => token)
       await start()
       const { captureMapForPrint } = await import('../utils/mapCapture')
-      const print = captureMapForPrint({ bbox: [[14, 50], [15, 51]], style: 'x', accessToken: token, overlays: [], markers: [] })
+      const print = captureMapForPrint({ bbox: [[14, 50], [15, 51]], style: 'x', attribution: '', accessToken: token, overlays: [], markers: [] })
 
       await expect(print).rejects.toThrow('stop here')
       expect(created).toEqual([[name, expect.objectContaining({

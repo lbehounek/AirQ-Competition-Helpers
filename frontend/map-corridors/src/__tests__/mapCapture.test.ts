@@ -4,6 +4,8 @@ import type { PrintLabelBox } from '../utils/mapCapture'
 
 /** Handlers of the map being printed, by event; 'load' and 'idle' come at once. */
 const mapEvents = vi.hoisted(() => new Map<string, () => void>())
+/** The event during which the graphics card gives up, instead of the event itself. */
+const failure = vi.hoisted(() => ({ insteadOf: '' }))
 vi.mock('../mapEngine', () => ({
   setEngineAccessToken: () => {},
   gl: {
@@ -11,7 +13,8 @@ vi.mock('../mapEngine', () => ({
     Map: class PrintMap {
       once(event: string, handler: () => void) {
         mapEvents.set(event, handler)
-        if (event === 'load' || event === 'idle') handler()
+        if (event === failure.insteadOf) setTimeout(() => mapEvents.get('webglcontextlost')?.())
+        else if (event === 'load' || event === 'idle') handler()
       }
       fitBounds() {}
       getCanvas() { return document.createElement('canvas') }
@@ -196,7 +199,7 @@ describe('resolveLabelCollisions — page bound', () => {
 // can on a slow computer. No call failed, and an empty sheet was saved as a print.
 // ---------------------------------------------------------------------------
 describe('captureMapForPrint when the graphics card gives up', () => {
-  afterEach(() => { vi.restoreAllMocks() })
+  afterEach(() => { vi.restoreAllMocks(); failure.insteadOf = '' })
 
   /** Print an empty map; `whileEncoding` happens before the PNG is ready. */
   const print = (whileEncoding: () => void) => {
@@ -206,11 +209,20 @@ describe('captureMapForPrint when the graphics card gives up', () => {
       whileEncoding()
       done(new Blob(['png']))
     })
-    return captureMapForPrint({ bbox: [[14, 50], [15, 51]], style: 'x', overlays: [], markers: [] })
+    return captureMapForPrint({ bbox: [[14, 50], [15, 51]], style: 'x', attribution: '', overlays: [], markers: [] })
   }
 
   it('reports it instead of handing over an empty sheet', async () => {
     await expect(print(() => mapEvents.get('webglcontextlost')?.())).rejects.toThrow(PrintContextLostError)
+  })
+
+  // 2026-12-29: asked only after the PNG was made, so a loss while the map was still
+  // loading ended after 15 s with the raw English "Map style load timed out".
+  it.each(['load', 'idle'])("reports it at once when it happens before '%s'", async (event) => {
+    failure.insteadOf = event
+    const started = Date.now()
+    await expect(print(() => {})).rejects.toThrow(PrintContextLostError)
+    expect(Date.now() - started).toBeLessThan(5_000)
   })
 
   it('returns the picture otherwise', async () => {

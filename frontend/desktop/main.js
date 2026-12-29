@@ -1145,11 +1145,14 @@ safeHandle('save-kml', async (event, kmlText, fileName, defaultDir, competitionI
 /**
  * Open one modal "paste your map key" window; `options` are those of
  * `buildTokenDialogHtml` that differ between the providers, plus its height.
+ * `title` and `hintHtml` are functions of the menu translations, so that no text of
+ * the window can stay in one language (the English hint did, 2026-12-29).
  * The renderer reads the saved keys on start-up; Photo Placement is also told about
  * a new Mapbox token while it is open (see `set-config`).
  */
-function showTokenDialog({ height, configKey, ...texts }) {
-  const t = menuTranslations[currentMenuLocale] || menuTranslations.cs;
+function showTokenDialog({ height, configKey, title, hintHtml, ...rest }) {
+  const lang = Object.hasOwn(menuTranslations, currentMenuLocale) ? currentMenuLocale : 'cs';
+  const t = menuTranslations[lang];
   const inputWindow = new BrowserWindow({
     width: 520,
     height,
@@ -1166,10 +1169,14 @@ function showTokenDialog({ height, configKey, ...texts }) {
   });
 
   const html = buildTokenDialogHtml({
-    ...texts,
+    ...rest,
+    lang,
+    title: title(t),
+    hintHtml: hintHtml(t),
     configKey,
     currentToken: getConfigValue(configKey) || '',
     nonce: newCspNonce(),
+    buttons: { save: t.tokenSave, cancel: t.tokenCancel },
     messages: { saveFailed: t.tokenSaveFailed, bridgeMissing: t.tokenBridgeMissing },
   });
 
@@ -1183,13 +1190,13 @@ function showTokenDialog({ height, configKey, ...texts }) {
   inputWindow.setMenu(null);
 }
 
-// Mapbox access token (satellite imagery).
+// Mapbox access token. Optional: it only adds the Mapbox maps to the ESRI ones.
 function showMapboxTokenDialog() {
   showTokenDialog({
     height: 320,
     configKey: 'mapboxToken',
-    title: 'Mapbox Access Token',
-    hintHtml: 'Required for satellite imagery. Get a free token at <a id="link">mapbox.com</a>',
+    title: (t) => t.mapboxDialogTitle,
+    hintHtml: (t) => t.mapboxDialogHintHtml,
     linkUrl: 'https://mapbox.com',
     placeholder: 'pk.eyJ1Ijo...',
   });
@@ -1201,14 +1208,15 @@ function showMapyTokenDialog() {
   showTokenDialog({
     height: 340,
     configKey: 'mapyToken',
-    title: 'Mapy.cz API Key',
-    hintHtml: 'Enables Czech street/aerial maps (dense village-level labels). Register a free key at <a id="link">developer.mapy.com</a>.',
+    title: (t) => t.mapyDialogTitle,
+    hintHtml: (t) => t.mapyDialogHintHtml,
     linkUrl: 'https://developer.mapy.com/en/rest-api-mapy-com/',
     placeholder: 'your-mapy-api-key',
   });
 }
 
-// Menu translations
+// Texts of the menu and of the windows for the map keys. A name ending in `Html` goes
+// into the page as it is; its <a id="link"> opens the provider's page.
 const menuTranslations = {
   en: {
     navigation: 'Navigation',
@@ -1227,6 +1235,12 @@ const menuTranslations = {
     settings: 'Settings',
     mapboxToken: 'Mapbox Token...',
     mapyToken: 'Mapy.cz API Key...',
+    mapboxDialogTitle: 'Mapbox access token',
+    mapboxDialogHintHtml: 'Optional. The ESRI maps, satellite included, work without it; a token only adds the Mapbox maps. You can get one for free at <a id="link">mapbox.com</a>.',
+    mapyDialogTitle: 'Mapy.cz API key',
+    mapyDialogHintHtml: 'Adds the Czech maps, basic and aerial, with detailed names of villages. You can register a key for free at <a id="link">developer.mapy.com</a>.',
+    tokenSave: 'Save',
+    tokenCancel: 'Cancel',
     tokenSaveFailed: 'The key could not be saved. Check the free disk space and try again.',
     tokenBridgeMissing: 'The key cannot be saved right now. Restart the app and try again.',
     help: 'Help',
@@ -1250,6 +1264,12 @@ const menuTranslations = {
     settings: 'Nastavení',
     mapboxToken: 'Mapbox Token...',
     mapyToken: 'Mapy.cz API klíč...',
+    mapboxDialogTitle: 'Přístupový token Mapbox',
+    mapboxDialogHintHtml: 'Nepovinné. Mapy ESRI včetně satelitní fungují i bez tokenu, token jen přidá mapy Mapbox. Zdarma ho získáte na <a id="link">mapbox.com</a>.',
+    mapyDialogTitle: 'Mapy.cz API klíč',
+    mapyDialogHintHtml: 'Přidá české mapy, základní a leteckou, s podrobnými názvy obcí. Klíč si zdarma zaregistrujete na <a id="link">developer.mapy.com</a>.',
+    tokenSave: 'Uložit',
+    tokenCancel: 'Zrušit',
     tokenSaveFailed: 'Klíč se nepodařilo uložit. Zkontrolujte volné místo na disku a zkuste to znovu.',
     tokenBridgeMissing: 'Klíč teď nelze uložit. Restartujte aplikaci a zkuste to znovu.',
     help: 'Nápověda',

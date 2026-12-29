@@ -132,6 +132,44 @@ test('a competition saved with a Mapbox style is shown and printed with Esri', a
   expect(pageErrors.map((e) => e.message)).toEqual([]);
 });
 
+test('a graphics card that gives up while the print is loading is reported at once', async () => {
+  const { app, page, userDataDir, pageErrors } = launched;
+  await navigateToApp(page, 'map-corridors', COMPETITION);
+  await page.locator('input[type="file"]').setInputFiles(ROUTE_KML);
+  const print = page.getByRole('button', { name: 'Print Map' });
+  await expect(print).toBeVisible();
+  await expectTilesDrawn(page);
+
+  // Take the context away from the print map as soon as it has a canvas, which is
+  // long before its style and tiles are ready.
+  await page.evaluate(() => {
+    const append = document.body.appendChild.bind(document.body);
+    document.body.appendChild = <T extends Node>(node: T): T => {
+      if (node instanceof HTMLElement && node.style.left === '-9999px') {
+        queueMicrotask(() => {
+          node.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
+        });
+      }
+      return append(node);
+    };
+  });
+  const png = path.join(userDataDir, 'lost.png');
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, png);
+
+  // It used to end after 15 s with "Map style load timed out" (2026-12-29).
+  const alert = page.waitForEvent('dialog', { timeout: 10_000 });
+  // Not awaited: the click does not return while the message is open.
+  const clicked = print.click();
+  const message = await alert;
+  expect(message.message()).toContain('the graphics card did not keep up');
+  await message.accept();
+  await clicked;
+  expect(fs.existsSync(png)).toBe(false);
+  expect(pageErrors.map((e) => e.message)).toEqual([]);
+});
+
 test('a saved token is announced, and after the reload the map uses Mapbox GL', async () => {
   const { app, page, pageErrors } = launched;
   await navigateToApp(page, 'map-corridors', COMPETITION);

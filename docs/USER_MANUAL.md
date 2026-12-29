@@ -182,7 +182,8 @@ show this control.
 Two toolbar actions turn what's on screen into something you can hand out:
 
 - **Print Map** saves the current view as an A4 image at 300 DPI. It always
-  comes out exactly A4 regardless of your Windows display scaling.
+  comes out exactly A4 regardless of your Windows display scaling. The small text in the
+  bottom right corner names the source of the map you printed (ESRI, Mapy.com, Mapbox).
 - **Export KML** writes the route, corridors, ground markers and photo pins to a
   `.kml` you can open in Google Earth.
 
