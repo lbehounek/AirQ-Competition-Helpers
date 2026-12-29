@@ -304,8 +304,11 @@ with Czech characters supported. If any photo's image data is missing, the expor
 shows a clear, actionable message (re-import or remove the affected cells) rather
 than a raw error.
 
-Before track sheets are exported, the labels are read from the map again and checked. A
-list of photos appears when:
+Right before the export the editor reads the map again. If that adds or moves a photo on the
+sheets and the labels go by position, the PDF is not made yet and the editor asks you to
+check the sheets. Then export again.
+
+**Track photos:** the editor checks the labels. A list of photos appears when:
 
 - a label is on more than one photo, or a photo has none,
 - a label from the map is not in the answer sheet of this discipline,
@@ -313,12 +316,14 @@ list of photos appears when:
   no distance for it,
 - a photo added in the editor would print the label of a marker on the map.
 
-**Go back** and fix the labels in Photo Placement, or choose **Export anyway**. If the
-labels cannot be read from the map, the PDF is still made, with the labels read last,
-and a warning tells you to compare them with the answer sheet.
-If turning-point photos from the map are still waiting in **Candidates**, the editor
-asks before it creates the turning-point PDF: **Go back**, or **Export anyway** when
-you left them out on purpose.
+**Go back** and fix the labels in Photo Placement, or choose **Export anyway**.
+
+**Turning-point photos:** the editor asks when a photo marked on the map as a turning point
+is missing on the sheet, because it still waits in **Candidates** or lies on a track sheet.
+Choose **Go back**, or **Export anyway** when you left it out on purpose.
+
+If the map cannot be read, the PDF is still made from what the editor read last. A warning
+then says what to check.
 
 ---
 

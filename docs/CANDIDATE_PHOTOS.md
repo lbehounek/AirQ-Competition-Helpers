@@ -250,6 +250,9 @@ in the tray.
   photo off is the first step of putting the waiting one on, and in between the
   sheet would print with a wrong FP. A photo left out on purpose stops being asked
   about once its turning-point mark is removed on the map.
+- The question also counts photos that still **lie on a track sheet** although the map
+  has made them turning points (`mapNotMeasured`). The message does not: they did not
+  fail to fit. Before the track PDF the same photos are in the list of labels.
 - Photos the user added themselves are not counted: nobody said that they belong
   on the sheet. The track PDF is not held back.
 
@@ -299,7 +302,9 @@ many. They do not go to set 1: only the user knows their place on the sheet.
 - **"No photo" cells stay** in set 2: they cannot live in the tray.
 - **`returnedFromSet2`** marks the moved photos until they are placed again. The map
   sync removes `pm-` tray photos that the map no longer sends; without the mark it
-  would delete a photo that had been safe on its sheet.
+  would delete a photo that had been safe on its sheet. When the map no longer sends
+  such a photo, only its category is dropped (it becomes a plain `pick`), so that it is
+  not announced as a turning point of the map any more.
 
 **Idempotency.** A placed photo loses its tray flag and leaves the candidate
 pool, so the candidates-only dedup in the sync can't see it. `AppApi` therefore

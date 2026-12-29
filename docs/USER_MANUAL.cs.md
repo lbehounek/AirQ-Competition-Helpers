@@ -299,8 +299,11 @@ Klikněte na **Export PDF**. Mřížky se vytisknou ve zvoleném rozložení
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 
-Před exportem traťových listů se štítky znovu načtou z mapy a zkontrolují. Seznam fotek
-se zobrazí, když:
+Těsně před exportem editor znovu načte údaje z mapy. Když tím na listech přibude nebo se
+přesune fotka a popisky jdou podle pořadí, PDF se zatím nevytvoří a editor vás vyzve,
+abyste listy zkontrolovali. Potom export spusťte znovu.
+
+**Traťové fotky:** editor zkontroluje štítky. Seznam fotek se zobrazí, když:
 
 - je stejný štítek na více fotkách nebo některá fotka žádný nemá,
 - štítek z mapy není v odpovědním listu této disciplíny,
@@ -309,12 +312,14 @@ se zobrazí, když:
 - by se na fotku přidanou v editoru vytiskl štítek bodu z mapy.
 
 Tlačítkem **Zpět** se vrátíte a štítky opravíte v aplikaci Umístění fotek, nebo zvolte
-**Exportovat i tak**. Když se štítky z mapy načíst nepodaří, PDF se přesto vytvoří se
-štítky, které editor načetl naposledy, a upozornění vás vyzve, abyste je porovnali
-s odpovědním listem.
-Pokud v **Kandidátech** ještě čekají fotky otočných bodů z mapy, editor se před
-vytvořením PDF otočných bodů zeptá: **Zpět**, nebo **Exportovat i tak**, když jste
-je vynechali záměrně.
+**Exportovat i tak**.
+
+**Fotky otočných bodů:** editor se zeptá, když některá fotka označená na mapě jako otočný
+bod na listu chybí, protože ještě čeká v **Kandidátech** nebo leží na traťovém listu.
+Zvolte **Zpět**, nebo **Exportovat i tak**, když jste ji vynechali záměrně.
+
+Když se mapu načíst nepodaří, PDF se přesto vytvoří podle toho, co editor načetl
+naposledy. Upozornění pak řekne, co máte zkontrolovat.
 
 ---
 

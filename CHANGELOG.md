@@ -46,31 +46,18 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
-- **Photo Editor:** a label (letter or number) changed, swapped or removed on the map
-  now also reaches photos that are already on a sheet. Until now the sheet kept the
-  old one and did not match the answer sheet. The map alone decides the label.
-- **Photo Editor:** the sheets on screen, the edit window and the PDF show the same
-  labels. The screen used to show A, B, C by position while the PDF printed the labels
-  from the map, and photos without one could be printed with a label already used.
-- **Photo Editor:** a photo from the map that has no label there is printed without one
-  when the map uses labels. It used to get the next free letter, which could be the one of
-  a marker placed on the map without a photo, and was then scored by that marker.
-- **Photo Editor:** before the PDF of track photos is made, photos with a duplicate
-  label, without a label or missing from the answer sheet are listed, and you decide
-  whether to go back or to export anyway. The list also has photos that were changed to
-  turning-point photos on the map, and photos added in the editor that would print the
-  label of a marker on the map.
-- **Photo Editor:** the labels are read from the map again right before the PDF and when
-  you click into the editor window. With the map and the editor open side by side, the PDF
-  could be printed with labels already changed on the map.
-- **Photo Placement:** a rejected photo releases its label and is no longer in the
-  answer sheet. When comparing photos, the winner takes over the label of a rejected
-  one if it has none.
+- **After the update,** open each competition you still work on once in Photo Placement and
+  then in the Photo Editor. The labels and the split into sets are then passed on by the new
+  rules. If its course has curved or dashed legs, crosses itself or uses the split into sets,
+  print the answer sheet and the photo sheets again.
+
+*Which turning point a photo is measured from*
+
 - **Photo Placement:** a photo or ground marker on a curved leg could get the previous
   turning point, and a distance from it, on the answer sheet. The leg is now found by the
   drawn route, not by the straight line between the turning points. It does not matter in
   which order and direction the lines are drawn in the file. How the distance is measured
-  did not change. Print the answer sheets of courses with curved legs again.
+  did not change.
 - **Photo Placement:** where the route crosses itself, a photo inside two corridors got the
   turning point of whichever came first; now the nearer leg decides. A photo on a dashed leg
   that crosses a corridor stays with the dashed leg, except right after SP and after a
@@ -78,9 +65,27 @@ new desktop release.
 - **Photo Placement:** a dashed leg whose dashes are drawn backwards or stored out of
   order was lost, and its turning point could move by kilometres. It is now joined like
   any other dashed leg.
+
+*Labels of the photos*
+
+- **Photo Editor:** the map alone decides the label (letter or number) of its photos. One
+  changed, swapped or removed there now also reaches photos that are already on a sheet;
+  the sheet used to keep the old one and did not match the answer sheet.
+- **Photo Editor:** the sheets on screen, the edit window and the PDF show the same
+  labels. The screen used to show A, B, C by position while the PDF printed the labels
+  from the map, and photos without one could be printed with a label already used.
+- **Photo Editor:** a photo from the map that has no label there is printed without one
+  when the map uses labels. It used to get the next free letter, which could be the one of
+  a marker placed on the map without a photo, and was then scored by that marker.
+- **Photo Placement:** a rejected photo releases its label and is no longer in the
+  answer sheet. When comparing photos, the winner takes over the label of a rejected
+  one if it has none.
+
+*Photos on the right sheet*
+
 - **Photo Placement:** a track photo near the turning point where set 2 starts could be
   printed with the previous turning point and still go to set 2. The set now follows the
-  answer sheet. Open the map of such a competition once so that the photos are sorted again.
+  answer sheet.
 - **Photo Placement:** with "Set 2 starts at", turning-point photos were split by where they
   were taken, so a photo could land on the wrong sheet. They are now split by their name
   (`tp4`, `TP 4`, `SP`). The map says how many photos have a name that does not tell the
@@ -88,7 +93,7 @@ new desktop release.
   the order inside it in the editor, because labels go by position.
 - **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
   to a set 2 any more. Photos sent there disappeared from the screen and from the printed
-  answer sheet. When you open a competition that still has some, they return to
+  sheet. When you open a competition that still has some, they return to
   Candidates with their edits, and a message says how many.
 - **Photo Editor, precision flying:** a sheet takes at most 9 turning-point photos (SP, up
   to 7 turning points and FP) everywhere: when adding files, sending from the map or from
@@ -96,10 +101,25 @@ new desktop release.
   can be exported once one photo is taken off.
 - **Photo Editor:** when turning-point photos from the map do not fit on the sheet (more than 9
   in precision, more than 10 on a page in rally), a message says how many wait in Candidates.
-  Before the turning-point PDF the editor asks, because the last photo on the sheet is always
-  printed as FP. In rally such photos used to be left out without a word.
+  In rally such photos used to be left out without a word.
 - **Photo Editor:** switching a set of 10 photos to landscape no longer warns that the 10th
   photo will be hidden. All ten are shown and printed there (5×2). The tour said the same.
+
+*Check before the PDF*
+
+- **Photo Editor:** the map is read again right before the PDF and when you click into the
+  editor window. With the map and the editor open side by side, the PDF could be printed
+  with labels already changed on the map. If that adds or moves a photo on sheets labelled
+  by position, the PDF waits until you have looked at the new order.
+- **Photo Editor, track photos:** photos with a duplicate label, without a label or missing
+  from the answer sheet are listed, and you decide whether to go back or to export anyway.
+  The list also has photos that were changed to turning-point photos on the map, and photos
+  added in the editor that would print the label of a marker on the map.
+- **Photo Editor, turning points:** the editor asks when a photo marked on the map as a
+  turning point is not on the sheet, because the last photo there is always printed as FP.
+
+*Map*
+
 - **Photo Placement (Windows app):** without a Mapbox token the map was blank, although
   an ESRI map was selected and its tiles were downloaded. The ESRI maps are now drawn
   without any token, on screen and on the printed map; the token only adds the Mapbox maps.
@@ -114,6 +134,9 @@ new desktop release.
 - **Windows app:** the window for the Mapbox token said that satellite imagery requires it.
   It now says that the token is optional and only adds the Mapbox maps. This window and
   the one for the Mapy.cz key are in the chosen language; they were always English.
+
+*Everything else*
+
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.
