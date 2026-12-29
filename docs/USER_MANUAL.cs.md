@@ -61,14 +61,16 @@ Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v n�
   mapě, fotky bez polohy, fotky na listech), a zvýrazní krok, kterým pokračovat.
   **Začít novou soutěž** tu dosavadní nesmaže: najdete ji dole pod **Starší soutěže**.
 - **V aplikaci pro Windows** je úvodní stránka stejná a ostatní soutěže máte na očích pod
-  ní, v seznamu **Další soutěže**, s datem poslední změny a počtem fotek. Tlačítkem
+  ní, v seznamu **Další soutěže**, s datem poslední změny a počtem fotek. Hláška *„Počet
+  fotek se nepodařilo zjistit"* znamená, že složku soutěže nejde otevřít, ne že je
+  soutěž prázdná. Tlačítkem
   **Otevřít** na soutěž přepnete; když jich je víc než 8, přibude hledání. Každá soutěž je
   samostatná a má své fotky, trať a nastavení.
   Nové soutěži můžete určit i **složku soutěže**: každé ukládání pak začne v ní. Složka
   je nepovinná a síťové složky použít nejde.
 - Když některé soutěže nikdo neměnil déle než 30 dní nebo jich máte víc než 10,
   nabídne úvodní obrazovka **Vyčistit**. Vypíše každou soutěž s datem poslední
-  změny, počtem fotek a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
+  změny, počtem fotek (nebo s tím, že se ho nepodařilo zjistit) a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
   není. Smazání je trvalé.
 - Zvolte **disciplínu**: **Rally** (dva odpovědní listy, Sada 1 / Sada 2) nebo
   **Přesné létání** (jeden list). Disciplína mění, které ovládací prvky se

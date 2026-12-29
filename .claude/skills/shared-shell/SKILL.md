@@ -36,7 +36,9 @@ Rules:
    `leavingTo` has to be reset on `pageshow` with `persisted`.
 7. New usage events need an entry in the relay's allow list (`relay/a.php`) and its
    upload, otherwise they are thrown away: see `docs/analytics.md`.
-8. Check 320, 375, 440 px and landscape after every change of the bar.
+8. When the focused button leaves the page (deleted row, closed form, disabled while
+   saving), say where the focus goes: `useNextFocus` in `landing`.
+9. Check 320, 375, 440 px and landscape after every change of the bar.
 
 The start page of the Windows app is `frontend/landing` too. A difference between the web and
 Windows belongs into `landing/src/services/platform.ts` or, for a text, under `desktop` in
