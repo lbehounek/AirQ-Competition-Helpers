@@ -1,8 +1,9 @@
 // Individual @turf subpackages rather than the `@turf/turf` barrel (see
 // setSplit/partitionPicksBySet.ts) — same modules, no phantom dependency.
-import { point as turfPoint, polygon as turfPolygon, lineString as turfLineString } from '@turf/helpers'
+import { point as turfPoint, polygon as turfPolygon } from '@turf/helpers'
 import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon'
-import { pointToLineDistance } from '@turf/point-to-line-distance'
+import { distanceToPolylineM, nearestBeyond, polylineLengthM } from './polylineDistance'
+import { GATE_MARGIN_M } from './preciseCorridor'
 import { calculateDistance } from './segments'
 
 export type CorridorPolygon = {
@@ -25,8 +26,23 @@ export type CorridorMatch = { startCoord?: [number, number]; startName: string }
  * fall back to "nearest startCoord" and get attributed to TPn+1 (the next
  * leg's start), which the rules dictate must be TPn (the preceding TP of the
  * leg the photo is actually on).
+ *
+ * `trackToNext` is the drawn track of the leg that starts here (see
+ * legTracks.ts), from this waypoint to the next one. It is missing on the last
+ * waypoint and where the file has no usable track; the leg is then the straight
+ * line. WHY it matters: an arc can lie kilometres from its straight line, and a
+ * photo on it was given to the leg before the turn (LMC-N01, 2026-12-29).
+ *
+ * `photosFromM` is how far after this waypoint the leg may hold photos, by the
+ * rules of the discipline and the option of the competition. Without it nothing is
+ * known about the leg, and it never takes a photo out of a corridor.
  */
-export type RouteWaypoint = { name: string; coord: [number, number] }
+export type RouteWaypoint = {
+  name: string
+  coord: [number, number]
+  trackToNext?: ReadonlyArray<[number, number]>
+  photosFromM?: number
+}
 
 /**
  * Maximum haversine distance (metres) from a marker to the chosen
@@ -39,29 +55,13 @@ export type RouteWaypoint = { name: string; coord: [number, number] }
 export const NEAREST_CORRIDOR_MAX_METERS = 50_000
 
 /**
- * For each point, return the corridor that contains it. When no polygon
- * contains the point, fall back to the corridor whose `startCoord` is
- * closest — otherwise markers that drift outside the polygon by a metre
- * would leave the answer sheet distance column blank (feedback 2026-04-23).
- *
- * Distance is measured in latitude-scaled degrees (`Δlng · cos(lat)`) so
- * a marker at 50° N is not biased toward eastward corridors: 1° lng there
- * is ~71 km while 1° lat is ~111 km. A naive `Δlng² + Δlat²` misattributes
- * markers by ~35% in Central-European latitudes.
- *
- * Polygon evaluation errors are logged (not swallowed). A malformed ring
- * coming out of `buildPreciseCorridorsAndGates` is a real bug — silent
- * swallow is the exact pattern the 2026-04-23 feedback round fixed at the
- * upload path; we apply the same discipline here.
- */
-/**
  * Set of "{from}→{to}" leg keys that are already covered by a corridor.
  *
  * WHAT THIS MEANS NOW: a *tie-break preference only*. When two legs are
  * exactly equidistant from a marker, the one WITHOUT a corridor wins —
  * because a marker inside a covered leg's corridor would already have
- * been attributed by the polygon-containment pass, so a marker reaching
- * the projection fallback at equal distance is more plausibly on the
+ * been attributed by the polygon-containment pass, so a marker outside
+ * every corridor at equal distance is more plausibly on the
  * uncovered (scenic) leg. It can never make a leg unreachable.
  *
  * WHY IT IS NOT A HARD EXCLUSION ANY MORE — do not reinstate that (this
@@ -77,12 +77,9 @@ export const NEAREST_CORRIDOR_MAX_METERS = 50_000
  * corridors were built successfully: with all 8 MZB legs covered, 11 of 18
  * photos landed on whichever single leg was left uncovered.
  *
- * The real intent behind the rule is preserved by ORDER, not exclusion:
- * polygon containment runs first, so a photo inside a corridor is always
- * attributed by that corridor and never re-derived by projection. The
- * projection fallback is only ever reached by photos outside every
- * corridor, and for those the governing invariant is: a photo must never
- * be attributed to a leg further away than the geometrically nearest leg.
+ * For a photo outside every corridor the governing invariant is: it must
+ * never be attributed to a leg further away than the geometrically nearest
+ * leg. What a corridor decides on its own is described at `matchInsideCorridors`.
  *
  * Build keys as `${from}→${to}`, exactly as written by the `segmentName`
  * template in `generateSegmentedCorridors` (which now uses each waypoint's own
@@ -94,6 +91,24 @@ export function legKey(fromName: string, toName: string): CoveredLegKey {
   return `${fromName}→${toName}` as CoveredLegKey
 }
 
+/**
+ * Attribute every point to the leg it lies on. Returns, per point id, the
+ * waypoint that leg starts in, or `null` when no leg is near enough.
+ *
+ * 1. Inside a corridor: see `matchInsideCorridors`.
+ * 2. Otherwise the nearest leg, measured to its drawn track.
+ * 3. Without ordered waypoints: the corridor whose `startCoord` is closest,
+ *    otherwise markers that drift outside the polygon by a metre would leave the
+ *    answer sheet distance column blank (feedback 2026-04-23). Compared in
+ *    latitude-scaled degrees (`Δlng · cos(lat)`): 1° lng at 50° N is ~71 km while
+ *    1° lat is ~111 km, and a naive `Δlng² + Δlat²` misattributes markers by ~35 %.
+ *
+ * Only the leg is decided here. The printed distance is measured by the caller,
+ * in a straight line from the returned `startCoord` to the point.
+ *
+ * Polygon evaluation errors are logged (not swallowed). A malformed ring coming
+ * out of `buildPreciseCorridorsAndGates` is a real bug.
+ */
 export function matchPointsToCorridors(
   pts: ReadonlyArray<PointForMatching>,
   corridorPolygons: ReadonlyArray<CorridorPolygon>,
@@ -105,7 +120,7 @@ export function matchPointsToCorridors(
     // No-GPS / malformed coordinates: a photo whose EXIF carried no
     // position (or an unparseable one) reaches the marker list with a
     // non-finite lng/lat. Bail out explicitly instead of letting NaN
-    // flow into turf — `booleanPointInPolygon` on a NaN point throws
+    // flow into the geometry — `booleanPointInPolygon` on a NaN point throws
     // (logged once per corridor, noise), and NaN comparisons silently
     // evaluate false in every "is this closer" test below, so the point
     // would fall through to `null` anyway but by accident rather than
@@ -113,160 +128,191 @@ export function matchPointsToCorridors(
     // an unpositioned photo belongs to no leg.
     if (!Number.isFinite(m.lng) || !Number.isFinite(m.lat)) { out[m.id] = null; continue }
 
-    let match: CorridorPolygon | null = null
-    for (const c of corridorPolygons) {
-      const [minLng, minLat, maxLng, maxLat] = c.bbox
-      if (m.lng < minLng || m.lng > maxLng || m.lat < minLat || m.lat > maxLat) continue
-      try {
-        const pt = turfPoint([m.lng, m.lat])
-        const poly = turfPolygon([c.ring])
-        if (booleanPointInPolygon(pt, poly)) { match = c; break }
-      } catch (err) {
-        console.error('[matchPointsToCorridors] polygon eval failed for corridor', c.startName, err)
-      }
+    const containing = corridorPolygons.filter(c => corridorContains(c, m))
+    const nearest = waypoints && containing.length === 0 ? findNearestLeg(m, waypoints, coveredLegs) : null
+    if (containing.length > 0) {
+      out[m.id] = matchInsideCorridors(m, containing, corridorPolygons, waypoints ?? [])
+    } else if (waypoints && nearest && nearest.distanceM <= NEAREST_CORRIDOR_MAX_METERS) {
+      // Every leg competes, covered or not — a photo that overshoots its own
+      // corridor by a few dozen metres is still on that leg (see the
+      // `CoveredLegKey` doc-comment), and a dashed leg has no corridor at all.
+      out[m.id] = legStart(waypoints[nearest.index])
+    } else {
+      out[m.id] = matchNearestStart(m, corridorPolygons)
     }
-    if (match) {
-      out[m.id] = { startCoord: match.startCoord, startName: match.startName }
-      continue
-    }
-
-    // Leg-projection fallback (preferred when ordered waypoints are
-    // available). Project the marker onto EVERY adjacent-waypoint leg,
-    // pick the leg with smallest perpendicular distance, attribute to
-    // its PRECEDING waypoint. Every leg, covered or not — a photo that
-    // overshoots its own corridor by a few dozen metres is still on that
-    // leg (see the `CoveredLegKey` doc-comment).
-    //
-    // Handles the dashed/scenic-leg gap case
-    // (feedback 2026-05-03): markers between TPn and TPn+1 on a leg
-    // whose corridor was dropped (chain of dashed connectors) used to
-    // fall through the legacy nearest-startCoord branch and lock onto
-    // TPn+1 (the start of the NEXT corridor) because that startCoord
-    // happened to be the closest. Projecting onto the leg geometry
-    // instead picks the actual leg the marker is on, regardless of
-    // which endpoint the marker is geographically nearer to.
-    if (waypoints && waypoints.length >= 2) {
-      const legMatch = matchByLegProjection(m, waypoints, coveredLegs)
-      if (legMatch) {
-        out[m.id] = legMatch
-        continue
-      }
-    }
-
-    if (corridorPolygons.length) {
-      const cosLat = Math.cos((m.lat * Math.PI) / 180) || 1e-9
-      let nearest: CorridorPolygon | null = null
-      let bestD2 = Infinity
-      for (const c of corridorPolygons) {
-        if (!c.startCoord) continue
-        const dx = (c.startCoord[0] - m.lng) * cosLat
-        const dy = c.startCoord[1] - m.lat
-        const d2 = dx * dx + dy * dy
-        if (d2 < bestD2) { bestD2 = d2; nearest = c }
-      }
-      // Accept the nearest only if it's within the sanity cap. Scaled-square
-      // distance is fine for picking the minimum, but the cap must be in
-      // real metres — haversine on the winner, not an approximation.
-      if (nearest && nearest.startCoord) {
-        const meters = calculateDistance(
-          [nearest.startCoord[0], nearest.startCoord[1], 0],
-          [m.lng, m.lat, 0],
-        )
-        if (meters <= NEAREST_CORRIDOR_MAX_METERS) match = nearest
-      }
-    }
-    out[m.id] = match ? { startCoord: match.startCoord, startName: match.startName } : null
   }
   return out
 }
 
 /**
- * Width (kilometres) within which two legs count as "the same distance"
- * from the marker, so the `coveredLegs` preference may pick between them.
- *
- * 1 cm. Wide enough to absorb turf's own numerical noise — measured:
- * `pointToLineDistance` for a marker that clamps onto a vertex SHARED by
- * two adjacent legs returns values ~0.2 mm apart depending on which way
- * the segment runs from that vertex, though geometrically the marker is
- * the same distance from both. Narrow enough to be meaningless geographically: a good
- * civilian GPS fix is ±5 m, so a 1 cm band can never mask a real
- * difference between two legs and the coverage preference can never
- * override actual geometry. Anything materially wider would re-open the
- * defect the `CoveredLegKey` comment documents.
+ * Index of the waypoint a match says the leg starts in, or -1 when the route has
+ * none. The name decides, and the position too where two waypoints share a name.
  */
-const LEG_TIE_EPSILON_KM = 1e-5
+export function matchedLegIndex(match: CorridorMatch, waypoints: ReadonlyArray<RouteWaypoint>): number {
+  const sameName = waypoints.flatMap((w, i) => (w.name === match.startName ? [i] : []))
+  const [lng, lat] = match.startCoord ?? []
+  return sameName.find(i => waypoints[i].coord[0] === lng && waypoints[i].coord[1] === lat) ?? sameName[0] ?? -1
+}
+
+/** The match that says "this point is on the leg starting in `waypoint`". */
+const legStart = (waypoint: RouteWaypoint): CorridorMatch => ({ startName: waypoint.name, startCoord: waypoint.coord })
+
+/** Whether the corridor contains the point. A corridor that cannot be evaluated contains nothing, and is logged. */
+function corridorContains(c: CorridorPolygon, m: PointForMatching): boolean {
+  const [minLng, minLat, maxLng, maxLat] = c.bbox
+  if (m.lng < minLng || m.lng > maxLng || m.lat < minLat || m.lat > maxLat) return false
+  try {
+    return booleanPointInPolygon(turfPoint([m.lng, m.lat]), turfPolygon([c.ring]))
+  } catch (err) {
+    console.error('[matchPointsToCorridors] polygon eval failed for corridor', c.startName, err)
+    return false
+  }
+}
 
 /**
- * Project the marker onto every adjacent leg `waypoints[i] → waypoints[i+1]`,
- * pick the leg with smallest perpendicular distance, and return that leg's
- * PRECEDING waypoint as the match. Returns null when there is no usable leg
- * or the winner is beyond `NEAREST_CORRIDOR_MAX_METERS` — "no attribution"
- * beats a spurious one on the answer sheet.
+ * Decide for a point inside at least one corridor. Never null: such a point has
+ * a leg.
  *
- * The guaranteed floor is the invariant that makes this function correct:
- * the returned leg is never further from the marker than the geometrically
- * nearest leg. `coveredLegs` is consulted ONLY to settle exact ties (see
- * `CoveredLegKey` above for why it must never exclude a leg again). When
- * `coveredLegs` is undefined or empty every leg is simply equally eligible,
- * which is also what unit tests that exercise pure projection geometry get.
+ * The corridor decides, with two exceptions for a course that crosses itself or
+ * passes near itself (2026-12-29; before, the first corridor in the list won):
+ * - inside several corridors, the one whose track is nearest wins;
+ * - a nearer leg that has NO corridor (dashed, or one that could not be built)
+ *   wins, but only where it may hold photos.
  *
- * `pointToLineDistance` measures perpendicular distance to the segment
- * (clamped at the endpoints), which is exactly the "which leg is the marker
- * on" question we want to answer — and the clamping is what gives sensible
- * answers for photos taken before SP (they clamp onto SP, so the SP→TP1 leg
- * wins) or after FP (they clamp onto FP, so the TPn→FP leg wins).
+ * WHY only there: in the first miles after SP and after a turning point there are
+ * no photos by the rules, so a photo beside that stretch belongs to the corridor
+ * around it. The last leg crossing the first one 2 NM after SP lost its photos to
+ * SP (review, 2026-12-29). A leg WITH a corridor never wins outside of it.
+ *
+ * Only drawn tracks are compared; the straight line of a curved leg may cut
+ * through a corridor the crew never leaves.
  */
-function matchByLegProjection(
+function matchInsideCorridors(
   m: PointForMatching,
+  containing: ReadonlyArray<CorridorPolygon>,
+  corridorPolygons: ReadonlyArray<CorridorPolygon>,
+  waypoints: ReadonlyArray<RouteWaypoint>,
+): CorridorMatch {
+  const target: [number, number] = [m.lng, m.lat]
+  const legOf = (c: CorridorPolygon) => waypoints.find(w => w.name === c.startName)
+  let corridor = containing[0]
+  let corridorM = Infinity
+  for (const c of containing) {
+    const distanceM = distanceToCorridorTrackM(target, legOf(c))
+    if (distanceM < corridorM) { corridor = c; corridorM = distanceM }
+  }
+
+  // Against a leg without a corridor the whole track counts: a line drawn against
+  // the direction of flight can get a corridor from its very beginning.
+  const corridorTrack = legOf(corridor)?.trackToNext
+  let withoutCorridor: RouteWaypoint | null = null
+  // Without a drawn track of the corridor's own leg there is nothing to compare
+  // with, and no other leg may win.
+  let bestM = corridorTrack ? distanceToPolylineM(target, corridorTrack) - LEG_TIE_EPSILON_M : -Infinity
+  for (const w of waypoints) {
+    if (!w.trackToNext || w.photosFromM === undefined) continue
+    if (corridorPolygons.some(c => c.startName === w.name)) continue
+    const nearest = nearestBeyond(target, w.trackToNext, w.photosFromM)
+    if (!nearest || nearest.atStart || nearest.distanceM >= bestM) continue
+    withoutCorridor = w
+    bestM = nearest.distanceM
+  }
+  return withoutCorridor
+    ? legStart(withoutCorridor)
+    : { startCoord: corridor.startCoord, startName: corridor.startName }
+}
+
+/**
+ * Distance to the track the corridor of `waypoint` was built on, that is without
+ * the stretch where the leg may not hold photos. Infinity without a drawn track.
+ *
+ * On a leg not longer than that stretch the corridor is still drawn before its end
+ * (see `clampedGateOffset` in preciseCorridor.ts), so it is measured from there.
+ */
+function distanceToCorridorTrackM(target: [number, number], waypoint: RouteWaypoint | undefined): number {
+  if (!waypoint?.trackToNext) return Infinity
+  const latestStartM = polylineLengthM(waypoint.trackToNext) - GATE_MARGIN_M
+  const startM = Math.max(0, Math.min(waypoint.photosFromM ?? 0, latestStartM))
+  return nearestBeyond(target, waypoint.trackToNext, startM)?.distanceM ?? Infinity
+}
+
+/** The corridor with the closest `startCoord` within the sanity cap; the fallback for a route without waypoints. */
+function matchNearestStart(m: PointForMatching, corridorPolygons: ReadonlyArray<CorridorPolygon>): CorridorMatch | null {
+  const cosLat = Math.cos((m.lat * Math.PI) / 180) || 1e-9
+  let nearest: CorridorPolygon | null = null
+  let bestD2 = Infinity
+  for (const c of corridorPolygons) {
+    if (!c.startCoord) continue
+    const dx = (c.startCoord[0] - m.lng) * cosLat
+    const dy = c.startCoord[1] - m.lat
+    const d2 = dx * dx + dy * dy
+    if (d2 < bestD2) { bestD2 = d2; nearest = c }
+  }
+  if (!nearest?.startCoord) return null
+  // Scaled-square distance is fine for picking the minimum, but the cap must be
+  // in real metres — haversine on the winner, not an approximation.
+  const meters = calculateDistance(nearest.startCoord, [m.lng, m.lat])
+  return meters <= NEAREST_CORRIDOR_MAX_METERS
+    ? { startCoord: nearest.startCoord, startName: nearest.startName }
+    : null
+}
+
+/**
+ * Width (metres) within which two legs count as "the same distance" from the
+ * marker, so the `coveredLegs` preference may pick between them.
+ *
+ * 1 cm. Wide enough to absorb rounding where a marker clamps onto the vertex
+ * SHARED by two adjacent legs. Narrow enough to be meaningless geographically: a
+ * good civilian GPS fix is ±5 m, so a 1 cm band can never mask a real difference
+ * between two legs and the coverage preference can never override actual
+ * geometry. Anything materially wider would re-open the defect the
+ * `CoveredLegKey` comment documents.
+ */
+export const LEG_TIE_EPSILON_M = 0.01
+
+/** A leg by the index of the waypoint it starts in, and the point's distance to it. */
+type NearestLeg = { index: number; distanceM: number }
+
+/**
+ * The leg `waypoints[i] → waypoints[i+1]` whose track is nearest to the marker,
+ * or null when the route has no leg. Applies no distance cap; the caller does.
+ *
+ * The guaranteed floor is the invariant that makes this function correct: the
+ * returned leg is never further from the marker than the geometrically nearest
+ * leg. `coveredLegs` is consulted ONLY to settle exact ties (see `CoveredLegKey`
+ * above for why it must never exclude a leg again); without it a tie goes to the
+ * earlier leg.
+ *
+ * The distance is clamped at the ends of the leg, which gives sensible answers
+ * for photos taken before SP (they clamp onto SP, so the SP→TP1 leg wins) or
+ * after FP (they clamp onto FP, so the TPn→FP leg wins).
+ */
+function findNearestLeg(
+  m: { lng: number; lat: number },
   waypoints: ReadonlyArray<RouteWaypoint>,
   coveredLegs?: ReadonlySet<string>,
-): CorridorMatch | null {
-  let bestIdx = -1
-  let bestKm = Infinity
+): NearestLeg | null {
+  let best: NearestLeg | null = null
   // Coverage of the current best leg. Seeded `true` so the very first
   // candidate always wins outright regardless of its own coverage.
   let bestCovered = true
-  const pt = turfPoint([m.lng, m.lat])
-  for (let i = 0; i < waypoints.length - 1; i++) {
-    const fromName = waypoints[i].name
-    const toName = waypoints[i + 1].name
-    const a = waypoints[i].coord
-    const b = waypoints[i + 1].coord
-    let km: number
-    try {
-      if (a[0] === b[0] && a[1] === b[1]) {
-        // Zero-length leg: two consecutive waypoints share a coordinate
-        // (duplicate point in the KML, or an FP authored on top of the SP).
-        // `turfLineString` accepts it but the projection of a point onto a
-        // degenerate segment is undefined — measure to the single point
-        // instead. Such a leg can only ever tie, never beat, a real leg
-        // through the same coordinate, so keeping it costs nothing and
-        // preserves the nearest-overall floor.
-        km = calculateDistance([a[0], a[1], 0], [m.lng, m.lat, 0]) / 1000
-      } else {
-        const seg = turfLineString([[a[0], a[1]], [b[0], b[1]]])
-        km = pointToLineDistance(pt, seg, { units: 'kilometers' })
-      }
-    } catch (err) {
-      console.error('[matchPointsToCorridors] leg projection failed for', fromName, '→', toName, err)
-      continue
-    }
-    if (!Number.isFinite(km)) continue
-    const covered = !!coveredLegs?.has(legKey(fromName, toName))
+  for (let index = 0; index < waypoints.length - 1; index++) {
+    const from = waypoints[index]
+    const to = waypoints[index + 1]
+    const distanceM = distanceToPolylineM([m.lng, m.lat], from.trackToNext ?? [from.coord, to.coord])
+    if (!Number.isFinite(distanceM)) continue
+    const covered = !!coveredLegs?.has(legKey(from.name, to.name))
     // Strictly nearer wins. Otherwise, on an exact tie, an uncovered
     // (scenic) leg takes precedence over a covered one — a marker at equal
     // distance from both has already failed the covered leg's polygon test,
     // so the scenic leg is the better explanation.
-    const strictlyNearer = km < bestKm - LEG_TIE_EPSILON_KM
-    const tiedButUncovered = Math.abs(km - bestKm) <= LEG_TIE_EPSILON_KM && bestCovered && !covered
+    const bestM: number = best?.distanceM ?? Infinity
+    const strictlyNearer = distanceM < bestM - LEG_TIE_EPSILON_M
+    const tiedButUncovered = Math.abs(distanceM - bestM) <= LEG_TIE_EPSILON_M && bestCovered && !covered
     if (strictlyNearer || tiedButUncovered) {
-      bestKm = Math.min(km, bestKm)
-      bestIdx = i
+      best = { index, distanceM: Math.min(distanceM, bestM) }
       bestCovered = covered
     }
   }
-  if (bestIdx < 0) return null
-  if (bestKm * 1000 > NEAREST_CORRIDOR_MAX_METERS) return null
-  const leading = waypoints[bestIdx]
-  return { startName: leading.name, startCoord: leading.coord }
+  return best
 }

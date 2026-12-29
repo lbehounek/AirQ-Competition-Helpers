@@ -31,7 +31,7 @@
       },
       "split": {
         "title": "6. Split the sets (rally)",
-        "body": "In the photo list, use \"Set 2 starts at\" to pick the route turning point where the answer sheet changes to page 2. Photos at/after that TP go to Set 2, the rest to Set 1. Precision is a single sheet, so this is hidden."
+        "body": "In the photo list, use \"Set 2 starts at\" to pick the route turning point where the answer sheet changes to page 2. Track photos from that TP on go to Set 2, the rest to Set 1. Turning-point photos are split by their name, for example \"TP4\"; check their order inside the set in the editor. Precision is a single sheet, so this is hidden."
       },
       "maptools": {
         "title": "7. Map tools",
@@ -128,6 +128,8 @@
       "setBreakDivider": "Set 2",
       "setBreakLabel": "Set 2 starts at",
       "setBreakNone": "No split (one set)",
+      "setBreakToSort": "Sort in the editor",
+      "setBreakUnsorted": "Turning-point photos to sort in the Photo Editor: {{count}}. Their names do not say which point they belong to. Renaming them, for example to \"{{example}}\", only chooses the set. Then check the order inside the set in the editor: labels go by position.",
       "neutral": "Neutral",
       "rejects": "Rejects",
       "noGps": "No GPS",

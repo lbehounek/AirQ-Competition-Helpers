@@ -12,6 +12,7 @@ import {
   type MapPicksFile,
 } from '../handoff/mapPicksWriter'
 import type { PhotoMarker } from '../types/markers'
+import { matchPointsToCorridors } from '../corridors/matchPoints'
 
 function pm(over: Partial<PhotoMarker>): PhotoMarker {
   return { id: 'pm', lng: 14, lat: 50, name: 'x.jpg', ...over } as PhotoMarker
@@ -157,39 +158,54 @@ describe('buildMapPicks — set-break assignment (route TP)', () => {
   // Picks spread along the route; emission order is still by filename.
   const markers = () => [
     pm({ id: 'a', photoId: 'pid-a', name: 'a.jpg', flag: 'pick-track', lng: 0.5, lat: 0 }),
-    pm({ id: 'b', photoId: 'pid-b', name: 'b.jpg', flag: 'pick-turning', lng: 1.5, lat: 0 }),
+    pm({ id: 'b', photoId: 'pid-b', name: 'tp1.jpg', flag: 'pick-turning', lng: 1.5, lat: 0 }),
     pm({ id: 'c', photoId: 'pid-c', name: 'c.jpg', flag: 'pick-track', lng: 2.5, lat: 0 }),
   ]
 
+  /** The split as App passes it, with the matches of the answer sheet. */
+  const split = (photos: PhotoMarker[], breakWaypointName: string | null) =>
+    ({ waypoints: route(), breakWaypointName, trackMatchById: matchPointsToCorridors(photos, [], route()) })
+
   it('adds NO set field when no break is designated (default fill)', () => {
-    expect(buildMapPicks(markers(), route(), null).every(e => e.set === undefined)).toBe(true)
+    expect(buildMapPicks(markers(), split(markers(), null)).every(e => e.set === undefined)).toBe(true)
   })
 
-  it('adds NO set field when there is no route (waypoints omitted)', () => {
+  it('adds NO set field when there is no route (split omitted)', () => {
     expect(buildMapPicks(markers()).every(e => e.set === undefined)).toBe(true)
   })
 
   it('splits by route position — picks at/after the break TP → set2, before → set1', () => {
-    const byId = Object.fromEntries(buildMapPicks(markers(), route(), 'TP2').map(e => [e.photoId, e.set]))
+    const byId = Object.fromEntries(buildMapPicks(markers(), split(markers(), 'TP2')).map(e => [e.photoId, e.set]))
     expect(byId).toEqual({
       'pid-a': 'set1', // lng 0.5 — before TP2
-      'pid-b': 'set1', // lng 1.5 — before TP2
+      'pid-b': 'set1', // filed under TP1 — before TP2
       'pid-c': 'set2', // lng 2.5 — at/after TP2
     })
   })
 
-  it('partitions track and turning together via the single geographic cut', () => {
-    const result = buildMapPicks(markers(), route(), 'TP1')
+  it('moves both kinds of photos when the break moves', () => {
+    const result = buildMapPicks(markers(), split(markers(), 'TP1'))
     const byId = Object.fromEntries(result.map(e => [e.photoId, e.set]))
     expect(byId).toEqual({
       'pid-a': 'set1', // before TP1
-      'pid-b': 'set2', // turning pick, after TP1
+      'pid-b': 'set2', // turning pick filed under TP1
       'pid-c': 'set2', // track pick, after TP1
     })
   })
 
+  // LMC-N02, 2026-12-29.
+  it('sends a turning-point photo by its name, and without a set when the name says nothing', () => {
+    const photos = [
+      pm({ id: 'f', photoId: 'pid-f', name: 'tp1.JPG', flag: 'pick-turning', lng: 2.9, lat: 0 }),
+      pm({ id: 'u', photoId: 'pid-u', name: 'DSC_0123.JPG', flag: 'pick-turning', lng: 2.9, lat: 0 }),
+    ]
+    const byId = Object.fromEntries(buildMapPicks(photos, split(photos, 'TP2')).map(e => [e.photoId, e]))
+    expect(byId['pid-f'].set).toBe('set1') // taken near FP, filed under TP1
+    expect(byId['pid-u']).not.toHaveProperty('set')
+  })
+
   it('emits no set when the break name is not a current waypoint (stale break)', () => {
-    expect(buildMapPicks(markers(), route(), 'TP9').every(e => e.set === undefined)).toBe(true)
+    expect(buildMapPicks(markers(), split(markers(), 'TP9')).every(e => e.set === undefined)).toBe(true)
   })
 })
 

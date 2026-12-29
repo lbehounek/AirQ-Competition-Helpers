@@ -5,7 +5,7 @@ import type { MapProviderViewHandle, Overlay } from './map/MapProviderView'
 // DropZone removed; map area acts as drop target
 import type { GeoJSON } from 'geojson'
 // import { buildBufferedCorridor } from './corridors/bufferCorridor'
-import { DISCIPLINE_CONFIGS } from './corridors/preciseCorridor'
+import { corridorConfig } from './corridors/preciseCorridor'
 import type { Discipline } from './corridors/preciseCorridor'
 import { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
 
@@ -34,11 +34,9 @@ import {
   type MapStyleId,
 } from './config/mapProviders'
 import { calculateDistance } from './corridors/segments'
-import { matchPointsToCorridors as matchPointsToCorridorsPure, legKey } from './corridors/matchPoints'
+import { buildCourseMatcher } from './corridors/courseMatcher'
 import { measurableMarkers } from './corridors/measurableMarkers'
 import { matchPointsIncremental } from './corridors/markerMatchCache'
-import { extractStartName, extractEndName } from './corridors/extractStartName'
-import { buildRouteWaypoints } from './corridors/buildRouteWaypoints'
 import { useI18n } from './contexts/I18nContext'
 import { useCorridorSessionOPFS, type SaveStatus } from './hooks/useCorridorSessionOPFS'
 import type { PhotoFlag, PhotoLabel, GroundMarker, GroundMarkerType, GroundMarkerCallbacks } from './types/markers'
@@ -406,108 +404,26 @@ function App() {
   // Precision discipline labels photos numerically (1..20) per FAI rules;
   // rally / web / legacy stays on letters (A..T). Mirrors photo-helper.
   const availableLabels = useMemo(() => getLabelsForDiscipline(effectiveDiscipline), [effectiveDiscipline])
-  const effectiveConfig = useMemo(() => {
-    const base = DISCIPLINE_CONFIGS[effectiveDiscipline]
-    if (effectiveDiscipline === 'rally' && use1NmAfterSp) {
-      return { ...base, spAfterNm: 1.0 }
-    }
-    return base
-  }, [effectiveDiscipline, use1NmAfterSp])
-
-  // Precompute corridor polygons and start TP coordinates
-  const corridorPolygons = useMemo(() => {
-    type Ring = [number, number][]
-    const res: Array<{ name: string; ring: Ring; bbox: [number, number, number, number]; startName: string; startCoord?: [number, number] } > = []
-    const left = (session?.leftSegments && (session.leftSegments as any).features) ? (session.leftSegments as any).features : []
-    const right = (session?.rightSegments && (session.rightSegments as any).features) ? (session.rightSegments as any).features : []
-    const byName: Record<string, { left?: Ring; right?: Ring }> = {}
-    for (const f of left) {
-      const name = f.properties?.segment
-      if (!name) continue
-      byName[name] = byName[name] || {}
-      byName[name].left = f.geometry?.coordinates as Ring
-    }
-    for (const f of right) {
-      const name = f.properties?.segment
-      if (!name) continue
-      byName[name] = byName[name] || {}
-      byName[name].right = f.geometry?.coordinates as Ring
-    }
-    // Build lookup of exact point coords by name (SP, TP n)
-    const exactLookup: Record<string, [number, number]> = {}
-    if (session?.exactPoints && (session.exactPoints as any).features) {
-      for (const f of (session.exactPoints as any).features) {
-        const role = f.properties?.role
-        const nm = f.properties?.name
-        if (role === 'exact' && nm && Array.isArray(f.geometry?.coordinates)) {
-          const [lng, lat] = f.geometry.coordinates
-          exactLookup[nm] = [lng, lat]
-        }
-      }
-    }
-    for (const name of Object.keys(byName)) {
-      const pair = byName[name]
-      if (!pair.left || !pair.right || pair.left.length < 2 || pair.right.length < 2) continue
-      // normalize to 2D positions [lng, lat]
-      const left2D: [number, number][] = (pair.left as any[]).map((c: any) => [Number(c[0]), Number(c[1])] as [number, number])
-      const right2D: [number, number][] = (pair.right as any[]).map((c: any) => [Number(c[0]), Number(c[1])] as [number, number])
-      let ring: Ring = [...left2D, ...right2D.slice().reverse()]
-      // close ring after 2D normalization
-      if (ring.length && (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1])) {
-        ring.push([ring[0][0], ring[0][1]])
-      }
-      // ensure minimum valid ring size
-      if (ring.length < 4) continue
-      // bbox
-      let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity
-      for (const [lng, lat] of ring) {
-        if (lng < minLng) minLng = lng
-        if (lat < minLat) minLat = lat
-        if (lng > maxLng) maxLng = lng
-        if (lat > maxLat) maxLat = lat
-      }
-      const startName = extractStartName(name)
-      const startCoord = exactLookup[startName]
-      res.push({ name, ring, bbox: [minLng, minLat, maxLng, maxLat], startName, startCoord })
-    }
-    return res
-  }, [session?.leftSegments, session?.rightSegments, session?.exactPoints])
-
-  // Ordered route waypoints (SP, TP1, TP2, …, TPn, FP). Used by the
-  // matcher's leg-projection fallback (feedback 2026-05-03): when the
-  // corridor between TPn and TPn+1 was dropped because the leg is a
-  // dashed/scenic chain, photos in the gap need to be attributed to TPn
-  // (the preceding TP of the leg they're actually on), not to the
-  // geographically-closer TPn+1 startCoord of the NEXT corridor.
-  // Helper extracted to `corridors/buildRouteWaypoints.ts` so the ordering
-  // rule and the NaN-coord filter are unit-testable.
-  const routeWaypoints = useMemo(() => buildRouteWaypoints(session?.exactPoints), [session?.exactPoints])
-
-  // Set of legs already covered by a corridor, keyed `${from}→${to}`.
-  // A TIE-BREAK PREFERENCE ONLY — never an exclusion. See the `CoveredLegKey`
-  // doc-comment in corridors/matchPoints.ts for why the hard exclusion was
-  // removed (it misattributed 6 of 18 photos by up to 25.9 km on the MZB 2026
-  // rally) and why it must not come back. Built from the corridor names so a
-  // future change to the naming template only needs to update the
-  // `extractStartName`/`extractEndName` parsers.
-  const coveredLegs = useMemo(() => {
-    const set = new Set<string>()
-    for (const c of corridorPolygons) {
-      const from = extractStartName(c.name)
-      const to = extractEndName(c.name)
-      if (from && to) set.add(legKey(from, to))
-    }
-    return set
-  }, [corridorPolygons])
-
-  // Delegates to the pure helper in `corridors/matchPoints.ts` (unit-tested
-  // there). Kept as a hook-level `useCallback` so the `useMemo`s below get a
-  // stable reference.
-  const matchPointsToCorridors = useCallback(
-    (pts: ReadonlyArray<{ id: string; lng: number; lat: number }>) =>
-      matchPointsToCorridorsPure(pts, corridorPolygons, routeWaypoints, coveredLegs),
-    [corridorPolygons, routeWaypoints, coveredLegs],
+  const effectiveConfig = useMemo(
+    () => corridorConfig(effectiveDiscipline, use1NmAfterSp),
+    [effectiveDiscipline, use1NmAfterSp],
   )
+
+  // The course as the photo matcher sees it: the ordered waypoints with the drawn
+  // track of each leg, the corridors, and which legs have one. Built in
+  // `corridors/courseMatcher.ts`, which the save on leaving uses as well.
+  const course = useMemo(
+    () => buildCourseMatcher({
+      geojson: session?.geojson,
+      exactPoints: session?.exactPoints,
+      leftSegments: session?.leftSegments,
+      rightSegments: session?.rightSegments,
+    }, effectiveConfig),
+    [session?.geojson, session?.exactPoints, session?.leftSegments, session?.rightSegments, effectiveConfig],
+  )
+  const routeWaypoints = course.waypoints
+  // Stable as long as the course is, so the matches below can be cached by it.
+  const matchPointsToCorridors = course.match
 
   // Incremental: only markers whose position changed since the last pass with
   // the same matcher hit turf, so a flag toggle / label / rename costs nothing
@@ -914,10 +830,15 @@ function App() {
           // before sending would be dropped from the authoritative handoff file.
           // `resolveSetBreakName` applies the precision→no-break rule.
           const breakName = resolveSetBreakName(effectiveDiscipline, live.setBreakWaypointName)
+          const liveCourse = buildCourseMatcher(live, corridorConfig(effectiveDiscipline, !!live.use1NmAfterSp))
           scheduleWriteMapPicks(
             storage,
             competitionDir,
-            buildMapPicks(live.markers, buildRouteWaypoints(live.exactPoints), breakName),
+            buildMapPicks(live.markers, {
+              waypoints: liveCourse.waypoints,
+              breakWaypointName: breakName,
+              trackMatchById: liveCourse.match(measurableMarkers(live.markers)),
+            }),
             buildLabelsOutsidePicks(live.markers),
           )
         }
@@ -1004,12 +925,18 @@ function App() {
   useEffect(() => {
     if (!storage || !competitionDir) return
     // `setBreakWaypointName` (the route TP that starts set 2) stamps each pick
-    // with its target sheet by route position; `resolveSetBreakName` nulls it
+    // with its target sheet (see setSplit/partitionPicksBySet.ts); `resolveSetBreakName` nulls it
     // for precision (single-set) so the editor uses its default fill.
     const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
-    const picks = buildMapPicks(markers, routeWaypoints, breakName)
+    // The same matches as on the answer sheet, so a photo goes to the sheet of the
+    // leg it is printed with.
+    const picks = buildMapPicks(markers, {
+      waypoints: routeWaypoints,
+      breakWaypointName: breakName,
+      trackMatchById: markerCorridorMatchById,
+    })
     scheduleWriteMapPicks(storage, competitionDir, picks, buildLabelsOutsidePicks(markers))
-  }, [markers, storage, competitionDir, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
+  }, [markers, markerCorridorMatchById, storage, competitionDir, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
 
   // Pagehide-flush. Fire-and-forget per ADR-009 (async OPFS won't fully
   // settle before unload, but kicking the timer is strictly better than
@@ -1383,7 +1310,11 @@ function App() {
         scheduleWriteMapPicks(
           storage,
           competitionDir,
-          buildMapPicks(flaggedMarkers, routeWaypoints, breakName),
+          buildMapPicks(flaggedMarkers, {
+            waypoints: course.waypoints,
+            breakWaypointName: breakName,
+            trackMatchById: course.match(measurableMarkers(flaggedMarkers)),
+          }),
           buildLabelsOutsidePicks(flaggedMarkers),
         )
         await flushPendingMapPicks()
@@ -1401,7 +1332,7 @@ function App() {
       setSnack({ severity: 'error', text: t('app.loadSampleFailed') })
       return false
     }
-  }, [onFiles, handlePhotoFiles, persistMarkers, t, competitionId, storage, competitionDir, routeWaypoints, effectiveDiscipline, session?.setBreakWaypointName])
+  }, [onFiles, handlePhotoFiles, persistMarkers, t, competitionId, storage, competitionDir, course, effectiveDiscipline, session?.setBreakWaypointName])
 
   // Auto-import the bundled sample into the preloaded "VZOR – Plasy Blue"
   // competition the first time it's opened (main.js marks it `.sample-pending`).
@@ -1966,6 +1897,7 @@ function App() {
               // precision is single-set, so no break → no divider).
               setBreakWaypointName={effectiveSetBreakName}
               routeWaypoints={routeWaypoints}
+              trackMatchById={markerCorridorMatchById}
               // "Set 2 starts at" selector — the sole way to set the break.
               // Omitted for precision so the selector is hidden.
               onSetBreakChange={effectiveDiscipline === 'precision' ? undefined : handleSetBreakChange}

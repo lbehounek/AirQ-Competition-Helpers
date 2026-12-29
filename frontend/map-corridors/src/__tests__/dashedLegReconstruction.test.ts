@@ -471,3 +471,45 @@ describe('turning-point names', () => {
     expect(findNamedPoints(gj).unrecognised).toEqual([])
   })
 })
+
+// Found while testing courses with lines drawn backwards (2026-12-29): dashes were
+// joined only one after another in the file and in the direction of flight. The
+// others were deleted, and TP 5 of MZB 2026 moved by 7.7 km.
+describe('dashes in any order and direction (2026-12-29)', () => {
+  const NORTH_M = 1 / 111_195
+  /** Dashes of `lengthM` going north, each followed by a space of the same length. */
+  const dashes = (count: number, lengthM: number): [number, number][][] =>
+    Array.from({ length: count }, (_, i) => [[15, 50 + 2 * i * lengthM * NORTH_M], [15, 50 + (2 * i + 1) * lengthM * NORTH_M]])
+  const segmentsOf = (lines: [number, number][][]) => lines.map((coordinates, index) => ({ index, coordinates }))
+  const flip = (l: [number, number][]) => [...l].reverse()
+  const latitudes = (lines: [number, number][][]) =>
+    mergeDashRuns(segmentsOf(lines)).segments.map(s => s.coordinates.map(c => c[1]))
+
+  it('joins them into the same leg', () => {
+    for (const lengthM of [300, 1200]) {
+      const drawn = dashes(7, lengthM)
+      const whole = [drawn.flat().map(c => c[1])]
+      expect(latitudes(drawn)).toEqual(whole)
+      expect(latitudes(drawn.map(flip))).toEqual(whole)
+      expect(latitudes(drawn.map((l, i) => (i === 5 ? flip(l) : l)))).toEqual(whole)
+      const mixed = [3, 0, 5, 1, 6, 2, 4].map(i => (i % 2 ? flip(drawn[i]) : drawn[i]))
+      // From which end it is read does not matter, only that nothing is missing.
+      expect(latitudes(mixed).map(l => [...l].sort((a, b) => a - b))).toEqual(whole)
+      expect(mergeDashRuns(segmentsOf(mixed)).dashedSegmentIndices).toEqual(new Set([0]))
+    }
+  })
+
+  it('still leaves decorations and whole legs alone', () => {
+    const [a, b] = dashes(2, 300)
+    expect(latitudes([b, a])).toHaveLength(2)
+    // Side by side like the ticks of a scale: none continues another.
+    const ticks = [0, 1, 2, 3].map((i): [number, number][] => [[15, 50 + i * 200 * NORTH_M], [15.004, 50 + i * 200 * NORTH_M]])
+    expect(latitudes(ticks)).toHaveLength(4)
+    // Three legs of 9 km with spaces between them, not stored one after another.
+    const [first, second, third] = dashes(3, 9000)
+    expect(latitudes([first, third, second])).toHaveLength(3)
+    // Pieces of 1 km that touch are drawn already.
+    const touching = [0, 1, 2, 3].map((i): [number, number][] => [[15, 50 + i * 1000 * NORTH_M], [15, 50 + (i + 1) * 1000 * NORTH_M]])
+    expect(latitudes([touching[2], touching[0], touching[3], touching[1]])).toHaveLength(4)
+  })
+})

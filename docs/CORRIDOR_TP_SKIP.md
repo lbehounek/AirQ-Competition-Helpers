@@ -114,6 +114,50 @@ uncovered one. A second bug fed this: the SP leg's corridor name was hardcoded
 leg used the KML's own name (`TP 1` here), so the SP leg's key never matched the
 route and it was permanently treated as uncovered.
 
+### Update 2026-12-29: legs are the drawn track, not straight lines
+
+The attribution still measured to the straight line between two turning points.
+On a curved leg after a sharp turn that is the wrong leg: in `RF_RED.kml` the arc
+CP 13 → CP 14 runs up to 2.25 km from its straight line, and photos on its first
+1.8 km were given to CP 12 (LMC-N01). `legTracks.ts` now cuts the drawn track into
+one piece per leg and `matchPoints.ts` measures to that.
+
+- **The order and direction of the lines in the file do not matter.** Every leg
+  looks for its own way along the lines, forwards or backwards, for the whole route
+  at once, so a course that crosses itself keeps its legs apart. The first version
+  cut the lines as stored; a line drawn from its far end became a part of the next
+  leg and 111 of 382 points of `BLUE.kml` got a wrong turning point.
+- **A leg that is not really drawn stays a straight line:** more than half of it is
+  missing, or its way would run along lines of another leg. A line that belongs to
+  no leg (a diversion, a border) is left out.
+- **Dashes** up to 2 km are joined whatever their order and direction
+  (`linkDashes` in `segments.ts`). Lost dashes moved TP 5 of `MZB_2026_RED.kml` by
+  7.7 km when its lines were drawn backwards.
+- **A corridor decides about the photos inside it.** Inside two corridors the nearer
+  track wins. A leg takes a photo out of a corridor only when it has no corridor
+  itself (dashed, or one that could not be built) **and** may hold photos there: in
+  the first 5 NM (or 1 NM, by the option) after SP and 1 NM after a turning point
+  (0.5 NM in precision) it never does. By the rule, not by the gate drawn on a leg
+  too short for it.
+- **Known zone where two legs meet:** after a sharp turn the next leg runs back
+  through the end of the previous corridor, up to about 520 m in the shipped
+  files. Photos there belong to the previous corridor, as before: they lie inside
+  it, and the next leg may not hold photos in its first mile.
+- **One attribution for everything.** `courseMatcher.ts` builds the matcher from the
+  stored route; the answer sheet prints its result and the split into sets follows
+  it. Before, the split looked only for the nearest leg and near the break sent a
+  photo printed "from CP 12" to the sheet starting at CP 13.
+- The printed distance did not change its meaning: a **straight line** from the
+  turning point at the start of the leg to the photo, not a distance along the
+  track.
+
+Corridors are still built from the lines as stored, so a course with lines drawn
+backwards has fewer of them, and the map says which are missing.
+
+Guarded by `legTracks.test.ts`, `courseLineOrder.test.ts` (every line reversed, all
+reversed, shuffled) and `setFollowsAnswerSheet.test.ts` on every course file in the
+repository.
+
 ### Not usable as ground truth
 
 `Vzdálenosti.pdf` shipped with the competition data is **the app's own output**,
