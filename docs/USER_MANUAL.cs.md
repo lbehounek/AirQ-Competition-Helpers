@@ -93,6 +93,11 @@ Mapa zobrazuje vždy jen jednu trať. Když přetáhnete několik souborů trati
 první a aplikace ostatní vyjmenuje. Soubor, který je poškozený nebo neobsahuje trať,
 nic nezmění: dosavadní trať zůstane.
 
+Nahrávejte soubor, ve kterém je jen trať. Když jsou přes ni nakreslené tisíce dalších
+čar, aplikace nedokáže sledovat nakreslené úseky a každý bere jako přímou spojnici dvou
+bodů. Upozorní na to nad mapou; fotka u zakřiveného úseku pak může být změřená od
+nesprávného otočného bodu.
+
 V horní liště vidíte, jestli jsou změny **uložené**. Přechod na úvod nebo do editoru počká
 na poslední uložení.
 
@@ -129,7 +134,8 @@ Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se 
 - **Porovnání variant**: podržte Ctrl/Cmd a klikněte (nebo Shift+klik pro
   rozsah) na několik fotek téhož bodu a přes **Porovnat** vyberte nejlepší
   vedle sebe. Ostatní se odmítnou. Pokud vítězná fotka nemá štítek a měla ho právě
-  jedna z ostatních, převezme ho.
+  jedna z ostatních, převezme ho. Fotka otočného bodu ho nepřevezme, štítek se jen
+  uvolní.
 
 ### 3.4 Seznam fotek vpravo
 
