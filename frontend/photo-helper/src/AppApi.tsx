@@ -894,7 +894,7 @@ function AppApi() {
 
       // Post-export prompt: offer to clean up unused candidate photos so the
       // user doesn't accumulate them across competitions. ~3 MB per photo
-      // matches the heuristic in `competitionService.estimateCompetitionSize`.
+      // is a rough estimate.
       // Snapshot the specific candidate ids so adding more candidates between
       // dialog open and confirm doesn't sweep them away (PR #62 review IMP-4).
       if (candidatePhotos.length > 0) {

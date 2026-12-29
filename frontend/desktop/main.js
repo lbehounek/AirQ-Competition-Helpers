@@ -373,8 +373,8 @@ function safeHandle(channel, fn) {
 // marker, so the rest of the IPC surface stays instant:
 //   - `storage-init` is the first call every sub-app makes (photo-helper's
 //     CompetitionService.initialize → storage.init; map-corridors'
-//     ElectronStorage.init), and photo-helper rewrites an index that looks
-//     empty, so it must not run before the sample is in it.
+//     ElectronStorage.init). It holds back everything they do next, before the
+//     sample is in the index.
 //   - `competition-library` is the first call the start page makes
 //     (landing/src/services/desktopStorage.ts), and `competition-list` is what
 //     map-corridors' App.tsx calls directly at mount.
@@ -529,8 +529,8 @@ function normalizePathKey(absPath) {
 const storageFiles = createStorageFiles(getPhotoSessionsPath);
 
 // Initialize storage - create root and sessions directories
-// Gated on `sampleReady`: photo-helper rewrites an index that looks empty, and
-// this is the first call it makes.
+// Gated on `sampleReady`: the first call every sub-app makes, so nothing after it
+// sees an index without the sample.
 safeHandle('storage-init', afterSample(async () => storageFiles.init()));
 
 safeHandle('storage-ensure-session-dirs', (event, ...args) => storageFiles.ensureSessionDirs(...args));

@@ -334,8 +334,8 @@ describe('competitionService — candidate pool roundtrip', () => {
 
   // The candidate tray persists a thumbnail per photo at
   // `photos/thumbs/{id}.jpg`. Deleting the photo has to take its thumb with it
-  // or every cleanup leaks ~20 KB per candidate — bytes that
-  // `estimateCompetitionSize` does not count, so nothing would ever surface them.
+  // or every cleanup leaks ~20 KB per candidate, and
+  // nothing would ever surface them.
   it('deletePhotosByIds also removes the photo thumbnails', async () => {
     const { competitionService } = await import('../services/competitionService');
     const created = await competitionService.createCompetition(
