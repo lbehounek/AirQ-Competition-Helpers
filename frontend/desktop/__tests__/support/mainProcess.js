@@ -60,7 +60,8 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
       this.loaded = [];
       this.webContents = {
         id: windows.length + 1,
-        on: () => {},
+        events: new Map(),
+        on(name, handler) { this.events.set(name, handler); },
         session: { clearCache: async () => {} },
         setWindowOpenHandler: (handler) => { this.openHandler = handler; },
         openDevTools: () => {},
@@ -77,7 +78,15 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
     isVisible() { return this.visible; }
     restore() { calls.push('restore'); this.minimized = false; }
     focus() { calls.push('focus'); }
-    loadURL(url) { this.loaded.push(url); }
+    loadURL(url) {
+      this.loaded.push(url);
+      this.navigate();
+    }
+    reload() { this.navigate(); }
+    /** What Electron reports before a page goes away; also for frames and for `#anchors`. */
+    navigate(details = {}) {
+      this.webContents.events.get('did-start-navigation')?.({ isMainFrame: true, isSameDocument: false, ...details });
+    }
   }
 
   const electron = {

@@ -87,6 +87,9 @@ describe('writing a project file', () => {
       (token) => expect(api.projectFile.writePart(token, new Uint8Array(9))).rejects.toThrow(/More content/),
       (token) => expect(api.projectFile.writePart(token, 'text')).rejects.toThrow(/Invalid part/),
       () => api.goHome(),
+      // Ctrl+R, which goes around `openPage` (review of 2026-12-29), and a crashed page.
+      () => main.windows[0].reload(),
+      () => main.windows[0].webContents.events.get('render-process-gone')(),
       () => api.projectFile.startSave('b.zip', 4, A).then(({ token }) => api.projectFile.abortSave(token)),
     ];
     for (const giveUp of attempts) {
@@ -97,6 +100,24 @@ describe('writing a project file', () => {
       await vi.waitFor(() => expect(fs.readdirSync(path.dirname(target))).toEqual(['soubor.zip']));
       await expect(api.projectFile.writePart(token, new Uint8Array([3]))).rejects.toThrow(/no longer open/);
     }
+  });
+
+  it('goes on when only a frame loads or the address gets an anchor', async () => {
+    const { token } = await api.projectFile.startSave('a.zip', 4, A);
+    main.windows[0].navigate({ isMainFrame: false });
+    main.windows[0].navigate({ isSameDocument: true });
+    expect(await api.projectFile.writePart(token, new Uint8Array(4))).toEqual({ status: 'written' });
+    expect(await api.projectFile.finishSave(token)).toBe(target);
+  });
+
+  it('starts nothing for a page that went away while the native window was open', async () => {
+    fs.writeFileSync(target, 'dřívější záloha');
+    const answerAfterReload = async (answer) => { main.windows[0].reload(); return answer; };
+    main.user.saveFile = () => answerAfterReload({ filePath: target });
+    expect(await api.projectFile.startSave('a.zip', 4, A)).toEqual({ status: 'cancelled' });
+    main.user.pickFile = () => answerAfterReload({ canceled: false, filePaths: [target] });
+    expect(await api.projectFile.startOpen(A)).toEqual({ canceled: true });
+    expect(fs.readdirSync(path.dirname(target))).toEqual(['soubor.zip']);
   });
 
   it('says how much room there is before it writes anything', async () => {

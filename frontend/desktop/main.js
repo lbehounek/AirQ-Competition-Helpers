@@ -200,6 +200,15 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // Whoever was saving or opening a file is gone with the page, whatever took it away: a
+  // step to another app, a reload from the menu or by a key, or a crash. Listened for
+  // here, because a reload does not go through `openPage` (2026-12-29). Not waited for:
+  // it never fails, and leaving must not depend on a slow disk.
+  mainWindow.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) void projectFiles.closeAll();
+  });
+  mainWindow.webContents.on('render-process-gone', () => void projectFiles.closeAll());
+
   // Emitted when the window is closed
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -237,9 +246,6 @@ function buildCompetitionQuery(competitionId) {
  */
 async function openPage(url) {
   if (!mainWindow) return;
-  // Whoever was saving or opening a file is gone with the page. Not waited for: it never
-  // fails, and leaving must not depend on a slow disk.
-  void projectFiles.closeAll();
   if (isDev) {
     try {
       await mainWindow.webContents.session.clearCache();

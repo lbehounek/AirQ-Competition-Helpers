@@ -59,6 +59,8 @@ function createProjectFiles({ showSaveDialog, showOpenDialog }) {
   let saving = null;
   /** The file being read: `{ token, handle, size }`, or null. */
   let opened = null;
+  /** Counts the pages. A window that was open while the page went away belongs to nobody. */
+  let page = 0;
 
   /** The running save or opening; a token of an earlier one is refused. */
   const running = (current, token) => {
@@ -87,12 +89,13 @@ function createProjectFiles({ showSaveDialog, showOpenDialog }) {
      */
     async startSave(suggestedName, size, startDir) {
       if (!isWithin(size, 1, MAX_FILE_BYTES)) throw new Error('Invalid file size');
+      const askedBy = page;
       if (saving) await dropSave(saving);
       const { filePath } = await showSaveDialog({
         defaultPath: path.join(startDir, projectFileName(suggestedName)),
         filters: FILTERS,
       });
-      if (!filePath) return { status: 'cancelled' };
+      if (!filePath || askedBy !== page) return { status: 'cancelled' };
 
       const target = resolveLink(filePath);
       const dir = path.dirname(target);
@@ -104,7 +107,12 @@ function createProjectFiles({ showSaveDialog, showOpenDialog }) {
 
       const temp = tempPathFor(target);
       const handle = await fs.promises.open(temp, 'wx');
-      saving = { token: crypto.randomUUID(), handle, temp, target, size, written: 0 };
+      const save = { token: crypto.randomUUID(), handle, temp, target, size, written: 0 };
+      if (askedBy !== page) {
+        await dropSave(save);
+        return { status: 'cancelled' };
+      }
+      saving = save;
       return { status: 'ready', token: saving.token, fileName: path.basename(target) };
     },
 
@@ -152,12 +160,17 @@ function createProjectFiles({ showSaveDialog, showOpenDialog }) {
 
     /** Ask which file to open. Returns `{ canceled: true }` or `{ canceled: false, token, name, size }`. */
     async startOpen(startDir) {
+      const askedBy = page;
       const result = await showOpenDialog({ defaultPath: startDir, filters: FILTERS, properties: ['openFile'] });
       const filePath = result.canceled ? undefined : result.filePaths?.[0];
       if (!filePath) return { canceled: true };
       if (opened) await dropOpened(opened);
       const handle = await fs.promises.open(filePath, 'r');
       const { size } = await handle.stat();
+      if (askedBy !== page) {
+        await handle.close();
+        return { canceled: true };
+      }
       opened = { token: crypto.randomUUID(), handle, size };
       return { canceled: false, token: opened.token, name: path.basename(filePath), size };
     },
@@ -183,6 +196,7 @@ function createProjectFiles({ showSaveDialog, showOpenDialog }) {
 
     /** The page is gone, and with it everybody who could go on. */
     async closeAll() {
+      page += 1;
       if (saving) await dropSave(saving);
       if (opened) await dropOpened(opened);
     },

@@ -101,6 +101,25 @@ test('both apps save from their menu', async () => {
   }
 });
 
+// Review of 2026-12-29: Ctrl+R left a file as big as the competition next to the target.
+test('reloading the page in the middle of a save leaves nothing behind', async () => {
+  const { app, page, userDataDir } = launched;
+  const folder = path.join(userDataDir, 'cíl');
+  fs.mkdirSync(folder);
+  await answer(launched, { save: path.join(folder, 'velký.zip') });
+  await page.evaluate(async () => {
+    interface Files { startSave(name: string, size: number, id: string): Promise<{ token: string }>; writePart(token: string, bytes: Uint8Array): Promise<unknown> }
+    const { projectFile } = (window as unknown as { electronAPI: { projectFile: Files } }).electronAPI;
+    const { token } = await projectFile.startSave('a.zip', 100, 'comp-x');
+    await projectFile.writePart(token, new Uint8Array(50));
+  });
+  expect(fs.readdirSync(folder)).toEqual([expect.stringContaining('.airq-tmp')]);
+  // What the menu does.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.reload());
+  await expect.poll(() => fs.readdirSync(folder)).toEqual([]);
+  await expectStartPage(page);
+});
+
 test('a damaged file and a place without room are explained, and leave nothing', async () => {
   const { page, userDataDir } = launched;
   const damaged = path.join(userDataDir, 'poškozený.zip');
