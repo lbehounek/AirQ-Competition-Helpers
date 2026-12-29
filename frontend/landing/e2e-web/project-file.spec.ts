@@ -208,11 +208,14 @@ test.describe('with a competition open', () => {
   })
 
   test('a cancelled opening changes nothing, at the question or in the middle', async ({ page, context }) => {
-    // Slow enough to be cancelled: every photo takes a moment to be written.
+    // The third photo waits until the test lets it go, however slow or fast the machine is.
     await context.addInitScript(() => {
       const real = FileSystemFileHandle.prototype.createWritable
+      const test = window as unknown as { photosToHold: number; release: () => void }
+      const released = new Promise<void>((done) => { test.release = done })
+      test.photosToHold = Infinity
       FileSystemFileHandle.prototype.createWritable = async function (options) {
-        await new Promise((done) => setTimeout(done, 400))
+        if (/^(pm|photo)-/.test(this.name) && --test.photosToHold <= 0) await released
         return real.call(this, options)
       }
     })
@@ -224,10 +227,13 @@ test.describe('with a competition open', () => {
     expect(await stored(page)).toEqual(before)
 
     await choose(page, SAMPLE)
+    await page.evaluate(() => { (window as unknown as { photosToHold: number }).photosToHold = 3 })
     await act(page, 'open')
-    await expect(dialog(page, 'open')).toContainText(/Otevírám soutěž: fotka [2-6] z 7/)
+    await expect(dialog(page, 'open')).toContainText('Otevírám soutěž: fotka 2 z 7')
     await measure(page, 'opening')
     await act(page, 'cancel')
+    await expect(dialog(page)).toContainText('Ruším…')
+    await page.evaluate(() => (window as unknown as { release: () => void }).release())
     await expect(dialog(page)).toHaveCount(0)
     expect(await stored(page)).toEqual(before)
     await expect(heading(page)).toHaveText(SAMPLE_NAME)

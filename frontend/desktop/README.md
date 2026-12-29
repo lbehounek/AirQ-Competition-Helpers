@@ -111,7 +111,9 @@ magick convert -background none icons/icon.svg -resize 512x512 icons/icon.png
 2. **Custom Protocol** (`app://`) serves the built app files securely
 3. **Start page** (`app://home/`, built from `frontend/landing`) manages the competitions and opens both tools.
    It reaches the disk only through `preload.js`; the main process is the only writer of the list.
-   The Photo Editor reports each save by `competitions.reportSaved`
+   The Photo Editor reports each save by `competitions.reportSaved`; a competition opened from a
+   file is listed by `competitions.addOpened`. The file itself goes through the main process in
+   parts (`lib/projectFiles.js`), so that a large one is never whole in memory
 4. **electron-builder** packages everything into Windows executables
 
 ### One running instance
@@ -135,7 +137,8 @@ gitignored, so release builds contain none) is copied in the **background**
 after the window opens, not before it. The IPC channels that observe the
 competitions index — `competition-list`, `competition-library`,
 `competition-cleanup-candidates`, `storage-init`, `sample-is-pending`,
-`sample-clear-pending`, `navigate-to-app`, `competition-report-saved` — await that copy via `sampleReady`
+`sample-clear-pending`, `navigate-to-app`, `competition-report-saved`,
+`competition-add-opened`, `competition-remove-unfinished` — await that copy via `sampleReady`
 (`main.js`), so nothing can ever see an index without the sample. The logic
 itself lives in `lib/sampleCompetition.js` and is unit-tested; the *wiring* —
 that each of those channels is still wrapped in `afterSample` — is pinned by

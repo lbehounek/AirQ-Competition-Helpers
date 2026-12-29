@@ -38,6 +38,8 @@ const GATED_CHANNELS = [
   ['competition-list', "map-corridors' App.tsx mount call"],
   ['competition-cleanup-candidates', 'reads the index to suggest competitions for deletion'],
   ['competition-report-saved', "changes the index after each save of the Photo Editor"],
+  ['competition-add-opened', 'adds a competition opened from a file to the index'],
+  ['competition-remove-unfinished', 'removes a half-opened competition from the index'],
   ['storage-init', 'the first call every sub-app makes'],
   ['navigate-to-app', 'reads the index for the discipline query string'],
   ['sample-is-pending', 'reads the `.sample-pending` marker the copy writes'],
