@@ -265,7 +265,16 @@ export async function syncMapPicksOnce(
     // Taken out of precision's non-existent set 2 a moment ago. While it was
     // placed, un-picking it on the map did not touch it; being moved to the tray
     // by us must not turn that into a deletion (LPH-14, 2026-12-29).
-    if (local.returnedFromSet2) continue;
+    if (local.returnedFromSet2) {
+      // But its category came from the sheet it lay on, and the map no longer marks
+      // it. With `pick-turning` kept, the question before the PDF called it a turning
+      // point from the map for good, and nothing on the map could stop that.
+      if (local.flag === 'pick-turning' || local.flag === 'pick-track') {
+        await session.setCandidateFlag(local.id, 'pick');
+        updates++;
+      }
+      continue;
+    }
     await session.removeCandidate(local.id);
     deletes++;
   }

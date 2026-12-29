@@ -118,7 +118,7 @@ const address = (discipline: 'rally' | 'precision' | null, competitionId?: strin
 
 /** What Photo Placement leaves for the editor: the files and the list of picks. */
 async function sendFromMap(
-  id: string, picks: Array<{ photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: 'set1' | 'set2' }>,
+  id: string, picks: Array<{ photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: 'set1' | 'set2'; label?: string }>,
 ): Promise<void> {
   const compDir = { path: `/competitions/${id}` } as DirectoryHandle;
   const photosDir = await storage.getDirectoryHandle(compDir, 'photos', { create: true });
@@ -393,6 +393,173 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
     exportPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     expect(printed()[1].at(-1)).toBe('pm-19:FP');
+  });
+});
+
+/**
+ * The labels fix reads the map again right before the PDF, this one limits the sheet
+ * and asks about what is left over. Together: the answer has to come from the session
+ * AFTER that reading. None of these tests tells the page that the map has changed.
+ */
+describe('the map changed in the window next to the editor, then the PDF (2026-12-29)', () => {
+  const exportPdf = () => fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+  const exportAnyway = async () =>
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: cs.turningWaiting.exportAnyway }));
+  /** `id:label` of both sheets of the last PDF. */
+  const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2).flatMap(
+    set => (set as Sheets['set1']).photos.map(p => `${p.id}:${p.label}`));
+  const onSheets = (id: string, expected: string[]) => waitFor(async () => {
+    const { sets } = await onDisk(id);
+    expect([...ids(sets.set1.photos), ...ids(sets.set2.photos)]).toEqual(expected);
+  });
+  const text = (key: 'inCandidates' | 'onTrackSheets', count: number) => cs.turningWaiting[key].replace('{{count}}', String(count));
+
+  it('a turning point that has just come does not take over FP unseen', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, turningPicks(3));
+    address('precision', id);
+    await openEditor();
+    await onSheets(id, ['pm-0', 'pm-1', 'pm-2']);
+
+    await sendFromMap(id, turningPicks(4));
+    exportPdf();
+    expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
+    expect(generatePDF).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // Now the user has seen the order.
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(printed()).toEqual(['pm-0:SP', 'pm-1:TP1', 'pm-2:TP2', 'pm-3:FP']);
+  });
+
+  it('nor does a photo that the split of the map has just moved to the other page', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'rally' });
+    const picks = (last: 'set1' | 'set2') => [...turningPicks(2, 'set1'), { photoId: 'pm-x', set: last }, { photoId: 'pm-y', set: 'set2' as const }];
+    await sendFromMap(id, picks('set1'));
+    address('rally', id);
+    await openEditor();
+    await onSheets(id, ['pm-0', 'pm-1', 'pm-x', 'pm-y']);
+
+    await sendFromMap(id, picks('set2'));
+    exportPdf();
+    expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
+    expect(generatePDF).not.toHaveBeenCalled();
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(printed().at(-1)).toBe('pm-x:FP');
+  });
+
+  it('track photos: only labels that go by position hold the PDF back', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    const track = (...labels: string[]) => labels.map((label, i) => ({ photoId: `pm-${i}`, flag: 'pick-track' as const, label }));
+    await sendFromMap(id, track('', ''));
+    address('rally', id);
+    await openEditor();
+    await onSheets(id, ['pm-0', 'pm-1']);
+    await sendFromMap(id, track('', '', ''));
+    exportPdf();
+    expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
+    expect(generatePDF).not.toHaveBeenCalled();
+
+    // A letter of the map belongs to its photo, wherever that lies.
+    await sendFromMap(id, track('C', 'B', 'A', 'D'));
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(printed()).toEqual(['pm-0:C', 'pm-1:B', 'pm-2:A', 'pm-3:D']);
+  });
+
+  it('a photo that has just not fitted is asked about, and agreeing to it does not cover the next one', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, turningPicks(9));
+    address('precision', id);
+    await openEditor();
+    await onSheets(id, ids(photos('pm-', 9)));
+
+    await sendFromMap(id, turningPicks(10));
+    exportPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent(text('inCandidates', 1));
+    await sendFromMap(id, turningPicks(11));
+    await exportAnyway();
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(text('inCandidates', 2)));
+    expect(generatePDF).not.toHaveBeenCalled();
+    await exportAnyway();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(printed().at(-1)).toBe('pm-8:FP');
+  });
+
+  it('an unreadable map does not block the turning points, but says that one may be missing', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, turningPicks(3));
+    address('precision', id);
+    await openEditor();
+    await onSheets(id, ['pm-0', 'pm-1', 'pm-2']);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    storage.beforeRead = (read) => { if (read.kind === 'json' && read.name === MAP_PICKS_FILENAME) throw new Error('disk error'); };
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(cs.pdf.mapNotReadTurning)).toBeInTheDocument();
+  });
+
+  it.each(['precision', 'rally'] as const)('a track photo that became a turning point on the map is missed on its sheet (%s)', async (discipline) => {
+    const id = await store({ mode: 'turningpoint', discipline, track: sheets(photos('pm-t', 1)), turning: sheets(photos('pm-', 2)) });
+    const picks = (flag: 'pick-track' | 'pick-turning') => [...turningPicks(2), { photoId: 'pm-t0', flag, label: 'A' }];
+    await sendFromMap(id, picks('pick-track'));
+    address(discipline, id);
+    await openEditor();
+    await sendFromMap(id, picks('pick-turning'));
+    exportPdf();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(text('onTrackSheets', 1));
+    expect(dialog).not.toHaveTextContent(text('inCandidates', 0));
+    expect(generatePDF).not.toHaveBeenCalled();
+    await exportAnyway();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+  });
+
+  it('the same photo before the TRACK PDF: one question, the one about labels', async () => {
+    const id = await store({ mode: 'track', discipline: 'precision', track: sheets(photos('pm-t', 1)), turning: sheets(photos('pm-', 9)) });
+    await sendFromMap(id, [...turningPicks(10), { photoId: 'pm-t0', label: 'A' }]);
+    address('precision', id);
+    await openEditor();
+    await screen.findByTestId('candidate-thumb-pm-9');
+    exportPdf();
+    expect(await screen.findByRole('dialog', { name: cs.labelCheck.title })).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('a photo returned from set 2 is asked about only while the map marks it', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision', turning: sheets(photos('pm-', 2), photos('pm-b', 1)) });
+    await sendFromMap(id, [...turningPicks(2), { photoId: 'pm-b0' }]);
+    address('precision', id);
+    await openEditor();
+    await screen.findByTestId('candidate-thumb-pm-b0');
+    exportPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent(text('inCandidates', 1));
+
+    // As the message above the sheets advises: remove the mark on the map.
+    await sendFromMap(id, turningPicks(2));
+    await exportAnyway();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('candidate-thumb-pm-b0')).toBeInTheDocument(); // Kept all the same.
+  });
+
+  it('a photo returned from set 2 has the letter of the map', async () => {
+    const id = await store({
+      mode: 'track', discipline: 'precision',
+      track: sheets(photos('pm-a', 1, { label: '1' }), photos('pm-b', 1, { label: '2' })),
+    });
+    await sendFromMap(id, [{ photoId: 'pm-a0', flag: 'pick-track', label: '2' }, { photoId: 'pm-b0', flag: 'pick-track', label: '1' }]);
+    address('precision', id);
+    await openEditor();
+    await waitFor(async () => {
+      const { sets, candidates } = await onDisk(id);
+      expect([...sets.set1.photos, ...candidates!.photos].map(p => `${p.id}:${p.label}`)).toEqual(['pm-a0:2', 'pm-b0:1']);
+    });
   });
 });
 

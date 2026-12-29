@@ -59,10 +59,14 @@ const withoutTrayKeys = (photo: ApiPhoto): Omit<ApiPhoto, 'flag' | 'returnedFrom
  * import finds no room for it: with a plain 'pick' it would stop counting among
  * the turning points missing on the sheet (`findWaitingTurningPhotos`) until the
  * next sync with the map, which also corrects it if the map says otherwise.
+ * What the last sync already said wins over the sheet: a photo changed to a turning
+ * point on the map is taken off the TRACK sheet, and it is the turning-point sheet
+ * that misses it from then on.
  */
-const flagOnReturn = (photo: ApiPhoto, mode: ApiPhotoSession['mode']): CandidateFlag => {
+const flagOnReturn = (photo: ApiPhoto, session: ApiPhotoSession): CandidateFlag => {
   if (!photo.id.startsWith(PM_PHOTO_ID_PREFIX)) return 'pick';
-  return mode === 'turningpoint' ? 'pick-turning' : 'pick-track';
+  if (session.mapNotMeasured?.includes(photo.id)) return 'pick-turning';
+  return session.mode === 'turningpoint' ? 'pick-turning' : 'pick-track';
 };
 
 /**
@@ -96,7 +100,7 @@ export function promoteCandidateToSlot(
     // Swap: displaced slot photo returns to the tray as a pick.
     const displaced = photos[slotIndex];
     photos[slotIndex] = promoted;
-    const demoted: ApiPhoto = { ...displaced, flag: flagOnReturn(displaced, session.mode) };
+    const demoted: ApiPhoto = { ...displaced, flag: flagOnReturn(displaced, session) };
     return bumpVersion({
       ...session,
       sets: { ...session.sets, [setKey]: { ...set, photos } },
@@ -156,7 +160,7 @@ export function demoteSlotToCandidate(
   if (photo.isPlaceholder) return session;
 
   const remainingSlotPhotos = set.photos.filter((p) => p.id !== photoId);
-  const demoted: ApiPhoto = { ...photo, flag: flagOnReturn(photo, session.mode) };
+  const demoted: ApiPhoto = { ...photo, flag: flagOnReturn(photo, session) };
 
   return bumpVersion({
     ...session,

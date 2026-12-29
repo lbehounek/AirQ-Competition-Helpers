@@ -305,7 +305,9 @@
   "turningWaiting": {
     "message": "A turning-point page takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait in Candidates and will not be printed. Labels follow the order, so the last photo on the sheet is printed as FP. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
     "title": "Photos from the map are missing on the sheet",
-    "body": "Photos marked on the map as turning points are waiting in Candidates. Number of photos: {{count}}. They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
+    "inCandidates": "Photos marked on the map as turning points are waiting in Candidates. Number of photos: {{count}}.",
+    "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Drag them from there to Candidates and then onto the turning-point sheet.",
+    "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
     "back": "Go back",
     "exportAnyway": "Export anyway"
   },
@@ -323,11 +325,13 @@
       "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Photo Placement and send them to the editor, or remove those cells in the editor, then export again.",
       "generic": "Couldn't create the PDF. Please try again.",
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
-      "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again."
+      "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again.",
+      "sheetsChanged": "The PDF was not created yet: the photos on the sheets have just changed to match the map. Labels follow the order, so check the sheets and export again."
     },
     "mapNotRead": "The labels could not be read from the map. The PDF has the ones the editor read last. Compare them with the answer sheet.",
+    "mapNotReadTurning": "The map could not be read. The PDF has the turning-point photos the editor read last. Check that none is missing.",
     "progress": {
-      "readingMap": "Reading the labels from the map…",
+      "readingMap": "Reading the map…",
       "rendering": "Rendering photo {{done}} of {{total}}…",
       "composing": "Composing PDF…",
       "saving": "Saving…"

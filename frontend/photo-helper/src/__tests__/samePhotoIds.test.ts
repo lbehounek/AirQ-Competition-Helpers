@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { samePhotoIds } from '../utils/samePhotoIds';
+import type { ApiPhotoSession } from '../types/api';
+import { samePhotoIds, samePrintedPhotos } from '../utils/samePhotoIds';
 
 // `samePhotoIds` replaced four `JSON.stringify(...map(p => p.id))` comparisons
 // on `updateCurrentCompetition`'s hot path. The contract that matters is that
@@ -54,5 +55,22 @@ describe('samePhotoIds', () => {
       expect(samePhotoIds(a, b), `mismatch for ${JSON.stringify([a, b])}`)
         .toBe(stringifyOracle(a, b));
     }
+  });
+});
+
+describe('samePrintedPhotos (2026-12-29)', () => {
+  const session = (mode: 'track' | 'turningpoint', set1: string[], set2: string[] = []) =>
+    ({ mode, sets: { set1: { title: '', photos: ids(...set1) }, set2: { title: '', photos: ids(...set2) } } }) as unknown as ApiPhotoSession;
+
+  it.each([
+    ['the same sheets', session('turningpoint', ['a', 'b'], ['c']), true, true],
+    ['a photo added at the end', session('turningpoint', ['a', 'b', 'd'], ['c']), false, false],
+    ['two photos swapped', session('turningpoint', ['b', 'a'], ['c']), false, false],
+    ['a change on page 2, which precision does not print', session('turningpoint', ['a', 'b'], []), false, true],
+    ['the other mode', session('track', ['a', 'b'], ['c']), false, false],
+  ])('%s', (_name, other, rally, precision) => {
+    const seen = session('turningpoint', ['a', 'b'], ['c']);
+    expect(samePrintedPhotos(seen, other, false)).toBe(rally);
+    expect(samePrintedPhotos(seen, other, true)).toBe(precision);
   });
 });

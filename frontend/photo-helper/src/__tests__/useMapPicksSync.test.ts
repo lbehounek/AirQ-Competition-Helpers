@@ -578,6 +578,15 @@ describe('syncMapPicksOnce — delete path (ADR-019 cleanup)', () => {
     expect(session.removeCandidate).not.toHaveBeenCalled()
   })
 
+  it('2026-12-29: such a photo stops being a turning point of the map once the map does not mark it', async () => {
+    const storage = fakeStorage()
+    storage.readJSON.mockResolvedValue({ version: 1, updatedAt: 'x', picks: [] })
+    const session = fakeSession([{ ...existing('pm-returned'), flag: 'pick-turning', returnedFromSet2: true }])
+    await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
+    expect(session.setCandidateFlag).toHaveBeenCalledWith('pm-returned', 'pick')
+    expect(session.removeCandidate).not.toHaveBeenCalled()
+  })
+
   it('NEVER removes photo-helper-originated entries (no pm- prefix)', async () => {
     const storage = fakeStorage()
     storage.readJSON.mockResolvedValue({ version: 1, updatedAt: 'x', picks: [] })

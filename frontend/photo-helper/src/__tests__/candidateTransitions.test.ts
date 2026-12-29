@@ -162,6 +162,11 @@ describe('LPH-25 (2026-12-29): a map photo returning to the tray keeps its categ
     expect(flagOf(demoteSlotToCandidate(session, 'set1', 'own'), 'own')).toBe('pick');
     expect(flagOf(promoteCandidateToSlot(session, 'c1', 'set1', 1), 'own')).toBe('pick');
   });
+
+  it('taken off a track sheet because the map made it a turning point: waits as a turning point (2026-12-29)', () => {
+    const session = { ...makeSession([makePhoto('pm-1')], [], []), mode: 'track' as const, mapNotMeasured: ['pm-1'] };
+    expect(demoteSlotToCandidate(session, 'set1', 'pm-1').candidates?.photos[0].flag).toBe('pick-turning');
+  });
 });
 
 describe('demoteSlotToCandidate', () => {

@@ -63,6 +63,7 @@ import { generatePDF, type PdfProgress } from './utils/pdfGenerator';
 import { resolveDiscipline } from './utils/parseDiscipline';
 import type { Discipline } from './utils/parseDiscipline';
 import { buildPdfSets } from './utils/buildPdfSets';
+import { samePrintedPhotos } from './utils/samePhotoIds';
 import { computeSheetLabels, isMapPhoto, type SheetLabels } from './utils/sheetLabels';
 import { findLabelProblems, sameLabelProblems, type LabelCheckInput, type LabelProblems } from './utils/findLabelProblems';
 import { gridShapeFor } from './utils/gridShapeFor';
@@ -79,7 +80,7 @@ import type { ApiPhoto, ApiPhotoSession } from './types/api';
 /** What the user agreed to with "Export anyway". Anything beyond it is asked again. */
 interface ExportConsent {
   labels?: LabelProblems;
-  /** Ids of the turning-point photos the user agreed to leave out. */
+  /** Ids of the turning-point photos the user agreed to leave out, see `missingTurningIds`. */
   waitingTurning?: readonly string[];
 }
 
@@ -402,6 +403,9 @@ function AppApi() {
     [session, isPrecision],
   );
   const waitingTurningIds = waitingTurning?.ids ?? [];
+  // What the question before the PDF is about: those, and those on a track sheet.
+  // The message above the sheets is only about the first kind, which did not fit.
+  const missingTurningIds = [...waitingTurningIds, ...waitingTurning?.onTrackSheets ?? []];
   const [dismissedWaiting, setDismissedWaiting] = useState<readonly string[]>([]);
   if (dismissedWaiting.some(id => !waitingTurningIds.includes(id))) {
     setDismissedWaiting(dismissedWaiting.filter(id => waitingTurningIds.includes(id)));
@@ -425,7 +429,7 @@ function AppApi() {
   const labelProblems = useMemo(() => labelsInput && findLabelProblems(labelsInput), [labelsInput]);
   const [exportQuestion, setExportQuestion] = useState<'labels' | 'waitingTurning' | null>(null);
   if (exportQuestion === 'labels' && !labelProblems) setExportQuestion(null);
-  if (exportQuestion === 'waitingTurning' && waitingTurningIds.length === 0) setExportQuestion(null);
+  if (exportQuestion === 'waitingTurning' && missingTurningIds.length === 0) setExportQuestion(null);
 
   // Snackbar shown when smart-drop routes a slot-targeted batch into the
   // candidate tray (because the batch exceeded remaining slot capacity).
@@ -456,8 +460,8 @@ function AppApi() {
   // The step before it: waiting for the letters of the map.
   const [readingMap, setReadingMap] = useState(false);
   const exportBusy = readingMap || pdfProgress !== null;
-  // A PDF was made although the letters of the map could not be read again.
-  const [mapNotRead, setMapNotRead] = useState(false);
+  // A PDF of this kind was made although the map could not be read again.
+  const [mapNotRead, setMapNotRead] = useState<'track' | 'turningpoint' | null>(null);
 
   // Hint snackbar for cross-set slot→slot drags (out of scope in v1 per
   // docs/CANDIDATE_PHOTOS.md). Previously a silent no-op (PR #62 review I4).
@@ -894,28 +898,38 @@ function AppApi() {
       return;
     }
 
+    const input = labelsInputOf(live.session);
+    const labels = computeSheetLabels(input);
+    // The map has just added, removed or moved a photo, and the labels go by
+    // position: a photo added at the end would print as FP and the real one as TP,
+    // although the user has never seen that order. Let him look first. Letters from
+    // the map belong to the photo, so there the order does not matter.
+    if (!labels.usesMapLetters && !samePrintedPhotos(session, live.session, isPrecision)) {
+      setPdfError(t('pdf.error.sheetsChanged'));
+      return;
+    }
+
     // Asked whenever such a photo waits, also when a place on the sheet is free:
     // taking one photo off is the natural first step after "it does not fit", and
     // until the waiting one is placed the last photo is still printed as FP.
-    if (live.session.mode === 'turningpoint') {
-      const { ids } = findWaitingTurningPhotos(live.session, isPrecision);
-      if (ids.some(id => !accepted.waitingTurning?.includes(id))) {
-        setExportQuestion('waitingTurning');
-        return;
-      }
+    const missing = findWaitingTurningPhotos(live.session, isPrecision);
+    if (input.mode === 'turningpoint'
+      && [...missing.ids, ...missing.onTrackSheets].some(id => !accepted.waitingTurning?.includes(id))) {
+      setExportQuestion('waitingTurning');
+      return;
     }
-    const input = labelsInputOf(live.session);
     const problems = findLabelProblems(input);
     // Agreed to a list that is no longer the same: ask again with the new one.
     if (problems && !sameLabelProblems(problems, accepted.labels ?? null)) {
       setExportQuestion('labels');
       return;
     }
-    // An unreadable file must not stop the export, but old letters must not pass in
-    // silence either. Sheets without a photo from the map do not depend on it.
+    // An unreadable file must not stop the export, but old letters, or a turning point
+    // that was added on the map and is missing here, must not pass in silence either.
+    // Sheets without a photo from the map do not depend on it.
     const sheets = isPrecision ? [input.set1] : [input.set1, input.set2];
-    setMapNotRead(!mapRead && input.mode === 'track' && sheets.some(set => set.photos.some(isMapPhoto)));
-    await exportPdf(live.session, computeSheetLabels(input));
+    setMapNotRead(!mapRead && sheets.some(set => set.photos.some(isMapPhoto)) ? input.mode : null);
+    await exportPdf(live.session, labels);
   };
 
   /**
@@ -1677,11 +1691,13 @@ function AppApi() {
       </Snackbar>
 
       {/* Stays until closed: whoever prints this PDF has to know. */}
-      <Snackbar open={mapNotRead} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity="warning" variant="filled" onClose={() => setMapNotRead(false)} sx={{ maxWidth: 560 }}>
-          {t('pdf.mapNotRead')}
-        </Alert>
-      </Snackbar>
+      {mapNotRead && (
+        <Snackbar open anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+          <Alert severity="warning" variant="filled" onClose={() => setMapNotRead(null)} sx={{ maxWidth: 560 }}>
+            {t(mapNotRead === 'turningpoint' ? 'pdf.mapNotReadTurning' : 'pdf.mapNotRead')}
+          </Alert>
+        </Snackbar>
+      )}
 
       {/* Hint when the user tries an unsupported cross-set slot drag (PR #62
           review I4). The two-step via the tray works; this just tells them. */}
@@ -1745,11 +1761,12 @@ function AppApi() {
 
       {exportQuestion === 'waitingTurning' && (
         <WaitingTurningDialog
-          count={waitingTurningIds.length}
+          waiting={waitingTurningIds.length}
+          onTrackSheets={missingTurningIds.length - waitingTurningIds.length}
           onBack={() => setExportQuestion(null)}
           onExport={() => {
             setExportQuestion(null);
-            void handleGeneratePDF({ waitingTurning: waitingTurningIds });
+            void handleGeneratePDF({ waitingTurning: missingTurningIds });
           }}
         />
       )}

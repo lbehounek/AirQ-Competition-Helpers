@@ -305,7 +305,9 @@
   "turningWaiting": {
     "message": "Na stránku otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají v Kandidátech a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
     "title": "Na listu chybí fotky z mapy",
-    "body": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
+    "inCandidates": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}.",
+    "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Přetáhněte je odtud do Kandidátů a pak na list otočných bodů.",
+    "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
     "back": "Zpět",
     "exportAnyway": "Exportovat i tak"
   },
@@ -323,11 +325,13 @@
       "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v aplikaci Umístění fotek a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
-      "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte."
+      "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte.",
+      "sheetsChanged": "PDF se zatím nevytvořilo: fotky na listech se právě změnily podle mapy. Popisky jdou podle pořadí, proto listy zkontrolujte a export spusťte znovu."
     },
     "mapNotRead": "Štítky z mapy se nepodařilo načíst. V PDF jsou ty, které editor načetl naposledy. Porovnejte je s odpovědním listem.",
+    "mapNotReadTurning": "Mapu se nepodařilo načíst. V PDF jsou fotky otočných bodů, které editor načetl naposledy. Zkontrolujte, že žádná nechybí.",
     "progress": {
-      "readingMap": "Načítám štítky z mapy…",
+      "readingMap": "Načítám údaje z mapy…",
       "rendering": "Vykresluji fotku {{done}} z {{total}}…",
       "composing": "Sestavuji PDF…",
       "saving": "Ukládám…"

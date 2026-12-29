@@ -27,7 +27,18 @@ describe('findWaitingTurningPhotos', () => {
   });
 
   it('nothing waits in a session without a tray', () => {
-    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(9) }, true)).toEqual({ ids: [], pageFull: false, limit: 9 });
+    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(9) }, true)).toEqual({ ids: [], onTrackSheets: [], pageFull: false, limit: 9 });
+  });
+
+  it.each(['track', 'turningpoint'] as const)('2026-12-29: finds those on a track sheet, %s mode', (mode) => {
+    // a0 became a turning point on the map after it was placed; b0 lies on set 2.
+    const track = sheets(2, 1);
+    const session = mode === 'track'
+      ? { mode, sets: track, setsTurning: sheets(0), mapNotMeasured: ['a0', 'b0', 'pm-far'] }
+      : { mode, sets: sheets(0), setsTrack: track, mapNotMeasured: ['a0', 'b0', 'pm-far'] };
+    expect(findWaitingTurningPhotos(session, false).onTrackSheets).toEqual(['a0', 'b0']);
+    // Precision does not print set 2.
+    expect(findWaitingTurningPhotos(session, true).onTrackSheets).toEqual(['a0']);
   });
 
   it.each<[string, boolean, ApiPhotoSession['sets'], boolean]>([
@@ -37,7 +48,7 @@ describe('findWaitingTurningPhotos', () => {
     ['rally, 9', false, sheets(9), false],
     ['rally, one page of two full', false, sheets(3, 10), true],
   ])('%s: is a page full?', (_name, isPrecision, sets, pageFull) => {
-    const result = { ids: ['pm-1'], pageFull, limit: isPrecision ? 9 : 10 };
+    const result = { ids: ['pm-1'], onTrackSheets: [], pageFull, limit: isPrecision ? 9 : 10 };
     expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets, candidates: waiting }, isPrecision)).toEqual(result);
     // The same while the user looks at track photos, whose sheets do not count.
     expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(10, 10), setsTurning: sets, candidates: waiting }, isPrecision)).toEqual(result);

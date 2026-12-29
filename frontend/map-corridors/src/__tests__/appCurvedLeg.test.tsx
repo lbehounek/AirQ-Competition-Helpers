@@ -161,4 +161,30 @@ describe('App on a course with a curved leg', () => {
     await waitFor(() => expect(sessionApi.storage.writeJSON).toHaveBeenCalled())
     expect(lastWrittenSets()).toEqual(['set2'])
   })
+
+  // Two fixes of 2026-12-29 write into the same file: the sheet of a photo comes from
+  // its leg, the letters outside the picks from all markers. The letters are an
+  // optional argument, so a call without them would compile and only here be seen.
+  it('sends the sheet and the letters outside the picks together, both times', async () => {
+    const session = state.session as { markers: Record<string, unknown>[] }
+    const [onTheArc] = session.markers
+    session.markers = [
+      { ...onTheArc, label: 'A' },
+      { ...onTheArc, id: 'pm-2', photoId: 'pm-2', name: 'DSC_2.jpg', flag: 'neutral', label: 'B' },
+      { id: 'click-1', name: '', lng: onArc[0], lat: onArc[1], label: 'C' },
+    ]
+    const expected = {
+      picks: [{ photoId: 'pm-1', set: 'set2', label: 'A' }], otherLabels: { 'pm-2': 'B' }, markerLabels: ['C'],
+    }
+    const lastFile = () => (sessionApi.storage.writeJSON.mock.lastCall as unknown as [unknown, string, MapPicksFile])[2]
+
+    render(<App />)
+    await waitFor(() => expect(sessionApi.storage.writeJSON).toHaveBeenCalled())
+    expect(lastFile()).toMatchObject(expected)
+
+    sessionApi.storage.writeJSON.mockClear()
+    await act(async () => { (rec.panel.at(-1)!.onSendToEditor as () => void)() })
+    await waitFor(() => expect(sessionApi.storage.writeJSON).toHaveBeenCalled())
+    expect(lastFile()).toMatchObject(expected)
+  })
 })

@@ -5,6 +5,11 @@ import { getGridCapacity } from './getGridCapacity';
 export interface WaitingTurningPhotos {
   /** Map photos marked as turning points that are in the tray, on no sheet. */
   ids: string[];
+  /**
+   * Map photos marked as turning points that lie on a track sheet: they were put
+   * there as track photos and changed on the map afterwards.
+   */
+  onTrackSheets: string[];
   /** Whether a turning-point page is full, so that they could not get on it. */
   pageFull: boolean;
   /** How many photos one turning-point page takes. */
@@ -12,7 +17,8 @@ export interface WaitingTurningPhotos {
 }
 
 /**
- * Turning-point photos the map sent that wait in the candidate tray.
+ * Turning-point photos of the map that are on no turning-point sheet: they wait in
+ * the candidate tray, or they still lie on a track sheet.
  *
  * WHY it matters: turning points are labelled by their order and the last photo is
  * always FP. When the map sends ten to a precision sheet of nine, the tenth waits
@@ -28,18 +34,29 @@ export interface WaitingTurningPhotos {
  * while the user looks at track photos. The mark is the `pick-turning` flag, which
  * every sync renews. Only `pm-` photos count: about files the user added
  * themselves nobody said that they belong on the sheet.
+ *
+ * A placed photo has no flag, so for the track sheets the answer comes from
+ * `mapNotMeasured`, which every sync writes: the picks that are turning points. The
+ * check of the track labels lists the same photos, but only before the TRACK PDF.
  */
 export function findWaitingTurningPhotos(
-  session: Pick<ApiPhotoSession, 'mode' | 'sets' | 'setsTurning' | 'candidates'>,
+  session: Pick<ApiPhotoSession, 'mode' | 'sets' | 'setsTrack' | 'setsTurning' | 'candidates' | 'mapNotMeasured'>,
   isPrecision: boolean,
 ): WaitingTurningPhotos {
   const limit = getGridCapacity({ mode: 'turningpoint' }, isPrecision);
   const sheets = session.mode === 'turningpoint' ? session.sets : session.setsTurning;
   // Precision neither shows nor prints set 2.
-  const pages = isPrecision ? [sheets?.set1] : [sheets?.set1, sheets?.set2];
+  const printed = (of: typeof sheets) => (isPrecision ? [of?.set1] : [of?.set1, of?.set2]);
+  const pages = printed(sheets);
+  const trackPages = printed(session.mode === 'turningpoint' ? session.setsTrack : session.sets);
+  const turningOnMap = new Set(session.mapNotMeasured);
   return {
     ids: (session.candidates?.photos ?? [])
       .filter(p => p.flag === 'pick-turning' && p.id.startsWith(PM_PHOTO_ID_PREFIX))
+      .map(p => p.id),
+    onTrackSheets: trackPages
+      .flatMap(page => page?.photos ?? [])
+      .filter(p => turningOnMap.has(p.id))
       .map(p => p.id),
     pageFull: pages.some(page => (page?.photos.length ?? 0) >= limit),
     limit,
