@@ -249,7 +249,7 @@ function App() {
     setUse1NmAfterSp,
     setComputedData,
     commitRoute,
-    loadOriginalKmlText,
+    loadOriginalKml,
     isLoading,
     loadError,
     retryLoad,
@@ -1456,8 +1456,9 @@ function App() {
   const handleExportKML = useCallback(async () => {
     setExportingKml(true)
     try {
+      const original = await loadOriginalKml()
       const { kml, fromOriginal, failedIcons } = await createKmlExport({
-        originalKml: await loadOriginalKmlText(),
+        originalKml: original.text,
         route: session?.geojson ?? null,
         // As on the map: precision has a corridor on the left only.
         corridorLines: [
@@ -1475,7 +1476,7 @@ function App() {
       }
       // The route is complete either way, but the look and the extra content of
       // the source file are missing, so it must not pass in silence.
-      if (!fromOriginal && session?.originalKmlFile) {
+      if (!fromOriginal && original.expected) {
         setRouteNotice({ severity: 'warning', text: t('errors.originalKmlUnavailable') })
       }
       // Filename uses a slug of the competition name so a folder of exports
@@ -1509,7 +1510,7 @@ function App() {
     } finally {
       setExportingKml(false)
     }
-  }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKmlText, t, competitionId, competitionName, importedKmlDir])
+  }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKml, t, competitionId, competitionName, importedKmlDir])
 
   const handlePrintMap = useCallback(async () => {
     if (!mapRef.current) return

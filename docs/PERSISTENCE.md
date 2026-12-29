@@ -196,7 +196,9 @@ ignore the result:
   route and its export base together. `null` = a GPX, no base; absent = a session from
   an older version, which uses `original-kml.json`. Without a usable base the export is
   built from the stored route (`kmlExport/routeKml.ts`), so a lost file costs the look of
-  the source, never the export.
+  the source, never the export. `loadOriginalKml` tells a lost base from a route that never
+  had one (`null`, or an empty text in a session from an older version), and the export
+  warns about the former.
 - **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
   interrupted import leaves at most one chunk of unreferenced photo files.
 - **Leaving** through Home or the editor button also runs `saveEverything`, and asks

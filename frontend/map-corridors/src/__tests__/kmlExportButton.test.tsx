@@ -30,6 +30,7 @@ import App from '../App'
 import { I18nProvider } from '../contexts/I18nContext'
 import { DISCIPLINE_CONFIGS } from '../corridors/preciseCorridor'
 import { markTourSeen } from '../onboarding/mapCorridorsTour'
+import { parseTextToGeoJSON } from '../parsers/detect'
 import { prepareRoute } from '../routeImport/prepareRoute'
 
 const DIR = 'competitions/comp-1/corridors'
@@ -144,6 +145,38 @@ describe('the KML export button (2026-12-29)', () => {
     const [kml] = await exportKml()
     expect(await imported(kml)).toEqual(await imported(fixture('RED.kml')))
     await until(() => document.body.textContent!.includes('Původní soubor trati se nepodařilo přečíst'))
+  })
+
+  // A session from before 2.31.10 does not say whether its route had a KML.
+  it.each([
+    ['is damaged', '{"text":', true],
+    ['is missing', null, true],
+    ['never existed, the route was a GPX', '{"text":""}', false],
+    ['is fine', JSON.stringify({ text: fixture('RED.kml') }), false],
+  ])('warns for an older session only when the source is lost: it %s', async (_what, original, warns) => {
+    const route = await prepareRoute(new File([fixture('RED.kml')], 'x.kml'), DISCIPLINE_CONFIGS.rally)
+    if (!route.ok) throw new Error(route.reason)
+    await opfs.putText(`${DIR}/session.json`, session(route.route))
+    if (original !== null) await opfs.putText(`${DIR}/original-kml.json`, original)
+    await open()
+    expect(JSON.parse((await opfs.text(`${DIR}/session.json`))!)).not.toHaveProperty('originalKmlFile')
+    await exportKml()
+    await until(() => button('Exportovat KML')?.disabled === false)
+    expect(document.body.textContent!.includes('Původní soubor trati se nepodařilo přečíst')).toBe(warns)
+  })
+
+  it('keeps the start of a stored route that an old export came from', async () => {
+    const old = fixture('export-2.0.1/RED.kml')
+    await opfs.putText(`${DIR}/original-kml.json`, JSON.stringify({ text: old }))
+    await opfs.putText(`${DIR}/session.json`, session({ geojson: parseTextToGeoJSON(old, 'x.kml') }))
+    await open()
+    const stored = async () => JSON.parse((await opfs.text(`${DIR}/session.json`))!)
+    // Opening computes the route again and stores it.
+    for (let i = 0; i < 500 && !(await stored()).exactPoints; i++) await wait(10)
+    expect((await stored()).leftSegments.features).toHaveLength(6)
+    expect((await stored()).exactPoints.features[0].properties.name).toBe('SP')
+    const [kml] = await exportKml()
+    expect(kml.match(/<name>SP<\/name>/g)).toHaveLength(1)
   })
 
   it('shows that it works, takes no second click and reports a failure in the chosen language', async () => {

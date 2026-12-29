@@ -82,7 +82,7 @@ vi.mock('../hooks/useCorridorSessionOPFS', () => ({
     flushSession: vi.fn(async () => true),
     flushSessionOnUnload: vi.fn(),
     hasUnsavedSession: () => false,
-    loadOriginalKmlText: vi.fn(),
+    loadOriginalKml: vi.fn(),
   }),
 }))
 
