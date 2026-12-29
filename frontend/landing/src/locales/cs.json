@@ -17,6 +17,7 @@
     "confirmDelete": "Smazat",
     "cancelDelete": "Zrušit",
     "deleteConfirmText": "Soutěž „{{name}}“ se smaže i se všemi fotkami. Nelze to vrátit.",
+    "deleteOpenElsewhere": "Soutěž je právě otevřená na jiné kartě ({{apps}}). Smazáním se tam zavře a změny, které ještě nejsou uložené, se ztratí.",
     "gone": "Tato soutěž už neexistuje, nejspíš byla smazána v jiné kartě. Seznam je teď aktuální.",
     "deleteFailed": "Soutěž se nepodařilo smazat. Zkuste to prosím znovu.",
     "cleanupAction": "Vyčistit",

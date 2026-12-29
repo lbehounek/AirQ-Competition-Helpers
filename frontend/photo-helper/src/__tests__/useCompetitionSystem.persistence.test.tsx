@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhotoSession } from '../types/api';
-import { locales } from '../locales';
 import { resetCompetitionServiceCaches } from './support/testHelpers';
 import { InMemoryStorage } from './support/inMemoryStorage';
 
@@ -238,88 +237,6 @@ describe('useCompetitionSystem — persistence', () => {
       await result.current.updatePhotoState('set1', photoId, { brightness: 15 });
     });
     expect(savePhotoSpy).not.toHaveBeenCalled();
-  });
-
-  // The three navigation choke points. The add's queued task normally wins the
-  // race anyway, so what is pinned here is the ORDER, which is the actual contract: nothing that revokes blob URLs,
-  // reassigns the active competition or writes a tombstone may run before the
-  // owed payloads have been drained.
-  it.each([
-    ['createNewCompetition', 'createCompetition' as const,
-      (r: Awaited<ReturnType<typeof setup>>) => r.current.createNewCompetition('Next')],
-    ['switchToCompetition', 'setActiveCompetition' as const,
-      (r: Awaited<ReturnType<typeof setup>>, other: string) => r.current.switchToCompetition(other)],
-    ['deleteCompetition', 'deleteCompetition' as const,
-      (r: Awaited<ReturnType<typeof setup>>, other: string) => r.current.deleteCompetition(other)],
-  ])('%s drains owed writes first', async (_name, serviceMethod, run) => {
-    const result = await setup();
-    const first = result.current.currentCompetition!.id;
-    // A second competition, so switch/delete have a real target that is not
-    // the one the pending payload belongs to.
-    await act(async () => { await result.current.createNewCompetition('Second'); });
-
-    const { competitionService } = await import('../services/competitionService');
-    const flushSpy = vi.spyOn(competitionService, 'flushPendingWrites');
-    const opSpy = vi.spyOn(competitionService, serviceMethod);
-
-    await act(async () => { await run(result, first); });
-
-    expect(opSpy).toHaveBeenCalled();
-    expect(flushSpy).toHaveBeenCalledTimes(1);
-    expect(flushSpy.mock.invocationCallOrder[0])
-      .toBeLessThan(opSpy.mock.invocationCallOrder[0]);
-  });
-
-  // Regression, 2026-12-23 (side effect of review finding F1 of PR #151): a
-  // delete can now fail with files left behind. The competition then stays open,
-  // but its photo URLs had already been revoked, so every photo was broken.
-  it('keeps the photos of the open competition usable when its delete fails', async () => {
-    const result = await setup();
-    await seedPhoto(result);
-    const competitionId = result.current.currentCompetition!.id;
-    // Leave and come back, so the photo is one loaded with the competition.
-    await act(async () => { await result.current.createNewCompetition('Second'); });
-    await act(async () => { await result.current.switchToCompetition(competitionId); });
-    const url = result.current.session!.sets.set1.photos[0].url;
-    expect(createdUrls.has(url)).toBe(true);
-
-    // What OPFS does with a locked file: resolves, removes nothing.
-    const clearSpy = vi.spyOn(storageMock, 'clearDirectory').mockResolvedValue(undefined);
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    await act(async () => { await result.current.deleteCompetition(competitionId); });
-    expect(result.current.error).toBeTruthy();
-    expect(result.current.currentCompetition!.id).toBe(competitionId);
-    expect(createdUrls.has(url)).toBe(true);
-
-    // A delete that goes through still frees them.
-    clearSpy.mockRestore();
-    await act(async () => { await result.current.deleteCompetition(competitionId); });
-    expect(result.current.currentCompetition?.id).not.toBe(competitionId);
-    expect(createdUrls.has(url)).toBe(false);
-  });
-
-  // Regression, 2026-12-23 (review finding R2-4 of PR #151): the alert showed
-  // "Failed to delete competition: comp-…", in English also in the Czech UI.
-  it('names the competition in a translated message when its delete fails', async () => {
-    const result = await setup();
-    await act(async () => { await result.current.createNewCompetition('Plzeň 2026'); });
-    const { id, name } = result.current.currentCompetition!;
-    // Open another one: the name must be that of the deleted competition.
-    await act(async () => { await result.current.createNewCompetition('Second'); });
-
-    // What OPFS does with a locked file: resolves, removes nothing.
-    vi.spyOn(storageMock, 'clearDirectory').mockResolvedValue(undefined);
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await act(async () => { await result.current.deleteCompetition(id); });
-
-    expect(name).toBe('Plzeň 2026');
-    expect(result.current.error).toBe(`errors.competitionDeleteFailed:${JSON.stringify({ name })}`);
-    // The technical reason stays available for diagnosis.
-    expect(consoleSpy.mock.calls.flat().map(String).join('\n')).toContain('was not fully deleted');
-    // `t` is a stub here, so check that both languages really have the text.
-    for (const { errors } of Object.values(locales)) {
-      expect(errors.competitionDeleteFailed).toContain('{{name}}');
-    }
   });
 
   it('stores photo files still owed when the mode is switched', async () => {

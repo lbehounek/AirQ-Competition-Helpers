@@ -20,7 +20,7 @@ import { rasterizeGroundMarkerSet } from './utils/groundMarkerPng'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
 import { countBucket, saveFailureReporter, track, type TourStart } from '@airq/shared-usage'
-import { initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
+import { competitionTab, initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
 import { MapStyleSelector } from './components/MapStyleSelector'
 import { TOOL_BUTTON, toolButtonSx } from './components/toolButton'
 import { GROUND_MARKER_ICON } from './components/GroundMarkerIcons'
@@ -934,6 +934,14 @@ function App() {
       if (getLiveSession() === live && !hasUnsavedSession()) return true
     }
   }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
+
+  // Another tab takes this competition over (competitionTab.ts, 2026-12-29). Running
+  // imports are waited for as well: what they bring is in no file yet.
+  useEffect(() => competitionTab.onHandOver(async () => {
+    await enqueueRouteImport(async () => {})
+    await importQueue.whenIdle()
+    return saveEverything()
+  }), [enqueueRouteImport, importQueue, saveEverything])
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {

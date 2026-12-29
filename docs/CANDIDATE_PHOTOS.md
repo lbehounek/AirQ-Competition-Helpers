@@ -305,8 +305,7 @@ Body:   "You have N candidate photos that aren't in the final set.
 Buttons: [Keep candidates]  [Delete N candidates]
 ```
 
-Estimate ~3 MB per photo (matches the existing `estimateCompetitionSize`
-heuristic). Dialog dismisses if the user closes the PDF preview without
+Estimate ~3 MB per photo. Dialog dismisses if the user closes the PDF preview without
 acting.
 
 ---

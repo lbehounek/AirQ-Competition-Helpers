@@ -46,6 +46,8 @@ export interface ImportQueue {
   enqueue(count: number, task: (report: (doneInBatch: number) => void) => Promise<void>): Promise<void>
   /** Batches queued or running right now. `0` = idle. */
   readonly pending: number
+  /** Resolves once nothing is queued or running, batches added meanwhile included. */
+  whenIdle(): Promise<void>
 }
 
 /**
@@ -109,8 +111,14 @@ export function createImportQueue(
     })
   }
 
+  /** See `ImportQueue.whenIdle`. A failed batch counts as done: it told its own caller. */
+  async function whenIdle(): Promise<void> {
+    while (pending > 0) await runSerially(async () => {})
+  }
+
   return {
     enqueue,
     get pending() { return pending },
+    whenIdle,
   }
 }

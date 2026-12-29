@@ -36,12 +36,16 @@ function loadWithElectron(file, electron) {
  * the windows it created, its menu, and `request(url)` for its `app://` files.
  * `bridge()` is `window.electronAPI` as the real preload script makes it, and
  * `pickFolder` is what the user does in the native folder window.
+ *
+ * `alreadyRunning` starts it as a second copy of the app. `emit(name)` fires an event of
+ * `app`, and `calls` lists what was done to the app and its windows, in order.
  */
-export async function startMainProcess({ userData, resourcesPath }) {
+export async function startMainProcess({ userData, resourcesPath, alreadyRunning = false }) {
   const handlers = new Map();
   const appEvents = new Map();
   const external = [];
   const windows = [];
+  const calls = [];
   let menuTemplate = null;
   let serve = null;
   const user = { pickFolder: async () => ({ canceled: true, filePaths: [] }) };
@@ -61,8 +65,14 @@ export async function startMainProcess({ userData, resourcesPath }) {
     }
     static getAllWindows() { return windows; }
     once() {}
-    on() {}
+    on(name, handler) { if (name === 'closed') this.close = handler; }
     setMenu() {}
+    minimized = false;
+    visible = true;
+    isMinimized() { return this.minimized; }
+    isVisible() { return this.visible; }
+    restore() { calls.push('restore'); this.minimized = false; }
+    focus() { calls.push('focus'); }
     loadURL(url) { this.loaded.push(url); }
   }
 
@@ -73,7 +83,10 @@ export async function startMainProcess({ userData, resourcesPath }) {
       getPath: (name) => (name === 'userData' ? userData : path.join(userData, name)),
       getVersion: () => '0.0.0',
       on: (name, handler) => { appEvents.set(name, handler); },
-      quit: () => {},
+      quit: () => { calls.push('quit'); },
+      isReady: () => true,
+      requestSingleInstanceLock: () => !alreadyRunning,
+      releaseSingleInstanceLock: () => { calls.push('release'); },
     },
     BrowserWindow,
     protocol: { registerSchemesAsPrivileged: () => {}, handle: (_scheme, handler) => { serve = handler; } },
@@ -123,6 +136,8 @@ export async function startMainProcess({ userData, resourcesPath }) {
     },
     external,
     windows,
+    calls,
+    emit: (name) => appEvents.get(name)({}),
     /** Click a menu item, found by a predicate over its template. */
     clickMenu: (matches) =>
       menuTemplate.flatMap((m) => m.submenu ?? []).find(matches).click(),

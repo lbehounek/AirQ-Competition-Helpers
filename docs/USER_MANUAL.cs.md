@@ -266,6 +266,12 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 - Oba nástroje si předávají data jediným souborem `map-picks.json` na soutěž
   (jednosměrně, Map Corridors → Photo Helper). **Zrušení výběru** fotky v
   Map Corridors ji při dalším synchronizování odebere z editoru.
+- **Více karet prohlížeče:** mapu můžete mít na jedné kartě a editor na druhé. Stejný
+  nástroj se stejnou soutěží jde používat jen na jedné, aby si karty nepřepisovaly
+  změny. Druhá karta to oznámí a tlačítko **Pokračovat zde** soutěž převezme: první
+  karta nejdřív uloží rozdělanou práci a pak už nic neukládá.
+- **Aplikace pro Windows** běží jen jednou. Když ji spustíte znovu, ukáže se okno, které
+  už máte otevřené.
 - Není potřeba žádný server, účet ani internet (kromě mapových podkladů).
 
 ---
@@ -280,6 +286,9 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | „Uložená data mapy jsou poškozená“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**. Pokud to nepomůže, volba **Začít s prázdnou mapou** uloží poškozený soubor jako kopii vedle nového, trať a umístění fotek ale budete muset zadat znovu. |
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
+| „Soutěž už máte otevřenou na jiné kartě“ | Stiskněte **Pokračovat zde**, nebo se vraťte na druhou kartu. Když ji zavřete, soutěž se za pár sekund otevře sama. |
+| „Druhá karta neodpovídá“ | Přepněte se na druhou kartu, tím se probudí. Když stisknete **Pokračovat bez čekání**, změny, které neuložila, se ztratí. |
+| „Na druhé kartě se nepodařilo uložit všechny změny“ | Soutěž zůstala na druhé kartě a nic se neztratilo. Přepněte se na ni, uložte změny a zkuste to znovu. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
 | Mapový podklad je prázdný | Nastavte svůj **Mapbox token** v nastavení. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |

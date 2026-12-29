@@ -291,13 +291,13 @@ describe('a competition deleted on the start page while the editor is open', () 
   it('is saved under the lock the start page takes for renaming and deleting', async () => {
     const created = await storeCompetition('Otevřená');
     const loaded = (await competitionService.getCompetition(created.id))!;
-    const request = vi.fn(async (_name: string, run: () => Promise<unknown>) => run());
+    const request = vi.fn(async (_name: string, _options: LockOptions, run: () => Promise<unknown>) => run());
     vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: { request } } }));
     try {
       await competitionService.updateCompetition(loaded);
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(request).toHaveBeenCalledWith(`airq-session-${created.id}`, expect.any(Function));
+    expect(request).toHaveBeenCalledWith(`airq-session-${created.id}`, expect.anything(), expect.any(Function));
   });
 });

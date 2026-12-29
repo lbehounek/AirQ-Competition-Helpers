@@ -46,6 +46,16 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Web version:** the same competition open in the same tool in two tabs overwrote
+  its own changes. Now one tab has it; the other one says so and can take it over, after
+  the first one has saved its work. The map in one tab and the editor in another work
+  together as before.
+- **Windows app:** it could be started twice, and the two windows overwrote each other's
+  changes. A second start now shows the window that is already open.
+- **Both versions:** a change of the list of competitions could be lost when the start
+  page and the Photo Editor changed it at the same moment.
+- **Web version:** deleting a competition that is open in another tab closes it there; the
+  question before the delete says where it is open.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

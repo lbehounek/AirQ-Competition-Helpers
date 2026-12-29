@@ -4,8 +4,7 @@
 // in its three-line body — `afterSample` is trivially correct, but a channel
 // that forgets to use it silently reintroduces the bug (an IPC caller observing
 // `competitions-index.json` before the background sample copy has landed in it,
-// which for `storage-init` means photo-helper rewriting an index that only
-// LOOKS empty). `main.js` is the Electron main-process entry point and cannot be
+// so the sample is missing from the list or a change is made without it). `main.js` is the Electron main-process entry point and cannot be
 // `require`d here — it pulls in `electron` and calls `app.whenReady()` at module
 // scope, which is exactly why vitest.config.js scopes this suite to `lib/`. So
 // the wiring is asserted against the source text instead.
@@ -38,7 +37,8 @@ const GATED_CHANNELS = [
   ['competition-library', "the start page's first call"],
   ['competition-list', "map-corridors' App.tsx mount call"],
   ['competition-cleanup-candidates', 'reads the index to suggest competitions for deletion'],
-  ['storage-init', 'the first call every sub-app makes; photo-helper rewrites an empty-looking index'],
+  ['competition-report-saved', "changes the index after each save of the Photo Editor"],
+  ['storage-init', 'the first call every sub-app makes'],
   ['navigate-to-app', 'reads the index for the discipline query string'],
   ['sample-is-pending', 'reads the `.sample-pending` marker the copy writes'],
   ['sample-clear-pending', 'clearing the marker before the copy wrote it would strand the import'],

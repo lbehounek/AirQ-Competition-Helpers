@@ -6,6 +6,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeBrowser, installLocks } from '../../../shared-storage/__tests__/support/fakeBrowser'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
 
 const NOW = 'comp-1790000000000-aaaaaa'
@@ -113,22 +114,23 @@ describe('start page', { timeout: 60_000 }, () => {
     const path = `competitions/${NOW}/session.json`
     await putIndex([competition(NOW, 'Plzeň')], NOW)
     await opfs.putText(path, JSON.stringify({ competition_name: 'Plzeň', photos: 'older' }))
+    const browser = new FakeBrowser()
     let release!: () => void
     const editorDone = new Promise<void>((r) => { release = r })
-    const request = vi.fn(async (_name: string, run: () => Promise<unknown>) => { await editorDone; return run() })
-    vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: { request } } }))
+    void browser.open('editor').locks.request(`airq-session-${NOW}`, () => editorDone)
+    const uninstallLocks = installLocks(browser.open('start page'))
     try {
       await openPage()
       await click(button('Přejmenovat'))
       await type('form input', 'Plzeň 2027')
       await click(button('Uložit název'))
-      await until(() => expect(request).toHaveBeenCalledWith(`airq-session-${NOW}`, expect.any(Function)))
+      await until(() => expect(browser.queue.map((r) => r.name)).toEqual([`airq-session-${NOW}`]))
       await opfs.putText(path, JSON.stringify({ competition_name: 'Plzeň', photos: 'newer' }))
       release()
       await until(() => expect(find('h1').textContent).toBe('Plzeň 2027'))
       expect(JSON.parse((await opfs.text(path))!)).toMatchObject({ competition_name: 'Plzeň 2027', photos: 'newer' })
     } finally {
-      vi.unstubAllGlobals()
+      uninstallLocks()
     }
   })
 
@@ -227,21 +229,28 @@ describe('start page', { timeout: 60_000 }, () => {
   it('keeps an editor in another tab from saving until the deleted competition is off the list', async () => {
     await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
     await opfs.putText(`competitions/${NOW}/session.json`, '{}')
+    const browser = new FakeBrowser()
+    const uninstallLocks = installLocks(browser.open('start page'))
     let listedAtEnd: string[] = []
-    const request = vi.fn(async (_name: string, run: () => Promise<unknown>) => {
-      const result = await run()
-      listedAtEnd = (await stored()).competitions.map((c: { id: string }) => c.id)
-      return result
-    })
-    vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: { request } } }))
     try {
       vi.resetModules()
       const { landingStorage } = await import('../services/landingStorage')
+      // The editor wants to save while its files are being deleted.
+      const folder = (opfs.children.get('competitions') as MemoryDirectory).children.get(NOW) as MemoryDirectory
+      const remove = folder.removeEntry.bind(folder)
+      let editorSave: Promise<unknown> | null = null
+      folder.removeEntry = (...args: Parameters<typeof remove>) => {
+        editorSave ??= browser.open('editor').locks.request(`airq-session-${NOW}`, async () => {
+          listedAtEnd = (await stored()).competitions.map((c: { id: string }) => c.id)
+        })
+        return remove(...args)
+      }
       await landingStorage.deleteCompetition(NOW)
+      expect(editorSave).not.toBeNull()
+      await editorSave
     } finally {
-      vi.unstubAllGlobals()
+      uninstallLocks()
     }
-    expect(request.mock.calls.map(([name]) => name)).toEqual([`airq-session-${NOW}`])
     expect(listedAtEnd).toEqual([OLD])
   })
 

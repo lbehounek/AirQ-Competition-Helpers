@@ -54,12 +54,10 @@ What follows from it:
 - **A failed save does not undo the edit.** It stays on screen and `saveProblem`
   says what is not on disk; `SaveProblemAlert` names the photos and offers a
   retry. Any later successful save includes everything and clears it.
-- **Nothing unsaved is discarded silently.** Creating or opening another
-  competition is refused while something is unsaved. This is checked twice, before
-  loading the other one and right before it replaces the open one
-  (`replaceCompetition`), because the open one stays editable meanwhile. Leaving
-  the editor goes through `leaveEditor` (AppApi), which asks first
-  (`LeaveUnsavedDialog`).
+- **Nothing unsaved is discarded silently.** Leaving the editor goes through
+  `leaveEditor` (AppApi), which asks first (`LeaveUnsavedDialog`). The editor opens
+  one competition per page load; creating, renaming and deleting happen on the start
+  page only.
 - **Start-up ends in a competition or a `startupFailure`** (`not-found`,
   `unreadable`, `unsupported`, `storage`), shown by `StartupScreen`. A first
   competition is created only when none exist, never in place of one that could
@@ -70,9 +68,8 @@ What follows from it:
 ## Service-level rules
 
 - **One FIFO queue** (`@airq/shared-storage`'s `createSerialQueue`) orders
-  every writer of `session.json` and `competitions-index.json` in this
-  renderer. `writeJSON` promises no ordering across overlapping calls, and both
-  files are whole-file snapshots.
+  every write of `session.json` and every report to the list of competitions in this
+  page. `writeJSON` promises no ordering across overlapping calls.
 - **Latest snapshot per competition.** `updateCompetition` publishes its
   payload into `pendingSessionWrites` *before* enqueuing, then the first task
   of the burst writes whatever is owed and the rest find nothing and no-op.
@@ -88,12 +85,14 @@ What follows from it:
   tries it again.
 - **Files are deleted last.** The hook deletes the file of a removed photo only
   after the `session.json` without it is on disk.
-- **The index leaves the hot path.** The editor writes only `photoCount` and
-  `lastModified` into `competitions-index.json`. The name belongs to the start
-  page: an editor left open in another tab would put an old name back. The entry
-  is rewritten immediately when photoCount changed, otherwise at most every `INDEX_REFRESH_MS`
-  (10 s); a skipped `lastModified` is recorded in `indexDirty` and applied by
-  the next flush. Canvas edits change none of those fields.
+- **The index leaves the hot path.** The editor reports only `photoCount`, through
+  `services/competitionsList.ts`; the owner of the list adds `lastModified`. The name
+  belongs to the start page: the editor would put an old one back after a rename. The
+  report is made immediately when photoCount changed, otherwise at most every
+  `INDEX_REFRESH_MS` (10 s); an owed one is kept in `indexDirty` and made by the next
+  flush. Canvas edits change none of those fields.
+- **A list that cannot be updated is not a failed save.** The work is in
+  `session.json`; the count stays owed and is corrected later.
 - **`flushPendingWrites()`** retries session payloads left by failed writes,
   then applies the owed index patches. Per-entry isolation: one failure never
   blocks the others, a `NotFoundError` (directory gone) drops that payload for
@@ -104,10 +103,8 @@ What follows from it:
 | Invariant | Why |
 | --- | --- |
 | Public mutators enqueue **exactly once** | Two enqueues per call double the writes and reorder bursts. |
-| Private helpers (`writeSessionNow`, `writeIndexEntryNow`, `refreshIndexEntryIfNeeded`, `getCompetitionsIndex`, `saveCompetitionsIndex`) **never** enqueue | Re-entering the queue from inside a task deadlocks silently. |
+| Private helpers (`writeSessionNow`, `refreshIndexEntryIfNeeded`, `reportToList`) **never** enqueue | Re-entering the queue from inside a task deadlocks silently. |
 | Publish **before** the first `await` | A `pagehide` caller must have its payload owed even if the write never lands. |
-| The delete tombstone runs **inside** delete's queued task | FIFO then guarantees no earlier task is still holding a snapshot that would re-create the directory. |
-| ... and only once the folder is **empty** | After a failed delete the competition stays open. Dropping its owed payload would report an edit as saved without writing it. |
 | Only `publishCompetition` writes the live session | A second writer (an effect, a `setState` after a write) brings an older snapshot back and the next edit is built on it. |
 | Only the **newest** failed write is reported | An older failed snapshot is contained in the newer one, whose own result follows; reporting it would raise a false alarm. |
 
@@ -120,15 +117,13 @@ in progress (`runningSavesRef`; a photo whose write is about to fail is not in
 `saveProblem` yet), drains the service, retries what failed, and **returns what is
 still unsaved**, or null. It is called at every point where the renderer is about
 to stop running or the data underneath it is about to change. Only `pagehide` /
-visibility-hidden (nobody to ask) and delete (the user is discarding it) may
-ignore the result:
+visibility-hidden (nobody to ask) may ignore the result:
 
 - `pagehide` and `visibilitychange → hidden` (AppApi)
 - **Back to menu** / **Switch to placement**, desktop and web (`leaveEditor` in
   AppApi)
-- competition **create / switch / delete** (the hook) — always *before* any
-  `revokeSessionBlobUrls`, so queued photo files are written while their `blob:`
-  URLs are alive. A mode switch needs no flush, it keeps the URLs
+- **another tab takes the competition over** (`competitionTab.onHandOver`, web). The
+  result decides: with something unsaved the hand-over is refused
 - apply-to-all / sync-label-to-all flush the *editor* debounce (not the
   service queue) so the fan-out reads the value the user just set
 
@@ -136,9 +131,9 @@ ignore the result:
 
 ## Deleting and rebuilding the index
 
-- `deleteCompetition` empties the competition's folder but cannot remove it:
-  `StorageInterface` has no operation for that yet. On the web an empty
-  `competitions/comp-…/` folder therefore stays behind.
+- Only the start page deletes. On the web an empty `competitions/comp-…/` folder can
+  stay behind. The tools that have the competition open are closed first, see
+  [One tab per competition](#one-tab-per-competition-2026-12-29).
 - **A page left open may belong to a deleted competition** (another tab, the
   browser's Back button). `wasCompetitionDeleted` (shared-storage) says so when the
   list was read without it AND its folder has neither a `session.json` nor a map with
@@ -149,15 +144,9 @@ ignore the result:
   tabs (`withSessionLock`), so a long import cannot finish into an emptied folder. They then
   close it and drop what was owed: a file in the emptied folder would bring the
   competition back into the list.
-- A delete that leaves files behind (locked by another tab or program) fails and
-  the competition stays listed and, if it was, open. `forgetRemovedPhotos` then
-  narrows `storedPhotoIds` to the files that survived, so the next save rewrites
-  none of them. `session.json` may be gone by then; the next save writes it again.
-  A removed photo is written again if its picture is still readable (Windows app);
-  otherwise it is left out and reported as unsaved (web). Nothing is written until
-  that next save, so leaving right away can keep the competition without its
-  `session.json`.
-- `rebuildIndexFromDirs` (index missing or empty) skips folders without a single
+- A delete that leaves files behind (locked by another program) fails and the
+  competition stays listed.
+- The rebuild (index missing, empty or damaged) skips folders without a single
   file, so those leftovers do not come back as entries. A folder that has files
   but no readable `session.json` is listed under its folder name, last and not
   active, so its photos and route can still be reached or deleted.
@@ -171,6 +160,75 @@ ignore the result:
   The start page of the Windows app is the same page (`landing`); its
   `services/desktopStorage.ts` asks the main process for the candidates again
   before each delete, because only that process may write the index.
+
+---
+
+## One tab per competition (2026-12-29)
+
+Both tools keep a competition in memory and write it back whole. Open twice, each save
+replaced what the other tab had saved (STO-09). In a browser a tool therefore opens a
+competition only while it holds the browser's lock (Web Locks) `airq-tab-<app>-<id>`.
+The map and the editor have different locks: one in each tab is a normal way of work.
+
+| Where | What |
+| --- | --- |
+| `shared-storage/src/competitionTab.ts` | the state of this tab: `opening`, `open`, `elsewhere`, `handing-over`, `moved` |
+| `shared-storage/src/tabLocks.ts` | asking, holding and taking a lock; messages between tabs (`BroadcastChannel`) |
+| `shared-storage/src/writeGuard.ts` | asked by `opfsStorage.ts` before each write and delete, and again before a file is put in place |
+| `shared-shell/src/TabGate.tsx` | the screens; the app is mounted only in `open` and `handing-over` |
+
+- **Taking over.** The second tab asks. The first one locks its screen, finishes
+  running imports and saves (`onHandOver`), stops writing for good and frees the lock.
+  If something cannot be saved it refuses, keeps the competition and the second tab
+  says so.
+- **By force** only after the user confirms it, when the first tab has been silent for
+  4 s or saving for 20 s. It finds out when it wakes up; its writes are refused by then.
+  The short locks it may hang with (2 and 3 below) are taken from it as well
+  (`takeByForce`), otherwise the new tab could never save. They are not taken from the
+  start page, whose writes nothing refuses.
+- **"For good" means until a reload.** The first tab never becomes a writer again with
+  what it has in memory. "Load again and continue here" reloads the page.
+- **Closed or crashed** tab: the browser frees the lock and a waiting tab that is in
+  sight opens by itself, once the lock has been free for 3 s. A **reloaded** tab gets it
+  back within that time; a page that needs longer to load finds the competition open in
+  the waiting tab.
+- **A duplicated tab** is an ordinary second tab. A page returning from the back/forward
+  cache has to get the lock again, otherwise it shows the explanation. A page in that
+  cache that still holds the lock gives way to the next page of the same tab
+  (`airq-tab-left-<lock>` in `sessionStorage`), unless it is shown again meanwhile
+  (lock `airq-tab-back-<client>`).
+- **Deleting on the start page** first closes the competition in the other tabs. They
+  save nothing more and say that it was deleted. The question before the delete names
+  the tools that have it open. The clean-up offer skips competitions that are open.
+- **A browser without Web Locks** behaves as before: every tab opens and writes.
+- **Windows app:** there is one window, so no tab locks. The app runs only once per
+  data folder (`app.requestSingleInstanceLock` in `main.js`); a second start shows the
+  window of the running one.
+
+### The order of locks
+
+Always in this order, never the other way round. A later one is never held while an
+earlier one is being asked for, so two tabs cannot wait for each other.
+
+1. `airq-tab-<app>-<id>` — for as long as the tool is open
+2. `airq-session-<id>` (`withSessionLock`) — one save or one delete
+3. `airq-competitions-index` (`withIndexLock`) — one read-change-write of the list
+
+Nobody waits for 2 and 3 longer than 10 s (`lockRequest.ts`). Then the save, delete or
+change of the list fails like any other failed write: it is reported and can be repeated.
+
+### Who changes the list of competitions
+
+Reading the list, changing it and writing it back is one step under the index lock;
+without it, of two changes made at once one was lost (STO-10).
+
+- **Web:** the start page (`landingStorage.changeIndex`) and the editor
+  (`createWebList` in `services/competitionsList.ts`).
+- **Windows:** the main process only. The step is synchronous there. The editor reports
+  a save by one call, `competitions.reportSaved(id, photoCount)`, and
+  `storage-write-json` refuses the list from any page. The file format is unchanged.
+- A list the editor cannot read (`io` below) is never replaced; a damaged one is repaired
+  by the rules below, with a copy kept.
 
 ---
 
@@ -295,9 +353,17 @@ file that is only being created can still be left empty if the tab dies first.
   `competitionsIndexParity.test.js` — damaged and unreadable files.
 - `map-corridors/src/__tests__/sessionSafety.test.tsx` — the Map Corridors section
   above, with the real app over an in-memory file system.
+- `landing/e2e-web/two-tabs.spec.ts` — two tabs of one real Chromium: take-over, reload,
+  crash, hung tab, Back button, deletion, no Web Locks, phones.
+  `shared-storage/__tests__/competitionTab.test.ts`, `indexLock.test.ts` and
+  `landing/src/__tests__/locks.test.tsx` — the same rules and the order of locks.
+- `desktop/e2e/oneWriter.spec.ts` — the second start of the Windows app, and the
+  editor's report to the list.
+- `src/__tests__/competitionsList.test.ts`, `rebuiltIndex.test.ts` — the editor's side
+  of the list.
 - `src/__tests__/serialQueue.test.ts` — the ordering primitive.
 - `src/__tests__/competitionServiceWriteQueue.test.ts` — coalescing, index
-  throttle, flush isolation, delete tombstone, write ordering.
+  throttle, flush isolation, write ordering.
 - `src/__tests__/useCompetitionSystem.persistence.test.tsx` — failed saves,
   `flushPersistence`.
 - `src/__tests__/useCompetitionSystem.sourceOfTruth.test.tsx` — edits, mode

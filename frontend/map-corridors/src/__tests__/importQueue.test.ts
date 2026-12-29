@@ -101,6 +101,24 @@ describe('createImportQueue', () => {
     expect(queue.pending).toBe(0)
   })
 
+  it('says when it is idle, also after a failure and for batches added meanwhile (2026-12-29)', async () => {
+    const queue = createImportQueue(vi.fn())
+    const gate = deferred()
+    queue.enqueue(1, async () => { await gate.promise; throw new Error('boom') }).catch(() => {})
+    let idle = false
+    const waiting = queue.whenIdle().then(() => { idle = true })
+    await flush()
+    const later = deferred()
+    queue.enqueue(1, async () => { await later.promise })
+    gate.resolve()
+    await flush()
+    expect(idle).toBe(false)
+    later.resolve()
+    await waiting
+    expect(queue.pending).toBe(0)
+    await queue.whenIdle()
+  })
+
   it('still runs a batch queued behind one that rejected', async () => {
     const onProgress = vi.fn()
     const queue = createImportQueue(onProgress)

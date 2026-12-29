@@ -250,11 +250,7 @@
     "noActiveCompetition": "No active competition to add photos to",
     "setOverCapacity": "This set already has {{current}} photos but the cap is now {{cap}}. Please reload the competition or remove photos before adding more.",
     "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage.",
-    "updateFailed": "The change could not be made. Please try again.",
-    "competitionCreateFailed": "The new competition could not be created. Please try again.",
-    "competitionLoadFailed": "The competition could not be opened, so the previous one stays open. Its data was not changed.",
-    "competitionDeleteFailed": "The competition \"{{name}}\" could not be deleted. Please try again.",
-    "saveBeforeSwitching": "This competition has changes that are not saved yet. Save them first, otherwise they would be lost."
+    "updateFailed": "The change could not be made. Please try again."
   },
   "common": {
     "retry": "Retry",

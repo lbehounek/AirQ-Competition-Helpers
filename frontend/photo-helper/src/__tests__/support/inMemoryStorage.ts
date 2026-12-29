@@ -1,5 +1,5 @@
 /**
- * An in-memory `StorageInterface` double.
+ * An in-memory `SafeReadStorage` double.
  *
  * WHY it lives in `support/`: the write-path tests added for the persistence
  * work need the same adapter as `competitionServiceRoundtrip.test.ts` and
@@ -15,7 +15,7 @@
  * rules instead of inventing a divergent layout.
  */
 
-import type { DirectoryHandle, StorageInterface } from '@airq/shared-storage';
+import type { DirectoryHandle, ReadJSONResult, SafeReadStorage } from '@airq/shared-storage';
 import {
   savePhotoThumb as savePhotoThumbImpl,
   getPhotoThumb as getPhotoThumbImpl,
@@ -53,7 +53,7 @@ export function ensureChildDir(parent: Entry, name: string, create: boolean): En
   return child;
 }
 
-export class InMemoryStorage implements StorageInterface {
+export class InMemoryStorage implements SafeReadStorage {
   // Each directory handle has a stable `path` so the service can compare them
   // and the double can resolve back to the underlying entry.
   root: Entry = makeDir();
@@ -91,6 +91,19 @@ export class InMemoryStorage implements StorageInterface {
     const file = entry.children.get(name);
     if (!file || file.kind !== 'json') return null;
     return JSON.parse(JSON.stringify(file.data)) as T;
+  }
+
+  /**
+   * `readJSON` with its three outcomes. A stored `null` stands for a damaged file:
+   * that is how the tests break one.
+   */
+  async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
+    const entry = this.pathToEntry.get(dir.path);
+    if (entry?.kind !== 'dir' || !entry.children.has(name)) return { status: 'missing' };
+    const data = await this.readJSON<T>(dir, name);
+    return data === null
+      ? { status: 'unreadable', reason: 'parse', message: 'Unexpected end of JSON input', text: '' }
+      : { status: 'ok', data };
   }
 
   async savePhotoFile(photosDir: DirectoryHandle, photoId: string, file: File) {

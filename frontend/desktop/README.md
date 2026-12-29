@@ -110,8 +110,23 @@ magick convert -background none icons/icon.svg -resize 512x512 icons/icon.png
 1. **Electron** provides a Chromium-based window to run the web apps
 2. **Custom Protocol** (`app://`) serves the built app files securely
 3. **Start page** (`app://home/`, built from `frontend/landing`) manages the competitions and opens both tools.
-   It reaches the disk only through `preload.js`; the main process is the only writer of the list
+   It reaches the disk only through `preload.js`; the main process is the only writer of the list.
+   The Photo Editor reports each save by `competitions.reportSaved`
 4. **electron-builder** packages everything into Windows executables
+
+### One running instance
+
+The app runs once per data folder (`app.requestSingleInstanceLock()` in `main.js`). A
+second start ends at once and brings the window of the running one to the front: two
+copies would write over each other's work. The installer and the portable build share the
+data folder, so they count as one app; starting the portable build while the installed one
+runs shows the installed one.
+
+- The lock is freed in `will-quit`, so the app can be started again right after closing it.
+  The installer closes a running app before it replaces it and starts the new version
+  afterwards. There is no auto-updater.
+- A test or a second copy for development needs its own `--user-data-dir=<folder>`, as in
+  `e2e/electronApp.ts`.
 
 ### Startup
 
@@ -120,7 +135,7 @@ gitignored, so release builds contain none) is copied in the **background**
 after the window opens, not before it. The IPC channels that observe the
 competitions index — `competition-list`, `competition-library`,
 `competition-cleanup-candidates`, `storage-init`, `sample-is-pending`,
-`sample-clear-pending`, `navigate-to-app` — await that copy via `sampleReady`
+`sample-clear-pending`, `navigate-to-app`, `competition-report-saved` — await that copy via `sampleReady`
 (`main.js`), so nothing can ever see an index without the sample. The logic
 itself lives in `lib/sampleCompetition.js` and is unit-tested; the *wiring* —
 that each of those channels is still wrapped in `afterSample` — is pinned by
