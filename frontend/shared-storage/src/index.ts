@@ -51,6 +51,20 @@ export { createSerialQueue, type SerialQueue } from './serialQueue';
 // rename or delete it.
 export { wasCompetitionDeleted, withSessionLock } from './competitionFolder';
 
+// Every change of the list of competitions, wherever it is made.
+export { withIndexLock } from './indexLock';
+
+// One tab per app and competition: the tab of an app, and what the start page
+// needs before it deletes a competition that is open somewhere.
+export {
+  competitionTab,
+  createCompetitionTab,
+  CompetitionOpenElsewhereError,
+  type CompetitionTab,
+  type TabState,
+} from './competitionTab';
+export { appsWithOpenCompetition, closeCompetitionTabs, type TabApp } from './tabLocks';
+
 import type { SafeReadStorage, StorageType } from './types';
 import { OPFSStorage, opfsStorage } from './opfsStorage';
 import { ElectronStorage, electronStorage } from './electronStorage';

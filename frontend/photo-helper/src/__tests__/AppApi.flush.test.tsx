@@ -145,6 +145,7 @@ vi.mock('../onboarding/photoHelperTour', () => ({
   markTourSeen: vi.fn(),
 }));
 
+import { competitionTab } from '@airq/shared-storage';
 import AppApi from '../AppApi';
 
 /** A step in the bar at the top. */
@@ -275,5 +276,22 @@ describe('AppApi — candidate dirs across a competition switch', () => {
     // would not pass: B's candidates do reach the tray with B's dir.
     expect(trayRenders.some(r =>
       r.dirPath === '/competitions/comp-B/photos' && r.ids.join() === 'b1,b2')).toBe(true);
+  });
+});
+
+// STO-09, 2026-12-29: the same competition open in a second tab was overwritten.
+describe('AppApi — another tab takes the competition over', () => {
+  it('saves everything first and agrees only when all of it is stored', async () => {
+    const onHandOver = vi.spyOn(competitionTab, 'onHandOver');
+    render(<AppApi />);
+    const save = onHandOver.mock.lastCall![0];
+    vi.clearAllMocks();
+
+    await expect(save()).resolves.toBe(true);
+    expect(flushPendingEditorPicks).toHaveBeenCalledTimes(1);
+    expect(flushPersistence).toHaveBeenCalledTimes(1);
+
+    flushPersistence.mockResolvedValueOnce({ sessionFailed: true, photos: [] } as never);
+    await expect(save()).resolves.toBe(false);
   });
 });

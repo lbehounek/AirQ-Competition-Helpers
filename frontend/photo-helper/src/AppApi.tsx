@@ -41,7 +41,7 @@ import {
   flushPendingEditorPicks,
   scheduleWriteEditorPicks,
 } from './handoff/editorPicksWriter';
-import { getStorage, type DirectoryHandle } from '@airq/shared-storage';
+import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { GridSizedDropZone } from './components/GridSizedDropZone';
 import { PhotoGridApi } from './components/PhotoGridApi';
 import { EditableHeading } from './components/EditableHeading';
@@ -308,6 +308,12 @@ function AppApi() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [flushPersistence]);
+
+  // Another tab takes this competition over: see competitionTab.ts (2026-12-29).
+  useEffect(() => competitionTab.onHandOver(async () => {
+    await flushPendingEditorPicks();
+    return (await flushPersistence()) === null;
+  }), [flushPersistence]);
 
   // Where the user is leaving for, from the click until the page goes away or
   // they have to decide; saving a batch of photos can take seconds.

@@ -1,0 +1,407 @@
+// One tab per app and competition (STO-09, 2026-12-29).
+//
+// WHY: the map and the editor keep a competition in memory and write it back as a
+// whole. With the same one open in two tabs, each save replaced what the other tab
+// had saved. So a tab opens a competition only while it holds the browser's lock
+// for it (Web Locks), and the storage refuses the writes of a tab that lost it.
+// The map in one tab and the editor in another have different locks on purpose.
+//
+// The browser frees the lock when a tab closes, reloads or crashes. A live tab
+// gives it up when another one asks for it, after saving; a tab that does not
+// answer can have it taken. See docs/PERSISTENCE.md, "One tab per competition".
+import {
+  askForLock,
+  browserTabEnvironment,
+  holdLock,
+  tabLockName,
+  type AskProgress,
+  type GiveUpReason,
+  type HeldLock,
+  type TabApp,
+  type TabChannel,
+  type TabEnvironment,
+  type TabMessage,
+} from './tabLocks';
+import { setWriteGuard, type WriteGuard } from './writeGuard';
+
+/** What the page should show. */
+export type TabState =
+  /** Asking the browser; takes a moment only after a reload. */
+  | { phase: 'opening' }
+  /** The competition is ours: show the app. */
+  | { phase: 'open' }
+  /** Open in another tab. `asking` is set after the user chose to continue here. */
+  | { phase: 'elsewhere'; asking: AskProgress | null; refused: boolean }
+  /** Another tab asked for it: the app stays on screen, locked, and saves. */
+  | { phase: 'handing-over' }
+  /**
+   * Given up for good. Nothing this page still does can be saved. `saved` is false
+   * when the competition was taken by force, so its last changes may be missing.
+   */
+  | { phase: 'moved'; reason: GiveUpReason; saved: boolean };
+
+export interface CompetitionTab {
+  getState: () => TabState;
+  subscribe: (onChange: () => void) => () => void;
+  /**
+   * Open the competition `id` in this tab as soon as no other tab has it. Call it
+   * once per page, before the app reads anything.
+   */
+  start: (app: TabApp, id: string) => Promise<void>;
+  /** The user wants to continue here: ask the other tab to save and give it up. */
+  takeOver: () => Promise<void>;
+  /** The other tab does not answer, or takes too long: go on without it. */
+  takeOverByForce: () => Promise<void>;
+  /** In a tab that gave the competition up: load the page again and take it back. */
+  reopenHere: () => void;
+  /**
+   * Set what saves the work of the app before it gives the competition up. It
+   * resolves to false when something could not be saved; the tab then keeps it.
+   * Returns a function that removes it.
+   */
+  onHandOver: (save: () => Promise<boolean>) => () => void;
+}
+
+/** Thrown by every write of a tab that does not have the competition. */
+export class CompetitionOpenElsewhereError extends Error {
+  override name = 'CompetitionOpenElsewhereError';
+}
+
+/** A confirmation from the browser that the lock is ours holds for this long. */
+const CONFIRMED_FOR_MS = 1000;
+
+/** sessionStorage: take the competition over right after the reload. */
+const REOPEN_KEY = 'airq-tab-reopen';
+/**
+ * sessionStorage: which page of this tab was put aside for the Back button, and may
+ * hold the lock there. Written only while leaving, so a duplicated tab has none.
+ */
+const LEFT_KEY = 'airq-tab-left';
+
+/** Read a note this tab left for its next page, and remove it. */
+function takeNote(key: string): string | null {
+  try {
+    const value = window.sessionStorage.getItem(key);
+    window.sessionStorage.removeItem(key);
+    return value;
+  } catch {
+    return null; // refused by the browser; the notes only save the user a click
+  }
+}
+
+/** Leave a note for the next page of this tab. */
+function leaveNote(key: string, value: string): void {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // as above
+  }
+}
+
+/** Id of the competition whose folder `path` is in, or null for shared files. */
+const competitionOfPath = (path: string): string | null =>
+  /\/(?:competitions|sessions)\/([^/]+)/.exec(path)?.[1] ?? null;
+
+/** Let the page show a new state before going on. */
+const nextTask = () => new Promise<void>((done) => setTimeout(done, 0));
+
+/** Create the tab object. The apps share one, `competitionTab`; tests make their own. */
+export function createCompetitionTab(
+  getEnvironment: () => TabEnvironment = browserTabEnvironment,
+  reload: () => void = () => window.location.reload(),
+  installGuard: (guard: WriteGuard | null) => void = setWriteGuard,
+): CompetitionTab {
+  let env = getEnvironment();
+  let state: TabState = { phase: 'opening' };
+  const listeners = new Set<() => void>();
+  let lockOf = (id: string) => id;
+  let wanted = '';
+  let channel: TabChannel | null = null;
+  let save: () => Promise<boolean> = async () => true;
+
+  /** Locks held now: the one of the open competition, plus any the app wrote to. */
+  const held = new Map<string, HeldLock>();
+  /** The same names, kept after they are given up, to recognise a late question. */
+  const ours = new Set<string>();
+  /** How the browser calls this page in the list of locks. */
+  let clientId: string | undefined;
+  let confirmedAt = 0;
+  let confirming: Promise<void> | null = null;
+
+  /** Writes running now, and who waits for the last one to end. */
+  let running = 0;
+  let onIdle: Array<() => void> = [];
+
+  /** Requests the running hand-over has to answer. */
+  const requests = new Set<string>();
+  let handOverReason: GiveUpReason = 'take-over';
+  let lastRefused = '';
+  let stopAsking: AbortController | null = null;
+  let looking = false;
+  let lookAgain: ReturnType<typeof setInterval> | undefined;
+
+  const show = (next: TabState) => {
+    state = next;
+    listeners.forEach((notify) => notify());
+  };
+  const answer = (request: string, text: 'saving' | 'refused') =>
+    channel?.postMessage({ type: 'answer', request, answer: text } satisfies TabMessage);
+  const mayWrite = () => state.phase === 'open' || state.phase === 'handing-over';
+
+  /** Give everything up. From here on every write of this page is refused. */
+  function giveUp(saved: boolean) {
+    const locks = [...held.values()];
+    held.clear();
+    show({ phase: 'moved', reason: handOverReason, saved });
+    // After the state, so that no write can slip in once the lock is free.
+    locks.forEach((lock) => lock.release());
+  }
+
+  /** Remember a granted lock and notice when somebody takes it by force. */
+  function keep(lock: HeldLock) {
+    held.set(lock.name, lock);
+    ours.add(lock.name);
+    void lock.stolen.then(() => { if (held.get(lock.name) === lock) giveUp(false); });
+  }
+
+  /**
+   * Ask the browser whether the locks are still ours, and give up when they are not.
+   *
+   * WHY not rely on being told: a tab the browser froze can wake up in the middle
+   * of a write, before it hears that its lock was taken meanwhile.
+   */
+  function confirm(): Promise<void> {
+    confirming ??= (async () => {
+      const names = [...held.keys()];
+      const askedAt = Date.now();
+      try {
+        const { held: all = [] } = await env.locks!.query();
+        const mine = names.every((name) =>
+          !held.has(name) || all.some((lock) => lock.name === name && lock.clientId === clientId));
+        if (mine) confirmedAt = askedAt;
+        else if (mayWrite()) giveUp(false);
+      } catch (err) {
+        // Says nothing about the lock; being told still works.
+        console.warn('The locks of this tab could not be checked:', err);
+      } finally {
+        confirming = null;
+      }
+    })();
+    return confirming;
+  }
+  const isConfirmed = () => Date.now() - confirmedAt < CONFIRMED_FOR_MS;
+
+  /** Locks asked for by a write, so that parallel writes ask once. */
+  const claims = new Map<string, Promise<void>>();
+
+  /**
+   * Make sure this tab has the competition it is about to write to. Normally it has:
+   * the exception is a competition the app created or chose itself after it started.
+   * Does not wait, so it cannot block a write that holds other locks.
+   */
+  function claim(name: string): Promise<void> {
+    if (held.has(name)) return Promise.resolve();
+    const claimed = claims.get(name) ?? (async () => {
+      const lock = await holdLock(env.locks!, name, { ifAvailable: true });
+      if (!lock) throw new CompetitionOpenElsewhereError('The competition is open in another tab');
+      if (mayWrite()) keep(lock);
+      else lock.release();
+    })().finally(() => claims.delete(name));
+    claims.set(name, claimed);
+    return claimed;
+  }
+
+  const refuseWrite = () => new CompetitionOpenElsewhereError('The competition continues in another tab');
+
+  const guard: WriteGuard = async (path, run) => {
+    if (!mayWrite()) throw refuseWrite();
+    running += 1;
+    try {
+      const id = competitionOfPath(path);
+      // Started now and awaited only before the file changes: the last save of a
+      // closing page has no time for one more question in front of it.
+      const allowed = (async () => {
+        if (id) await claim(lockOf(id));
+        if (!isConfirmed()) await confirm();
+      })();
+      allowed.catch(() => {}); // reported by `check`, if the write gets that far
+      const check = async () => {
+        await allowed;
+        // Again when the write took long, or the browser froze the page in it.
+        if (!isConfirmed()) await confirm();
+        if (!mayWrite()) throw refuseWrite();
+      };
+      return await run(check);
+    } finally {
+      running -= 1;
+      if (running === 0) onIdle.splice(0).forEach((done) => done());
+    }
+  };
+
+  /** The page that holds the lock now, as the browser calls it. */
+  const holderOf = async (name: string) =>
+    (await env.locks!.query()).held?.find((lock) => lock.name === name)?.clientId;
+  /** What identifies this page to the next one of the same tab. */
+  const note = (holder: string | undefined) => `${wanted} ${holder}`;
+
+  /** The competition is ours: remember it and show the app. */
+  async function open(lock: HeldLock) {
+    stopAsking?.abort();
+    clearInterval(lookAgain);
+    clientId = await holderOf(lock.name);
+    confirmedAt = 0;
+    keep(lock);
+    show({ phase: 'open' });
+  }
+
+  /** Is anybody still waiting for this lock? The one who asked may be gone. */
+  const isWaitedFor = async (name: string) =>
+    ((await env.locks!.query()).pending ?? []).some((lock) => lock.name === name);
+
+  /** Save, then give the competition up; or keep it when it could not be saved. */
+  async function handOver(lockName: string) {
+    const stillHere = () => state.phase === 'handing-over';
+    show({ phase: 'handing-over' });
+    // The screen is locked by now, which also ends the typing in a text field, and
+    // the app has put its last change into the work to be saved.
+    await nextTask();
+    while (stillHere()) {
+      // Before a deletion there is nothing to protect: the user has confirmed it.
+      if (handOverReason === 'take-over') {
+        const saved = await save().catch((err: unknown) => {
+          console.error('Saving before another tab takes over failed:', err);
+          return false;
+        });
+        if (!stillHere()) return;
+        if (!saved && handOverReason === 'take-over') {
+          requests.forEach((request) => { lastRefused = request; answer(request, 'refused'); });
+          break;
+        }
+      }
+      if (!await isWaitedFor(lockName)) break;
+      if (running === 0) {
+        if (stillHere()) giveUp(true);
+        break;
+      }
+      // Something else is being written. Let it finish and look again.
+      await new Promise<void>((done) => { onIdle.push(done); });
+    }
+    requests.clear();
+    if (stillHere()) show({ phase: 'open' });
+    // Read by whoever asks next; a deletion that did not come through is over.
+    if (state.phase === 'open') handOverReason = 'take-over';
+  }
+
+  /** A question from another page. */
+  function onMessage({ data }: MessageEvent<TabMessage>) {
+    if (data.type !== 'give-up' || !ours.has(data.lock)) return;
+    if (state.phase === 'moved') {
+      // Taken by force, and only now, awake again, do we learn what for.
+      if (data.reason === 'delete' && state.reason !== 'delete') show({ ...state, reason: 'delete' });
+      return;
+    }
+    if (!held.has(data.lock)) return;
+    if (data.request === lastRefused) return answer(data.request, 'refused');
+    answer(data.request, 'saving');
+    requests.add(data.request);
+    if (data.reason === 'delete') handOverReason = 'delete';
+    if (state.phase === 'open') void handOver(data.lock);
+  }
+
+  /** Open the competition by itself once the other tab is closed or has crashed. */
+  async function lookWhetherFree() {
+    // Not while hidden: a reload of the other tab frees the lock for a moment, and
+    // a tab nobody looks at must not snatch it.
+    if (state.phase !== 'elsewhere' || state.asking || looking || document.visibilityState === 'hidden') return;
+    looking = true;
+    try {
+      const lock = await holdLock(env.locks!, wanted, { ifAvailable: true });
+      if (lock) await open(lock);
+    } finally {
+      looking = false;
+    }
+  }
+
+  async function takeOver() {
+    if (state.phase !== 'elsewhere' || state.asking) return;
+    show({ phase: 'elsewhere', asking: 'waiting', refused: false });
+    stopAsking = new AbortController();
+    const result = await askForLock({ ...env, locks: env.locks! }, wanted, 'take-over', (asking) => {
+      if (state.phase === 'elsewhere' && state.asking !== asking) show({ phase: 'elsewhere', asking, refused: false });
+    }, stopAsking.signal);
+    if (typeof result === 'object') await open(result);
+    else if (result === 'refused') show({ phase: 'elsewhere', asking: null, refused: true });
+  }
+
+  async function takeOverByForce() {
+    if (state.phase !== 'elsewhere' || (state.asking !== 'silent' && state.asking !== 'slow')) return;
+    stopAsking?.abort();
+    const lock = await holdLock(env.locks!, wanted, { steal: true });
+    if (lock) await open(lock);
+  }
+
+  /** The browser's Back button brought this page back from its cache. */
+  function onPageShow(event: PageTransitionEvent) {
+    if (!event.persisted) return;
+    takeNote(LEFT_KEY);
+    if (state.phase !== 'open') return;
+    // Its lock may be gone and the files may have changed. Everything was saved when
+    // the page was left, so the stored state is the right one to show.
+    void confirm().then(() => { if (state.phase === 'moved') reload(); });
+  }
+
+  async function start(app: TabApp, id: string) {
+    env = getEnvironment();
+    // No Web Locks (an old browser, or not a secure page): work as before them.
+    if (!env.locks) return show({ phase: 'open' });
+    const { locks, timing } = env;
+    lockOf = (competition) => tabLockName(app, competition);
+    wanted = lockOf(id);
+    const reopening = takeNote(REOPEN_KEY) === wanted;
+    const left = takeNote(LEFT_KEY);
+    try {
+      let lock = await holdLock(locks, wanted, { signal: AbortSignal.timeout(reopening ? 0 : timing.grace) });
+      // Held by the page this very tab showed before, which the browser keeps in its
+      // cache for the Back button. It cannot answer, and it saved when it was left.
+      if (!lock && left === note(await holderOf(wanted))) lock = await holdLock(locks, wanted, { steal: true });
+      installGuard(guard);
+      channel = env.openChannel();
+      if (channel) channel.onmessage = onMessage;
+      window.addEventListener('pageshow', onPageShow);
+      window.addEventListener('pagehide', (event) => {
+        if (event.persisted && state.phase === 'open') leaveNote(LEFT_KEY, note(clientId));
+      });
+      if (lock) return await open(lock);
+    } catch (err) {
+      console.warn('This browser refuses locks; the competition is not protected from a second tab:', err);
+      installGuard(null);
+      return show({ phase: 'open' });
+    }
+    show({ phase: 'elsewhere', asking: null, refused: false });
+    lookAgain = setInterval(() => void lookWhetherFree(), timing.repeat * 2);
+    document.addEventListener('visibilitychange', () => void lookWhetherFree());
+    if (reopening) await takeOver();
+  }
+
+  return {
+    getState: () => state,
+    subscribe: (onChange) => {
+      listeners.add(onChange);
+      return () => { listeners.delete(onChange); };
+    },
+    start,
+    takeOver,
+    takeOverByForce,
+    reopenHere: () => {
+      leaveNote(REOPEN_KEY, wanted);
+      reload();
+    },
+    onHandOver: (next) => {
+      save = next;
+      return () => { if (save === next) save = async () => true; };
+    },
+  };
+}
+
+/** The tab of this page. */
+export const competitionTab = createCompetitionTab();
