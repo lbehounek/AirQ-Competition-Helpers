@@ -115,15 +115,16 @@ Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se 
 | **Fotka trati** (modrá) | Ponechat jako traťovou (en-route) fotku → traťové sady v editoru. |
 | **Fotka otočného bodu** (fialová) | Ponechat jako fotku otočného bodu → sady OB v editoru. |
 | **Neutrální** | Nerozhodnuto — do editoru se neposílá. |
-| **Odmítnuté** | Vyřadit — do editoru se neposílá. |
-| **Štítek (A, B, …)** | Přiřadit štítek odpovědního listu pro hodnocení. |
+| **Odmítnuté** | Vyřadit — do editoru se neposílá. Štítek se uvolní pro jinou fotku a fotka není v odpovědním listu. |
+| **Štítek (A, B, …)** | Přiřadit štítek odpovědního listu pro hodnocení. Štítky se přiřazují jen tady, editor je přebírá. Odmítnutá fotka štítek mít nemůže. |
 
 - **Dvojklik** na náhled otevře náhled v plném rozlišení.
 - **Posun špendlíku objektu**: přetáhněte tečku na skutečný objekt, pokud místo
   pořízení neodpovídá poloze hledaného prvku.
 - **Porovnání variant**: podržte Ctrl/Cmd a klikněte (nebo Shift+klik pro
   rozsah) na několik fotek téhož bodu a přes **Porovnat** vyberte nejlepší
-  vedle sebe.
+  vedle sebe. Ostatní se odmítnou. Pokud vítězná fotka nemá štítek a měla ho právě
+  jedna z ostatních, převezme ho.
 
 ### 3.4 Seznam fotek vpravo
 
@@ -226,6 +227,13 @@ létání má jednu. Fotky odeslané z Map Corridors přijdou už rozřazené:
 Pokud **změníte rozdělení** zpět v Map Corridors a vrátíte se, editor přerovná
 umístěné fotky tak, aby odpovídaly, a **zachová ořez i štítek** každé fotky.
 
+**Štítky traťových fotek určuje mapa.** Když tam štítek změníte, prohodíte nebo
+odeberete a vrátíte se do editoru, změna se projeví i na fotkách, které už jsou na
+listech. Fotky bez štítku z mapy dostanou nejbližší štítek, který mapa nepoužívá,
+takže se žádný nevytiskne dvakrát. Přepínač písmen a čísel je v tom případě zamčený.
+Pokud žádná fotka na listech štítek z mapy nemá, označí se podle pořadí na listech a
+písmena nebo čísla si zvolíte sami. Listy otočných bodů mají vždy SP, TP1 … FP.
+
 ### 4.2 Úprava fotky
 
 Klikněte na pozici a upravujte: **jas, kontrast, ostrost, vyvážení bílé**, plus
@@ -251,6 +259,11 @@ Klikněte na **Export PDF**. Mřížky se vytisknou ve zvoleném rozložení
 (na výšku / na šířku) s podporou českých znaků. Pokud některé fotce chybí
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
+
+Před exportem traťových listů se zkontrolují štítky. Pokud je stejný štítek na více
+fotkách, některá fotka žádný nemá, nebo fotka z mapy nemá štítek na mapě (a není tedy
+v odpovědním listu), zobrazí se seznam těchto fotek. Tlačítkem **Zpět** se vrátíte a
+štítky opravíte v aplikaci Umístění fotek, nebo zvolte **Exportovat i tak**.
 
 ---
 

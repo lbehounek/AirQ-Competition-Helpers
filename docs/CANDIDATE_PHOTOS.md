@@ -261,12 +261,21 @@ bucket); the insert path skips any id already in it, so a re-sync on
 (`placedThisRun`) covers a duplicated row within a single file.
 
 **Known consequences (consistent with hand-promotion).** Once a `pm-` photo is
-placed in a set it is **detached** from the continuous map-pick mirror: a later
-un-pick, re-categorisation, label, or filename edit in map-corridors is **not**
-propagated, and the photo stops round-tripping through `editor-picks.json`
-(which only carries candidates). This is identical to what already happens when
-a user manually promotes a map candidate into a slot — placement transfers
-ownership of the photo to the editor.
+placed in a set it is **detached** from most of the map-pick mirror: a later
+un-pick, re-categorisation or filename edit in map-corridors is **not**
+propagated. This is identical to what already happens when a user manually
+promotes a map candidate into a slot.
+
+**The letter is the exception: the map owns it, always** (2026-12-29). Every sync
+writes the letters of the map onto all photos that came from it: both sheets of
+both modes and the tray, in one session write (`applyMapLabels`). There is no
+comparison of times and nothing goes back to the map, because the editor has no
+way to change a letter. `map-picks.json` also lists the letters of photos that are
+not picks (`otherLabels`), so a placed photo that was rejected later loses its
+letter and one that was only un-picked keeps it. A file written before that field
+existed changes nothing for photos it does not list. The session remembers all
+letters in use on the map (`mapLabels`), so that a photo added in the editor
+cannot be printed with a letter the answer sheet gives to another one.
 
 ---
 
@@ -274,7 +283,7 @@ ownership of the photo to the editor.
 
 The modal works identically for tray and slot photos. The only differences:
 
-- **Label** passed to the editor is `''` for tray photos (no slot index yet).
+- **Label** passed to the editor is `''` for tray photos (they are not printed).
   The label-position picker still works; canvasState persists.
 - **"Apply to all"** in the modal applies to **slots only** (v1). Tray photos
   are skipped. A tooltip clarifies: "Applies to photos in print sets, not
@@ -293,8 +302,23 @@ tier removed.
 
 ## PDF export
 
-`buildPdfSets` is **unchanged**. It reads only `session.sets.set1` and
-`set2`. Tray photos never reach the PDF.
+`buildPdfSets` reads only `session.sets.set1` and `set2`. Tray photos never reach
+the PDF.
+
+**Labels.** `computeSheetLabels` (`utils/sheetLabels.ts`) decides the label of every
+photo; the grid, the edit dialog and the PDF only show its result.
+
+| Sheet | Label |
+|-------|-------|
+| Turning points | position: SP, TP1 … FP |
+| Track, no photo has a letter from the map | position: A, B, C … or 1, 2, 3 …, set 2 continues |
+| Track, at least one has | the letter of the map; the others get, in sheet order, the next label not used on the map. Letters / numbers cannot be switched and empty cells show no label |
+
+**Check before the export** (`utils/findLabelProblems.ts`, track only): a label on
+two photos, a photo without a label, and, once the map uses letters, a photo from
+the map without a letter the answer sheet has a line for. A dialog lists them and
+offers to go back or to export anyway. Photos added in the editor are not
+reported: they were never on the map, so nobody expects them in the answer sheet.
 
 Post-export, if the export succeeds and the tray is non-empty:
 

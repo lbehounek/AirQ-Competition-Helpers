@@ -119,14 +119,16 @@ Click a photo's dot (or its row in the right-side list) to open its popup:
 | **Track photo** (blue) | Keep it as an en-route photo → editor's track sets. |
 | **Turning-point photo** (purple) | Keep it as a turning-point photo → editor's TP sets. |
 | **Neutral** | Undecided — not sent to the editor. |
-| **Rejected** | Discard — not sent to the editor. |
-| **Label (A, B, …)** | Assign the answer-sheet label for scoring. |
+| **Rejected** | Discard — not sent to the editor. Its label is released for another photo and it has no line in the answer sheet. |
+| **Label (A, B, …)** | Assign the answer-sheet label for scoring. Labels are assigned only here; the editor takes them over. A rejected photo cannot have one. |
 
 - **Double-click** the thumbnail for a full-resolution preview.
 - **Move the subject pin**: drag the dot to the actual subject if the capture
   point isn't where the feature is.
 - **Compare variants**: Ctrl/Cmd-click (or Shift-click a range) several photos
   of the same turn, then **Compare** to pick the best one side-by-side.
+  The others are rejected. If the winner has no label and exactly one of the others
+  had one, the winner takes it over.
 
 ### 3.4 The right-side photo list
 
@@ -227,6 +229,13 @@ has one. Photos sent from Map Corridors arrive already routed:
 If you **change the split** back in Map Corridors and return, the editor
 re-flows the placed photos to match, **keeping each photo's crop and label**.
 
+**Labels on track photos come from the map.** If you change, swap or remove a label
+there and return to the editor, the photos on the sheets follow, also those already
+placed. Photos without a label on the map get the next one the map does not use, so
+no label is printed twice. The switch between letters and numbers is then locked. If
+no photo on the sheets has a label on the map, the photos are numbered in the order of
+the sheets and you can choose letters or numbers. Turning-point sheets are always SP, TP1 … FP.
+
 ### 4.2 Edit a photo
 
 Click a slot to edit: **brightness, contrast, sharpness, white balance**, plus
@@ -252,6 +261,11 @@ Click **Export PDF**. The grids print at the chosen layout (portrait/landscape)
 with Czech characters supported. If any photo's image data is missing, the export
 shows a clear, actionable message (re-import or remove the affected cells) rather
 than a raw error.
+
+Before track sheets are exported, the labels are checked. If a label is on more than
+one photo, a photo has none, or a photo from the map has no label there (so it is not
+in the answer sheet), a list of these photos appears. **Go back** and fix the labels in
+Photo Placement, or choose **Export anyway**.
 
 ---
 

@@ -46,6 +46,18 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Photo Editor:** a label (letter or number) changed, swapped or removed on the map
+  now also reaches photos that are already on a sheet. Until now the sheet kept the
+  old one and did not match the answer sheet. The map alone decides the label.
+- **Photo Editor:** the sheets on screen, the edit window and the PDF show the same
+  labels. The screen used to show A, B, C by position while the PDF printed the labels
+  from the map, and photos without one could be printed with a label already used.
+- **Photo Editor:** before the PDF of track photos is made, photos with a duplicate
+  label, without a label or missing from the answer sheet are listed, and you decide
+  whether to go back or to export anyway.
+- **Photo Placement:** a rejected photo releases its label and is no longer in the
+  answer sheet. When comparing photos, the winner takes over the label of a rejected
+  one if it has none.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

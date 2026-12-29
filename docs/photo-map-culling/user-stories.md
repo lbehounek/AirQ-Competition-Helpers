@@ -139,7 +139,7 @@ and answer sheet.
 - The popup shows a label picker. Already-assigned labels are visually
   marked as taken.
 - Labels appear as small badges on the pin on the map.
-- Removing a label frees it for reuse.
+- Removing a label frees it for reuse, and so does rejecting the photo.
 
 ---
 

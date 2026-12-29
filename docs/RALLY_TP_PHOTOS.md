@@ -57,8 +57,9 @@ document exists to prevent.
 - The positional `SP / TP1…TPn / FP` labelling in
   `frontend/photo-helper/src/utils/imageProcessing.ts` is **deliberate**: the
   label is the *claim* the crew must verify, not a measurement. The same
-  reasoning is why `buildPdfSets.ts` leaves the turning-point branch positional
-  while preserving handed-over letters for en-route photos.
+  reasoning is why `computeSheetLabels` (`frontend/photo-helper/src/utils/sheetLabels.ts`)
+  leaves turning-point sheets positional while the letters of the map win for
+  en-route photos.
 
 ## What the code guarantees
 
@@ -80,13 +81,23 @@ Guarded by two test files, deliberately at two levels:
 Still NOT guaranteed, stated plainly so the next reader inherits the
 uncertainty rather than a false belief:
 
-- A **rejected** photo (`flag: 'reject'`) is still measured, and still appears
-  on the answer sheet if it carries a letter — even though the map hides it
-  (`map/photoLayers/markerVisibility.ts`). Deliberate for now: reject means the
-  operator discarded the photo, not that it is a different kind of photo.
 - Nothing stops a turning-point photo from being **given a letter** in the
-  first place; the label picker is not flag-gated. It simply produces empty
+  first place; the label picker is hidden for rejected photos only. It simply produces empty
   cells now instead of a misleading number.
+
+Rejected photos, changed 2026-12-29 (the owner decided; before that they kept
+their letter and their line in the answer sheet):
+
+- **Rejecting a photo releases its letter.** It has no line in the answer sheet and
+  the letter is free for another photo. In a comparison, a winner without a letter
+  takes over the letter of the losers when exactly one was released; with two the app
+  does not guess. All of it lives in
+  `frontend/map-corridors/src/photoLabels/photoLabels.ts`.
+- A session saved before that may still hold a letter on a rejected photo. It is
+  ignored, not deleted, and comes back with the photo only when no other photo has
+  taken it.
+- A rejected photo is still **measured** (matched to a leg), as before, but without
+  a letter the numbers are not printed anywhere.
 
 ## Related
 

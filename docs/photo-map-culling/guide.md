@@ -251,32 +251,20 @@ type CorridorsSession = {
 
 ## Cross-app handoff
 
-**Bidirectional** via two mirror files, one per writer.
+**One way**, map to editor, through one file.
 
 ```
-                  ┌──────────────────────┐
-                  │   map-picks.json     │
-   ┌──writes──►   │   (flag, gps, label) │   ──reads──┐
-   │              └──────────────────────┘            │
-┌──┴────────────┐                              ┌──────▼───────────┐
-│ map-corridors │                              │  photo-helper    │
-└──────▲────────┘                              └──────┬───────────┘
-       │       ┌──────────────────────────────┐      │
-       └──reads──   photo-helper-picks.json   ◄──writes──┘
-               │   (label only — newer-wins)  │
-               └──────────────────────────────┘
+┌───────────────┐           ┌─────────────────────────────┐          ┌──────────────┐
+│ map-corridors │ ─writes─► │       map-picks.json        │ ─reads─► │ photo-helper │
+└───────────────┘           │ flag, gps, set, all letters │          └──────────────┘
+                            └─────────────────────────────┘
 ```
 
-| File | Writer | Reader | Owns |
-|---|---|---|---|
-| `map-picks.json` | map-corridors | photo-helper | flag, gps, label (with `labelUpdatedAt`) |
-| `photo-helper-picks.json` | photo-helper | map-corridors | label (with `labelUpdatedAt`) |
-
-Each file has exactly one writer (no write race). Both files include a
-per-photo `labelUpdatedAt` ISO timestamp; the reader applies the remote
-label only when `remote.labelUpdatedAt > local.labelUpdatedAt`. Equal
-timestamps → local wins (deterministic tie-break that protects edits
-in-flight when a `visibilitychange` happens to land on the same ms).
+The map owns the letter; the editor shows it (since 2026-12-29). Before that a
+second file, `photo-helper-picks.json`, carried letters back and the newer time
+won. The editor had no way left to change a letter, but it stamped each copy with
+the time of the copy, so an old letter could beat a newer one on the map. Such a
+file may still lie in the folder of a competition; nothing reads it.
 
 ### Writers
 
@@ -284,36 +272,23 @@ in-flight when a `visibilitychange` happens to land on the same ms).
   `scheduleWriteMapPicks` debounces 300 ms; `flushPendingMapPicks` is
   called by Home, the "Send to editor" button, "Save again" and `pagehide`. A failed
   write stays owed for the next flush and is shown in the save status.
-- **photo-helper** — `frontend/photo-helper/src/handoff/editorPicksWriter.ts`.
-  Same debounce and flush: `scheduleWriteEditorPicks` / `flushPendingEditorPicks`,
-  but a failed write is only logged.
-  Only `pm-`-prefixed candidates emit entries (photo-helper-originated
-  photos stay in the editor and never propagate).
+  Besides the picks it lists the letters of all other photos (`otherLabels`),
+  without rejected ones.
 
 ### Readers
 
 - **photo-helper** — `frontend/photo-helper/src/hooks/useMapPicksSync.ts`.
   Upsert + delete semantics per
   [ADR-019](./decisions.md#adr-019--usemappickssync-upsert-semantics-delete-propagation).
-  Label changes propagate via the same newer-wins rule.
-- **map-corridors** — `frontend/map-corridors/src/hooks/useEditorPicksSync.ts`.
-  Read-only-update — never inserts markers (the editor file isn't a
-  source of new photos). Newer-wins label updates only.
+  Letters are taken over first and in one write, also on photos already placed on
+  a sheet (`utils/applyMapLabels.ts`).
 
 ### Known limitations
 
-- Cross-app **label-collision prevention** is implicit through the
-  pm- label sync: editor-set labels show up on the map's local markers
-  after the next read, automatically appearing in `usedLabels`. Two
-  CORNER cases aren't covered:
-  - **KML-click-placed markers** in map-corridors that use a letter
-    photo-helper has independently claimed for one of its **non-pm-**
-    photos. Map's local `usedLabels` won't include the editor-only
-    photo's letter. Mitigation: the editor's picker rejects the
-    collision when the user goes to assign.
-  - **Symmetric** of the above. Same reasoning, opposite direction.
-  Both are rare in the typical workflow (most photos flow map → editor).
-  Add `claimedLabels: string[]` to both files if this surfaces in practice.
+- A letter the user gives to a **marker without a photo** (placed by a click on the
+  map) is not known to the editor. A photo added in the editor may be printed with
+  the same letter. That is also how such a marker is matched to a photo which exists
+  only in the editor, so it is not reported.
 
 ---
 
