@@ -591,7 +591,9 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
         /* Dynamic Photo Grid (3x3 or 2x5 based on layout) */
         <Box sx={{
           display: 'grid',
-          gridTemplateColumns: `repeat(${effectiveColumns}, 1fr)`,
+          // `minmax(0, …)`: with a plain `1fr` a long file name, which does not wrap,
+          // sets the width of its column and the sheet runs off the screen (2026-12-29).
+          gridTemplateColumns: `repeat(${effectiveColumns}, minmax(0, 1fr))`,
           gap: 2,
           p: 2,
           bgcolor: 'background.paper',

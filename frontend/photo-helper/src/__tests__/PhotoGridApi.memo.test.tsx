@@ -344,6 +344,15 @@ describe('PhotoGridApi preserved behaviours', () => {
 });
 
 describe('PhotoGridApi labels', () => {
+  it('a long file name does not widen its column, so the sheet fits a phone (2026-12-29)', () => {
+    render(<PhotoGridApi {...baseProps()} />);
+    // jsdom has no layout. A column of plain `1fr` is never narrower than its content,
+    // and the name is one line: at 320 px the page was 1103 px wide.
+    const css = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).map(rule => rule.cssText).join('\n');
+    const columns = css.match(/grid-template-columns: *([^;}]+)/)?.[1];
+    expect(columns).toMatch(/^repeat\(3, *minmax\(0(px)?, *1fr\)\)$/);
+  });
+
   it('shows the given label in every cell, also the empty ones, and nothing where none is given', () => {
     // UX-N02 2026-12-29: the grid used to count `A B C` itself and so showed other
     // letters than the PDF.

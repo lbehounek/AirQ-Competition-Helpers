@@ -135,6 +135,8 @@ new desktop release.
   in the window works; those photos go to Candidates. A JPG without a proper type, for example
   from a network folder, is recognised by its content.
 - **Photo Editor:** several photos dropped on one free place were added twice.
+- **Photo Editor:** on a phone, long file names made the sheet several times wider than the
+  screen.
 - **Photo Editor (Windows app):** when more than 200 files are chosen at once, the ones left
   out are named. The file window also offers "All files".
 - **Photo Placement:** the message after an import names each refused file with the reason, in
