@@ -396,4 +396,47 @@ describe('start page', { timeout: 60_000 }, () => {
     await click(button('Zrušit'))
     expect(find('h1').textContent).toBe('Letos')
   })
+
+  it('offers a file to open on the first visit and next to a new competition', async () => {
+    await openPage()
+    expect(find('[data-action="open-file"]').textContent).toBe('Otevřít ze souboru')
+    expect(find('main').textContent).toContain('Máte soutěž uloženou v souboru?')
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    await putIndex([competition(NOW, 'Plzeň')], NOW)
+    await openPage()
+    expect(find('[data-action="open-file"]').textContent).toBe('Otevřít ze souboru')
+  })
+
+  it('removes a half-opened competition before it can get into the list', async () => {
+    // The list is lost, so it is made anew from the folders: the worst moment for a rest.
+    await opfs.putText('opening-projects.json', JSON.stringify({ ids: [OLD] }))
+    await opfs.putText(`competitions/${OLD}/corridors/session.json`, JSON.stringify({ markers: [{ id: 'a' }] }))
+    await opfs.putText(`competitions/${NOW}/session.json`, JSON.stringify({ competition_name: 'Plzeň' }))
+    await openPage()
+    expect(find('h1').textContent).toBe('Plzeň')
+    expect((await stored()).competitions.map((c: { id: string }) => c.id)).toEqual([NOW])
+    expect(await opfs.text(`competitions/${OLD}/corridors/session.json`)).toBeNull()
+    expect(JSON.parse((await opfs.text('opening-projects.json'))!).ids).toEqual([])
+  })
+
+  it('asks about saving before a new competition, but not when there is nothing to save', async () => {
+    await putIndex([competition(NOW, 'Plzeň')], NOW)
+    await opfs.putText(`competitions/${NOW}/corridors/session.json`, JSON.stringify({ markers: [{ id: 'a', lng: 14, lat: 50 }] }))
+    await openPage()
+    await click(button('Začít novou soutěž'))
+    expect(document.querySelector('[data-project-dialog="start-new"]')!.textContent).toContain('„Plzeň“')
+    expect(container.querySelector('form')).toBeNull()
+    await click(button('Pokračovat bez uložení'))
+    await until(() => expect(container.querySelector('form')).not.toBeNull())
+    expect((await stored()).competitions).toHaveLength(1)
+  })
+
+  it('goes straight to the form when the open competition is empty', async () => {
+    await putIndex([competition(NOW, 'Plzeň')], NOW)
+    await openPage()
+    await click(button('Začít novou soutěž'))
+    await until(() => expect(container.querySelector('form')).not.toBeNull())
+    expect(document.querySelector('[data-project-dialog]')).toBeNull()
+  })
 })

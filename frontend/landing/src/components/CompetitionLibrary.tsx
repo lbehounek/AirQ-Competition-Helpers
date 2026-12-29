@@ -15,6 +15,7 @@ interface Props {
   busy: boolean
   /** Settles once the competition is open, or could not be. */
   onOpen: (id: string) => Promise<unknown>
+  onSaveFile: (competition: CompetitionMetadata) => void
   onDelete: (competition: CompetitionMetadata) => void
 }
 
@@ -29,7 +30,7 @@ const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toL
  * changed first. In sight from the start, unlike `OlderCompetitions` on the web,
  * because on Windows people keep their competitions and come back to them.
  */
-export function CompetitionLibrary({ competitions, busy, onOpen, onDelete }: Props) {
+export function CompetitionLibrary({ competitions, busy, onOpen, onSaveFile, onDelete }: Props) {
   const { t, locale } = useI18n()
   const [query, setQuery] = useState('')
   const { openingId, open } = useOpening(onOpen)
@@ -81,6 +82,7 @@ export function CompetitionLibrary({ competitions, busy, onOpen, onDelete }: Pro
           busy={busy || openingId !== null}
           opening={openingId === c.id}
           onOpen={() => open(c.id)}
+          onSaveFile={() => onSaveFile(c)}
           onDelete={() => onDelete(c)}
         />
       ))}

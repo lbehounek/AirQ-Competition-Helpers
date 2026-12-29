@@ -735,6 +735,38 @@ describe('clean-up', () => {
   })
 })
 
+describe('a competition in a file (2026-12-29)', () => {
+  it('shows the native window next to the working folder, and a closed one changes nothing', async () => {
+    putIndex([seed('open'), seed('other')], 'open')
+    await openPage()
+    const before = index()
+    const pickFile = vi.fn(async (options: { defaultPath: string }) => { void options; return { canceled: true, filePaths: [] as string[] } })
+    main.user.pickFile = pickFile
+    await click(find('[data-action="open-file"]'))
+    await until(() => expect(find('[data-action="open-file"]')!.hasAttribute('disabled')).toBe(false))
+    expect(pickFile).toHaveBeenCalledOnce()
+    expect(find('[data-project-dialog]')).toBeNull()
+    expect(index()).toEqual(before)
+  })
+
+  it('goes straight to the form for a new competition: the library keeps the old one', async () => {
+    putIndex([seed('open', { photos: 2 })], 'open')
+    await openPage()
+    await click(button('Začít novou soutěž') ?? button(/Nová soutěž|novou soutěž/))
+    await until(() => expect(find('main form')).not.toBeNull())
+    expect(find('[data-project-dialog]')).toBeNull()
+  })
+
+  it('saves every row of the library', async () => {
+    putIndex([seed('open'), seed('other', { name: 'Loňská' })], 'open')
+    await openPage()
+    const save = row('other')!.querySelector<HTMLElement>('[data-action="save-file"]')!
+    expect(save.getAttribute('aria-label')).toBe('Uložit soutěž Loňská do souboru')
+    await click(save)
+    expect(find('[data-project-dialog="save"]')).not.toBeNull()
+  })
+})
+
 it('has a web text behind every Windows wording, with nothing left untranslated', () => {
   const texts = (o: object, at = ''): [string, string][] =>
     Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [[at + k, v] as [string, string]] : texts(v, `${at}${k}.`)))

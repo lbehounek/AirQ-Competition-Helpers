@@ -34,6 +34,11 @@ export type CreatedCompetition = CompetitionMetadata & {
  * the page only asks it (`desktopStorage.ts`). `platform.ts` chooses.
  */
 export interface StartPageStorage {
+  /**
+   * Remove what is left of a competition whose opening from a file was interrupted, by a
+   * closed window for example. Call it before the first `getIndex()`. Never rejects.
+   */
+  removeInterruptedOpenings(): Promise<void>
   /** The list. Rejects when it cannot be read, and has changed nothing then. */
   getIndex(): Promise<CompetitionsIndex>
   /**

@@ -1,3 +1,5 @@
+import { isUntouchedCorridorsSession } from '@airq/competitions'
+
 // What a competition already contains, read from the two files the apps keep.
 // Only reads: the start page must never repair or rewrite an app's work.
 
@@ -115,6 +117,19 @@ export function editorProgress(session: unknown): EditorProgress | null {
       .flatMap((p) => (typeof p.id === 'string' ? [p.id] : []))
       .slice(0, PICTURE_PHOTOS),
   }
+}
+
+/**
+ * Is there nothing in the competition anybody could miss? Then it may be replaced without
+ * offering to save it. Rejected photos and points on the ground count as content, although
+ * the cards do not show them, and so does anything that could not be read.
+ */
+export function isEmptyCompetition(mapSession: unknown, editorSession: unknown): boolean {
+  if (!isObject(editorSession)) return false
+  const { sets, setsTrack, setsTurning, candidates } = editorSession
+  return isUntouchedCorridorsSession(mapSession)
+    && [sets, setsTrack, setsTurning].every((kind) => photosOf(kind).length === 0)
+    && !(isObject(candidates) && list(candidates.photos).length > 0)
 }
 
 /**

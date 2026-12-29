@@ -16,6 +16,7 @@ interface Props {
   defaultExpanded: boolean
   /** Settles once the competition is open, or could not be. */
   onOpen: (id: string) => Promise<unknown>
+  onSaveFile: (competition: CompetitionMetadata) => void
   onDelete: (competition: CompetitionMetadata) => void
 }
 
@@ -25,7 +26,7 @@ interface Props {
  * stored must stay reachable: nothing is deleted without being asked for. The
  * Windows app keeps a library instead, see `CompetitionLibrary`.
  */
-export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen, onDelete }: Props) {
+export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen, onSaveFile, onDelete }: Props) {
   const { t, locale } = useI18n()
   const { openingId, open } = useOpening(onOpen)
   if (competitions.length === 0) return null
@@ -48,6 +49,7 @@ export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen,
             busy={busy || openingId !== null}
             opening={openingId === c.id}
             onOpen={() => open(c.id)}
+            onSaveFile={() => onSaveFile(c)}
             onDelete={() => onDelete(c)}
           />
         ))}

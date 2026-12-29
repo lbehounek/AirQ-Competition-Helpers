@@ -21,10 +21,12 @@ import type {
   IndexRecovery,
   StorageStats,
 } from '@airq/competitions'
+import { cleanUpInterruptedOpenings } from '@airq/shared-project-file'
 import {
   appsWithOpenCompetition,
   closeCompetitionTabs,
   initStorage,
+  opfsStorage,
   withIndexLock,
   withSessionLock,
   type DirectoryHandle,
@@ -96,6 +98,11 @@ export class LandingStorage implements StartPageStorage {
       'competitions',
       { create: true },
     )
+  }
+
+  /** Without a note about an opening it reads one small file; see the package. */
+  async removeInterruptedOpenings(): Promise<void> {
+    await cleanUpInterruptedOpenings(opfsStorage)
   }
 
   /** Handles the shared index code works on. Call after `initialize()`. */

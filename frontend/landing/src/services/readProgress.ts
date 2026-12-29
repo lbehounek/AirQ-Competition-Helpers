@@ -1,5 +1,5 @@
 import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage'
-import { editorProgress, mapProgress, type EditorProgress, type MapProgress } from './progress'
+import { editorProgress, isEmptyCompetition, mapProgress, type EditorProgress, type MapProgress } from './progress'
 
 /** What the start page shows about the open competition. Null: could not be read. */
 export interface CompetitionProgress {
@@ -7,6 +7,8 @@ export interface CompetitionProgress {
   editor: EditorProgress | null
   /** Small pictures of the first photos on the sheets, as many as could be read. */
   thumbs: Blob[]
+  /** Known to hold neither a route nor a photo; false also when that is not certain. */
+  isEmpty: boolean
 }
 
 /**
@@ -45,5 +47,10 @@ export async function readProgress(
 
   const [mapSession, editorSession] = await Promise.all([read(['corridors']), read([])])
   const editor = editorProgress(editorSession)
-  return { map: mapProgress(mapSession), editor, thumbs: await readThumbs(editor?.photoIds ?? []) }
+  return {
+    map: mapProgress(mapSession),
+    editor,
+    thumbs: await readThumbs(editor?.photoIds ?? []),
+    isEmpty: isEmptyCompetition(mapSession, editorSession),
+  }
 }

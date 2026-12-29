@@ -1,6 +1,7 @@
 import { CandidateSparedError, lastChangeMs } from '@airq/competitions'
 import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex, Discipline } from '@airq/competitions'
-import { initStorage } from '@airq/shared-storage'
+import { cleanUpInterruptedOpenings, windowsBridge, windowsList } from '@airq/shared-project-file'
+import { electronStorage, initStorage } from '@airq/shared-storage'
 import type { StartPageBridge } from '../types/electronApi'
 import { readProgress, type CompetitionProgress } from './readProgress'
 import type { CreatedCompetition, RecoveryNotices, StartPageStorage } from './startPageStorage'
@@ -15,6 +16,12 @@ export class DesktopStorage implements StartPageStorage {
 
   constructor(api: StartPageBridge) {
     this.api = api
+  }
+
+  /** The main process changes the list for it, see `windowsList`. */
+  async removeInterruptedOpenings(): Promise<void> {
+    const bridge = windowsBridge()
+    if (bridge) await cleanUpInterruptedOpenings(electronStorage, { list: windowsList(bridge) })
   }
 
   /**
@@ -146,7 +153,7 @@ export class DesktopStorage implements StartPageStorage {
       return await readProgress(storage, await storage.getDirectoryHandle(root, 'competitions', { create: true }), id)
     } catch (e) {
       console.error('Failed to read the progress:', e)
-      return { map: null, editor: null, thumbs: [] }
+      return { map: null, editor: null, thumbs: [], isEmpty: false }
     }
   }
 }

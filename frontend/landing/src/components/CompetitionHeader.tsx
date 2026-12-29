@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Box, Button, CircularProgress, TextField, Typography } from '@mui/material'
+import ArchiveIcon from '@mui/icons-material/ArchiveOutlined'
 import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
 import DeleteIcon from '@mui/icons-material/DeleteOutlined'
@@ -15,11 +16,13 @@ interface Props {
   /** Resolves to false when the name was not stored; the typed text then stays. */
   onRename: (name: string) => Promise<boolean>
   onDiscipline: (next: Discipline) => Promise<void>
+  /** Save the whole competition to one file. */
+  onSaveFile: () => void
   onDelete: () => void
 }
 
 /** Name, discipline and removal of the open competition. The only place to change them. */
-export function CompetitionHeader({ competition, discipline, onRename, onDiscipline, onDelete }: Props) {
+export function CompetitionHeader({ competition, discipline, onRename, onDiscipline, onSaveFile, onDelete }: Props) {
   const { t } = useI18n()
   /** The text being edited; null while the name is only shown. */
   const [draft, setDraft] = useState<string | null>(null)
@@ -79,9 +82,12 @@ export function CompetitionHeader({ competition, discipline, onRename, onDiscipl
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
       <Typography variant="h4" component="h1" tabIndex={-1} sx={{ minWidth: 0, overflowWrap: 'anywhere', mr: 1 }}>{competition.name}</Typography>
       <DisciplineToggle value={discipline} onChange={changeDiscipline} disabled={busy} />
-      <Box sx={{ flexGrow: 1 }} />
-      <Button data-action="rename" size="small" startIcon={<EditIcon />} onClick={() => setDraft(competition.name)} disabled={busy} sx={{ px: 1.5 }}>{t('competition.rename')}</Button>
-      <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={onDelete} disabled={busy} sx={{ px: 1.5 }}>{t('competition.deleteBtn')}</Button>
+      {/* Together, or a long name left the last one alone on a line of its own. */}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, ml: { sm: 'auto' } }}>
+        <Button data-action="save-file" size="small" startIcon={<ArchiveIcon />} onClick={onSaveFile} disabled={busy} sx={{ px: 1.5 }}>{t('competition.saveFile')}</Button>
+        <Button data-action="rename" size="small" startIcon={<EditIcon />} onClick={() => setDraft(competition.name)} disabled={busy} sx={{ px: 1.5 }}>{t('competition.rename')}</Button>
+        <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={onDelete} disabled={busy} sx={{ px: 1.5 }}>{t('competition.deleteBtn')}</Button>
+      </Box>
     </Box>
   )
 }
