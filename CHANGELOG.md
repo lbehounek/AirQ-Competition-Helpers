@@ -46,6 +46,15 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Photo Placement:** a photo or ground marker on a curved leg could get the previous
+  turning point, and a distance from it, on the answer sheet. The leg is now found by the
+  drawn route, not by the straight line between the turning points. Track photos on such a
+  leg also go to the right set. How the distance is measured did not change. Print
+  the answer sheets of courses with curved legs again.
+- **Photo Placement:** with "Set 2 starts at", turning-point photos were split by where they
+  were taken, so a photo could land on the wrong sheet. They are now split by their name
+  (`tp4`, `TP 4`, `SP`). The map says how many photos have a name that does not tell the
+  point; these you sort in the Photo Editor or rename.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

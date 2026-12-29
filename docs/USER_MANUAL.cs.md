@@ -159,9 +159,17 @@ mapu na sever, kdykoli je otočená.
 Použijte výběr **„Sada 2 začíná od"** v horní části seznamu a zvolte otočný bod
 trati (TP1, TP2, …):
 
-- Každá fotka, jejíž poloha **podél trati** je na úrovni daného TP nebo za ním,
-  jde do **Sady 2**; ostatní zůstanou v **Sadě 1** — pro traťové fotky i fotky
-  otočných bodů.
+- **Traťové fotky** se dělí podle polohy **podél trati**: od daného TP dál jdou do
+  **Sady 2**, před ním do **Sady 1**.
+- **Fotky otočných bodů** se dělí podle **názvu**, nikdy podle místa, kde byly
+  vyfoceny. `SP`, `tp4`, `TP 4` nebo `TP4 (2).jpg` říká, ke kterému bodu fotka
+  patří: body před zvoleným TP jdou do **Sady 1**, zvolený TP a další do **Sady 2**.
+  Písmena i číslo musí být stejné jako na vaší trati: má-li trať `CP 4`, pojmenujte
+  fotku `CP4`.
+- Název jako `DSC_0123.JPG` neříká žádný bod. Kolik takových fotek je, napíše zpráva
+  pod výběrem a v seznamu jsou pod nadpisem **„Zařadit v editoru“**. Když je
+  přejmenujete tužkou, rozdělí se také; jinak je editor doplní do sad popořadě
+  a přesunete je tam sami.
 - Zvolený TP dostane na mapě odznak nůžek a ve skupinách vybraných se objeví
   oddělovač **„Sada 2"** v místě řezu.
 - Volba **„Bez rozdělení (jedna sada)"** rozdělení zruší.
@@ -220,6 +228,8 @@ létání má jednu. Fotky odeslané z Map Corridors přijdou už rozřazené:
 
 - Traťová vs. otočný bod podle kategorie, kterou jste zvolili.
 - Sada 1 vs. Sada 2 podle rozdělení, které jste zvolili (nebo výchozí naplnění).
+  Fotky otočných bodů, jejichž název neříká bod, se i při rozdělení doplní
+  popořadě: zkontrolujte je a přetáhněte do správné sady.
 - Co se nevejde na plnou stránku, čeká v **zásobníku kandidátů** dole —
   přetáhněte to do libovolného volného místa.
 
@@ -285,6 +295,7 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |
+| Mapa hlásí fotky otočných bodů k zařazení ve Foto editoru | Z jejich názvu není poznat, ke kterému bodu patří. Přejmenujte je v seznamu (například `TP4`), nebo je v editoru přetáhněte do správné sady. Viz [3.6](#36-volba-kde-se-sady-rozdělí-rally). |
 | Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
 | Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, klikněte vlevo v horní liště na soutěž a otevřete ji z úvodní stránky. Nic se nesmaže ani nenahradí prázdnou soutěží. |

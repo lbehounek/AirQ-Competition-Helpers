@@ -114,6 +114,30 @@ uncovered one. A second bug fed this: the SP leg's corridor name was hardcoded
 leg used the KML's own name (`TP 1` here), so the SP leg's key never matched the
 route and it was permanently treated as uncovered.
 
+### Update 2026-12-29: legs are the drawn track, not straight lines
+
+The attribution still measured to the straight line between two turning points.
+On a curved leg after a sharp turn that is the wrong leg: in `RF_RED.kml` the arc
+CP 13 → CP 14 runs up to 2.25 km from its straight line, and photos on its first
+1.8 km were given to CP 12 (LMC-N01). `legTracks.ts` now cuts the drawn track into
+one piece per leg and `matchPoints.ts` measures to that.
+
+- Waypoints are placed on the track in route order, so a course that crosses
+  itself keeps its legs apart. Lines stored between two legs that lie elsewhere
+  are left out. A leg without usable track stays a straight line.
+- A corridor still decides about the photos inside it. New: inside two corridors
+  the nearer track wins, and a leg without a corridor that crosses another
+  corridor keeps the photos on its own track.
+- **Known zone where two legs meet:** after a sharp turn the next leg runs back
+  through the end of the previous corridor, up to about 520 m in the shipped
+  files. Photos there belong to the previous corridor, as before: they lie inside
+  it, and the next leg has no corridor in its first mile.
+- The printed distance did not change its meaning: a **straight line** from the
+  turning point at the start of the leg to the photo, not a distance along the
+  track.
+
+Guarded by `legTracks.test.ts` on every course file in the repository.
+
 ### Not usable as ground truth
 
 `Vzdálenosti.pdf` shipped with the competition data is **the app's own output**,

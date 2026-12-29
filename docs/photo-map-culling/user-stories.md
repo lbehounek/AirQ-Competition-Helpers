@@ -328,15 +328,19 @@ matches a contiguous section of the route instead of an arbitrary fill order.
 - The right-side panel shows a **"Set 2 starts at"** selector listing the
   route's turning points (TP1, TP2, …), read from the loaded route — so it works
   even when none of the imported photos are turning-point photos.
-- Choosing a TP assigns every pick whose position **along the route** is at or
-  after that TP to **set 2**, the rest to **set 1** — for both track and
-  turning-point photos. Selecting **"No split"** clears it (single-set fill).
+- Choosing a TP assigns every track photo whose position **along the route** is at
+  or after that TP to **set 2**, the rest to **set 1**. Turning-point photos go by
+  the point in their **name**, never by position (2026-12-29); the panel says how
+  many have a name that does not tell it. Selecting **"No split"** clears it
+  (single-set fill).
 - The chosen TP is marked with a scissors badge on the map, and a **"Set 2"**
   divider appears in the pick groups at the cut.
 - Rally only — the selector is hidden for precision (single-set).
 - Changing the selection re-flows already-placed photos in the editor to match,
   preserving each photo's crop and label; photos that don't fit a full sheet
-  go to the candidate tray. A photo with no usable position falls to set 1.
+  go to the candidate tray. A track photo with no usable position, or a
+  turning-point photo whose name does not tell its point, gets no set and is
+  filled in the editor's normal order.
 - The split is stored per competition (`setBreakWaypointName`) and survives a
   restart; a stale name (route reloaded without that TP) degrades to no split.
 

@@ -59,8 +59,27 @@ document exists to prevent.
   label is the *claim* the crew must verify, not a measurement. The same
   reasoning is why `buildPdfSets.ts` leaves the turning-point branch positional
   while preserving handed-over letters for en-route photos.
+- **Never split TP photographs into sets by position** either (2026-12-29,
+  LMC-N02). "Set 2 starts at TP 4" used to project them onto the route like
+  en-route photos, so a false photo for TP 1 taken near TP 5 was printed on the
+  second sheet. They go by the point they are *filed under*, which is their name:
+  `sp`, `tp4`, `TP 4`, `TP4 (2).jpg`. The name is the claim the crew checks, so
+  using it gives nothing away.
+- **A name that does not tell the point gets no set.** The editor then fills the
+  sheets in its normal order, and the map tells the user how many such photos
+  there are. That message speaks about names only. It must not say, or hint, that
+  a photo does not look like its point or was taken elsewhere.
 
 ## What the code guarantees
+
+`frontend/map-corridors/src/setSplit/filedWaypoint.ts` reads the point from the
+name, strictly: the letters and the number of a waypoint of this route, with at
+most a copy number or a description without digits. `TP 4-5`, `TP4_2`, `IMG_4` or
+`TP4` on a course that has only `CP 4` say nothing. `partitionPicksBySet.ts` is
+the only place that decides a set; the file for the editor, the list and the
+count all come from it. Guarded by `filedWaypoint.test.ts`,
+`partitionPicksBySet.test.ts`, `mapPicksWriter.test.ts` and
+`photoListPanelSets.test.tsx`.
 
 `frontend/map-corridors/src/corridors/measurableMarkers.ts` holds the rule.
 `App.tsx` filters through it before all three photo-marker seams — the corridor

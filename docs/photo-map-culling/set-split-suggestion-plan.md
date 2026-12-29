@@ -352,3 +352,15 @@ TP where photos change… the app should figure out which photos are after TP X.
 `setBreakValidity.test.ts` removed, `partitionPicksByRouteTP`/`listRouteTpOptions`
 covered). photo-helper untouched (set1/set2 unchanged; only which picks map to
 them, computed map-side). Desktop 2.27.0.
+
+## Turning-point photos by name, track photos by the drawn leg (2026-12-29)
+
+Two parts of the route-TP reframe above no longer hold (LMC-N01, LMC-N02):
+
+- **Turning-point photos are not projected onto the route.** Many are false on
+  purpose, so their position says nothing. They go by the point in their name
+  (`setSplit/filedWaypoint.ts`), a name that does not tell it gets no `set`, and
+  the panel says how many there are. Why: [`RALLY_TP_PHOTOS.md`](../RALLY_TP_PHOTOS.md).
+- **Track photos go by the nearest leg of the drawn track**, not by the distance
+  along straight lines between the waypoints. A photo nearest to the break
+  waypoint itself still belongs to set 2.

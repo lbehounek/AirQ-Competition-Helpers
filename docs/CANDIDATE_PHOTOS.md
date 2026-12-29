@@ -233,7 +233,8 @@ tray.
 
 **Designated sheet — `MapPickEntry.set`.** When the user marks a *set-break
 turning point* in map-corridors, each pick crosses the handoff with an explicit
-`set` (`set1`/`set2`). The import targets that sheet directly (overflow → tray,
+`set` (`set1`/`set2`), except a turning-point photo whose name does not say its
+point (see [`RALLY_TP_PHOTOS.md`](./RALLY_TP_PHOTOS.md)). The import targets that sheet directly (overflow → tray,
 **never cross-spilled** into the other sheet); absent `set` falls back to the
 `set1 → set2 → tray` fill above. **Re-flow:** if the user later moves the break,
 a placed pick whose `set` changed is moved to the right sheet on the next sync
