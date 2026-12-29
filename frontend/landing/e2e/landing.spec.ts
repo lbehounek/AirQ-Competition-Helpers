@@ -159,8 +159,11 @@ test.describe('Start page — core flow', () => {
     const fits = async (state: string) => {
       for (const [width, height] of [[320, 700], [375, 700], [440, 900], [844, 390]]) {
         await page.setViewportSize({ width, height })
-        // Polled: for some milliseconds after the change the browser still reports the
-        // width of the size before (measured 2026-12-29). What really sticks out stays.
+        // For some milliseconds after the change the browser still reports the size
+        // before (measured 2026-12-29). Measured then, a page that fits 440 px would
+        // pass for one that fits 320.
+        await expect.poll(() => page.evaluate(() => window.innerWidth), { message: `${state}, window ${width} px wide` }).toBe(width)
+        // Polled as well: the layout may follow a moment later. What really sticks out stays.
         await expect.poll(
           () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
           { message: `${state} at ${width} px`, timeout: 3000 },
