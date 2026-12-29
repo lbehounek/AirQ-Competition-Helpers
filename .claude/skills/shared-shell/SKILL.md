@@ -33,10 +33,14 @@ Rules:
    `wasCompetitionDeleted` (shared-storage) says whether to close. Never write into
    the folder of a deleted competition: one file brings it back into the list.
 6. A page may come back from the browser's memory (Back button). State such as
-   `leavingTo` has to be reset on `pageshow` with `persisted`.
+   `leavingTo` has to be reset on `pageshow` with `persisted`, and numbers the visit may
+   have changed must not be shown as counted (`forgetPhotos` in `landing`).
 7. New usage events need an entry in the relay's allow list (`relay/a.php`) and its
    upload, otherwise they are thrown away: see `docs/analytics.md`.
-8. Check 320, 375, 440 px and landscape after every change of the bar.
+8. When the focused button leaves the page (deleted row, closed form, disabled while
+   saving), say where the focus goes: `useNextFocus` in `landing`. It never takes the
+   focus from where the user has put it meanwhile.
+9. Check 320, 375, 440 px and landscape after every change of the bar.
 
 The start page of the Windows app is `frontend/landing` too. A difference between the web and
 Windows belongs into `landing/src/services/platform.ts` or, for a text, under `desktop` in

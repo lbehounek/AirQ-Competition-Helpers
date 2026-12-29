@@ -38,7 +38,8 @@ export interface StartPageStorage {
   getIndex(): Promise<CompetitionsIndex>
   /**
    * The list with the real last change and number of photos of each competition, which
-   * the list itself does not know. The very same object when they could not be read.
+   * the list itself does not know. Every competition then has `photosRead`: false when
+   * its photos could not be counted.
    */
   withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex>
   /** Repairs not shown yet. Ask after `getIndex()`, which is what repairs. Never rejects. */

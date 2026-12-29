@@ -1,23 +1,32 @@
 import { lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
 import type { Locale } from './locales'
 
-/**
- * When a competition was changed and how many photos it has; an unreadable date is
- * left out. Tells apart competitions of the same name, of which there are many:
- * the old Windows start page offered "Soutěž" as the name of every new one.
- * Without `photosRead` the count is left out: the list itself does not know the
- * photos, and "0" next to a Delete button would be a lie.
- */
-export function competitionDetail(
-  t: (key: string, params?: Record<string, string | number>) => string,
-  locale: Locale,
-  competition: CompetitionMetadata,
-  photosRead = true,
-): string {
+type Translate = (key: string, params?: Record<string, string | number>) => string
+
+/** A date as people write it in the language of the page. */
+export const dateText = (locale: Locale, epochMs: number): string =>
+  new Date(epochMs).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
+
+/** "Changed 1. 12. 2026"; empty when no date of the competition can be read. */
+export function changedText(t: Translate, locale: Locale, competition: CompetitionMetadata): string {
   const changed = lastChangeMs(competition)
-  const date = changed === null ? null : new Date(changed).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
-  return [
-    ...(date ? [t('competition.changed', { date })] : []),
-    ...(photosRead ? [t('competition.photos', { count: competition.photoCount })] : []),
-  ].join(' · ')
+  return changed === null ? '' : t('competition.changed', { date: dateText(locale, changed) })
 }
+
+/**
+ * How many photos a competition has. Says so when they could not be counted or are
+ * still being counted: the list itself does not know the photos, and its "0" next to
+ * a Delete button would be a lie (2026-12-29).
+ */
+export function photosText(t: Translate, { photoCount, photosRead }: CompetitionMetadata): string {
+  if (photosRead === undefined) return t('competition.photosReading')
+  return photosRead ? t('competition.photos', { count: photoCount }) : t('competition.photosUnread')
+}
+
+/**
+ * When a competition was changed and how many photos it has. Tells apart competitions
+ * of the same name, of which there are many: the old Windows start page offered
+ * "Soutěž" as the name of every new one.
+ */
+export const competitionDetail = (t: Translate, locale: Locale, competition: CompetitionMetadata): string =>
+  [changedText(t, locale, competition), photosText(t, competition)].filter(Boolean).join(' · ')

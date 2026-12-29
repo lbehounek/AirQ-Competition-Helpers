@@ -1,5 +1,5 @@
 import { CandidateSparedError, lastChangeMs } from '@airq/competitions'
-import type { CleanupCandidate, CompetitionsIndex, Discipline } from '@airq/competitions'
+import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex, Discipline } from '@airq/competitions'
 import { initStorage } from '@airq/shared-storage'
 import type { StartPageBridge } from '../types/electronApi'
 import { readProgress, type CompetitionProgress } from './readProgress'
@@ -38,21 +38,22 @@ export class DesktopStorage implements StartPageStorage {
    * The same list with the real last change and number of photos of each competition,
    * which the map never writes into it. Apart from `getIndex`, because the main
    * process reads every route for it: with many big ones the page would stay empty
-   * for that long. Never rejects: the list is usable without it.
+   * for that long. Never rejects: the list is usable without it, and `photosRead`
+   * then says of each competition that its photos were not counted.
    */
   async withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex> {
+    let facts = new Map<string, CompetitionMetadata>()
     try {
-      const facts = new Map((await this.api.competitions.library()).competitions.map((c) => [c.id, c]))
-      return {
-        ...index,
-        competitions: index.competitions.map((c) => {
-          const { lastModified, photoCount } = facts.get(c.id) ?? c
-          return { ...c, lastModified, photoCount }
-        }),
-      }
+      facts = new Map((await this.api.competitions.library()).competitions.map((c) => [c.id, c]))
     } catch (e) {
       console.error('Failed to read the last changes:', e)
-      return index
+    }
+    return {
+      ...index,
+      competitions: index.competitions.map((c) => {
+        const { lastModified, photoCount, photosRead = false } = facts.get(c.id) ?? c
+        return { ...c, lastModified, photoCount, photosRead }
+      }),
     }
   }
 

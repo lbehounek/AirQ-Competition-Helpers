@@ -92,6 +92,8 @@ describe('start page', { timeout: 60_000 }, () => {
     const file = await opfs.putText(`competitions/${NOW}/corridors/session.json`, '{"mark')
     await openPage()
     expect(find('[data-card="map"]').textContent).toContain('Stav se nepodařilo načíst')
+    // 2026-12-29: "Začít" said that nothing was there yet, right under that line.
+    expect(find('[data-card="map"]').textContent).toMatch(/Otevřít$/)
     expect(find('[data-card="map"]').hasAttribute('disabled')).toBe(false)
     expect(await opfs.text(`competitions/${NOW}/corridors/session.json`)).toBe('{"mark')
     expect(file).toBeDefined()
@@ -196,6 +198,86 @@ describe('start page', { timeout: 60_000 }, () => {
     expect((await stored()).competitions[1].lastModified).toBe('2026-11-10T12:00:00Z')
   })
 
+  // 2026-12-29: found with a library that has one damaged entry.
+  it('dates a competition by its creation when the last change is unreadable', async () => {
+    const day = '2026-11-20T12:00:00Z'
+    await putIndex([
+      { ...competition(OLD, 'Předloni'), createdAt: day, lastModified: 'nonsense' },
+      { ...competition('comp-1785000000000-cccccc', 'Loni'), lastModified: '2026-11-25T12:00:00Z' },
+      competition(NOW, 'Letos'),
+    ], NOW)
+    await openPage()
+    expect(find(`[data-competition="${OLD}"]`).textContent).toContain('Změněna 20. 11. 2026')
+    expect(container.textContent).not.toContain('Invalid Date')
+    expect([...container.querySelectorAll('[data-competition]')].at(-1)?.getAttribute('data-competition')).toBe(OLD)
+  })
+
+  it('does not claim 0 photos before a delete when they could not be counted (2026-12-29)', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    await opfs.putText(`competitions/${NOW}/photos/a`, 'JPEG')
+    await opfs.putText(`competitions/${OLD}/photos`, 'a file where the folder should be')
+    await openPage()
+    await until(() => expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(false))
+    const question = async (el: HTMLElement) => {
+      await click(el)
+      const text = document.querySelector('[role="dialog"]')!.textContent
+      await click(button('Zrušit'))
+      await until(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+      return text
+    }
+    expect(await question(find(`[data-competition="${OLD}"] [aria-label^="Smazat"]`))).toContain('Počet fotek se nepodařilo zjistit')
+    expect(await question(button('Smazat'))).toContain('Fotek: 1')
+  })
+
+  it('shows that an older competition is being opened (2026-12-29)', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    vi.resetModules()
+    const [{ default: App }, { I18nProvider }, { landingStorage }] = await Promise.all([
+      import('../App'), import('../contexts/I18nContext'), import('../services/landingStorage'),
+    ])
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>))
+    await until(() => expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(false))
+    let store!: () => void
+    const real = landingStorage.setActive.bind(landingStorage)
+    vi.spyOn(landingStorage, 'setActive').mockImplementationOnce(async (id) => {
+      await new Promise<void>((resolve) => { store = resolve })
+      return real(id)
+    })
+    await click(find(`[data-competition="${OLD}"] button`))
+    expect(find(`[data-competition="${OLD}"]`).textContent).toContain('Otevírám…')
+    expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(true)
+    await act(async () => store())
+    await until(() => expect(find('h1').textContent).toBe('Loni'))
+  })
+
+  // 2026-12-29: whoever works by keyboard was left nowhere after each of these.
+  it('returns the focus to where the work was', async () => {
+    await putIndex([competition(NOW, 'Letos')], NOW)
+    await openPage()
+    await click(button('Přejmenovat'))
+    await click(button('Zrušit'))
+    expect(document.activeElement?.textContent).toBe('Přejmenovat')
+    await click(button('Přejmenovat'))
+    await type('form input', 'Letos 2')
+    await click(button('Uložit název'))
+    await until(() => expect(document.activeElement?.textContent).toBe('Přejmenovat'))
+
+    button('Precision').focus() // as a real click or the keyboard does, unlike click() here
+    await click(button('Precision'))
+    await until(() => expect(button('Rally').disabled).toBe(false))
+    expect(document.activeElement?.textContent).toBe('Precision')
+    expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true')
+
+    await click(button('Začít novou soutěž'))
+    await click(button('Zrušit'))
+    expect(document.activeElement?.textContent).toBe('Začít novou soutěž')
+
+    await click(button('Smazat'))
+    await click(document.querySelector<HTMLElement>('[role="dialog"] .MuiButton-contained')!)
+    await until(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    expect(document.activeElement).toBe(find('form input'))
+  })
+
   // Second review of 2026-12-28: the page could show the deleted competition again,
   // or a spinner for ever, because the first load finished after the second.
   it('is not taken back by a slow first load when something changed meanwhile', async () => {
@@ -276,6 +358,34 @@ describe('start page', { timeout: 60_000 }, () => {
     await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
     await until(() => expect(cards().map((c) => c.disabled)).toEqual([false, false]))
     expect(container.querySelector('[data-card] [role="progressbar"]')).toBeNull()
+  })
+
+  // 2026-12-29: photos added on the map were missing in the question before a delete,
+  // which still had the number from before the visit there.
+  it('does not claim the old number of photos when the Back button restores it', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    vi.resetModules()
+    const [{ default: App }, { I18nProvider }, { landingStorage }] = await Promise.all([
+      import('../App'), import('../contexts/I18nContext'), import('../services/landingStorage'),
+    ])
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>))
+    await until(() => expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(false))
+    await opfs.putText(`competitions/${NOW}/photos/a`, 'JPEG')
+    let read!: () => void
+    const real = landingStorage.withRealDates.bind(landingStorage)
+    const look = vi.spyOn(landingStorage, 'withRealDates').mockImplementationOnce(async (index) => {
+      await new Promise<void>((resolve) => { read = resolve })
+      return real(index)
+    })
+    await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
+    await click(button('Smazat'))
+    const question = () => document.querySelector('[role="dialog"]')!.textContent
+    expect(question()).toContain('Zjišťuji počet fotek…')
+    await until(() => expect(look).toHaveBeenCalled())
+    expect(question()).toContain('Zjišťuji počet fotek…')
+    expect(question()).not.toContain('Fotek:')
+    await act(async () => read())
+    await until(() => expect(question()).toContain('Fotek: 1'))
   })
 
   it('says that a new competition does not delete the current one', async () => {

@@ -10,8 +10,6 @@ import { useI18n } from '../contexts/I18nContext'
 
 interface Props {
   competition: CompetitionMetadata
-  /** Its number of photos was read from disk, not only from the list. */
-  photosRead: boolean
   /** Asks which apps have it open in another tab. */
   openElsewhere: (id: string) => Promise<TabApp[]>
   /** Deletes and reports a failure itself; the dialog closes either way. */
@@ -20,7 +18,7 @@ interface Props {
 }
 
 /** Asks before one competition is deleted. Mount it to open it. */
-export function DeleteDialog({ competition, photosRead, openElsewhere, onConfirm, onClose }: Props) {
+export function DeleteDialog({ competition, openElsewhere, onConfirm, onClose }: Props) {
   const { t, locale } = useI18n()
   const [busy, setBusy] = useState(false)
   const [openIn, setOpenIn] = useState<TabApp[]>([])
@@ -45,7 +43,7 @@ export function DeleteDialog({ competition, photosRead, openElsewhere, onConfirm
       <DialogContent>
         <DialogContentText sx={{ overflowWrap: 'anywhere' }}>{t('competition.deleteConfirmText', { name: competition.name })}</DialogContentText>
         {/* The name alone may belong to several competitions. */}
-        <DialogContentText variant="body2" sx={{ mt: 1, fontWeight: 600 }}>{competitionDetail(t, locale, competition, photosRead)}</DialogContentText>
+        <DialogContentText variant="body2" sx={{ mt: 1, fontWeight: 600 }}>{competitionDetail(t, locale, competition)}</DialogContentText>
         {openIn.length > 0 && (
           <Alert severity="warning" sx={{ mt: 2 }}>
             {t('competition.deleteOpenElsewhere', { apps: openIn.map((app) => shellText(locale, app)).join(', ') })}

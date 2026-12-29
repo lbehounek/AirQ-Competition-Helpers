@@ -66,13 +66,16 @@ A competition is created, renamed and deleted on the start page only, not in the
   current one: it stays below under **Older competitions**.
 - **In the Windows app** the start page is the same, and your other competitions stay in
   sight below, under **Other competitions**, with the last change and the number of photos.
+  *"The number of photos could not be read"* means that the folder of that competition
+  cannot be opened; it does not mean that the competition is empty.
   **Open** switches to one; with more than 8 there is a search field. Each competition is
   separate, with its own photos, route and settings.
   A new competition can also get a **Competition folder**: every save then starts in it.
   It is optional, and network folders cannot be used.
 - When some competitions have not been changed for over 30 days, or you have more
   than 10, the start screen offers to **Clean up**. It lists each one with its
-  last change, photo count and the reason it is offered, and deletes only after
+  last change, photo count (or that it could not be read) and the reason it is offered,
+  and deletes only after
   you confirm. The selected
   competition is never on the list. Deleting is permanent.
 - Choose the **discipline**: **Rally** (two answer sheets, set 1 / set 2) or

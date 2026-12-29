@@ -308,6 +308,9 @@ describe('library', () => {
     await click(button('Smazat'))
     expect(dialog()!.textContent).toContain('Změněna')
     expect(dialog()!.textContent).not.toContain('Fotek')
+    // Counting can take a while in a big library, and no button of the list works yet.
+    expect(row('old')!.textContent).toContain('Zjišťuji počet fotek…')
+    expect(dialog()!.textContent).toContain('Zjišťuji počet fotek…')
     expect(row('old')!.querySelector('button')!.disabled).toBe(true)
     await act(async () => read())
     await until(() => expect(row('old')!.querySelector('button')!.disabled).toBe(false))
@@ -320,6 +323,145 @@ describe('library', () => {
     await openPage()
     expect(rows()).toEqual(['old'])
     expect(find('main [role="alert"]')).toBeNull()
+  })
+
+  // 2026-12-29: a row said "Photos: 0" for photos nobody had been able to count.
+  describe('number of photos that could not be read', () => {
+    const UNREAD = 'Počet fotek se nepodařilo zjistit'
+    const askToDelete = async (id: string) => {
+      await click(row(id)!.querySelector<HTMLElement>('[aria-label^="Smazat"]'))
+      return dialog()!.textContent
+    }
+
+    it('is a plain number, 0 included, once the folders were read', async () => {
+      putIndex([seed('open'), seed('empty'), seed('full', { photos: 2 })], 'open')
+      await openPage()
+      expect(row('empty')!.textContent).toContain('Fotek: 0')
+      expect(row('full')!.textContent).toContain('Fotek: 2')
+      expect(document.body.textContent).not.toContain(UNREAD)
+      expect(await askToDelete('empty')).toContain('Fotek: 0')
+    })
+
+    it('is said to be unknown in every row when no folder could be read', async () => {
+      putIndex([seed('open'), seed('a', { photos: 2 }), seed('b')], 'open')
+      bridge = { ...bridge, competitions: { ...bridge.competitions, library: async () => { throw new Error('EIO') } } }
+      await openPage()
+      for (const id of ['a', 'b']) {
+        expect(row(id)!.textContent).toContain(UNREAD)
+        expect(row(id)!.textContent).toContain('Změněna')
+        expect(row(id)!.textContent).not.toMatch(/Fotek:|Zjišťuji/)
+      }
+      const question = await askToDelete('a')
+      expect(question).toContain(UNREAD)
+      expect(question).not.toContain('Fotek:')
+    })
+
+    it('is said to be unknown only for the competition it is unknown of, in the clean-up too', async () => {
+      putIndex([seed('open'), seed('broken', { changed: 50 }), seed('fine', { changed: 45, photos: 3 })], 'open')
+      const photos = path.join(sessions(), 'competitions', 'broken', 'photos')
+      fs.rmdirSync(photos)
+      fs.writeFileSync(photos, 'not a folder')
+      await openPage()
+      expect(row('broken')!.textContent).toContain(UNREAD)
+      expect(row('fine')!.textContent).toContain('Fotek: 3')
+      await click(button('Vyčistit'))
+      const [broken, fine] = [...dialog()!.querySelectorAll('li')].map((li) => li.textContent)
+      expect(broken).toMatch(new RegExp(`Name broken.*Poslední změna: .* · ${UNREAD}$`))
+      expect(fine).toMatch(/Name fine.*Fotek: 3$/)
+    })
+  })
+
+  // 2026-12-29: after every delete the rows lost their numbers and jumped to the order
+  // of the list, which does not know the work on the map, and then back again.
+  it('keeps numbers and order while the folders are read again', async () => {
+    putIndex([seed('open'), seed('gone'), seed('mapped', { changed: 9, photos: 2 }), seed('edited', { changed: 5 })], 'open')
+    const corridors = path.join(sessions(), 'competitions', 'mapped', 'corridors')
+    fs.mkdirSync(corridors)
+    fs.writeFileSync(path.join(corridors, 'session.json'), JSON.stringify({ updatedAt: daysAgo(2) }))
+    let read: (() => void) | null = null
+    let hold = false
+    const { library } = bridge.competitions
+    bridge = { ...bridge, competitions: { ...bridge.competitions, library: async () => {
+      if (hold) await new Promise<void>((resolve) => { read = resolve })
+      return library()
+    } } }
+    await openPage()
+    expect(rows()).toEqual(['gone', 'mapped', 'edited'])
+    hold = true
+    await click(row('gone')!.querySelector<HTMLElement>('[aria-label^="Smazat"]'))
+    await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Smazat'))
+    await until(() => expect(row('gone')).toBeNull())
+    await until(() => expect(read).not.toBeNull())
+    expect(rows()).toEqual(['mapped', 'edited'])
+    expect(row('mapped')!.textContent).toContain('Fotek: 2')
+    await act(async () => read!())
+    await until(() => expect(dialog()).toBeNull())
+    expect(rows()).toEqual(['mapped', 'edited'])
+  })
+
+  // 2026-12-29: whoever works by keyboard was left nowhere after each of these.
+  it('gives the focus to the next row after a delete, and to the name after opening', async () => {
+    putIndex([seed('open'), seed('a', { changed: 2 }), seed('b', { changed: 3 }), seed('c', { changed: 4 })], 'open')
+    await openPage()
+    const remove = async (id: string) => {
+      const opener = row(id)!.querySelector<HTMLElement>('[aria-label^="Smazat"]')!
+      opener.focus()
+      await click(opener)
+      await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Smazat'))
+      await until(() => expect(dialog()).toBeNull())
+    }
+    await remove('b')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Smazat soutěž Name c')
+    await remove('c') // the last one: up instead of down
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Smazat soutěž Name a')
+    const opener = row('a')!.querySelector<HTMLElement>('button')!
+    opener.focus()
+    await click(opener)
+    await until(() => expect(document.activeElement).toBe(find('h1')))
+    expect(find('h1')?.textContent).toBe('Name a')
+  })
+
+  // 2026-12-29: reading every folder can take a while, and whoever went on to the search
+  // field meanwhile had the focus taken away in the middle of a word.
+  it('leaves the focus where the user has put it while the folders are being read', async () => {
+    putIndex([seed('open'), ...Array.from({ length: 10 }, (_, i) => seed(`c${i}`, { changed: i + 2 }))], 'open')
+    let read: (() => void) | null = null
+    let hold = false
+    const { library } = bridge.competitions
+    bridge = { ...bridge, competitions: { ...bridge.competitions, library: async () => {
+      if (hold) await new Promise<void>((resolve) => { read = resolve })
+      return library()
+    } } }
+    await openPage()
+    hold = true
+    const search = () => find('[data-library] input')
+    /** Goes on to the search field while the folders are read after a change; returns the text of what has the focus then. */
+    const focusAfterReading = async () => {
+      await until(() => expect(read).not.toBeNull())
+      search()!.focus()
+      await act(async () => read!())
+      read = null
+      // The list can be used again: the change is over, with all that follows it.
+      await until(() => expect(find('[data-competition] button[disabled]')).toBeNull())
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+      return document.activeElement === search() ? 'search' : document.activeElement?.textContent
+    }
+
+    await click(button('Precision'))
+    const afterDiscipline = await focusAfterReading()
+
+    await click(button('Přejmenovat'))
+    await type('main form input', 'Name open 2')
+    await click(button('Uložit název'))
+    const afterRename = await focusAfterReading()
+    expect(find('h1')?.textContent).toBe('Name open 2')
+
+    await click(row('c3')!.querySelector('button'))
+    await until(() => expect(find('h1')?.textContent).toBe('Name c3'))
+    const afterOpening = await focusAfterReading()
+
+    expect({ afterDiscipline, afterRename, afterOpening })
+      .toEqual({ afterDiscipline: 'search', afterRename: 'search', afterOpening: 'search' })
   })
 
   it('counts one deleted by a second copy of the app as deleted, but not one that is still there', async () => {

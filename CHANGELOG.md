@@ -59,6 +59,19 @@ new desktop release.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.
+- **Start page:** a competition whose photos could not be counted no longer claims
+  "Photos: 0", neither in the list nor in the questions before a delete. It says that the
+  number could not be read, and while the photos are still being counted it says that.
+- **Start page:** the other competitions keep their numbers and order while the list is
+  read again after a delete or a rename; for a moment they used to jump.
+- **Start page:** a competition whose progress could not be read offers "Open" instead of
+  "Start", which said that nothing was there yet.
+- **Start page:** working by keyboard, the focus stays where the work goes on after a
+  rename, a change of discipline, a delete, a cancelled new competition or opening
+  another one. It used to be lost.
+- **Start page:** the two buttons of the clean-up offer have icons like all the others.
+- **Start page (web version):** an older competition with an unreadable date showed
+  "Changed Invalid Date"; it shows the date it was created. "Open" shows that it is working.
 - **Photo Placement (web version):** the name of the competition was missing in the
   header, in the exported KML and on the printed map.
 - **Both tools (web version):** the browser tab has an icon and a name in the chosen

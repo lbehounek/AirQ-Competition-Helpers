@@ -11,6 +11,12 @@ export interface CompetitionMetadata {
   createdAt: string;
   lastModified: string;
   photoCount: number;
+  /**
+   * Whether `photoCount` was counted in the folder. False: the folder could not be
+   * read, so the number is only what the list says, often 0. Missing: nobody has
+   * looked yet. For showing only, set by `withFactsFromDisk` and never stored.
+   */
+  photosRead?: boolean;
   isActive: boolean;
   /** Desktop only: the folder every export dialog of this competition opens in. */
   workingDir?: string;
