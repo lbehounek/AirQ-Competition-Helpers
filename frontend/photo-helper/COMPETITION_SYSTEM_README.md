@@ -80,11 +80,6 @@ interface UseCompetitionSystemResult {
   loading: boolean;
   error: string | null;
   
-  // Competition management  
-  createNewCompetition: (name?: string) => Promise<void>;
-  switchToCompetition: (id: string) => Promise<void>;
-  deleteCompetition: (id: string) => Promise<void>;
-  
   // Session operations (same API as usePhotoSessionOPFS)
   session: ApiPhotoSession | null;
   addPhotosToSet: (files: File[], setKey: 'set1' | 'set2') => Promise<void>;
@@ -97,3 +92,6 @@ interface UseCompetitionSystemResult {
   saveStatus: 'idle' | 'saving' | 'saved' | 'failed'; // for the bar at the top
 }
 ```
+
+The hook does not create, switch or delete competitions; the start page (`landing`)
+does. What the editor itself does with the list is in `services/competitionsList.ts`.
