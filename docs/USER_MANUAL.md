@@ -267,6 +267,12 @@ than a raw error.
 - The two tools hand off through a single `map-picks.json` file per competition
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
   removes it from the editor on the next sync.
+- **Several browser tabs:** you can have the map in one tab and the editor in another. The
+  same tool with the same competition works in one tab only, so that the tabs do not
+  overwrite each other's changes. The second tab says so, and **Continue here** takes the
+  competition over: the first tab saves its work and then saves nothing more.
+- **The Windows app** runs only once. Starting it again shows the window you already have
+  open.
 - No backend, no account, no internet (beyond map tiles) is required.
 
 ---
@@ -281,6 +287,9 @@ than a raw error.
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
+| "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself. |
+| "The other tab does not answer" | Switch to the other tab, which wakes it up. **Continue without waiting** loses the changes it has not saved. |
+| "The other tab could not save all changes" | The competition stayed in the other tab and nothing was lost. Switch to it, save the changes and try again. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
 | Map background is blank | Set your **Mapbox token** in settings. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
