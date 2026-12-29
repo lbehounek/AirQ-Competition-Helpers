@@ -109,6 +109,26 @@ describe('ShellBar', () => {
     await click(host.querySelector('[data-tour="help"]')!);
     expect(onHelp).toHaveBeenCalledTimes(1);
   });
+
+  it('has a menu for saving to a file only where the page can do it', async () => {
+    await show({ current: 'map' });
+    expect(host.querySelector('[data-testid="competition-menu"]')).toBeNull();
+
+    const onSaveToFile = vi.fn();
+    await show({ current: 'map', onSaveToFile });
+    const menu = () => host.querySelector<HTMLButtonElement>('[data-testid="competition-menu"]')!;
+    expect(menu().getAttribute('aria-label')).toBe('Nabídka soutěže');
+    await click(menu());
+    const item = document.querySelector<HTMLElement>('[role="menuitem"]')!;
+    expect(item.textContent).toBe('Uložit soutěž do souboru');
+    expect(item.querySelector('svg')).not.toBeNull();
+    await click(item);
+    expect(onSaveToFile).toHaveBeenCalledOnce();
+
+    // Leaving ends the page, and a file started now with it.
+    await show({ current: 'map', onSaveToFile, leavingTo: 'editor' });
+    expect(menu().disabled).toBe(true);
+  });
 });
 
 describe('TourOffer', () => {

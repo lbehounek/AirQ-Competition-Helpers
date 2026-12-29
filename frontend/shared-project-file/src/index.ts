@@ -27,6 +27,8 @@ export {
 export { openProject, type OpenProjectOptions, type OpenProjectResult } from './openProject';
 export { cleanUpInterruptedOpenings, type CleanUpOptions } from './interrupted';
 export { PART_BYTES, remoteBytes, type ByteSource, type ReadPart } from './bytes';
+export { pickOnWindows, writeInBrowser, writeOnWindows, type PickedFile, type WriteOptions, type WriteResult } from './outside';
+export { windowsBridge, windowsList, windowsPhotoReader, type WindowsBridge } from './windows';
 export type { ProjectProgress } from './cancel';
 export type { PhotoProblem, PhotoProblemReason } from './photos';
 export { defaultLocks, storedList, type ProjectList, type ProjectLocks } from './places';

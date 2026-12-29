@@ -44,6 +44,8 @@ export interface OpenProjectOptions {
   now?: Date;
   locks?: ProjectLocks;
   list?: ProjectList;
+  /** Free bytes, where the storage cannot tell: on Windows the main process can. */
+  freeSpace?: () => Promise<number | null>;
 }
 
 export type OpenProjectResult =
@@ -65,7 +67,7 @@ export type OpenProjectResult =
 const isOutOfSpace = (error: unknown): boolean =>
   (error as { name?: string } | null)?.name === 'QuotaExceededError' || /ENOSPC|QuotaExceeded/.test(messageOf(error));
 
-/** Bytes the browser still gives us; null when unknown, as always on Windows. */
+/** Bytes the browser still gives us; null when unknown, as always for the storage on Windows. */
 async function freeSpace(storage: SafeReadStorage): Promise<number | null> {
   try {
     const { usage, quota } = await storage.getStorageEstimate();
@@ -154,7 +156,7 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
   }
 
   const neededBytes = project.totalBytes + SPACE_RESERVE_BYTES;
-  const freeBytes = await freeSpace(storage);
+  const freeBytes = await (options.freeSpace?.() ?? freeSpace(storage)).catch(() => null);
   if (freeBytes !== null && freeBytes < neededBytes) {
     return { status: 'not-enough-space', neededBytes, freeBytes, cleanedUp: true };
   }

@@ -17,6 +17,8 @@ const TEXTS = {
     // Says what the click does, in the language the reader is looking for.
     switchLanguage: 'Switch to English',
     help: 'Prohlídka aplikace',
+    menu: 'Nabídka soutěže',
+    saveToFile: 'Uložit soutěž do souboru',
     offer: 'Jste tu poprvé? Ukážeme vám, jak to funguje.',
     offerStart: 'Spustit prohlídku',
     offerClose: 'Zavřít nabídku prohlídky',
@@ -57,6 +59,8 @@ const TEXTS = {
     failed: 'Not saved',
     switchLanguage: 'Přepnout do češtiny',
     help: 'Guided tour',
+    menu: 'Competition menu',
+    saveToFile: 'Save the competition to a file',
     offer: 'Here for the first time? We can show you how it works.',
     offerStart: 'Start the tour',
     offerClose: 'Close the tour offer',

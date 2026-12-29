@@ -29,6 +29,16 @@ describe.each(BACKENDS)('a file of version 1 on $name', ({ create }) => {
       .replaceAll((files['session.json'] as { id: string }).id, 'SESSION');
     expect(JSON.parse(opened)).toEqual(JSON.parse(fixture('format-1.opened.json').toString()));
   });
+
+  it('opens the same when the Windows app has saved it', async () => {
+    backend = create();
+    const file = (name: string) => new File([fixture(name)], name);
+    const [web, windows] = [await check(file('format-1.zip')), await check(file('format-1.windows.zip'))];
+    expect(windows.savedBy.platform).toBe('windows');
+    expect(windows.photoProblems).toEqual([]);
+    expect(windows.content.editor).toEqual(web.content.editor);
+    expect(windows.content.map).toEqual(web.content.map);
+  });
 });
 
 /**

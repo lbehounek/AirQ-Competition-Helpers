@@ -98,6 +98,9 @@ importers:
       '@airq/competitions':
         specifier: workspace:*
         version: link:../competitions
+      '@airq/shared-project-file':
+        specifier: workspace:*
+        version: link:../shared-project-file
       '@airq/shared-shell':
         specifier: workspace:*
         version: link:../shared-shell
@@ -165,6 +168,9 @@ importers:
       '@airq/shared-handoff':
         specifier: workspace:*
         version: link:../shared-handoff
+      '@airq/shared-project-file':
+        specifier: workspace:*
+        version: link:../shared-project-file
       '@airq/shared-shell':
         specifier: workspace:*
         version: link:../shared-shell
@@ -304,6 +310,9 @@ importers:
       '@airq/shared-handoff':
         specifier: workspace:*
         version: link:../shared-handoff
+      '@airq/shared-project-file':
+        specifier: workspace:*
+        version: link:../shared-project-file
       '@airq/shared-shell':
         specifier: workspace:*
         version: link:../shared-shell
@@ -437,9 +446,30 @@ importers:
       '@airq/shared-handoff':
         specifier: workspace:*
         version: link:../shared-handoff
+      '@airq/shared-shell':
+        specifier: workspace:*
+        version: link:../shared-shell
       '@airq/shared-storage':
         specifier: workspace:*
         version: link:../shared-storage
+      '@emotion/react':
+        specifier: 11.14.0
+        version: 11.14.0(@types/react@19.2.14)(react@19.2.4)
+      '@emotion/styled':
+        specifier: 11.14.1
+        version: 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.4))(@types/react@19.2.14)(react@19.2.4)
+      '@mui/icons-material':
+        specifier: 9.4.0
+        version: 9.4.0(@mui/material@9.4.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.4))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.4))(@types/react@19.2.14)(react@19.2.4))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(@types/react@19.2.14)(react@19.2.4)
+      '@mui/material':
+        specifier: 9.4.0
+        version: 9.4.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.4))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.4))(@types/react@19.2.14)(react@19.2.4))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      react:
+        specifier: 19.2.4
+        version: 19.2.4
+      react-dom:
+        specifier: 19.2.4
+        version: 19.2.4(react@19.2.4)
     devDependencies:
       '@playwright/test':
         specifier: 1.63.0
@@ -447,6 +477,18 @@ importers:
       '@types/node':
         specifier: 25.3.3
         version: 25.3.3
+      '@types/react':
+        specifier: 19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: 19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+      '@vitejs/plugin-react':
+        specifier: 6.1.1
+        version: 6.1.1(vite@8.3.8(@types/node@25.3.3)(jiti@2.7.0)(yaml@2.9.1))
+      jsdom:
+        specifier: 29.1.1
+        version: 29.1.1(@noble/hashes@2.4.0)
       typescript:
         specifier: 5.9.3
         version: 5.9.3
