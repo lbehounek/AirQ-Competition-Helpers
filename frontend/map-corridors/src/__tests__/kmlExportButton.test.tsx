@@ -106,13 +106,13 @@ describe('the KML export button (2026-12-29)', () => {
   it('exports a route that came as a GPX, with its photo and corridors', async () => {
     await opfs.putText(`${DIR}/session.json`, session({ markers: [PHOTO] }))
     await open()
-    await choose(new File([fixture('course.gpx')], 'course.gpx'))
+    await choose(new File([fixture('gpx/course.gpx')], 'course.gpx'))
     const [kml] = await exportKml()
     expect(alerted).not.toHaveBeenCalled()
     expect(kml).toContain('TP 1 "Říčany" &amp; &lt;most&gt;')
     expect(kml).toContain('<value>track_photos</value>')
     expect(kml).toContain('<value>corridor</value>')
-    expect(await imported(kml)).toEqual(await imported(fixture('course.gpx')))
+    expect(await imported(kml)).toEqual(await imported(fixture('gpx/course.gpx')))
   })
 
   it('is there for a map with a marker only, and not for an empty one', async () => {

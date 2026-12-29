@@ -25,7 +25,7 @@ vi.mock('../utils/groundMarkerPng', () => ({
 }))
 
 const REPO = join(__dirname, '../../../..')
-const COURSES = ['.', 'doc', 'frontend/desktop/e2e/fixtures', 'frontend/map-corridors/src/__tests__/fixtures']
+const COURSES = ['.', 'doc', 'frontend/desktop/e2e/fixtures', 'frontend/map-corridors/src/__tests__/fixtures', 'frontend/map-corridors/src/__tests__/fixtures/gpx']
   .map(dir => join(REPO, dir))
   .filter(existsSync)
   .flatMap(dir => readdirSync(dir).filter(f => /\.(kml|gpx)$/i.test(f)).map(f => join(dir, f)))
@@ -123,7 +123,7 @@ describe('KML round trip (2026-12-29)', () => {
   })
 
   it('keeps the names, notes and heights of a GPX', async () => {
-    const source = await load(readFileSync(join(__dirname, 'fixtures/course.gpx'), 'utf-8'), 'course.gpx', 'rally')
+    const source = await load(readFileSync(join(__dirname, 'fixtures/gpx/course.gpx'), 'utf-8'), 'course.gpx', 'rally')
     expect(source.originalKml).toBeNull()
     const { kml } = await exported(source, false, 'rally')
     const again = await load(kml, 'export.kml', 'rally')
@@ -154,7 +154,7 @@ describe('KML round trip (2026-12-29)', () => {
 
   it.each([
     ['damaged', '<kml><Document>'],
-    ['a GPX saved as .kml', readFileSync(join(__dirname, 'fixtures/course.gpx'), 'utf-8')],
+    ['a GPX saved as .kml', readFileSync(join(__dirname, 'fixtures/gpx/course.gpx'), 'utf-8')],
   ])('builds the file from the route when the original is %s', async (_what, originalKml) => {
     const source = await load(readFileSync(join(__dirname, 'fixtures/RED.kml'), 'utf-8'), 'RED.kml', 'rally')
     const result = await exported({ ...source, originalKml }, true, 'rally')
@@ -163,7 +163,7 @@ describe('KML round trip (2026-12-29)', () => {
   })
 
   it('does not take a GPX saved as .kml for a KML original', async () => {
-    const gpx = readFileSync(join(__dirname, 'fixtures/course.gpx'), 'utf-8')
+    const gpx = readFileSync(join(__dirname, 'fixtures/gpx/course.gpx'), 'utf-8')
     expect((await load(gpx, 'course.kml', 'rally')).originalKml).toBeNull()
   })
 
