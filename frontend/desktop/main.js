@@ -69,6 +69,30 @@ protocol.registerSchemesAsPrivileged([
 // Keep a global reference of the window object
 let mainWindow;
 
+// The app runs only once per folder with data. Every copy would keep its own state of
+// the open competition and write it over the work of the other one (STO-11,
+// 2026-12-29); within one copy this process does one change at a time. The lock belongs
+// to the user-data directory, so the end-to-end tests, each with its own, are free to
+// run several. The copy that comes second ends at once and does nothing else here.
+const isOnlyInstance = app.requestSingleInstanceLock();
+if (!isOnlyInstance) app.quit();
+
+// Somebody started the app again: they want to see it, so show the window there is.
+app.on('second-instance', () => {
+  if (!mainWindow) {
+    // Not ready yet: the window is about to be created anyway.
+    if (app.isReady()) createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  // One that is still loading shows itself when it has something to show.
+  if (mainWindow.isVisible()) mainWindow.focus();
+});
+
+// Without waiting for the end of the process: a start right after closing the app would
+// otherwise be sent to a copy that is just ending, and no window would appear.
+app.on('will-quit', () => app.releaseSingleInstanceLock());
+
 // Settles once the bundled sample competition is in the competitions index (or
 // the copy failed, or no sample is bundled at all). It starts RESOLVED so a
 // gated IPC handler that fires before `startSampleCompetition()` — or after it
@@ -510,7 +534,7 @@ const storageFiles = createStorageFiles(getPhotoSessionsPath);
 safeHandle('storage-init', afterSample(async () => storageFiles.init()));
 
 safeHandle('storage-ensure-session-dirs', (event, ...args) => storageFiles.ensureSessionDirs(...args));
-safeHandle('storage-write-json', (event, ...args) => storageFiles.writeJson(...args));
+safeHandle('storage-write-json', (event, ...args) => storageFiles.writeJsonFromPage(...args));
 safeHandle('storage-read-json', (event, ...args) => storageFiles.readJson(...args));
 safeHandle('storage-read-json-result', (event, ...args) => storageFiles.readJsonResult(...args));
 safeHandle('storage-save-photo', (event, ...args) => storageFiles.savePhoto(...args));
@@ -713,6 +737,14 @@ safeHandle('competition-set-working-dir', async (event, id, workingDir) => {
   writeCompetitionsIndex(index);
   return target;
 });
+
+// The Photo Editor saved a competition, which now has `photoCount` photos on its
+// sheets. The whole change is one synchronous step here; the editor used to read the
+// list and write it back itself, and lost whatever this process changed in between
+// (STO-10, 2026-12-29). Gated on `sampleReady`: reads the competitions index.
+safeHandle('competition-report-saved', afterSample(async (event, id, photoCount) => (
+  competitionLibrary.reportSaved(id, photoCount)
+)));
 
 // Read the working folder for a competition. Returns null when unset.
 safeHandle('competition-get-working-dir', async (event, id) => {
@@ -1401,6 +1433,7 @@ function createMenu(locale = 'cs') {
 
 // This method will be called when Electron has finished initialization
 app.whenReady().then(async () => {
+  if (!isOnlyInstance) return;
   // Clear disk cache in dev so rebuilt files are always loaded fresh
   if (isDev) {
     const { session } = require('electron');

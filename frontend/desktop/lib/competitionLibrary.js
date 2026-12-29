@@ -1,4 +1,4 @@
-// Creating, renaming and deleting competitions, extracted from the
+// Creating, renaming, deleting and saving competitions, extracted from the
 // `competition-*` IPC handlers in `main.js` so they can be tested on a real
 // directory without Electron.
 //
@@ -120,6 +120,23 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
       index.activeCompetitionId = id;
       writeIndex(index);
       return metadata;
+    },
+
+    /**
+     * Note in the index that a competition was saved with `photoCount` photos on its
+     * sheets. Returns false when it is not listed: it was deleted meanwhile, which is
+     * no error for an editor that is just closing.
+     */
+    reportSaved(id, photoCount) {
+      if (typeof id !== 'string' || !id) throw new Error('Invalid competition id');
+      if (!Number.isInteger(photoCount) || photoCount < 0) throw new Error('Invalid photo count');
+      const index = readIndex();
+      const target = index.competitions.find((c) => c.id === id);
+      if (!target) return false;
+      target.photoCount = photoCount;
+      target.lastModified = new Date().toISOString();
+      writeIndex(index);
+      return true;
     },
 
     /**

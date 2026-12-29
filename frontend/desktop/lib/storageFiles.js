@@ -20,6 +20,9 @@ function extensionForMime(mimeType) {
   return ['png', 'gif', 'webp'].filter((t) => mimeType.includes(t)).map((t) => `.${t}`)[0] || '.jpg';
 }
 
+/** Is this path, relative to the root, the list of competitions or one of its copies? */
+const isCompetitionsIndex = (relativePath) => /^competitions-index\b.*\.json$/i.test(relativePath);
+
 /**
  * Build the storage operations over one root directory.
  *
@@ -67,6 +70,18 @@ function createStorageFiles(getRoot) {
     /** Store `data` as JSON, atomically. */
     writeJson(dirPath, name, data) {
       writeJsonFile(childPath(dirPath, name), data);
+    },
+
+    /**
+     * `writeJson` for a page. Refuses the list of competitions: only the main process
+     * changes it (`competition-*` channels), because a page would write back a list it
+     * read some time ago (STO-10, 2026-12-29). Reading it stays allowed.
+     */
+    writeJsonFromPage(dirPath, name, data) {
+      if (isCompetitionsIndex(path.relative(getRoot(), childPath(dirPath, name)))) {
+        throw new Error('The list of competitions is written by the main process only');
+      }
+      this.writeJson(dirPath, name, data);
     },
 
     /** Parsed content, or null when the file is missing OR unreadable. */

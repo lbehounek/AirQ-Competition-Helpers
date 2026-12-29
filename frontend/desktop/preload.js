@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setDiscipline: (id, discipline) => ipcRenderer.invoke('competition-set-discipline', id, discipline),
     rename: (id, name) => ipcRenderer.invoke('competition-rename', id, name),
     delete: (id) => ipcRenderer.invoke('competition-delete', id),
+    // The Photo Editor saved a competition with this many photos on its sheets.
+    reportSaved: (id, photoCount) => ipcRenderer.invoke('competition-report-saved', id, photoCount),
     // Old / over-limit competitions to suggest for deletion, active one excluded.
     cleanupCandidates: () => ipcRenderer.invoke('competition-cleanup-candidates'),
     // Per-competition working folder: every export dialog defaults here
