@@ -484,9 +484,14 @@ function App() {
   // dashed/scenic chain, photos in the gap need to be attributed to TPn
   // (the preceding TP of the leg they're actually on), not to the
   // geographically-closer TPn+1 startCoord of the NEXT corridor.
+  // Each one carries the drawn track of its leg, so a photo on a curved leg is
+  // matched to that curve and not to the straight line between the waypoints.
   // Helper extracted to `corridors/buildRouteWaypoints.ts` so the ordering
   // rule and the NaN-coord filter are unit-testable.
-  const routeWaypoints = useMemo(() => buildRouteWaypoints(session?.exactPoints), [session?.exactPoints])
+  const routeWaypoints = useMemo(
+    () => buildRouteWaypoints(session?.exactPoints, session?.geojson),
+    [session?.exactPoints, session?.geojson],
+  )
 
   // Set of legs already covered by a corridor, keyed `${from}→${to}`.
   // A TIE-BREAK PREFERENCE ONLY — never an exclusion. See the `CoveredLegKey`
@@ -922,7 +927,7 @@ function App() {
           scheduleWriteMapPicks(
             storage,
             competitionDir,
-            buildMapPicks(live.markers, buildRouteWaypoints(live.exactPoints), breakName),
+            buildMapPicks(live.markers, buildRouteWaypoints(live.exactPoints, live.geojson), breakName),
           )
         }
         await flushPendingMapPicks()
@@ -1008,7 +1013,7 @@ function App() {
   useEffect(() => {
     if (!storage || !competitionDir) return
     // `setBreakWaypointName` (the route TP that starts set 2) stamps each pick
-    // with its target sheet by route position; `resolveSetBreakName` nulls it
+    // with its target sheet (see setSplit/partitionPicksBySet.ts); `resolveSetBreakName` nulls it
     // for precision (single-set) so the editor uses its default fill.
     const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
     const picks = buildMapPicks(markers, routeWaypoints, breakName)

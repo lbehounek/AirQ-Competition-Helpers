@@ -52,10 +52,11 @@ export interface MapPickEntry {
   /**
    * Target print sheet within the photo's discipline, when the user has
    * designated a "set break" turning point in map-corridors. `set1` = photo
-   * is before-or-at the break in route order; `set2` = after it. The editor
+   * belongs before the break in route order; `set2` = from it on. The editor
    * routes the photo into that sheet (overflow → candidate tray) instead of
-   * its default `set1 → set2 → tray` capacity fill. Absent = no break chosen
-   * (or the photo is precision/single-set) → editor uses the default fill.
+   * its default `set1 → set2 → tray` capacity fill. Absent = no break chosen,
+   * precision (single-set), or a photo whose set is not known (a turning-point
+   * photo whose name does not say its point) → editor uses the default fill.
    * One-way (map → editor); the reverse channel never carries it. See
    * docs/photo-map-culling/set-split-suggestion-plan.md.
    */

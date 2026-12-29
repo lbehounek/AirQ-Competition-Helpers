@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  countTurningPicksToSort,
+  orderBySet,
   partitionPicksByRouteTP,
   setBreakDividerIndex,
   resolveSetBreakName,
@@ -7,6 +9,7 @@ import {
   type SetKey,
 } from '../setSplit/partitionPicksBySet'
 import type { PhotoMarker } from '../types/markers'
+import { fixture, loadCourse } from './helpers/courseMatcher'
 import type { RouteWaypoint } from '../corridors/matchPoints'
 
 function pm(over: Partial<PhotoMarker>): PhotoMarker {
@@ -27,7 +30,7 @@ const route = (): RouteWaypoint[] => [
 // Track picks spread along the route, plus a turning-point pick.
 const picks = (): PhotoMarker[] => [
   pm({ id: 'a', photoId: 'pid-a', name: 'a.jpg', flag: 'pick-track', lng: 0.5, lat: 0 }),
-  pm({ id: 'b', photoId: 'pid-b', name: 'b.jpg', flag: 'pick-turning', lng: 1.5, lat: 0 }),
+  pm({ id: 'b', photoId: 'pid-b', name: 'tp1.jpg', flag: 'pick-turning', lng: 1.5, lat: 0 }),
   pm({ id: 'c', photoId: 'pid-c', name: 'c.jpg', flag: 'pick-track', lng: 2.5, lat: 0 }),
   pm({ id: 'd', photoId: 'pid-d', name: 'd.jpg', flag: 'pick-track', lng: 3.5, lat: 0 }),
 ]
@@ -39,11 +42,11 @@ describe('partitionPicksByRouteTP', () => {
     expect(partitionPicksByRouteTP(picks(), route(), '').size).toBe(0)
   })
 
-  it('splits by route position — picks at/after the break TP → set2, before → set1', () => {
+  it('splits track photos by route position — at/after the break TP → set2, before → set1', () => {
     const m = partitionPicksByRouteTP(picks(), route(), 'TP2')
     expect(Object.fromEntries(m)).toEqual({
       'pid-a': 'set1', // lng 0.5 — before TP2
-      'pid-b': 'set1', // lng 1.5 — before TP2
+      'pid-b': 'set1', // filed under TP1 — before TP2
       'pid-c': 'set2', // lng 2.5 — after TP2
       'pid-d': 'set2', // lng 3.5 — after TP2
     })
@@ -121,15 +124,14 @@ describe('partitionPicksByRouteTP', () => {
       { name: 'TP2', coord: [0, 0] },
       { name: 'FP', coord: [-1, 0] },
     ]
-    // Break "Set 2 starts at TP2" → breakChainage = 2 (out) + 2 (back) = 4 km.
-    // A pick at lng 1 sits on BOTH the out leg (chainage 1) and the back leg
-    // (chainage 3); nearestPointOnLine picks the smaller → chainage 1 < 4 → set1.
+    // A pick at lng 1 lies on BOTH the out leg and the back leg; both are before
+    // the break at TP2, and the tie goes to the earlier leg.
     const m = partitionPicksByRouteTP(
       [pm({ id: 'p', photoId: 'pid-p', flag: 'pick-track', lng: 1, lat: 0 })],
       uTurn,
       'TP2',
     )
-    expect(m.get('pid-p')).toBe('set1') // nearest-along-route chainage wins
+    expect(m.get('pid-p')).toBe('set1')
   })
 
   it('degenerate route (all waypoints coincident) does not throw — assigns deterministically', () => {
@@ -138,9 +140,9 @@ describe('partitionPicksByRouteTP', () => {
       { name: 'TP1', coord: [5, 5] },
       { name: 'TP2', coord: [5, 5] },
     ]
-    // breakChainage is 0 (zero-length line); a pick at the same point projects to
-    // location 0, and `0 < 0` is false → set2. The contract we pin is "no throw,
-    // deterministic", not a specific sheet for a degenerate route.
+    // The pick is exactly in the break waypoint, which is inclusive → set2. The
+    // contract we pin is "no throw, deterministic", not a specific sheet for a
+    // degenerate route.
     let m!: Map<string, SetKey>
     expect(() => {
       m = partitionPicksByRouteTP(
@@ -150,6 +152,86 @@ describe('partitionPicksByRouteTP', () => {
       )
     }).not.toThrow()
     expect(m.get('pid-p')).toBe('set2')
+  })
+})
+
+// LMC-N02, 2026-12-29: turning-point photos were split by where they were taken.
+// Many are false on purpose, so a false photo for TP 1 taken near TP 5 went to the
+// second sheet. MZB 2026 has a real one: tp1.JPG, 16.5 NM from TP 1.
+describe('turning-point photos go by the point they are filed under (2026-12-29)', () => {
+  const turning = (photoId: string, name: string, lng: number, over: Partial<PhotoMarker> = {}) =>
+    pm({ id: photoId, photoId, name, flag: 'pick-turning', lng, lat: 0, ...over })
+  const split = (photos: PhotoMarker[], breakName = 'TP2') =>
+    Object.fromEntries(partitionPicksByRouteTP(photos, route(), breakName))
+
+  it('ignores the position: a false photo stays with the point it is shown for', () => {
+    expect(split([turning('false-1', 'tp1.JPG', 3.9), turning('false-3', 'tp3.JPG', 0.1)]))
+      .toEqual({ 'false-1': 'set1', 'false-3': 'set2' })
+  })
+
+  it('before the break is set 1, from it on set 2, start and finish included', () => {
+    expect(split([
+      turning('sp', 'sp.JPG', 4), turning('tp1', 'TP 1.jpg', 4), turning('tp2', 'tp2.jpg', 0),
+      turning('tp3', 'TP3 (2).jpg', 0), turning('fp', 'fp.JPG', 0),
+    ])).toEqual({ sp: 'set1', tp1: 'set1', tp2: 'set2', tp3: 'set2', fp: 'set2' })
+  })
+
+  it('a name that does not say a point gets no set, wherever the photo was taken', () => {
+    expect(split([turning('a', 'DSC_0123.JPG', 0.1), turning('b', 'IMG_2.jpg', 3.9), turning('c', 'tp9.jpg', 3.9)])).toEqual({})
+  })
+
+  it('uses the name shown in the list, and needs no position for it', () => {
+    expect(split([
+      turning('renamed', 'DSC_0123.JPG', 0.1, { displayName: 'TP3' }),
+      turning('no-gps', 'tp1.jpg', NaN, { lat: NaN }),
+    ])).toEqual({ renamed: 'set2', 'no-gps': 'set1' })
+  })
+
+  it('counts exactly the turning-point photos that were left out', () => {
+    const photos = [...picks(), turning('x', 'DSC_1.JPG', 1), turning('y', 'IMG_4.jpg', 3)]
+    const count = (breakName: string | null) =>
+      countTurningPicksToSort(photos, route(), breakName, partitionPicksByRouteTP(photos, route(), breakName))
+    expect(count('TP2')).toBe(2)
+    // No split: the editor fills the sheets in order and nothing is to be sorted.
+    expect(count(null)).toBe(0)
+    expect(count('TP9')).toBe(0)
+  })
+
+  it('counts them also when no photo at all could be split', () => {
+    const photos = [turning('x', 'DSC_1.JPG', 1)]
+    expect(countTurningPicksToSort(photos, route(), 'TP2', new Map())).toBe(1)
+  })
+
+  it('lists set 1, set 2 and the undecided in this order, each as it was', () => {
+    // By file name "fp" comes first and would stand above the "Set 2" divider.
+    const photos = [turning('d', 'DSC_1.JPG', 0), turning('fp', 'fp.jpg', 0), turning('sp', 'sp.jpg', 0),
+      turning('tp1', 'tp1.jpg', 0), turning('tp2', 'tp2.jpg', 0)]
+    const ids = (breakName: string | null) =>
+      orderBySet(photos, partitionPicksByRouteTP(photos, route(), breakName)).map(m => m.photoId)
+    expect(ids('TP2')).toEqual(['sp', 'tp1', 'fp', 'tp2', 'd'])
+    expect(ids(null)).toEqual(['d', 'fp', 'sp', 'tp1', 'tp2'])
+  })
+})
+
+describe('track photos on a curved leg (2026-12-29)', () => {
+  it('RF_RED: a photo on the arc after CP 13 goes to the set that starts at CP 13', () => {
+    // By the straight line it was nearer to the leg before the turn, so it went to
+    // set 1 although the answer sheet measured the next leg.
+    const { waypoints } = loadCourse(fixture('RF_RED.kml'))
+    const arc = waypoints.find(w => w.name === 'CP 13')!.trackToNext!
+    const photos = arc.slice(4, -3).map(([lng, lat], i) =>
+      pm({ id: `p${i}`, photoId: `p${i}`, flag: 'pick-track', lng, lat }))
+    expect(photos.length).toBeGreaterThan(20)
+    const sets = partitionPicksByRouteTP(photos, waypoints, 'CP 13')
+    expect(photos.map(p => sets.get(p.photoId!))).toEqual(photos.map(() => 'set2'))
+  })
+
+  it('a photo on the outer side of the break turn is at the break: set 2', () => {
+    const turn: RouteWaypoint[] = [
+      { name: 'SP', coord: [0, 0] }, { name: 'TP1', coord: [1, 0] }, { name: 'FP', coord: [1, 1] },
+    ]
+    const outside = pm({ id: 'o', photoId: 'o', flag: 'pick-track', lng: 1.001, lat: -0.001 })
+    expect(partitionPicksByRouteTP([outside], turn, 'TP1').get('o')).toBe('set2')
   })
 })
 

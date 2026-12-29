@@ -4,6 +4,7 @@
 
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  Alert,
   Badge,
   Box,
   Button,
@@ -21,7 +22,7 @@ import {
   Typography,
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
-import { Check, ChevronLeft, ChevronRight, Close, CompareArrows, ContentCut, EditOutlined, ExpandLess, ExpandMore, SendOutlined } from '@mui/icons-material'
+import { Check, ChevronLeft, ChevronRight, Close, CompareArrows, ContentCut, EditOutlined, ExpandLess, ExpandMore, PanToolAlt, SendOutlined } from '@mui/icons-material'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
 import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
 import { noGpsPhotoDisplayName, photoMarkerDisplayName } from '../types/markers'
@@ -30,7 +31,7 @@ import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 import { NO_GPS_PHOTO_DRAG_TYPE } from './NoGpsTray'
 import { groupPhotosByFlag } from './groupPhotosByFlag'
 import { flagForGroup, canRecategorize } from '../recategorize/recategorize'
-import { partitionPicksByRouteTP, setBreakDividerIndex, listRouteTpOptions, type SetKey } from '../setSplit/partitionPicksBySet'
+import { countTurningPicksToSort, listRouteTpOptions, orderBySet, partitionPicksByRouteTP, setBreakDividerIndex, type SetKey } from '../setSplit/partitionPicksBySet'
 import type { RouteWaypoint } from '../corridors/matchPoints'
 import type { PhotoFlag } from '../types/markers'
 
@@ -222,13 +223,24 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
   // both drop validation (canRecategorize) and the drop-target highlight.
   const [dragSourceGroup, setDragSourceGroup] = useState<GroupKey | null>(null)
 
-  const groups = useMemo(() => groupPhotosByFlag(markers, noGpsPhotos), [markers, noGpsPhotos])
   // Per-photo set membership from the designated break TP. Shared source of
   // truth with the handoff writer (partitionPicksBySet), so the divider the user
   // sees matches the set the editor receives. Empty map (no break / stale break /
   // precision) → no divider rendered.
   const waypoints = routeWaypoints ?? EMPTY_WAYPOINTS
   const setByPhotoId = useMemo(() => partitionPicksByRouteTP(markers, waypoints, setBreakWaypointName), [markers, waypoints, setBreakWaypointName])
+  // Turning-point photos whose name does not say their point: the editor gets no
+  // set for them, so the user is told how many are left to sort by hand.
+  const turningToSort = useMemo(
+    () => countTurningPicksToSort(markers, waypoints, setBreakWaypointName, setByPhotoId),
+    [markers, waypoints, setBreakWaypointName, setByPhotoId],
+  )
+  // Ordered here and not where the rows are drawn, so that Shift+click selects
+  // the same range the user sees.
+  const groups = useMemo(() => {
+    const byFlag = groupPhotosByFlag(markers, noGpsPhotos)
+    return { ...byFlag, picksTurning: orderBySet(byFlag.picksTurning, setByPhotoId) }
+  }, [markers, noGpsPhotos, setByPhotoId])
   // Route turning points (TP1…TPn) — the options for the "Set 2 starts at"
   // selector.
   const breakOptions = useMemo(() => listRouteTpOptions(waypoints), [waypoints])
@@ -403,9 +415,10 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
           <Box ref={setScrollRoot} sx={{ flex: 1, overflowY: 'auto' }}>
             {/* "Set 2 starts at" selector — rally only (onSetBreakChange wired)
                 and only once the route has turning points. The chosen route TP
-                becomes the start of set 2: picks at/after it (along the route) go
-                to set 2, the editor fills the sheets accordingly, and the pick
-                groups below show a "Set 2" divider at the cut. */}
+                becomes the start of set 2: track photos from it on (along the
+                route) and turning-point photos named by it or a later point go to
+                set 2, the editor fills the sheets accordingly, and the pick groups
+                below show a "Set 2" divider at the cut. */}
             {onSetBreakChange && breakOptions.length > 0 && (
               <Box sx={{ px: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
                 <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, color: 'text.secondary', mb: 0.5 }}>
@@ -426,6 +439,18 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
                     <MenuItem key={o.name} value={o.name}>{o.name}</MenuItem>
                   ))}
                 </TextField>
+                {/* Speaks only about names. It must never say or hint that a photo
+                    does not look like its point: finding that out is the task of
+                    the crew (docs/RALLY_TP_PHOTOS.md). */}
+                {turningToSort > 0 && (
+                  <Alert
+                    severity="info"
+                    data-testid="turning-photos-to-sort"
+                    sx={{ mt: 0.75, px: 1, py: 0, fontSize: 12, overflowWrap: 'anywhere', '& .MuiAlert-icon': { mr: 0.75, fontSize: 18 } }}
+                  >
+                    {t('photo.list.setBreakUnsorted', { count: turningToSort, example: breakValue })}
+                  </Alert>
+                )}
               </Box>
             )}
             {GROUP_ORDER.map(key => (
@@ -465,6 +490,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
                   onNoGpsPhotoClick,
                   setByPhotoId,
                   setBreakLabel: t('photo.list.setBreakDivider'),
+                  turningToSort,
+                  toSortLabel: t('photo.list.setBreakToSort'),
                 })}
               />
             ))}
@@ -685,6 +712,10 @@ function renderGroupItems(
     setByPhotoId: ReadonlyMap<string, SetKey>
     /** Localized caption for the set1│set2 divider row. */
     setBreakLabel: string
+    /** Number of turning-point photos without a set; they are the last rows of their group. */
+    turningToSort: number
+    /** Localized caption for the divider above those rows. */
+    toSortLabel: string
   },
 ): React.ReactNode {
   const commonRenameCtx = {
@@ -732,10 +763,15 @@ function renderGroupItems(
   const dividerIndex = (key === 'picksTurning' || key === 'picksTrack')
     ? setBreakDividerIndex(list.map(m => m.photoId!), ctx.setByPhotoId)
     : -1
+  // Without this line the photos nobody decided about would read as set 2.
+  const toSortIndex = key === 'picksTurning' && ctx.turningToSort > 0 ? list.length - ctx.turningToSort : -1
   const rows: React.ReactNode[] = []
   list.forEach((m, i) => {
     if (i === dividerIndex) {
-      rows.push(<SetBreakDivider key="set-break-divider" label={ctx.setBreakLabel} />)
+      rows.push(<SetBreakDivider key="set-break-divider" icon={<ContentCut sx={{ fontSize: 12 }} />} label={ctx.setBreakLabel} />)
+    }
+    if (i === toSortIndex) {
+      rows.push(<SetBreakDivider key="to-sort-divider" icon={<PanToolAlt sx={{ fontSize: 12 }} />} label={ctx.toSortLabel} />)
     }
     rows.push(
       <PhotoListItem
@@ -767,10 +803,10 @@ function renderGroupItems(
 }
 
 /**
- * Thin labelled separator marking where set 2 begins within a pick group. The
- * scissors icon ties it visually to the break TP's scissors badge on the map.
+ * Thin labelled separator within a pick group: where set 2 begins (scissors, as
+ * on the break TP's badge on the map) and where the photos to sort by hand begin.
  */
-function SetBreakDivider(props: { label: string }) {
+function SetBreakDivider(props: { icon: React.ReactNode; label: string }) {
   return (
     <Box
       sx={{
@@ -788,7 +824,7 @@ function SetBreakDivider(props: { label: string }) {
         },
       }}
     >
-      <ContentCut sx={{ fontSize: 12 }} />
+      {props.icon}
       <Typography variant="caption" sx={{ fontWeight: 600, whiteSpace: 'nowrap', fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
         {props.label}
       </Typography>

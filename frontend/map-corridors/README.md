@@ -24,7 +24,7 @@ Create a `.env` file (not committed) based on `.env.example`:
 
 - Map: react-map-gl/mapbox + mapbox-gl
 - Parsing: @tmcw/togeojson (KML now; GPX ready)
-- Geospatial: individual `@turf/*` subpackages (helpers, length, bearing, destination, invariant, line-intersect, nearest-point-on-line, point-to-line-distance, boolean-point-in-polygon, buffer)
+- Geospatial: individual `@turf/*` subpackages (helpers, length, bearing, destination, invariant, line-intersect, nearest-point-on-line, boolean-point-in-polygon, buffer)
 - Upload: native file input + HTML5 drag-and-drop
 
 ## Notes

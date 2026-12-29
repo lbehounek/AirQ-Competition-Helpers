@@ -93,8 +93,10 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
  *    PICKS only, not a general flag-state mirror.
  *
  * When `breakWaypointName` names a route turning point (and `waypoints` is the
- * route's ordered waypoints), each entry also carries `set` (`set1`/`set2`) per
- * its position along the route, so the editor fills the matching sheet.
+ * route's ordered waypoints), an entry also carries `set` (`set1`/`set2`), so the
+ * editor fills the matching sheet: a track photo by its position along the
+ * route, a turning-point photo by the point its name says. An entry without an
+ * answer carries no `set` and the editor fills it in its normal order.
  *
  * Used by both App.tsx (scheduling writes) and tests.
  */
@@ -105,8 +107,8 @@ export function buildMapPicks(
 ): MapPickEntry[] {
   // Emit picks in ROUTE order (filename, then EXIF time — `comparePhotoMarkers`).
   // The editor fills each sheet in file order, so a sorted file gives correct
-  // within-sheet ordering for free. Set membership is a separate, geographic
-  // cut computed below from the chosen route TP.
+  // within-sheet ordering for free. Set membership is separate, computed below
+  // from the chosen route TP.
   const picks = markers.filter(m => m.photoId && isPickFlag(m.flag))
   const sorted = [...picks].sort(comparePhotoMarkers)
 

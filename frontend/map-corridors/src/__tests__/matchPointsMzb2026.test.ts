@@ -155,7 +155,7 @@ function buildPipeline(input: GeoJSON): Pipeline {
     })
   }
 
-  const waypoints = buildRouteWaypoints({ features: built.exactPoints })
+  const waypoints = buildRouteWaypoints({ features: built.exactPoints }, input)
   const coveredLegs = new Set<string>()
   for (const c of corridorPolygons) {
     const from = extractStartName(c.name)
