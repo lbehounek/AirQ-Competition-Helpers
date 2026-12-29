@@ -13,6 +13,8 @@ import {
   type DirectoryHandle,
   type ReadJSONResult, wasCompetitionDeleted } from '@airq/shared-storage'
 import { discardPendingMapPicks } from '../handoff/mapPicksWriter'
+import { DAMAGED_MAP_SESSION_PREFIX } from '@airq/shared-handoff'
+import { readEditorHolding, type EditorHoldingAnswer } from '../session/editorHolding'
 import { useSerialQueue } from './useSerialQueue'
 
 /**
@@ -344,7 +346,7 @@ function damagedSessionText(read: ReadJSONResult<unknown>): string | null {
 
 /** Name for the copy of a damaged session, e.g. `session.damaged-2026-12-23T10-00-00-000Z.json`. */
 const damagedCopyName = (now: Date): string =>
-  `session.damaged-${now.toISOString().replace(/[:.]/g, '-')}.json`
+  `${DAMAGED_MAP_SESSION_PREFIX}${now.toISOString().replace(/[:.]/g, '-')}.json`
 
 /**
  * Can this environment keep data at all? Tells "the storage failed just now"
@@ -466,6 +468,8 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // Parent of corridors/ and photos/. Where map-picks.json lands
   // (Phase 8 cross-app handoff). Null in the legacy flat-session path.
   const [competitionDir, setCompetitionDir] = useState<DirectoryHandle | null>(null)
+  const competitionDirRef = useRef<DirectoryHandle | null>(null)
+  useEffect(() => { competitionDirRef.current = competitionDir }, [competitionDir])
 
   // Where the open competition lives, for the check below.
   const locationRef = useRef<{ root: DirectoryHandle; competitionId: string } | null>(null)
@@ -969,6 +973,10 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // failed unlink leaves orphaned bytes under `photos/` (or `thumbs/`)
   // that the next session reload simply doesn't surface — preferable to
   // keeping the photo visible because of an unrelated quota / FS hiccup.
+  //
+  // The file is deleted only when Photo Editor does not need it (STO-12, LPH-06,
+  // 2026-12-29). Otherwise the editor deletes it, once it lets the photo go. Asked
+  // after our own save: whichever app comes second then sees that the other is done.
   const removePhoto = useCallback(async (photoId: string): Promise<void> => {
     const current = sessionRef.current
     if (!current) return
@@ -992,7 +1000,8 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     if (!saved) return
     const storage = storageRef.current
     const dir = photosDirRef.current
-    if (storage && dir) {
+    const competition = competitionDirRef.current
+    if (storage && dir && competition && await readEditorHolding(storage, competition, photoId) === 'none') {
       storage.deletePhotoFile(dir, photoId).catch((err: unknown) => {
         console.warn('[corridor session] photo file cleanup failed', photoId, err)
       })
@@ -1001,6 +1010,13 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
       })
     }
   }, [persistSession])
+
+  /** Where Photo Editor has the photo now, for the question before it is deleted. */
+  const findInEditor = useCallback(async (photoId: string): Promise<EditorHoldingAnswer> => {
+    const storage = storageRef.current
+    const competition = competitionDirRef.current
+    return storage && competition ? readEditorHolding(storage, competition, photoId) : 'unknown'
+  }, [])
 
   /**
    * Set a photo's custom display name (`displayName`) without touching the
@@ -1123,6 +1139,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     commitImportedPhotos,
     placeNoGpsPhoto,
     removePhoto,
+    findInEditor,
     renamePhoto,
     setComputedData,
     commitRoute,

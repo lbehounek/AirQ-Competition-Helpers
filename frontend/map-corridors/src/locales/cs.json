@@ -155,7 +155,12 @@
       "title": "Smazat fotografii?",
       "body": "„{{name}}“ bude odebrána z této soutěže. Akci nelze vrátit.",
       "cancel": "Zrušit",
-      "confirm": "Smazat"
+      "confirm": "Smazat",
+      "checking": "Zjišťuji, jestli je fotka i ve Foto editoru…",
+      "onSheet": "Fotka je i na listu ve Foto editoru. Tam zůstane, ale nebude mít štítek z mapy.",
+      "inCandidates": "Fotka čeká v Kandidátech ve Foto editoru. Zmizí i odtud.",
+      "removedInEditor": "Ve Foto editoru jste tuto fotku odebrali. Po smazání ji tam už nepůjde vrátit.",
+      "editorUnknown": "Nepodařilo se zjistit, jestli je fotka i ve Foto editoru. Pokud je tam na listu, zůstane na něm, ale nebude mít štítek z mapy."
     },
     "renameTooltip": "Přejmenovat fotografii",
     "renamePlaceholder": "např. TP1",

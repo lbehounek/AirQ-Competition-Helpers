@@ -155,7 +155,12 @@
       "title": "Delete photo?",
       "body": "\"{{name}}\" will be removed from this competition. This cannot be undone.",
       "cancel": "Cancel",
-      "confirm": "Delete"
+      "confirm": "Delete",
+      "checking": "Checking whether the photo is also in Photo Editor…",
+      "onSheet": "The photo is also on a sheet in Photo Editor. It stays there, but it will have no label from the map.",
+      "inCandidates": "The photo waits in Candidates in Photo Editor. It will disappear from there as well.",
+      "removedInEditor": "You removed this photo in Photo Editor. Once deleted here, it cannot be returned there.",
+      "editorUnknown": "It could not be checked whether the photo is also in Photo Editor. If it is on a sheet there, it stays, but it will have no label from the map."
     },
     "renameTooltip": "Rename photo",
     "renamePlaceholder": "e.g. TP1",

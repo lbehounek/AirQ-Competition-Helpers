@@ -9,7 +9,7 @@ import { corridorConfig } from './corridors/preciseCorridor'
 import type { Discipline } from './corridors/preciseCorridor'
 import { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
 
-import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
+import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogContent, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
 import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
 import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { findCompetition } from '@airq/competitions'
@@ -50,6 +50,7 @@ import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
 import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog'
+import { DeletePhotoDialog } from './components/DeletePhotoDialog'
 import { MapTokenNotice } from './components/MapTokenNotice'
 import { PhotoListPanel } from './components/PhotoListPanel'
 import { PhotoCompareModal } from './components/PhotoCompareModal'
@@ -242,6 +243,7 @@ function App() {
     commitImportedPhotos,
     placeNoGpsPhoto,
     removePhoto,
+    findInEditor,
     renamePhoto,
     setUse1NmAfterSp,
     setComputedData,
@@ -2046,53 +2048,28 @@ function App() {
           </Alert>
         ) : undefined}
       </Snackbar>
-      {/* Delete-photo confirmation. Built lazily off `pendingDeletePhoto`:
-          clicking X on a row (either the photo list panel or the no-GPS tray)
-          stores the photoId; `Smazat` calls removePhoto, `Zrušit` clears the
-          state. The display name is resolved at render time from the current
-          marker / tray entry so a rename made between X-click and confirm
-          still surfaces the right label. */}
-      <Dialog
-        open={pendingDeletePhoto !== null}
-        onClose={() => setPendingDeletePhoto(null)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>{t('photo.deleteConfirm.title')}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {t('photo.deleteConfirm.body', {
-              name: pendingDeletePhoto
-                ? (() => {
-                    // Resolve the display name at render time so a rename made
-                    // between X-click and confirm surfaces the right label.
-                    const m = markers.find(m => m.photoId === pendingDeletePhoto)
-                    if (m) return photoMarkerDisplayName(m)
-                    const p = noGpsPhotos.find(p => p.photoId === pendingDeletePhoto)
-                    if (p) return noGpsPhotoDisplayName(p)
-                    return pendingDeletePhoto
-                  })()
-                : '',
-            })}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPendingDeletePhoto(null)}>
-            {t('photo.deleteConfirm.cancel')}
-          </Button>
-          <Button
-            onClick={() => {
-              if (pendingDeletePhoto) void removePhoto(pendingDeletePhoto)
-              setPendingDeletePhoto(null)
-            }}
-            color="error"
-            variant="contained"
-            autoFocus
-          >
-            {t('photo.deleteConfirm.confirm')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Delete-photo confirmation: clicking X on a row (either the photo list
+          panel or the no-GPS tray) stores the photoId. The display name is
+          resolved at render time from the current marker / tray entry so a
+          rename made between X-click and confirm still surfaces the right label. */}
+      {pendingDeletePhoto !== null && (
+        <DeletePhotoDialog
+          key={pendingDeletePhoto}
+          photoId={pendingDeletePhoto}
+          name={(() => {
+            const m = markers.find(m => m.photoId === pendingDeletePhoto)
+            if (m) return photoMarkerDisplayName(m)
+            const p = noGpsPhotos.find(p => p.photoId === pendingDeletePhoto)
+            return p ? noGpsPhotoDisplayName(p) : pendingDeletePhoto
+          })()}
+          findInEditor={findInEditor}
+          onCancel={() => setPendingDeletePhoto(null)}
+          onDelete={() => {
+            void removePhoto(pendingDeletePhoto)
+            setPendingDeletePhoto(null)
+          }}
+        />
+      )}
     </>
   );
 }

@@ -30,3 +30,11 @@ export {
   readOtherLabels,
   readMarkerLabels,
 } from './guards';
+export {
+  whereEditorHolds,
+  mapHolds,
+  isMapSession,
+  isEditorSession,
+  DAMAGED_MAP_SESSION_PREFIX,
+  type EditorHolding,
+} from './photoHolders';
