@@ -15,7 +15,7 @@
  * which left precision on a fixed 3×3 while the PDF switches to 5×2 on the count
  * alone, so a tenth photo was invisible right up until it appeared on the
  * printed answer sheet. Precision TRACK photos can still legitimately be ten:
- * a full portrait set may be switched to landscape after a warning.
+ * a full portrait set may be switched to landscape, which hides nothing.
  *
  * Precision TURNING POINTS end at nine (`getGridCapacity`), so their callers
  * pass that as `maxPhotos`. A tenth one in an old session then has no slot, which

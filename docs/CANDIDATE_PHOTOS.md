@@ -75,7 +75,9 @@ always normalizes to `{ photos: [] }` so subsequent reads are stable.
 **Why optional `flag`:** when a photo is in a slot, the flag is meaningless
 (slot membership is the commitment). When promoted from tray → slot, flag is
 cleared. When demoted from slot → tray, flag is set to `'pick'` (it was good
-enough to slot once, so it's a strong candidate by default).
+enough to slot once, so it's a strong candidate by default). A map photo (`pm-`)
+gets `'pick-track'` or `'pick-turning'` by the sheet it leaves, so that it still
+counts among the turning points missing on the sheet (see below).
 
 **Why global, not per-mode:** the mode buckets (`setsTrack`, `setsTurning`)
 exist so a mode switch preserves slot membership. Candidates are a workspace
@@ -182,8 +184,8 @@ text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
 | Source | Target | Effect |
 |---|---|---|
 | Tray thumb | Empty slot | Promote: insert at slot index, shift others; clear flag |
-| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as `pick`; tray photo takes the slot, flag cleared |
-| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray with `flag = 'pick'` |
+| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as a pick; tray photo takes the slot, flag cleared |
+| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos) |
 | Slot photo | Slot (same set) | Existing reorder behavior, unchanged |
 | Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
 | Tray thumb | Tray | No-op in v1 (manual sort deferred) |
@@ -231,6 +233,26 @@ candidate tray (flag preserved) for manual placement. **Precision** discipline
 is single-set, so set2 is skipped and overflow from set1 goes straight to the
 tray. Its set1 takes 9 turning points, not 10 (`getGridCapacity`, LPH-25).
 
+**Turning points that do not fit are announced.** Turning points are labelled by
+their order and the last photo on the sheet is always FP. With ten picks for a
+precision sheet of nine, the tenth waited in the tray without a word and TP8 was
+printed as FP (2026-12-29). Rally did the same past 20 photos, and past 10 on the
+page the user's split chose, where the numbers after the missing photo shift as
+well. `findWaitingTurningPhotos` finds such photos: `pm-`, flagged `pick-turning`,
+in the tray.
+
+- **Message** while a turning-point page is full, in both modes: how many did not
+  fit, where they wait, and that the last photo is printed as FP. It stays until
+  dismissed or solved. After dismissing, it returns when another photo is left over
+  and when the page is loaded again.
+- **Question before a turning-point PDF** (`WaitingTurningDialog`: go back / export
+  anyway), whenever such a photo waits, **also when a place is free**. Taking one
+  photo off is the first step of putting the waiting one on, and in between the
+  sheet would print with a wrong FP. A photo left out on purpose stops being asked
+  about once its turning-point mark is removed on the map.
+- Photos the user added themselves are not counted: nobody said that they belong
+  on the sheet. The track PDF is not held back.
+
 **Designated sheet — `MapPickEntry.set`.** When the user marks a *set-break
 turning point* in map-corridors, each pick crosses the handoff with an explicit
 `set` (`set1`/`set2`). The import targets that sheet directly (overflow → tray,
@@ -261,9 +283,15 @@ worked on as rally and then changed to precision, can still have photos there
 opens, from both modes, with crop, adjustments and label, and a message says how
 many. They do not go to set 1: only the user knows their place on the sheet.
 
-- **Never on a guess.** The competitions list must record precision. When it
-  records nothing, the address must name both precision and this competition. A
-  stale precision address of a rally competition moves nothing.
+- **Never on a guess** (`isSurelyPrecision`). Three sources count, in this order:
+  1. The competitions list. What it records decides, both ways: a stale precision
+     address of a rally competition moves nothing.
+  2. When it records nothing, the discipline in the address, if the address also
+     names this competition.
+  3. When the address names the competition but no discipline, the discipline in
+     the competition's map session (`corridors/session.json`), read at start by
+     `resolveBootDiscipline`. The user chose it in Photo Placement. The desktop app
+     opens the editor by such an address when the list has no discipline.
 - **Once.** It is written together with the other load-time migration, and a session
   without photos in set 2 is not touched. After a change back to rally the photos
   stay in the tray.
@@ -313,7 +341,9 @@ tier removed.
 ## PDF export
 
 `buildPdfSets` is **unchanged**. It reads only `session.sets.set1` and
-`set2`. Tray photos never reach the PDF.
+`set2`. Tray photos never reach the PDF. Before a turning-point PDF the user is
+asked when the tray holds turning points from the map, see "Turning points that do
+not fit are announced".
 
 Post-export, if the export succeeds and the tray is non-empty:
 

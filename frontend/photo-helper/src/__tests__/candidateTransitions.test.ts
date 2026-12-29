@@ -152,6 +152,18 @@ describe('promoteCandidateToSlot', () => {
   });
 });
 
+describe('LPH-25 (2026-12-29): a map photo returning to the tray keeps its category', () => {
+  // As a plain 'pick' it was not counted among the turning points missing on the sheet.
+  it.each([['turningpoint', 'pick-turning'], ['track', 'pick-track']] as const)('%s', (mode, flag) => {
+    const session = { ...makeSession([makePhoto('pm-1'), makePhoto('own')], [], [makePhoto('c1')]), mode };
+    const flagOf = (s: ApiPhotoSession, id: string) => s.candidates?.photos.find(p => p.id === id)?.flag;
+    expect(flagOf(demoteSlotToCandidate(session, 'set1', 'pm-1'), 'pm-1')).toBe(flag);
+    expect(flagOf(promoteCandidateToSlot(session, 'c1', 'set1', 0), 'pm-1')).toBe(flag);
+    expect(flagOf(demoteSlotToCandidate(session, 'set1', 'own'), 'own')).toBe('pick');
+    expect(flagOf(promoteCandidateToSlot(session, 'c1', 'set1', 1), 'own')).toBe('pick');
+  });
+});
+
 describe('demoteSlotToCandidate', () => {
   it('demotes slot photo with default flag = pick', () => {
     const s1 = makePhoto('s1');

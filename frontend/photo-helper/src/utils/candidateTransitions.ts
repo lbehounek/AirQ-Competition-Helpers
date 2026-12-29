@@ -9,11 +9,13 @@
  *
  * Contract — see docs/CANDIDATE_PHOTOS.md "Drag/drop interactions":
  *   - promote: tray → empty slot. Clears flag.
- *   - swap:    tray → occupied slot. Displaced slot photo enters tray as 'pick'.
- *   - demote:  slot → tray. Photo enters tray as 'pick' (was good enough to slot).
+ *   - swap:    tray → occupied slot. Displaced slot photo enters tray as a pick.
+ *   - demote:  slot → tray. Photo enters tray as a pick (was good enough to slot).
+ *   Which pick: see `flagOnReturn`.
  *   - setFlag: tray photo flag transition.
  */
 
+import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidateFlag } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
 
@@ -52,9 +54,21 @@ const withoutTrayKeys = (photo: ApiPhoto): Omit<ApiPhoto, 'flag' | 'returnedFrom
 };
 
 /**
+ * Flag of a photo going from a slot back to the tray. The user's own photos become
+ * a plain 'pick'. A map photo gets the category of the sheet it leaves, as when the
+ * import finds no room for it: with a plain 'pick' it would stop counting among
+ * the turning points missing on the sheet (`findWaitingTurningPhotos`) until the
+ * next sync with the map, which also corrects it if the map says otherwise.
+ */
+const flagOnReturn = (photo: ApiPhoto, mode: ApiPhotoSession['mode']): CandidateFlag => {
+  if (!photo.id.startsWith(PM_PHOTO_ID_PREFIX)) return 'pick';
+  return mode === 'turningpoint' ? 'pick-turning' : 'pick-track';
+};
+
+/**
  * Promote a candidate photo into a slot. If the slot index is currently
  * occupied, the existing slot photo is swapped back to the candidate pool as
- * a 'pick' (it was committed once, so likely a strong fallback).
+ * a pick (it was committed once, so likely a strong fallback).
  *
  * If `slotIndex` is past the end of the current array, the photo is appended.
  * The caller is responsible for ensuring the resulting slot count does not
@@ -79,10 +93,10 @@ export function promoteCandidateToSlot(
   const photos = [...set.photos];
 
   if (slotIndex >= 0 && slotIndex < photos.length) {
-    // Swap: displaced slot photo returns to the tray as 'pick'.
+    // Swap: displaced slot photo returns to the tray as a pick.
     const displaced = photos[slotIndex];
     photos[slotIndex] = promoted;
-    const demoted: ApiPhoto = { ...displaced, flag: 'pick' };
+    const demoted: ApiPhoto = { ...displaced, flag: flagOnReturn(displaced, session.mode) };
     return bumpVersion({
       ...session,
       sets: { ...session.sets, [setKey]: { ...set, photos } },
@@ -124,15 +138,14 @@ export function insertPlaceholderIntoSet(
 }
 
 /**
- * Demote a slot photo back to the tray. Default flag is 'pick' — the photo
- * was committed to a slot once, so it's likely a strong candidate the user
+ * Demote a slot photo back to the tray, flagged as a pick (`flagOnReturn`) — the
+ * photo was committed to a slot once, so it's likely a strong candidate the user
  * is reconsidering rather than a fresh neutral upload.
  */
 export function demoteSlotToCandidate(
   session: ApiPhotoSession,
   setKey: SetKey,
   photoId: string,
-  flag: CandidateFlag = 'pick',
 ): ApiPhotoSession {
   const set = session.sets[setKey];
   const photo = set.photos.find((p) => p.id === photoId);
@@ -143,7 +156,7 @@ export function demoteSlotToCandidate(
   if (photo.isPlaceholder) return session;
 
   const remainingSlotPhotos = set.photos.filter((p) => p.id !== photoId);
-  const demoted: ApiPhoto = { ...photo, flag };
+  const demoted: ApiPhoto = { ...photo, flag: flagOnReturn(photo, session.mode) };
 
   return bumpVersion({
     ...session,

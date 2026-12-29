@@ -15,7 +15,7 @@
     },
     "layout": {
       "title": "Rozvržení stránky",
-      "body": "Zvolte orientaci stránky: na šířku se vejde 9 fotek na stránku, na výšku 10. Přepnutí na šířku skryje 10. fotku každé sady (nesmaže se – vrátí se na výšku).",
+      "body": "Zvolte orientaci stránky: na šířku se vejde 9 fotek na stránku, na výšku 10. Sada s 10 fotkami se i na šířku zobrazí a vytiskne celá (mřížka 5×2).",
       "bodyPrecision": "Zvolte orientaci stránky: na šířku se vejde 9 traťových fotek, na výšku 10. Fotek otočných bodů je nejvýše 9 (SP, až 7 otočných bodů a FP), ať zvolíte cokoli."
     },
     "edit": {
@@ -97,13 +97,6 @@
       "short": "2×5",
       "description": "{{count}} fotek (mřížka 2×5)",
       "tooltip": "Rozložení na výšku s {{count}} fotkami na stránku"
-    },
-    "warning": {
-      "title": "Oznámení o změně rozložení",
-      "message": "Přepnutí do režimu na šířku skryje 10. fotku z každé sady. Fotky nebudou smazány a znovu se zobrazí při přepnutí zpět do režimu na výšku.",
-      "confirm": "Chcete pokračovat?",
-      "cancel": "Zrušit",
-      "proceed": "Přepnout na šířku"
     }
   },
   "photoLabels": {
@@ -294,6 +287,13 @@
     "handoff": {
       "unavailable": "Synchronizace s mapou není k dispozici — výběry provedené v mapě se zde neobjeví, dokud nebude úložiště obnoveno."
     }
+  },
+  "turningWaiting": {
+    "message": "Na stránku otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají v Kandidátech a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
+    "title": "Na listu chybí fotky z mapy",
+    "body": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
+    "back": "Zpět",
+    "exportAnyway": "Exportovat i tak"
   },
   "pdf": {
     "promotional": {

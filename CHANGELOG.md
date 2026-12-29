@@ -54,6 +54,12 @@ new desktop release.
   to 7 turning points and FP) everywhere: when adding files, sending from the map or from
   Candidates. The rest waits in Candidates. A sheet saved earlier with 10 opens, says so, and
   can be exported once one photo is taken off.
+- **Photo Editor:** when turning-point photos from the map do not fit on the sheet (more than 9
+  in precision, more than 10 on a page in rally), a message says how many wait in Candidates.
+  Before the turning-point PDF the editor asks, because the last photo on the sheet is always
+  printed as FP. In rally such photos used to be left out without a word.
+- **Photo Editor:** switching a set of 10 photos to landscape no longer warns that the 10th
+  photo will be hidden. All ten are shown and printed there (5×2). The tour said the same.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

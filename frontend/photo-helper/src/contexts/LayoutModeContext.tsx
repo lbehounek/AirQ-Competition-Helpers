@@ -18,7 +18,6 @@ interface LayoutModeContextType {
   layoutMode: LayoutMode;
   layoutConfig: LayoutConfig;
   setLayoutMode: (mode: LayoutMode) => void;
-  canSwitchToLandscape: (currentPhotoCount: number) => boolean;
   getGridDimensions: () => { columns: number; rows: number };
 }
 
@@ -80,12 +79,6 @@ export const LayoutModeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  const canSwitchToLandscape = useCallback((currentPhotoCount: number): boolean => {
-    // Can always switch to landscape if we have 9 or fewer photos
-    // If we have 10 photos, switching to landscape would lose the 10th photo
-    return currentPhotoCount <= 9;
-  }, []);
-
   const getGridDimensions = useCallback(() => {
     return {
       columns: layoutConfig.columns,
@@ -94,8 +87,8 @@ export const LayoutModeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [layoutConfig]);
 
   const value = useMemo(
-    () => ({ layoutMode, layoutConfig, setLayoutMode, canSwitchToLandscape, getGridDimensions }),
-    [layoutMode, layoutConfig, setLayoutMode, canSwitchToLandscape, getGridDimensions],
+    () => ({ layoutMode, layoutConfig, setLayoutMode, getGridDimensions }),
+    [layoutMode, layoutConfig, setLayoutMode, getGridDimensions],
   );
 
   return (

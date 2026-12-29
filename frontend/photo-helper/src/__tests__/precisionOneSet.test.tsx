@@ -4,13 +4,15 @@
  *
  *  - LPH-14  "Send to set 2" existed in turning-point mode, and photos sent there
  *            disappeared from the screen and from the printed answer sheet
- *  - LPH-25  the screen offered nine turning points, the rest accepted ten
+ *  - LPH-25  the screen offered nine turning points, the rest accepted ten; and the
+ *            tenth photo sent by the map then waited in the tray without a word,
+ *            while the ninth was printed as FP (rally sheets that overflow too)
  *
  * The real hook, the real service and the real app run on a storage double.
  */
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, configure, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
@@ -24,6 +26,8 @@ import cs from '../locales/cs.json';
 import en from '../locales/en.json';
 import { markTourSeen } from '../onboarding/photoHelperTour';
 import { competitionService } from '../services/competitionService';
+import { setBootDiscipline } from '../utils/parseDiscipline';
+import { resolveBootDiscipline } from '../utils/resolveBootDiscipline';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
@@ -66,6 +70,7 @@ afterEach(() => {
   openAllGates();
   cleanup();
   window.history.replaceState(null, '', '/');
+  setBootDiscipline(null);
   vi.restoreAllMocks();
 });
 
@@ -110,6 +115,24 @@ const address = (discipline: 'rally' | 'precision' | null, competitionId?: strin
   const params = new URLSearchParams({ ...(discipline ? { discipline } : {}), ...(competitionId ? { competitionId } : {}) });
   window.history.replaceState(null, '', `/?${params}`);
 };
+
+/** What Photo Placement leaves for the editor: the files and the list of picks. */
+async function sendFromMap(
+  id: string, picks: Array<{ photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: 'set1' | 'set2' }>,
+): Promise<void> {
+  const compDir = { path: `/competitions/${id}` } as DirectoryHandle;
+  const photosDir = await storage.getDirectoryHandle(compDir, 'photos', { create: true });
+  for (const { photoId } of picks) await storage.savePhotoFile(photosDir, photoId, makeImageFile(`${photoId}.jpg`));
+  await storage.writeJSON(compDir, MAP_PICKS_FILENAME, {
+    version: 1, updatedAt: '2026-12-29T00:00:00.000Z',
+    picks: picks.map(p => ({ flag: 'pick-turning', filename: `${p.photoId}.jpg`, ...p })),
+  });
+}
+/** `count` turning points picked on the map, `pm-0`, `pm-1`, … in route order. */
+const turningPicks = (count: number, set?: 'set1' | 'set2') =>
+  Array.from({ length: count }, (_, i) => ({ photoId: `pm-${i}`, ...(set ? { set } : {}) }));
+/** The user comes back from the map: the editor reads the picks again. */
+const returnFromMap = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
 
 const onDisk = async (id: string): Promise<ApiPhotoSession> =>
   (await storage.readJSON<ApiPhotoSession>({ path: `/competitions/${id}` } as DirectoryHandle, 'session.json'))!;
@@ -228,6 +251,151 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
   });
 });
 
+describe('LPH-25 (2026-12-29): turning points from the map that do not fit are announced', () => {
+  const waitingText = (count: number, limit: number, texts: typeof cs = cs) =>
+    texts.turningWaiting.message.replace('{{count}}', String(count)).replace('{{limit}}', String(limit));
+  const exportPdf = () => fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+  /** `id:label` of the photos handed to the PDF, per sheet. */
+  const printed = () => generatePDF.mock.calls[0].slice(0, 2).map(
+    set => (set as Sheets['set1']).photos.map(p => `${p.id}:${p.label}`));
+  /** Once every pick of the map is on a sheet or in the tray. */
+  const received = (id: string, count: number) => waitFor(async () => {
+    const { sets, setsTurning, mode, candidates } = await onDisk(id);
+    const turning = mode === 'turningpoint' ? sets : setsTurning!;
+    expect([...turning.set1.photos, ...turning.set2.photos, ...candidates!.photos]).toHaveLength(count);
+  });
+
+  it('ten on a precision sheet: says so, and asks before the last one is printed as FP', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, turningPicks(10));
+    address('precision', id);
+    await openEditor();
+    expect(await screen.findByText(waitingText(1, 9))).toBeInTheDocument();
+    await received(id, 10);
+
+    exportPdf();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(cs.turningWaiting.title);
+    expect(generatePDF).not.toHaveBeenCalled();
+    // Enter must not print a wrong sheet.
+    expect(screen.getByRole('button', { name: cs.turningWaiting.back })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: cs.turningWaiting.back }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(generatePDF).not.toHaveBeenCalled();
+
+    exportPdf();
+    fireEvent.click(await screen.findByRole('button', { name: cs.turningWaiting.exportAnyway }));
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(printed()[0].slice(-2)).toEqual(['pm-7:TP7', 'pm-8:FP']);
+  });
+
+  it('nine on a precision sheet: no message, no question', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, turningPicks(9));
+    address('precision', id);
+    await openEditor();
+    await received(id, 9);
+    expect(screen.queryByText(/FP/, { selector: '.MuiAlert-message' })).toBeNull();
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(cs.turningWaiting.title)).toBeNull();
+  });
+
+  it.each([['cz', cs], ['en', en]] as const)('is there in track mode too, and stays until dismissed (%s)', async (locale, texts) => {
+    window.localStorage.setItem('app-locale', locale);
+    const id = await store({ mode: 'track', track: sheets(photos('a', 1)), discipline: 'precision' });
+    await sendFromMap(id, turningPicks(11));
+    address('precision', id);
+    await openEditor();
+    const message = waitingText(2, 9, texts);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    // The track sheet misses nothing, so its PDF is not held back.
+    fireEvent.click(screen.getByRole('button', { name: texts.actions.generatePdf }));
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('button', { name: texts.candidates.cleanup.keep }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(within(screen.getByText(message).closest<HTMLElement>('.MuiAlert-root')!).getByRole('button'));
+    expect(screen.queryByText(message)).toBeNull();
+
+    // Read again without a change: still dismissed. One more photo: shown again.
+    await returnFromMap();
+    expect(screen.queryByText(message)).toBeNull();
+    await sendFromMap(id, turningPicks(12));
+    await returnFromMap();
+    expect(await screen.findByText(waitingText(3, 9, texts))).toBeInTheDocument();
+  });
+
+  it('goes away when the map takes the extra photo back', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, turningPicks(10));
+    address('precision', id);
+    await openEditor();
+    await screen.findByText(waitingText(1, 9));
+    await received(id, 10);
+    exportPdf();
+    await screen.findByRole('dialog');
+    await sendFromMap(id, turningPicks(9));
+    await returnFromMap();
+    // The question closes as well: it would describe what is no longer true.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(waitingText(1, 9))).toBeNull();
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+  });
+
+  it('a freed place does not make the question go away while the photo still waits', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision', turning: sheets(photos('pm-', 8)), tray: photos('pm-9', 1, { flag: 'pick-turning' }) });
+    address('precision', id);
+    await openEditor();
+    await screen.findByTestId('candidate-thumb-pm-90');
+    expect(screen.queryByText(waitingText(1, 9))).toBeNull(); // It fits now.
+    exportPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent(cs.turningWaiting.title);
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('counts a map photo that changed places with one from the tray', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision', turning: sheets(photos('pm-', 9)), tray: photos('t', 1) });
+    address('precision', id);
+    await openEditor();
+    await screen.findByTestId('candidate-thumb-t0');
+    exportPdf(); // An ordinary photo in the tray is no reason to ask.
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: cs.candidates.sendToSet1 }));
+    expect(await screen.findByText(waitingText(1, 9))).toBeInTheDocument();
+    expect(await screen.findByTestId('candidate-thumb-pm-8')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['both pages full', turningPicks(21), 21],
+    ['page 1 full, the split forbids page 2', [...turningPicks(11, 'set1'), { photoId: 'pm-z', set: 'set2' as const }], 12],
+  ])('rally, %s: the same message and question', async (_name, picks, count) => {
+    const id = await store({ mode: 'turningpoint', discipline: 'rally' });
+    await sendFromMap(id, picks);
+    address('rally', id);
+    await openEditor();
+    expect(await screen.findByText(waitingText(1, 10))).toBeInTheDocument();
+    await received(id, count);
+    exportPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent(cs.turningWaiting.title);
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('rally, twenty photos fit: no question', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'rally' });
+    await sendFromMap(id, turningPicks(20));
+    address('rally', id);
+    await openEditor();
+    await received(id, 20);
+    exportPdf();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(printed()[1].at(-1)).toBe('pm-19:FP');
+  });
+});
+
 describe('LPH-14 (2026-12-29): photos stranded in set 2 come back when the competition opens', () => {
   const edited = { label: 'TP3', canvasState: makeCanvasState({ brightness: 25, scale: 1.7 }) };
 
@@ -331,6 +499,39 @@ describe('LPH-14 (2026-12-29): photos stranded in set 2 come back when the compe
       address('precision', await store({ mode: 'track', track: sheets([], photos('b', 1)) }));
       const { result } = await openHook();
       expect(result.current.returnedFromSet2).toBe(1);
+    });
+
+    /** Open `id` by an address without a discipline, as the page does at start. */
+    const bootWithoutDiscipline = async (id: string, onMap: 'rally' | 'precision') => {
+      const competitions = await storage.getDirectoryHandle(ROOT, 'competitions', { create: true });
+      const compDir = await storage.getDirectoryHandle(competitions, id, { create: true });
+      const corridors = await storage.getDirectoryHandle(compDir, 'corridors', { create: true });
+      await storage.writeJSON(corridors, 'session.json', { discipline: onMap });
+      address(null, id);
+      setBootDiscipline(await resolveBootDiscipline(window.location.search, storage));
+      return (await openHook()).result;
+    };
+
+    // The third accepted source (owner's decision of 2026-12-29): the user chose
+    // precision in Photo Placement, for this very competition.
+    it.each([
+      ['no record in the list', undefined],
+      ['precision in the list', 'precision'],
+    ] as const)('the map session read at start is enough with %s', async (_name, recorded) => {
+      const id = await store({ mode: 'track', discipline: recorded, track: sheets([], photos('b', 1)) });
+      const result = await bootWithoutDiscipline(id, 'precision');
+      expect(result.current.returnedFromSet2).toBe(1);
+      expect(ids((await onDisk(id)).candidates!.photos)).toEqual(['b0']);
+    });
+
+    it.each([
+      ['a precision map session of a competition recorded as rally', 'rally', 'precision'],
+      ['a rally map session', undefined, 'rally'],
+    ] as const)('%s leaves set 2 alone', async (_name, recorded, onMap) => {
+      const id = await store({ mode: 'track', discipline: recorded, track: sheets([], photos('b', 1)) });
+      const result = await bootWithoutDiscipline(id, onMap);
+      expect(result.current.returnedFromSet2).toBe(0);
+      expect(ids((await onDisk(id)).sets.set2.photos)).toEqual(['b0']);
     });
   });
 

@@ -1,0 +1,45 @@
+import { describe, it, expect } from 'vitest';
+import type { ApiPhoto, ApiPhotoSession, CandidateFlag } from '../types/api';
+import { findWaitingTurningPhotos } from '../utils/findWaitingTurningPhotos';
+import { makeCanvasState } from './support/testHelpers';
+
+// LPH-25 (2026-12-29): the tenth turning point sent by the map waited in the tray
+// without a word and the ninth was printed as FP.
+
+const photo = (id: string, flag?: CandidateFlag): ApiPhoto => ({
+  id, sessionId: 's', url: '', label: '', filename: `${id}.jpg`, canvasState: makeCanvasState(), ...(flag ? { flag } : {}),
+});
+const sheets = (count1: number, count2 = 0): ApiPhotoSession['sets'] => ({
+  set1: { title: '', photos: Array.from({ length: count1 }, (_, i) => photo(`a${i}`)) },
+  set2: { title: '', photos: Array.from({ length: count2 }, (_, i) => photo(`b${i}`)) },
+});
+const waiting = { photos: [photo('pm-1', 'pick-turning')] };
+
+describe('findWaitingTurningPhotos', () => {
+  it('counts only map photos marked as turning points', () => {
+    const candidates = {
+      photos: [
+        photo('pm-1', 'pick-turning'), photo('pm-2', 'pick-track'), photo('pm-3', 'neutral'), photo('pm-4'),
+        photo('own', 'pick-turning'), photo('own2', 'pick'),
+      ],
+    };
+    expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets: sheets(9), candidates }, true).ids).toEqual(['pm-1']);
+  });
+
+  it('nothing waits in a session without a tray', () => {
+    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(9) }, true)).toEqual({ ids: [], pageFull: false, limit: 9 });
+  });
+
+  it.each<[string, boolean, ApiPhotoSession['sets'], boolean]>([
+    ['precision, 8', true, sheets(8), false],
+    ['precision, 9', true, sheets(9), true],
+    ['precision, only the hidden set 2 is full', true, sheets(3, 10), false],
+    ['rally, 9', false, sheets(9), false],
+    ['rally, one page of two full', false, sheets(3, 10), true],
+  ])('%s: is a page full?', (_name, isPrecision, sets, pageFull) => {
+    const result = { ids: ['pm-1'], pageFull, limit: isPrecision ? 9 : 10 };
+    expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets, candidates: waiting }, isPrecision)).toEqual(result);
+    // The same while the user looks at track photos, whose sheets do not count.
+    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(10, 10), setsTurning: sets, candidates: waiting }, isPrecision)).toEqual(result);
+  });
+});

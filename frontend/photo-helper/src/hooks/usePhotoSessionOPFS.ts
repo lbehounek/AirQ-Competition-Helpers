@@ -501,7 +501,7 @@ export function usePhotoSessionOPFS() {
     photoId: string,
   ) => {
     if (!session) return;
-    const next = demoteSlotToCandidatePure(session, setKey, photoId, 'pick');
+    const next = demoteSlotToCandidatePure(session, setKey, photoId);
     next[session.mode === 'track' ? 'setsTrack' : 'setsTurning'] = next.sets;
     await persistSession(next);
   }, [session, persistSession]);

@@ -246,6 +246,30 @@ describe('sets and their capacity', () => {
     expect(generatePDF).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['rally', 'track'], ['rally', 'turningpoint'], ['precision', 'track'],
+  ] as const)('2026-12-29: landscape hides nothing of a page of ten, so nothing is warned about (%s, %s)', async (discipline, mode) => {
+    const sets = { set1: { title: '', photos: makePhotos(10) }, set2: { title: '', photos: [] } };
+    const { id } = await competitionService.createCompetition('Ten', {
+      id: 's', version: 1, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+      mode, layoutMode: 'portrait', competition_name: 'Ten', sets, [mode === 'track' ? 'setsTrack' : 'setsTurning']: sets,
+    } as ApiPhotoSession);
+    window.history.replaceState(null, '', `/?discipline=${discipline}&competitionId=${id}`);
+    show(<AppApi />);
+    await screen.findByTestId('tools-row', {}, { timeout: 15000 });
+    const landscape = document.querySelector('button[value="landscape"]')!;
+    await waitFor(() => expect(landscape).toHaveAttribute('aria-pressed', 'false'));
+
+    fireEvent.click(landscape);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(landscape).toHaveAttribute('aria-pressed', 'true');
+    for (const photo of sets.set1.photos) expect(screen.getByText(photo.filename)).toBeInTheDocument();
+  });
+
+  it('2026-12-29: the tour does not say that landscape hides a photo either', () => {
+    for (const texts of [cs, en]) expect(texts.tour.layout.body).not.toMatch(/skryje|hides/i);
+  });
+
   it('LPH-25: only a rally page that looks full offers a 10th photo', async () => {
     const page = (count: number, isPrecision: boolean) => (
       <Providers>

@@ -454,11 +454,19 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    * Whether competition `id` is precision beyond doubt, which moving photos out
    * of set 2 needs: in a rally competition they are the second answer sheet.
    *
-   * `isPrecisionDiscipline` alone is not enough. It describes the address, and an
+   * `isPrecisionDiscipline` alone is not enough. It comes from the address, and an
    * old bookmark, the Back button after changing the discipline on the start
    * page, or an address without a competition can carry the discipline of another
-   * moment or another competition. The competitions list has the last word; when
-   * it records none, the address counts only for the competition it names.
+   * moment or another competition. So three sources count, in this order:
+   *  1. the competitions list has the last word, both ways;
+   *  2. when it records nothing, the discipline in the address, for the
+   *     competition the address names;
+   *  3. when the address has no discipline, the one in the map session of that
+   *     competition, read at start (`resolveBootDiscipline`). The user chose it in
+   *     Photo Placement, so it is no guess. The desktop app opens the editor by such
+   *     an address when the list has no discipline.
+   * 2 and 3 are already merged in `isPrecisionDiscipline`; the comparison with the
+   * id in the address is what ties them to this competition.
    */
   const isSurelyPrecision = useCallback(async (id: string): Promise<boolean> => {
     if (!isPrecisionDiscipline) return false;
@@ -1379,7 +1387,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     photoId: string,
   ) => {
     await updateCurrentCompetition(session => {
-      const next = demoteSlotToCandidatePure(session, setKey, photoId, 'pick');
+      const next = demoteSlotToCandidatePure(session, setKey, photoId);
       const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
       next[modeKey] = next.sets;
       return next;

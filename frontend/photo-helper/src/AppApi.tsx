@@ -55,6 +55,7 @@ import { CandidateTray } from './components/CandidateTray';
 import { ImportPhotosControl } from './components/ImportPhotosControl';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
+import { WaitingTurningDialog } from './components/WaitingTurningDialog';
 import { StartupScreen } from './components/StartupScreen';
 import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
@@ -70,6 +71,7 @@ import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
+import { findWaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
 import { getGridCapacity } from './utils/getGridCapacity';
 import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from './utils/goToStart';
@@ -385,6 +387,26 @@ function AppApi() {
   useEffect(() => {
     if (overfilledCount > 0) track('set_overfilled', { sets: countBucket(overfilledCount) });
   }, [overfilledCount]);
+
+  // Turning-point photos from the map that are on no sheet (LPH-25, 2026-12-29).
+  // Dismissing remembers WHICH photos the user was told about, so that another one
+  // left over later is announced again. Ids no longer waiting are forgotten: a
+  // photo that comes back to the tray is news too.
+  const waitingTurning = useMemo(
+    () => (session ? findWaitingTurningPhotos(session, isPrecision) : null),
+    [session, isPrecision],
+  );
+  const waitingTurningIds = waitingTurning?.ids ?? [];
+  const [dismissedWaiting, setDismissedWaiting] = useState<readonly string[]>([]);
+  if (dismissedWaiting.some(id => !waitingTurningIds.includes(id))) {
+    setDismissedWaiting(dismissedWaiting.filter(id => waitingTurningIds.includes(id)));
+  }
+  const showWaitingTurning = Boolean(waitingTurning?.pageFull)
+    && waitingTurningIds.some(id => !dismissedWaiting.includes(id));
+  // The question before the PDF closes by itself when a sync from the map solves it.
+  const [waitingCheckOpen, setWaitingCheckOpen] = useState(false);
+  if (waitingCheckOpen && waitingTurningIds.length === 0) setWaitingCheckOpen(false);
+
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
   
@@ -843,6 +865,7 @@ function AppApi() {
     }
   };
 
+  /** Export button: refuse, ask about photos that would be missing, or export. */
   const handleGeneratePDF = async () => {
     if (!session || !sessionId) {
       console.error('No session available for PDF generation');
@@ -858,6 +881,20 @@ function AppApi() {
       reportPdfFailure('overfilled');
       return;
     }
+
+    // Asked whenever such a photo waits, also when a place on the sheet is free:
+    // taking one photo off is the natural first step after "it does not fit", and
+    // until the waiting one is placed the last photo is still printed as FP.
+    if (session.mode === 'turningpoint' && waitingTurningIds.length > 0) {
+      setWaitingCheckOpen(true);
+      return;
+    }
+    await exportPdf();
+  };
+
+  /** Make and store the PDF. Callers have done the checks of `handleGeneratePDF`. */
+  const exportPdf = async () => {
+    if (!session || !sessionId || pdfProgress !== null) return;
 
     // Seed a zero-total 'render' tick so the indicator appears immediately;
     // `generatePDF` overwrites it with real counts on the first photo.
@@ -1073,8 +1110,6 @@ function AppApi() {
         <ToolGroup label={t('layout.title')} tour="layout">
           <LayoutModeSelector
             compact
-            set1Count={session.sets.set1.photos.length || 0}
-            set2Count={session.sets.set2.photos.length || 0}
             portraitMax={getGridCapacity({ mode: session.mode, layoutMode: 'portrait' }, isPrecision)}
             onModeChangeComplete={(newMode) => {
               // Sync with session when layout mode changes
@@ -1137,6 +1172,20 @@ function AppApi() {
             {t('sets.overfilled', { setName: setLabel(setKey), count, hidden, limit })}
           </Alert>
         ))}
+
+        {showWaitingTurning && waitingTurning && (
+          <Alert
+            severity="warning"
+            sx={{ mb: 3 }}
+            action={
+              <IconButton color="inherit" size="small" onClick={() => setDismissedWaiting(waitingTurning.ids)} aria-label={t('common.close')}>
+                <Close fontSize="small" />
+              </IconButton>
+            }
+          >
+            {t('turningWaiting.message', { count: waitingTurning.ids.length, limit: waitingTurning.limit })}
+          </Alert>
+        )}
 
         {/* Photos that opening moved out of precision's hidden set 2 (LPH-14). */}
         {returnedFromSet2 > 0 && (
@@ -1277,8 +1326,8 @@ function AppApi() {
                         onCandidateDropped={set1Handlers.onCandidateDropped}
                         onCrossSetDropRejected={handleCrossSetDropRejected}
                         // Render every photo the set actually holds. A set can
-                        // legitimately carry 10 in landscape (the layout switch
-                        // warns, then permits it), and the PDF prints all 10 as
+                        // legitimately carry 10 in landscape (a full portrait
+                        // set switched over), and the PDF prints all 10 as
                         // 5×2 — so a fixed 3×3 here hid the 10th photo on screen
                         // right up until it appeared on the printed sheet.
                         slotsOverride={set1Grid.slots}
@@ -1632,6 +1681,17 @@ function AppApi() {
             reportLeaveChoice('leave');
             setHeldExit(null);
             void heldExit.exit();
+          }}
+        />
+      )}
+
+      {waitingCheckOpen && (
+        <WaitingTurningDialog
+          count={waitingTurningIds.length}
+          onBack={() => setWaitingCheckOpen(false)}
+          onExport={() => {
+            setWaitingCheckOpen(false);
+            void exportPdf();
           }}
         />
       )}
