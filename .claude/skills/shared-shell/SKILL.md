@@ -38,5 +38,6 @@ Rules:
    upload, otherwise they are thrown away: see `docs/analytics.md`.
 8. Check 320, 375, 440 px and landscape after every change of the bar.
 
-The Windows app still has its own start page (`frontend/desktop/renderer`). It is to be
-replaced by `frontend/landing` with a list of competitions.
+The start page of the Windows app is `frontend/landing` too. A difference between the web and
+Windows belongs into `landing/src/services/platform.ts` or, for a text, under `desktop` in
+`landing/src/locales/*.json`; never into a second page. See the `windows-app` skill.

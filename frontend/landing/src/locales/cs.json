@@ -7,7 +7,8 @@
       "downloadDesktop": "Stáhnout desktopovou verzi"
     },
     "documentTitle": "Příprava soutěže · AirQ",
-    "intro": "Umístěte soutěžní fotky na trať, seřaďte je a vytiskněte. Fotky zůstávají ve vašem prohlížeči."
+    "intro": "Umístěte soutěžní fotky na trať, seřaďte je a vytiskněte. Fotky zůstávají ve vašem prohlížeči.",
+    "close": "Zavřít"
   },
   "competition": {
     "new": "Začít novou soutěž",
@@ -58,7 +59,11 @@
     "changed": "Změněna {{date}}",
     "deleteTitle": "Smazat soutěž?",
     "deleting": "Mažu…",
-    "saving": "Ukládám…"
+    "saving": "Ukládám…",
+    "openFailed": "Aplikaci se nepodařilo otevřít. Zkuste to prosím znovu.",
+    "photos": "Fotek: {{count}}",
+    "configRestored": "Soubor s nastavením byl poškozený. Obnovili jsme naposledy uložené nastavení včetně mapových klíčů.",
+    "configLost": "Soubor s nastavením byl poškozený a nešel obnovit. Mapové klíče prosím zadejte znovu v menu Nastavení. Poškozený soubor jsme uložili jako {{file}}."
   },
   "discipline": {
     "precision": "Precision",
@@ -90,5 +95,38 @@
     "begin": "Začít",
     "open": "Otevřít",
     "opening": "Otevírám…"
+  },
+  "folder": {
+    "label": "Složka soutěže",
+    "hint": "Nepovinné. Tuto složku nabídneme při každém ukládání.",
+    "choose": "Vybrat složku",
+    "change": "Změnit složku",
+    "clear": "Nepoužít složku",
+    "choosing": "Čekám na výběr složky…",
+    "dialogTitle": "Vyberte složku pro soutěž „{{name}}“",
+    "dialogTitleNew": "Vyberte složku pro novou soutěž",
+    "rejected": "Tuto složku nejde použít. Síťové cesty (\\\\server\\složka) ani systémové cesty (\\\\?\\…) nejsou podporované. Vyberte prosím složku v tomto počítači.",
+    "failed": "Okno pro výběr složky se nepodařilo otevřít. Zkuste to znovu, nebo pokračujte bez složky.",
+    "dropped": "Soutěž je založená, ale vybranou složku se k ní nepodařilo uložit. Použijeme složku, ze které nahrajete trať."
+  },
+  "library": {
+    "search": "Hledat soutěž",
+    "clear": "Vymazat hledání",
+    "noMatch": "Hledání neodpovídá žádná soutěž."
+  },
+  "desktop": {
+    "app": {
+      "intro": "Umístěte soutěžní fotky na trať, seřaďte je a vytiskněte. Fotky zůstávají v tomto počítači."
+    },
+    "competition": {
+      "loadFailed": "Seznam soutěží se nepodařilo načíst. Uložená data zůstala beze změny. Zkuste to znovu; pokud to nepomůže, restartujte aplikaci.",
+      "gone": "Tato soutěž už neexistuje, nejspíš byla smazána v jiném okně aplikace. Seznam je teď aktuální.",
+      "actionFailed": "Změnu se nepodařilo uložit. Zkuste to znovu; pokud to nepomůže, restartujte aplikaci.",
+      "newKeepsOld": "Soutěž „{{name}}“ zůstane uložená mezi dalšími soutěžemi.",
+      "older": "Další soutěže ({{count}})",
+      "recoveredDamaged": "Seznam soutěží byl poškozený, proto jsme ho sestavili znovu ze složek soutěží. Počet nalezených soutěží: {{count}}. Poškozený soubor jsme uložili jako {{file}}.",
+      "recoveredMissing": "Seznam soutěží chyběl, proto jsme ho sestavili znovu ze složek soutěží. Počet nalezených soutěží: {{count}}.",
+      "recoveredNone": "Seznam soutěží byl poškozený a na disku jsme nenašli žádnou soutěž. Poškozený soubor jsme uložili jako {{file}}."
+    }
   }
 }

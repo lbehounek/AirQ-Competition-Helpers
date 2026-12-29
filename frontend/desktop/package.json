@@ -7,7 +7,8 @@
   "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "start": "electron .",
-    "build:apps": "cross-env VITE_DESKTOP_BUILD=true pnpm --filter @airq/photo-helper build && cross-env VITE_DESKTOP_BUILD=true pnpm --filter @airq/map-corridors build",
+    "build:apps": "pnpm run build:landing && pnpm run build:photo-helper && pnpm run build:map-corridors",
+    "build:landing": "cross-env VITE_DESKTOP_BUILD=true pnpm --filter @airq/landing build",
     "build:photo-helper": "cross-env VITE_DESKTOP_BUILD=true pnpm --filter @airq/photo-helper build",
     "build:map-corridors": "cross-env VITE_DESKTOP_BUILD=true pnpm --filter @airq/map-corridors build",
     "package": "pnpm run build:apps && pnpm exec electron-builder --win",
@@ -28,10 +29,16 @@
     "files": [
       "main.js",
       "preload.js",
-      "lib/**/*",
-      "renderer/**/*"
+      "lib/**/*"
     ],
     "extraResources": [
+      {
+        "from": "../landing/dist",
+        "to": "landing",
+        "filter": [
+          "**/*"
+        ]
+      },
       {
         "from": "../photo-helper/dist",
         "to": "photo-helper",

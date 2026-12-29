@@ -1,5 +1,5 @@
 /**
- * Leave the editor for the start screen: the launcher window on the desktop,
+ * Leave the editor for the start screen: over the app's own bridge on the desktop,
  * the landing page at `/` on the web. One definition for the header button and
  * the start-up error screen.
  *

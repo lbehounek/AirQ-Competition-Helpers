@@ -75,7 +75,7 @@ describe('an unreadable list of competitions (STO-03, SEC-01)', () => {
     const { index: notice } = await main.invoke('recovery-notices-get');
     expect(notice).toMatchObject({ cause: 'damaged', competitionCount: 2 });
     expect(fs.readFileSync(path.join(root, notice.damagedCopy), 'utf8')).toBe('{"competitions":[{"id":"comp-17');
-    // The menu shortcuts open what the launcher shows as active.
+    // The menu shortcuts open what the start page shows as active.
     expect(await main.invoke('get-config', 'activeCompetitionId')).toBe(B);
 
     await main.invoke('recovery-notices-dismiss', 'index');
@@ -107,7 +107,7 @@ describe('an unreadable list of competitions (STO-03, SEC-01)', () => {
     expect(readJson(path.join(root, 'competitions', A, 'session.json')).competition_name).toBe('Plzeň');
   });
 
-  it('still opens a competition from the launcher and from the menu', async () => {
+  it('still opens a competition from the start page and from the menu', async () => {
     fs.mkdirSync(indexPath);
     fs.writeFileSync(configPath, JSON.stringify({ activeCompetitionId: A }));
     const main = await start();
@@ -220,6 +220,52 @@ describe('names and addresses from the renderer', () => {
 });
 
 describe('competitions, over the handlers', () => {
+  // 2026-12-28: a second call used to be needed for the discipline.
+  it('stores the discipline with the new competition and refuses an unknown one', async () => {
+    const main = await start();
+    const created = await main.invoke('competition-create', 'Nová', undefined, 'precision');
+    expect(created.discipline).toBe('precision');
+    await expect(main.invoke('competition-create', 'Jiná', undefined, 'x')).rejects.toThrow('Invalid discipline');
+    expect((await main.invoke('competition-list')).competitions.map((c) => c.name)).toEqual(['Nová']);
+  });
+
+  it('gives the start page the last change and the photos from disk (competition-library)', async () => {
+    putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
+    fs.mkdirSync(path.join(root, 'competitions', A, 'corridors'));
+    fs.writeFileSync(path.join(root, 'competitions', A, 'corridors', 'session.json'), JSON.stringify({ updatedAt: '2026-12-01T08:00:00.000Z' }));
+    const stored = JSON.stringify({ competitions: [{ ...entry(A, 'Plzeň'), photoCount: 0 }], activeCompetitionId: A, version: 1 });
+    fs.writeFileSync(indexPath, stored);
+    const main = await start();
+    const { competitions, activeCompetitionId } = await main.invoke('competition-library');
+    expect(activeCompetitionId).toBe(A);
+    expect(competitions).toMatchObject([{ photoCount: 1, lastModified: '2026-12-01T08:00:00.000Z' }]);
+    expect(readJson(indexPath)).toEqual(JSON.parse(stored));
+  });
+
+  // 2026-12-28: the first of the list became active, whatever the user worked on.
+  // The map does not write the list, so its own file has to be asked.
+  it('opens the one worked on last after the open one is deleted', async () => {
+    const C = 'comp-1796000000000-cccccc';
+    for (const id of [A, B, C]) putCompetition(id, id, '2026-11-02T08:00:00.000Z');
+    const at = (id, lastModified) => ({ ...entry(id, id), lastModified });
+    fs.writeFileSync(indexPath, JSON.stringify({
+      competitions: [at(C, '2026-11-04T08:00:00.000Z'), at(A, '2026-12-05T08:00:00.000Z'), at(B, '2026-11-03T08:00:00.000Z')],
+      activeCompetitionId: A,
+      version: 1,
+    }));
+    const main = await start();
+    await main.invoke('set-config', 'activeCompetitionId', A);
+    // C is first and by the list also the newest of the rest, but the route of B was
+    // changed after that. The damaged route of C must not get in the way.
+    for (const [id, text] of [[B, JSON.stringify({ updatedAt: '2026-11-20T08:00:00.000Z' })], [C, '{"upd']]) {
+      fs.mkdirSync(path.join(root, 'competitions', id, 'corridors'));
+      fs.writeFileSync(path.join(root, 'competitions', id, 'corridors', 'session.json'), text);
+    }
+    expect(await main.invoke('competition-delete', A)).toEqual({ activeCompetitionId: B });
+    expect(await main.invoke('get-config', 'activeCompetitionId')).toBe(B);
+    expect(readJson(indexPath).competitions.map((c) => [c.id, c.isActive])).toEqual([[C, false], [B, true]]);
+  });
+
   it('creates, renames and deletes, in the list and on disk', async () => {
     const main = await start();
     const first = await main.invoke('competition-create', 'První');
@@ -245,5 +291,49 @@ describe('competitions, over the handlers', () => {
     fs.writeFileSync(session, '{"competition_na');
     expect(await main.invoke('competition-rename', id, 'Jiná')).toMatchObject({ name: 'Jiná' });
     expect(fs.readFileSync(session, 'utf8')).toBe('{"competition_na');
+  });
+});
+
+// 2026-12-28: `app://home/` had its own rules, over a folder of source files. The
+// start page is built like the two apps now, so a stale bundle must be a 404 there
+// too, and nothing outside its folder may be served.
+describe('files of the apps (app://)', () => {
+  const APPS = { home: 'landing', 'photo-helper': 'photo-helper', 'map-corridors': 'map-corridors' };
+
+  beforeEach(() => {
+    for (const folder of Object.values(APPS)) {
+      fs.mkdirSync(path.join(resourcesPath, folder, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(resourcesPath, folder, 'index.html'), '');
+      fs.writeFileSync(path.join(resourcesPath, folder, 'assets', 'index-a1.js'), '');
+    }
+    fs.writeFileSync(path.join(resourcesPath, 'secret.txt'), '');
+    fs.mkdirSync(path.join(resourcesPath, 'landing-other'));
+    fs.writeFileSync(path.join(resourcesPath, 'landing-other', 'index.html'), '');
+  });
+
+  it.each(Object.entries(APPS))('serves %s from its build and nothing else', async (app, folder) => {
+    const main = await start();
+    const index = path.join(resourcesPath, folder, 'index.html');
+    const served = async (address) => {
+      const response = await main.request(`app://${app}/${address}`);
+      return response.status === 200 ? response.text() : response.status;
+    };
+    expect(await served('index.html?competitionId=comp-1')).toBe(index);
+    expect(await served('')).toBe(index);
+    expect(await served('some/route')).toBe(index);
+    expect(await served('assets/index-a1.js')).toBe(path.join(resourcesPath, folder, 'assets', 'index-a1.js'));
+    expect(await served('assets/index-old.js')).toBe(404);
+    for (const outside of ['../secret.txt', '%2e%2e/secret.txt', 'assets/../../secret.txt', '../landing-other/index.html']) {
+      expect(await served(outside)).toBe(index);
+    }
+  });
+
+  it('sends the page rules along and knows no other app', async () => {
+    const main = await start();
+    const page = await main.request('app://home/index.html');
+    expect(page.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
+    expect((await main.request('app://renderer/index.html')).status).toBe(404);
+    expect((await main.request('app://constructor/index.html')).status).toBe(404);
+    await expect(main.invoke('navigate-to-app', '../secret')).rejects.toThrow('Unknown app');
   });
 });

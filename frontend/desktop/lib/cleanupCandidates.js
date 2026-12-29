@@ -1,4 +1,4 @@
-// Which competitions the launcher may offer for deletion.
+// Which competitions the start page may offer for deletion.
 //
 // WHY this is a copy: the rule's home is `frontend/competitions/src/cleanup.ts`,
 // used by the web apps. The main process is plain CommonJS that is packaged
@@ -52,6 +52,31 @@ function detectCleanupCandidates(index, options = {}) {
   });
 }
 
+/** Where Map Corridors keeps the route of a competition. */
+const routeFile = (competitionsDir, id) =>
+  path.join(competitionsDir, sanitizeFileName(id), 'corridors', 'session.json');
+
+/** When the route was last saved, from the text of its file; NaN when it does not say. */
+const routeChangedMs = (text) => Date.parse(JSON.parse(text).updatedAt);
+
+/**
+ * When a competition was last WORKED ON, in epoch ms, or `null` if unknown: the
+ * newer of the index and the route, as in `withFactsFromDisk`. Synchronous, for
+ * the callers that change the index: a read-modify-write of the index must not be
+ * interrupted (see `sampleCompetition.js`).
+ */
+function lastWorkedOnMs(competition, competitionsDir) {
+  let route = NaN;
+  try {
+    route = routeChangedMs(fs.readFileSync(routeFile(competitionsDir, competition.id), 'utf8'));
+  } catch {
+    // Never opened in Map Corridors, or unreadable: the index decides.
+  }
+  const indexed = lastChangeMs(competition);
+  if (Number.isNaN(route)) return indexed;
+  return indexed === null ? route : Math.max(indexed, route);
+}
+
 /**
  * Correct one index entry from its folder: Map Corridors saves the route
  * without touching the index, and the index counts only the photos placed in
@@ -64,8 +89,8 @@ async function withFactsFromDisk(competition, competitionsDir) {
   const dir = path.join(competitionsDir, sanitizeFileName(competition.id));
 
   const routeChangedAt = await fs.promises
-    .readFile(path.join(dir, 'corridors', 'session.json'), 'utf8')
-    .then((text) => Date.parse(JSON.parse(text).updatedAt))
+    .readFile(routeFile(competitionsDir, competition.id), 'utf8')
+    .then(routeChangedMs)
     .catch(() => NaN); // never opened in Map Corridors, or unreadable
   // `photos/` also holds the `thumbs/` directory, which is not a photo.
   const photoCount = await fs.promises
@@ -86,7 +111,7 @@ async function withFactsFromDisk(competition, competitionsDir) {
 /**
  * `detectCleanupCandidates` with every entry first corrected from disk.
  * The disk can only make a competition look newer, so an empty first pass is
- * final and an ordinary start of the launcher reads nothing extra.
+ * final and an ordinary start of the start page reads nothing extra.
  */
 async function findCleanupCandidates(index, competitionsDir, options) {
   if (detectCleanupCandidates(index, options).length === 0) return [];
@@ -96,4 +121,4 @@ async function findCleanupCandidates(index, competitionsDir, options) {
   return detectCleanupCandidates({ ...index, competitions }, options);
 }
 
-module.exports = { detectCleanupCandidates, findCleanupCandidates };
+module.exports = { detectCleanupCandidates, findCleanupCandidates, lastWorkedOnMs, withFactsFromDisk };

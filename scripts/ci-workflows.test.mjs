@@ -225,6 +225,23 @@ test('a change to anything inside the Windows bundle triggers a release (SEC-16 
   assert.deepEqual(wanted.filter((p) => !paths.includes(p)), []);
 });
 
+// 2026-12-28: the start page became a built app too. electron-builder only warns when
+// a folder of `extraResources` is missing, and the packaged app then opens blank.
+test('every app packed into the Windows bundle is built for it, by each way of building', () => {
+  const desktop = packages.find((p) => p.dir === 'desktop').pkg;
+  const apps = desktop.build.extraResources.flatMap(({ from }) => /^\.\.\/([^/]+)\/dist$/.exec(from)?.[1] ?? []);
+  assert.ok(apps.includes('landing'), 'the start page is not packed');
+  const steps = Object.values(jobsOf('build-desktop.yml')).flatMap((job) => job.steps ?? []);
+  const script = readFileSync(join(FRONTEND, 'desktop/build.sh'), 'utf8');
+  for (const app of apps) {
+    const step = steps.find((s) => (s.run ?? '').trim() === `pnpm --filter @airq/${app} build`);
+    assert.equal(step?.env?.VITE_DESKTOP_BUILD, 'true', `build-desktop.yml does not build ${app} for Windows`);
+    assert.ok(script.includes(`cd "$FRONTEND_DIR/${app}"\nVITE_DESKTOP_BUILD=true pnpm run build`), `build.sh does not build ${app}`);
+    assert.ok(desktop.scripts['build:apps'].includes(`build:${app}`), `build:apps does not build ${app}`);
+    assert.match(desktop.scripts[`build:${app}`], new RegExp(`VITE_DESKTOP_BUILD=true pnpm --filter @airq/${app} build$`));
+  }
+});
+
 describe('no Windows release before its checks (TST-07 / SEC-07 / SEC-N06, 2026-12-23)', () => {
   const jobs = jobsOf('build-desktop.yml');
   const jobCalling = (file) => Object.keys(jobs).find((n) => jobs[n].uses === `./.github/workflows/${file}`);

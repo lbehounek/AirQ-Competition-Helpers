@@ -43,13 +43,13 @@ visit.
    installer — both use the same data folder.
 2. The app is unsigned by design, so on first run Windows SmartScreen shows
    *"Windows protected your PC."* Click **More info → Run anyway**.
-3. The launcher opens with two tiles — **Photo Helper** and **Map Corridors** —
-   plus a language switch (English / Čeština) and Mapbox token settings.
+3. The start page opens. The first time it asks for the name of a competition; the bar
+   at the top has the language switch (English / Čeština).
 
 ### One-time map setup (Mapbox token)
 
-Map Corridors draws on map tiles. Open **Mapbox settings** from the launcher (or
-the in-app settings) and paste your Mapbox access token once; it is stored
+Map Corridors draws on map tiles. Open **Mapbox Token** in the **Settings** menu
+and paste your Mapbox access token once; it is stored
 locally and reused. Without a token the map background may not render, though
 the rest of the workflow still works.
 
@@ -64,8 +64,12 @@ A competition is created, renamed and deleted on the start page only, not in the
   is done (photos on the map, photos without a position, photos on the sheets) and
   highlights the step to go on with. **Start a new competition** does not delete the
   current one: it stays below under **Older competitions**.
-- **In the Windows app** choose or create a **competition** — each one is an isolated workspace with its
-  own photos, route, and settings. Switching competitions never mixes data.
+- **In the Windows app** the start page is the same, and your other competitions stay in
+  sight below, under **Other competitions**, with the last change and the number of photos.
+  **Open** switches to one; with more than 8 there is a search field. Each competition is
+  separate, with its own photos, route and settings.
+  A new competition can also get a **Competition folder**: every save then starts in it.
+  It is optional, and network folders cannot be used.
 - When some competitions have not been changed for over 30 days, or you have more
   than 10, the start screen offers to **Clean up**. It lists each one with its
   last change, photo count and the reason it is offered, and deletes only after

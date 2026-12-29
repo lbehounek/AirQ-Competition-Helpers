@@ -7,7 +7,8 @@
       "downloadDesktop": "Download desktop version"
     },
     "documentTitle": "Competition preparation · AirQ",
-    "intro": "Place competition photos on the route, arrange them and print them. The photos stay in your browser."
+    "intro": "Place competition photos on the route, arrange them and print them. The photos stay in your browser.",
+    "close": "Close"
   },
   "competition": {
     "new": "Start a new competition",
@@ -58,7 +59,11 @@
     "changed": "Changed {{date}}",
     "deleteTitle": "Delete the competition?",
     "deleting": "Deleting…",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "openFailed": "The app could not be opened. Please try again.",
+    "photos": "Photos: {{count}}",
+    "configRestored": "The settings file was damaged. We restored the last saved settings, including the map keys.",
+    "configLost": "The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {{file}}."
   },
   "discipline": {
     "precision": "Precision",
@@ -90,5 +95,38 @@
     "begin": "Start",
     "open": "Open",
     "opening": "Opening…"
+  },
+  "folder": {
+    "label": "Competition folder",
+    "hint": "Optional. We will offer this folder every time you save something.",
+    "choose": "Choose a folder",
+    "change": "Change the folder",
+    "clear": "Do not use the folder",
+    "choosing": "Waiting for you to choose…",
+    "dialogTitle": "Choose a folder for “{{name}}”",
+    "dialogTitleNew": "Choose a folder for the new competition",
+    "rejected": "This folder cannot be used. Network paths (\\\\server\\share) and device paths (\\\\?\\…) are not supported. Please choose a folder on this computer.",
+    "failed": "The folder window could not be opened. Try again, or go on without a folder.",
+    "dropped": "The competition was created, but the chosen folder could not be saved with it. We will use the folder you load the route from."
+  },
+  "library": {
+    "search": "Find a competition",
+    "clear": "Clear the search",
+    "noMatch": "No competition matches the search."
+  },
+  "desktop": {
+    "app": {
+      "intro": "Place competition photos on the route, arrange them and print them. The photos stay on this computer."
+    },
+    "competition": {
+      "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, restart the app.",
+      "gone": "This competition no longer exists; it was probably deleted in another window of the app. The list is now up to date.",
+      "actionFailed": "The change could not be saved. Try again; if that does not help, restart the app.",
+      "newKeepsOld": "“{{name}}” stays saved among the other competitions.",
+      "older": "Other competitions ({{count}})",
+      "recoveredDamaged": "The list of competitions was damaged, so we rebuilt it from the competition folders. Competitions found: {{count}}. The damaged file was kept as {{file}}.",
+      "recoveredMissing": "The list of competitions was missing, so we rebuilt it from the competition folders. Competitions found: {{count}}.",
+      "recoveredNone": "The list of competitions was damaged and no competitions were found on the disk. The damaged file was kept as {{file}}."
+    }
   }
 }

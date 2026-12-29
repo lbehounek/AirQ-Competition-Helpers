@@ -203,7 +203,7 @@ test.describe('Plasy Red — real competition photos', () => {
 
     // Discipline lives in the competitions index, not the URL — `navigate-to-app`
     // reads it from there and appends `?discipline=`. Creating through the real
-    // IPC is what the launcher's New-competition flow does.
+    // IPC is what the start page's New-competition form does.
     const compId: string = await page.evaluate(async () => {
       const api = (window as unknown as { electronAPI: any }).electronAPI;
       const comp = await api.competitions.create('Plasy Red Precision');

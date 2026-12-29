@@ -159,8 +159,12 @@ test.describe('Start page — core flow', () => {
     const fits = async (state: string) => {
       for (const [width, height] of [[320, 700], [375, 700], [440, 900], [844, 390]]) {
         await page.setViewportSize({ width, height })
-        const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-        expect(extra, `${state} at ${width} px`).toBeLessThanOrEqual(0)
+        // Polled: for some milliseconds after the change the browser still reports the
+        // width of the size before (measured 2026-12-29). What really sticks out stays.
+        await expect.poll(
+          () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+          { message: `${state} at ${width} px`, timeout: 3000 },
+        ).toBeLessThanOrEqual(0)
         // 2026-12-28: stacked cards had no height and showed as two thin lines.
         for (const card of await page.locator('[data-card]').all()) {
           const cut = await card.evaluate((el) => el.scrollHeight - el.clientHeight)

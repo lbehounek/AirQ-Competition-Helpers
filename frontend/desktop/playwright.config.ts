@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 // launcher — the only way to exercise the app:// protocol, the shared native
 // competition storage, and the map-corridors → photo-helper handoff together.
 //
-// Prerequisite: the sub-apps must be BUILT first (the renderer is served from
+// Prerequisite: the start page and both tools must be BUILT first (the renderer is served from
 // each app's dist/ via the app:// protocol, even in dev mode). Use the
 // `test:e2e:build` script (or the CI workflow) which runs `build:apps` first;
 // plain `test:e2e` assumes an up-to-date build.

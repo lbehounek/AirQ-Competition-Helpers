@@ -290,9 +290,6 @@ surface in code review / release notes.
   `tsconfig.app.json`), because declaring the workspace dependency changes
   `pnpm-lock.yaml`. Declare `"@airq/competitions": "workspace:*"` and switch the
   import when the lockfile is next touched.
-- **Also:** `desktop/__tests__/launcherCleanup.test.js` imports `jsdom`, which
-  `@airq/desktop` does not declare; it resolves only because the workspace
-  installs hoisted. Add it to desktop's `devDependencies` in the same change.
 - **Note 2026-12-23:** the rule for reading and rebuilding the index is shared
   since then (`competitions/src/indexStore.ts`). Two places do not use it yet:
   - `photo-helper`'s `rebuildIndexFromDirs` has its own version, which loses the

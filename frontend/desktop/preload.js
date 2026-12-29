@@ -37,10 +37,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Competition management
   competitions: {
     list: () => ipcRenderer.invoke('competition-list'),
-    // `workingDir` (optional, feedback 2026-05-03): folder picked on the
-    // launcher's New-competition flow. Persists immediately so subsequent
-    // export dialogs default there before the user even imports a KML.
-    create: (name, workingDir) => ipcRenderer.invoke('competition-create', name, workingDir),
+    // The same list with the last change and the number of photos read from disk.
+    library: () => ipcRenderer.invoke('competition-library'),
+    // `workingDir` (optional, feedback 2026-05-03): folder picked in the form of
+    // the start page. Persists immediately so subsequent export dialogs default
+    // there before the user even imports a KML. `discipline` defaults to rally.
+    create: (name, workingDir, discipline) => ipcRenderer.invoke('competition-create', name, workingDir, discipline),
     setActive: (id) => ipcRenderer.invoke('competition-set-active', id),
     setDiscipline: (id, discipline) => ipcRenderer.invoke('competition-set-discipline', id, discipline),
     rename: (id, name) => ipcRenderer.invoke('competition-rename', id, name),
@@ -60,8 +62,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     dismiss: (kind) => ipcRenderer.invoke('recovery-notices-dismiss', kind),
   },
 
-  // Native folder-picker dialog. Used by the launcher's "New competition"
-  // flow (feedback 2026-05-03) so the user picks the project folder up
+  // Native folder-picker dialog. Used by the start page's "New competition"
+  // form (feedback 2026-05-03) so the user picks the project folder up
   // front. Returns a discriminated object so the renderer can distinguish
   // between cancel and validation rejection:
   //   • { canceled: true }                                  — user clicked Cancel

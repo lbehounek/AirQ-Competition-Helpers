@@ -49,7 +49,7 @@ const SAMPLE_COMP_NAME = 'VZOR – Plasy Blue';
  *
  * Edge cases: malformed JSON, a missing bucket, a missing `set1`/`set2`, a null
  * entry, an entry with `isPlaceholder` or without an `id` all contribute 0 —
- * the count feeds a cosmetic launcher badge and must never throw.
+ * the count feeds a cosmetic number on the start page and must never throw.
  *
  * @param {string} sessionText raw contents of a session.json
  * @returns {number} distinct real photo count (0 on any parse failure)
@@ -247,9 +247,8 @@ async function ensureSampleCompetition(deps) {
     // straight back.
     //
     // The re-read is a MERGE, not a clobber: the copy can take seconds and the
-    // launcher's "New competition" button is live the whole time
-    // (renderer/index.html:49 does not disable it), so `competition-create` may
-    // legitimately have appended an entry since step (1).
+    // window is already up, so `competition-create` may legitimately have
+    // appended an entry since step (1).
     const index = readIndex();
     if (!index.competitions.some(c => c.id === SAMPLE_COMP_ID)) {
       index.competitions.push(entry);

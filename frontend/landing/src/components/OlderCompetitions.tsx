@@ -1,10 +1,9 @@
-import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Divider, IconButton, Typography } from '@mui/material'
-import DeleteIcon from '@mui/icons-material/DeleteOutlined'
+import { Accordion, AccordionDetails, AccordionSummary, Box } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import FolderOpenIcon from '@mui/icons-material/FolderOpen'
 import HistoryIcon from '@mui/icons-material/History'
 import type { CompetitionMetadata } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
+import { CompetitionRow } from './CompetitionRow'
 
 interface Props {
   /** With their real last change, see `landingStorage.withRealDates`. */
@@ -20,7 +19,8 @@ interface Props {
 /**
  * Everything saved in this browser besides the open competition, last changed
  * first. The web is for one competition at a time, but what an earlier version
- * stored must stay reachable: nothing is deleted without being asked for.
+ * stored must stay reachable: nothing is deleted without being asked for. The
+ * Windows app keeps a library instead, see `CompetitionLibrary`.
  */
 export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen, onDelete }: Props) {
   const { t, locale } = useI18n()
@@ -38,21 +38,14 @@ export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen,
       </AccordionSummary>
       <AccordionDetails sx={{ pt: 0 }}>
         {sorted.map((c) => (
-          <Box key={c.id} data-competition={c.id}>
-            <Divider />
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, py: 1 }}>
-              <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 600, color: 'text.primary', overflowWrap: 'anywhere' }}>{c.name}</Typography>
-                <Typography variant="caption">{t('competition.changed', { date: date(c.lastModified) })}</Typography>
-              </Box>
-              <Button size="small" startIcon={<FolderOpenIcon />} disabled={busy} onClick={() => onOpen(c.id)} aria-label={t('competition.olderOpenNamed', { name: c.name })} sx={{ px: 1.5 }}>
-                {t('competition.olderOpen')}
-              </Button>
-              <IconButton color="error" disabled={busy} onClick={() => onDelete(c)} aria-label={t('competition.deleteNamed', { name: c.name })}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Box>
-          </Box>
+          <CompetitionRow
+            key={c.id}
+            competition={c}
+            detail={t('competition.changed', { date: date(c.lastModified) })}
+            busy={busy}
+            onOpen={() => onOpen(c.id)}
+            onDelete={() => onDelete(c)}
+          />
         ))}
       </AccordionDetails>
     </Accordion>
