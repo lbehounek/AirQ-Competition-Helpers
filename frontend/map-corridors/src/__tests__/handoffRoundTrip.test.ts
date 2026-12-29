@@ -11,7 +11,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
 import {
   buildMapPicks,
-  buildOtherLabels,
+  buildLabelsOutsidePicks,
   flushPendingMapPicks,
   scheduleWriteMapPicks,
   _resetMapPicksWriterForTests,
@@ -95,14 +95,17 @@ describe('cross-app round-trip — map writes, editor reads', () => {
       // Rejected before the rule: the stored letter is not held any more.
       pm({ id: 'pm-3', photoId: 'pm-3', flag: 'reject', label: 'C' }),
       pm({ id: 'pm-4', photoId: 'pm-4' }),
-      // A marker of the map without a photo never reaches the editor.
+      // Markers without a photo: only the letter goes over, there is nothing else.
       pm({ id: 'kml', label: 'E' }),
+      pm({ id: 'click' }),
     ]
-    scheduleWriteMapPicks(storage, compDir, buildMapPicks(markers), buildOtherLabels(markers))
+    scheduleWriteMapPicks(storage, compDir, buildMapPicks(markers), buildLabelsOutsidePicks(markers))
     await flushPendingMapPicks()
     expect(storage._files.get('/competitions/comp-1::map-picks.json')).toMatchObject({
       picks: [{ photoId: 'pm-1', label: 'A' }],
       otherLabels: { 'pm-2': 'B' },
+      // 2026-12-29: missing here, the editor printed E on another photo.
+      markerLabels: ['E'],
     })
   })
 })

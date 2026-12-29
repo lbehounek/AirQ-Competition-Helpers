@@ -33,12 +33,15 @@ let currentSession: unknown = null
 
 const sessionApi = vi.hoisted(() => ({
   backendAvailable: true,
-  storage: { writeJSON: vi.fn(async (..._args: unknown[]) => {}), readJSON: vi.fn(async (..._args: unknown[]): Promise<unknown> => null) },
+  storage: {
+    writeJSON: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
+    readJSON: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => null),
+  },
   photosDir: { path: '/photos' },
   competitionDir: { path: '/competitions/comp-1' },
   setMapStyleId: vi.fn(),
   setSetBreakWaypointName: vi.fn(),
-  setMarkers: vi.fn(async (_update: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => true),
+  setMarkers: vi.fn<(update: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => Promise<boolean>>(async () => true),
   setGroundMarkers: vi.fn(),
   setNoGpsPhotos: vi.fn(),
   setNoGpsTrayOpen: vi.fn(),
@@ -118,5 +121,13 @@ describe('App: letters of photos', () => {
     expect(sessionApi.storage.writeJSON.mock.calls[0][2]).toMatchObject({
       picks: [{ photoId: 'pm-a', label: 'A' }], otherLabels: {},
     })
+  })
+
+  it('letters of plain markers 2026-12-29: the letter of a marker without a photo goes to the editor', async () => {
+    const plain: PhotoMarker = { id: 'click-1', lng: 14, lat: 50, name: '', label: 'C' }
+    currentSession = session([photo('pm-a', { flag: 'pick-track' }), plain])
+    render(<App />)
+    await waitFor(() => expect(sessionApi.storage.writeJSON).toHaveBeenCalled(), { timeout: 3000 })
+    expect(sessionApi.storage.writeJSON.mock.calls[0][2]).toMatchObject({ markerLabels: ['C'], otherLabels: {} })
   })
 })

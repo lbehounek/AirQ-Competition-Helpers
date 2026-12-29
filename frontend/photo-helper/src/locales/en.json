@@ -295,10 +295,12 @@
   },
   "labelCheck": {
     "title": "Check the photo labels",
-    "intro": "Labels are assigned on the map, in Photo Placement. As it is now, the PDF would not match the answer sheet:",
+    "intro": "Labels are assigned on the map, in Photo Placement. As it is now, the PDF may not match the answer sheet:",
     "duplicate": "Label {{label}} is on more than one photo:",
-    "unlabelled": "Printed without a label:",
-    "notInAnswerSheet": "Without a valid label on the map, so not in the answer sheet:",
+    "unlabelled": "Without a label, printed without one:",
+    "notInAnswerSheet": "The label from the map belongs to the other discipline and is not in the answer sheet:",
+    "notMeasured": "Not track photos on the map, so the answer sheet has no distance for them:",
+    "onMarker": "This label belongs to a marker on the map, check that it is this photo:",
     "place": "{{sheet}}, photo {{position}}: {{name}} (prints as {{label}})",
     "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}",
     "back": "Go back",
@@ -320,7 +322,9 @@
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
       "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again."
     },
+    "mapNotRead": "The labels could not be read from the map. The PDF has the ones the editor read last. Compare them with the answer sheet.",
     "progress": {
+      "readingMap": "Reading the labels from the map…",
       "rendering": "Rendering photo {{done}} of {{total}}…",
       "composing": "Composing PDF…",
       "saving": "Saving…"

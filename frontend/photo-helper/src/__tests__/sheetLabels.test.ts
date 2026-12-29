@@ -3,8 +3,8 @@
 // LPH-N04 (a label printed twice).
 
 import { describe, it, expect } from 'vitest';
-import { computeSheetLabels, type SheetLabelsInput } from '../utils/sheetLabels';
-import { findLabelProblems } from '../utils/findLabelProblems';
+import { computeSheetLabels } from '../utils/sheetLabels';
+import { findLabelProblems, type LabelCheckInput } from '../utils/findLabelProblems';
 import type { ApiPhoto } from '../types/api';
 import { makeCanvasState } from './support/testHelpers';
 
@@ -13,7 +13,7 @@ const photo = (spec: string): ApiPhoto => {
   const [id, label = ''] = spec.split(':');
   return { id, sessionId: 's', url: '', filename: `${id}.jpg`, label, canvasState: makeCanvasState() };
 };
-const input = (set1: string[], set2: string[] = [], over: Partial<SheetLabelsInput> = {}): SheetLabelsInput => ({
+const input = (set1: string[], set2: string[] = [], over: Partial<LabelCheckInput> = {}): LabelCheckInput => ({
   mode: 'track', isPrecision: false, chosen: 'letters', onMap: 'letters',
   set1: { title: '', photos: set1.map(photo) }, set2: { title: '', photos: set2.map(photo) }, ...over,
 });
@@ -28,8 +28,9 @@ describe('computeSheetLabels without letters from the map: as always', () => {
     expect(labels.set2.at(-1)).toBe('T');
   });
 
-  it('follows the choice of the user, and ignores letters used elsewhere on the map', () => {
-    const labels = computeSheetLabels(input(['own1', 'pm-2'], [], { chosen: 'numbers', mapLabels: ['A', '1'] }));
+  it('follows the choice of the user; without a photo of the map also when the map uses letters', () => {
+    const labels = computeSheetLabels(input(['own1', 'own2'], [], { chosen: 'numbers', mapLabels: ['A', '1'], markerLabels: ['2'] }));
+    expect(labels.usesMapLetters).toBe(false);
     expect(labels.set1.slice(0, 2)).toEqual(['1', '2']);
   });
 
@@ -41,9 +42,23 @@ describe('computeSheetLabels without letters from the map: as always', () => {
 });
 
 describe('computeSheetLabels with letters from the map', () => {
-  it('UX-N02 2026-12-29: the letter of the map wins, others get the next one it does not use', () => {
-    const labels = computeSheetLabels(input(['own1', 'pm-1:B', 'own2'], ['pm-2:A', 'pm-3', 'own3']));
-    expect(labels).toEqual({ set1: ['C', 'B', 'D'], set2: ['A', 'E', 'F'], usesMapLetters: true });
+  it('UX-N02 2026-12-29: the letter of the map wins, photos added here get the next one it does not use', () => {
+    const labels = computeSheetLabels(input(['own1', 'pm-1:B', 'own2'], ['pm-2:A', 'own3']));
+    expect(labels).toEqual({ set1: ['C', 'B', 'D'], set2: ['A', 'E'], usesMapLetters: true });
+  });
+
+  it.each<[string, Partial<LabelCheckInput>]>([
+    ['a marker without a photo', { markerLabels: ['A', 'B'] }],
+    ['a photo outside the sheets', { mapLabels: ['A', 'B'] }],
+  ])('letters of plain markers 2026-12-29: a map photo without a letter gets none while %s has one', (_who, over) => {
+    // It used to get A, the line of something else in the answer sheet.
+    expect(computeSheetLabels(input(['pm-1', 'pm-2'], [], over))).toEqual({ set1: ['', ''], set2: [], usesMapLetters: true });
+    expect(computeSheetLabels(input(['pm-1', 'pm-3:C'], [], over)).set1).toEqual(['', 'C']);
+  });
+
+  it('a photo added here may get the letter of a marker without a photo: it may be its photo', () => {
+    const labels = computeSheetLabels(input(['pm-1:A', 'pm-2:B', 'own'], [], { mapLabels: ['A', 'B'], markerLabels: ['C'] }));
+    expect(labels.set1).toEqual(['A', 'B', 'C']);
   });
 
   it('LPH-N04 2026-12-29: prints nothing twice, wherever the letters lie', () => {
@@ -84,12 +99,14 @@ describe('computeSheetLabels with letters from the map', () => {
 });
 
 describe('findLabelProblems', () => {
-  it.each<[string, SheetLabelsInput]>([
+  it.each<[string, LabelCheckInput]>([
     ['no letters from the map', input(many(9), many(9, 'x'))],
     ['map photos when the map uses no letters', input(['pm-1', 'pm-2'], ['pm-3'], { mapLabels: [] })],
     ['every map photo has a letter', input(['pm-1:A', 'own'], ['pm-2:B'], { mapLabels: ['A', 'B'] })],
     ['turning points', input(['pm-1:A', 'pm-2'], [], { mode: 'turningpoint', mapLabels: ['A'] })],
     ['a stale second set in precision', input(['pm-1:1'], ['pm-2:1', 'pm-3'], { isPrecision: true, onMap: 'numbers' })],
+    ['only photos added here, whatever markers the map has', input(['own1', 'own2'], ['own3'], { mapLabels: ['A'], markerLabels: ['B', 'C'] })],
+    ['a photo of the map that is measured', input(['pm-1:A'], [], { mapLabels: ['A'], notMeasured: ['pm-9'] })],
     ['empty sheets', input([])],
   ])('says nothing: %s', (_name, sheets) => {
     expect(findLabelProblems(sheets)).toBeNull();
@@ -102,7 +119,7 @@ describe('findLabelProblems', () => {
         { setKey: 'set1', position: 1, filename: 'pm-1.jpg', label: 'A' },
         { setKey: 'set2', position: 1, filename: 'pm-3.jpg', label: 'A' },
       ] }],
-      unlabelled: [], notInAnswerSheet: [],
+      unlabelled: [], notInAnswerSheet: [], notMeasured: [], onMarker: [],
     });
   });
 
@@ -113,11 +130,30 @@ describe('findLabelProblems', () => {
   });
 
   it('reports map photos without a letter once the map uses letters', () => {
-    const found = findLabelProblems(input(['pm-1:B', 'pm-2', 'own']))!;
-    expect(found.notInAnswerSheet).toEqual([{ setKey: 'set1', position: 2, filename: 'pm-2.jpg', label: 'A' }]);
-    expect(found.duplicates).toEqual([]);
-    // Also when only photos outside these sheets have one.
-    expect(findLabelProblems(input(['pm-2'], [], { mapLabels: ['C'] }))!.notInAnswerSheet).toHaveLength(1);
+    const pm2 = { setKey: 'set1', filename: 'pm-2.jpg', label: '' };
+    expect(findLabelProblems(input(['pm-1:B', 'pm-2', 'own']))).toEqual({
+      duplicates: [], unlabelled: [{ ...pm2, position: 2 }], notInAnswerSheet: [], notMeasured: [], onMarker: [],
+    });
+    // Also when only photos outside these sheets or plain markers have one.
+    expect(findLabelProblems(input(['pm-2'], [], { mapLabels: ['C'] }))!.unlabelled).toEqual([{ ...pm2, position: 1 }]);
+    expect(findLabelProblems(input(['pm-2'], [], { markerLabels: ['C'] }))!.unlabelled).toEqual([{ ...pm2, position: 1 }]);
+  });
+
+  it('letters of plain markers 2026-12-29: asks about a photo added here that prints such a letter', () => {
+    const found = findLabelProblems(input(['pm-1:A', 'own1'], ['own2'], { mapLabels: ['A'], markerLabels: ['B'] }))!;
+    expect(found).toEqual({
+      duplicates: [], unlabelled: [], notInAnswerSheet: [], notMeasured: [],
+      onMarker: [{ setKey: 'set1', position: 2, filename: 'own1.jpg', label: 'B' }],
+    });
+  });
+
+  it('re-categorised photo 2026-12-29: reports a placed photo the map does not measure', () => {
+    const turned = { setKey: 'set1', position: 1, filename: 'pm-1.jpg' };
+    const over = { notMeasured: ['pm-1'] };
+    expect(findLabelProblems(input(['pm-1:A', 'pm-2:B'], [], over))!.notMeasured).toEqual([{ ...turned, label: 'A' }]);
+    // Even when the map uses no letters: it is on the wrong kind of sheet all the same.
+    expect(findLabelProblems(input(['pm-1', 'pm-2'], [], over))!.notMeasured).toEqual([{ ...turned, label: 'A' }]);
+    expect(findLabelProblems(input(['pm-1:A'], [], { ...over, mode: 'turningpoint' }))).toBeNull();
   });
 
   it('reports a label the answer sheet of this discipline has no line for', () => {

@@ -295,10 +295,12 @@
   },
   "labelCheck": {
     "title": "Zkontrolujte popisky fotografií",
-    "intro": "Štítky se přiřazují na mapě v aplikaci Umístění fotek. PDF by teď neodpovídalo odpovědnímu listu:",
+    "intro": "Štítky se přiřazují na mapě v aplikaci Umístění fotek. PDF teď nemusí odpovídat odpovědnímu listu:",
     "duplicate": "Popisek {{label}} má více fotek:",
-    "unlabelled": "Vytisknou se bez popisku:",
-    "notInAnswerSheet": "Nemají na mapě platný štítek, takže nejsou v odpovědním listu:",
+    "unlabelled": "Nemají štítek a vytisknou se bez popisku:",
+    "notInAnswerSheet": "Jejich štítek z mapy patří k jiné disciplíně a v odpovědním listu není:",
+    "notMeasured": "Na mapě to nejsou traťové fotky, takže u nich odpovědní list nemá vzdálenost:",
+    "onMarker": "Tento popisek patří bodu na mapě, zkontrolujte, že je to tato fotka:",
     "place": "{{sheet}}, {{position}}. fotka: {{name}} (vytiskne se {{label}})",
     "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}",
     "back": "Zpět",
@@ -320,7 +322,9 @@
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
       "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte."
     },
+    "mapNotRead": "Štítky z mapy se nepodařilo načíst. V PDF jsou ty, které editor načetl naposledy. Porovnejte je s odpovědním listem.",
     "progress": {
+      "readingMap": "Načítám štítky z mapy…",
       "rendering": "Vykresluji fotku {{done}} z {{total}}…",
       "composing": "Sestavuji PDF…",
       "saving": "Ukládám…"

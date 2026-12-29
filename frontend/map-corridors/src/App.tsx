@@ -64,7 +64,7 @@ import {
   buildMapPicks,
   flushPendingMapPicks,
   getMapPicksSaveState,
-  buildOtherLabels,
+  buildLabelsOutsidePicks,
   scheduleWriteMapPicks,
   subscribeMapPicksSaveState,
 } from './handoff/mapPicksWriter'
@@ -918,7 +918,7 @@ function App() {
             storage,
             competitionDir,
             buildMapPicks(live.markers, buildRouteWaypoints(live.exactPoints), breakName),
-            buildOtherLabels(live.markers),
+            buildLabelsOutsidePicks(live.markers),
           )
         }
         await flushPendingMapPicks()
@@ -1008,7 +1008,7 @@ function App() {
     // for precision (single-set) so the editor uses its default fill.
     const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
     const picks = buildMapPicks(markers, routeWaypoints, breakName)
-    scheduleWriteMapPicks(storage, competitionDir, picks, buildOtherLabels(markers))
+    scheduleWriteMapPicks(storage, competitionDir, picks, buildLabelsOutsidePicks(markers))
   }, [markers, storage, competitionDir, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
 
   // Pagehide-flush. Fire-and-forget per ADR-009 (async OPFS won't fully
@@ -1384,7 +1384,7 @@ function App() {
           storage,
           competitionDir,
           buildMapPicks(flaggedMarkers, routeWaypoints, breakName),
-          buildOtherLabels(flaggedMarkers),
+          buildLabelsOutsidePicks(flaggedMarkers),
         )
         await flushPendingMapPicks()
       }

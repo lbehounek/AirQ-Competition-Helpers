@@ -1,3 +1,4 @@
+import { isMeasuredPhotoFlag } from '@airq/shared-handoff'
 import type { PhotoFlag } from '../types/markers'
 
 /**
@@ -31,10 +32,13 @@ import type { PhotoFlag } from '../types/markers'
  * distance is never printed: a rejected photo holds no letter, so it has no line
  * in the answer sheet (photoLabels/photoLabels.ts).
  *
+ * The rule itself is in `@airq/shared-handoff`: the editor uses it to warn about a
+ * photo whose line in the answer sheet stays empty.
+ *
  * See docs/RALLY_TP_PHOTOS.md.
  */
 export function isMeasurablePhoto(flag: PhotoFlag | null | undefined): boolean {
-  return flag !== 'pick-turning'
+  return isMeasuredPhotoFlag(flag)
 }
 
 /**

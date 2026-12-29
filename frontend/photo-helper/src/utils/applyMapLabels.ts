@@ -11,6 +11,8 @@
 import {
   PM_PHOTO_ID_PREFIX,
   isMapPickEntry,
+  isMeasuredPhotoFlag,
+  readMarkerLabels,
   readOtherLabels,
   type MapPicksFile,
 } from '@airq/shared-handoff';
@@ -20,25 +22,36 @@ import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet } from '../types/api';
 export interface MapLabels {
   /** The letter of a map photo, `''` = it has none, `null` = the file does not say. */
   labelOf: (photoId: string) => string | null;
-  /** Every letter in use on the map, sorted. */
+  /** Every letter of a photo on the map, sorted. */
   inUse: readonly string[];
+  /** Letters of markers without a photo, sorted; `null` = the file does not say. */
+  onMarkers: readonly string[] | null;
+  /** Ids of photos the answer sheet has no distance for, sorted. */
+  notMeasured: readonly string[];
 }
 
 /** Collect the letters of the picks and of the map photos outside them. */
 export function readMapLabels(file: MapPicksFile): MapLabels {
   const labels = new Map<string, string>();
   const unreadable = new Set<string>();
+  const notMeasured = new Set<string>();
   for (const entry of file.picks as readonly unknown[]) {
     if (isMapPickEntry(entry)) {
       labels.set(entry.photoId, entry.label?.trim() ?? '');
+      if (!isMeasuredPhotoFlag(entry.flag)) notMeasured.add(entry.photoId);
     } else {
       const id = (entry as { photoId?: unknown } | null)?.photoId;
       if (typeof id === 'string') unreadable.add(id);
     }
   }
   const others = readOtherLabels(file);
+  const markerLabels = readMarkerLabels(file);
   others?.forEach((label, photoId) => {
-    if (!labels.has(photoId)) labels.set(photoId, label.trim());
+    if (labels.has(photoId)) return;
+    labels.set(photoId, label.trim());
+    // Photos outside the picks are neutral. The map measures those today; asking the
+    // shared rule keeps the warning right should that ever change.
+    if (!isMeasuredPhotoFlag('neutral')) notMeasured.add(photoId);
   });
   return {
     labelOf: (photoId) => {
@@ -49,6 +62,8 @@ export function readMapLabels(file: MapPicksFile): MapLabels {
       return others && !unreadable.has(photoId) ? '' : null;
     },
     inUse: [...new Set(labels.values())].filter(label => label !== '').sort(),
+    onMarkers: markerLabels && [...markerLabels].sort(),
+    notMeasured: [...notMeasured].sort(),
   };
 }
 
@@ -65,6 +80,11 @@ function relabelPhotos(photos: ApiPhoto[], labelOf: MapLabels['labelOf']): ApiPh
   return changed ? next : photos;
 }
 
+/** Same values in the same order. */
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
+
 type Sheets = { set1: ApiPhotoSet; set2: ApiPhotoSet };
 
 /** Both sheets with the letters of the map; the same object when none differs. */
@@ -78,7 +98,8 @@ function relabelSheets<T extends Sheets | undefined>(sheets: T, labelOf: MapLabe
 
 /**
  * Session with the letters of the map on every photo it holds: the sheets on
- * screen, the stored sheets of both modes and the tray. All in one step, so a swap
+ * screen, the stored sheets of both modes and the tray, and with what the check
+ * before the PDF has to know about the rest of the map. All in one step, so a swap
  * of two letters never passes through a state where both photos have the same one.
  * Positions, edits and photos added in the editor stay as they are.
  *
@@ -90,11 +111,13 @@ export function applyMapLabels(session: ApiPhotoSession, labels: MapLabels): Api
   const setsTrack = relabelSheets(session.setsTrack, labels.labelOf);
   const setsTurning = relabelSheets(session.setsTurning, labels.labelOf);
   const tray = session.candidates && relabelPhotos(session.candidates.photos, labels.labelOf);
-  const known = session.mapLabels ?? [];
-  const sameInUse = known.length === labels.inUse.length && known.every((label, i) => label === labels.inUse[i]);
+  const onMarkers = labels.onMarkers ?? session.mapMarkerLabels ?? [];
+  const sameMap = sameList(session.mapLabels ?? [], labels.inUse)
+    && sameList(session.mapMarkerLabels ?? [], onMarkers)
+    && sameList(session.mapNotMeasured ?? [], labels.notMeasured);
   if (
     sets === session.sets && setsTrack === session.setsTrack && setsTurning === session.setsTurning &&
-    tray === session.candidates?.photos && sameInUse
+    tray === session.candidates?.photos && sameMap
   ) return session;
   return {
     ...session,
@@ -103,6 +126,8 @@ export function applyMapLabels(session: ApiPhotoSession, labels: MapLabels): Api
     ...(setsTurning ? { setsTurning } : {}),
     ...(tray ? { candidates: { photos: tray } } : {}),
     mapLabels: [...labels.inUse],
+    mapMarkerLabels: [...onMarkers],
+    mapNotMeasured: [...labels.notMeasured],
     version: session.version + 1,
     updatedAt: new Date().toISOString(),
   };

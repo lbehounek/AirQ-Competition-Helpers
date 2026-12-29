@@ -62,12 +62,9 @@ export function LabelCheckDialog({ problems, sheetName, onBack, onExport }: Labe
         {problems.duplicates.map(({ label, places }) => (
           <ProblemList key={label} title={t('labelCheck.duplicate', { label })} places={places} sheetName={sheetName} />
         ))}
-        {problems.unlabelled.length > 0 && (
-          <ProblemList title={t('labelCheck.unlabelled')} places={problems.unlabelled} sheetName={sheetName} />
-        )}
-        {problems.notInAnswerSheet.length > 0 && (
-          <ProblemList title={t('labelCheck.notInAnswerSheet')} places={problems.notInAnswerSheet} sheetName={sheetName} />
-        )}
+        {(['unlabelled', 'notInAnswerSheet', 'notMeasured', 'onMarker'] as const).map(kind => problems[kind].length > 0 && (
+          <ProblemList key={kind} title={t(`labelCheck.${kind}`)} places={problems[kind]} sheetName={sheetName} />
+        ))}
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>
         <Button onClick={onExport} startIcon={<PictureAsPdf />}>

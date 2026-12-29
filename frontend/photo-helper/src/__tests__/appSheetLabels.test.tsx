@@ -1,6 +1,8 @@
 /**
  * The letters of the map from map-picks.json to the screen, the edit dialog and the
- * PDF. Regressions of the review of 2026-12-29: UX-02, UX-N02, LPH-07, LPH-N04.
+ * PDF. Regressions of the review of 2026-12-29: UX-02, UX-N02, LPH-07, LPH-N04, and
+ * of the review of that fix: letters of plain markers, a stale map before the PDF, a
+ * re-categorised photo.
  * Real app, real hook, real providers; only the canvas and the PDF are replaced.
  */
 import '@testing-library/jest-dom/vitest';
@@ -64,9 +66,9 @@ const photo = (spec: string): ApiPhoto => {
 
 /**
  * Open the editor on a saved competition with these sheets. `picks` is what the map
- * says now: photo id -> letter.
+ * says now: photo id -> letter; `rest` null = the map never wrote its file.
  */
-async function open(set1: string[], set2: string[], picks: Record<string, string>, otherLabels: Record<string, string> = {}) {
+async function open(set1: string[], set2: string[], picks: Record<string, string>, rest: RestOfMap | null = {}) {
   const sets = { set1: { title: '', photos: set1.map(photo) }, set2: { title: '', photos: set2.map(photo) } };
   const session: ApiPhotoSession = {
     id: 's', version: 1, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
@@ -77,7 +79,7 @@ async function open(set1: string[], set2: string[], picks: Record<string, string
   for (const p of [...sets.set1.photos, ...sets.set2.photos]) {
     await storage.savePhotoFile({ path: `${dir.path}/photos` }, p.id, makeImageFile(p.filename));
   }
-  await writePicks(dir, picks, otherLabels);
+  if (rest) await writePicks(dir, picks, rest);
   const sessionWrites: ApiPhotoSession[] = [];
   storage.beforeWrite = write => {
     if (write.kind === 'json' && write.name === 'session.json') sessionWrites.push(write.data as ApiPhotoSession);
@@ -89,13 +91,39 @@ async function open(set1: string[], set2: string[], picks: Record<string, string
   return { dir, sessionWrites };
 }
 
-const writePicks = (dir: DirectoryHandle, picks: Record<string, string>, otherLabels: Record<string, string>) =>
+/** What the file says beyond the letters of the picks. */
+interface RestOfMap {
+  otherLabels?: Record<string, string>;
+  markerLabels?: string[];
+  /** Picks that are turning-point photos; the others are track photos. */
+  turning?: string[];
+}
+
+const writePicks = (
+  dir: DirectoryHandle, picks: Record<string, string>, { otherLabels = {}, markerLabels = [], turning = [] }: RestOfMap = {},
+) =>
   storage.writeJSON(dir, 'map-picks.json', {
-    version: 1, updatedAt: 'now', otherLabels,
+    version: 1, updatedAt: 'now', otherLabels, markerLabels,
     picks: Object.entries(picks).map(([photoId, label]) => ({
-      photoId, filename: `${photoId}.jpg`, flag: 'pick-track', ...(label ? { label } : {}),
+      photoId, filename: `${photoId}.jpg`, flag: turning.includes(photoId) ? 'pick-turning' : 'pick-track', ...(label ? { label } : {}),
     })),
   });
+
+/** Count the reads of map-picks.json from now on; `fail` makes them reject. */
+const watchMapReads = ({ fail = false } = {}) => {
+  const reads = { count: 0 };
+  storage.beforeRead = read => {
+    if (read.kind !== 'json' || read.name !== 'map-picks.json') return;
+    reads.count++;
+    if (fail) throw new Error('disk error');
+  };
+  return reads;
+};
+/** The first sync has reached the session: from now on only a new one changes it. */
+const synced = (...shown: string[]) => waitFor(() => expect(onScreen()).toEqual(shown));
+const checkDialog = () => screen.findByRole('dialog', { name: cs.labelCheck.title });
+const exportAnyway = (dialog: HTMLElement) =>
+  fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.exportAnyway }));
 
 const exportName = cs.actions.generatePdf;
 const onScreen = () => screen.getAllByTestId('canvas').map(canvas => canvas.textContent);
@@ -147,7 +175,7 @@ describe('labels from the map to the paper', () => {
     expect(screen.getByText(cs.photoLabels.fromMap)).toBeInTheDocument();
 
     // The user removes the letters on the map and comes back.
-    await writePicks(dir, { 'pm-1': '' }, {});
+    await writePicks(dir, { 'pm-1': '' });
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await waitFor(() => expect(numbers()).toBeEnabled());
     expect(screen.queryByText(cs.photoLabels.fromMap)).toBeNull();
@@ -160,11 +188,11 @@ describe('the check before the PDF', () => {
   it('lists what would be wrong and exports only when told to', async () => {
     // pm-3 lost its letter on the map after it was placed.
     await open(['pm-1:A', 'pm-3:D'], [], { 'pm-1': 'A', 'pm-3': '' });
-    await waitFor(() => expect(onScreen()).toEqual(['pm-1=A', 'pm-3=B']));
+    await waitFor(() => expect(onScreen()).toEqual(['pm-1=A', 'pm-3=']));
     await clickExport();
     const dialog = await screen.findByRole('dialog', { name: cs.labelCheck.title });
-    expect(within(dialog).getByText(cs.labelCheck.notInAnswerSheet)).toBeInTheDocument();
-    expect(within(dialog).getByText('Sada 1, 2. fotka: pm-3.jpg (vytiskne se B)')).toBeInTheDocument();
+    expect(within(dialog).getByText(cs.labelCheck.unlabelled)).toBeInTheDocument();
+    expect(within(dialog).getByText('Sada 1, 2. fotka: pm-3.jpg')).toBeInTheDocument();
     expect(within(dialog).queryByText(/pm-1\.jpg/)).toBeNull();
     expect(generatePDF).not.toHaveBeenCalled();
 
@@ -175,7 +203,7 @@ describe('the check before the PDF', () => {
     await clickExport();
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: cs.labelCheck.exportAnyway }));
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    expect(printed()).toEqual(['pm-1=A', 'pm-3=B']);
+    expect(printed()).toEqual(['pm-1=A', 'pm-3=']);
   });
 
   it('asks nothing when the map gives no letters at all', async () => {
@@ -184,6 +212,136 @@ describe('the check before the PDF', () => {
     await clickExport();
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
     expect(printed()).toEqual(['pm-1=A', 'own-1=B', 'pm-2=C']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('letters of markers without a photo (2026-12-29)', () => {
+  it('never labels a photo from the map with one: it is reported as having no letter', async () => {
+    // Printed A and B before, and the judges would score them by the lines of the markers.
+    await open(['pm-1', 'pm-2'], [], { 'pm-1': '', 'pm-2': '' }, { markerLabels: ['A', 'B'] });
+    await waitFor(() => expect(onScreen()).toEqual(['pm-1=', 'pm-2=']));
+    await clickExport();
+    const dialog = await checkDialog();
+    expect(within(dialog).getByText(cs.labelCheck.unlabelled)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'Sada 1, 1. fotka: pm-1.jpg', 'Sada 1, 2. fotka: pm-2.jpg',
+    ]);
+    exportAnyway(dialog);
+    await waitFor(() => expect(generatePDF).toHaveBeenCalled());
+    expect(printed()).toEqual(['pm-1=', 'pm-2=']);
+  });
+
+  it('asks about a photo added in the editor that prints one, next to photos from the map', async () => {
+    await open(['pm-1:A', 'pm-2:B', 'own-1'], [], { 'pm-1': 'A', 'pm-2': 'B' }, { markerLabels: ['C'] });
+    await synced('pm-1=A', 'pm-2=B', 'own-1=C');
+    await clickExport();
+    const dialog = await checkDialog();
+    expect(within(dialog).getByText(cs.labelCheck.onMarker)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Sada 1, 3. fotka: own-1.jpg (vytiskne se C)']);
+    exportAnyway(dialog);
+    await waitFor(() => expect(generatePDF).toHaveBeenCalled());
+    expect(printed()).toEqual(['pm-1=A', 'pm-2=B', 'own-1=C']);
+  });
+
+  it('changes nothing for sheets with only photos added in the editor', async () => {
+    await open(['own-1', 'own-2'], ['own-3'], {}, { markerLabels: ['A', 'B', 'C'] });
+    await clickExport();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalled());
+    expect(printed()).toEqual(['own-1=A', 'own-2=B', 'own-3=C']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: cs.photoLabels.types.numbers.name })).toBeEnabled();
+  });
+});
+
+describe('a map changed in the window next to the editor (2026-12-29)', () => {
+  // No `visibilitychange` in any of these: neither window is ever hidden.
+  it('prints the letters the map has at the moment of the export', async () => {
+    const { dir } = await open(['pm-1:A', 'pm-2:B'], [], { 'pm-1': 'A', 'pm-2': 'B' });
+    await synced('pm-1=A', 'pm-2=B');
+    await writePicks(dir, { 'pm-1': 'B', 'pm-2': 'A' });
+    await clickExport();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalled());
+    expect(printed()).toEqual(['pm-1=B', 'pm-2=A']);
+  });
+
+  it('checks what the map says at the moment of the export, also after "export anyway"', async () => {
+    const { dir } = await open(['pm-1:A', 'pm-2:B'], [], { 'pm-1': 'A', 'pm-2': 'B' });
+    await synced('pm-1=A', 'pm-2=B');
+    await writePicks(dir, { 'pm-1': '', 'pm-2': 'B' });
+    await clickExport();
+    const dialog = await checkDialog();
+    expect(within(dialog).getByText('Sada 1, 1. fotka: pm-1.jpg')).toBeInTheDocument();
+
+    // While the question is open, another photo loses its letter: that was not agreed to.
+    await writePicks(dir, { 'pm-1': '', 'pm-2': '' }, { markerLabels: ['A'] });
+    exportAnyway(dialog);
+    await waitFor(() => expect(screen.getByText('Sada 1, 2. fotka: pm-2.jpg')).toBeInTheDocument());
+    expect(generatePDF).not.toHaveBeenCalled();
+    exportAnyway(await checkDialog());
+    await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
+    expect(printed()).toEqual(['pm-1=', 'pm-2=']);
+  });
+
+  it('refreshes the screen on focus, and reads once when focus and visibilitychange come together', async () => {
+    const { dir } = await open(['pm-1:A', 'pm-2:B'], [], { 'pm-1': 'A', 'pm-2': 'B' });
+    await synced('pm-1=A', 'pm-2=B');
+    await writePicks(dir, { 'pm-1': 'B', 'pm-2': 'A' });
+    const reads = watchMapReads();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await synced('pm-1=B', 'pm-2=A');
+    expect(reads.count).toBe(1);
+
+    await writePicks(dir, { 'pm-1': 'C', 'pm-2': 'A' });
+    // Separate tasks, as in a browser: the first event must not have started a read yet.
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise(resolve => setTimeout(resolve, 5));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await synced('pm-1=C', 'pm-2=A');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(reads.count).toBe(2);
+  });
+
+  it('an unreadable map file does not block the PDF, but says that the labels may be old', async () => {
+    await open(['pm-1:A'], [], { 'pm-1': 'A' });
+    await synced('pm-1=A');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reads = watchMapReads({ fail: true });
+    await clickExport();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalled());
+    expect(reads.count).toBe(1);
+    expect(printed()).toEqual(['pm-1=A']);
+    expect(await screen.findByText(cs.pdf.mapNotRead)).toBeInTheDocument();
+  });
+
+  it('a missing map file does not block the PDF; without photos from the map nothing is said', async () => {
+    await open(['own-1'], [], {}, null);
+    await clickExport();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalled());
+    expect(printed()).toEqual(['own-1=A']);
+    expect(screen.queryByText(cs.pdf.mapNotRead)).toBeNull();
+  });
+});
+
+describe('a placed photo re-categorised on the map (2026-12-29)', () => {
+  it('is listed: its line in the answer sheet is empty', async () => {
+    await open(['pm-1:A', 'pm-2:B'], [], { 'pm-1': 'A', 'pm-2': 'B' }, { turning: ['pm-1'] });
+    await synced('pm-1=A', 'pm-2=B');
+    await clickExport();
+    const dialog = await checkDialog();
+    expect(within(dialog).getByText(cs.labelCheck.notMeasured)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Sada 1, 1. fotka: pm-1.jpg (vytiskne se A)']);
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('a photo that is only no longer selected keeps its distance, so nothing is asked', async () => {
+    await open(['pm-1:A', 'pm-2:B'], [], { 'pm-2': 'B' }, { otherLabels: { 'pm-1': 'A' } });
+    await synced('pm-1=A', 'pm-2=B');
+    await clickExport();
+    await waitFor(() => expect(generatePDF).toHaveBeenCalled());
+    expect(printed()).toEqual(['pm-1=A', 'pm-2=B']);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

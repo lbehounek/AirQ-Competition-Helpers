@@ -37,6 +37,16 @@ export function isPickFlag(x: unknown): boolean {
   return typeof x === 'string' && PICK_FLAGS.has(x);
 }
 
+/**
+ * True when a photo with this flag has its distance in the answer sheet.
+ * Turning-point photos never do (docs/RALLY_TP_PHOTOS.md). Shared, because the map
+ * measures by this rule and the editor warns by it: were there two copies, a photo
+ * could print a letter whose line is empty and nobody would say so.
+ */
+export function isMeasuredPhotoFlag(flag: WireFlag | null | undefined): boolean {
+  return flag !== 'pick-turning';
+}
+
 function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
 }
@@ -115,4 +125,14 @@ export function readOtherLabels(file: MapPicksFile): ReadonlyMap<string, string>
   if (!isObject(raw)) return null;
   const rows = Object.entries(raw).filter((row): row is [string, string] => typeof row[1] === 'string');
   return new Map(rows);
+}
+
+/**
+ * `file.markerLabels` without empty and malformed values, or `null` when the file
+ * does not carry the field (written before 2026-12-29).
+ */
+export function readMarkerLabels(file: MapPicksFile): readonly string[] | null {
+  const raw: unknown = file.markerLabels;
+  if (!Array.isArray(raw)) return null;
+  return raw.flatMap((label: unknown) => (typeof label === 'string' && label.trim() ? [label.trim()] : []));
 }

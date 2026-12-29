@@ -120,4 +120,16 @@ export interface ApiPhotoSession {
    * editor must not print one on a photo of its own. Absent before the first sync.
    */
   mapLabels?: string[];
+  /**
+   * The same for markers of the map WITHOUT a photo. Kept apart from `mapLabels`: a
+   * photo added here by hand may be the photo of such a marker, so it may get that
+   * letter (docs/CANDIDATE_PHOTOS.md). Absent = the map has not said yet.
+   */
+  mapMarkerLabels?: string[];
+  /**
+   * Ids of map photos without a distance in the answer sheet (turning-point photos),
+   * as of the last sync. One of them can lie on a track sheet, when it was changed
+   * on the map after it had been placed.
+   */
+  mapNotMeasured?: string[];
 }

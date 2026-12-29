@@ -1,16 +1,20 @@
 /**
  * Check of the track sheets before the PDF is made: would a label be printed
- * twice, not at all, or without a line in the answer sheet of the judges?
- * The app used to print all three without a word (LPH-N04, UX-N03, 2026-12-29).
+ * twice, not at all, or against the wrong or an empty line of the answer sheet?
+ * The app used to print all of it without a word (LPH-N04, UX-N03, 2026-12-29).
  */
 
 import {
   PHOTO_LABELS_LETTERS,
   PHOTO_LABELS_NUMBERS,
 } from '@airq/shared-discipline';
-import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto } from '../types/api';
-import { computeSheetLabels, mapLetterOf, type SheetLabelsInput } from './sheetLabels';
+import { computeSheetLabels, isMapPhoto, mapLetterOf, type SheetLabelsInput } from './sheetLabels';
+
+export interface LabelCheckInput extends SheetLabelsInput {
+  /** `session.mapNotMeasured`: map photos the answer sheet has no distance for. */
+  notMeasured?: readonly string[];
+}
 
 /** One photo on a sheet, as the user can find it. */
 export interface SheetPlace {
@@ -25,38 +29,55 @@ export interface SheetPlace {
 export interface LabelProblems {
   /** The same label on two or more photos, one entry per label. */
   duplicates: Array<{ label: string; places: SheetPlace[] }>;
-  /** Photos printed without any label. */
-  unlabelled: SheetPlace[];
   /**
-   * Photos from the map without a letter the answer sheet has a line for. Always
-   * empty while the letters of the map are not used at all: then the labels are
-   * assigned here and there is nothing to disagree with.
+   * Photos printed without any label: photos of the map that have none there while
+   * the map uses labels, and photos past the end of the alphabet.
    */
+  unlabelled: SheetPlace[];
+  /** Photos whose label from the map has no line in the answer sheet of this discipline. */
   notInAnswerSheet: SheetPlace[];
+  /**
+   * Photos the map does not measure (any more): turned into a turning-point photo
+   * after they had been placed here. The line of their label is empty.
+   */
+  notMeasured: SheetPlace[];
+  /**
+   * Photos printed with the label of a map marker that has no photo. Right when it
+   * is the photo of that marker, which only the user knows. Reported only when the
+   * sheets also hold photos from the map: without them the user labels everything by
+   * the order of the sheets, on purpose, and asking each time would teach him to
+   * click the question away.
+   */
+  onMarker: SheetPlace[];
 }
 
 /** The problems of these sheets, or `null` when there is none to report. */
-export function findLabelProblems(input: SheetLabelsInput): LabelProblems | null {
+export function findLabelProblems(input: LabelCheckInput): LabelProblems | null {
   // SP, TP1 ... FP cannot be missing or repeated, and turning-point photos are
   // not measured, so the answer sheet has no distance for them.
   if (input.mode === 'turningpoint') return null;
 
   const labels = computeSheetLabels(input);
-  const mapUsesLetters = labels.usesMapLetters || (input.mapLabels?.length ?? 0) > 0;
   const lines: readonly string[] = input.onMap === 'numbers' ? PHOTO_LABELS_NUMBERS : PHOTO_LABELS_LETTERS;
+
+  const markerLabels = new Set(labels.usesMapLetters ? input.markerLabels : []);
+  const withoutDistance = new Set(input.notMeasured);
 
   const byLabel = new Map<string, SheetPlace[]>();
   const unlabelled: SheetPlace[] = [];
   const notInAnswerSheet: SheetPlace[] = [];
+  const notMeasured: SheetPlace[] = [];
+  const onMarker: SheetPlace[] = [];
   const check = (setKey: SheetPlace['setKey'], photos: readonly ApiPhoto[], printed: readonly string[]) => {
     photos.forEach((photo, index) => {
       const label = printed[index] ?? '';
       const place: SheetPlace = { setKey, position: index + 1, filename: photo.filename, label };
       if (label) byLabel.set(label, [...(byLabel.get(label) ?? []), place]);
       else unlabelled.push(place);
-      if (mapUsesLetters && photo.id.startsWith(PM_PHOTO_ID_PREFIX) && !lines.includes(mapLetterOf(photo))) {
-        notInAnswerSheet.push(place);
-      }
+      const mapLetter = mapLetterOf(photo);
+      if (mapLetter && !lines.includes(mapLetter)) notInAnswerSheet.push(place);
+      if (isMapPhoto(photo) && withoutDistance.has(photo.id)) notMeasured.push(place);
+      if (markerLabels.has(label)) onMarker.push(place);
     });
   };
   check('set1', input.set1.photos, labels.set1);
@@ -65,7 +86,12 @@ export function findLabelProblems(input: SheetLabelsInput): LabelProblems | null
   const duplicates = [...byLabel]
     .filter(([, places]) => places.length > 1)
     .map(([label, places]) => ({ label, places }));
-  return duplicates.length + unlabelled.length + notInAnswerSheet.length > 0
-    ? { duplicates, unlabelled, notInAnswerSheet }
-    : null;
+  const problems: LabelProblems = { duplicates, unlabelled, notInAnswerSheet, notMeasured, onMarker };
+  return Object.values(problems).some(list => list.length > 0) ? problems : null;
+}
+
+/** True when both list the same photos for the same reasons. */
+export function sameLabelProblems(a: LabelProblems | null, b: LabelProblems | null): boolean {
+  // Plain data built by the one function above, so the key order is always the same.
+  return JSON.stringify(a) === JSON.stringify(b);
 }

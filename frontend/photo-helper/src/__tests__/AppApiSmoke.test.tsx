@@ -42,7 +42,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     flushPersistence: vi.fn(async () => null),
   }),
 }));
-vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));
+vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => async () => true }));
 vi.mock('../hooks/useClipboardPaste', () => ({
   useClipboardPaste: () => ({ pasteError: null, clearPasteError: vi.fn() }),
 }));

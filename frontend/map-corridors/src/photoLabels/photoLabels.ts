@@ -50,7 +50,10 @@ function withFlagAndLabel(
   label: PhotoLabel | undefined,
   now: string,
 ): PhotoMarker {
-  const { flag: _flag, label: _label, ...rest } = marker
+  // Deleted rather than set to undefined: both fields are absent when unset.
+  const rest: { -readonly [K in keyof PhotoMarker]: PhotoMarker[K] } = { ...marker }
+  delete rest.flag
+  delete rest.label
   const changed = heldLabel(marker) !== label
   return {
     ...rest,

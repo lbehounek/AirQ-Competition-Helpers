@@ -1,14 +1,14 @@
 // Phase 8b of photo-map-culling — cross-app handoff reader.
 // Counterpart to map-corridors' mapPicksWriter. Reads
-// `competitions/{compId}/map-picks.json` on competition load and on
-// `visibilitychange === 'visible'`, then upserts/deletes the map-
+// `competitions/{compId}/map-picks.json` on competition load, when the user
+// comes back to the page and before the PDF, then upserts/deletes the map-
 // originated entries (photoId prefixed `pm-`) in the candidate pool.
 //
 // ADR-005 (one-way file), ADR-017 (flag in map-picks.json only),
 // ADR-019 (upsert + delete semantics), ADR-020 (re-import dedup
 // via contentHash — not consumed here, just round-tripped).
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
   getStorage,
   type DirectoryHandle,
@@ -21,6 +21,7 @@ import {
   isMapPicksFile,
   type MapPickEntry,
 } from '@airq/shared-handoff';
+import { watchPageReturn } from '@airq/shared-shell';
 import type { ApiPhoto, CandidateFlag } from '../types/api';
 import { reportPhotosAdded } from '../usageReports';
 import { readMapLabels, type MapLabels } from '../utils/applyMapLabels';
@@ -114,14 +115,15 @@ function normalizeCandidateFlag(flag: MapPickEntry['flag']): CandidateFlag {
  * candidate pool. Exported (not just the hook) so tests + a future
  * one-shot integration can call it without React. Returns the number
  * of writes performed (inserts + updates + deletes) — useful for
- * progress/debug logging.
+ * progress/debug logging — and `fileRead`, false when there was no usable file,
+ * so that the session still has the letters of an earlier sync.
  */
 export async function syncMapPicksOnce(
   storage: StorageInterface,
   competitionDir: DirectoryHandle,
   photosDir: DirectoryHandle,
   session: MapPicksSyncSessionApi,
-): Promise<{ inserts: number; updates: number; deletes: number }> {
+): Promise<{ inserts: number; updates: number; deletes: number; fileRead: boolean }> {
   let inserts = 0;
   let updates = 0;
   let deletes = 0;
@@ -130,7 +132,7 @@ export async function syncMapPicksOnce(
   if (!isMapPicksFile(raw)) {
     // Absent or malformed file → nothing to sync. Don't delete pool
     // entries either; an absent file is "no info", not "no picks".
-    return { inserts, updates, deletes };
+    return { inserts, updates, deletes, fileRead: false };
   }
   const file = raw;
 
@@ -263,7 +265,7 @@ export async function syncMapPicksOnce(
     deletes++;
   }
 
-  return { inserts, updates, deletes };
+  return { inserts, updates, deletes, fileRead: true };
 }
 
 function isNotFoundError(err: unknown): boolean {
@@ -273,17 +275,33 @@ function isNotFoundError(err: unknown): boolean {
 }
 
 /**
+ * How long to wait for the second event of one return. Switching back to a tab
+ * fires `visibilitychange` and `focus` a few ms apart; one read is enough.
+ */
+const RETURN_SETTLE_MS = 50;
+/** The most `syncNow` waits for the folders of the competition to open. */
+const FOLDERS_TIMEOUT_MS = 5000;
+const FOLDERS_POLL_MS = 50;
+
+/**
  * React hook wrapper. Runs `syncMapPicksOnce` when the
- * `(competitionDir, photosDir)` pair becomes available and every time
- * the page becomes visible again — covers the "user switched to
- * photo-helper after picking in map-corridors" path without any IPC.
+ * `(competitionDir, photosDir)` pair becomes available and every time the user
+ * comes back to the page: from another tab, from another window next to this one
+ * (2026-12-29: only the hidden tab was handled, so two windows side by side kept
+ * the old letters), or with the browser's Back button. No IPC needed.
+ *
+ * Returns `syncNow`: one sync that STARTS after the call, for the moment before
+ * the PDF. Resolves, never rejects, to whether the file of the map was read; false
+ * means the letters are those of an earlier sync. `foldersFailed` tells it that
+ * the folders will not come, so there is nothing to wait for.
  */
 export function useMapPicksSync(
   competitionDir: DirectoryHandle | null,
   photosDir: DirectoryHandle | null,
   session: MapPicksSyncSessionApi,
-): void {
-  // Mirror `session` into a ref so the visibilitychange-triggered runs
+  foldersFailed = false,
+): () => Promise<boolean> {
+  // Mirror `session` into a ref so the later runs
   // see the LIVE candidates + callbacks. Capturing `session` in the
   // effect closure would freeze candidates at mount-time, making every
   // re-sync misidentify already-inserted photos as new (one fresh blob
@@ -291,11 +309,15 @@ export function useMapPicksSync(
   // the cleanup pass.
   const sessionRef = useRef(session);
   useEffect(() => { sessionRef.current = session; }, [session]);
+  const foldersFailedRef = useRef(foldersFailed);
+  useEffect(() => { foldersFailedRef.current = foldersFailed; }, [foldersFailed]);
+  // Starts a run for the competition that is open now; null while its folders are not.
+  const runRef = useRef<(() => Promise<boolean>) | null>(null);
 
   useEffect(() => {
     if (!competitionDir || !photosDir) return;
     let cancelled = false;
-    // Serialize sync passes. The mount run and every `visibilitychange` run
+    // Serialize sync passes. The mount run and every later run
     // share one competition; if two passes overlapped, both could read a
     // `placedIds` snapshot taken before the other's placement committed and
     // route the same `pm-` pick into a set twice (the auto-route insert path
@@ -304,35 +326,70 @@ export function useMapPicksSync(
     // run always observes the prior run's placement on the live session ref,
     // and avoids the wasted blob-URL churn of redundant concurrent passes.
     // (`routeImportedPickIntoSets` also guards by id as defense in depth.)
-    let chain: Promise<void> = Promise.resolve();
-    const run = (): Promise<void> => {
-      chain = chain.then(async () => {
-        if (cancelled) return;
-        try {
-          const storage = getStorage();
-          const { inserts } = await syncMapPicksOnce(storage, competitionDir, photosDir, sessionRef.current);
-          // Most picks go straight to the sheet of their category.
-          reportPhotosAdded('map', inserts, 'set');
-        } catch (err) {
-          if (!cancelled) console.warn('[useMapPicksSync] sync failed:', err);
-        }
-      });
-      return chain;
+    let chain: Promise<unknown> = Promise.resolve();
+    // The run that waits for its turn. It has not read the file yet, so whoever
+    // asks meanwhile can share it.
+    let waiting: Promise<boolean> | null = null;
+    let returnTimer: ReturnType<typeof setTimeout> | undefined;
+    /** One pass over the file; whether it was read. Never rejects. */
+    const pass = async (): Promise<boolean> => {
+      waiting = null;
+      if (cancelled) return false;
+      try {
+        const storage = getStorage();
+        const { inserts, fileRead } = await syncMapPicksOnce(storage, competitionDir, photosDir, sessionRef.current);
+        // Most picks go straight to the sheet of their category.
+        reportPhotosAdded('map', inserts, 'set');
+        return fileRead;
+      } catch (err) {
+        if (!cancelled) console.warn('[useMapPicksSync] sync failed:', err);
+        return false;
+      }
     };
+    const run = (): Promise<boolean> => {
+      // Also covers the return that is only waiting for its second event.
+      clearTimeout(returnTimer);
+      if (!waiting) {
+        waiting = chain.then(pass);
+        chain = waiting;
+      }
+      return waiting;
+    };
+    runRef.current = run;
     void run();
-    const onVis = () => {
-      if (document.visibilityState === 'visible') void run();
-    };
-    document.addEventListener('visibilitychange', onVis);
+    const stopWatching = watchPageReturn(() => {
+      clearTimeout(returnTimer);
+      returnTimer = setTimeout(() => void run(), RETURN_SETTLE_MS);
+    });
     return () => {
       cancelled = true;
-      document.removeEventListener('visibilitychange', onVis);
+      runRef.current = null;
+      clearTimeout(returnTimer);
+      stopWatching();
     };
     // `session.mode` is a dep so switching discipline re-runs the sync: we only
     // re-flow the ACTIVE discipline's placed picks on a break change, so the
     // newly-shown discipline must reconcile the moment it becomes active rather
-    // than waiting for the next visibilitychange. `competitionDir`/`photosDir`
+    // than waiting for the next return to the page. `competitionDir`/`photosDir`
     // identity is stable per competition; mode is a primitive so this doesn't
     // thrash. All other live state is read through `sessionRef`.
   }, [competitionDir, photosDir, session.mode]);
+
+  return useCallback(async () => {
+    const giveUpAt = Date.now() + FOLDERS_TIMEOUT_MS;
+    for (;;) {
+      const run = runRef.current;
+      if (run) {
+        const fileRead = await run();
+        // Replaced meanwhile (the user switched track / turning points): that run
+        // may have been cancelled before it read anything, so ask the new one.
+        if (runRef.current === run) return fileRead;
+      } else {
+        // Right after opening the folders are not known yet. Going on without them
+        // would print the letters of the last visit.
+        if (foldersFailedRef.current || Date.now() > giveUpAt) return false;
+        await new Promise(resolve => setTimeout(resolve, FOLDERS_POLL_MS));
+      }
+    }
+  }, []);
 }

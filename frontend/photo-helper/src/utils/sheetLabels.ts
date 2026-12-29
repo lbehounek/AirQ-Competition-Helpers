@@ -24,8 +24,10 @@ export interface SheetLabelsInput {
   chosen: LabelingMode;
   /** What the map labels photos with; follows from the discipline. */
   onMap: LabelingMode;
-  /** `session.mapLabels`: letters in use on the map, also by photos not on the sheets. */
+  /** `session.mapLabels`: letters of the photos on the map, also of those not on the sheets. */
   mapLabels?: readonly string[];
+  /** `session.mapMarkerLabels`: letters of map markers that have no photo. */
+  markerLabels?: readonly string[];
 }
 
 export interface SheetLabels {
@@ -35,7 +37,7 @@ export interface SheetLabels {
    */
   set1: string[];
   set2: string[];
-  /** The map gave a letter to at least one photo of these sheets. */
+  /** The map decides the letters: it uses some, and a photo of it is on these sheets. */
   usesMapLetters: boolean;
 }
 
@@ -44,10 +46,15 @@ const ALPHABET: Record<LabelingMode, readonly string[]> = {
   numbers: PHOTO_LABELS_NUMBERS,
 };
 
+/** True for a photo that came from the map; the others were added in the editor. */
+export function isMapPhoto(photo: ApiPhoto): boolean {
+  return photo.id.startsWith(PM_PHOTO_ID_PREFIX);
+}
+
 /** The letter the map gave the photo, `''` when none. Only map photos can have one. */
 export function mapLetterOf(photo: ApiPhoto): string {
   // `?.`: sessions of old versions may lack the key.
-  return photo.id.startsWith(PM_PHOTO_ID_PREFIX) ? photo.label?.trim() ?? '' : '';
+  return isMapPhoto(photo) ? photo.label?.trim() ?? '' : '';
 }
 
 /**
@@ -57,14 +64,21 @@ export function mapLetterOf(photo: ApiPhoto): string {
  * name the place in the sequence, not the photo, and a letter from the map would
  * break the numbering around it.
  *
- * Track, no letters from the map: positional, set 2 continues after set 1.
+ * Track, when the map uses no letters or none of its photos is here: positional,
+ * set 2 continues after set 1.
  *
  * Track with letters from the map: such a letter always wins, because the answer
- * sheet of the judges is printed from it. The other photos get, in sheet order,
- * the next label the map does NOT use. That includes letters of photos which are
- * not on these sheets: they have a line in the answer sheet too, and a photo added
- * here by hand would be judged by it. Empty cells then promise nothing, since the
- * label depends on which photo comes there.
+ * sheet of the judges is printed from it.
+ *
+ * - A photo FROM THE MAP without a letter gets NONE. Its place on the map is known,
+ *   so any letter filled in here would be judged by the line of something else
+ *   (review of 2026-12-29: two such photos printed the A and B of plain markers).
+ * - A photo added here gets, in sheet order, the next label no PHOTO of the map
+ *   uses, also none outside these sheets: those have a line in the answer sheet too.
+ *   It may get the letter of a marker without a photo, because it may be the photo
+ *   of that marker; `findLabelProblems` asks the user to check it.
+ *
+ * Empty cells then promise nothing, since the label depends on which photo comes there.
  *
  * Past the end of the alphabet the label is `''`; `findLabelProblems` reports it.
  */
@@ -76,8 +90,10 @@ export function computeSheetLabels(input: SheetLabelsInput): SheetLabels {
     return { ...generateTurningPointLabels(photos1.length, photos2.length), usesMapLetters: false };
   }
 
-  const lettersOnSheets = [...photos1, ...photos2].map(mapLetterOf).filter(letter => letter !== '');
-  if (lettersOnSheets.length === 0) {
+  const photos = [...photos1, ...photos2];
+  const onPhotos = [...photos.map(mapLetterOf).filter(letter => letter !== ''), ...(input.mapLabels ?? [])];
+  const mapUsesLetters = onPhotos.length > 0 || (input.markerLabels?.length ?? 0) > 0;
+  if (!mapUsesLetters || !photos.some(isMapPhoto)) {
     const alphabet = ALPHABET[input.chosen];
     /** Labels from `offset` on: at least one per photo, then for the empty cells. */
     const cells = (count: number, offset: number): string[] =>
@@ -89,10 +105,10 @@ export function computeSheetLabels(input: SheetLabelsInput): SheetLabels {
     };
   }
 
-  const taken = new Set([...lettersOnSheets, ...(input.mapLabels ?? [])]);
+  const taken = new Set(onPhotos);
   const free = ALPHABET[input.onMap].filter(label => !taken.has(label));
   let used = 0;
-  const labelOf = (photo: ApiPhoto): string => mapLetterOf(photo) || (free[used++] ?? '');
+  const labelOf = (photo: ApiPhoto): string => (isMapPhoto(photo) ? mapLetterOf(photo) : free[used++] ?? '');
   // Set 1 first: the free labels are handed out in the order of the sheets.
   const set1 = photos1.map(labelOf);
   const set2 = photos2.map(labelOf);

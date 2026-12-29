@@ -14,6 +14,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { isMeasurablePhoto, measurableMarkers } from '../corridors/measurableMarkers'
+import { isMeasuredPhotoFlag } from '@airq/shared-handoff'
 import { matchPointsToCorridors } from '../corridors/matchPoints'
 import type { PhotoFlag } from '../types/markers'
 
@@ -36,6 +37,15 @@ describe('isMeasurablePhoto', () => {
   it('excludes ONLY pick-turning — reject means discarded, not a different kind of photo', () => {
     const all: Array<PhotoFlag | null> = ['pick-track', 'pick-turning', 'reject', null]
     expect(all.filter(isMeasurablePhoto)).toEqual(['pick-track', 'reject', null])
+  })
+})
+
+describe('the rule shared with the editor (2026-12-29)', () => {
+  it('measures a neutral photo with a letter, so the editor need not warn about it', () => {
+    // On the map neutral = no flag, in the file it is the word 'neutral'.
+    expect(isMeasurablePhoto(undefined)).toBe(true)
+    expect(isMeasuredPhotoFlag('neutral')).toBe(true)
+    expect(isMeasuredPhotoFlag('pick-turning')).toBe(false)
   })
 })
 

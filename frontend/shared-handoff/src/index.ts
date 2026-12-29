@@ -24,7 +24,9 @@ export {
   PM_PHOTO_ID_PREFIX,
   isWireFlag,
   isPickFlag,
+  isMeasuredPhotoFlag,
   isMapPickEntry,
   isMapPicksFile,
   readOtherLabels,
+  readMarkerLabels,
 } from './guards';

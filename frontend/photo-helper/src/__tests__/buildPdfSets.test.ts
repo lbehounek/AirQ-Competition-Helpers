@@ -230,8 +230,9 @@ describe('buildPdfSets — track mode, handed-over route-ordered labels', () => 
       set1: { title: 's1', photos: [labelled('a', '   '), labelled('b', ' F ')] },
       set2: makeSet('s2', []),
     });
-    // Blank → positional (index 0 → 'A'); padded → trimmed, not blanked.
-    expect(result.set1WithLabels.photos.map(p => p.label)).toEqual(['A', 'F']);
+    // Blank → a map photo without a letter, which gets none while others have one
+    // (2026-12-29; it was labelled by position before); padded → trimmed, not blanked.
+    expect(result.set1WithLabels.photos.map(p => p.label)).toEqual(['', 'F']);
   });
 
   it('LPH-N04 2026-12-29: photos without a letter get only letters the map does not use', () => {

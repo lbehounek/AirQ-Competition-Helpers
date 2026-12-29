@@ -62,8 +62,8 @@ import { generatePDF, type PdfProgress } from './utils/pdfGenerator';
 import { resolveDiscipline } from './utils/parseDiscipline';
 import type { Discipline } from './utils/parseDiscipline';
 import { buildPdfSets } from './utils/buildPdfSets';
-import { computeSheetLabels, type SheetLabelsInput } from './utils/sheetLabels';
-import { findLabelProblems } from './utils/findLabelProblems';
+import { computeSheetLabels, isMapPhoto, type SheetLabels } from './utils/sheetLabels';
+import { findLabelProblems, sameLabelProblems, type LabelCheckInput, type LabelProblems } from './utils/findLabelProblems';
 import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
@@ -72,7 +72,7 @@ import { getGridCapacity } from './utils/getGridCapacity';
 import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from './utils/goToStart';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
-import type { ApiPhoto } from './types/api';
+import type { ApiPhoto, ApiPhotoSession } from './types/api';
 
 function AppApi() {
   // Desktop launcher passes `?discipline=precision|rally` when opening this app
@@ -101,6 +101,7 @@ function AppApi() {
     clearError,
     // Competition-specific features (only available in OPFS mode)
     currentCompetition,
+    getLiveCompetition,
     storageStats,
     updateStorageStats,
     // Candidate pool operations (see docs/CANDIDATE_PHOTOS.md)
@@ -270,7 +271,7 @@ function AppApi() {
     setCandidateFilename,
   }), [candidatePhotos, placedPmIds, session?.mode, addExistingCandidate, importPickToSets, reconcilePlacedToSets, removeCandidate, setCandidateFlag, applyMapLabels, setCandidateFilename]);
 
-  useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi);
+  const syncWithMap = useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi, pmcSyncUnavailable);
 
   // Last-chance drains. `pagehide` covers tab close / navigation;
   // visibility-hidden fires earlier and far more reliably on mobile, where
@@ -360,15 +361,18 @@ function AppApi() {
   const { currentRatio } = useAspectRatio();
   const { currentLabeling } = useLabeling();
   // The one source of the labels on screen, in the edit dialog and in the PDF.
-  const labelsInput = useMemo<SheetLabelsInput | null>(() => session && {
-    mode: session.mode === 'turningpoint' ? 'turningpoint' : 'track',
+  const labelsInputOf = useCallback((of: ApiPhotoSession): LabelCheckInput => ({
+    mode: of.mode === 'turningpoint' ? 'turningpoint' : 'track',
     isPrecision,
-    set1: session.sets.set1,
-    set2: session.sets.set2,
+    set1: of.sets.set1,
+    set2: of.sets.set2,
     chosen: currentLabeling.id,
     onMap: getLabelingMode(discipline),
-    mapLabels: session.mapLabels,
-  }, [session, isPrecision, currentLabeling.id, discipline]);
+    mapLabels: of.mapLabels,
+    markerLabels: of.mapMarkerLabels,
+    notMeasured: of.mapNotMeasured,
+  }), [isPrecision, currentLabeling.id, discipline]);
+  const labelsInput = useMemo(() => session && labelsInputOf(session), [session, labelsInputOf]);
   const sheetLabels = useMemo(() => labelsInput && computeSheetLabels(labelsInput), [labelsInput]);
   const { setLayoutMode, layoutMode } = useLayoutMode();
   // Same rule as the warning above the sheets, which is computed further down,
@@ -419,6 +423,11 @@ function AppApi() {
   // Declared here, before every memo/handler that reads it — AppApiSmoke exists
   // to catch a hoisting mistake in this file.
   const [pdfProgress, setPdfProgress] = useState<PdfProgress | null>(null);
+  // The step before it: waiting for the letters of the map.
+  const [readingMap, setReadingMap] = useState(false);
+  const exportBusy = readingMap || pdfProgress !== null;
+  // A PDF was made although the letters of the map could not be read again.
+  const [mapNotRead, setMapNotRead] = useState(false);
 
   // Hint snackbar for cross-set slot→slot drags (out of scope in v1 per
   // docs/CANDIDATE_PHOTOS.md). Previously a silent no-op (PR #62 review I4).
@@ -817,34 +826,63 @@ function AppApi() {
     }
   };
 
-  /** Export button: refuse, ask about the labels, or export right away. */
-  const handleGeneratePDF = async () => {
+  /**
+   * Export button: read the map once more, then refuse, ask about the labels, or
+   * export right away. `accepted` = the problems the user has just agreed to print.
+   *
+   * WHY the map first: with the map and the editor in two windows side by side, a
+   * letter changed on the map was printed with its old value and the check saw
+   * nothing wrong (review of 2026-12-29).
+   */
+  const handleGeneratePDF = async (accepted: LabelProblems | null = null) => {
     if (!session || !sessionId) {
       console.error('No session available for PDF generation');
       return;
     }
     // Already exporting — ignore the click rather than queueing a second run.
-    if (pdfProgress !== null) return;
+    if (exportBusy) return;
+
+    setReadingMap(true);
+    let mapRead: boolean;
+    try {
+      mapRead = await syncWithMap();
+    } finally {
+      setReadingMap(false);
+    }
+    // From here on only `live`: `session` and everything derived from it in this
+    // closure are from before the sync.
+    const live = getLiveCompetition();
+    // Another competition was opened, or this one closed, during the wait.
+    if (!live || live.id !== currentCompetition?.id) return;
 
     // Photos past the page's last cell would be missing from the PDF without a
     // word. Refuse instead; the warning above the sheets says what to do.
-    if (findOverfilledSets(session, pickEffectiveLayout(layoutMode, session.layoutMode), isPrecision).length > 0) {
+    if (findOverfilledSets(live.session, pickEffectiveLayout(layoutMode, live.session.layoutMode), isPrecision).length > 0) {
       setPdfError(t('pdf.error.overfilled'));
       reportPdfFailure('overfilled');
       return;
     }
 
-    if (labelProblems) {
+    const input = labelsInputOf(live.session);
+    const problems = findLabelProblems(input);
+    // Agreed to a list that is no longer the same: ask again with the new one.
+    if (problems && !sameLabelProblems(problems, accepted)) {
       setLabelCheckOpen(true);
       return;
     }
-    await exportPdf();
+    // An unreadable file must not stop the export, but old letters must not pass in
+    // silence either. Sheets without a photo from the map do not depend on it.
+    const sheets = isPrecision ? [input.set1] : [input.set1, input.set2];
+    setMapNotRead(!mapRead && input.mode === 'track' && sheets.some(set => set.photos.some(isMapPhoto)));
+    await exportPdf(live.session, computeSheetLabels(input));
   };
 
-  /** Make and store the PDF. Callers have done the checks of `handleGeneratePDF`. */
-  const exportPdf = async () => {
-    if (!session || !sessionId || !sheetLabels || pdfProgress !== null) return;
-
+  /**
+   * Make and store the PDF of `session` with these labels. Only for
+   * `handleGeneratePDF`, which does the checks. The parameter hides the `session` of
+   * the render on purpose: that one may be older.
+   */
+  const exportPdf = async (session: ApiPhotoSession, labels: SheetLabels) => {
     // Seed a zero-total 'render' tick so the indicator appears immediately;
     // `generatePDF` overwrites it with real counts on the first photo.
     setPdfProgress({ phase: 'render', done: 0, total: 0 });
@@ -866,10 +904,10 @@ function AppApi() {
         isPrecision,
         set1: session.sets.set1,
         set2: session.sets.set2,
-        labels: sheetLabels,
+        labels,
       });
 
-      await generatePDF(set1WithLabels, set2WithLabels, sessionId, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
+      await generatePDF(set1WithLabels, set2WithLabels, session.id, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
       report.finished();
 
       // Post-export prompt: offer to clean up unused candidate photos so the
@@ -877,11 +915,12 @@ function AppApi() {
       // matches the heuristic in `competitionService.estimateCompetitionSize`.
       // Snapshot the specific candidate ids so adding more candidates between
       // dialog open and confirm doesn't sweep them away (PR #62 review IMP-4).
-      if (candidatePhotos.length > 0) {
+      const leftovers = session.candidates?.photos ?? [];
+      if (leftovers.length > 0) {
         setCleanupCandidatesDialog({
-          count: candidatePhotos.length,
-          sizeMB: Math.round(candidatePhotos.length * 3),
-          ids: candidatePhotos.map((p) => p.id),
+          count: leftovers.length,
+          sizeMB: Math.round(leftovers.length * 3),
+          ids: leftovers.map((p) => p.id),
         });
       }
     } catch (error) {
@@ -1385,8 +1424,8 @@ function AppApi() {
               variant="contained"
               color="success"
               startIcon={<PictureAsPdf />}
-              onClick={handleGeneratePDF}
-              disabled={stats.totalPhotos === 0 || pdfProgress !== null}
+              onClick={() => void handleGeneratePDF()}
+              disabled={stats.totalPhotos === 0 || exportBusy}
               size="large"
               data-tour="export"
               sx={{
@@ -1402,6 +1441,15 @@ function AppApi() {
               {t('actions.generatePdf')}
             </Button>
           </Box>
+
+          {readingMap && (
+            <Box sx={{ width: '100%', maxWidth: 360 }} role="status">
+              <LinearProgress sx={{ height: 6, borderRadius: 3 }} />
+              <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', color: 'text.secondary' }}>
+                {t('pdf.progress.readingMap')}
+              </Typography>
+            </Box>
+          )}
 
           {/* Export progress. Only rendered while an export runs. The bar is
               indeterminate until `generatePDF` reports a real photo total —
@@ -1559,6 +1607,13 @@ function AppApi() {
         </Alert>
       </Snackbar>
 
+      {/* Stays until closed: whoever prints this PDF has to know. */}
+      <Snackbar open={mapNotRead} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        <Alert severity="warning" variant="filled" onClose={() => setMapNotRead(false)} sx={{ maxWidth: 560 }}>
+          {t('pdf.mapNotRead')}
+        </Alert>
+      </Snackbar>
+
       {/* Hint when the user tries an unsupported cross-set slot drag (PR #62
           review I4). The two-step via the tray works; this just tells them. */}
       <Snackbar
@@ -1614,7 +1669,7 @@ function AppApi() {
           onBack={() => setLabelCheckOpen(false)}
           onExport={() => {
             setLabelCheckOpen(false);
-            void exportPdf();
+            void handleGeneratePDF(labelProblems);
           }}
         />
       )}

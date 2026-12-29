@@ -86,6 +86,27 @@ describe('applyMapLabels', () => {
     expect(apply(session({}), file({ 'pm-1': 'D', 'pm-2': undefined }, { 'pm-9': 'B' })).mapLabels).toEqual(['B', 'D']);
   });
 
+  it('letters of plain markers 2026-12-29: remembers them apart from those of photos', () => {
+    const withMarkers = { ...file({ 'pm-1': 'D' }, {}), markerLabels: ['C', 'A'] };
+    const after = apply(session({}), withMarkers);
+    expect(after).toMatchObject({ mapLabels: ['D'], mapMarkerLabels: ['A', 'C'] });
+    expect(apply(after, withMarkers)).toBe(after);
+    // Removed on the map; and a file of an older version, which does not know them.
+    expect(apply(after, { ...withMarkers, markerLabels: [] }).mapMarkerLabels).toEqual([]);
+    expect(apply(after, file({ 'pm-1': 'E' }, {})).mapMarkerLabels).toEqual(['A', 'C']);
+  });
+
+  it('re-categorised photo 2026-12-29: remembers which photos the map does not measure', () => {
+    const turned = file({ 'pm-1': 'A', 'pm-2': 'B' }, { 'pm-neutral': 'C' });
+    turned.picks[0].flag = 'pick-turning';
+    const before = session({ sets: sheets([photo('pm-1', 'A')]) });
+    const after = apply(before, turned);
+    expect(after.mapNotMeasured).toEqual(['pm-1']);
+    expect(apply(after, turned)).toBe(after);
+    turned.picks[0].flag = 'pick-track';
+    expect(apply(after, turned).mapNotMeasured).toEqual([]);
+  });
+
   it('returns the same session when nothing differs, so nothing is saved', () => {
     const f = file({ 'pm-1': 'A' }, { 'pm-9': 'B' });
     const once = apply(session({ sets: sheets([photo('pm-1', 'A'), photo('own')]), candidates: { photos: [] } }), f);

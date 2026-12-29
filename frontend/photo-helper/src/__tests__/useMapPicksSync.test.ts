@@ -124,7 +124,7 @@ describe('syncMapPicksOnce — file absence', () => {
       photosDir,
       session,
     )
-    expect(result).toEqual({ inserts: 0, updates: 0, deletes: 0 })
+    expect(result).toEqual({ inserts: 0, updates: 0, deletes: 0, fileRead: false })
     expect(session.addCandidate).not.toHaveBeenCalled()
     expect(session.removeCandidate).not.toHaveBeenCalled()
   })
@@ -143,6 +143,8 @@ describe('syncMapPicksOnce — file absence', () => {
     const session = fakeSession([existing('pm-abc')])
     const result = await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
     expect(result.deletes).toBe(0)
+    // The PDF export says so: the letters are those of an earlier sync.
+    expect(result.fileRead).toBe(false)
   })
 })
 

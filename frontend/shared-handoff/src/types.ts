@@ -76,4 +76,11 @@ export interface MapPicksFile {
    * 2026-12-29 lack the field and say nothing about those photos.
    */
   otherLabels?: Record<string, string>;
+  /**
+   * Labels of markers WITHOUT a photo (placed by a click or imported). They have a
+   * line in the answer sheet like any photo, so the editor has to know them; until
+   * 2026-12-29 it printed the same letters on other photos without a word. Absent
+   * in older files, which means "not known", not "none".
+   */
+  markerLabels?: string[];
 }

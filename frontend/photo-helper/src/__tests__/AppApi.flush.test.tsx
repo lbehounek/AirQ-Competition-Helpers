@@ -86,7 +86,7 @@ vi.mock('@airq/shared-storage', async (importOriginal) => ({
   }),
 }));
 
-vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));
+vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => async () => true }));
 vi.mock('../hooks/useClipboardPaste', () => ({
   useClipboardPaste: () => ({ pasteError: null, clearPasteError: vi.fn() }),
 }));

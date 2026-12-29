@@ -204,6 +204,11 @@ export interface UseCompetitionSystemResult {
   // Session operations (proxied to current competition)
   session: ApiPhotoSession | null;
   sessionId: string | null;
+  /**
+   * The open competition as of NOW. `session` is the one of the last render, which
+   * a callback that has awaited something must not print from. Read only.
+   */
+  getLiveCompetition: () => Competition | null;
   addPhotosToSet: (files: File[], setKey: 'set1' | 'set2') => Promise<AddPhotosResult>;
   addPhotosToTurningPoint: (files: File[]) => Promise<AddPhotosResult>;
   removePhoto: (setKey: 'set1' | 'set2', photoId: string) => Promise<void>;
@@ -393,6 +398,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     currentCompetitionRef.current = next;
     setCurrentCompetition(next);
   }, [publishSaveProblem]);
+
+  const getLiveCompetition = useCallback(() => currentCompetitionRef.current, []);
 
   /**
    * Close the open competition when it was deleted on the start page, and say
@@ -1749,6 +1756,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     // Session operations
     session: currentCompetition?.session || null,
     sessionId: currentCompetition?.session?.id || null,
+    getLiveCompetition,
     addPhotosToSet,
     removePhoto,
     updatePhotoState,

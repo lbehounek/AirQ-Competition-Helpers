@@ -9,6 +9,7 @@ import {
   isMapPicksFile,
   isWireFlag,
   isPickFlag,
+  readMarkerLabels,
   readOtherLabels,
   MAP_PICKS_FILENAME,
   PM_PHOTO_ID_PREFIX,
@@ -222,6 +223,20 @@ describe('isMapPicksFile', () => {
 
   it('rejects null', () => {
     expect(isMapPicksFile(null)).toBe(false)
+  })
+})
+
+describe('readMarkerLabels', () => {
+  const file = (markerLabels: unknown) => ({ version: 1, updatedAt: 'now', picks: [], markerLabels }) as never
+
+  it('is null when the file does not carry the field: "not known", not "none"', () => {
+    expect(readMarkerLabels(file(undefined))).toBeNull()
+    expect(readMarkerLabels(file({ a: 'A' }))).toBeNull()
+    expect(readMarkerLabels(file([]))).toEqual([])
+  })
+
+  it('drops only malformed and empty values', () => {
+    expect(readMarkerLabels(file(['A', 3, null, '', ' B ']))).toEqual(['A', 'B'])
   })
 })
 
