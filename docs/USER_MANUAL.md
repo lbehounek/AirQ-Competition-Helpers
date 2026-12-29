@@ -287,7 +287,7 @@ than a raw error.
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
-| "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself. |
+| "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself after a few seconds. |
 | "The other tab does not answer" | Switch to the other tab, which wakes it up. **Continue without waiting** loses the changes it has not saved. |
 | "The other tab could not save all changes" | The competition stayed in the other tab and nothing was lost. Switch to it, save the changes and try again. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |

@@ -183,11 +183,20 @@ The map and the editor have different locks: one in each tab is a normal way of 
   says so.
 - **By force** only after the user confirms it, when the first tab has been silent for
   4 s or saving for 20 s. It finds out when it wakes up; its writes are refused by then.
+  The short locks it may hang with (2 and 3 below) are taken from it as well
+  (`takeByForce`), otherwise the new tab could never save. They are not taken from the
+  start page, whose writes nothing refuses.
 - **"For good" means until a reload.** The first tab never becomes a writer again with
   what it has in memory. "Load again and continue here" reloads the page.
-- **Closed, crashed or reloaded** tab: the browser frees the lock and a waiting tab
-  opens by itself. A duplicated tab is an ordinary second tab. A page returning from the
-  back/forward cache has to get the lock again, otherwise it shows the explanation.
+- **Closed or crashed** tab: the browser frees the lock and a waiting tab that is in
+  sight opens by itself, once the lock has been free for 3 s. A **reloaded** tab gets it
+  back within that time; a page that needs longer to load finds the competition open in
+  the waiting tab.
+- **A duplicated tab** is an ordinary second tab. A page returning from the back/forward
+  cache has to get the lock again, otherwise it shows the explanation. A page in that
+  cache that still holds the lock gives way to the next page of the same tab
+  (`airq-tab-left-<lock>` in `sessionStorage`), unless it is shown again meanwhile
+  (lock `airq-tab-back-<client>`).
 - **Deleting on the start page** first closes the competition in the other tabs. They
   save nothing more and say that it was deleted. The question before the delete names
   the tools that have it open. The clean-up offer skips competitions that are open.
@@ -204,6 +213,9 @@ earlier one is being asked for, so two tabs cannot wait for each other.
 1. `airq-tab-<app>-<id>` — for as long as the tool is open
 2. `airq-session-<id>` (`withSessionLock`) — one save or one delete
 3. `airq-competitions-index` (`withIndexLock`) — one read-change-write of the list
+
+Nobody waits for 2 and 3 longer than 10 s (`lockRequest.ts`). Then the save, delete or
+change of the list fails like any other failed write: it is reported and can be repeated.
 
 ### Who changes the list of competitions
 

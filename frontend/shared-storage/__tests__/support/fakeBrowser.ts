@@ -26,7 +26,7 @@ interface Held {
 }
 
 /** Waiting times that keep the tests short. */
-export const FAST = { grace: 20, repeat: 10, silent: 60, slow: 150 };
+export const FAST = { grace: 20, repeat: 10, settle: 100, silent: 60, slow: 150 };
 
 export class FakeBrowser {
   held: Held[] = [];
@@ -63,6 +63,7 @@ export class FakePage {
   readonly locks: LockManager;
   private readonly channels = new Set<TabChannel>();
   private missed: Array<() => void> | null = null;
+  private closed = false;
   readonly browser: FakeBrowser;
   readonly clientId: string;
 
@@ -84,6 +85,7 @@ export class FakePage {
   /** The tab is closed or crashes: no more code of it matters, its locks are free. */
   close(): void {
     this.freeze();
+    this.closed = true;
     this.browser.held = this.browser.held.filter((h) => h.page !== this);
     this.browser.queue = this.browser.queue.filter((r) => r.page !== this);
     this.browser.serve();
@@ -151,6 +153,7 @@ export class FakePage {
     const channel: TabChannel = {
       onmessage: null,
       postMessage: (data: TabMessage) => {
+        if (this.closed) return; // its timers still run here, unlike in a browser
         for (const page of this.browser.pages) {
           for (const other of page.channels) {
             if (other === channel) continue;

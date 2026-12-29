@@ -9,11 +9,13 @@
 // The browser frees the lock when a tab closes, reloads or crashes. A live tab
 // gives it up when another one asks for it, after saving; a tab that does not
 // answer can have it taken. See docs/PERSISTENCE.md, "One tab per competition".
+import { signalAfter } from './lockRequest';
 import {
   askForLock,
   browserTabEnvironment,
   holdLock,
   tabLockName,
+  takeByForce,
   type AskProgress,
   type GiveUpReason,
   type HeldLock,
@@ -74,9 +76,16 @@ const CONFIRMED_FOR_MS = 1000;
 const REOPEN_KEY = 'airq-tab-reopen';
 /**
  * sessionStorage: which page of this tab was put aside for the Back button, and may
- * hold the lock there. Written only while leaving, so a duplicated tab has none.
+ * hold the lock `name` there. One note per lock: the other tool, opened in between,
+ * must not remove it (2026-12-29).
  */
-const LEFT_KEY = 'airq-tab-left';
+const leftKey = (name: string) => `airq-tab-left-${name}`;
+/**
+ * Lock held by a page that came back from that cache, for as long as it is shown. A
+ * duplicated tab has a copy of the notes, and without this sign it would take the
+ * competition from a page that is in use again.
+ */
+const backLockName = (clientId: string | undefined) => `airq-tab-back-${clientId}`;
 
 /** Read a note this tab left for its next page, and remove it. */
 function takeNote(key: string): string | null {
@@ -102,8 +111,11 @@ function leaveNote(key: string, value: string): void {
 const competitionOfPath = (path: string): string | null =>
   /\/(?:competitions|sessions)\/([^/]+)/.exec(path)?.[1] ?? null;
 
+/** Wait for `ms`. */
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
 /** Let the page show a new state before going on. */
-const nextTask = () => new Promise<void>((done) => setTimeout(done, 0));
+const nextTask = () => pause(0);
 
 /** Create the tab object. The apps share one, `competitionTab`; tests make their own. */
 export function createCompetitionTab(
@@ -116,6 +128,8 @@ export function createCompetitionTab(
   const listeners = new Set<() => void>();
   let lockOf = (id: string) => id;
   let wanted = '';
+  /** What `wanted` is the lock of. */
+  let wantedOf: [app: TabApp, id: string] = ['editor', ''];
   let channel: TabChannel | null = null;
   let save: () => Promise<boolean> = async () => true;
 
@@ -125,6 +139,8 @@ export function createCompetitionTab(
   const ours = new Set<string>();
   /** How the browser calls this page in the list of locks. */
   let clientId: string | undefined;
+  /** The sign that this page is back from the browser's cache; see `backLockName`. */
+  let back: Promise<HeldLock | null> | null = null;
   let confirmedAt = 0;
   let confirming: Promise<void> | null = null;
 
@@ -138,6 +154,8 @@ export function createCompetitionTab(
   let lastRefused = '';
   let stopAsking: AbortController | null = null;
   let looking = false;
+  /** Taking by force now. A second click would take the lock from ourselves. */
+  let forcing = false;
   let lookAgain: ReturnType<typeof setInterval> | undefined;
 
   const show = (next: TabState) => {
@@ -241,8 +259,17 @@ export function createCompetitionTab(
   /** The page that holds the lock now, as the browser calls it. */
   const holderOf = async (name: string) =>
     (await env.locks!.query()).held?.find((lock) => lock.name === name)?.clientId;
-  /** What identifies this page to the next one of the same tab. */
-  const note = (holder: string | undefined) => `${wanted} ${holder}`;
+
+  /**
+   * Is `wanted` held by the page this very tab showed before, which the browser keeps
+   * in its cache for the Back button? It cannot answer, and it saved when it was left.
+   */
+  async function isHeldByLeftPage(left: string | null): Promise<boolean> {
+    if (!left) return false;
+    const { held: all = [] } = await env.locks!.query();
+    return all.some((lock) => lock.name === wanted && lock.clientId === left)
+      && !all.some((lock) => lock.name === backLockName(left));
+  }
 
   /** The competition is ours: remember it and show the app. */
   async function open(lock: HeldLock) {
@@ -310,11 +337,19 @@ export function createCompetitionTab(
 
   /** Open the competition by itself once the other tab is closed or has crashed. */
   async function lookWhetherFree() {
-    // Not while hidden: a reload of the other tab frees the lock for a moment, and
-    // a tab nobody looks at must not snatch it.
-    if (state.phase !== 'elsewhere' || state.asking || looking || document.visibilityState === 'hidden') return;
+    // Not while hidden: a tab nobody looks at must not take it.
+    const mayOpen = () => state.phase === 'elsewhere' && !state.asking && document.visibilityState !== 'hidden';
+    if (!mayOpen() || looking) return;
     looking = true;
     try {
+      // A tab that loads again frees the lock for a moment, and the user goes on
+      // working there. So it counts as free only after it was free for a while.
+      for (let i = 0; i < 10; i += 1) {
+        const { held: all = [] } = await env.locks!.query();
+        if (all.some((lock) => lock.name === wanted)) return;
+        await pause(env.timing.settle / 10);
+      }
+      if (!mayOpen()) return;
       const lock = await holdLock(env.locks!, wanted, { ifAvailable: true });
       if (lock) await open(lock);
     } finally {
@@ -329,25 +364,40 @@ export function createCompetitionTab(
     const result = await askForLock({ ...env, locks: env.locks! }, wanted, 'take-over', (asking) => {
       if (state.phase === 'elsewhere' && state.asking !== asking) show({ phase: 'elsewhere', asking, refused: false });
     }, stopAsking.signal);
-    if (typeof result === 'object') await open(result);
+    // Granted in the very moment the user chose force: that one goes on.
+    if (typeof result === 'object' && forcing) result.release();
+    else if (typeof result === 'object') await open(result);
     else if (result === 'refused') show({ phase: 'elsewhere', asking: null, refused: true });
   }
 
   async function takeOverByForce() {
-    if (state.phase !== 'elsewhere' || (state.asking !== 'silent' && state.asking !== 'slow')) return;
-    stopAsking?.abort();
-    const lock = await holdLock(env.locks!, wanted, { steal: true });
-    if (lock) await open(lock);
+    if (forcing || state.phase !== 'elsewhere' || (state.asking !== 'silent' && state.asking !== 'slow')) return;
+    forcing = true;
+    try {
+      stopAsking?.abort();
+      await open(await takeByForce(env.locks!, ...wantedOf));
+    } finally {
+      forcing = false;
+    }
   }
 
   /** The browser's Back button brought this page back from its cache. */
   function onPageShow(event: PageTransitionEvent) {
-    if (!event.persisted) return;
-    takeNote(LEFT_KEY);
-    if (state.phase !== 'open') return;
+    if (!event.persisted || state.phase !== 'open') return;
+    [...held.keys()].forEach((name) => takeNote(leftKey(name)));
+    back = holdLock(env.locks!, backLockName(clientId));
+    back.catch(() => {}); // the lock of the competition itself is checked below
     // Its lock may be gone and the files may have changed. Everything was saved when
     // the page was left, so the stored state is the right one to show.
     void confirm().then(() => { if (state.phase === 'moved') reload(); });
+  }
+
+  /** The page is being left. Tell the next one of this tab if the browser keeps it. */
+  function onPageHide(event: PageTransitionEvent) {
+    if (!event.persisted || state.phase !== 'open') return;
+    [...held.keys()].forEach((name) => leaveNote(leftKey(name), `${clientId}`));
+    void back?.then((lock) => lock?.release(), () => {});
+    back = null;
   }
 
   async function start(app: TabApp, id: string) {
@@ -357,20 +407,17 @@ export function createCompetitionTab(
     const { locks, timing } = env;
     lockOf = (competition) => tabLockName(app, competition);
     wanted = lockOf(id);
+    wantedOf = [app, id];
     const reopening = takeNote(REOPEN_KEY) === wanted;
-    const left = takeNote(LEFT_KEY);
+    const left = takeNote(leftKey(wanted));
     try {
-      let lock = await holdLock(locks, wanted, { signal: AbortSignal.timeout(reopening ? 0 : timing.grace) });
-      // Held by the page this very tab showed before, which the browser keeps in its
-      // cache for the Back button. It cannot answer, and it saved when it was left.
-      if (!lock && left === note(await holderOf(wanted))) lock = await holdLock(locks, wanted, { steal: true });
+      let lock = await holdLock(locks, wanted, { signal: signalAfter(reopening ? 0 : timing.grace) });
+      if (!lock && await isHeldByLeftPage(left)) lock = await takeByForce(locks, app, id);
       installGuard(guard);
       channel = env.openChannel();
       if (channel) channel.onmessage = onMessage;
       window.addEventListener('pageshow', onPageShow);
-      window.addEventListener('pagehide', (event) => {
-        if (event.persisted && state.phase === 'open') leaveNote(LEFT_KEY, note(clientId));
-      });
+      window.addEventListener('pagehide', onPageHide);
       if (lock) return await open(lock);
     } catch (err) {
       console.warn('This browser refuses locks; the competition is not protected from a second tab:', err);

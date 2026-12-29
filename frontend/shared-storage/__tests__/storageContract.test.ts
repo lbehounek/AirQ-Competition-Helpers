@@ -16,6 +16,7 @@ import { ElectronStorage } from '../src/electronStorage';
 import { OPFSStorage } from '../src/opfsStorage';
 import type { SafeReadStorage, StorageHandles } from '../src/types';
 import { createElectronBridge } from './support/electronBridge';
+import { FakeBrowser, installLocks } from './support/fakeBrowser';
 import { MemoryDirectory, installOpfs } from './support/inMemoryOpfs';
 
 interface Backend {
@@ -181,7 +182,7 @@ describe('withSessionLock', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('asks the browser for the lock of that one competition and returns the result', async () => {
-    const request = vi.fn((_name: string, run: () => Promise<unknown>) => run());
+    const request = vi.fn((_name: string, _options: LockOptions, run: () => Promise<unknown>) => run());
     vi.stubGlobal('navigator', { locks: { request } });
     expect(await withSessionLock('c1', async () => 7)).toBe(7);
     expect(request.mock.calls.map(([name]) => name)).toEqual(['airq-session-c1']);
@@ -191,6 +192,33 @@ describe('withSessionLock', () => {
     vi.stubGlobal('navigator', {});
     expect(await withSessionLock('c1', async () => 7)).toBe(7);
     await expect(withSessionLock('c1', async () => { throw new Error('disk full'); })).rejects.toThrow('disk full');
+  });
+});
+
+describe('withSessionLock and a tab that hangs (2026-12-29)', () => {
+  let undo = () => {};
+  afterEach(() => { undo(); vi.useRealTimers(); });
+
+  it('fails after a while instead of waiting for ever', async () => {
+    vi.useFakeTimers();
+    const browser = new FakeBrowser();
+    undo = installLocks(browser.open('A'));
+    void browser.open('hung').locks.request('airq-session-c1', () => new Promise(() => {}));
+    const run = vi.fn(async () => {});
+    const failed = expect(withSessionLock('c1', run)).rejects.toMatchObject({ name: 'TimeoutError' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+    // Not later either, when the caller has already said that it failed.
+    expect(run).not.toHaveBeenCalled();
+    expect(browser.queue).toEqual([]);
+  });
+
+  it('lets a run that has begun take longer than that', async () => {
+    vi.useFakeTimers();
+    undo = installLocks(new FakeBrowser().open('A'));
+    const long = withSessionLock('c1', () => new Promise((done) => setTimeout(() => done('done'), 60_000)));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await long).toBe('done');
   });
 });
 

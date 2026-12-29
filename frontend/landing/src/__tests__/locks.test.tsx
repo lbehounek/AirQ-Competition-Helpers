@@ -109,6 +109,39 @@ describe('deleting a competition that is open in another tab (STO-11, 2026-12-29
     expect(await names()).toEqual(['Brno', 'Plzeň'])
   })
 
+  // Review of 2026-12-29: the deletion waited without a limit for the save the hung tab
+  // was in the middle of, and its dialog cannot be closed meanwhile.
+  describe('while another tab hangs in the middle of a save', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+    /** Hold the lock of a save of A for ever. */
+    const hang = (page: FakePage) => {
+      void page.locks.request(`airq-session-${A}`, () => new Promise(() => {})).catch(() => {})
+    }
+
+    it('deletes it when that tab is the editor', async () => {
+      await openInApp('editor', A)
+      const editor = browser.pages.at(-1)!
+      hang(editor)
+      editor.freeze()
+      const deleted = vi.fn()
+      void new LandingStorage().deleteCompetition(A).then(deleted)
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(deleted).toHaveBeenCalled()
+      expect(await names()).toEqual(['Brno'])
+    })
+
+    it('fails and keeps the competition when it is a start page', async () => {
+      hang(browser.open('other start page'))
+      const failed = vi.fn()
+      void new LandingStorage().deleteCompetition(A).catch(failed)
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(failed).toHaveBeenCalledWith(expect.objectContaining({ name: 'TimeoutError' }))
+      expect(await names()).toEqual(['Brno', 'Plzeň'])
+      expect(browser.held).toHaveLength(1)
+    })
+  })
+
   it('the clean-up leaves it alone while it is open', async () => {
     const old = '2026-09-01T00:00:00.000Z'
     await opfs.putText(`competitions/${B}/session.json`, JSON.stringify({ updatedAt: old }))

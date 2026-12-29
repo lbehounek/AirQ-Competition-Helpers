@@ -2,7 +2,7 @@
  * STO-10, 2026-12-29: the list of competitions was read, changed and written back
  * without a lock, so of two changes at the same time one was lost.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withIndexLock } from '../src/indexLock';
 import { FakeBrowser, installLocks } from './support/fakeBrowser';
 
@@ -27,6 +27,14 @@ describe('withIndexLock (STO-10, 2026-12-29)', () => {
     undo = installLocks(browser.open('A'));
     expect(await twoChanges()).toEqual(['a', 'b']);
     expect(browser.log).toEqual(['A:airq-competitions-index', 'A:airq-competitions-index']);
+  });
+
+  // Safari 15.4 to 15.6 (2026-12-29): every change of the list failed there.
+  it('also in a browser with Web Locks but without AbortSignal.timeout', async () => {
+    undo = installLocks(new FakeBrowser().open('A'));
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => { throw new TypeError('not a function'); });
+    expect(await twoChanges()).toEqual(['a', 'b']);
+    timeout.mockRestore();
   });
 
   it('does so within one page also without Web Locks', async () => {

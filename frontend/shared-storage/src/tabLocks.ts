@@ -2,6 +2,8 @@
 // its lock. Used by a tab of an app (competitionTab.ts) and by the start page
 // before it deletes a competition (closeCompetitionTabs).
 
+import { INDEX_LOCK, sessionLockName } from './lockRequest';
+
 /** The two apps that keep a competition open. One tab of EACH is a normal way of work. */
 export const TAB_APPS = ['map', 'editor'] as const;
 export type TabApp = (typeof TAB_APPS)[number];
@@ -38,6 +40,11 @@ export interface TabEnvironment {
     grace: number;
     /** How often the holder is asked again, and a waiting tab looks for a free lock. */
     repeat: number;
+    /**
+     * A lock has to stay free for this long before a waiting tab opens the competition
+     * by itself: a tab that is only loading again gets it back within that time.
+     */
+    settle: number;
     /** Without an answer for this long, the other tab counts as not responding. */
     silent: number;
     /** With an answer but no result for this long, the user may stop waiting. */
@@ -57,7 +64,7 @@ export function browserTabEnvironment(): TabEnvironment {
   return {
     locks: isWeb ? navigator.locks ?? null : null,
     openChannel: () => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('airq-tabs')),
-    timing: { grace: 1500, repeat: 1000, silent: 4000, slow: 20_000 },
+    timing: { grace: 1500, repeat: 1000, settle: 3000, silent: 4000, slow: 20_000 },
   };
 }
 
@@ -96,6 +103,33 @@ export function holdLock(locks: LockManager, name: string, options: LockOptions 
       else reject(err);
     });
   });
+}
+
+/**
+ * Take the competition from a tab that does not give it up. Returns its lock.
+ *
+ * WHY the short locks too: a tab that hangs, or that the browser stopped, in the middle
+ * of a save holds them until it is closed. Whoever took the competition over opened it,
+ * but could never save (review of 2026-12-29). The tab they are taken from cannot do
+ * harm: without its tab lock the storage refuses its writes (writeGuard.ts).
+ *
+ * They are therefore taken only from a tool. The start page holds the locks of BOTH
+ * tools, and only while it deletes; its writes are not guarded, so its short locks are
+ * left alone and a save meanwhile fails with a message.
+ */
+export async function takeByForce(locks: LockManager, app: TabApp, id: string): Promise<HeldLock> {
+  const { held = [] } = await locks.query();
+  const holderOf = (name: string) => held.find((lock) => lock.name === name)?.clientId;
+  const holder = holderOf(tabLockName(app, id));
+  const isTool = holder !== undefined
+    && TAB_APPS.every((other) => other === app || holderOf(tabLockName(other, id)) !== holder);
+
+  // First, so that the old tab may not write any more when the others are free.
+  const taken = (await holdLock(locks, tabLockName(app, id), { steal: true }))!; // `steal` never waits
+  for (const name of [sessionLockName(id), INDEX_LOCK]) {
+    if (isTool && holderOf(name) === holder) (await holdLock(locks, name, { steal: true }))!.release();
+  }
+  return taken;
 }
 
 /** An id for one request; `randomUUID` is missing on insecure origins. */
@@ -192,7 +226,7 @@ export async function closeCompetitionTabs(id: string, env = browserTabEnvironme
     for (const app of TAB_APPS) {
       const name = tabLockName(app, id);
       const free = await holdLock(locks, name, { ifAvailable: true });
-      held.push(free ?? await takeForDeletion({ ...env, locks }, name));
+      held.push(free ?? await takeForDeletion({ ...env, locks }, app, id));
     }
     return release;
   } catch (err) {
@@ -202,11 +236,11 @@ export async function closeCompetitionTabs(id: string, env = browserTabEnvironme
 }
 
 /** Get the lock from the tab that holds it, by force once it does not cooperate. */
-async function takeForDeletion(env: TabEnvironment & { locks: LockManager }, name: string): Promise<HeldLock> {
+async function takeForDeletion(env: TabEnvironment & { locks: LockManager }, app: TabApp, id: string): Promise<HeldLock> {
   const stop = new AbortController();
-  const lock = await askForLock(env, name, 'delete', (progress) => {
+  const lock = await askForLock(env, tabLockName(app, id), 'delete', (progress) => {
     if (progress === 'silent' || progress === 'slow') stop.abort();
   }, stop.signal);
   if (typeof lock === 'object') return lock;
-  return (await holdLock(env.locks, name, { steal: true }))!; // `steal` never waits
+  return takeByForce(env.locks, app, id);
 }

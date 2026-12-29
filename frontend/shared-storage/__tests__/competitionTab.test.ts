@@ -154,9 +154,11 @@ describe('taking the competition over', () => {
   it('keeps the competition when the asking tab is gone before the save ends', async () => {
     const first = await openTab('A');
     const second = await openTab('B');
-    first.tab.onHandOver(async () => { second.page.close(); return true; });
+    // Noted here: the phase may be over before anybody looks at it from outside.
+    const during: string[] = [];
+    first.tab.onHandOver(async () => { during.push(first.phase()); second.page.close(); return true; });
     void second.tab.takeOver();
-    await phaseOf(first, 'handing-over');
+    await vi.waitFor(() => expect(during).toEqual(['handing-over']));
     await phaseOf(first, 'open');
     await first.write('goes on');
     expect(await stored()).toBe('goes on');
@@ -208,6 +210,74 @@ describe('a tab that does not answer', () => {
   });
 });
 
+// Review of 2026-12-29: such a tab kept the lock of the save it hung in, so the tab
+// that took over showed "Saving…" for ever and nothing it did was stored.
+describe('a tab that hangs in the middle of a save (2026-12-29)', () => {
+  const hangHolding = (page: FakePage, name: string) =>
+    void page.locks.request(name, () => new Promise(() => {})).catch(() => {});
+  const free = (name: string) => !browser.held.some((h) => h.name === name);
+
+  it.each([`airq-session-${ID}`, 'airq-competitions-index'])('does not keep %s from the tab that takes over', async (name) => {
+    const first = await openTab('A');
+    const second = await openTab('B');
+    hangHolding(first.page, name);
+    first.page.freeze();
+    void second.tab.takeOver();
+    await vi.waitFor(() => expect(second.tab.getState()).toMatchObject({ asking: 'silent' }));
+    // Two clicks: the second one must not take the competition from the first.
+    await Promise.all([second.tab.takeOverByForce(), second.tab.takeOverByForce()]);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(second.phase()).toBe('open');
+    expect(free(name)).toBe(true);
+  });
+
+  it('nor from the deletion on the start page', async () => {
+    const editor = await openTab('A');
+    hangHolding(editor.page, `airq-session-${ID}`);
+    editor.page.freeze();
+    await closeCompetitionTabs(ID, browser.open('S').environment());
+    expect(free(`airq-session-${ID}`)).toBe(true);
+  });
+
+  it('but the locks of other pages stay theirs', async () => {
+    const first = await openTab('A');
+    const second = await openTab('B');
+    // A rename on the start page, which is about to end.
+    hangHolding(browser.open('S'), `airq-session-${ID}`);
+    first.page.freeze();
+    void second.tab.takeOver();
+    await vi.waitFor(() => expect(second.tab.getState()).toMatchObject({ asking: 'silent' }));
+    await second.tab.takeOverByForce();
+    expect(second.phase()).toBe('open');
+    expect(free(`airq-session-${ID}`)).toBe(false);
+  });
+
+  it('a deletion that is still running keeps its lock', async () => {
+    const start = browser.open('S');
+    await closeCompetitionTabs(ID, start.environment());
+    hangHolding(start, `airq-session-${ID}`);
+    const tab = await openTab('A');
+    void tab.tab.takeOver();
+    await vi.waitFor(() => expect(tab.tab.getState()).toMatchObject({ asking: 'silent' }));
+    await tab.tab.takeOverByForce();
+    expect(free(`airq-session-${ID}`)).toBe(false);
+  });
+});
+
+describe('a reload while another tab waits in sight (2026-12-29)', () => {
+  it('gives the competition back to the tab that reloads', async () => {
+    const first = await openTab('A');
+    const waiting = await openTab('B');
+    for (let i = 0; i < 3; i += 1) {
+      (i === 0 ? first.page : browser.pages.at(-1)!).close();
+      // Longer than the waiting tab looks for a free lock, shorter than it waits then.
+      await new Promise((done) => setTimeout(done, 40));
+      expect((await openTab(`A${i}`)).phase()).toBe('open');
+    }
+    expect(waiting.phase()).toBe('elsewhere');
+  });
+});
+
 describe('the page the browser keeps for the Back button', () => {
   const leave = () => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
   const comeBack = () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
@@ -231,14 +301,42 @@ describe('the page the browser keeps for the Back button', () => {
     expect((await openTab('A again')).phase()).toBe('open');
   });
 
+  it('nor after the other tool was open in between (2026-12-29)', async () => {
+    const editor = await openTab('A');
+    leave();
+    editor.page.freeze();
+    const map = await openTab('M', 'map');
+    leave();
+    map.page.freeze();
+    expect((await openTab('A again')).phase()).toBe('open');
+    expect((await openTab('M again', 'map')).phase()).toBe('open');
+  });
+
+  it('a duplicated tab takes nothing from a page that came back (2026-12-29)', async () => {
+    const editor = await openTab('A');
+    leave();
+    const copied = { ...window.sessionStorage };
+    comeBack();
+    Object.entries(copied).forEach(([key, value]) => window.sessionStorage.setItem(key, value));
+    expect((await openTab('copy')).phase()).toBe('elsewhere');
+    expect(editor.phase()).toBe('open');
+
+    // Left once more, it is again only a page in the cache.
+    leave();
+    editor.page.freeze();
+    expect((await openTab('A again')).phase()).toBe('open');
+  });
+
   it('but the next page takes nothing from a tab that opened it since', async () => {
     const first = await openTab('A');
     leave();
-    const mark = window.sessionStorage.getItem('airq-tab-left')!;
+    const key = `airq-tab-left-airq-tab-editor-${ID}`;
+    const mark = window.sessionStorage.getItem(key)!;
+    expect(mark).toBe('A');
     first.page.close();
     window.sessionStorage.clear();
     const other = await openTab('B');
-    window.sessionStorage.setItem('airq-tab-left', mark);
+    window.sessionStorage.setItem(key, mark);
     expect((await openTab('A again')).phase()).toBe('elsewhere');
     expect(other.phase()).toBe('open');
   });
