@@ -58,6 +58,17 @@ const hide = (page: Page) => page.evaluate(() => {
   document.dispatchEvent(new Event('visibilitychange'))
 })
 
+/**
+ * Block the page for `ms`, as a tab that hangs. Returns when it hangs: the delay lets
+ * this call come back before, and a question asked too early would still be answered.
+ */
+async function hang(page: Page, ms: number) {
+  await page.evaluate((time) => {
+    setTimeout(() => { for (const end = Date.now() + time; Date.now() < end;); }, 500)
+  }, ms)
+  await new Promise((done) => setTimeout(done, 1000))
+}
+
 /** Text of a stored file, or null. */
 const stored = (page: Page, path: string) => page.evaluate(async (parts) => {
   let dir = await navigator.storage.getDirectory()
@@ -136,8 +147,9 @@ test('the second tab of the map does not overwrite the first', async ({ page: fi
   await press(second, 'Pokračovat zde')
   await isOpen(second)
   await expect(gate(first, 'moved')).toBeVisible()
-  const session = JSON.parse((await stored(second, `competitions/${id}/corridors/session.json`))!)
-  expect(session.geojson?.features?.length).toBeGreaterThan(0)
+  // Repeated: the second tab saves the route it has just drawn, and a file cannot be
+  // read in the moment it is replaced.
+  await expect.poll(async () => JSON.parse((await stored(second, `competitions/${id}/corridors/session.json`)) ?? '{}').geojson?.features?.length ?? 0).toBeGreaterThan(0)
 })
 
 test('the map in one tab and the editor in another work together', async ({ page: map, context }) => {
@@ -217,9 +229,7 @@ test('a hung tab can be left behind, and finds out when it wakes up', async ({ p
   const second = await context.newPage()
   await second.goto(address(EDITOR, id))
   await expect(gate(second, 'elsewhere')).toBeVisible()
-  await first.evaluate(() => {
-    setTimeout(() => { for (const end = Date.now() + 15_000; Date.now() < end;); }, 50)
-  })
+  await hang(first, 15_000)
 
   await press(second, 'Pokračovat zde')
   await expect(gate(second, 'elsewhere')).toContainText('Druhá karta neodpovídá')
@@ -232,6 +242,76 @@ test('a hung tab can be left behind, and finds out when it wakes up', async ({ p
   await hide(first)
   await second.waitForTimeout(1000)
   expect(await storedTitle(second, id)).toBe('SP - TP9')
+})
+
+/** Hold the lock of a save until the page is closed, as one that stops in the middle of it. */
+const holdSaveLock = (page: Page, id: string) => page.evaluate((name) => new Promise<void>((held) => {
+  void navigator.locks.request(name, () => { held(); return new Promise(() => {}) }).catch(() => {})
+}), `airq-session-${id}`)
+
+// Review of 2026-12-29: the tab that took over showed "Ukládám…" for ever.
+test('a tab that hangs in the middle of a save does not stop the saves of the next one', async ({ page: first, context }) => {
+  const id = await createCompetition(first, 'Zaseknutá při ukládání')
+  await openWithPhoto(first, id)
+  const second = await context.newPage()
+  await second.goto(address(EDITOR, id))
+  await expect(gate(second, 'elsewhere')).toBeVisible()
+  await holdSaveLock(first, id)
+  await hang(first, 20_000)
+
+  await press(second, 'Pokračovat zde')
+  await press(second, 'Pokračovat bez čekání')
+  await isOpen(second)
+  await typeTitle(second, 'SP - TP9')
+  // Shorter than the first tab hangs, so it cannot be its waking up that helps.
+  await expect.poll(() => storedTitle(second, id), { timeout: 5_000 }).toBe('SP - TP9')
+})
+
+test('nor the deletion on the start page', async ({ page: editor, context }) => {
+  const id = await createCompetition(editor, 'Ke smazání zaseknutá')
+  await openWithPhoto(editor, id)
+  const start = await context.newPage()
+  await start.goto('/')
+  await holdSaveLock(editor, id)
+  await hang(editor, 20_000)
+  await press(start, 'Smazat')
+  const dialog = start.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Smazat' }).click()
+  await expect(dialog).toHaveCount(0, { timeout: 10_000 })
+  expect(JSON.parse((await stored(start, 'competitions-index.json'))!).competitions).toEqual([])
+})
+
+test('a save that cannot get its lock is reported and can be repeated', async ({ page: editor, context }) => {
+  const id = await createCompetition(editor, 'Zamčené ukládání')
+  await openWithPhoto(editor, id)
+  // A start page that never ends its rename: nothing may be taken from that one.
+  const start = await context.newPage()
+  await start.goto('/')
+  await holdSaveLock(start, id)
+  await typeTitle(editor, 'SP - TP9')
+  const alert = editor.getByRole('alert').filter({ hasText: 'Poslední změny nejsou uložené' })
+  await expect(alert).toBeVisible()
+  await start.close()
+  await alert.getByRole('button').click()
+  await expect.poll(() => storedTitle(editor, id)).toBe('SP - TP9')
+  await expect(alert).toHaveCount(0)
+})
+
+test('a reload keeps the competition also while another tab waits in sight', async ({ page: first, context }) => {
+  const id = await createCompetition(first, 'Dvě okna')
+  await open(first, EDITOR, id)
+  const waiting = await context.newPage()
+  await waiting.goto(address(EDITOR, id))
+  await expect(gate(waiting, 'elsewhere')).toBeVisible()
+  // The waiting tab looks every 2 s, so the reloads come at different moments of that.
+  for (let i = 0; i < 10; i++) {
+    await first.waitForTimeout(210 * i)
+    await first.reload()
+    await isOpen(first)
+    await expect(gate(waiting, 'elsewhere')).toBeVisible()
+  }
+  await first.close()
+  await isOpen(waiting)
 })
 
 test('deleting on the start page closes the competition in the other tab', async ({ page: editor, context }) => {
