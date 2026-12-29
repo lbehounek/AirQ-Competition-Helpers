@@ -23,13 +23,14 @@ export function CompetitionHeader({ competition, discipline, onRename, onDiscipl
   const { t } = useI18n()
   /** The text being edited; null while the name is only shown. */
   const [draft, setDraft] = useState<string | null>(null)
-  /** The name was edited, so the focus belongs back on the button that started it. */
-  const [edited, setEdited] = useState(false)
   const [busy, setBusy] = useState(false)
   const focusNext = useNextFocus()
 
-  /** Back to the plain name, with the focus where it was before the edit. */
-  const stopEditing = () => { setDraft(null); setEdited(true) }
+  /** Back to the plain name, with the focus on the button that started the edit. */
+  const stopEditing = () => {
+    setDraft(null)
+    focusNext(() => document.querySelector<HTMLElement>('[data-action="rename"]'))
+  }
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -79,7 +80,7 @@ export function CompetitionHeader({ competition, discipline, onRename, onDiscipl
       <Typography variant="h4" component="h1" tabIndex={-1} sx={{ minWidth: 0, overflowWrap: 'anywhere', mr: 1 }}>{competition.name}</Typography>
       <DisciplineToggle value={discipline} onChange={changeDiscipline} disabled={busy} />
       <Box sx={{ flexGrow: 1 }} />
-      <Button autoFocus={edited} size="small" startIcon={<EditIcon />} onClick={() => setDraft(competition.name)} disabled={busy} sx={{ px: 1.5 }}>{t('competition.rename')}</Button>
+      <Button data-action="rename" size="small" startIcon={<EditIcon />} onClick={() => setDraft(competition.name)} disabled={busy} sx={{ px: 1.5 }}>{t('competition.rename')}</Button>
       <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={onDelete} disabled={busy} sx={{ px: 1.5 }}>{t('competition.deleteBtn')}</Button>
     </Box>
   )

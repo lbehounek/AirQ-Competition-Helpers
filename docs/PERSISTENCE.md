@@ -267,8 +267,9 @@ file that is only being created can still be left empty if the tab dies first.
   or decides anything by it.
 - The same look into the folder counts the photos. `photosRead` on the entry says whether
   that worked: `false` means `photoCount` is only what the index says, often 0, and must
-  not be shown as a number. Missing means nobody has looked yet. It is for showing only and
-  is never written into the index.
+  not be shown as a number. Missing means nobody has looked yet, or not
+  since the browser's Back button brought the page back. It is for showing only and is
+  never written into the index.
 - Grid canvases behind the modal update on commit (≤150 ms after release)
   rather than per pointer-move.
 - A delta carrying a nested object (`whiteBalance`, `circle`) captures that

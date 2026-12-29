@@ -260,8 +260,10 @@ describe('start page', { timeout: 60_000 }, () => {
     await click(button('Uložit název'))
     await until(() => expect(document.activeElement?.textContent).toBe('Přejmenovat'))
 
+    button('Precision').focus() // as a real click or the keyboard does, unlike click() here
     await click(button('Precision'))
-    await until(() => expect(document.activeElement?.textContent).toBe('Precision'))
+    await until(() => expect(button('Rally').disabled).toBe(false))
+    expect(document.activeElement?.textContent).toBe('Precision')
     expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true')
 
     await click(button('Začít novou soutěž'))
@@ -347,6 +349,34 @@ describe('start page', { timeout: 60_000 }, () => {
     await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
     await until(() => expect(cards().map((c) => c.disabled)).toEqual([false, false]))
     expect(container.querySelector('[data-card] [role="progressbar"]')).toBeNull()
+  })
+
+  // 2026-12-29: photos added on the map were missing in the question before a delete,
+  // which still had the number from before the visit there.
+  it('does not claim the old number of photos when the Back button restores it', async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    vi.resetModules()
+    const [{ default: App }, { I18nProvider }, { landingStorage }] = await Promise.all([
+      import('../App'), import('../contexts/I18nContext'), import('../services/landingStorage'),
+    ])
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>))
+    await until(() => expect(find(`[data-competition="${OLD}"] button`).hasAttribute('disabled')).toBe(false))
+    await opfs.putText(`competitions/${NOW}/photos/a`, 'JPEG')
+    let read!: () => void
+    const real = landingStorage.withRealDates.bind(landingStorage)
+    const look = vi.spyOn(landingStorage, 'withRealDates').mockImplementationOnce(async (index) => {
+      await new Promise<void>((resolve) => { read = resolve })
+      return real(index)
+    })
+    await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
+    await click(button('Smazat'))
+    const question = () => document.querySelector('[role="dialog"]')!.textContent
+    expect(question()).toContain('Zjišťuji počet fotek…')
+    await until(() => expect(look).toHaveBeenCalled())
+    expect(question()).toContain('Zjišťuji počet fotek…')
+    expect(question()).not.toContain('Fotek:')
+    await act(async () => read())
+    await until(() => expect(question()).toContain('Fotek: 1'))
   })
 
   it('says that a new competition does not delete the current one', async () => {

@@ -11,7 +11,7 @@ import type {
 import { shellText, type ShellStep } from '@airq/shared-shell'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
-import { keepFacts } from './services/keepFacts'
+import { forgetPhotos, keepFacts } from './services/keepFacts'
 import { platform, type AppName } from './services/platform'
 import { nextStep, type EditorProgress, type MapProgress } from './services/progress'
 import type { CompetitionProgress } from './services/readProgress'
@@ -166,12 +166,13 @@ function LandingMain() {
   }, [reload])
 
   // The browser's Back button may bring this page back exactly as it was left:
-  // with the spinner of the opened step and with the counts from before.
+  // with the spinner of the opened step and with the numbers from before the visit.
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted) return
       setLeavingTo(null)
       setCreating(false)
+      setIndex((shown) => shown && forgetPhotos(shown))
       reload()
     }
     window.addEventListener('pageshow', onShow)

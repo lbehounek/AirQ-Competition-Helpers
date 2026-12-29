@@ -421,6 +421,49 @@ describe('library', () => {
     expect(find('h1')?.textContent).toBe('Name a')
   })
 
+  // 2026-12-29: reading every folder can take a while, and whoever went on to the search
+  // field meanwhile had the focus taken away in the middle of a word.
+  it('leaves the focus where the user has put it while the folders are being read', async () => {
+    putIndex([seed('open'), ...Array.from({ length: 10 }, (_, i) => seed(`c${i}`, { changed: i + 2 }))], 'open')
+    let read: (() => void) | null = null
+    let hold = false
+    const { library } = bridge.competitions
+    bridge = { ...bridge, competitions: { ...bridge.competitions, library: async () => {
+      if (hold) await new Promise<void>((resolve) => { read = resolve })
+      return library()
+    } } }
+    await openPage()
+    hold = true
+    const search = () => find('[data-library] input')
+    /** Goes on to the search field while the folders are read after a change; returns the text of what has the focus then. */
+    const focusAfterReading = async () => {
+      await until(() => expect(read).not.toBeNull())
+      search()!.focus()
+      await act(async () => read!())
+      read = null
+      // The list can be used again: the change is over, with all that follows it.
+      await until(() => expect(find('[data-competition] button[disabled]')).toBeNull())
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+      return document.activeElement === search() ? 'search' : document.activeElement?.textContent
+    }
+
+    await click(button('Precision'))
+    const afterDiscipline = await focusAfterReading()
+
+    await click(button('Přejmenovat'))
+    await type('main form input', 'Name open 2')
+    await click(button('Uložit název'))
+    const afterRename = await focusAfterReading()
+    expect(find('h1')?.textContent).toBe('Name open 2')
+
+    await click(row('c3')!.querySelector('button'))
+    await until(() => expect(find('h1')?.textContent).toBe('Name c3'))
+    const afterOpening = await focusAfterReading()
+
+    expect({ afterDiscipline, afterRename, afterOpening })
+      .toEqual({ afterDiscipline: 'search', afterRename: 'search', afterOpening: 'search' })
+  })
+
   it('counts one deleted by a second copy of the app as deleted, but not one that is still there', async () => {
     const [open, gone, stuck] = [seed('open'), seed('gone'), seed('stuck')]
     putIndex([open, gone, stuck], 'open')
