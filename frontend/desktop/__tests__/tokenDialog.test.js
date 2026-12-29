@@ -14,6 +14,7 @@ const FAILED = 'Klíč se nepodařilo uložit </script> "x"';
 /** Open the dialog; `setConfig` plays the main process. */
 function openDialog(setConfig, currentToken = '') {
   const html = buildTokenDialogHtml({
+    lang: 'cs', buttons: { save: 'Uložit', cancel: 'Zrušit' },
     title: 'Key', hintHtml: 'Get one at <a id="link">example.com</a>', linkUrl: 'https://example.com/key',
     placeholder: 'key', currentToken, configKey: 'mapyToken', nonce: 'abc',
     messages: { saveFailed: FAILED, bridgeMissing: 'Restartujte' },

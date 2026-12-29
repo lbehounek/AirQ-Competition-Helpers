@@ -15,7 +15,7 @@ import { PhotoMarkerPin, type PhotoMarkerPinProps } from '../map/PhotoMarkerPin'
 import { RAISED_MARKER_STYLE } from '../map/photoLayers/photoMarkerStyle'
 import type { ClickMods, DragHandleConfig, EdgePanDragController } from '../map/useEdgePanDrag'
 
-vi.mock('react-map-gl/mapbox', async () => (await import('./mocks/reactMapGl')).reactMapGlMock)
+vi.mock('react-map-gl/maplibre', async () => (await import('./mocks/reactMapGl')).reactMapGlMock)
 // Referenced so the import above is not elided by the bundler in a future edit;
 // the mock module is what `vi.mock` resolves to.
 void reactMapGlMock

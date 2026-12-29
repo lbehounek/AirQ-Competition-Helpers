@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
-import { assertLazyOnly, vendorChunks, type VendorRule } from '../vite.chunks'
+import { assertLazyOnly, assertNotBundled, vendorChunks, type VendorRule } from '../vite.chunks'
 import { pageTag } from '../shared-usage/vitePlugin'
 
 // Monorepo-wide env file sits at the repo root so Mapbox/Mapy tokens don't
@@ -17,61 +17,32 @@ const ENV_DIR = path.resolve(__dirname, '../..')
 const VENDOR_RULES: ReadonlyArray<VendorRule> = [
   ['vendor-react', /^(react|react-dom|scheduler)$/],
   ['vendor-mui', /^(@mui\/.*|@emotion\/.*|stylis|@babel\/runtime|clsx|prop-types|react-is|react-transition-group|@popperjs\/core|hoist-non-react-statics|dom-helpers)$/],
-  // mapbox-gl (≈1.70 MB) is required by the FIRST screen (App renders
+  // maplibre-gl (≈1.09 MB) is required by the FIRST screen (App renders
   // MapProviderView unconditionally), so it is eager on purpose; this chunk
   // will keep triggering Vite's 500 kB warning — expected, do not raise
-  // chunkSizeWarningLimit to hide it.
-  ['vendor-map', /^(mapbox-gl|maplibre-gl|react-map-gl|@vis\.gl\/.*|@mapbox\/.*|@maplibre\/.*)$/],
+  // chunkSizeWarningLimit to hide it. No rule for react-map-gl: the package also
+  // holds the wrapper of Mapbox GL, which would become eager with it.
+  ['vendor-map', /^(maplibre-gl|@vis\.gl\/react-maplibre|@mapbox\/.*|@maplibre\/.*)$/],
 ]
+
+// Mapbox GL (≈1.70 MB) and its React wrapper. It draws nothing without a Mapbox
+// token, so it is loaded only when there is one, and only the desktop app can have
+// one (src/mapEngine). The web build must not contain it at all.
+const MAPBOX_GL = [/^mapbox-gl$/, /^@vis\.gl\/react-mapbox$/]
 
 // Packages that must stay behind import(): the build FAILS if they ever become
 // statically reachable from the entry chunk (see assertLazyOnly).
-const LAZY_ONLY = [/^driver\.js$/]
+const LAZY_ONLY = [/^driver\.js$/, ...MAPBOX_GL]
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ENV_DIR, '')
   const isDesktop = env.VITE_DESKTOP_BUILD === 'true'
-  // Renderer choice, decided at BUILD time rather than in the components.
-  //
-  // Mapbox GL JS v2+ authenticates on every render — `_render` calls
-  // `_authenticate` -> `getSessionAPI`, which throws "A valid Mapbox access
-  // token is required" with no token present. That is a billing handshake, not
-  // a style concern, so it fires even for the OSM/CARTO and ESRI raster styles
-  // that need no token at all. The effect is that a tokenless web build shows
-  // NO map and the style switcher cannot rescue it: the renderer dies before
-  // any style is applied.
-  //
-  // MapLibre GL is the fork without that handshake and renders the same raster
-  // style specs unchanged. react-map-gl ships both wrappers with an identical
-  // component API, so aliasing swaps the implementation with zero source
-  // changes — the three files importing <Map>/<Layer>/<Source>/<Marker> keep
-  // their `react-map-gl/mapbox` imports and stay on ONE renderer's React
-  // context, which mixing the two entry points would break.
-  //
-  // Desktop keeps Mapbox GL: it has a token (settings dialog) and the
-  // `mapbox://` styles need Mapbox's own resolver.
-  const webRendererAliases: Record<string, string> = isDesktop ? {} : {
-    'react-map-gl/mapbox': 'react-map-gl/maplibre',
-    'mapbox-gl/dist/mapbox-gl.css': 'maplibre-gl/dist/maplibre-gl.css',
-    'mapbox-gl': 'maplibre-gl',
-  }
-  // MapLibre v6 locates its worker at runtime via `new URL('./maplibre-gl-worker.mjs',
-  // import.meta.url)` — a constructed string Rollup cannot follow, so the chunk is
-  // never emitted and the deployed map silently requests nothing. The web module
-  // re-declares that dependency with `?worker&url`; the desktop stub keeps
-  // maplibre out of an Electron build that uses real Mapbox GL. See
-  // src/config/initMapWorker.ts for the full failure mode.
-  const workerUrlModule = path.resolve(
-    __dirname,
-    isDesktop ? 'src/config/maplibreWorkerUrl.desktop.ts' : 'src/config/maplibreWorkerUrl.web.ts',
-  )
   return {
     envDir: ENV_DIR,
-    resolve: { alias: { ...webRendererAliases, 'virtual:maplibre-worker-url': workerUrlModule } },
     // For desktop (Electron) builds, use relative paths
     // (index.html builds the address of its icon from this, as %BASE_URL%)
-    base: env.VITE_DESKTOP_BUILD === 'true' ? './' : '/map-corridors/',
+    base: isDesktop ? './' : '/map-corridors/',
     // MapLibre calls `new Worker(url, {type: 'module'})` and only falls back to a
     // classic worker if that throws. Emitting ES-format workers matches the path
     // it actually takes instead of relying on the fallback.
@@ -81,7 +52,7 @@ export default defineConfig(({ mode }) => {
         output: { manualChunks: vendorChunks(VENDOR_RULES) },
       },
     },
-    plugins: [react(), assertLazyOnly(LAZY_ONLY), pageTag({ isDesktop })],
+    plugins: [react(), assertLazyOnly(LAZY_ONLY), assertNotBundled(isDesktop ? [] : MAPBOX_GL), pageTag({ isDesktop })],
     server: {
       // Security: Only bind to localhost to prevent network exposure
       host: 'localhost',

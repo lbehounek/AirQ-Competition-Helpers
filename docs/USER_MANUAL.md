@@ -46,12 +46,17 @@ visit.
 3. The start page opens. The first time it asks for the name of a competition; the bar
    at the top has the language switch (English / Čeština).
 
-### One-time map setup (Mapbox token)
+### More maps (Mapbox token, optional)
 
-Map Corridors draws on map tiles. Open **Mapbox Token** in the **Settings** menu
-and paste your Mapbox access token once; it is stored
-locally and reused. Without a token the map background may not render, though
-the rest of the workflow still works.
+Photo Placement works right away with the **ESRI Streets** and **ESRI Satellite** maps;
+they need no token, only an internet connection. To add the Mapbox maps in the Windows
+app, open **Mapbox Token** in the **Settings** menu and paste your Mapbox access token
+once; it is stored locally and reused.
+
+If Photo Placement is open at that moment, a message above the map offers **Load
+again**. It saves your work first, and the map uses the new token after that. To go back
+to the maps without a token, clear the field, save it and load the map again. A
+competition saved with a Mapbox map is then shown on the ESRI one.
 
 ---
 
@@ -194,7 +199,8 @@ show this control.
 Two toolbar actions turn what's on screen into something you can hand out:
 
 - **Print Map** saves the current view as an A4 image at 300 DPI. It always
-  comes out exactly A4 regardless of your Windows display scaling.
+  comes out exactly A4 regardless of your Windows display scaling. The small text in the
+  bottom right corner names the source of the map you printed (ESRI, Mapy.com, Mapbox).
 - **Export KML** writes the route, corridors, ground markers and photo pins to a
   `.kml` you can open in Google Earth.
 
@@ -343,7 +349,8 @@ you left them out on purpose.
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
-| Map background is blank | Set your **Mapbox token** in settings. |
+| Map background is blank | Check the internet connection; the ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
+| "The map could not be printed: the graphics card did not keep up" | No file was saved, because it would be blank. Close other demanding programs and print the map again. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |

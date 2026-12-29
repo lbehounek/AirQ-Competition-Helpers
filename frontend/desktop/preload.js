@@ -28,6 +28,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Open Mapbox token settings dialog
   openMapboxSettings: () => ipcRenderer.invoke('open-mapbox-settings'),
 
+  // Calls back after a Mapbox token was saved in that dialog. Returns the function
+  // that stops it.
+  onMapboxTokenSaved: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('mapbox-token-saved', listener);
+    return () => { ipcRenderer.removeListener('mapbox-token-saved', listener); };
+  },
+
   // Open Mapy.cz API-key settings dialog (Czech maps provider — feedback 2026-04-18)
   openMapySettings: () => ipcRenderer.invoke('open-mapy-settings'),
 

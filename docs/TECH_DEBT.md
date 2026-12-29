@@ -315,17 +315,6 @@ surface in code review / release notes.
   and print the one command — uniform, but one manual step per deploy.
 - **Effort:** ~15 minutes once decided. **Tags:** `tooling`, `dx`
 
-### 24. Web PDF/PNG export is unverified since the maplibre v6 move
-- **Why:** maplibre-gl v6 silently ignores the top-level `preserveDrawingBuffer`
-  that mapbox-gl honours; it moved to `canvasContextAttributes`. Both keys are
-  now passed (`frontend/map-corridors/src/config/drawingBuffer.ts`), but whether
-  the web export was ever visibly blank or garbled was **never measured** — a
-  canvas read can still succeed if it happens before the buffer is cleared.
-- **Action:** export a map to PDF on the deployed web build and look at the
-  image. If it was broken, this is a shipped user-facing fix worth a changelog
-  line; if not, note it and move on.
-- **Effort:** ~10 minutes. **Tags:** `verification`
-
 ### 25. `redraw()` in @vis.gl/react-maplibre uses a field maplibre v6 renamed
 - **Why:** `@vis.gl/react-maplibre@8.1.3`'s `maplibre.js` still does
   `map._frame.cancel()` / `map._render()`; maplibre 6.9.0 renamed `_frame` to

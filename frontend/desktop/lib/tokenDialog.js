@@ -21,10 +21,21 @@ function scriptLiteral(value) {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
+// The Close and Save icons of Material Icons, as in the apps. Drawn inline, because
+// the CSP of the page forbids images and it has no React to take them from.
+const CLOSE_ICON = 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z';
+const SAVE_ICON = 'M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3m3-10H5V5h10z';
+
+/** An icon in front of a button text; hidden from screen readers, the text says it. */
+function icon(shape) {
+  return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="${shape}"/></svg>`;
+}
+
 /**
  * Build the dialog page.
  *
  * @param {object} options
+ * @param {string} options.lang         language of the texts, for screen readers
  * @param {string} options.title
  * @param {string} options.hintHtml     trusted HTML ending with `<a id="link">…</a>`
  * @param {string} options.linkUrl      address opened by that link
@@ -32,14 +43,15 @@ function scriptLiteral(value) {
  * @param {string} options.currentToken value to prefill (escaped here)
  * @param {string} options.configKey    setting the key is stored under
  * @param {string} options.nonce        CSP nonce permitting only this inline script
+ * @param {{save: string, cancel: string}} options.buttons localised
  * @param {{saveFailed: string, bridgeMissing: string}} options.messages localised
  * @returns {string} complete HTML document
  */
 function buildTokenDialogHtml(options) {
-  const { title, hintHtml, linkUrl, placeholder, currentToken, configKey, nonce, messages } = options;
+  const { lang, title, hintHtml, linkUrl, placeholder, currentToken, configKey, nonce, buttons, messages } = options;
   return `
     <!DOCTYPE html>
-    <html>
+    <html lang="${escapeHtmlAttr(lang)}">
     <head>
       <meta charset="UTF-8">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; img-src 'none';">
@@ -55,7 +67,7 @@ function buildTokenDialogHtml(options) {
         .error { font-size: 13px; color: #B71C1C; margin-top: 10px; }
         .error:empty { display: none; }
         .buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-        button { padding: 9px 18px; font-size: 14px; cursor: pointer; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #333; }
+        button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; font-size: 14px; cursor: pointer; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #333; }
         button:hover { background: #f5f5f5; }
         button:disabled { opacity: 0.6; cursor: default; }
         button.primary { background: #1976D2; color: white; border: none; }
@@ -68,8 +80,8 @@ function buildTokenDialogHtml(options) {
       <input type="text" id="token" placeholder="${escapeHtmlAttr(placeholder)}" value="${escapeHtmlAttr(currentToken)}">
       <div class="error" id="error" role="alert"></div>
       <div class="buttons">
-        <button id="btn-cancel">Cancel</button>
-        <button class="primary" id="btn-save">Save</button>
+        <button id="btn-cancel">${icon(CLOSE_ICON)}${buttons.cancel}</button>
+        <button class="primary" id="btn-save">${icon(SAVE_ICON)}${buttons.save}</button>
       </div>
       <script nonce="${nonce}">
         var input = document.getElementById('token');

@@ -76,6 +76,13 @@ If you add a new `loadURL` call, mirror the `isDev` clearCache guard. If a
 rebuild appears to do nothing, kill every `electron.exe` (`taskkill /IM
 electron.exe /F`) before re-running `pnpm dev`.
 
+### The map library depends on the Mapbox token
+
+Without a token the app draws with MapLibre, with one with Mapbox GL; see
+`map-corridors/src/mapEngine` and the skill `web-deploy` § Map library. To see the map
+drawn on a machine without a graphics card, start Electron with the switches of
+`SOFTWARE_WEBGL` in `e2e/electronApp.ts`; otherwise no map library can draw there.
+
 ### Known Issue: "An API access token is required to use Mapbox GL"
 
 This error fires from `setStyle(mapbox://…)` inside `_makeAPIURL`, which reads
@@ -87,7 +94,7 @@ visible and throw.
 
 **Fix** (already applied in `config/mapProviders.ts`): inside
 `setProviderToken('mapbox', …)`, synchronously write
-`mapboxgl.accessToken = value || ''`. This is the same singleton Mapbox GL
+`mapboxgl.accessToken = value || ''` (`setEngineAccessToken` in `mapEngine`). This is the same singleton Mapbox GL
 reads during `setStyle`, so any `mapbox://` URL returned by `getStyleForId`
 is guaranteed to have the matching token in place. **Do not rely on the
 react-map-gl prop alone** when you're the one deciding which style URL to
@@ -137,6 +144,7 @@ gh run download <run-id>
   - `electronAPI.getConfig(key)` / `setConfig(key, value)` - Persistent config
   - `electronAPI.openExternal(url)` - Open URL in browser
   - `electronAPI.openMapboxSettings()` - Open token config dialog
+  - `electronAPI.onMapboxTokenSaved(callback)` - Told when that dialog saved a token
 
 - **Config storage** - User config stored under `app.getPath('userData')`,
   which Electron derives from `productName` ("AirQ Competition Helpers"), NOT

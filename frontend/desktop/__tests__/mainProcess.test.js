@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { startMainProcess } from './support/mainProcess.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom'); // as in tokenDialog.test.js
 
 const A = 'comp-1790000000000-aaaaaa';
 const B = 'comp-1795000000000-bbbbbb';
@@ -158,6 +161,26 @@ describe('a damaged settings file (SEC-N05)', () => {
     expect(fs.readFileSync(path.join(userData, config.damagedCopy), 'utf8')).toBe('{"mapboxTok');
   });
 
+  it('tells the open map about a saved Mapbox token, without the token (2026-12-29)', async () => {
+    const main = await start();
+    const page = main.bridge();
+    const told = vi.fn();
+    const stop = page.onMapboxTokenSaved(told);
+
+    await main.invoke('set-config', 'locale', 'en');
+    expect(told).not.toHaveBeenCalled();
+    await main.invoke('set-config', 'mapboxToken', 'pk.example');
+    expect(told.mock.calls).toEqual([[]]);
+
+    fs.rmSync(configPath);
+    fs.mkdirSync(configPath); // the next save fails, so nothing has changed
+    expect(await main.invoke('set-config', 'mapboxToken', 'pk.other')).toBe(false);
+    stop();
+    fs.rmdirSync(configPath);
+    await main.invoke('set-config', 'mapboxToken', 'pk.third');
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
   it('answers false and overwrites nothing when the file cannot be read', async () => {
     fs.writeFileSync(configPath, JSON.stringify(settings));
     const main = await start();
@@ -172,6 +195,41 @@ describe('a damaged settings file (SEC-N05)', () => {
     locked.mockRestore();
     expect(readJson(configPath)).toEqual(settings);
   });
+});
+
+describe('the windows for the map keys', () => {
+  /** Open one from the page in the given language; returns its document. */
+  async function openKeyWindow(channel, locale) {
+    const main = await start();
+    await main.invoke('set-menu-locale', locale);
+    await main.invoke(channel);
+    const html = decodeURIComponent(main.windows.at(-1).loaded[0].replace(/^data:text\/html;charset=utf-8,/, ''));
+    return new JSDOM(html).window.document;
+  }
+
+  // 2026-12-29: the window said "Required for satellite imagery", in English also in
+  // the Czech app, although the ESRI satellite map needs no token since that day.
+  it.each([
+    ['cs', /^Nepovinné\. .*mapy ESRI.* jen přidá mapy Mapbox\./i, ['Zrušit', 'Uložit']],
+    ['en', /^Optional\. .*ESRI maps.* only adds the Mapbox maps\./i, ['Cancel', 'Save']],
+  ])('says in the language of the app that the Mapbox token is optional (%s)', async (locale, hint, buttons) => {
+    const page = await openKeyWindow('open-mapbox-settings', locale);
+    expect(page.querySelector('.hint').textContent).toMatch(hint);
+    expect(page.documentElement.lang).toBe(locale);
+    expect(page.querySelector('.hint #link').textContent).toBe('mapbox.com');
+    expect([...page.querySelectorAll('button')].map((b) => b.textContent.trim())).toEqual(buttons);
+    expect(page.querySelectorAll('button svg[aria-hidden="true"]')).toHaveLength(2);
+  });
+
+  it.each([['cs', 'Mapy.cz API klíč', /^Přidá české mapy/], ['en', 'Mapy.cz API key', /^Adds the Czech maps/]])(
+    'has the Mapy.com one in the same language (%s)',
+    async (locale, title, hint) => {
+      const page = await openKeyWindow('open-mapy-settings', locale);
+      expect(page.querySelector('h3').textContent).toBe(title);
+      expect(page.querySelector('.hint').textContent).toMatch(hint);
+      expect(page.querySelector('.hint #link').textContent).toBe('developer.mapy.com');
+    },
+  );
 });
 
 describe('names and addresses from the renderer', () => {

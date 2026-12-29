@@ -218,6 +218,7 @@
     "getTokenLink": "Získejte zdarma token na mapbox.com →",
     "noOriginalKml": "Původní KML není k dispozici pro export",
     "exportFailed": "Export KML selhal",
+    "printContextLost": "Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla a obrázek by byl prázdný. Zavřete ostatní náročné programy a zkuste to znovu.",
     "printFailed": "Tisk mapy selhal",
     "someGroundMarkersFailed": "Některé tvary pozemních značek nešlo exportovat do KML a zobrazí se jako výchozí žluté body: {{types}}"
   },
@@ -272,6 +273,11 @@
     "body": "Když teď odejdete, přijdete o změny od posledního uložení a Foto editor nemusí mít aktuální výběr fotek. Zkontrolujte volné místo na disku a zkuste uložit znovu.",
     "stay": "Zůstat",
     "anyway": "Odejít bez uložení"
+  },
+  "mapToken": {
+    "changed": "Mapbox token se změnil. Mapa ho použije po novém načtení stránky, rozdělaná práce se předtím uloží.",
+    "reload": "Načíst znovu",
+    "reloading": "Ukládám a načítám…"
   },
   "courseWarning": {
     "noPoints": "Žádné koridory: trať potřebuje SP a alespoň jeden otočný bod.",

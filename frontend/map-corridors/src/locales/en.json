@@ -218,6 +218,7 @@
     "getTokenLink": "Get a free token at mapbox.com →",
     "noOriginalKml": "Original KML file not available for export",
     "exportFailed": "KML export failed",
+    "printContextLost": "The map could not be printed: the graphics card did not keep up and the picture would be blank. Close other demanding programs and try again.",
     "printFailed": "Map print failed",
     "someGroundMarkersFailed": "Some ground-marker shapes could not be exported to KML and will appear as default yellow dots: {{types}}"
   },
@@ -272,6 +273,11 @@
     "body": "If you leave now, you lose the changes made since the last save, and the Photo Editor may not have the current selection of photos. Check the free disk space and save again.",
     "stay": "Stay",
     "anyway": "Leave without saving"
+  },
+  "mapToken": {
+    "changed": "The Mapbox token has changed. The map uses it once the page is loaded again; your work is saved first.",
+    "reload": "Load again",
+    "reloading": "Saving and loading…"
   },
   "courseWarning": {
     "noPoints": "No corridors: the course needs an SP and at least one turning point.",

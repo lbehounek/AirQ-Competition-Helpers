@@ -1,12 +1,12 @@
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import MapGL, { Layer, Source, Marker, Popup } from 'react-map-gl/mapbox'
+import { MapGL, Layer, Source, Marker, Popup } from '../mapEngine'
 import type { MapRef } from 'react-map-gl/mapbox'
 import type { GeoJSON, Geometry, Position } from 'geojson'
 import type { LngLatBoundsLike, LngLatLike, StyleSpecification } from 'mapbox-gl'
-import 'mapbox-gl/dist/mapbox-gl.css'
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
+import { getStyleAttribution } from '../config/mapProviders'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
@@ -36,7 +36,7 @@ import {
 import { PRESERVE_DRAWING_BUFFER_OPTIONS } from '../config/drawingBuffer'
 
 // Cast because the props are typed against mapbox-gl, which has no
-// `canvasContextAttributes`; the key is real for the aliased web renderer.
+// `canvasContextAttributes`; the key is real for MapLibre.
 // See config/drawingBuffer.ts for why both keys are passed.
 const preserveDrawingBufferProps =
   PRESERVE_DRAWING_BUFFER_OPTIONS as unknown as React.ComponentProps<typeof MapGL>
@@ -522,6 +522,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       return captureMapForPrint({
         bbox: bbox as [[number, number], [number, number]],
         style: mapStyle,
+        attribution: getStyleAttribution(mapStyle),
         accessToken: mapboxAccessToken,
         overlays: printOverlays,
         markers: printMarkers,
