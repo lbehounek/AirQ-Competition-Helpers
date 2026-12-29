@@ -5,6 +5,7 @@
 // Extracted from App.tsx so this can be pinned by a unit test without OPFS.
 
 import type { PhotoFlag, PhotoLabel, PhotoMarker } from '../types/markers'
+import { isMeasurablePhoto } from '../corridors/measurableMarkers'
 import { applyPhotoFlag, assignLabel, heldLabel } from '../photoLabels/photoLabels'
 
 /**
@@ -15,6 +16,11 @@ import { applyPhotoFlag, assignLabel, heldLabel } from '../photoLabels/photoLabe
  * shot: a winner without a letter takes over the released one. Only when exactly
  * one was released; with two the choice is the user's, and a guess would print a
  * wrong answer sheet.
+ *
+ * And only when the winner ends as a photo that is measured. A turning-point photo
+ * has no turning point and no distance in the answer sheet, so handing it the letter
+ * printed an empty line and kept the letter from the track photo that needs it
+ * (2026-12-29). The letter is then free, as after any other rejection.
  */
 export function resolveVariantFlags(
   markers: readonly PhotoMarker[],
@@ -44,6 +50,7 @@ export function resolveVariantFlags(
   next = applyPhotoFlag(next, winnerId, winnerFlag, now)
 
   const [letter] = released
+  const takesOver = released.size === 1 && !heldLabel(winner) && isMeasurablePhoto(winnerFlag)
   // `assignLabel` refuses a letter somebody outside the comparison holds.
-  return released.size === 1 && !heldLabel(winner) ? assignLabel(next, winnerId, letter, now) : next
+  return takesOver ? assignLabel(next, winnerId, letter, now) : next
 }

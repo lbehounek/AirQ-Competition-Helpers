@@ -116,7 +116,8 @@ their letter and their line in the answer sheet):
 - **Rejecting a photo releases its letter.** It has no line in the answer sheet and
   the letter is free for another photo. In a comparison, a winner without a letter
   takes over the letter of the losers when exactly one was released; with two the app
-  does not guess. All of it lives in
+  does not guess. A winner that ends as a turning-point photo takes none, because it is
+  not measured: the letter is only released (2026-12-29). All of it lives in
   `frontend/map-corridors/src/photoLabels/photoLabels.ts`.
 - A session saved before that may still hold a letter on a rejected photo. It is
   ignored, not deleted, and comes back with the photo only when no other photo has

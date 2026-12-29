@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { resolveVariantFlags } from '../photoVariants/resolveVariantFlags'
+import { labelHolders } from '../photoLabels/photoLabels'
 import type { PhotoMarker } from '../types/markers'
 
 // Phase 12 (photo variants) — the compare modal's "pick a winner" reducer.
 // This is the feature's headline correctness property: exactly the winner
 // becomes 'pick', exactly the losers become 'reject', everyone else is left
-// alone. The letters follow: a loser holds none, and the winner takes over a
-// single released one.
+// alone. The letters follow: a loser holds none, and a winner on a track sheet
+// takes over a single released one.
 
 const NOW = '2026-12-29T10:00:00.000Z'
 
@@ -67,6 +68,28 @@ describe('resolveVariantFlags', () => {
     ], 'a', ['b'], NOW)
     expect(letters(out)).toEqual({ held: { a: 'A' }, stamped: ['b'] })
     expect(out[0].labelUpdatedAt).toBe('2025-01-01T00:00:00Z')
+  })
+
+  // Review, 2026-12-29: the winner took the letter also as a turning-point photo. It
+  // is never measured, so line A of the answer sheet was printed without a turning
+  // point and a distance, and A was blocked for the track photo that needs it.
+  it('2026-12-29: a turning-point winner does not take over a letter, it is only released', () => {
+    const out = resolveVariantFlags([
+      pm({ id: 'a', photoId: 'a', flag: 'pick-track', label: 'A' }),
+      pm({ id: 'b', photoId: 'b', flag: 'pick-turning' }),
+    ], 'b', ['a'], NOW)
+    expect(out.map(m => m.flag)).toEqual(['reject', 'pick-turning'])
+    expect(letters(out)).toEqual({ held: {}, stamped: ['a'] })
+    // Free for the next photo.
+    expect([...labelHolders(out).keys()]).toEqual([])
+  })
+
+  it('a turning-point winner that already has a letter keeps its own', () => {
+    const out = resolveVariantFlags([
+      pm({ id: 'a', photoId: 'a', flag: 'pick-track', label: 'A' }),
+      pm({ id: 'b', photoId: 'b', flag: 'pick-turning', label: 'B' }),
+    ], 'b', ['a'], NOW)
+    expect(letters(out)).toEqual({ held: { b: 'B' }, stamped: ['a'] })
   })
 
   it('guesses nothing when two letters are released', () => {
