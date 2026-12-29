@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="AirQ tests" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Kurz</name></metadata>
+  <wpt lat="50.140517" lon="14.035499"><ele>310.5</ele><name>SP</name><desc>Start &amp; brána "A"</desc></wpt>
+  <wpt lat="50.219208" lon="13.880178"><name>TP 1 "Říčany" &amp; &lt;most&gt;</name></wpt>
+  <wpt lat="50.120652" lon="13.440564"><name>TP 2 – Žďár, O'Brien</name></wpt>
+  <wpt lat="49.952986" lon="13.464876"><name>TP-3</name></wpt>
+  <wpt lat="49.93279" lon="13.686683"><name>TP4</name></wpt>
+  <wpt lat="50.108867" lon="13.828516"><name>TP 5</name></wpt>
+  <wpt lat="50.108244" lon="14.009967"><name>FP</name></wpt>
+  <wpt lat="50.02" lon="13.6"><name>Letiště Příbram</name></wpt>
+  <trk>
+    <name>Trať červená</name>
+    <trkseg>
+      <trkpt lat="50.140517" lon="14.034499"><ele>310.5</ele></trkpt>
+      <trkpt lat="50.18" lon="13.957"><ele>420</ele></trkpt>
+      <trkpt lat="50.219208" lon="13.879178"><ele>415.25</ele></trkpt>
+      <trkpt lat="50.120652" lon="13.439564"></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="50.120652" lon="13.439564"></trkpt>
+      <trkpt lat="49.952986" lon="13.463876"></trkpt>
+      <trkpt lat="49.93279" lon="13.685683"></trkpt>
+      <trkpt lat="50.108867" lon="13.827516"></trkpt>
+      <trkpt lat="50.108244" lon="14.008967"></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

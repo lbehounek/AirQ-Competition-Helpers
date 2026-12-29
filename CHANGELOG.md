@@ -76,6 +76,22 @@ new desktop release.
   header, in the exported KML and on the printed map.
 - **Both tools (web version):** the browser tab has an icon and a name in the chosen
   language; the icon used to be a missing file.
+- **Photo Placement:** a route loaded from a GPX can be exported to KML, with the names of
+  its points and the corridors. The button used to answer that the original KML is not
+  available. It is now there for every route, also without corridors, and for a map with
+  photos or ground markers only.
+- **Photo Placement:** the KML export no longer writes the name of the competition over the
+  start point. The exported file had no SP, and no corridors when it was loaded again.
+  Files exported by versions 2.1 to 2.31 have this fault: export them again from the
+  original. Files from versions before 2.1 contain the start point twice, so they still
+  load with all corridors.
+- **Photo Placement:** an exported KML loaded as a route gives the same course. A photo
+  named like a turning point was read as one and a real corridor disappeared. Photos,
+  ground markers and corridors of an earlier export are left out, the app says how many
+  photos and markers that was, and the next export replaces them instead of adding a
+  second copy.
+- **Photo Placement:** Czech letters in the names of a route file saved as windows-1250 are
+  read correctly.
 - **Czech texts:** "answer sheet", "Editor fotek" and the "1 of 11" of the tours were
   English or named differently from the rest.
 - **Photo Placement:** the warnings about a loaded route (a leg without a corridor, a

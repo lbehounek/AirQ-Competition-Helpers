@@ -9,6 +9,9 @@ import { buildPreciseCorridorsAndGates, type DisciplineConfig } from '../corrido
 import type { CourseWarning } from '../corridors/courseWarnings'
 import { buildContinuousTrack } from '../corridors/segments'
 import type { ComputedRoute } from '../hooks/useCorridorSessionOPFS'
+import { withoutAppFeatures } from '../kmlExport/appFeatures'
+import { parseKml } from '../kmlExport/kmlDom'
+import { readXmlText } from '../parsers/readXmlText'
 
 /**
  * Why a file cannot be used as the route. Each value has a text under
@@ -22,7 +25,7 @@ import type { ComputedRoute } from '../hooks/useCorridorSessionOPFS'
 export type RouteFailureReason = 'read' | 'app' | 'damaged' | 'noTrack' | 'build'
 
 export type PreparedRoute =
-  | { ok: true; route: ComputedRoute; warnings: CourseWarning[]; originalKml: string | null }
+  | { ok: true; route: ComputedRoute; warnings: CourseWarning[]; originalKml: string | null; ignoredPins: number }
   | { ok: false; reason: RouteFailureReason; error: unknown }
 
 /** Wrap features for the session, `null` when there are none. */
@@ -33,11 +36,15 @@ const collectionOrNull = (features: Feature[]): GeoJSON | null =>
  * Compute everything the session stores for a route. Throws when the geometry
  * cannot be processed. Shared by the import and by the recompute after a change
  * of discipline or of the 1 NM option.
+ * What our own export added is left out of the stored route as well, not only of
+ * the building: the map would draw the exported corridors as a second track. A
+ * session stored before 2026-12-29 is cleaned by its next recompute.
  */
 export function computeRoute(
-  geojson: GeoJSON,
+  source: GeoJSON,
   config: DisciplineConfig,
 ): { route: ComputedRoute; warnings: CourseWarning[] } {
+  const { route: geojson } = withoutAppFeatures(source)
   const built = buildPreciseCorridorsAndGates(geojson, config)
   return {
     route: {
@@ -61,7 +68,7 @@ export async function prepareRoute(file: File, config: DisciplineConfig): Promis
 
   let text: string
   try {
-    text = await file.text()
+    text = await readXmlText(file)
   } catch (e) {
     return failed('read', e)
   }
@@ -75,8 +82,10 @@ export async function prepareRoute(file: File, config: DisciplineConfig): Promis
   }
 
   let geojson: GeoJSON
+  // Photos and ground markers of an earlier export, for the notice in App.tsx.
+  let ignoredPins: number
   try {
-    geojson = parse(text, file.name)
+    ({ route: geojson, pins: ignoredPins } = withoutAppFeatures(parse(text, file.name)))
   } catch (e) {
     return failed('damaged', e)
   }
@@ -93,8 +102,10 @@ export async function prepareRoute(file: File, config: DisciplineConfig): Promis
     return {
       ok: true,
       ...computeRoute(geojson, config),
-      // Only a KML can serve as the base of the KML export.
-      originalKml: file.name.toLowerCase().endsWith('.kml') ? text : null,
+      // Only a KML can serve as the base of the KML export. The content decides,
+      // like in the parser: a GPX saved as .kml would make a broken export.
+      originalKml: parseKml(text) ? text : null,
+      ignoredPins,
     }
   } catch (e) {
     return failed('build', e)
