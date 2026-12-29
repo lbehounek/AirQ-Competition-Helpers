@@ -52,9 +52,17 @@ new desktop release.
 - **Photo Editor:** the sheets on screen, the edit window and the PDF show the same
   labels. The screen used to show A, B, C by position while the PDF printed the labels
   from the map, and photos without one could be printed with a label already used.
+- **Photo Editor:** a photo from the map that has no label there is printed without one
+  when the map uses labels. It used to get the next free letter, which could be the one of
+  a marker placed on the map without a photo, and was then scored by that marker.
 - **Photo Editor:** before the PDF of track photos is made, photos with a duplicate
   label, without a label or missing from the answer sheet are listed, and you decide
-  whether to go back or to export anyway.
+  whether to go back or to export anyway. The list also has photos that were changed to
+  turning-point photos on the map, and photos added in the editor that would print the
+  label of a marker on the map.
+- **Photo Editor:** the labels are read from the map again right before the PDF and when
+  you click into the editor window. With the map and the editor open side by side, the PDF
+  could be printed with labels already changed on the map.
 - **Photo Placement:** a rejected photo releases its label and is no longer in the
   answer sheet. When comparing photos, the winner takes over the label of a rejected
   one if it has none.

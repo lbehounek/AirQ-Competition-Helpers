@@ -256,8 +256,8 @@ current view is never yanked around.
 **Idempotency.** A placed photo loses its tray flag and leaves the candidate
 pool, so the candidates-only dedup in the sync can't see it. `AppApi` therefore
 feeds `useMapPicksSync` a `placedIds` set (all `pm-` ids living in any set
-bucket); the insert path skips any id already in it, so a re-sync on
-`visibilitychange` never re-inserts a duplicate. A same-run guard
+bucket); the insert path skips any id already in it, so a re-sync when the user
+returns to the page never re-inserts a duplicate. A same-run guard
 (`placedThisRun`) covers a duplicated row within a single file.
 
 **Known consequences (consistent with hand-promotion).** Once a `pm-` photo is
@@ -274,8 +274,36 @@ way to change a letter. `map-picks.json` also lists the letters of photos that a
 not picks (`otherLabels`), so a placed photo that was rejected later loses its
 letter and one that was only un-picked keeps it. A file written before that field
 existed changes nothing for photos it does not list. The session remembers all
-letters in use on the map (`mapLabels`), so that a photo added in the editor
+letters of photos on the map (`mapLabels`), so that a photo added in the editor
 cannot be printed with a letter the answer sheet gives to another one.
+
+**Letters of markers without a photo** (2026-12-29) go over in a list of their own,
+`markerLabels`, and stay in the session as `mapMarkerLabels`. They have a line in the
+answer sheet, but which photo belongs to them is not known, so two rules differ
+(`computeSheetLabels`, `findLabelProblems`):
+
+| Photo on a track sheet | Label while the map uses any letter | Check before the PDF |
+|---|---|---|
+| from the map, with a letter | that letter | only if it is wrong for another reason |
+| from the map, without a letter | none, never a filled-in one | listed as having no label |
+| added in the editor | next one no **photo** of the map has; may be the letter of a marker | listed when that letter is of a marker, to check that it is the photo |
+
+When no photo on the sheets is from the map, none of this applies: labels go by
+position, as chosen in the editor, and nothing is asked. Organisers who place plain
+lettered markers and add the photos by hand in the same order work like that.
+
+**A photo that is no longer a track photo.** A placed photo stays on its sheet when it
+is changed to a turning-point photo on the map. It has no distance in the answer sheet
+then (`docs/RALLY_TP_PHOTOS.md`), so the session remembers such ids (`mapNotMeasured`)
+and the check lists it. Both apps ask the same rule, `isMeasuredPhotoFlag` in
+`@airq/shared-handoff`. A neutral photo is measured, so it is not listed.
+
+**When the file is read:** when a competition opens, when the user comes back to the
+page (hidden tab, another window, Back button; events of one return are joined), when
+the mode changes, and right before every PDF. The PDF waits for that sync and takes
+everything from the session after it. "Export anyway" syncs again and asks again if the
+list has changed. A missing or unreadable file does not stop the PDF; if a photo from
+the map is on the sheets, a warning says that the labels are those read last.
 
 ---
 

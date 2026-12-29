@@ -231,10 +231,19 @@ re-flows the placed photos to match, **keeping each photo's crop and label**.
 
 **Labels on track photos come from the map.** If you change, swap or remove a label
 there and return to the editor, the photos on the sheets follow, also those already
-placed. Photos without a label on the map get the next one the map does not use, so
-no label is printed twice. The switch between letters and numbers is then locked. If
-no photo on the sheets has a label on the map, the photos are numbered in the order of
-the sheets and you can choose letters or numbers. Turning-point sheets are always SP, TP1 … FP.
+placed. The editor reads the labels when you come back to its window and again right
+before the PDF.
+
+- A photo **from the map** without a label there is printed without one as soon as the
+  map uses labels, also when only markers without a photo have them.
+- A photo **added in the editor** gets the next label that no photo on the map has. It
+  can be the label of a marker you placed on the map without a photo, because it may be
+  the photo of that marker. If the sheets also hold photos from the map, the check
+  before the PDF lists such a photo so that you can make sure it is the right one.
+
+The switch between letters and numbers is then locked. If the map uses no labels, or no
+photo on the sheets comes from the map, the photos are labelled in the order of the
+sheets and you can choose letters or numbers. Turning-point sheets are always SP, TP1 … FP.
 
 ### 4.2 Edit a photo
 
@@ -262,10 +271,18 @@ with Czech characters supported. If any photo's image data is missing, the expor
 shows a clear, actionable message (re-import or remove the affected cells) rather
 than a raw error.
 
-Before track sheets are exported, the labels are checked. If a label is on more than
-one photo, a photo has none, or a photo from the map has no label there (so it is not
-in the answer sheet), a list of these photos appears. **Go back** and fix the labels in
-Photo Placement, or choose **Export anyway**.
+Before track sheets are exported, the labels are read from the map again and checked. A
+list of photos appears when:
+
+- a label is on more than one photo, or a photo has none,
+- a label from the map is not in the answer sheet of this discipline,
+- a photo on a track sheet is a turning-point photo on the map, so the answer sheet has
+  no distance for it,
+- a photo added in the editor would print the label of a marker on the map.
+
+**Go back** and fix the labels in Photo Placement, or choose **Export anyway**. If the
+labels cannot be read from the map, the PDF is still made, with the labels read last,
+and a warning tells you to compare them with the answer sheet.
 
 ---
 

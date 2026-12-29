@@ -179,7 +179,8 @@ type MapPickEntry = {
 ```
 
 Written debounced (300 ms) by map-corridors; read by photo-helper on
-competition load + on `visibilitychange === 'visible'`.
+competition load, when the user returns to the page (`visibilitychange`, `focus`,
+Back button) and right before the PDF.
 
 ### `ApiPhoto.gps` — photo-helper side (currently informational)
 
@@ -273,7 +274,7 @@ file may still lie in the folder of a competition; nothing reads it.
   called by Home, the "Send to editor" button, "Save again" and `pagehide`. A failed
   write stays owed for the next flush and is shown in the save status.
   Besides the picks it lists the letters of all other photos (`otherLabels`),
-  without rejected ones.
+  without rejected ones, and those of markers without a photo (`markerLabels`).
 
 ### Readers
 
@@ -285,10 +286,12 @@ file may still lie in the folder of a competition; nothing reads it.
 
 ### Known limitations
 
-- A letter the user gives to a **marker without a photo** (placed by a click on the
-  map) is not known to the editor. A photo added in the editor may be printed with
-  the same letter. That is also how such a marker is matched to a photo which exists
-  only in the editor, so it is not reported.
+- Which photo belongs to a **marker without a photo** (placed by a click on the map) is
+  not known. A photo added in the editor may be printed with its letter; next to photos
+  from the map the check before the PDF asks about it. See "Letters of markers without a
+  photo" in [`CANDIDATE_PHOTOS.md`](../CANDIDATE_PHOTOS.md).
+- A `map-picks.json` written before 2026-12-29 does not list those letters. They become
+  known once the competition is opened in Photo Placement again.
 
 ---
 

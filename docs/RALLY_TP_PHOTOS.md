@@ -84,6 +84,9 @@ uncertainty rather than a false belief:
 - Nothing stops a turning-point photo from being **given a letter** in the
   first place; the label picker is hidden for rejected photos only. It simply produces empty
   cells now instead of a misleading number.
+  Since 2026-12-29 the Photo Editor lists such a photo before the PDF when it lies on a
+  **track** sheet (it was placed there before the change of category). The rule is shared:
+  `isMeasuredPhotoFlag` in `frontend/shared-handoff/src/guards.ts`.
 
 Rejected photos, changed 2026-12-29 (the owner decided; before that they kept
 their letter and their line in the answer sheet):

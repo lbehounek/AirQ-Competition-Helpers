@@ -229,10 +229,18 @@ umístěné fotky tak, aby odpovídaly, a **zachová ořez i štítek** každé 
 
 **Štítky traťových fotek určuje mapa.** Když tam štítek změníte, prohodíte nebo
 odeberete a vrátíte se do editoru, změna se projeví i na fotkách, které už jsou na
-listech. Fotky bez štítku z mapy dostanou nejbližší štítek, který mapa nepoužívá,
-takže se žádný nevytiskne dvakrát. Přepínač písmen a čísel je v tom případě zamčený.
-Pokud žádná fotka na listech štítek z mapy nemá, označí se podle pořadí na listech a
-písmena nebo čísla si zvolíte sami. Listy otočných bodů mají vždy SP, TP1 … FP.
+listech. Editor štítky načte, když se vrátíte do jeho okna, a znovu těsně před PDF.
+
+- Fotka **z mapy**, která tam štítek nemá, se vytiskne bez štítku, jakmile mapa nějaké
+  štítky používá, i když je mají jen body bez fotky.
+- Fotka **přidaná v editoru** dostane nejbližší štítek, který na mapě nemá žádná fotka.
+  Může to být štítek bodu, který jste na mapu umístili bez fotky, protože to může být
+  právě jeho fotka. Pokud jsou na listech i fotky z mapy, kontrola před PDF takovou
+  fotku vypíše, abyste ověřili, že je to ta správná.
+
+Přepínač písmen a čísel je v tom případě zamčený. Pokud mapa štítky nepoužívá, nebo na
+listech žádná fotka z mapy není, označí se fotky podle pořadí na listech a písmena nebo
+čísla si zvolíte sami. Listy otočných bodů mají vždy SP, TP1 … FP.
 
 ### 4.2 Úprava fotky
 
@@ -260,10 +268,19 @@ Klikněte na **Export PDF**. Mřížky se vytisknou ve zvoleném rozložení
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 
-Před exportem traťových listů se zkontrolují štítky. Pokud je stejný štítek na více
-fotkách, některá fotka žádný nemá, nebo fotka z mapy nemá štítek na mapě (a není tedy
-v odpovědním listu), zobrazí se seznam těchto fotek. Tlačítkem **Zpět** se vrátíte a
-štítky opravíte v aplikaci Umístění fotek, nebo zvolte **Exportovat i tak**.
+Před exportem traťových listů se štítky znovu načtou z mapy a zkontrolují. Seznam fotek
+se zobrazí, když:
+
+- je stejný štítek na více fotkách nebo některá fotka žádný nemá,
+- štítek z mapy není v odpovědním listu této disciplíny,
+- je na traťovém listu fotka, která je na mapě fotkou otočného bodu, takže pro ni
+  odpovědní list nemá vzdálenost,
+- by se na fotku přidanou v editoru vytiskl štítek bodu z mapy.
+
+Tlačítkem **Zpět** se vrátíte a štítky opravíte v aplikaci Umístění fotek, nebo zvolte
+**Exportovat i tak**. Když se štítky z mapy načíst nepodaří, PDF se přesto vytvoří se
+štítky, které editor načetl naposledy, a upozornění vás vyzve, abyste je porovnali
+s odpovědním listem.
 
 ---
 
