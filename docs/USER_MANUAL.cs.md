@@ -296,7 +296,7 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | „Uložená data mapy jsou poškozená“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**. Pokud to nepomůže, volba **Začít s prázdnou mapou** uloží poškozený soubor jako kopii vedle nového, trať a umístění fotek ale budete muset zadat znovu. |
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
-| KML exportované ve starší verzi nemá start (SP) nebo koridory | Starší verze přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. |
+| KML exportované ve starší verzi nemá start (SP) nebo koridory | Verze 2.1 až 2.31 přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. Soubory z verzí před 2.1 můžete načíst tak, jak jsou; aplikace jen upozorní na bod s neznámým názvem (`corridors_export`). |
 | Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
 | Mapový podklad je prázdný | Nastavte svůj **Mapbox token** v nastavení. |

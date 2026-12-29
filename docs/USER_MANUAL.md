@@ -299,7 +299,7 @@ than a raw error.
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
-| A KML exported by an older version has no start point (SP) or corridors | Older versions wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. |
+| A KML exported by an older version has no start point (SP) or corridors | Versions 2.1 to 2.31 wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. Files from versions before 2.1 can be loaded as they are; the app only reports a point with an unknown name (`corridors_export`). |
 | "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
 | Map background is blank | Set your **Mapbox token** in settings. |

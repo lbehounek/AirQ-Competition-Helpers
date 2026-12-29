@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, GeoJSON, LineString, Point } from 'geojson'
-import { APP_FOLDER, APP_ROLE, isAppWritten } from '../kmlExport/appFeatures'
+import { APP_FOLDER, APP_ROLE, findAppWritten } from '../kmlExport/appFeatures'
 import { childElement, coordinatesElement, kmlElement, parseKml, serializeKml } from '../kmlExport/kmlDom'
 import { KML_GROUND_MARKER_ICON_SCALE, KML_PHOTO_MARKER_ICON_SCALE } from './markerSizes'
 
@@ -59,13 +59,18 @@ function roleOf(placemark: Element): string | undefined {
   return (field && (childElement(field, 'value') ?? field).textContent) ?? undefined
 }
 
-/** The placemarks an earlier export wrote into this file. */
-export const appPlacemarks = (doc: Document): { element: Element; role: string }[] =>
-  Array.from(doc.getElementsByTagName('Placemark')).flatMap(element => {
-    const role = roleOf(element)?.trim()
-    const geometry = ['Point', 'LineString'].find(tag => childElement(element, tag))
-    return role !== undefined && isAppWritten(role, geometry) ? [{ element, role }] : []
-  })
+/** The placemarks an earlier export added to this file. */
+export function appPlacemarks(doc: Document): { element: Element; role: string }[] {
+  const all = Array.from(doc.getElementsByTagName('Placemark')).map(element => ({
+    element,
+    name: childElement(element, 'name')?.textContent,
+    role: roleOf(element)?.trim() ?? '',
+    geometryType: ['Point', 'LineString'].find(tag => childElement(element, tag)),
+  }))
+  // The same rule as for the import: what the next import needs has to stay here.
+  const ours = findAppWritten(all)
+  return all.filter((_p, i) => ours[i])
+}
 
 /**
  * Take out what an earlier export wrote. The map does not show those pins, so

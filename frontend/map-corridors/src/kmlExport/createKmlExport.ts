@@ -73,7 +73,7 @@ export async function createKmlExport(input: KmlExportInput): Promise<KmlExportR
   const parsed = originalKml === null ? null : parseKml(originalKml)
   const original = parsed && originalKml
   const features = [
-    // A file made by someone else keeps its own look: since 2.0.2 the export adds
+    // A file made by someone else keeps its own look: since 2.1.0 the export adds
     // no corridors to it. A file we build is complete, and one we built earlier
     // stays so, with the corridors as they are now.
     ...(!parsed || appPlacemarks(parsed).some(p => p.role === APP_ROLE.corridor) ? lineFeatures(corridorLines) : []),

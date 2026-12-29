@@ -59,7 +59,9 @@ new desktop release.
   photos or ground markers only.
 - **Photo Placement:** the KML export no longer writes the name of the competition over the
   start point. The exported file had no SP, and no corridors when it was loaded again.
-  Files exported by older versions have this fault: export them again from the original.
+  Files exported by versions 2.1 to 2.31 have this fault: export them again from the
+  original. Files from versions before 2.1 contain the start point twice, so they still
+  load with all corridors.
 - **Photo Placement:** an exported KML loaded as a route gives the same course. A photo
   named like a turning point was read as one and a real corridor disappeared. Photos,
   ground markers and corridors of an earlier export are left out, the app says how many

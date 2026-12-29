@@ -279,7 +279,7 @@ describe('an exported file loaded as the route (2026-12-29)', () => {
     feature('Point', { name: 'TP 3', role: 'ground_markers', markerType: 'HOOK' }, [13.7, 50]),
     feature('LineString', { segment: '5NM-after-SP→TP 1' }, [[13.7, 50], [13.9, 50.1], [14, 50.2]]),
     feature('LineString', { role: 'gate' }, [[13.7, 50], [13.71, 50.1]]),
-    // Written by versions before 2.0.2 next to the original points.
+    // Written by versions before 2.1.0 next to the original points.
     feature('Point', { name: 'TP 2', role: 'exact' }, [13.7, 50]),
   )
 
