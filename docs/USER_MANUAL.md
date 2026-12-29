@@ -332,9 +332,10 @@ with Czech characters supported. If any photo's image data is missing, the expor
 shows a clear, actionable message (re-import or remove the affected cells) rather
 than a raw error.
 
-Right before the export the editor reads the map again. If that adds or moves a photo on the
-sheets and the labels go by position, the PDF is not made yet and the editor asks you to
-check the sheets. Then export again.
+Right before the export the editor reads the map again. If that changes something on the
+sheets, the PDF is not made yet: compare the listed changes with the sheets, click
+**Checked** and export again. The PDF also waits while photos you have just added are being
+checked and saved.
 
 **Track photos:** the editor checks the labels. A list of photos appears when:
 
@@ -398,7 +399,7 @@ then says what to check.
 | *"The photos from set 2 were returned to Candidates"* | Precision has only one set, and photos in set 2 were neither visible nor printed. They are now in **Candidates** with their edits; drag onto the sheet those that belong there. |
 | *"A turning-point page takes at most 9 photos …"* (10 in Rally), or the question *"Photos from the map are missing on the sheet"* before the PDF | More photos are marked as turning points on the map than fit on the sheet, and the last photo on the sheet would be printed as FP. Swap the photos, or remove the turning-point mark of the extra ones on the map and return to the editor. The question also comes when a turning-point photo lies on a track sheet: drag it to Candidates and then onto the turning-point sheet. |
 | *"The photos on the sheets have changed to match the map"* and the PDF is not created | Something was changed on the map in the meantime. Compare the listed changes with the sheets and click **Checked**, then export again. |
-| *"The PDF was not created yet: the photos on the sheets have changed meanwhile"* | You changed the sheets while the PDF was being prepared. Check them and export again. |
+| *"The PDF was not created yet: the photos on the sheets have changed meanwhile"* | The sheets changed while the PDF was being prepared, for example because photos you had added got on them. Check them and export again. |
 | A photo chosen on the map is missing in the editor | You may have removed it there. Look at the line with removed photos under **Candidates** and click **Return to Candidates**. |
 | PDF export reports missing images | Re-import the affected photos in the editor, or remove those cells, then export again. |
 

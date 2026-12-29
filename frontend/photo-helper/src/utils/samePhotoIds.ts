@@ -1,5 +1,3 @@
-import type { ApiPhotoSession } from '../types/api';
-
 /**
  * Compare two photo lists by id, in order.
  *
@@ -25,22 +23,4 @@ export function samePhotoIds(
     if (a[i].id !== b[i].id) return false;
   }
   return true;
-}
-
-/**
- * True when both sessions print the same photos in the same order: the same mode
- * and the same ids on every sheet of the page. Precision has no second sheet.
- *
- * WHY: labels that go by position (SP, TP1 ... FP) are right only for the order the
- * user has seen. Before the PDF the map is read again, and that can add a photo at
- * the end, which takes over FP (2026-12-29).
- */
-export function samePrintedPhotos(
-  a: Pick<ApiPhotoSession, 'mode' | 'sets'>,
-  b: Pick<ApiPhotoSession, 'mode' | 'sets'>,
-  isPrecision: boolean,
-): boolean {
-  return a.mode === b.mode
-    && samePhotoIds(a.sets.set1.photos, b.sets.set1.photos)
-    && (isPrecision || samePhotoIds(a.sets.set2.photos, b.sets.set2.photos));
 }

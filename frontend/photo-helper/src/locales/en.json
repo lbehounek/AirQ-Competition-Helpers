@@ -346,6 +346,7 @@
     "returning": "Returning…"
   },
   "pdf": {
+    "waitsForPhotos": "The PDF waits until the photos being added are checked and saved.",
     "promotional": {
       "line1": "created using",
       "line2": "zavody.behounek.it"

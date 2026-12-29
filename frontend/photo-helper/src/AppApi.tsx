@@ -68,7 +68,6 @@ import { generatePDF, type PdfProgress } from './utils/pdfGenerator';
 import { resolveDiscipline } from './utils/parseDiscipline';
 import type { Discipline } from './utils/parseDiscipline';
 import { buildPdfSets } from './utils/buildPdfSets';
-import { samePrintedPhotos } from './utils/samePhotoIds';
 import { computeSheetLabels, isMapPhoto, type SheetLabels } from './utils/sheetLabels';
 import { findLabelProblems, sameLabelProblems, type LabelCheckInput, type LabelProblems } from './utils/findLabelProblems';
 import { gridShapeFor } from './utils/gridShapeFor';
@@ -77,7 +76,7 @@ import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
 import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
 import { blockedMapMoves, removedMapPhotos } from './utils/mapSyncRules';
-import { printedSheets } from './utils/mapChanges';
+import { printedSheets, samePrinted } from './utils/mapChanges';
 import { useMapChanges } from './hooks/useMapChanges';
 import { MapChangesNotice } from './components/MapChangesNotice';
 import { BlockedMapMovesAlert } from './components/BlockedMapMovesAlert';
@@ -899,8 +898,9 @@ function AppApi() {
       console.error('No session available for PDF generation');
       return;
     }
-    // Already exporting — ignore the click rather than queueing a second run.
-    if (exportBusy) return;
+    // Already exporting — ignore the click rather than queueing a second run. While
+    // photos are being added, the line under the button says why nothing happens.
+    if (exportBusy || savingPhotos) return;
 
     setReadingMap(true);
     // Changes that come from here on were not on screen at the click, not even those of
@@ -936,10 +936,11 @@ function AppApi() {
 
     const input = labelsInputOf(live.session);
     const labels = computeSheetLabels(input);
-    // The user himself changed the sheets while the map was being read, and labels go
-    // by position. Letters from the map belong to the photo, there the order is free.
-    if (live.session.mode !== session.mode
-      || (!labels.usesMapLetters && !samePrintedPhotos(session, live.session, isPrecision))) {
+    // The user himself changed the sheets while the map was being read. Letters from the
+    // map belong to the photo, so there the order is free, but a photo added here takes
+    // what is left and shifts the letters of the others added here.
+    const { mode } = live.session;
+    if (mode !== session.mode || !samePrinted(printedSheetsOf(session, mode), printedSheetsOf(live.session, mode))) {
       setPdfError(t('pdf.error.sheetsChanged'));
       return;
     }
@@ -1559,7 +1560,9 @@ function AppApi() {
               color="success"
               startIcon={<PictureAsPdf />}
               onClick={() => void handleGeneratePDF()}
-              disabled={stats.totalPhotos === 0 || exportBusy}
+              // Photos on their way to the sheet: without them the last turning point
+              // would be printed as FP in place of the one being added (2026-12-29).
+              disabled={stats.totalPhotos === 0 || exportBusy || savingPhotos}
               size="large"
               data-tour="export"
               sx={{
@@ -1579,6 +1582,12 @@ function AppApi() {
           {mapChanges.changes.length > 0 && !readingMap && (
             <Typography variant="caption" sx={{ textAlign: 'center', color: 'text.secondary' }}>
               {t('mapChanges.pdfWaits')}
+            </Typography>
+          )}
+
+          {savingPhotos && stats.totalPhotos > 0 && !exportBusy && (
+            <Typography variant="caption" role="status" sx={{ textAlign: 'center', color: 'text.secondary' }}>
+              {t('pdf.waitsForPhotos')}
             </Typography>
           )}
 

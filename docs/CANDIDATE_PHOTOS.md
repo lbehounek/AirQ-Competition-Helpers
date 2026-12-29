@@ -206,6 +206,9 @@ then placed (`photoImport/placePhotos.ts`):
   to Candidates: the sheet they were meant for is not on screen any more.
 - A photo that is already in the competition is left out only when the batch does not fit
   or goes to Candidates, and the message names it.
+- **The PDF waits** while files are being checked and saved, and a line under its button says
+  so. The sheet does not have them yet, so its last turning point would be printed as FP in
+  place of the one being added (2026-12-29).
 
 **The rules** are in `shared-storage/src/photoFileRules.ts`; the Windows app repeats them
 in `desktop/lib/photoFiles.js` (it cannot import TypeScript), a test keeps the two equal.
@@ -476,7 +479,9 @@ steps 4 and 5 concern different sheets.
 2. A set holds more photos than its page has cells: refuse.
 3. Changes made by the map wait for a confirmation: show them and stop, see "Nothing
    unseen is printed". Clicking the PDF button again confirms nothing. The same step
-   refuses when the user himself changed the sheets while the map was being read.
+   refuses when the user himself changed the sheets while the map was being read, also by
+   photos added before and placed only now. With letters from the map the order of its
+   photos is free; the letters of photos added in the editor are compared.
 4. Turning-point sheets: ask when a photo that the map marks as a turning point is
    not on them, or one it does not mark is, see "Turning points that do not fit are announced".
 5. Track sheets: ask about the labels (`utils/findLabelProblems.ts`), see below.

@@ -676,3 +676,159 @@ describe('STO-12, LPH-06 (2026-12-29): the file of a photo goes with its last ho
     expect(hasFile(id, 'pm-1')).toBe(true);
   });
 });
+
+/**
+ * Found when the branches were joined on 2026-12-29: files are now checked one by one
+ * before they get on a sheet, which takes seconds, and what does not fit goes to
+ * Candidates. Both meet the sync and the check before the PDF.
+ */
+describe('6. files the user adds, together with the sync and the PDF (2026-12-29)', () => {
+  /** Drop files on the first empty place of the page, which is on set 1. */
+  const dropOnSheet = (files: File[]) => {
+    const place = screen.getAllByText(cs.upload.clickOrDrop)[0].closest('[role=presentation]')!;
+    fireEvent.drop(place, {
+      dataTransfer: {
+        types: ['Files'], files, getData: () => '',
+        items: files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file })),
+      },
+    });
+  };
+  /** A photo that takes its time to be read, as from a memory card. */
+  const slowFile = (name: string) => {
+    const gate = makeGate();
+    const file = makeImageFile(name);
+    const read = file.arrayBuffer.bind(file);
+    file.arrayBuffer = async () => { await gate.opened; return read(); };
+    return { file, gate };
+  };
+  const sent = (photoId: string, label?: string, flag: Pick['flag'] = 'pick-track'): Pick => ({ photoId, flag, ...(label ? { label } : {}) });
+  const tiles = () => screen.getAllByTestId('canvas').map(c => c.textContent);
+
+  it('a photo that gets on the sheet while the PDF is being prepared, and shifts a letter, stops it', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally', track: sheets([photo('pm-0:A')], [photo('own0')]) });
+    await sendFromMap(id, [sent('pm-0', 'A')]);
+    await openEditor();
+    expect(tiles()).toEqual(['pm-0:A', 'own0:B']);
+    const map = makeGate();
+    storage.beforeRead = read => (read.kind === 'json' && read.name === MAP_PICKS_FILENAME ? map.opened : undefined);
+    clickPdf();
+    await wait(30);
+    dropOnSheet([makeImageFile('nova.jpg')]);
+    // The new photo took B, so the one on set 2 is C. The click was about B.
+    await waitFor(() => expect(tiles()[2]).toBe('own0:C'));
+    storage.beforeRead = null;
+    map.open();
+    await wait(300);
+    expect(generatePDF).not.toHaveBeenCalled();
+    expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
+    noNotice(); // Not the map's doing.
+    clickPdf();
+    await pdfMade();
+    expect(printed()[1]).toEqual(['own0:C']);
+  });
+
+  it.each<Discipline>(['precision', 'rally'])('the PDF waits until dropped photos are on the sheet, else FP is on the wrong one (%s)', async (discipline) => {
+    await store({ mode: 'turningpoint', discipline, turning: sheets([photo('own0'), photo('own1')]) });
+    await openEditor();
+    const { file, gate } = slowFile('cil.jpg');
+    dropOnSheet([file]);
+    await wait(50);
+    clickPdf();
+    await wait(300);
+    expect(generatePDF).not.toHaveBeenCalled();
+    expect(await screen.findByText(cs.pdf.waitsForPhotos)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: cs.actions.generatePdf })).toBeDisabled();
+    gate.open();
+    await waitFor(() => expect(tiles()).toHaveLength(3));
+    await waitFor(() => expect(screen.queryByText(cs.pdf.waitsForPhotos)).toBeNull());
+    clickPdf();
+    await pdfMade();
+    expect(printed()[0].map(p => p.split(':')[1])).toEqual(['SP', 'TP1', 'FP']);
+  });
+
+  it('what did not fit stays in Candidates, and a removed photo of the map does not take its place', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, picks('turningpoint', 7));
+    await openEditor();
+    await removeFromSheet('pm-3');
+    dropOnSheet(Array.from({ length: 5 }, (_, i) => makeImageFile(`moje${i}.jpg`)));
+    expect(await screen.findByTestId('photo-import-message')).toHaveTextContent('3 na archu, 2 v Kandidátech');
+    await focusWindow();
+    const names = async () => {
+      const { sets, candidates } = await onDisk(id);
+      return [sets.set1.photos, candidates!.photos].map(list => list.map(p => p.filename));
+    };
+    const expected = [
+      ['pm-0.jpg', 'pm-1.jpg', 'pm-2.jpg', 'pm-4.jpg', 'pm-5.jpg', 'pm-6.jpg', 'moje0.jpg', 'moje1.jpg', 'moje2.jpg'],
+      ['moje3.jpg', 'moje4.jpg'],
+    ];
+    expect(await names()).toEqual(expected);
+    noNotice();
+    clickPdf();
+    await pdfMade();
+    expect(printed()[0].at(-1)).toMatch(/:FP$/);
+    expect(await names()).toEqual(expected);
+  });
+
+  it('a photo the map wants on the full set 2 keeps its place when the user fills that set', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally', track: sheets([photo('pm-0'), photo('pm-1')], Array.from({ length: 9 }, (_, i) => photo(`own${i}`))) });
+    await sendFromMap(id, picks('track', 2, 'set1'));
+    await openEditor();
+    await sendFromMap(id, [picks('track', 1, 'set1')[0], { ...picks('track', 2)[1], set: 'set2' }]);
+    await focusWindow();
+    expect(screen.getByTestId('blocked-map-moves')).toHaveTextContent('pm-1.jpg');
+    dropOnSheet(Array.from({ length: 8 }, (_, i) => makeImageFile(`moje${i}.jpg`)));
+    expect(await screen.findByTestId('photo-import-message')).toHaveTextContent('7 na archu, 1 v Kandidátech');
+    await focusWindow();
+    expect((await onSheets(id))[0].slice(0, 2)).toEqual(['pm-0', 'pm-1']);
+    expect((await onSheets(id)).map(set => set.length)).toEqual([9, 9]);
+    noNotice();
+  });
+
+  it('comparison on the map: the letter goes from the rejected photo on the sheet to the winner', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, [sent('pm-0', 'A'), sent('pm-1', 'B')]);
+    await openEditor();
+    // pm-2, not chosen before, won over pm-0 and took its letter.
+    await sendFromMap(id, [sent('pm-1', 'B'), sent('pm-2', 'A')]);
+    clickPdf();
+    expect(await notice()).toHaveTextContent('pm-2.jpg');
+    expect(tiles()).toEqual(['pm-0:', 'pm-1:B', 'pm-2:A']);
+    await confirmChanges();
+    // The rejected one is still on the sheet; no letter is printed twice.
+    clickPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('pm-0.jpg');
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('comparison on the map won by a photo removed here: it stays removed, and the PDF asks', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, [sent('pm-0', 'A'), sent('pm-1')]);
+    await openEditor();
+    await removeFromSheet('pm-1');
+    await sendFromMap(id, [sent('pm-1', 'A')]);
+    clickPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('pm-0.jpg');
+    expect(generatePDF).not.toHaveBeenCalled();
+    expect(screen.getByTestId('removed-map-photos')).toHaveTextContent('pm-1.jpg');
+    fireEvent.click(screen.getByRole('button', { name: cs.labelCheck.back }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Returned, it has the letter it won, not the one from before.
+    fireEvent.click(within(screen.getByTestId('removed-map-photos')).getByRole('button'));
+    await trayButton('pm-1', cs.candidates.sendToSet1);
+    expect(tiles()).toEqual(['pm-0:', 'pm-1:A']);
+  });
+
+  it('comparison on the map won by a turning point: the freed letter goes to a photo added here, and is announced', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally', track: sheets([photo('pm-0:A'), photo('pm-1:B'), photo('own0')]) });
+    await sendFromMap(id, [sent('pm-0', 'A'), sent('pm-1', 'B')]);
+    await openEditor();
+    expect(tiles()).toEqual(['pm-0:A', 'pm-1:B', 'own0:C']);
+    await sendFromMap(id, [sent('pm-1', 'B'), sent('pm-2', undefined, 'pick-turning')]);
+    clickPdf();
+    expect(await notice()).toHaveTextContent('own0.jpg: C → A');
+    expect(tiles()).toEqual(['pm-0:', 'pm-1:B', 'own0:A']);
+    expect(generatePDF).not.toHaveBeenCalled();
+    expect(ids((await onDisk(id)).setsTurning!.set1.photos)).toEqual(['pm-2']);
+  });
+});

@@ -325,9 +325,9 @@ Klikněte na **Export PDF**. Mřížky se vytisknou ve zvoleném rozložení
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 
-Těsně před exportem editor znovu načte údaje z mapy. Když tím na listech přibude nebo se
-přesune fotka a popisky jdou podle pořadí, PDF se zatím nevytvoří a editor vás vyzve,
-abyste listy zkontrolovali. Potom export spusťte znovu.
+Těsně před exportem editor znovu načte údaje z mapy. Když se tím na listech něco změní, PDF
+se zatím nevytvoří: porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export
+spusťte znovu. PDF počká i na fotky, které jste právě přidali, než se zkontrolují a uloží.
 
 **Traťové fotky:** editor zkontroluje štítky. Seznam fotek se zobrazí, když:
 
@@ -393,7 +393,7 @@ naposledy. Upozornění pak řekne, co máte zkontrolovat.
 | *„Fotky ze sady 2 jsme vrátili do Kandidátů“* | Přesné létání má jen jednu sadu a fotky v sadě 2 nebyly vidět ani se netiskly. Teď jsou v **Kandidátech** i s úpravami; ty, které na list patří, na něj přetáhněte. |
 | *„Na stránku otočných bodů se vejde nejvýše 9 fotek…“* (v rally 10), nebo před PDF dotaz *„Na listu chybí fotky z mapy“* | Na mapě je jako otočný bod označených víc fotek, než se vejde na list, a poslední fotka na listu by se vytiskla jako FP. Fotky vyměňte, nebo přebytečným zrušte na mapě označení otočného bodu a vraťte se do editoru. Dotaz přijde i tehdy, když fotka otočného bodu leží na traťovém listu: přetáhněte ji do Kandidátů a pak na list otočných bodů. |
 | *„Fotky na listech se změnily podle mapy“* a PDF se nevytvoří | Na mapě se mezitím něco změnilo. Porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export spusťte znovu. |
-| *„PDF se zatím nevytvořilo: fotky na listech se mezitím změnily“* | Listy jste změnili, zatímco se PDF připravovalo. Zkontrolujte je a export spusťte znovu. |
+| *„PDF se zatím nevytvořilo: fotky na listech se mezitím změnily“* | Listy se změnily, zatímco se PDF připravovalo, třeba na ně přibyly fotky, které jste přidali. Zkontrolujte je a export spusťte znovu. |
 | Fotka vybraná na mapě v editoru chybí | Možná jste ji tam odebrali. Podívejte se pod **Kandidáty** na řádek s odebranými fotkami a klikněte na **Vrátit do Kandidátů**. |
 | Export PDF hlásí chybějící snímky | Znovu naimportujte dotčené fotky v editoru, nebo odeberte tyto buňky, a exportujte znovu. |
 

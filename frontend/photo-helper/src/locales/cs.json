@@ -346,6 +346,7 @@
     "returning": "Vracím…"
   },
   "pdf": {
+    "waitsForPhotos": "PDF počká, až se přidávané fotky zkontrolují a uloží.",
     "promotional": {
       "line1": "vytvořeno přes",
       "line2": "zavody.behounek.it"

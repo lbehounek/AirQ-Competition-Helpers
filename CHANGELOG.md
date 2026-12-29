@@ -149,6 +149,8 @@ new desktop release.
   shifts because of it, a message lists the changes and the PDF waits until you click
   "Checked". A click that only brings the window to the front, or a double click, does not
   confirm it.
+- **Photo Editor:** the PDF waits until photos you are adding are on the sheet. It could be
+  printed without them, with FP on the wrong photo.
 - **Photo Editor, track photos:** photos with a duplicate label, without a label or missing
   from the answer sheet are listed, and you decide whether to go back or to export anyway.
   The list also has photos that were changed to turning-point photos on the map, and photos

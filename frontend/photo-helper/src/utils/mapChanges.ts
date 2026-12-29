@@ -86,6 +86,12 @@ export function addChanges(unseen: UnseenChanges, before: PrintedSheets, after: 
   return changed ? next : unseen;
 }
 
+/**
+ * Whether both would be printed with the same photos and labels. A letter the map gave to
+ * the photo itself does not count, and neither does the order when all have one.
+ */
+export const samePrinted = (a: PrintedSheets, b: PrintedSheets): boolean => addChanges(NO_CHANGES, a, b) === NO_CHANGES;
+
 /** The change of one photo as the sheets are now, or null when there is none left. */
 function changeOf(photoId: string, { before, filename, takenOff }: Seen, sheets: PrintedSheets): MapChange | null {
   const now = sheets.get(photoId) ?? null;
