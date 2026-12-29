@@ -19,6 +19,7 @@ import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
 import { countBucket, saveFailureReporter, track, type TourStart } from '@airq/shared-usage'
+import { SaveProjectDialog } from '@airq/shared-project-file/screens'
 import { competitionTab, initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
 import { MapStyleSelector } from './components/MapStyleSelector'
 import { TOOL_BUTTON, toolButtonSx } from './components/toolButton'
@@ -939,11 +940,14 @@ function App() {
 
   // Another tab takes this competition over (competitionTab.ts, 2026-12-29). Running
   // imports are waited for as well: what they bring is in no file yet.
-  useEffect(() => competitionTab.onHandOver(async () => {
+  const finishAndSave = useCallback(async () => {
     await enqueueRouteImport(async () => {})
     await importQueue.whenIdle()
     return saveEverything()
-  }), [enqueueRouteImport, importQueue, saveEverything])
+  }, [enqueueRouteImport, importQueue, saveEverything])
+  useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
+  /** The dialog for saving the competition to a file is open. */
+  const [savingToFile, setSavingToFile] = useState(false)
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
@@ -1746,6 +1750,7 @@ function App() {
           locale={locale}
           onLocaleChange={handleLocaleChange}
           onHelp={() => startTour('manual')}
+          onSaveToFile={competitionId && storage ? () => setSavingToFile(true) : undefined}
         />
         {/* Tools of this step: import first, exports at the right end. On a phone it
             is one row that scrolls sideways: wrapped, the nine tools of a rally took
@@ -1984,6 +1989,16 @@ function App() {
           }}
           // Nothing to save on the way out: there is no open session.
           onHome={competitionId ? () => navigateTo('home') : undefined}
+        />
+      )}
+      {savingToFile && competitionId && storage && (
+        <SaveProjectDialog
+          locale={locale}
+          storage={storage}
+          competitionId={competitionId}
+          app="map"
+          savePending={finishAndSave}
+          onClose={() => setSavingToFile(false)}
         />
       )}
       {leaveTarget && (

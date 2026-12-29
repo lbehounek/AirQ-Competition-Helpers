@@ -41,6 +41,7 @@ import {
   flushPendingEditorPicks,
   scheduleWriteEditorPicks,
 } from './handoff/editorPicksWriter';
+import { SaveProjectDialog } from '@airq/shared-project-file/screens';
 import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { GridSizedDropZone } from './components/GridSizedDropZone';
 import { PhotoGridApi } from './components/PhotoGridApi';
@@ -309,11 +310,16 @@ function AppApi() {
     };
   }, [flushPersistence]);
 
-  // Another tab takes this competition over: see competitionTab.ts (2026-12-29).
-  useEffect(() => competitionTab.onHandOver(async () => {
+  /** Store everything this page still has in memory. False when something could not be. */
+  const storeEverything = useCallback(async () => {
     await flushPendingEditorPicks();
     return (await flushPersistence()) === null;
-  }), [flushPersistence]);
+  }, [flushPersistence]);
+
+  // Another tab takes this competition over: see competitionTab.ts (2026-12-29).
+  useEffect(() => competitionTab.onHandOver(storeEverything), [storeEverything]);
+  /** The dialog for saving the competition to a file is open. */
+  const [savingToFile, setSavingToFile] = useState(false);
 
   // Where the user is leaving for, from the click until the page goes away or
   // they have to decide; saving a batch of photos can take seconds.
@@ -1023,6 +1029,7 @@ function AppApi() {
         locale={locale}
         onLocaleChange={handleLocaleChange}
         onHelp={() => startTour('manual')}
+        onSaveToFile={currentCompetition ? () => setSavingToFile(true) : undefined}
       />
       {/* The bar shows where the user is; a screen reader still needs a page
           heading, so it stays here, only out of sight. */}
@@ -1621,6 +1628,18 @@ function AppApi() {
             setHeldExit(null);
             void heldExit.exit();
           }}
+        />
+      )}
+
+      {savingToFile && currentCompetition && (
+        <SaveProjectDialog
+          locale={locale}
+          storage={getStorage()}
+          competitionId={currentCompetition.id}
+          app="editor"
+          layoutMode={pickEffectiveLayout(layoutMode, session.layoutMode)}
+          savePending={storeEverything}
+          onClose={() => setSavingToFile(false)}
         />
       )}
 

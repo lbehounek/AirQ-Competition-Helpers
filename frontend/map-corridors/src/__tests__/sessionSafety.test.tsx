@@ -715,3 +715,36 @@ describe('another tab takes the competition over (STO-09)', () => {
     expect(agreed).toBe(false)
   })
 })
+
+describe('saving the whole competition to a file (2026-12-29)', () => {
+  const dialogText = () => document.querySelector('[data-project-dialog="save"]')?.textContent ?? ''
+  const saveToFile = async () => {
+    await click(/^Nabídka soutěže$/)
+    await act(async () => { fireEvent.click(await screen.findByRole('menuitem', { name: 'Uložit soutěž do souboru' })) })
+  }
+
+  it('waits for the last change and an import still running', async () => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await saveToFile()
+    await settle(50)
+    expect(dialogText()).toContain('Dokončuji ukládání posledních změn…')
+
+    await act(async () => { decoded() })
+    await waitFor(() => expect(dialogText()).not.toContain('Dokončuji'))
+    expect((await readJson(SESSION)).markers).toHaveLength(3)
+  })
+
+  it('makes no file when the last change cannot be stored', async () => {
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await saveToFile()
+    await waitFor(() => expect(dialogText()).toContain('Poslední změny se nepodařilo uložit'))
+    expect(document.querySelector('[data-action="write"]')).toBeNull()
+  })
+})
