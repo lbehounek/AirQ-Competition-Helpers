@@ -296,6 +296,7 @@
     "unrecognised": "Místa nerozpoznaná jako otočné body ({{count}}): {{names}}.",
     "dashesJoined": "Úsek nakreslený čárkovaně byl spojen (počet čárek: {{count}}, délka čárky: {{length}}, celkem {{total}} km). Je změřený, ale koridor se podél něj nekreslí.",
     "gaps": "Trať je přerušená (počet mezer: {{count}}). Přes mezeru se koridor nekreslí.",
+    "tooManyLines": "V souboru je příliš mnoho čar ({{count}}), proto se podél nich nehledají jednotlivé úseky trati a každý se bere jako přímá spojnice dvou bodů. Fotka u zakřiveného úseku tak může být změřená od nesprávného bodu. Zkontrolujte odpovědní list, nebo nahrajte soubor, ve kterém je jen trať.",
     "failed": "Z tohoto souboru se nepodařilo sestavit koridory: {{error}}"
   }
 }

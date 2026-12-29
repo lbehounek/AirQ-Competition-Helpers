@@ -1,4 +1,5 @@
 import type { FeatureCollection, GeoJSON, LineString, MultiLineString, GeometryCollection } from 'geojson'
+import { gridOf } from './pointGrid'
 
 export type LonLatAlt = [number, number, number?]
 
@@ -292,21 +293,33 @@ function linkDashes(segments: Segment[]): { runs: Segment[][], others: Segment[]
   })
   const otherEnd = (end: number) => end ^ 1
   const sameHeading = (a: number, b: number) => bearingDelta(a, b) <= DASH_BEARING_TOLERANCE_DEG
+  const visitCandidates = endsOfSimilarDashes(ends)
   /** The end where the next dash is entered when this one is left through `from`, or -1. */
   const nearest = ends.map((from, i) => {
     let best = -1
     let bestM = Infinity
-    ends.forEach((to, k) => {
+    /** Remember the end `k` when a dash entered there continues this one better than the best so far. */
+    const consider = (k: number) => {
       if (k >> 1 === i >> 1) return
+      const to = ends[k]
       const longer = Math.max(from.lengthM, to.lengthM)
-      const gapM = calculateDistance(from.at, to.at)
-      if (gapM >= bestM || gapM > MAX_GAP_TO_DASH_RATIO * Math.min(from.lengthM, to.lengthM)) return
       if (Math.abs(from.lengthM - to.lengthM) / longer > DASH_LENGTH_TOLERANCE) return
       if (!sameHeading(from.headingOut, ends[otherEnd(k)].headingOut)) return
+      const gapM = calculateDistance(from.at, to.at)
+      if (gapM > bestM || gapM > MAX_GAP_TO_DASH_RATIO * Math.min(from.lengthM, to.lengthM)) return
+      // Of two equally near the earlier one in the file.
+      if (gapM === bestM && k > best) return
       if (gapM > COINCIDENT_VERTEX_M && !sameHeading(from.headingOut, bearingBetween(from.at, to.at))) return
       best = k
       bestM = gapM
-    })
+    }
+    // The nearest places first: where many pieces lie close together, looking through
+    // the whole space allowed for every one of them takes seconds.
+    for (const share of [1 / 16, 1 / 4, 1]) {
+      const radiusM = share * MAX_GAP_TO_DASH_RATIO * from.lengthM
+      visitCandidates(from, radiusM, consider)
+      if (bestM <= radiusM) break
+    }
     return best
   })
   const next = (end: number) => (nearest[end] >= 0 && nearest[nearest[end]] === end ? nearest[end] : -1)
@@ -336,6 +349,42 @@ function linkDashes(segments: Segment[]): { runs: Segment[][], others: Segment[]
   })
   const joined = new Set(runs.flat().map(s => s.index))
   return { runs, others: segments.filter(s => !joined.has(s.index)) }
+}
+
+/** One end of a dash: where it is and how long the dash is. */
+type DashEnd = { at: LonLatAlt; lengthM: number }
+
+/**
+ * A function that visits every end within `radiusM` where a dash following `from` could
+ * begin, which is only one of a similar length. It may visit others too; the caller
+ * checks.
+ *
+ * WHY both: comparing every end with every other one took seconds on a course stored
+ * as thousands of two-point lines (review, 2026-12-29). By place alone it still would
+ * where many short pieces lie close together, because the space allowed for the longest
+ * dash is 3 km. A dash only follows one of its own length, so each class of lengths has
+ * a grid of its own.
+ */
+function endsOfSimilarDashes(ends: readonly DashEnd[]): (from: DashEnd, radiusM: number, visit: (end: number) => void) => void {
+  // Two lengths within the tolerance are in the same class or in neighbouring ones. The
+  // small reserve is for rounding.
+  const step = 1.001 / (1 - DASH_LENGTH_TOLERANCE)
+  const classOf = ({ lengthM }: DashEnd) => Math.floor(Math.log(lengthM) / Math.log(step))
+  const members = new Map<number, number[]>()
+  ends.forEach((end, i) => {
+    const sameClass = members.get(classOf(end))
+    if (sameClass) sameClass.push(i)
+    else members.set(classOf(end), [i])
+  })
+  const grids = new Map([...members].map(([lengthClass, indices]) =>
+    [lengthClass, { indices, visitNear: gridOf(indices.map(i => ends[i].at)) }]))
+  return (from, radiusM, visit) => {
+    const lengthClass = classOf(from)
+    for (const c of [lengthClass - 1, lengthClass, lengthClass + 1]) {
+      const grid = grids.get(c)
+      grid?.visitNear(from.at, radiusM, k => visit(grid.indices[k]))
+    }
+  }
 }
 
 export function extractAllSegments(input: GeoJSON): Segment[] {

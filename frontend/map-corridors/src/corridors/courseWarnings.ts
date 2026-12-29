@@ -15,6 +15,8 @@ export type CourseWarning =
   | { key: 'unrecognised'; count: number; names: string }
   | { key: 'dashesJoined'; count: number; length: string; total: string }
   | { key: 'gaps'; count: number }
+  /** The legs are straight lines, because looking for them among so many lines would freeze the page. */
+  | { key: 'tooManyLines'; count: number }
   /** The builder threw; `error` is its own technical message. */
   | { key: 'failed'; error: string }
 

@@ -1,5 +1,5 @@
 import type { GeoJSON } from 'geojson'
-import { buildLegTracks } from './legTracks'
+import { buildLegTracks, legTracksOf } from './legTracks'
 import type { RouteWaypoint } from './matchPoints'
 import type { DisciplineConfig } from './preciseCorridor'
 
@@ -100,5 +100,18 @@ function withLegTracks(waypoints: RouteWaypoint[], course: GeoJSON): RouteWaypoi
     // not take the whole map down; straight legs are still usable.
     console.error('[buildRouteWaypoints] the track of the legs could not be read:', err)
     return waypoints
+  }
+}
+
+/**
+ * How many lines the course has when they are too many to look for the legs along them,
+ * else null. The legs are then straight lines, which the user has to be told.
+ */
+export function tooManyLinesIn(exactPoints: unknown, course: GeoJSON): number | null {
+  try {
+    return legTracksOf(course, buildRouteWaypoints(exactPoints)).tooManyLines
+  } catch {
+    // Reported by `withLegTracks`, which reads the same tracks right after this.
+    return null
   }
 }
