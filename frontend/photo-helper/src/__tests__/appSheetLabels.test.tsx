@@ -84,10 +84,15 @@ async function open(set1: string[], set2: string[], picks: Record<string, string
   storage.beforeWrite = write => {
     if (write.kind === 'json' && write.name === 'session.json') sessionWrites.push(write.data as ApiPhotoSession);
   };
+  const reads = watchMapReads();
   render(
     <I18nProvider><AspectRatioProvider><LabelingProvider><LayoutModeProvider><AppApi /></LayoutModeProvider></LabelingProvider></AspectRatioProvider></I18nProvider>,
   );
   await screen.findByRole('button', { name: exportName }, { timeout: 30_000 });
+  // The sync of the opening has to be over, or a test about a LATER one could be
+  // served by it. The screen cannot tell: the saved letters are often the same.
+  await waitFor(() => expect(reads.count).toBe(1), { timeout: 30_000 });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   return { dir, sessionWrites };
 }
 
@@ -119,7 +124,7 @@ const watchMapReads = ({ fail = false } = {}) => {
   };
   return reads;
 };
-/** The first sync has reached the session: from now on only a new one changes it. */
+/** The labels on screen are these. */
 const synced = (...shown: string[]) => waitFor(() => expect(onScreen()).toEqual(shown));
 const checkDialog = () => screen.findByRole('dialog', { name: cs.labelCheck.title });
 const exportAnyway = (dialog: HTMLElement) =>
