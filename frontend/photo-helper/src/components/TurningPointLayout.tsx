@@ -5,6 +5,7 @@ import { PhotoGridApi } from './PhotoGridApi';
 import { useI18n } from '../contexts/I18nContext';
 import { computeSheetLabels } from '../utils/sheetLabels';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
+import type { OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { gridShapeFor } from '../utils/gridShapeFor';
 import { getGridCapacity } from '../utils/getGridCapacity';
@@ -13,14 +14,16 @@ interface TurningPointLayoutProps {
   set1: ApiPhotoSet;
   set2: ApiPhotoSet;
   loading: boolean;
+  /** Added files are being checked and saved. */
+  processing?: boolean;
   error: string | null;
-  onFilesDropped: (setKey: 'set1' | 'set2', files: File[]) => void;
+  onFilesDropped: (setKey: 'set1' | 'set2', ...files: Parameters<OnPhotoFiles>) => void;
   /**
    * Called when the user makes the FIRST (empty-state) drop. In Rally this
    * can be up to 18 photos and needs to span both sets — the caller is
    * responsible for distributing. Falls back to set1 drop if omitted.
    */
-  onInitialFilesDropped?: (files: File[]) => void;
+  onInitialFilesDropped?: OnPhotoFiles;
   onPhotoClick: (photo: ApiPhoto, setKey: 'set1' | 'set2') => void;
   onPhotoUpdate: (setKey: 'set1' | 'set2', photoId: string, canvasState: ApiPhoto['canvasState']) => void;
   onPhotoRemove: (setKey: 'set1' | 'set2', photoId: string) => void;
@@ -45,6 +48,7 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   set1,
   set2,
   loading,
+  processing = false,
   error,
   onFilesDropped,
   onInitialFilesDropped,
@@ -97,8 +101,8 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
     (fromIndex: number, toIndex: number) => onPhotoMove('set2', fromIndex, toIndex),
     [onPhotoMove],
   );
-  const handleSet1Files = useCallback((files: File[]) => onFilesDropped('set1', files), [onFilesDropped]);
-  const handleSet2Files = useCallback((files: File[]) => onFilesDropped('set2', files), [onFilesDropped]);
+  const handleSet1Files = useCallback<OnPhotoFiles>((...files) => onFilesDropped('set1', ...files), [onFilesDropped]);
+  const handleSet2Files = useCallback<OnPhotoFiles>((...files) => onFilesDropped('set2', ...files), [onFilesDropped]);
   // These three stay conditionally undefined — the grid treats "absent" as
   // "this affordance does not exist", so a wrapper must not be substituted.
   const handleSet1Candidate = useMemo(
@@ -119,8 +123,8 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   );
   // Empty-state zone: `onInitialFilesDropped` wins, otherwise everything lands
   // in set1 (an empty set always fills slot 0).
-  const handleInitialFiles = useCallback(
-    (files: File[]) => (onInitialFilesDropped ? onInitialFilesDropped(files) : onFilesDropped('set1', files)),
+  const handleInitialFiles = useCallback<OnPhotoFiles>(
+    (...files) => (onInitialFilesDropped ? onInitialFilesDropped(...files) : onFilesDropped('set1', ...files)),
     [onInitialFilesDropped, onFilesDropped],
   );
   const handleInitialCandidate = useMemo(
@@ -162,6 +166,7 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
             onFilesDropped={handleInitialFiles}
             maxPhotos={initialDropMax}
             loading={loading}
+            processing={processing}
             error={error}
             // The empty TP zone's file drops default to set1, so candidate-tray
             // drops land there too (an empty set always fills slot 0).
@@ -191,7 +196,6 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 onAddPlaceholder={handleSet1AddPlaceholder}
                 labels={turningPointLabels.set1}
                 labelMode="turningpoint"
-                maxPhotosOverride={maxPerSet}
                 slotsOverride={set1Grid.slots}
                 columnsOverride={set1Grid.columns}
               />
@@ -218,7 +222,6 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 onAddPlaceholder={handleSet2AddPlaceholder}
                 labels={turningPointLabels.set2}
                 labelMode="turningpoint"
-                maxPhotosOverride={maxPerSet}
                 slotsOverride={set2Grid.slots}
                 columnsOverride={set2Grid.columns}
               />

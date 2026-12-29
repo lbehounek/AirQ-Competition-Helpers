@@ -190,27 +190,34 @@ text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
 | Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
 | Tray thumb | Tray | No-op in v1 (manual sort deferred) |
 
-### Smart drop heuristic
+### Adding files
 
-Pre-processing of incoming files in `addPhotosToSet` and the initial-drop path
-(`onInitialFilesDropped`):
+Every way in (empty sheet, single slot, "Add photos", Candidates, drop anywhere,
+paste, the Windows file window) ends in one function, `importFiles` in
+`useCompetitionSystem`. The files are first checked (`photoImport/checkPhotoFiles.ts`),
+then placed (`photoImport/placePhotos.ts`):
 
-```
-remaining = capacity(targetSet) - currentPhotoCount(targetSet)
-if files.length <= remaining:
-    fill targetSet (today's behavior)
-else:
-    all files → candidates
-```
+- As many photos as fit go to the aimed sheet, in rally turning points first set 1 and
+  then set 2. **The rest goes to Candidates**, never away. A drop outside the sheets goes
+  to Candidates as a whole, because no sheet was aimed at.
+- The free places are counted when the photos are placed, not when they were dropped, so
+  two quick drops cannot overfill a sheet.
+- When track and turning points were switched while the files were being checked, they go
+  to Candidates: the sheet they were meant for is not on screen any more.
+- A photo that is already in the competition is left out only when the batch does not fit
+  or goes to Candidates, and the message names it.
 
-For the initial empty-session drop (no specific target set), the target is
-`set1`. So dropping 30 files on a fresh competition → all to candidates. 9
-files → fills set1.
+**The rules** are in `shared-storage/src/photoFileRules.ts`; the Windows app repeats them
+in `desktop/lib/photoFiles.js` (it cannot import TypeScript), a test keeps the two equal.
+JPG or PNG, up to 20 MB, not empty, and the picture must decode. A photo with a nonstandard
+or missing type is recognised by its content. HEIC is refused with a hint how to get a JPG.
 
-For the rally turning-point initial drop, the existing `distributeRallyDrop`
-helper distributes across set1 + set2 (capacity = 20). The smart heuristic
-applies at that total-capacity level: drop ≤ 20 distributes; drop > 20 routes
-to candidates.
+**The message** (`PhotoImportMessage`) says where the photos went ("9 na archu,
+3 v Kandidátech") and names every refused file with the reason, at most five names per
+reason and then a count. It stays until closed when something was refused. Nothing is
+shown when everything went where it was aimed. No zone may filter files on its own
+(`accept` or `maxFiles` of react-dropzone): what a zone filters out never reaches the
+message (LPH-12, 2026-12-29).
 
 ---
 
@@ -445,7 +452,7 @@ acting.
 | Storage limit reached | Existing `isStorageLow` warning fires. New: tray header shows "⚠ Many candidates (47, ~140 MB)" once count > 30 OR `isStorageLow === true`. |
 | Shuffle button | Unchanged — shuffles slots only. Tooltip clarifies. |
 | Apply-to-all (brightness etc.) | Slot-only, as today. Out of scope to extend to candidates. |
-| 20MB image cap | Unchanged — applies whether dropping to slots or candidates. |
+| 20 MB image cap | The same for every way in, web and Windows. The refused file is named, see [Adding files](#adding-files). |
 | Blob URL lifecycle | Tray photos get URLs the same way slot photos do (`getPhotoURL`). On removal: revoke. On mode switch: candidates' URLs are NOT revoked (global pool, stays loaded). Thumb object URLs are owned separately by `useCandidateThumbUrl` and revoked when the thumb changes or the thumb unmounts; a *fallback* URL is the session's own photo URL and is never revoked by the tray. |
 | Delete candidate | The in-memory thumb is dropped and the photo's epoch bumped *before* the delete, so a generation still queued behind the limiter cannot repopulate the cache or write an orphan file. The on-disk thumb is removed by `competitionService.deletePhotosByIds`. |
 | Competition switch | `AppApi` clears the resolved `photos/` dir before resolving the new one, so `CandidateTray`'s `photosDir` prop is `undefined` ("resolving") rather than the previous competition's handle. Thumbs wait (skeleton) until the new dir arrives — nothing is ever read from, or written into, the previous competition's `thumbs/`. |

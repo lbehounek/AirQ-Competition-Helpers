@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, fireEvent, cleanup, act, waitFor } from '@testing-library/react';
 import { PhotoGridApi } from '../components/PhotoGridApi';
 import { serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
 import { makeCanvasState } from './support/testHelpers';
@@ -97,7 +97,7 @@ function set(photos: ApiPhoto[]): ApiPhotoSet {
 function makeDataTransfer(initial: Record<string, string> = {}, files: File[] = []): DataTransfer {
   const store = new Map<string, string>(Object.entries(initial));
   return {
-    types: [...store.keys()],
+    types: [...store.keys(), ...(files.length > 0 ? ['Files'] : [])],
     files: files as unknown as FileList,
     items: files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file })),
     getData: (mime: string) => store.get(mime) ?? '',
@@ -296,10 +296,10 @@ describe('PhotoGridApi preserved behaviours', () => {
     const dropzone = container.querySelectorAll('.MuiPaper-root')[1].firstElementChild!;
     const file = new File(['x'], 'x.jpg', { type: 'image/jpeg' });
 
-    await act(async () => {
-      fireEvent.drop(dropzone, { dataTransfer: makeDataTransfer({}, [file]) });
-    });
+    fireEvent.drop(dropzone, { dataTransfer: makeDataTransfer({}, [file]) });
+    await waitFor(() => { expect(onFilesDropped).toHaveBeenCalled(); });
 
+    // Once: the slot around the drop zone used to take the same files again (2026-12-29).
     expect(onFilesDropped).toHaveBeenCalledTimes(1);
     expect(onFilesDropped.mock.calls[0][0][0].name).toBe('x.jpg');
   });
@@ -337,7 +337,7 @@ describe('PhotoGridApi preserved behaviours', () => {
     expect(electronImport.pickPhotos).toHaveBeenCalledTimes(1);
     // The picker is handed the STABLE wrapper, not the raw prop; invoking it
     // has to reach the caller's spy.
-    const [, forwarded] = electronImport.pickPhotos.mock.calls[0] as unknown as [number, (files: File[]) => void];
+    const [forwarded] = electronImport.pickPhotos.mock.calls[0] as unknown as [(files: File[]) => void];
     forwarded([new File(['x'], 'x.jpg', { type: 'image/jpeg' })]);
     expect(onFilesDropped).toHaveBeenCalledTimes(1);
   });

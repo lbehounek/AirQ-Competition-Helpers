@@ -87,13 +87,14 @@ describe('importPhotoFiles — happy path', () => {
 
 describe('importPhotoFiles — rejection routing', () => {
   it('routes HEIC to failed with reason="heic"', async () => {
-    extractExifMock.mockRejectedValueOnce(new HeicNotSupportedError('apple.heic'))
+    // By its name and type alone, so the user gets the hint how to get a JPG. It used
+    // to be "unsupported", without one (LMC-17, 2026-12-29).
     const result = await importPhotoFiles([makeFile('apple.heic', 'image/heic')])
-    // image/heic isn't in the supported list → "unsupported" wins before extractExif fires
     expect(result.ok).toHaveLength(0)
     expect(result.failed).toEqual([
-      expect.objectContaining({ filename: 'apple.heic', reason: 'unsupported' }),
+      expect.objectContaining({ filename: 'apple.heic', reason: 'heic' }),
     ])
+    expect(extractExifMock).not.toHaveBeenCalled()
   })
 
   it('routes mislabeled HEIC (.jpg) to failed with reason="heic"', async () => {

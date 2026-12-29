@@ -42,6 +42,17 @@ export { savePhotoThumb, getPhotoThumb, deletePhotoThumb } from './photoThumbs';
 // app may import from the other and both already depend on this package.
 export { generateThumb, fitWithin, type GenerateThumbOpts } from './photoThumbs';
 
+// Which files count as photos, shared by the imports of both apps.
+export {
+  MAX_PHOTO_BYTES,
+  PHOTO_HEAD_BYTES,
+  PHOTO_INPUT_ACCEPT,
+  claimsToBeHeic,
+  claimsToBePhoto,
+  sniffPhotoFormat,
+  type PhotoFormat,
+} from './photoFileRules';
+
 // One-at-a-time task queue. Lives here (not in a consumer package) because
 // BOTH renderers need the same ordering guarantee over `writeJSON` — see the
 // module header for why the interface itself provides none.

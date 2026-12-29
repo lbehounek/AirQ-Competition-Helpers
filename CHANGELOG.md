@@ -105,6 +105,23 @@ new desktop release.
 - **Photo Editor:** switching a set of 10 photos to landscape no longer warns that the 10th
   photo will be hidden. All ten are shown and printed there (5×2). The tour said the same.
 
+*Adding photos*
+
+- **Photo Editor:** files are never left out without a word. When more photos are added than
+  fit, the sheet is filled and the rest waits in Candidates, and a message says how many went
+  where. Until now the whole batch could disappear.
+- **Photo Editor:** files that cannot be used (HEIC from an iPhone, another type, over 20 MB,
+  empty or damaged) are listed by name with the reason, and the good ones are added. For HEIC
+  the message says how to get a JPG. An empty or damaged file is no longer put on the sheet.
+- **Photo Editor:** the rules are the same for every way of adding photos, and a drop anywhere
+  in the window works; those photos go to Candidates. A JPG without a proper type, for example
+  from a network folder, is recognised by its content.
+- **Photo Editor:** several photos dropped on one free place were added twice.
+- **Photo Editor (Windows app):** when more than 200 files are chosen at once, the ones left
+  out are named. The file window also offers "All files".
+- **Photo Placement:** the message after an import names each refused file with the reason, in
+  the same words as the editor. An unknown type used to be reported as "0 photos are damaged".
+
 *Check before the PDF*
 
 - **Photo Editor:** the map is read again right before the PDF and when you click into the

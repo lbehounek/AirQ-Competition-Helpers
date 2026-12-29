@@ -30,7 +30,7 @@ import { setBootDiscipline } from '../utils/parseDiscipline';
 import { resolveBootDiscipline } from '../utils/resolveBootDiscipline';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
-import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
+import { importResult, makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeImageFile, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
 
 let storage: OpfsLikeStorage;
@@ -187,7 +187,7 @@ describe.each<Mode>(['track', 'turningpoint'])('LPH-14 (2026-12-29): no way into
 
     let added: unknown;
     await act(async () => { added = await result.current.addPhotosToSet(makeImageFiles('new', 2), 'set2'); });
-    expect(added).toEqual({ kind: 'ok', routedTo: 'tray', count: 2 });
+    expect(added).toEqual(importResult({ inTray: 2 }));
     await act(async () => { await result.current.addPlaceholderToSet('set2', 0); });
 
     expect(result.current.session!.sets.set2.photos).toEqual([]);
@@ -210,11 +210,12 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
     const result = await openWith(8);
     await act(async () => { await result.current.updateLayoutMode(layout); });
     await act(async () => { await result.current.addPhotosToTurningPoint(makeImageFiles('a', 2)); });
-    expect(result.current.session!.sets.set1.photos).toHaveLength(8);
-    expect(result.current.session!.candidates!.photos).toHaveLength(2);
+    expect(result.current.session!.sets.set1.photos).toHaveLength(9);
+    expect(result.current.session!.candidates!.photos.map(p => p.filename)).toEqual(['a1.jpg']);
 
     await act(async () => { await result.current.addPhotosToSet(makeImageFiles('b', 1), 'set1'); });
     expect(result.current.session!.sets.set1.photos).toHaveLength(9);
+    expect(result.current.session!.candidates!.photos).toHaveLength(2);
     expect(result.current.getSessionStats()).toMatchObject({ set1Available: 0, set2Available: 0, isComplete: true });
   });
 

@@ -38,29 +38,9 @@ export function makeCanvasState(overrides: Partial<CanvasState> = {}): CanvasSta
   };
 }
 
-/**
- * Narrow an `AddPhotosResult` to its `ok` arm, throwing if it isn't one.
- *
- * WHY not a cast: `expect(r.kind).toBe('ok')` proves the arm at runtime but
- * tells TypeScript nothing, so the `routedTo` / `count` reads that follow
- * would still be errors on the union. A cast would paper over the opposite
- * failure — an `err` result read as `ok` would surface as `undefined` field
- * assertions instead of a clear message. This throws with the actual value.
- */
-export function asOkResult(result: AddPhotosResult | undefined): Extract<AddPhotosResult, { kind: 'ok' }> {
-  if (!result || result.kind !== 'ok') {
-    throw new Error(`Expected an ok AddPhotosResult, got: ${JSON.stringify(result)}`);
-  }
-  return result;
-}
-
-/** Mirror of {@link asOkResult} for the `err` arm (`reason` / `message`). */
-export function asErrResult(result: AddPhotosResult | undefined): Extract<AddPhotosResult, { kind: 'err' }> {
-  if (!result || result.kind !== 'err') {
-    throw new Error(`Expected an err AddPhotosResult, got: ${JSON.stringify(result)}`);
-  }
-  return result;
-}
+/** The answer of an import that worked; what is not named did not happen. */
+export const importResult = (counts: Partial<Extract<AddPhotosResult, { kind: 'ok' }>> = {}): AddPhotosResult =>
+  ({ kind: 'ok', onSheet: 0, inTray: 0, duplicates: [], refused: [], ...counts });
 
 /**
  * The private state the module-singleton `CompetitionService` carries between

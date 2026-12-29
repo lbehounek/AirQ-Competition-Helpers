@@ -74,26 +74,3 @@ export const generateTurningPointLabels = (
     set2: allLabels.slice(set1Count)
   };
 };
-
-/**
- * Validate if file is a supported image format
- */
-export const isValidImageFile = (file: File): boolean => {
-  // Accept various JPEG MIME types and PNG
-  const validTypes = [
-    'image/jpeg',
-    'image/jpg', 
-    'image/pjpeg', // Progressive JPEG
-    'image/png'
-  ];
-  
-  // `.test()` rather than `.match()`: match returns an array-or-null, which
-  // made the whole expression `boolean | null` and not assignable to the
-  // declared `boolean` return.
-  const hasValidType = validTypes.includes(file.type) ||
-    /\.(jpe?g|png)$/.test(file.name.toLowerCase()); // Fallback to file extension
-  
-  const hasValidSize = file.size <= 20 * 1024 * 1024; // 20MB limit
-  
-  return hasValidType && hasValidSize;
-};

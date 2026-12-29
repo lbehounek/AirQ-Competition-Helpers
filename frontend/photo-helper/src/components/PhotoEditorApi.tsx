@@ -223,7 +223,7 @@ export const renderPhotoOnCanvas = async (
    * "A clears, A awaits, B clears, B awaits, A paints, B paints" — B's
    * `drawImage` then composited source-over onto A's already effect-processed
    * pixels. Opaque JPEGs hide it because the draw covers the buffer, but
-   * `isValidImageFile` also accepts PNG, and in a PNG's transparent regions the
+   * the import also accepts PNG, and in a PNG's transparent regions the
    * brightness/contrast pass would be applied twice.
    */
   const resetScratch = () => {

@@ -154,26 +154,38 @@
     "clickOrDrop": "Klikněte, přetáhněte nebo vložte (Ctrl+V) obrázky",
     "dropImages": "Přetáhněte obrázky sem",
     "processing": "Zpracovávání fotografií...",
-    "invalidFileType": "Neplatný typ souboru. Použijte pouze JPEG nebo PNG soubory.",
-    "dropPhotosHere": "Přetáhněte {{count}} {{photoText}} sem",
-    "photo": "fotografii",
-    "photos": "fotografií",
     "slotsAvailable": "{{count}} {{slotText}} k dispozici",
     "slot": "místo",
     "slots": "míst",
     "electronDialogFailed": "Výběr fotek se nepodařilo otevřít. Zkuste to znovu, nebo přetáhněte soubory z Průzkumníka.",
-    "allFilesFailed": "Žádnou z {{count}} vybraných fotek se nepodařilo načíst. Ověřte, že soubory existují a jsou ve formátu JPEG/PNG do 30 MB.",
-    "partialImport": "Načteno {{success}} z {{total}} fotek. {{failed}} se nepodařilo přečíst (poškozené, příliš velké nebo nejde o JPEG/PNG).",
     "workingDirPersistFailed": "Fotky byly načteny, ale pracovní složku se nepodařilo uložit pro příští použití.",
     "clipboardEmpty": "Není co vložit — ve schránce nejsou žádné fotky JPEG/PNG ani odkazy na soubory.",
     "clipboardReadFailed": "Schránku se nepodařilo přečíst. Zkuste fotky znovu zkopírovat, nebo je přetáhněte z Průzkumníka.",
-    "clipboardAllFailed": "Žádnou z {{count}} vložených položek se nepodařilo načíst (špatný formát, příliš velké nebo nejde o JPEG/PNG).",
-    "clipboardPartial": "Vloženo {{success}} z {{total}} fotek. {{failed}} se nepodařilo přečíst (špatný formát, příliš velké nebo nejde o JPEG/PNG).",
     "addFilesFailed": "Fotky byly načteny, ale nepodařilo se je uložit. Zkuste to znovu nebo zkontrolujte volné místo."
   },
   "importControl": {
     "label": "Načíst fotky",
     "tooltip": "Klikněte pro výběr fotek, přetáhněte sem, nebo vložte přes Ctrl+V"
+  },
+  "importResult": {
+    "onSheet": "{{count}} na archu",
+    "inTray": "{{count}} v Kandidátech",
+    "nothing": "Žádná fotka nebyla přidána",
+    "trayHint": "Fotky v Kandidátech se netisknou. Na arch je dostanete přetažením do políčka.",
+    "lastIsFp": "Poslední fotka na archu se tiskne jako FP. Zkontrolujte, zda je to ta správná.",
+    "notAdded": "Nepřidáno: {{count}}",
+    "more": "a další ({{count}})",
+    "heicHint": "JPG získáte tak, že fotku otevřete v počítači a uložíte jako JPG. Aby iPhone fotil rovnou do JPG, zvolte v něm Nastavení › Fotoaparát › Formáty › Nejkompatibilnější.",
+    "reason": {
+      "heic": "Formát HEIC z iPhonu:",
+      "too-large": "Větší než 20 MB:",
+      "too-many": "Najednou jde vybrat nejvýš 200 fotek, tyto přidejte zvlášť:",
+      "unsupported": "Není to fotka JPG ani PNG:",
+      "damaged": "Poškozený soubor, obrázek nejde zobrazit:",
+      "empty": "Prázdný soubor:",
+      "unreadable": "Soubor nejde otevřít, zkuste ho zkopírovat do počítače:",
+      "duplicate": "Už v soutěži je:"
+    }
   },
   "photo": {
     "clickToEdit": "Klikněte pro úpravu",
@@ -244,7 +256,6 @@
   },
   "errors": {
     "noActiveCompetition": "Není zvolena žádná aktivní soutěž, do které by šlo přidat fotografie.",
-    "setOverCapacity": "Sada už obsahuje {{current}} fotografií, ale aktuální limit je {{cap}}. Načtěte soutěž znovu nebo nejprve odeberte fotografie, než budete přidávat další.",
     "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
     "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu.",
     "competitionCreateFailed": "Novou soutěž se nepodařilo vytvořit. Zkuste to prosím znovu.",
@@ -265,8 +276,6 @@
     "hideRejects": "Skrýt vyřazené",
     "emptyHint": "Sem přetáhněte další fotografie — kteroukoli pak přetáhněte do políčka, aby se dostala do tisku",
     "dragHint": "Přetáhněte miniaturu na prázdné políčko, nebo použijte tlačítka pod každou fotografií.",
-    "smartDropToast": "Přidáno {{count}} fotografií do Kandidátů — přetáhněte kteroukoli do políčka, aby se dostala do tisku.",
-    "duplicatesSkipped": "Přeskočeno již importovaných fotografií: {{count}}.",
     "crossSetHint": "Přesun mezi sadami jde přes Kandidáty. Přetáhněte fotografii nejprve sem a pak do druhé sady.",
     "allFiltered": "Všichni kandidáti jsou skryti filtrem.",
     "thumbMissing": "Obrázek není k dispozici",

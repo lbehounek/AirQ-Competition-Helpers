@@ -8,9 +8,8 @@
 import type { ApiPhoto } from '../types/api';
 
 /** SHA-1 hex of a file's bytes. Same algorithm as map-corridors' computeContentHash. */
-export async function computeFileContentHash(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
-  // Hash a VIEW over the buffer, not the raw ArrayBuffer — matching
+export async function hashBytes(content: Uint8Array<ArrayBuffer>): Promise<string> {
+  // The argument is a VIEW, not the raw ArrayBuffer — matching
   // map-corridors' computeContentHash, which this is supposed to mirror.
   // `crypto.subtle.digest` validates its argument by internal type, so an
   // ArrayBuffer produced in a different realm (jsdom's File polyfill under
@@ -18,7 +17,7 @@ export async function computeFileContentHash(file: File): Promise<string> {
   // Buffer, TypedArray, or DataView" — 19 tests fail in CI while passing on a
   // developer machine. A Uint8Array view costs nothing and is accepted
   // everywhere; browsers were never affected.
-  const hash = await crypto.subtle.digest('SHA-1', new Uint8Array(buf));
+  const hash = await crypto.subtle.digest('SHA-1', content);
   const bytes = new Uint8Array(hash);
   let hex = '';
   for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
@@ -56,33 +55,8 @@ export function collectSessionContentHashes(session: ContentHashSession | null |
   return hashes;
 }
 
+/** A file that passed the check, with the hash of its bytes. */
 export interface FileWithHash {
   file: File;
   contentHash: string;
-}
-
-/**
- * Split incoming files into the ones to keep and the duplicates to drop. A file
- * is a duplicate when its content hash matches one already in the session
- * (`existingHashes`) OR an earlier file in this same batch — first occurrence
- * wins, mirroring importPhotosToStorage. Hashing is sequential to keep that
- * "first wins" order deterministic; batches are small.
- */
-export async function partitionFilesByContentHash(
-  files: File[],
-  existingHashes: ReadonlySet<string>,
-): Promise<{ fresh: FileWithHash[]; duplicates: File[] }> {
-  const seen = new Set<string>(existingHashes);
-  const fresh: FileWithHash[] = [];
-  const duplicates: File[] = [];
-  for (const file of files) {
-    const contentHash = await computeFileContentHash(file);
-    if (seen.has(contentHash)) {
-      duplicates.push(file);
-    } else {
-      seen.add(contentHash);
-      fresh.push({ file, contentHash });
-    }
-  }
-  return { fresh, duplicates };
 }

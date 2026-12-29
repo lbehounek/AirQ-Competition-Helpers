@@ -12,6 +12,7 @@ const { createCompetitionLibrary, requireCompetition } = require('./lib/competit
 const { openExternalSafely, handleNavigation } = require('./lib/externalUrl');
 const { buildTokenDialogHtml } = require('./lib/tokenDialog');
 const { APP_FOLDERS, resolveAppUrl } = require('./lib/appFiles');
+const { MAX_PHOTO_BYTES, MAX_PHOTOS_AT_ONCE, inspectPhotoFile } = require('./lib/photoFiles');
 
 // What was repaired and the user has not acknowledged yet, by kind: `index` (the
 // list of competitions) and `config` (settings with the map keys). A repair can
@@ -489,10 +490,9 @@ safeHandle('sample-clear-pending', afterSample(async (_event, competitionId) => 
 // preceding `open-photos` dialog. Without this, a compromised renderer
 // (XSS via untrusted KML, image EXIF, or Mapbox-injected content) could
 // call `readPhotoFile('C:\\Users\\…\\.ssh\\id_rsa')` and exfiltrate any
-// readable file <30 MB. Resetting on `will-navigate` and window destruction
+// readable file of up to 20 MB. Resetting on `will-navigate` and window destruction
 // ensures the allowlist can't outlive the picker context.
 const photoOpenAllowlist = new Set();
-const PHOTO_OPEN_HARD_CAP = 200;
 
 // Set keys are byte-equal compared, but NTFS is case-insensitive and
 // filenames with combining marks can round-trip through Electron in
@@ -813,24 +813,27 @@ safeHandle('save-map-image', async (event, imageData, defaultDir, fileNameArg) =
 // allowlist gates the follow-up `read-photo-file` calls so a compromised
 // renderer can't ask for arbitrary files outside what the user just
 // explicitly selected.
-safeHandle('open-photos', async (event, defaultDir, maxFiles) => {
+//
+// Every picked file comes back, in `paths` or, above the limit, in `omitted`. The
+// page used to send the number of free places and the selection was cut to it
+// without a word (LPH-12, 2026-12-29); now it places the photos itself.
+safeHandle('open-photos', async (event, defaultDir) => {
   const startDir = validateUserDir(defaultDir) || app.getPath('pictures');
+  const names = menuTranslations[currentMenuLocale] || menuTranslations.cs;
   const result = await dialog.showOpenDialog(mainWindow, {
     defaultPath: startDir,
     filters: [
-      { name: 'Images', extensions: ['jpg', 'jpeg', 'png'] },
+      { name: names.photos, extensions: ['jpg', 'jpeg', 'png'] },
+      // HEIC photos are invisible under the first one, and the user would look for
+      // them in vain. Chosen here, they are refused with a hint how to get a JPG.
+      { name: names.allFiles, extensions: ['*'] },
     ],
     properties: ['openFile', 'multiSelections'],
   });
-  if (result.canceled || !result.filePaths || !result.filePaths.length) return [];
-  // Hard server-side ceiling stops a renderer-supplied `maxFiles` of
-  // Number.MAX_SAFE_INTEGER from causing the renderer to OOM trying to
-  // base64-decode hundreds of 30 MB files in a row. Renderer-side cap is
-  // still applied first when valid (slot capacity).
-  const requested = (typeof maxFiles === 'number' && maxFiles > 0)
-    ? Math.min(maxFiles, PHOTO_OPEN_HARD_CAP)
-    : PHOTO_OPEN_HARD_CAP;
-  const picked = result.filePaths.slice(0, requested);
+  if (result.canceled || !result.filePaths || !result.filePaths.length) return { paths: [], omitted: [] };
+  // The ceiling stops the renderer from running out of memory over hundreds of
+  // base64-decoded photos.
+  const picked = result.filePaths.slice(0, MAX_PHOTOS_AT_ONCE);
   // Each `open-photos` call replaces the allowlist with its own picks.
   // Renderer pattern is `openPhotos() → await Promise.all(readPhotoFile…)`,
   // so the previous batch's reads are always finished before a new
@@ -841,17 +844,18 @@ safeHandle('open-photos', async (event, defaultDir, maxFiles) => {
   for (const p of picked) {
     try { photoOpenAllowlist.add(normalizePathKey(path.resolve(p))); } catch { /* ignore */ }
   }
-  return picked;
+  return { paths: picked, omitted: result.filePaths.slice(MAX_PHOTOS_AT_ONCE) };
 });
 
 // Read a single photo file from disk and return base64 + metadata so the
-// renderer can construct a File object. Three layers of validation:
+// renderer can construct a File object, or `{ refused: reason }` for a file the
+// editor does not take. Three layers of validation:
 // 1) The path must be in `photoOpenAllowlist` (set by a prior `open-photos`).
 // 2) `lstat` rejects symlinks so a malicious symlink under the user's
 //    Pictures folder can't redirect to ~/.ssh/id_rsa.
-// 3) Extension is whitelisted explicitly — the dialog filter is UI only;
-//    on Windows users can type `*.*` and pick anything.
-const ALLOWED_PHOTO_EXTS = new Set(['.jpg', '.jpeg', '.png']);
+// 3) The extension or the content must be that of a photo — the dialog filter
+//    is UI only, the user can pick anything.
+// 2 and 3 are in `lib/photoFiles.js`.
 safeHandle('read-photo-file', async (event, filePath) => {
   if (typeof filePath !== 'string' || !filePath) {
     throw new Error('Invalid file path');
@@ -871,24 +875,9 @@ safeHandle('read-photo-file', async (event, filePath) => {
   if (!photoOpenAllowlist.has(normalizePathKey(abs))) {
     throw new Error('File not in allowlist');
   }
-  // `lstat` does NOT follow symlinks, so a symlink targeting a sensitive
-  // file outside the allowlist is rejected here even if its parent dir
-  // was legitimately picked. `readFileSync` later WOULD follow the link.
-  let lst;
-  try { lst = fs.lstatSync(abs); } catch { throw new Error('File not found'); }
-  if (lst.isSymbolicLink()) throw new Error('Symlinks not allowed');
-  if (!lst.isFile()) throw new Error('File not found');
-  // 30 MB cap — same order of magnitude as the 20 MB renderer-side check
-  // in `isValidImageFile`, with a little headroom for the base64 round-trip.
-  if (lst.size > 30 * 1024 * 1024) {
-    throw new Error('File too large');
-  }
-  const ext = path.extname(abs).toLowerCase();
-  if (!ALLOWED_PHOTO_EXTS.has(ext)) {
-    throw new Error('Unsupported image type');
-  }
+  const { mimeType, refused } = inspectPhotoFile(abs);
+  if (refused) return { refused };
   const buffer = fs.readFileSync(abs);
-  const mimeType = ext === '.png' ? 'image/png' : 'image/jpeg';
   return {
     name: path.basename(abs),
     mimeType,
@@ -979,51 +968,31 @@ function readClipboardFilePaths() {
 //   • `image`: raw bitmap from a screenshot or browser "Copy image" — the
 //              renderer constructs a File directly without another IPC hop.
 //
-// Path validation mirrors `read-photo-file` (ext allowlist, no symlinks,
-// 30 MB cap, real on-disk file) — done up front so we don't seed the
-// allowlist with anything we wouldn't read anyway.
-//
-// `maxFiles` mirrors `open-photos` so the renderer can cap by available
-// slot capacity. The hard cap (PHOTO_OPEN_HARD_CAP) still applies as a
-// floor of last resort against a renderer that sends `Infinity`.
-safeHandle('read-clipboard-photos', async (event, maxFiles) => {
+// Path validation is that of `read-photo-file` (`lib/photoFiles.js`), done up
+// front so we don't seed the allowlist with anything we wouldn't read anyway.
+// Every other path is in `rejected`, also those above the limit.
+safeHandle('read-clipboard-photos', async () => {
   const rawPaths = readClipboardFilePaths();
   if (rawPaths.length > 0) {
-    const requested = (typeof maxFiles === 'number' && maxFiles > 0)
-      ? Math.min(maxFiles, PHOTO_OPEN_HARD_CAP)
-      : PHOTO_OPEN_HARD_CAP;
     const accepted = [];
     const rejected = [];
     for (const raw of rawPaths) {
-      if (accepted.length >= requested) break;
       if (typeof raw !== 'string' || !raw || raw.length > MAX_USER_PATH_LEN) {
-        rejected.push({ path: raw, reason: 'invalid' });
+        rejected.push({ path: raw, reason: 'unreadable' });
         continue;
       }
       let abs;
-      try { abs = path.resolve(raw); } catch { rejected.push({ path: raw, reason: 'invalid' }); continue; }
+      try { abs = path.resolve(raw); } catch { rejected.push({ path: raw, reason: 'unreadable' }); continue; }
       // UNC / device-namespace gate. Must run BEFORE lstat — on Windows,
       // `fs.lstatSync('\\\\attacker\\share\\x.jpg')` triggers the SMB
       // redirector, leaking the user's NTLMv2 hash to the attacker
       // regardless of whether the eventual read succeeds. A clipboard
       // payload from a hostile app (RDP clipboard sync, malicious browser
       // ext, Total Commander plugin) is an entirely realistic source.
-      if (!isSafeStartDir(abs)) { rejected.push({ path: raw, reason: 'invalid' }); continue; }
-      const ext = path.extname(abs).toLowerCase();
-      if (!ALLOWED_PHOTO_EXTS.has(ext)) {
-        rejected.push({ path: raw, reason: 'unsupported-type' });
-        continue;
-      }
-      let lst;
-      try { lst = fs.lstatSync(abs); } catch { rejected.push({ path: raw, reason: 'not-found' }); continue; }
-      if (lst.isSymbolicLink()) { rejected.push({ path: raw, reason: 'symlink' }); continue; }
-      if (!lst.isFile()) { rejected.push({ path: raw, reason: 'not-file' }); continue; }
-      // 20 MB matches the renderer's `isValidImageFile` filter and the OPFS
-      // session ceiling. The 30 MB headroom on `read-photo-file` exists for
-      // older import paths; here, accepting a 25 MB file would just have it
-      // silently filtered out by the renderer's filter with no user
-      // feedback. Aligning at 20 MB keeps the count in the toast honest.
-      if (lst.size > 20 * 1024 * 1024) { rejected.push({ path: raw, reason: 'too-large' }); continue; }
+      if (!isSafeStartDir(abs)) { rejected.push({ path: raw, reason: 'unreadable' }); continue; }
+      const { refused } = inspectPhotoFile(abs);
+      if (refused) { rejected.push({ path: raw, reason: refused }); continue; }
+      if (accepted.length >= MAX_PHOTOS_AT_ONCE) { rejected.push({ path: raw, reason: 'too-many' }); continue; }
       accepted.push(abs);
     }
     // Merge into the allowlist — do NOT clear first. `open-photos` clears
@@ -1032,7 +1001,7 @@ safeHandle('read-clipboard-photos', async (event, maxFiles) => {
     // fire while a previous batch's `read-photo-file` calls are still in
     // flight. Clearing here would invalidate those in-flight reads and
     // surface as a spurious "File not in allowlist" partial failure. The
-    // set is bounded by PHOTO_OPEN_HARD_CAP per batch and entries are
+    // set is bounded by MAX_PHOTOS_AT_ONCE per batch and entries are
     // cheap; drop normalize-failures into `rejected` instead of silently
     // mismatching the returned `accepted` array with what's reachable.
     const finalAccepted = [];
@@ -1041,7 +1010,7 @@ safeHandle('read-clipboard-photos', async (event, maxFiles) => {
         photoOpenAllowlist.add(normalizePathKey(p));
         finalAccepted.push(p);
       } catch (err) {
-        rejected.push({ path: p, reason: 'normalize-failed' });
+        rejected.push({ path: p, reason: 'unreadable' });
       }
     }
     return { kind: 'paths', paths: finalAccepted, rejected };
@@ -1053,14 +1022,17 @@ safeHandle('read-clipboard-photos', async (event, maxFiles) => {
     const img = clipboard.readImage();
     if (img && !img.isEmpty()) {
       const png = img.toPNG();
-      // 20 MB ceiling matches the renderer's `isValidImageFile` so a paste
-      // accepted here never silently disappears from the user's count, and
-      // a screenshot of a 30k-monitor wall can't spike main's memory.
-      if (png && png.length > 0 && png.length <= 20 * 1024 * 1024) {
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const name = `pasted-${stamp}.png`;
+      // Refused by name instead of "nothing to paste": a copied photo easily
+      // gets this big as a PNG.
+      if (png && png.length > MAX_PHOTO_BYTES) {
+        return { kind: 'paths', paths: [], rejected: [{ path: name, reason: 'too-large' }] };
+      }
+      if (png && png.length > 0) {
         return {
           kind: 'image',
-          name: `pasted-${stamp}.png`,
+          name,
           mimeType: 'image/png',
           base64: png.toString('base64'),
         };
@@ -1219,6 +1191,9 @@ function showMapyTokenDialog() {
 // into the page as it is; its <a id="link"> opens the provider's page.
 const menuTranslations = {
   en: {
+    // Kinds of files offered in the window for choosing photos.
+    photos: 'Photos (JPG, PNG)',
+    allFiles: 'All files',
     navigation: 'Navigation',
     home: 'Home',
     photoHelper: 'Photo Editor',
@@ -1248,6 +1223,8 @@ const menuTranslations = {
     aboutDetail: 'Desktop application for FAI Rally Flying competitions.'
   },
   cs: {
+    photos: 'Fotky (JPG, PNG)',
+    allFiles: 'Všechny soubory',
     navigation: 'Navigace',
     home: 'Domů',
     photoHelper: 'Foto editor',

@@ -11,7 +11,7 @@ import {
 // implementation silently swallowed per-file read failures (4 of 9
 // photos vanish without a peep) AND silently swallowed dialog errors
 // (click → nothing). These tests pin the failure-surfacing contract:
-// failures land in `result.failures`, never lost.
+// failures land in `result.refused`, never lost.
 
 type ElectronAPI = NonNullable<Window['electronAPI']>;
 
@@ -133,21 +133,21 @@ describe('openPhotosViaElectron', () => {
 
   it('returns empty result when electronAPI is unavailable (web build)', async () => {
     setElectronAPI(undefined);
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
     expect(result.files).toEqual([]);
-    expect(result.failures).toEqual([]);
+    expect(result.refused).toEqual([]);
     expect(result.cancelled).toBe(true);
   });
 
   it('returns empty result when openPhotos returns []', async () => {
     setElectronAPI({
-      openPhotos: vi.fn(async () => []),
+      openPhotos: vi.fn(async () => ({ paths: [] as string[], omitted: [] })),
       readPhotoFile: vi.fn(),
       competitions: { setWorkingDir: vi.fn() },
     });
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
     expect(result.files).toEqual([]);
-    expect(result.failures).toEqual([]);
+    expect(result.refused).toEqual([]);
     expect(result.cancelled).toBe(true);
   });
 
@@ -160,15 +160,15 @@ describe('openPhotosViaElectron', () => {
       base64: btoa('fake-bytes'),
     }));
     setElectronAPI({
-      openPhotos: vi.fn(async () => [path1, path2]),
+      openPhotos: vi.fn(async () => ({ paths: [path1, path2], omitted: [] })),
       readPhotoFile,
       competitions: { setWorkingDir: vi.fn(async () => undefined) },
     });
 
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
 
     expect(result.files).toHaveLength(2);
-    expect(result.failures).toEqual([]);
+    expect(result.refused).toEqual([]);
     expect(result.cancelled).toBe(false);
     expect(result.files[0].name).toBe('a.jpg');
     expect(result.files[1].name).toBe('b.png');
@@ -179,7 +179,7 @@ describe('openPhotosViaElectron', () => {
   it('captures per-file failures without losing successes (partial import)', async () => {
     const setWorkingDir = vi.fn(async () => undefined);
     setElectronAPI({
-      openPhotos: vi.fn(async () => ['/a.jpg', '/b.jpg', '/c.jpg']),
+      openPhotos: vi.fn(async () => ({ paths: ['/a.jpg', '/b.jpg', '/c.jpg'], omitted: [] })),
       readPhotoFile: vi.fn(async (p: string) => {
         if (p === '/b.jpg') throw new Error('EACCES');
         return { name: p.slice(1), mimeType: 'image/jpeg', base64: btoa('x') };
@@ -187,30 +187,44 @@ describe('openPhotosViaElectron', () => {
       competitions: { setWorkingDir },
     });
 
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
 
     expect(result.files).toHaveLength(2);
-    expect(result.failures).toHaveLength(1);
-    expect(result.failures[0].path).toBe('/b.jpg');
-    expect((result.failures[0].error as Error).message).toBe('EACCES');
+    expect(result.refused).toEqual([{ name: 'b.jpg', reason: 'unreadable' }]);
     // Working dir is still persisted — we use the FIRST SUCCESSFUL
     // path's dirname, not the failed one.
     expect(setWorkingDir).toHaveBeenCalledWith('test-comp', '/');
   });
 
-  it('treats a null/empty readPhotoFile response as a failure', async () => {
+  it('treats a readPhotoFile answer without a photo as a refused file', async () => {
     const setWorkingDir = vi.fn(async () => undefined);
     setElectronAPI({
-      openPhotos: vi.fn(async () => ['/x.jpg']),
-      readPhotoFile: vi.fn(async () => null),
+      openPhotos: vi.fn(async () => ({ paths: ['/x.jpg'], omitted: [] })),
+      readPhotoFile: vi.fn(async () => ({ refused: 'unreadable' })),
       competitions: { setWorkingDir },
     });
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
     expect(result.files).toEqual([]);
-    expect(result.failures).toHaveLength(1);
-    expect(result.failures[0].path).toBe('/x.jpg');
+    expect(result.refused).toEqual([{ name: 'x.jpg', reason: 'unreadable' }]);
     // No successful reads → don't persist a workingDir we couldn't import from.
     expect(setWorkingDir).not.toHaveBeenCalled();
+  });
+
+  it('LPH-12: passes on why a file was refused, and the ones above the limit (2026-12-29)', async () => {
+    setElectronAPI({
+      openPhotos: vi.fn(async () => ({
+        paths: ['C:\\Foto\\big.jpg', 'C:\\Foto\\IMG_1.HEIC', 'C:\\Foto\\odd.jpg'], omitted: ['C:\\Foto\\p201.jpg'],
+      })),
+      readPhotoFile: vi.fn(async (p: string) => ({
+        refused: p.endsWith('big.jpg') ? 'too-large' : p.endsWith('HEIC') ? 'unsupported' : 'something new',
+      })),
+    });
+    expect((await openPhotosViaElectron()).refused).toEqual([
+      { name: 'big.jpg', reason: 'too-large' },
+      { name: 'IMG_1.HEIC', reason: 'heic' },
+      { name: 'odd.jpg', reason: 'unreadable' },
+      { name: 'p201.jpg', reason: 'too-many' },
+    ]);
   });
 
   it('does NOT persist workingDir when ALL reads fail', async () => {
@@ -219,15 +233,15 @@ describe('openPhotosViaElectron', () => {
     // having trouble with.
     const setWorkingDir = vi.fn(async () => undefined);
     setElectronAPI({
-      openPhotos: vi.fn(async () => ['/bad/a.jpg', '/bad/b.jpg']),
+      openPhotos: vi.fn(async () => ({ paths: ['/bad/a.jpg', '/bad/b.jpg'], omitted: [] })),
       readPhotoFile: vi.fn(async () => { throw new Error('EACCES'); }),
       competitions: { setWorkingDir },
     });
 
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
 
     expect(result.files).toEqual([]);
-    expect(result.failures).toHaveLength(2);
+    expect(result.refused).toHaveLength(2);
     expect(setWorkingDir).not.toHaveBeenCalled();
   });
 
@@ -236,7 +250,7 @@ describe('openPhotosViaElectron', () => {
     // dirname is what we persist, NOT the failed leading file's dirname.
     const setWorkingDir = vi.fn(async () => undefined);
     setElectronAPI({
-      openPhotos: vi.fn(async () => ['/bad/a.jpg', '/good/b.jpg', '/good/c.jpg']),
+      openPhotos: vi.fn(async () => ({ paths: ['/bad/a.jpg', '/good/b.jpg', '/good/c.jpg'], omitted: [] })),
       readPhotoFile: vi.fn(async (p: string) => {
         if (p === '/bad/a.jpg') throw new Error('EACCES');
         return { name: p.split('/').pop()!, mimeType: 'image/jpeg', base64: btoa('x') };
@@ -244,7 +258,7 @@ describe('openPhotosViaElectron', () => {
       competitions: { setWorkingDir },
     });
 
-    await openPhotosViaElectron(9);
+    await openPhotosViaElectron();
 
     expect(setWorkingDir).toHaveBeenCalledWith('test-comp', '/good');
   });
@@ -252,18 +266,18 @@ describe('openPhotosViaElectron', () => {
   it('flags workingDirPersistFailed when setWorkingDir rejects', async () => {
     const setWorkingDir = vi.fn(async () => { throw new Error('EACCES on config.json'); });
     setElectronAPI({
-      openPhotos: vi.fn(async () => ['/photos/img.jpg']),
+      openPhotos: vi.fn(async () => ({ paths: ['/photos/img.jpg'], omitted: [] })),
       readPhotoFile: vi.fn(async () => ({
         name: 'img.jpg', mimeType: 'image/jpeg', base64: btoa('x'),
       })),
       competitions: { setWorkingDir },
     });
 
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
 
     // Import itself succeeded — failure is on persistence side only.
     expect(result.files).toHaveLength(1);
-    expect(result.failures).toEqual([]);
+    expect(result.refused).toEqual([]);
     expect(result.workingDirPersistFailed).toBe(true);
   });
 
@@ -271,21 +285,21 @@ describe('openPhotosViaElectron', () => {
     setUrlSearch('?foo=bar');
     const setWorkingDir = vi.fn();
     setElectronAPI({
-      openPhotos: vi.fn(async () => ['/x.jpg']),
+      openPhotos: vi.fn(async () => ({ paths: ['/x.jpg'], omitted: [] })),
       readPhotoFile: vi.fn(async () => ({
         name: 'x.jpg', mimeType: 'image/jpeg', base64: btoa('x'),
       })),
       competitions: { setWorkingDir },
     });
 
-    const result = await openPhotosViaElectron(9);
+    const result = await openPhotosViaElectron();
 
     expect(result.files).toHaveLength(1);
     expect(setWorkingDir).not.toHaveBeenCalled();
   });
 
   it('seeds the dialog with the persisted workingDir when getWorkingDir returns one', async () => {
-    const openPhotos = vi.fn(async () => []);
+    const openPhotos = vi.fn(async () => ({ paths: [] as string[], omitted: [] }));
     setElectronAPI({
       openPhotos,
       readPhotoFile: vi.fn(),
@@ -295,13 +309,13 @@ describe('openPhotosViaElectron', () => {
       },
     });
 
-    await openPhotosViaElectron(9);
+    await openPhotosViaElectron();
 
-    expect(openPhotos).toHaveBeenCalledWith('/persisted/dir', 9);
+    expect(openPhotos).toHaveBeenCalledWith('/persisted/dir');
   });
 
   it('falls back to undefined defaultDir when getWorkingDir rejects', async () => {
-    const openPhotos = vi.fn(async () => []);
+    const openPhotos = vi.fn(async () => ({ paths: [] as string[], omitted: [] }));
     setElectronAPI({
       openPhotos,
       readPhotoFile: vi.fn(),
@@ -311,9 +325,9 @@ describe('openPhotosViaElectron', () => {
       },
     });
 
-    await openPhotosViaElectron(9);
+    await openPhotosViaElectron();
 
-    expect(openPhotos).toHaveBeenCalledWith(undefined, 9);
+    expect(openPhotos).toHaveBeenCalledWith(undefined);
     // getWorkingDir failure should be debug-level, NOT user-facing
     expect(consoleDebugSpy).toHaveBeenCalled();
   });

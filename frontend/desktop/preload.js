@@ -92,11 +92,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   savePdf: (base64Data, fileName, defaultDir) =>
     ipcRenderer.invoke('save-pdf', base64Data, fileName, defaultDir),
 
-  // Photo import via native open dialog. Returns the list of file paths
-  // the user picked (capped at maxFiles). Renderer then calls
-  // `readPhotoFile` for each path to reconstruct File objects.
-  openPhotos: (defaultDir, maxFiles) =>
-    ipcRenderer.invoke('open-photos', defaultDir, maxFiles),
+  // Photo import via native open dialog. Returns `{ paths, omitted }`: what the
+  // user picked, and the files above the limit of 200. Renderer then calls
+  // `readPhotoFile` for each path to reconstruct File objects; it answers
+  // `{ refused: reason }` for a file the editor does not take.
+  openPhotos: (defaultDir) => ipcRenderer.invoke('open-photos', defaultDir),
   readPhotoFile: (filePath) => ipcRenderer.invoke('read-photo-file', filePath),
 
   // Read photos pasted from the OS clipboard. Returns one of:
@@ -108,7 +108,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   //     — raw bitmap from a screenshot or browser "Copy image". The
   //       renderer constructs a File directly; no follow-up IPC needed.
   //   { kind: 'empty' } — clipboard has nothing we can use.
-  readClipboardPhotos: (maxFiles) => ipcRenderer.invoke('read-clipboard-photos', maxFiles),
+  readClipboardPhotos: () => ipcRenderer.invoke('read-clipboard-photos'),
 
   // Save KML text via native save dialog. The renderer passes the directory
   // the source KML was imported from (see `getPathForFile`) so the export

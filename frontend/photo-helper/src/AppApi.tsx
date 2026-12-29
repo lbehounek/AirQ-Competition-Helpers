@@ -32,9 +32,13 @@ import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSy
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
+import { useDropAnywhere } from './hooks/useDropAnywhere';
+import { useImportMessage } from './hooks/useImportMessage';
+import type { OnPhotoFiles } from './hooks/usePhotoDropZone';
+import type { RefusedFile } from './photoImport/checkPhotoFiles';
 import { ShellBar, TourOffer, type ShellLocale, type ShellSaveStatus, type ShellStep } from '@airq/shared-shell';
 import { countBucket, saveFailureReporter, track, type TourStart, type UsageEvents } from '@airq/shared-usage';
-import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportPhotosAdded, reportStartFailure } from './usageReports';
+import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import { getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { getLabelingMode } from '@airq/shared-discipline';
@@ -49,6 +53,7 @@ import { TurningPointLayout } from './components/TurningPointLayout';
 import { LayoutModeSelector } from './components/LayoutModeSelector';
 import { CandidateTray } from './components/CandidateTray';
 import { ImportPhotosControl } from './components/ImportPhotosControl';
+import { PhotoImportMessage } from './components/PhotoImportMessage';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
 import { LabelCheckDialog } from './components/LabelCheckDialog';
@@ -116,6 +121,7 @@ function AppApi() {
     updateStorageStats,
     // Candidate pool operations (see docs/CANDIDATE_PHOTOS.md)
     addPhotosToCandidates,
+    savingPhotos,
     addExistingCandidate,
     importPickToSets,
     reconcilePlacedToSets,
@@ -431,16 +437,9 @@ function AppApi() {
   if (exportQuestion === 'labels' && !labelProblems) setExportQuestion(null);
   if (exportQuestion === 'waitingTurning' && missingTurningIds.length === 0) setExportQuestion(null);
 
-  // Snackbar shown when smart-drop routes a slot-targeted batch into the
-  // candidate tray (because the batch exceeded remaining slot capacity).
-  // First dev-test feedback 2026-05-12: the routing was silent and felt
-  // like the photos "disappeared" from the user's perspective.
-  const [dropToast, setDropToast] = useState<{ count: number } | null>(null);
-
-  // Snackbar shown when "Add photos" skips files already in the session
-  // (content-hash re-import dedup, ADR-020) — so fewer-than-selected photos
-  // appearing isn't a mystery.
-  const [dupToast, setDupToast] = useState<{ count: number } | null>(null);
+  // Every import of files runs through this, and it holds the one message about
+  // what became of them.
+  const { report: importReport, close: closeImportMessage, runImport } = useImportMessage();
 
   // Friendly, actionable surface for a PDF export failure (replaces a raw
   // native alert showing the technical message). Most failures are "a photo
@@ -472,39 +471,22 @@ function AppApi() {
   // snackbar replaces the previous blocking `alert()` and is i18n-friendly.
   const [cleanupErrorToast, setCleanupErrorToast] = useState<string | null>(null);
 
-  // Wrapper around the hook's `addPhotosToSet` that surfaces the smart-drop
-  // routing result. Calling sites stay simple — they just pass files + set.
-  // The hook owns error reporting via `setError` → global Alert (PR #62
-  // review IMP-8: dropped dead AppApi try/catch); we just react to the
-  // 'ok'-arm tray-routing for the toast.
-  const handleAddToSet = async (files: File[], setKey: 'set1' | 'set2') => {
-    const result = await addPhotosToSet(files, setKey);
-    if (result?.kind === 'ok') reportPhotosAdded('drop', result.count, result.routedTo === 'tray' ? 'tray' : 'set');
-    if (result?.kind === 'ok' && result.routedTo === 'tray' && result.count > 0) {
-      setDropToast({ count: result.count });
-    }
-  };
+  // The three ways files get in. `refused` are files the Windows app turned down
+  // already; the hook checks the rest, places them, and says what it did.
+  const handleAddToSet = (setKey: 'set1' | 'set2', files: File[], refused?: RefusedFile[]) =>
+    runImport({ add: () => addPhotosToSet(files, setKey), refused, source: 'drop', aimedAt: 'sheet' });
 
-  // Wrapper around the hook's `addPhotosToCandidates` that surfaces the re-import
-  // dedup (ADR-020). The dedup happens hook-side for every caller; this only adds
-  // the toast at the user-facing import sites so a skipped duplicate isn't silent.
-  const handleAddCandidates = async (files: File[], source: UsageEvents['photos_added']['source']) => {
-    if (!addPhotosToCandidates) return;
-    const r = await addPhotosToCandidates(files);
-    if (r) reportPhotosAdded(source, r.added, 'tray');
-    if (r && r.duplicates > 0) setDupToast({ count: r.duplicates });
-  };
+  const handleAddCandidates = (
+    files: File[], refused: RefusedFile[] | undefined, source: UsageEvents['photos_added']['source'],
+    aimedAt: 'tray' | null = 'tray',
+  ) => runImport({ add: () => addPhotosToCandidates(files), refused, source, aimedAt });
 
-  // Initial drop for rally turning-point distributes across set1+set2; on total
-  // overflow the hook routes everything to the candidate tray. Surface the toast
-  // the same way `handleAddToSet` does (PR #62 review I1).
-  const handleInitialTurningPointDrop = async (files: File[]) => {
-    const result = await addPhotosToTurningPoint(files);
-    if (result?.kind === 'ok') reportPhotosAdded('drop', result.count, result.routedTo === 'tray' ? 'tray' : 'set');
-    if (result?.kind === 'ok' && result.routedTo === 'tray' && result.count > 0) {
-      setDropToast({ count: result.count });
-    }
-  };
+  // First drop on an empty turning-point sheet: fills page 1, then page 2 (rally).
+  const handleInitialTurningPointDrop = (files: File[], refused?: RefusedFile[]) =>
+    runImport({ add: () => addPhotosToTurningPoint(files), refused, source: 'drop', aimedAt: 'sheet' });
+
+  // Beside every target: nobody said which sheet, so the photos wait in Candidates.
+  useDropAnywhere((files) => { void handleAddCandidates(files, undefined, 'drop', null); });
 
   // Ctrl+V from Total Commander / Explorer / Finder, or from a screenshot
   // tool, lands here. Pasted photos go into the candidate tray (slotless
@@ -513,10 +495,8 @@ function AppApi() {
   // when initial drops overflow capacity. Disabled until a competition is
   // loaded so a pre-mount paste can't race the session bootstrap.
   const { pasteError, clearPasteError } = useClipboardPaste({
-    addFiles: (files) => {
-      void handleAddCandidates(files, 'paste');
-    },
-    disabled: !session || !addPhotosToCandidates,
+    addFiles: (files, refused) => handleAddCandidates(files, refused, 'paste'),
+    disabled: !session,
   });
 
   // selectedPhoto.setKey === 'candidates' for tray-source photos. The modal
@@ -793,7 +773,7 @@ function AppApi() {
       onPhotoRemove: (photoId: string) => handlePhotoRemoveStable(setKey, photoId),
       onPhotoClick: (photo: ApiPhoto) => handlePhotoClickStable(photo, setKey),
       onPhotoMove: (fromIndex: number, toIndex: number) => handlePhotoMoveStable(setKey, fromIndex, toIndex),
-      onFilesDropped: (files: File[]) => { void handleAddToSetStable(files, setKey); },
+      onFilesDropped: (...files: Parameters<OnPhotoFiles>) => { void handleAddToSetStable(setKey, ...files); },
       onCandidateDropped: (candidateId: string, slotIndex: number) =>
         handleCandidateDroppedStable(setKey, candidateId, slotIndex),
       onCandidateDroppedAtZero: (candidateId: string) =>
@@ -816,12 +796,12 @@ function AppApi() {
   // Turning-point layout takes the (setKey, …) shape directly, so it only needs
   // the dispatchers stabilized — it fans them out per set itself.
   const handleTurningPointFiles = useStableCallback(
-    (setKey: 'set1' | 'set2', files: File[]) => { void handleAddToSetStable(files, setKey); },
+    (setKey: 'set1' | 'set2', ...files: Parameters<OnPhotoFiles>) => { void handleAddToSetStable(setKey, ...files); },
   );
   const handleTurningPointInitialFiles = useMemo(
     () => (isPrecision
-      ? (files: File[]) => { void handleAddToSetStable(files, 'set1'); }
-      : (files: File[]) => { void handleInitialTurningPointDropStable(files); }),
+      ? (...files: Parameters<OnPhotoFiles>) => { void handleAddToSetStable('set1', ...files); }
+      : (...files: Parameters<OnPhotoFiles>) => { void handleInitialTurningPointDropStable(...files); }),
     [isPrecision, handleAddToSetStable, handleInitialTurningPointDropStable],
   );
   const handleTurningPointAddPlaceholder = useMemo(
@@ -1120,10 +1100,8 @@ function AppApi() {
             it's mode-specific. */}
         <ToolGroup label={t('actions.title')} labelHidden>
           <ImportPhotosControl
-            onFilesPicked={(files) => {
-              void handleAddCandidates(files, 'import');
-            }}
-            disabled={!addPhotosToCandidates}
+            onFilesPicked={(files, refused) => { void handleAddCandidates(files, refused, 'import'); }}
+            processing={savingPhotos}
           />
           {session.mode === 'track' && (
             <Button
@@ -1264,7 +1242,7 @@ function AppApi() {
           <Box data-tour="tray">
           <CandidateTray
             photos={candidatePhotos}
-            onAddFiles={(files) => { void handleAddCandidates(files, 'tray'); }}
+            onAddFiles={(files, refused) => { void handleAddCandidates(files, refused, 'tray'); }}
             onPhotoClick={handleCandidateClick}
             onSetFlag={(photoId, flag) => { if (setCandidateFlag) void setCandidateFlag(photoId, flag); }}
             onDelete={(photoId) => { if (removeCandidate) void removeCandidate(photoId); }}
@@ -1291,10 +1269,10 @@ function AppApi() {
             set1={session.sets.set1}
             set2={session.sets.set2}
             loading={loading}
+            processing={savingPhotos}
             error={error}
             onFilesDropped={handleTurningPointFiles}
-            /* Initial Rally drop can span 10-18 photos — distribute across
-               both sets instead of overflowing set1 invisibly. */
+            /* Initial Rally drop can span both pages. */
             onInitialFilesDropped={handleTurningPointInitialFiles}
             onPhotoClick={handlePhotoClickStable}
             onPhotoUpdate={handlePhotoUpdate}
@@ -1337,6 +1315,7 @@ function AppApi() {
                       // the router would send to the candidate tray instead.
                       maxPhotos={layoutMode === 'portrait' ? 10 : 9}
                       loading={loading}
+                      processing={savingPhotos}
                       error={error}
                       setKey="set1"
                       onCandidateDropped={set1Handlers.onCandidateDroppedAtZero}
@@ -1396,6 +1375,7 @@ function AppApi() {
                       onFilesDropped={set2Handlers.onFilesDropped}
                       maxPhotos={layoutMode === 'portrait' ? 10 : 9}
                       loading={loading}
+                      processing={savingPhotos}
                       error={error}
                       setKey="set2"
                       onCandidateDropped={set2Handlers.onCandidateDroppedAtZero}
@@ -1600,7 +1580,7 @@ function AppApi() {
       </Box>
 
       {/* On a phone it would lie under the messages at the bottom. */}
-      <TourOffer open={tourOffer && !(dropToast || dupToast || pdfError || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      <TourOffer open={tourOffer && !(importReport || pdfError || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal
@@ -1656,25 +1636,13 @@ function AppApi() {
         </Fade>
       </Modal>
 
-      {/* Smart-drop notification — surfaces silent batches routed to the
-          candidate tray so the user doesn't think their photos vanished. */}
-      <Snackbar
-        open={Boolean(dropToast)}
-        autoHideDuration={6000}
-        onClose={() => setDropToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={dropToast ? t('candidates.smartDropToast', { count: dropToast.count }) : ''}
-      />
-
-      {/* Re-import dedup notification — "Add photos" skipped files already in the
-          session, so the user doesn't think their pick silently vanished. */}
-      <Snackbar
-        open={Boolean(dupToast)}
-        autoHideDuration={6000}
-        onClose={() => setDupToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={dupToast ? t('candidates.duplicatesSkipped', { count: dupToast.count }) : ''}
-      />
+      {importReport && (
+        <PhotoImportMessage
+          report={importReport}
+          turningPoint={session.mode === 'turningpoint'}
+          onClose={closeImportMessage}
+        />
+      )}
 
       {/* PDF export failure — friendly, actionable surface that replaces the raw
           native alert. Stays up longer and is dismissible because the message
@@ -1710,7 +1678,7 @@ function AppApi() {
       />
 
       {/* Cleanup-dialog failure surface (PR #62 review IMP-5). Replaces a
-          blocking `alert()`; consistent with `dropToast`/`crossSetHint`
+          blocking `alert()`; consistent with the `crossSetHint`
           snackbars elsewhere in this view. */}
       <Snackbar
         open={Boolean(cleanupErrorToast)}

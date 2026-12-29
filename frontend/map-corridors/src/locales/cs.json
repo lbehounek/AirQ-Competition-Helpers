@@ -76,20 +76,21 @@
       "progress": "Importuji {{done}} z {{total}} fotek…",
       "success": "Naimportováno {{count}} fotek",
       "successOne": "Naimportována 1 fotka",
-      "partial": "Naimportováno {{ok}} z {{total}} — {{failed}} selhalo",
-      "failureHeic": "{{count}} fotek HEIC přeskočeno (nepodporováno)",
-      "failureHeicOne": "1 fotka HEIC přeskočena (nepodporováno)",
-      "failureCorrupt": "{{count}} fotek je poškozených nebo v nepodporovaném formátu",
-      "failureCorruptOne": "1 fotka je poškozená nebo v nepodporovaném formátu",
-      "failureRead": "{{count}} fotek se nepodařilo otevřít — zkontrolujte, že jsou stále dostupné, a načtěte je znovu",
-      "failureReadOne": "1 fotku se nepodařilo otevřít — zkontrolujte, že je stále dostupná, a načtěte ji znovu",
-      "failureStorage": "{{count}} fotek nelze uložit (úložiště)",
-      "failureStorageOne": "1 fotku nelze uložit (úložiště)",
-      "unsupported": "Nepodporovaný soubor: {{name}}",
+      "partial": "Naimportováno {{ok}} z {{total}}.",
       "noCompetition": "Před importem fotek otevřete soutěž z úvodní stránky",
       "duplicatesSkipped": "(přeskočeno duplikátů: {{count}})",
       "allDuplicates": "Všechny vybrané fotky už byly importované – přeskočeno ({{count}}).",
-      "notSaved": "Fotky se nepodařilo uložit do soutěže (počet: {{count}}). Zatím jsou jen na mapě v tomto okně."
+      "notSaved": "Fotky se nepodařilo uložit do soutěže (počet: {{count}}). Zatím jsou jen na mapě v tomto okně.",
+      "notAdded": "Nepřidáno: {{count}}.",
+      "more": "a další ({{count}})",
+      "heicHint": "JPG získáte tak, že fotku otevřete v počítači a uložíte jako JPG. Aby iPhone fotil rovnou do JPG, zvolte v něm Nastavení › Fotoaparát › Formáty › Nejkompatibilnější.",
+      "reason": {
+        "heic": "Formát HEIC z iPhonu:",
+        "corrupt": "Poškozený soubor, obrázek nejde zobrazit:",
+        "unsupported": "Není to fotka JPG ani PNG, ani trasa KML nebo GPX:",
+        "storage": "Nejde uložit, zkontrolujte volné místo:",
+        "read": "Soubor nejde otevřít, zkuste ho zkopírovat do počítače:"
+      }
     },
     "popup": {
       "pickTrack": "Fotka trati",

@@ -1,10 +1,8 @@
 import React from 'react';
 import { Box, Typography, CircularProgress, Snackbar } from '@mui/material';
 import { CloudUpload } from '@mui/icons-material';
-import { useDropzone } from 'react-dropzone';
-import { isValidImageFile } from '../utils/imageProcessing';
 import { useI18n } from '../contexts/I18nContext';
-import { useElectronPhotoImport } from '../hooks/useElectronPhotoImport';
+import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
 
 /**
  * Always-visible inline photo-import control. Mirrors the
@@ -22,89 +20,42 @@ import { useElectronPhotoImport } from '../hooks/useElectronPhotoImport';
  * slot lands in the tray; drag from the tray when ready".
  */
 export interface ImportPhotosControlProps {
-  onFilesPicked: (files: File[]) => void;
+  onFilesPicked: OnPhotoFiles;
   /** Disabled when no competition is loaded. */
   disabled?: boolean;
+  /** Files are being checked and saved. Shown, but more files can still be added. */
+  processing?: boolean;
 }
 
 export const ImportPhotosControl: React.FC<ImportPhotosControlProps> = ({
   onFilesPicked,
   disabled = false,
+  processing = false,
 }) => {
   const { t } = useI18n();
-  const electronImport = useElectronPhotoImport();
-  const useElectronDialog = electronImport.isAvailable;
-  const busy = electronImport.isImporting;
-  const isDisabled = disabled || busy;
+  const zone = usePhotoDropZone(onFilesPicked, { disabled });
+  const { isDragActive } = zone;
+  const isDisabled = disabled || zone.isImporting;
+  const isWorking = processing || zone.isImporting;
 
-  const {
-    getRootProps,
-    getInputProps,
-    isDragActive,
-    isDragAccept,
-    isDragReject,
-  } = useDropzone({
-    accept: {
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/png': ['.png'],
-    },
-    maxSize: 20 * 1024 * 1024,
-    disabled: isDisabled,
-    // In Electron, the hidden <input type=file> can't be seeded with the
-    // competition's working folder — route clicks through the native
-    // dialog instead. Browser fallback uses the hidden input.
-    noClick: useElectronDialog,
-    onDrop: (accepted) => {
-      const valid = accepted.filter(isValidImageFile);
-      if (valid.length > 0) onFilesPicked(valid);
-    },
-  });
-
-  const handleClick = async () => {
-    if (isDisabled) return;
-    if (useElectronDialog) {
-      // No slot-capacity cap here — the candidate tray is bounded only by
-      // storage. The IPC layer enforces PHOTO_OPEN_HARD_CAP=200.
-      await electronImport.pickPhotos(200, (files) => {
-        const valid = files.filter(isValidImageFile);
-        if (valid.length > 0) onFilesPicked(valid);
-      });
-    }
-  };
-
-  const label = busy
-    ? t('upload.processing')
-    : isDragReject
-    ? t('upload.invalidFileType')
-    : isDragActive
+  const label = isDragActive
     ? t('upload.dropImages')
+    : isWorking
+    ? t('upload.processing')
     : t('importControl.label');
 
-  const borderColor = isDragReject
-    ? 'error.main'
-    : isDragAccept
-    ? 'success.main'
-    : isDragActive
-    ? 'primary.main'
-    // Idle: a lighter primary tint (was grey) so the always-visible add-photos
-    // entry point reads as an action and is easy to find, including on an empty
-    // competition beside the hero drop zone — while staying visually distinct
-    // from the solid primary.main border that marks the drag-active state
-    // (feedback 2026-06-19).
-    : 'primary.light';
-
-  const bgColor = isDragReject
-    ? 'error.light'
-    : isDragAccept
-    ? 'success.light'
-    : isDragActive
-    ? 'primary.light'
-    : 'transparent';
+  // Idle: a lighter primary tint (was grey) so the always-visible add-photos
+  // entry point reads as an action and is easy to find, including on an empty
+  // competition beside the hero drop zone — while staying visually distinct
+  // from the solid primary.main border that marks the drag-active state
+  // (feedback 2026-06-19).
+  const borderColor = isDragActive ? 'primary.main' : 'primary.light';
+  const bgColor = isDragActive ? 'primary.light' : 'transparent';
 
   return (
     <>
       <Box
-        {...getRootProps({ onClick: useElectronDialog ? handleClick : undefined })}
+        {...zone.getZoneProps()}
         sx={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -125,8 +76,8 @@ export const ImportPhotosControl: React.FC<ImportPhotosControlProps> = ({
         }}
         title={t('importControl.tooltip')}
       >
-        <input {...getInputProps()} />
-        {busy ? (
+        <input {...zone.getInputProps()} />
+        {isWorking ? (
           <CircularProgress size={18} />
         ) : (
           <CloudUpload sx={{ fontSize: 20, color: 'primary.main' }} />
@@ -135,18 +86,17 @@ export const ImportPhotosControl: React.FC<ImportPhotosControlProps> = ({
           {label}
         </Typography>
       </Box>
-      {/* `useElectronPhotoImport.pickPhotos` already traps its own throws
-          and calls `setImportError`; the chip just renders that surface.
+      {/* `useElectronPhotoImport.pickPhotos` traps its own throws and sets
+          `importError`; the chip just renders that surface.
           Without this Snackbar, a failed native dialog opens nothing,
           shows nothing, and the user keeps clicking. Matches the Alert
-          pattern used by the hero DropZone and GridSizedDropZone, but
-          rendered as a transient toast so the chip stays compact. */}
+          pattern used by GridSizedDropZone, but rendered as a transient toast so the chip stays compact. */}
       <Snackbar
-        open={Boolean(electronImport.importError)}
+        open={Boolean(zone.importError)}
         autoHideDuration={8000}
-        onClose={electronImport.clearImportError}
+        onClose={zone.clearImportError}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={electronImport.importError ?? ''}
+        message={zone.importError ?? ''}
       />
     </>
   );

@@ -44,7 +44,8 @@ import type { PhotoFlag, PhotoLabel, GroundMarker, GroundMarkerType, GroundMarke
 import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, buildPhotoMarkerKmlName, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
 import { importPhotosInChunks } from './photoImport/importPhotosInChunks'
 import { createImportQueue } from './photoImport/importQueue'
-import type { ImportFailureReason, ImportFailure, ImportedPhoto } from './photoImport/types'
+import type { ImportedPhoto } from './photoImport/types'
+import { describeFailures } from './photoImport/importMessage'
 import { computeRoute, prepareRoute, type RouteFailureReason } from './routeImport/prepareRoute'
 import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
@@ -84,10 +85,6 @@ import {
   reportRouteRefused,
 } from './usageReports'
 
-// File-type routing for the dropzone. KML/GPX → existing corridor
-// parser, JPEG/PNG → photo import pipeline (Phase 3 of photo-map-culling,
-// ADR-021 — implicit routing, no mode toggle). Anything else lands in
-// `unsupported` so the caller can surface a name-bearing toast.
 // Shared stand-ins for "the session has none of these yet". `?? []` used to mint
 // a fresh array on every App render, which changed the props of the memoized
 // map view and photo panel (and every memo keyed on them) for a session that
@@ -96,73 +93,17 @@ const EMPTY_MARKERS: readonly PhotoMarker[] = []
 const EMPTY_GROUND_MARKERS: readonly GroundMarker[] = []
 const EMPTY_NO_GPS: readonly NoGpsPhoto[] = []
 
+// File-type routing for the dropzone. KML/GPX → existing corridor
+// parser, JPEG/PNG → photo import pipeline (Phase 3 of photo-map-culling,
+// ADR-021 — implicit routing, no mode toggle). Everything that is not a route
+// goes to the photo import, which recognises a photo without a proper name or type
+// by its content and names the files it refuses in its one message.
 const SUPPORTED_KML_EXT_RX = /\.(kml|gpx)$/i
-const SUPPORTED_IMAGE_EXT_RX = /\.(jpe?g|png)$/i
 
-function classifyDroppedFiles(files: File[]): {
-  kml: File[]
-  image: File[]
-  unsupported: File[]
-} {
-  const kml: File[] = []
-  const image: File[] = []
-  const unsupported: File[] = []
-  for (const f of files) {
-    if (SUPPORTED_KML_EXT_RX.test(f.name)) {
-      kml.push(f)
-    } else if (SUPPORTED_IMAGE_EXT_RX.test(f.name) || f.type === 'image/jpeg' || f.type === 'image/png') {
-      image.push(f)
-    } else {
-      unsupported.push(f)
-    }
-  }
-  return { kml, image, unsupported }
-}
-
-// Pick the dominant failure category for the result snackbar.
-// HEIC complaints come first because that's the only "you need to do
-// something different" failure — corrupt and storage are operational.
-function summarizeFailures(
-  failed: ImportFailure[],
-  t: (key: string, params?: Record<string, string | number>) => string,
-): { severity: 'error'; text: string } {
-  const counts: Record<ImportFailureReason, number> = {
-    heic: 0, corrupt: 0, unsupported: 0, storage: 0, read: 0,
-  }
-  for (const f of failed) counts[f.reason]++
-
-  if (counts.heic > 0) {
-    return {
-      severity: 'error',
-      text: counts.heic === 1
-        ? t('photo.import.failureHeicOne')
-        : t('photo.import.failureHeic', { count: counts.heic }),
-    }
-  }
-  if (counts.storage > 0) {
-    return {
-      severity: 'error',
-      text: counts.storage === 1
-        ? t('photo.import.failureStorageOne')
-        : t('photo.import.failureStorage', { count: counts.storage }),
-    }
-  }
-  // Ranked above "corrupt": an unreadable file is worth retrying (the card was
-  // pulled, the file moved), whereas a corrupt one never will be. Reporting it
-  // at all is the point — these used to land silently in the no-GPS tray.
-  if (counts.read > 0) {
-    return {
-      severity: 'error',
-      text: counts.read === 1
-        ? t('photo.import.failureReadOne')
-        : t('photo.import.failureRead', { count: counts.read }),
-    }
-  }
+function classifyDroppedFiles(files: File[]): { kml: File[]; image: File[] } {
   return {
-    severity: 'error',
-    text: counts.corrupt === 1
-      ? t('photo.import.failureCorruptOne')
-      : t('photo.import.failureCorrupt', { count: counts.corrupt }),
+    kml: files.filter((f) => SUPPORTED_KML_EXT_RX.test(f.name)),
+    image: files.filter((f) => !SUPPORTED_KML_EXT_RX.test(f.name)),
   }
 }
 
@@ -499,7 +440,9 @@ function App() {
   // feedback channel — progress, success/partial summary, unsupported
   // hints. Severity drives the MUI Alert color.
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null)
-  const [snack, setSnack] = useState<{ severity: 'success' | 'info' | 'warning' | 'error'; text: string } | null>(null)
+  const [snack, setSnack] = useState<{
+    severity: 'success' | 'info' | 'warning' | 'error'; text: string; sticky?: boolean
+  } | null>(null)
   // Everything the corridor builder had to work around in this course. Held in
   // its own persistent banner rather than the snackbar: these decide whether
   // the printed map is trustworthy, and a toast that fades after six seconds is
@@ -719,7 +662,7 @@ function App() {
       if (result.notSaved > 0) {
         // These photos are on the map, but only in memory. Success would be a lie
         // the user finds out about after a reload (PAR-MC-N11, UX-N04).
-        const failText = result.failed.length > 0 ? ` ${summarizeFailures(result.failed, t).text}` : ''
+        const failText = result.failed.length > 0 ? ` ${describeFailures(result.failed, t)}` : ''
         setSnack({ severity: 'error', text: t('photo.import.notSaved', { count: result.notSaved }) + failText + dupSuffix })
       } else if (result.ok.length === 0 && result.failed.length === 0 && dupCount > 0) {
         // Every selected file was already imported — nothing new, nothing failed.
@@ -733,16 +676,14 @@ function App() {
         })
       } else if (result.ok.length === 0) {
         // Nothing imported — failures (and possibly some skipped duplicates).
-        const failSnack = summarizeFailures(result.failed, t)
-        setSnack(dupCount > 0 ? { ...failSnack, text: failSnack.text + dupSuffix } : failSnack)
+        setSnack({ severity: 'error', text: describeFailures(result.failed, t) + dupSuffix })
       } else {
         setSnack({
           severity: 'warning',
-          text: t('photo.import.partial', {
-            ok: result.ok.length,
-            total: files.length,
-            failed: result.failed.length,
-          }) + dupSuffix,
+          text: `${t('photo.import.partial', { ok: result.ok.length, total: files.length })} `
+            + describeFailures(result.failed, t) + dupSuffix,
+          // Names to act on; they must not go away before they are read.
+          sticky: true,
         })
       }
     } catch (err) {
@@ -1196,20 +1137,14 @@ function App() {
     // screen instead. The callers have already kept the browser from opening the
     // dropped file in place of the app.
     if (isLoading) return
-    const { kml, image, unsupported } = classifyDroppedFiles(files)
-    if (unsupported.length > 0) {
-      setSnack({
-        severity: 'warning',
-        text: t('photo.import.unsupported', { name: unsupported.map(f => f.name).join(', ') }),
-      })
-    }
+    const { kml, image } = classifyDroppedFiles(files)
     // Mixed batches: parse the KML and import photos in parallel. Neither
     // path blocks the other (ADR-021 implicit routing).
     const tasks: Promise<unknown>[] = []
     if (kml.length) tasks.push(onFiles(kml))
     if (image.length) tasks.push(handlePhotoFiles(image))
     await Promise.all(tasks)
-  }, [isLoading, onFiles, handlePhotoFiles, t])
+  }, [isLoading, onFiles, handlePhotoFiles])
 
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     const types = e.dataTransfer?.types ? Array.from(e.dataTransfer.types as any) : []
@@ -2023,7 +1958,7 @@ function App() {
         </DialogContent>
       </Dialog>
       {/* Phase 3 photo-import UX (docs/photo-map-culling).
-          The snackbar shows the summary on completion + unsupported hints. It is
+          The snackbar shows the summary on completion. It is
           at the bottom, as in the editor: at the top it covered the save state,
           language and help in the bar. */}
       <TourOffer
@@ -2036,12 +1971,17 @@ function App() {
       />
       <Snackbar
         open={snack !== null}
-        autoHideDuration={snack?.severity === 'error' ? null : 6000}
+        autoHideDuration={snack?.severity === 'error' || snack?.sticky ? null : 6000}
         onClose={() => setSnack(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         {snack ? (
-          <Alert severity={snack.severity} onClose={() => setSnack(null)} sx={{ width: '100%' }}>
+          <Alert
+            severity={snack.severity}
+            onClose={() => setSnack(null)}
+            // Long file names have no spaces to break at, long lists need to scroll.
+            sx={{ width: '100%', maxWidth: 560, overflowWrap: 'anywhere', '& .MuiAlert-message': { minWidth: 0, maxHeight: '45vh', overflowY: 'auto' } }}
+          >
             {snack.text}
           </Alert>
         ) : undefined}
