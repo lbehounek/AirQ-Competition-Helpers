@@ -37,6 +37,9 @@ type SaveFilePicker = (options: {
 
 const nameOf = (error: unknown) => (error as { name?: string } | null)?.name;
 
+/** Will the user choose the place, and may so overwrite a file? A download never does. */
+export const choosesPlace = (): boolean => 'showSaveFilePicker' in globalThis;
+
 /** Give the file to the browser as an ordinary download. */
 function download(file: Blob, fileName: string): WriteResult {
   const url = URL.createObjectURL(file);

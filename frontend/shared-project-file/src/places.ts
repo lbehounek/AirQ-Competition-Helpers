@@ -73,8 +73,12 @@ export const defaultLocks: ProjectLocks = {
 export interface ProjectList {
   /** Names in the list with their ids. Rejects when the list cannot be read. */
   load(): Promise<Array<Pick<CompetitionMetadata, 'id' | 'name'>>>;
-  /** Add the finished competition and make it the open one. */
-  add(entry: CompetitionMetadata): Promise<void>;
+  /**
+   * Add the finished competition and make it the open one. `beforeWrite` is called at the
+   * last moment before that happens, after any waiting for a lock; when it throws, the
+   * list stays as it is and `add` rejects with what it threw.
+   */
+  add(entry: CompetitionMetadata, beforeWrite?: () => void): Promise<void>;
   /**
    * Take a competition out whose files are already gone. Needed although only a finished
    * one is ever added: an empty list is rebuilt from the folders by whichever page loads
@@ -93,11 +97,12 @@ export function storedList(storage: SafeReadStorage, locks: ProjectLocks): Proje
   };
   return {
     load: () => locks.withList(async () => (await read()).index.competitions),
-    add: (entry) => locks.withList(async () => {
+    add: (entry, beforeWrite) => locks.withList(async () => {
       const { location, index } = await read();
       // An empty list is compared with the folders when it is read, and ours exists by
       // now. Without the filter the first competition would be listed twice.
       const competitions = index.competitions.filter((c) => c.id !== entry.id);
+      beforeWrite?.();
       await saveCompetitionsIndex(storage, location, addCompetition({ ...index, competitions }, entry));
     }),
     remove: (id) => locks.withList(async () => {

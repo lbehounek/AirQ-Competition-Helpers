@@ -9,7 +9,7 @@ import type {
   Discipline,
 } from '@airq/competitions'
 import type { PickedFile } from '@airq/shared-project-file'
-import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, type OpenedProject } from '@airq/shared-project-file/screens'
+import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, type OldStayed, type OpenedProject } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
@@ -79,9 +79,6 @@ function editorFacts(t: Translate, editor: EditorProgress | null): Fact[] {
 /** Outside the component, so that the dialog asks once and not at every render. */
 const openElsewhere = (id: string) => storage.openElsewhere(id)
 
-/** Outside the component for the same reason: the dialogs keep the function. */
-const deleteReplaced = (id: string) => storage.deleteCompetition(id)
-
 /** Where the page starts again after a change: the open competition, or the form when there is none. */
 const start = () => document.querySelector<HTMLElement>('main form input') ?? document.querySelector<HTMLElement>('main h1')
 
@@ -111,7 +108,7 @@ function LandingMain() {
   const [toSave, setToSave] = useState<CompetitionMetadata | null>(null)
   const [toOpen, setToOpen] = useState<PickedFile | null>(null)
   /** What was opened from a file just now, and the competition that could not be deleted for it. */
-  const [opened, setOpened] = useState<{ name: string; stayed?: string } | null>(null)
+  const [opened, setOpened] = useState<{ name: string; old?: { name: string; stayed: OldStayed } } | null>(null)
   const [toDelete, setToDelete] = useState<CompetitionMetadata | null>(null)
   const [leavingTo, setLeavingTo] = useState<AppStep | null>(null)
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
@@ -311,8 +308,11 @@ function LandingMain() {
   }
 
   /** Show the form. The web first offers to keep the open competition in a file. */
-  const startNew = () => {
-    if (platform.isDesktop || !shown || shown.isEmpty) setCreating(true)
+  const startNew = async () => {
+    if (platform.isDesktop || !active || !shown) return setCreating(true)
+    // Empty when this page was loaded; another tab may have filled it since (2026-12-29).
+    const isEmpty = shown.isEmpty && (await storage.getProgress(active.id).then((now) => now.isEmpty, () => false))
+    if (isEmpty) setCreating(true)
     else setAskingToSave(true)
   }
 
@@ -327,7 +327,7 @@ function LandingMain() {
   const showOpened = async ({ competition, oldStayed }: OpenedProject) => {
     setCreating(false)
     await reload()
-    setOpened({ name: competition.name, stayed: oldStayed ? active?.name : undefined })
+    setOpened({ name: competition.name, old: oldStayed && active ? { name: active.name, stayed: oldStayed } : undefined })
     setToOpen(null)
     document.documentElement.scrollTop = 0
     focusNext(start)
@@ -404,9 +404,9 @@ function LandingMain() {
           )}
 
           {opened && (
-            <Alert severity={opened.stayed ? 'warning' : 'success'} onClose={() => setOpened(null)} closeText={t('app.close')} sx={{ '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
+            <Alert severity={opened.old ? 'warning' : 'success'} onClose={() => setOpened(null)} closeText={t('app.close')} sx={{ '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
               {t('competition.openedFromFile', { name: opened.name })}
-              {opened.stayed && ` ${t('competition.openedOldStayed', { name: opened.stayed })}`}
+              {opened.old && ` ${t(`competition.openedOldStayed.${opened.old.stayed}`, { name: opened.old.name })}`}
             </Alert>
           )}
 
@@ -543,9 +543,7 @@ function LandingMain() {
               locale={locale}
               storage={platform.files}
               file={toOpen}
-              // Windows keeps a library, so nothing is replaced there.
-              replaces={!platform.isDesktop && active ? { id: active.id, name: active.name, isEmpty: shown?.isEmpty ?? false } : null}
-              deleteCompetition={deleteReplaced}
+              replaces={(active && platform.replacement?.(active)) ?? null}
               onOpened={showOpened}
               onClose={() => setToOpen(null)}
             />

@@ -1,6 +1,6 @@
 import { MAX_NAME_LENGTH } from '@airq/competitions';
 import { describe, expect, it } from 'vitest';
-import { projectFileName, uniqueName } from '../src/names';
+import { fileNameBeside, projectFileName, uniqueName } from '../src/names';
 
 describe('name in the list', () => {
   it.each([
@@ -31,6 +31,16 @@ describe('name in the list', () => {
 
 describe('name of the file', () => {
   const day = new Date(2026, 5, 1, 23, 59);
+  // Review of 2026-12-29: saving the current competition before opening its older backup
+  // offered the name of that backup, and the browser emptied it.
+  it.each([
+    ['Závod 2026-06-01.zip', 'Závod 2026-06-01.zip', 'Závod 2026-06-01 23-59.zip'],
+    ['Závod 2026-06-01.zip', 'jiný.zip', 'Závod 2026-06-01 23-59.zip'],
+    ['Závod 2026-06-01.zip', 'ZÁVOD 2026-06-01 23-59.ZIP', 'Závod 2026-06-01 23-59 (2).zip'],
+    ['Závod 2026-06-01.zip', 'Za\u0301vod 2026-06-01 23-59.zip', 'Závod 2026-06-01 23-59 (2).zip'],
+  ])('%j beside the opened %j', (name, opened, expected) => {
+    expect(fileNameBeside(name, opened, day)).toBe(expected);
+  });
   it.each([
     ['Přesné létání', 'Přesné létání 2026-06-01.zip'],
     ['Rallye 1/2 "finále"', 'Rallye 1-2 -finále 2026-06-01.zip'],

@@ -20,10 +20,11 @@
     "writing": "Writing the file: {{percent}} %",
     "written": "The competition is saved in the file “{{file}}”.",
     "handedOver": "Your browser is downloading the file “{{file}}”.",
-    "handedOverCheck": "The browser does not tell us whether the download worked. Please check that the file is in your downloads.",
+    "handedOverCheck": "The browser does not tell us whether the download worked. Please wait until it shows the download as finished. Do not delete the competition before that, it would stop the download.",
+    "handedOverStays": "That is why we do not delete it yet either. It stays among the older competitions.",
+    "notOver": "Do not save it over the file “{{file}}”, which you want to open. Its content would be lost.",
     "again": "Download again",
-    "continue": "Continue",
-    "continueChecked": "I have the file, continue"
+    "continue": "Continue"
   },
   "saveWarning": {
     "photos": "These photos will not be in the file:",
@@ -109,6 +110,8 @@
     "withoutSaving": "Open without saving",
     "submit": "Open",
     "submitWithout": "Open without these photos",
+    "changed": "The competition “{{name}}” has changed meanwhile, or was opened in another tab. Please decide again.",
+    "finishing": "Finishing…",
     "removingOld": "Removing the previous competition…"
   },
   "openFailed": {
@@ -133,7 +136,8 @@
     },
     "unreadable": {
       "title": "The file could not be read",
-      "body": "It may have been moved, or it is not downloaded from OneDrive or iCloud yet. Choose it again."
+      "body": "It may have been moved, or it is not downloaded from OneDrive or iCloud yet. Choose it again.",
+      "bodyOpening": "It was changed, moved or deleted while it was being opened. Choose it again, or use another copy."
     },
     "unsupported-browser": {
       "title": "This browser cannot open the file",

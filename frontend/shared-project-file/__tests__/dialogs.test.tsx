@@ -13,13 +13,14 @@ import { checkProjectFile, type CheckedProject, type CheckProjectResult } from '
 import { openProject, type OpenProjectOptions, type OpenProjectResult } from '../src/openProject';
 import { writeInBrowser, type PickedFile, type WriteResult } from '../src/outside';
 import { saveProject, type SaveProjectOptions, type SaveProjectResult } from '../src/saveProject';
-import { OpenProjectDialog, SaveProjectDialog, StartNewDialog } from '../src/screens/index';
+import type { CompetitionState } from '../src/competitionState';
+import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, type ReplacedCompetition } from '../src/screens/index';
 
 vi.mock('../src/saveProject', () => ({ saveProject: vi.fn() }));
 vi.mock('../src/checkProject', () => ({ checkProjectFile: vi.fn() }));
 vi.mock('../src/openProject', () => ({ openProject: vi.fn() }));
-vi.mock('../src/outside', () => ({ writeInBrowser: vi.fn(), writeOnWindows: vi.fn() }));
-vi.mock('@airq/shared-storage', () => ({ appsWithOpenCompetition: vi.fn(async () => []) }));
+vi.mock('../src/outside', () => ({ choosesPlace: () => true, writeInBrowser: vi.fn(), writeOnWindows: vi.fn() }));
+vi.mock('@airq/shared-storage', async (original) => ({ ...(await original<object>()), appsWithOpenCompetition: vi.fn(async () => []) }));
 
 const storage = {} as SafeReadStorage;
 const saved: Extract<SaveProjectResult, { status: 'saved' }> = {
@@ -28,7 +29,15 @@ const saved: Extract<SaveProjectResult, { status: 'saved' }> = {
 };
 const project = { name: 'Ze souboru', discipline: 'rally', savedAt: '2026-12-29T12:00:00.000Z', photoCount: 3, photoProblems: [], leftBehind: [] } as unknown as CheckedProject;
 const competition = { id: 'comp-new', name: 'Ze souboru' } as CompetitionMetadata;
-const OLD = { id: 'comp-old', name: 'Plzeň', isEmpty: false };
+const WORKED_IN: CompetitionState = { stamp: '1', isEmpty: false, openIn: [] };
+/** What the replaced competition is like now; a test changes it as another tab would. */
+let now: CompetitionState;
+const OLD: ReplacedCompetition = {
+  id: 'comp-old',
+  name: 'Plzeň',
+  readState: async () => now,
+  remove: async () => { calls.push('deleted comp-old'); return 'deleted'; },
+};
 
 let root: Root;
 /** What happened outside the dialog, in order. */
@@ -37,6 +46,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   calls = [];
+  now = WORKED_IN;
   root = createRoot(document.body.appendChild(document.createElement('div')));
   vi.mocked(saveProject).mockResolvedValue(saved);
   vi.mocked(writeInBrowser).mockResolvedValue({ status: 'written', fileName: 'Plzeň.zip' });
@@ -72,8 +82,7 @@ const showOpen = async (props: Partial<Parameters<typeof OpenProjectDialog>[0]> 
   await act(async () => root.render(
     <OpenProjectDialog
       locale="cz" storage={storage} file={file} replaces={null}
-      deleteCompetition={async (id) => { calls.push(`deleted ${id}`); }}
-      onOpened={({ oldStayed }) => calls.push(oldStayed ? 'shown, old stayed' : 'shown')}
+      onOpened={({ oldStayed }) => calls.push(oldStayed ? `shown, old stayed: ${oldStayed}` : 'shown')}
       onClose={() => calls.push('closed')}
       {...props}
     />,
@@ -133,18 +142,18 @@ describe('saving', () => {
     expect(text()).toContain('Nedávejte ho posádkám');
   });
 
-  it.each<[WriteResult, string]>([
-    [{ status: 'written', fileName: 'a.zip' }, 'Pokračovat'],
-    [{ status: 'handed-over', fileName: 'a.zip' }, 'Soubor mám, pokračovat'],
-  ])('goes on only after a click, with words that fit what is known: %o', async (written, label) => {
-    vi.mocked(writeInBrowser).mockResolvedValue(written);
-    await showSave({ onContinue: () => calls.push('continued') });
+  it.each<[Extract<WriteResult, { fileName: string }>['status'], boolean]>([
+    ['written', false],
+    ['handed-over', true],
+  ])('goes on only after a click, and says what is known of the file: %s', async (status, mustWait) => {
+    vi.mocked(writeInBrowser).mockResolvedValue({ status, fileName: 'a.zip' });
+    await showSave({ onContinue: (written) => calls.push(`continued ${written}`) });
     await press('write');
     await settle();
     expect(calls).toEqual([]);
-    expect(button('continue')!.textContent).toBe(label);
+    expect(text().includes('Počkejte prosím, až ho ukáže jako dokončené')).toBe(mustWait);
     await press('continue');
-    expect(calls).toEqual(['continued']);
+    expect(calls).toEqual([`continued ${status}`]);
   });
 
   it('returns to the finished preparation when the window for saving is closed', async () => {
@@ -196,6 +205,110 @@ describe('opening', () => {
     expect(calls).toEqual(['file closed', 'deleted comp-old', 'shown']);
   });
 
+  // Review of 2026-12-29: what the page knew when it was loaded decided about the deletion.
+  it('asks again when somebody has worked in the empty competition meanwhile', async () => {
+    now = { ...WORKED_IN, isEmpty: true };
+    await showOpen({ replaces: OLD });
+    expect(text()).toContain('Prázdná soutěž');
+    now = { stamp: '2', isEmpty: false, openIn: ['editor'] };
+    await press('open');
+    await settle();
+    expect(openProject).not.toHaveBeenCalled();
+    expect(text()).toContain('se mezitím změnila');
+    expect(text()).toContain('na jiné kartě (Foto editor)');
+    expect(button('save-first')).not.toBeNull();
+    await press('open'); // knowing it all now
+    await settle();
+    expect(calls).toEqual(['opened', 'file closed', 'deleted comp-old', 'shown']);
+  });
+
+  it('asks again when it was changed or opened elsewhere after it was saved', async () => {
+    for (const later of [{ ...WORKED_IN, stamp: '2' }, { ...WORKED_IN, openIn: ['editor' as const] }]) {
+      now = WORKED_IN;
+      await showOpen({ replaces: OLD, file: { ...file } });
+      await press('save-first');
+      await settle();
+      await press('write');
+      await settle();
+      now = later;
+      await press('continue');
+      await settle();
+      expect(text()).toContain('se mezitím změnila');
+      expect(openProject).not.toHaveBeenCalled();
+    }
+  });
+
+  it('counts a change made while the file was being prepared, and not one before it', async () => {
+    await showOpen({ replaces: OLD });
+    now = { ...WORKED_IN, stamp: '2' };
+    vi.mocked(saveProject).mockImplementation(async () => { now = { ...WORKED_IN, stamp: '3' }; return saved; });
+    await press('save-first');
+    await settle();
+    await press('write');
+    await settle();
+    await press('continue');
+    await settle();
+    expect(openProject).not.toHaveBeenCalled();
+    vi.mocked(saveProject).mockResolvedValue(saved);
+    await press('save-first');
+    await settle();
+    await press('write');
+    await settle();
+    await press('continue');
+    await settle();
+    expect(calls).toEqual(['opened', 'file closed', 'deleted comp-old', 'shown']);
+  });
+
+  it('keeps one that changed at the very last moment, and says so', async () => {
+    const remove = vi.fn(async () => 'changed' as const);
+    await showOpen({ replaces: { ...OLD, remove } });
+    await press('open');
+    await settle();
+    expect(remove).toHaveBeenCalledWith(WORKED_IN);
+    expect(calls).toEqual(['opened', 'file closed', 'shown, old stayed: changed']);
+  });
+
+  // Review of 2026-12-29: "Ruším…" was on screen, and the old competition was deleted.
+  it('cannot be cancelled any more once the last step has started', async () => {
+    const result = later<OpenProjectResult>();
+    let options!: OpenProjectOptions;
+    vi.mocked(openProject).mockImplementation((_storage, _project, given) => { options = given!; return result.promise; });
+    await showOpen({ replaces: OLD });
+    await press('open');
+    await act(async () => {
+      options.onLastStep!();
+      button('cancel')!.click(); // before the page could draw the button switched off
+    });
+    expect(options.signal!.aborted).toBe(false);
+    expect(text()).toContain('Dokončuji otevření…');
+    expect(button('cancel')!.disabled).toBe(true);
+    await result.end({ status: 'opened', competition, photoProblems: [] });
+    await settle();
+    expect(calls).toEqual(['file closed', 'deleted comp-old', 'shown']);
+  });
+
+  it('never deletes the old one when the page took the dialog away', async () => {
+    const result = later<OpenProjectResult>();
+    vi.mocked(openProject).mockReturnValue(result.promise);
+    await showOpen({ replaces: OLD });
+    await press('open');
+    await act(async () => root.render(null));
+    await result.end({ status: 'opened', competition, photoProblems: [] });
+    await settle();
+    expect(calls).not.toContain('deleted comp-old');
+  });
+
+  // Review of 2026-12-29: a retry that can never work.
+  it('offers no second try with a file that can no longer be read', async () => {
+    vi.mocked(openProject).mockResolvedValue({ status: 'unreadable', message: 'x', cleanedUp: true });
+    await showOpen({ replaces: OLD });
+    await press('open');
+    await settle();
+    expect(text()).toContain('Během otevírání se změnil');
+    expect(button('retry')).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
   it.each<[string, OpenProjectResult]>([
     ['Pro soutěž není dost místa', { status: 'not-enough-space', neededBytes: 9e8, freeBytes: 1e6, cleanedUp: true }],
     ['Soutěž se nepodařilo otevřít', { status: 'write-failed', message: 'x', cleanedUp: true }],
@@ -228,34 +341,51 @@ describe('opening', () => {
   });
 
   it('says that the old one stayed when it cannot be deleted', async () => {
-    await showOpen({ replaces: OLD, deleteCompetition: async () => { throw new Error('locked'); } });
+    await showOpen({ replaces: { ...OLD, remove: async () => { throw new Error('locked'); } } });
     await press('open');
     await settle();
-    expect(calls).toEqual(['opened', 'file closed', 'shown, old stayed']);
+    expect(calls).toEqual(['opened', 'file closed', 'shown, old stayed: failed']);
   });
 
-  it('saves the old one first, and goes on only when the user has the file', async () => {
-    vi.mocked(writeInBrowser).mockResolvedValue({ status: 'handed-over', fileName: 'a.zip' });
-    await showOpen({ replaces: OLD });
+  it('saves the old one first, under a name that is not that of the opened file', async () => {
+    vi.mocked(saveProject).mockResolvedValue({ ...saved, fileName: 'Plzeň 2026-12-29.zip' });
+    await showOpen({ replaces: OLD, file: { ...file, name: 'Plzeň 2026-12-29.zip' } });
     await press('save-first');
     await settle();
     expect(vi.mocked(saveProject).mock.calls[0][1]).toBe('comp-old');
-    await press('write');
-    await settle();
-    expect(calls).toEqual([]);
+    expect(text()).toContain('Nepřepište přitom soubor „Plzeň 2026-12-29.zip“');
     await press('cancel'); // back to the question
     expect(text()).toContain('smaže');
     await press('save-first');
     await settle();
     await press('write');
     await settle();
+    expect(vi.mocked(writeInBrowser).mock.calls[0][1]).toMatch(/^Plzeň 2026-12-29 \d\d-\d\d\.zip$/);
+    expect(calls).toEqual([]);
     await press('continue');
     await settle();
     expect(calls).toEqual(['opened', 'file closed', 'deleted comp-old', 'shown']);
   });
 
+  // Review of 2026-12-29: the browser was still reading the photos when they were deleted.
+  // The download ended as cancelled, and neither copy existed.
+  it('deletes nothing after a download, whose end nobody knows', async () => {
+    vi.mocked(writeInBrowser).mockResolvedValue({ status: 'handed-over', fileName: 'a.zip' });
+    await showOpen({ replaces: OLD });
+    await press('save-first');
+    await settle();
+    await press('write');
+    await settle();
+    expect(text()).toContain('zůstane mezi staršími soutěžemi');
+    await press('continue');
+    await settle();
+    expect(calls).toEqual(['opened', 'file closed', 'shown, old stayed: download']);
+    expect(vi.mocked(openProject).mock.calls[0][2].replaces).toBeUndefined(); // both names are taken
+  });
+
   it('does not offer to save an empty one', async () => {
-    await showOpen({ replaces: { ...OLD, isEmpty: true } });
+    now = { ...WORKED_IN, isEmpty: true };
+    await showOpen({ replaces: OLD });
     expect(text()).toContain('Prázdná soutěž „Plzeň“ se přitom smaže.');
     expect(button('save-first')).toBeNull();
   });

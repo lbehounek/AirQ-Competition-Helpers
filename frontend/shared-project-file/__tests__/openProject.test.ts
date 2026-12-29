@@ -4,6 +4,7 @@ import type { SafeReadStorage } from '@airq/shared-storage';
 import {
   cleanUpInterruptedOpenings,
   openProject,
+  remoteBytes,
   storedList,
   type CheckedProject,
   type OpenProjectOptions,
@@ -197,6 +198,43 @@ describe.each(BACKENDS)('opening on $name', ({ create }) => {
     const { files, noted } = await stored();
     expect(files).toHaveProperty([`competitions/${competition.id}/session.json`]);
     expect(noted).toEqual([]);
+  });
+
+  // Review of 2026-12-29: a cancel while the last step waited came too late without a word,
+  // and the page then deleted the competition the user had wanted to keep.
+  it('can be cancelled as long as the list waits for its lock, and says when it no longer can', async () => {
+    const controller = new AbortController();
+    const onLastStep = vi.fn();
+    let lists = 0;
+    const waiting: ProjectLocks = {
+      ...noLocks,
+      // The third one adds the entry: before it the list is read and the note written.
+      withList: async (run) => { if (++lists === 3) controller.abort(); return run(); },
+    };
+    const given = { ...options, locks: waiting, signal: controller.signal, onLastStep };
+    expect(await openProject(storage, project, given)).toEqual({ status: 'cancelled', cleanedUp: true });
+    expect(onLastStep).not.toHaveBeenCalled();
+    expect(await stored()).toEqual({ files: before, noted: [] });
+
+    const late = new AbortController();
+    // Whoever is told may abort in that very moment; it has no effect any more.
+    const result = await openProject(storage, project, { ...options, signal: late.signal, onLastStep: () => late.abort() });
+    expect(result.status).toBe('opened');
+  });
+
+  // Review of 2026-12-29: the user had saved over the very file they were opening. It was
+  // reported as a failure of writing, with a "try again" that could never work.
+  it.each([
+    ['gone', () => { throw new DOMException('The requested file could not be read', 'NotReadableError'); }],
+    ['replaced', (size: number) => new Uint8Array(size)],
+  ])('tells a file that is %s since the check from a failure to write', async (_what, read) => {
+    const original = new Uint8Array(await project.content.file.slice(0, project.content.file.size).arrayBuffer());
+    let isLost = false;
+    const file = remoteBytes(original.length, async (from, length) => (isLost ? read(length) : original.slice(from, from + length)));
+    const losing = watched(storage, (_step, method) => { if (method === 'savePhotoFile') isLost = true; });
+    const lost = { ...project, content: { ...project.content, file } };
+    expect(await openProject(losing, lost, options)).toMatchObject({ status: 'unreadable', cleanedUp: true });
+    expect(await stored()).toEqual({ files: before, noted: [] });
   });
 
   it('locks the new competition for the whole writing, the list inside it, and never two of a kind', async () => {

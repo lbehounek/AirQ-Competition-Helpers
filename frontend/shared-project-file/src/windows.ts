@@ -49,7 +49,10 @@ export function windowsBridge(): WindowsBridge | null {
 /** The list, whose only writer is the main process. It needs no lock here: it does one thing at a time. */
 export const windowsList = ({ competitions }: WindowsBridge): ProjectList => ({
   load: async () => (await competitions.list()).competitions,
-  add: async (entry) => { await competitions.addOpened(entry); },
+  add: async (entry, beforeWrite) => {
+    beforeWrite?.();
+    await competitions.addOpened(entry);
+  },
   remove: async (id) => { await competitions.removeUnfinished(id); },
 });
 

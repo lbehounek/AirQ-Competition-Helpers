@@ -27,7 +27,7 @@ import {
   type ProjectList,
   type ProjectLocks,
 } from './places';
-import { zipEntryBlob } from './zipReader';
+import { canReadEntry, zipEntryBlob } from './zipReader';
 
 export interface OpenProjectOptions {
   /** Name for a file without one, in the language of the user. */
@@ -41,6 +41,12 @@ export interface OpenProjectOptions {
   replaces?: string;
   signal?: AbortSignal;
   onProgress?: (progress: ProjectProgress) => void;
+  /**
+   * The competition goes into the list now, and `signal` is not looked at any more. Called
+   * in one go with the last look at it, so a cancel comes either in time or after this:
+   * the caller can switch its button off and never promises a cancel that does not happen.
+   */
+  onLastStep?: () => void;
   now?: Date;
   locks?: ProjectLocks;
   list?: ProjectList;
@@ -57,6 +63,8 @@ export type OpenProjectResult =
   | { status: 'cancelled'; cleanedUp: boolean }
   /** The list of competitions cannot be read, so nothing was written. */
   | { status: 'list-unavailable'; message: string }
+  /** The FILE could be read when it was checked and cannot be now. Trying again is no use. */
+  | { status: 'unreadable'; message: string; cleanedUp: boolean }
   /**
    * `cleanedUp: false`: something stayed, and `cleanUpInterruptedOpenings` will try
    * again. Nothing that existed before was changed either way.
@@ -66,6 +74,15 @@ export type OpenProjectResult =
 /** Full disk. Through the bridge of Electron only the text of the error arrives. */
 const isOutOfSpace = (error: unknown): boolean =>
   (error as { name?: string } | null)?.name === 'QuotaExceededError' || /ENOSPC|QuotaExceeded/.test(messageOf(error));
+
+/**
+ * The file has been overwritten, moved or deleted since it was checked. An error of our
+ * own, because the storage reports it in the same words as a failure to write: a browser
+ * reads a photo only while it is storing it (review of 2026-12-29).
+ */
+class SourceLostError extends Error {
+  override name = 'SourceLostError';
+}
 
 /** Bytes the browser still gives us; null when unknown, as always for the storage on Windows. */
 async function freeSpace(storage: SafeReadStorage): Promise<number | null> {
@@ -91,8 +108,13 @@ async function writeFiles(
   onProgress?.({ phase: 'writing', done, total });
   for (const { photoId, type, entry } of content.photos) {
     stopIfCancelled(signal);
-    const blob = await zipEntryBlob(content.file, entry, signal);
-    await storage.savePhotoFile(photosDir, photoId, photoFile(photoId, blob, type));
+    try {
+      const blob = await zipEntryBlob(content.file, entry, signal);
+      await storage.savePhotoFile(photosDir, photoId, photoFile(photoId, blob, type));
+    } catch (error) {
+      if (error instanceof CancelledError || (await canReadEntry(content.file, entry))) throw error;
+      throw new SourceLostError(messageOf(error), { cause: error });
+    }
     onProgress?.({ phase: 'writing', done: ++done, total });
   }
   stopIfCancelled(signal);
@@ -177,11 +199,15 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
         const dir = await storage.getDirectoryHandle(all, id, { create: true });
         await writeFiles(storage, dir, project, { competitionId: id, name, now: savedNow }, options);
         complete = true;
-        await list.add(competition);
+        await list.add(competition, () => {
+          stopIfCancelled(signal);
+          options.onLastStep?.();
+        });
       } catch (error) {
         // Being in the list proves something only once all is written: before that it was
-        // another page that took the half-written folder in (review of 2026-12-29).
-        const added = complete ? await wasAdded(storage, root, competition) : false;
+        // another page that took the half-written folder in (review of 2026-12-29). And a
+        // cancel comes before the list is written.
+        const added = complete && !(error instanceof CancelledError) ? await wasAdded(storage, root, competition) : false;
         if (added) {
           console.warn('The competition is in the list, but adding it reported:', error);
           return;
@@ -197,6 +223,7 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
     // The note stays while files do: the next start tries again.
     if (cleanedUp) await forgetOpening(storage, root, id, locks);
     if (error instanceof CancelledError) return { status: 'cancelled', cleanedUp };
+    if (error instanceof SourceLostError) return { status: 'unreadable', message: messageOf(error), cleanedUp };
     if (isOutOfSpace(error)) return { status: 'not-enough-space', neededBytes, freeBytes, cleanedUp };
     return { status: 'write-failed', message: messageOf(error), cleanedUp };
   }

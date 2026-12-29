@@ -8,11 +8,12 @@ import Refresh from '@mui/icons-material/Refresh';
 import { toBlob } from '../bytes';
 import type { ProjectProgress } from '../cancel';
 import type { LayoutMode } from '../documents';
-import { writeInBrowser, writeOnWindows, type WriteResult } from '../outside';
+import { fileNameBeside } from '../names';
+import { choosesPlace, writeInBrowser, writeOnWindows, type WriteResult } from '../outside';
 import { saveProject } from '../saveProject';
 import { windowsBridge, windowsPhotoReader } from '../windows';
 import { describeSaveFailure, describeWriteFailure, saveWarnings, type Notice, type SavedProject } from './describe';
-import { CancelButton, Frame, Line, NoticeBox, Progress, useLeaveGuard } from './Frame';
+import { CancelButton, focusInPlace, Frame, Line, NoticeBox, Progress, useLeaveGuard } from './Frame';
 import { projectTexts, sizeText } from './texts';
 
 export interface SaveProjectDialogProps {
@@ -29,10 +30,15 @@ export interface SaveProjectDialogProps {
    */
   savePending?: () => Promise<boolean>;
   /**
-   * Somebody waits for the file: instead of closing, the dialog offers to continue. The
-   * user confirms it, because after a download only they can see whether it is there.
+   * Somebody waits for the file: instead of closing, the dialog offers to continue. They
+   * learn whether it is `written`, or only `handed-over` to the browser as a download.
    */
-  onContinue?: () => void;
+  onContinue?: (written: Written['status']) => void;
+  /**
+   * Name of the file this competition makes room for. It must not be overwritten: the
+   * user is about to open it, and it may be their only copy of an older state.
+   */
+  openedFile?: string;
   onClose: () => void;
 }
 
@@ -53,7 +59,7 @@ type Phase =
  * right after a click, and they empty the chosen file at once. An older backup would be
  * gone before the user had read that three photos are missing in the new one.
  */
-export function SaveProjectDialog({ locale, storage, competitionId, app, layoutMode, savePending, onContinue, onClose }: SaveProjectDialogProps) {
+export function SaveProjectDialog({ locale, storage, competitionId, app, layoutMode, savePending, onContinue, openedFile, onClose }: SaveProjectDialogProps) {
   const t = projectTexts(locale);
   const [phase, setPhase] = useState<Phase>({ at: 'pending' });
   const [cancelling, setCancelling] = useState(false);
@@ -92,7 +98,8 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
     if (signal.aborted) return;
     if (result.status === 'saved') {
       if (result.leftBehind.length > 0) console.warn('Not saved to the file:', result.leftBehind);
-      setPhase({ at: 'ready', saved: result, openIn });
+      const fileName = openedFile === undefined ? result.fileName : fileNameBeside(result.fileName, openedFile, new Date());
+      setPhase({ at: 'ready', saved: { ...result, fileName }, openIn });
     } else if (result.status === 'cancelled') latest.current.onClose();
     else {
       console.error('The competition was not saved to a file:', result);
@@ -100,7 +107,7 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
     }
     // The language cannot change behind a dialog, so it does not start anew because of it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storage, competitionId, app]);
+  }, [storage, competitionId, app, openedFile]);
 
   useEffect(() => {
     void prepare();
@@ -156,8 +163,8 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
     }
     if (phase.at === 'done') {
       return onContinue && (
-        <Button key="continue" autoFocus data-action="continue" variant="contained" startIcon={<ArrowForward />} onClick={onContinue}>
-          {t(phase.written.status === 'written' ? 'save.continue' : 'save.continueChecked')}
+        <Button key="continue" ref={focusInPlace} data-action="continue" variant="contained" startIcon={<ArrowForward />} onClick={() => onContinue(phase.written.status)}>
+          {t('save.continue')}
         </Button>
       );
     }
@@ -166,7 +173,7 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
       <Button
         // Mounted anew when it becomes usable, which is when it takes the focus.
         key={isBusy ? 'busy' : 'ready'}
-        autoFocus={!isBusy}
+        ref={isBusy ? undefined : focusInPlace}
         data-action="write"
         variant="contained"
         disabled={isBusy}
@@ -203,7 +210,9 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
           <Alert severity="success" sx={{ '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
             {t(phase.written.status === 'written' ? 'save.written' : 'save.handedOver', { file: phase.written.fileName })}
           </Alert>
-          {phase.written.status === 'handed-over' && <Line>{t('save.handedOverCheck')}</Line>}
+          {phase.written.status === 'handed-over' && (
+            <NoticeBox notice={{ severity: 'warning', lines: [t('save.handedOverCheck'), ...(openedFile === undefined ? [] : [t('save.handedOverStays')])] }} />
+          )}
         </>
       ) : (
         <>
@@ -216,6 +225,9 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
             />
           )}
           {warnings.map((notice, at) => <NoticeBox key={at} notice={notice} />)}
+          {phase.at === 'ready' && openedFile !== undefined && choosesPlace() && (
+            <NoticeBox notice={{ severity: 'warning', lines: [t('save.notOver', { file: openedFile })] }} />
+          )}
           {phase.at === 'ready' && <Line>{t('save.ready', { count: phase.saved.photoCount, size: sizeText(locale, phase.saved.file.size) })}</Line>}
           {phase.at === 'writing' && (
             <Progress

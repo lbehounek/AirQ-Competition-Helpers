@@ -4,6 +4,6 @@
  * so that whoever needs only the format does not load React.
  */
 export { SaveProjectDialog, type SaveProjectDialogProps } from './SaveProjectDialog';
-export { OpenProjectDialog, type OpenedProject, type OpenProjectDialogProps, type ReplacedCompetition } from './OpenProjectDialog';
+export { OpenProjectDialog, type OpenedProject, type OpenProjectDialogProps, type OldStayed, type ReplacedCompetition } from './OpenProjectDialog';
 export { StartNewDialog, type StartNewDialogProps } from './StartNewDialog';
 export { projectTexts, type ProjectTextKey, type Texts } from './texts';

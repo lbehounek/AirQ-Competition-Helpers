@@ -17,7 +17,16 @@ export interface FrameProps {
   onEscape?: () => void;
 }
 
-/** A dialog that is not closed by a click beside it: that would throw away a long wait. */
+/** On a phone held sideways every line counts. */
+const LOW_SCREEN = '@media (max-height: 420px)';
+
+/**
+ * A dialog that is not closed by a click beside it: that would throw away a long wait.
+ *
+ * It scrolls as a whole. With the buttons fixed below a scrolling text, a low screen
+ * showed the button that deletes a competition and not the sentence saying so (review of
+ * 2026-12-29). Now the way to the buttons leads over everything that is written.
+ */
 export function Frame({ name, title, children, actions, onEscape }: FrameProps) {
   return (
     <Dialog
@@ -28,10 +37,18 @@ export function Frame({ name, title, children, actions, onEscape }: FrameProps) 
       aria-labelledby="project-dialog-title"
       onClose={(_event, reason) => { if (reason === 'escapeKeyDown') onEscape?.(); }}
       // The default margins take a fifth of a phone.
-      sx={{ '& .MuiDialog-paper': { m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' }, maxHeight: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' } } }}
+      sx={{
+        '& .MuiDialog-paper': {
+          display: 'block',
+          m: { xs: 1.5, sm: 4 },
+          width: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' },
+          maxHeight: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' },
+          [LOW_SCREEN]: { my: 1, maxHeight: 'calc(100% - 16px)' },
+        },
+      }}
     >
-      <DialogTitle id="project-dialog-title" sx={{ overflowWrap: 'anywhere' }}>{title}</DialogTitle>
-      <DialogContent sx={{ display: 'grid', gap: 2, alignContent: 'start' }}>{children}</DialogContent>
+      <DialogTitle id="project-dialog-title" sx={{ overflowWrap: 'anywhere', [LOW_SCREEN]: { py: 1 } }}>{title}</DialogTitle>
+      <DialogContent sx={{ display: 'grid', gap: 2, alignContent: 'start', overflow: 'visible', [LOW_SCREEN]: { gap: 1, pb: 1 } }}>{children}</DialogContent>
       {/* Czech labels do not fit next to each other on a phone. */}
       <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>{actions}</DialogActions>
     </Dialog>
@@ -69,12 +86,19 @@ export function Progress({ text, fraction }: { text: string; fraction?: number }
   );
 }
 
+/**
+ * Give a button the focus when it appears, without scrolling to it as `autoFocus` does:
+ * the user starts to read at the top. Pass it as `ref`; it is one function on purpose, a
+ * new one at every render would take the focus back each time.
+ */
+export const focusInPlace = (button: HTMLButtonElement | null): void => button?.focus({ preventScroll: true });
+
 /** The cancel or close button; `busy` while the cancelling itself takes a moment. */
 export function CancelButton({ label, onClick, busy = false, disabled = false, autoFocus = false }: { label: string; onClick: () => void; busy?: boolean; disabled?: boolean; autoFocus?: boolean }) {
   return (
     <Button
       data-action="cancel"
-      autoFocus={autoFocus}
+      ref={autoFocus ? focusInPlace : undefined}
       startIcon={busy ? <CircularProgress size={18} color="inherit" /> : <Close />}
       disabled={busy || disabled}
       onClick={onClick}

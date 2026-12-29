@@ -20,10 +20,11 @@
     "writing": "Zapisuji soubor: {{percent}} %",
     "written": "Soutěž je uložená v souboru „{{file}}“.",
     "handedOver": "Prohlížeč stahuje soubor „{{file}}“.",
-    "handedOverCheck": "Jestli se stažení povedlo, nám prohlížeč neřekne. Podívejte se prosím, že soubor ve stažených souborech je.",
+    "handedOverCheck": "Jestli se stažení povedlo, nám prohlížeč neřekne. Počkejte prosím, až ho ukáže jako dokončené. Dřív soutěž nemažte, stahování by se přerušilo.",
+    "handedOverStays": "Proto ji ani my zatím nesmažeme, zůstane mezi staršími soutěžemi.",
+    "notOver": "Nepřepište přitom soubor „{{file}}“, který chcete otevřít. Jeho obsah by se ztratil.",
     "again": "Stáhnout znovu",
-    "continue": "Pokračovat",
-    "continueChecked": "Soubor mám, pokračovat"
+    "continue": "Pokračovat"
   },
   "saveWarning": {
     "photos": "Tyto fotky v souboru nebudou:",
@@ -109,6 +110,8 @@
     "withoutSaving": "Otevřít bez uložení",
     "submit": "Otevřít",
     "submitWithout": "Otevřít bez těchto fotek",
+    "changed": "Soutěž „{{name}}“ se mezitím změnila nebo se otevřela na jiné kartě. Rozhodněte se prosím znovu.",
+    "finishing": "Dokončuji otevření…",
     "removingOld": "Odstraňuji předchozí soutěž…"
   },
   "openFailed": {
@@ -133,7 +136,8 @@
     },
     "unreadable": {
       "title": "Soubor se nepodařilo přečíst",
-      "body": "Možná byl přesunutý, nebo ještě není stažený z OneDrivu či iCloudu. Vyberte ho znovu."
+      "body": "Možná byl přesunutý, nebo ještě není stažený z OneDrivu či iCloudu. Vyberte ho znovu.",
+      "bodyOpening": "Během otevírání se změnil, přesunul nebo smazal. Vyberte ho znovu, nebo použijte jinou kopii."
     },
     "unsupported-browser": {
       "title": "Tento prohlížeč soubor neotevře",

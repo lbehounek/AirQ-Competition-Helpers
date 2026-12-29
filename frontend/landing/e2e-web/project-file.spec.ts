@@ -95,12 +95,12 @@ const overflow = (page: Page) => page.evaluate(() => {
     .filter((el) => el.getBoundingClientRect().right > width + 0.5 && !el.closest('[data-testid="map-tools"]') && getComputedStyle(el).position !== 'absolute')
     .map((el) => `${el.tagName}.${el.className}`.slice(0, 80))
 })
-const SCREENS = [[320, 640], [375, 667], [440, 900], [667, 375], [1280, 800]] as const
+const SCREENS = [[320, 640], [375, 667], [440, 900], [667, 375], [667, 320], [1280, 800]] as const
 /** Look at the current screen in all sizes; `SHOTS` keeps pictures of them. */
 async function measure(page: Page, name: string) {
   for (const [width, height] of SCREENS) {
     await page.setViewportSize({ width, height })
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png` })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}x${height}.png` })
     // An open menu moves to its button a moment after the screen has changed.
     await expect.poll(() => overflow(page), `${name} at ${width}`).toEqual([])
   }
@@ -172,11 +172,31 @@ test.describe('with a competition open', () => {
     await expect(dialog(page, 'open')).toContainText('se i s fotkami smaže')
     await expect(dialog(page).locator('[data-action="cancel"]')).toBeFocused()
     await measure(page, 'replace-question')
+    await test.step('on a low screen the way to the buttons leads over the warning', async () => {
+      await page.setViewportSize({ width: 667, height: 320 })
+      const warning = dialog(page).getByText('se i s fotkami smaže')
+      const deletes = dialog(page).locator('[data-action="open"]')
+      const paper = dialog(page).locator('.MuiDialog-paper')
+      const seen = async () => {
+        const [screen, words, button] = await Promise.all([paper.boundingBox(), warning.boundingBox(), deletes.boundingBox()])
+        const inside = (box: typeof words) => box!.y >= screen!.y - 1 && box!.y + box!.height <= screen!.y + screen!.height + 1
+        return { warning: inside(words), button: inside(button) }
+      }
+      const { warning: isWarned, button: isOffered } = await seen()
+      expect(isWarned || !isOffered).toBe(true)
+      await deletes.scrollIntoViewIfNeeded()
+      expect(await seen()).toEqual({ warning: true, button: true })
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/replace-question-low.png` })
+      await page.setViewportSize({ width: 1280, height: 800 })
+    })
     await act(page, 'save-first')
+    await expect(dialog(page, 'save')).toContainText('Nepřepište přitom soubor „format-1.zip“')
+    await measure(page, 'save-old')
     await act(page, 'write')
     await expect(dialog(page, 'save')).toContainText('Soutěž je uložená v souboru')
     const files = await writtenFiles(page)
-    expect(Object.keys(files)).toHaveLength(1)
+    // With the time, or it would offer the name of an earlier backup of the same day.
+    expect(Object.keys(files)).toEqual([expect.stringMatching(/ \d{4}-\d\d-\d\d \d\d-\d\d\.zip$/)])
     expect(await readArchive(Buffer.from(Object.values(files)[0]))).toEqual(await readArchive(SAMPLE))
     expect((await stored(page)).ids).toEqual([old]) // nothing happens without the last yes
     await act(page, 'continue')
@@ -189,7 +209,9 @@ test.describe('with a competition open', () => {
     expect(after.opening).toEqual([])
   })
 
-  test('without saving, and after a download only when the user has the file', async ({ page, context }) => {
+  // Review of 2026-12-29: the old competition was deleted while the browser was still
+  // reading its photos for the download, which then ended as cancelled.
+  test('after a download nothing is deleted, and without saving it is', async ({ page, context }) => {
     await withoutPicker(context)
     await openSample(page)
     const before = await stored(page)
@@ -197,15 +219,179 @@ test.describe('with a competition open', () => {
     await act(page, 'save-first')
     await expect(dialog(page).locator('[data-action="write"]')).toBeEnabled()
     await download(page)
-    await expect(dialog(page).locator('[data-action="continue"]')).toHaveText('Soubor mám, pokračovat')
+    await expect(dialog(page)).toContainText('Počkejte prosím, až ho ukáže jako dokončené')
+    await expect(dialog(page)).toContainText('zůstane mezi staršími')
+    await measure(page, 'save-old-downloaded')
     await act(page, 'cancel') // back to the question
     await expect(dialog(page, 'open')).toBeVisible()
     expect(await stored(page)).toEqual(before)
 
+    await act(page, 'save-first')
+    await expect(dialog(page).locator('[data-action="write"]')).toBeEnabled()
+    const { path } = await download(page)
+    await act(page, 'continue')
+    await expect(page.getByText('až bude stažení souboru dokončené')).toBeVisible()
+    await measure(page, 'opened-old-kept')
+    const both = await stored(page)
+    expect(both.names).toEqual([SAMPLE_NAME, `${SAMPLE_NAME} (2)`])
+    expect(both.withFiles.sort()).toEqual([...both.ids].sort())
+    expect(await readArchive(path)).toEqual(await readArchive(SAMPLE))
+
+    await choose(page, SAMPLE)
     await act(page, 'open')
     await expect(page.getByText('je otevřená ze souboru')).toBeVisible()
-    expect((await stored(page)).ids).not.toEqual(before.ids)
-    expect((await stored(page)).ids).toHaveLength(1)
+    await expect.poll(async () => (await stored(page)).ids.includes(both.active)).toBe(false)
+    expect((await stored(page)).ids).toHaveLength(2)
+  })
+
+  // Review of 2026-12-29, all on the built bundle: work done after the page was loaded,
+  // or after the question was asked, was deleted without a word.
+  test.describe('while somebody works in it in another tab', () => {
+    const PHOTO = { name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG }
+    /** The editor in a second tab, with one more photo than before. */
+    async function addPhoto(context: BrowserContext, id: string) {
+      const editor = await context.newPage()
+      await editor.goto(`/photo-helper/?competitionId=${id}&discipline=rally`)
+      await expect(editor.locator('[data-tour="layout"]')).toBeVisible()
+      const photos = () => editor.evaluate(async (competition) => {
+        const all = await (await navigator.storage.getDirectory()).getDirectoryHandle('competitions')
+        const session = await (await (await all.getDirectoryHandle(competition)).getFileHandle('session.json')).getFile()
+        return (JSON.parse(await session.text()).candidates?.photos ?? []).length as number
+      }, id)
+      const before = await photos()
+      await editor.locator('input[type="file"]').first().setInputFiles(PHOTO)
+      await expect.poll(photos).toBe(before + 1)
+      return editor
+    }
+
+    test('one that was empty when the page was loaded is not called empty', async ({ page, context }) => {
+      await page.goto('/')
+      await page.getByRole('textbox').fill('Závod Plzeň')
+      await page.getByRole('button', { name: 'Začít umístěním fotek' }).click()
+      await page.waitForURL((url) => url.pathname === '/map-corridors/')
+      await page.goto('/')
+      await expect(heading(page)).toHaveText('Závod Plzeň')
+      const [id] = (await stored(page)).ids
+
+      await choose(page, SAMPLE)
+      await expect(dialog(page)).toContainText('Prázdná soutěž „Závod Plzeň“ se přitom smaže.')
+      const editor = await addPhoto(context, id)
+      await act(page, 'open') // asked while it was empty
+      await expect(dialog(page)).toContainText('se mezitím změnila')
+      await expect(dialog(page)).toContainText('na jiné kartě (Foto editor)')
+      await measure(page, 'asked-again')
+      await act(page, 'cancel')
+      await editor.close()
+
+      await choose(page, SAMPLE) // loaded while it was empty
+      await expect(dialog(page)).toContainText('se i s fotkami smaže')
+      await expect(dialog(page).locator('[data-action="save-first"]')).toBeVisible()
+      expect((await stored(page)).ids).toEqual([id])
+    })
+
+    test('a photo added after it was saved is not lost', async ({ page, context }) => {
+      await withPicker(context)
+      await openSample(page)
+      const [id] = (await stored(page)).ids
+      await choose(page, SAMPLE)
+      await act(page, 'save-first')
+      await act(page, 'write')
+      await expect(dialog(page, 'save')).toContainText('Soutěž je uložená v souboru')
+      const editor = await addPhoto(context, id)
+      await act(page, 'continue')
+      await expect(dialog(page, 'open')).toContainText('se mezitím změnila')
+      expect((await stored(page)).ids).toEqual([id])
+      await expect(editor.locator('[data-tab-gate]')).toHaveCount(0)
+      await editor.close()
+
+      // Saved again, with the photo, and now it may go.
+      await act(page, 'save-first')
+      await act(page, 'write')
+      await act(page, 'continue')
+      await expect(page.getByText('je otevřená ze souboru')).toBeVisible()
+      expect((await stored(page)).ids).not.toContain(id)
+      expect((await stored(page)).ids).toHaveLength(1)
+    })
+  })
+
+  // Review of 2026-12-29: "Ruším…" was on screen while the old competition was deleted.
+  test('a cancel after the last photo keeps the current competition, or cannot be pressed', async ({ page, context }) => {
+    // The list is written only when the test says so.
+    await context.addInitScript(() => {
+      const real = FileSystemFileHandle.prototype.createWritable
+      const test = window as unknown as { hold?: Promise<void>; release: () => void }
+      FileSystemFileHandle.prototype.createWritable = async function (options) {
+        if (this.name === 'competitions-index.json') await test.hold
+        return real.call(this, options)
+      }
+    })
+    await openSample(page)
+    const before = await stored(page)
+
+    await test.step('while another tab holds the lock of the list', async () => {
+      const other = await context.newPage()
+      await other.goto('/icon.svg')
+      await choose(page, SAMPLE)
+      await expect(dialog(page).locator('[data-action="open"]')).toBeVisible()
+      // Asked for once the opening has noted itself, which needs the same lock.
+      await page.evaluate(() => {
+        const real = FileSystemFileHandle.prototype.createWritable
+        const test = window as unknown as { letPhotoGo: () => void }
+        const free = new Promise<void>((done) => { test.letPhotoGo = done })
+        FileSystemFileHandle.prototype.createWritable = async function (options) {
+          if (/^(pm|photo)-/.test(this.name)) await free
+          return real.call(this, options)
+        }
+      })
+      await act(page, 'open')
+      await expect(dialog(page)).toContainText('fotka 0 z 7')
+      await other.evaluate(() => new Promise<void>((held) => {
+        void navigator.locks.request('airq-competitions-index', () => {
+          held()
+          return new Promise<void>((free) => { (window as unknown as { free: () => void }).free = free })
+        })
+      }))
+      await page.evaluate(() => (window as unknown as { letPhotoGo: () => void }).letPhotoGo())
+      await expect(dialog(page)).toContainText('fotka 7 z 7')
+      await act(page, 'cancel')
+      await expect(dialog(page)).toContainText('Ruším…')
+      await other.evaluate(() => (window as unknown as { free: () => void }).free())
+      await other.close()
+      await expect(dialog(page)).toHaveCount(0)
+      expect(await stored(page)).toEqual(before)
+    })
+
+    await test.step('while the list is being written', async () => {
+      await choose(page, SAMPLE)
+      await expect(dialog(page).locator('[data-action="open"]')).toBeVisible()
+      await page.evaluate(() => {
+        const test = window as unknown as { hold?: Promise<void>; release: () => void }
+        test.hold = new Promise((done) => { test.release = done })
+      })
+      await act(page, 'open')
+      await expect(dialog(page)).toContainText('Dokončuji otevření…')
+      await expect(dialog(page).locator('[data-action="cancel"]')).toBeDisabled()
+      await page.evaluate(() => (window as unknown as { release: () => void }).release())
+      await expect(page.getByText('je otevřená ze souboru')).toBeVisible()
+      expect((await stored(page)).ids).toHaveLength(1)
+    })
+  })
+
+  // Review of 2026-12-29: the current competition saved over the very backup being opened.
+  test('a file overwritten since it was checked is named, without a useless second try', async ({ page }, testInfo) => {
+    await openSample(page)
+    const before = await stored(page)
+    const backup = testInfo.outputPath('zaloha.zip')
+    fs.copyFileSync(SAMPLE, backup)
+    await choose(page, backup)
+    await expect(dialog(page).locator('[data-action="open"]')).toBeVisible()
+    fs.writeFileSync(backup, Buffer.concat([fs.readFileSync(SAMPLE), Buffer.from('x')]))
+    await act(page, 'open')
+    await expect(dialog(page)).toContainText('Během otevírání se změnil, přesunul nebo smazal')
+    await expect(dialog(page)).toContainText('Vaše uložené soutěže zůstaly beze změny.')
+    await expect(dialog(page).locator('[data-action="retry"]')).toHaveCount(0)
+    await act(page, 'cancel')
+    expect(await stored(page)).toEqual(before)
   })
 
   test('a cancelled opening changes nothing, at the question or in the middle', async ({ page, context }) => {

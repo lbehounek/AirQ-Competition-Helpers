@@ -125,6 +125,7 @@ describe('opening', () => {
     cancelled: [{ status: 'cancelled', cleanedUp: false }, 'Otevírání je zrušené'],
     'list-unavailable': [{ status: 'list-unavailable', message: 'internal' }, /Seznam soutěží se nepodařilo načíst.*prohlížeč/],
     'write-failed': [{ status: 'write-failed', message: 'internal', cleanedUp: true }, 'Soutěž se nepodařilo otevřít'],
+    unreadable: [{ status: 'unreadable', message: 'internal', cleanedUp: true }, /nepodařilo přečíst.*Během otevírání se změnil/],
   }))('says why the competition is not open, and that nothing was lost: %o', (failure, expected) => {
     const words = say((locale) => describeOpenFailure(locale, failure, web));
     expect(words).toMatch(expected);

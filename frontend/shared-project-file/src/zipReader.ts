@@ -5,7 +5,7 @@
  * data descriptors, ZIP64 fields, a comment). Strict where a header could lie: every
  * offset is checked against the file, and the bytes are counted as they are read.
  */
-import { streamOf, toBlob, type ByteSource } from './bytes';
+import { PART_BYTES, streamOf, toBlob, type ByteSource } from './bytes';
 import { CancelledError, stopIfCancelled } from './cancel';
 import { crc32, digestBytes, type Digest } from './crc32';
 import { MAX_ENTRIES } from './limits';
@@ -293,4 +293,18 @@ export async function readZipEntry(
 export async function zipEntryBlob(file: ByteSource, entry: ZipEntry, signal?: AbortSignal): Promise<Blob> {
   const packed = await packedBytes(file, entry);
   return entry.method === STORED ? toBlob(packed) : (await inflate(packed, entry.size, { left: entry.size }, signal)).blob;
+}
+
+/**
+ * After a failure: does the file still hold this entry? Reads all of its bytes, because a
+ * bad sector may be anywhere in them. False when the file was moved, deleted or replaced.
+ */
+export async function canReadEntry(file: ByteSource, entry: ZipEntry): Promise<boolean> {
+  try {
+    const packed = await packedBytes(file, entry);
+    for (let at = 0; at < packed.size; at += PART_BYTES) await packed.slice(at, Math.min(at + PART_BYTES, packed.size)).arrayBuffer();
+    return true;
+  } catch {
+    return false;
+  }
 }

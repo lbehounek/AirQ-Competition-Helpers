@@ -73,7 +73,11 @@
     "dropFile": "Pusťte sem soubor soutěže",
     "dropOne": "Pusťte sem prosím jen jeden soubor.",
     "openedFromFile": "Soutěž „{{name}}“ je otevřená ze souboru.",
-    "openedOldStayed": "Předchozí soutěž „{{name}}“ se nepodařilo smazat. Najdete ji mezi staršími soutěžemi.",
+    "openedOldStayed": {
+      "failed": "Předchozí soutěž „{{name}}“ se nepodařilo smazat. Najdete ji mezi staršími soutěžemi.",
+      "changed": "Předchozí soutěž „{{name}}“ se mezitím změnila, proto jsme ji nesmazali. Najdete ji mezi staršími soutěžemi.",
+      "download": "Předchozí soutěž „{{name}}“ zůstala mezi staršími soutěžemi. Smazat ji můžete, až bude stažení souboru dokončené."
+    },
     "photosReading": "Zjišťuji počet fotek…",
     "configRestored": "Soubor s nastavením byl poškozený. Obnovili jsme naposledy uložené nastavení včetně mapových klíčů.",
     "configLost": "Soubor s nastavením byl poškozený a nešel obnovit. Mapové klíče prosím zadejte znovu v menu Nastavení. Poškozený soubor jsme uložili jako {{file}}."

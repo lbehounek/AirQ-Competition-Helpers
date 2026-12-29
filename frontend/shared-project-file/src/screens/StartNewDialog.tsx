@@ -4,7 +4,7 @@ import type { ShellLocale } from '@airq/shared-shell/texts';
 import { Button } from '@mui/material';
 import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined';
 import ArrowForward from '@mui/icons-material/ArrowForward';
-import { CancelButton, Frame, Line } from './Frame';
+import { CancelButton, focusInPlace, Frame, Line } from './Frame';
 import { SaveProjectDialog } from './SaveProjectDialog';
 import { projectTexts } from './texts';
 
@@ -27,7 +27,7 @@ export function StartNewDialog({ locale, storage, competition, onContinue, onClo
   const [saving, setSaving] = useState(false);
   if (saving) {
     return (
-      <SaveProjectDialog locale={locale} storage={storage} competitionId={competition.id} onContinue={onContinue} onClose={() => setSaving(false)} />
+      <SaveProjectDialog locale={locale} storage={storage} competitionId={competition.id} onContinue={() => onContinue()} onClose={() => setSaving(false)} />
     );
   }
   return (
@@ -39,7 +39,7 @@ export function StartNewDialog({ locale, storage, competition, onContinue, onClo
         <>
           <CancelButton label={t('action.cancel')} onClick={onClose} />
           <Button data-action="skip" startIcon={<ArrowForward />} onClick={onContinue}>{t('startNew.skip')}</Button>
-          <Button autoFocus data-action="save-first" variant="contained" startIcon={<ArchiveOutlined />} onClick={() => setSaving(true)}>{t('startNew.save')}</Button>
+          <Button ref={focusInPlace} data-action="save-first" variant="contained" startIcon={<ArchiveOutlined />} onClick={() => setSaving(true)}>{t('startNew.save')}</Button>
         </>
       )}
     >

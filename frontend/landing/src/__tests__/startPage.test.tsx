@@ -392,7 +392,7 @@ describe('start page', { timeout: 60_000 }, () => {
     await putIndex([competition(NOW, 'Letos')], NOW)
     await openPage()
     await click(button('Začít novou soutěž'))
-    expect(find('form').textContent).toContain('„Letos“ zůstane uložená')
+    await until(() => expect(find('form')?.textContent).toContain('„Letos“ zůstane uložená'))
     await click(button('Zrušit'))
     expect(find('h1').textContent).toBe('Letos')
   })
@@ -430,6 +430,15 @@ describe('start page', { timeout: 60_000 }, () => {
     await click(button('Pokračovat bez uložení'))
     await until(() => expect(container.querySelector('form')).not.toBeNull())
     expect((await stored()).competitions).toHaveLength(1)
+  })
+
+  // Review of 2026-12-29: what the page had read when it was loaded counted for ever.
+  it('asks about one that was empty and was worked in in another tab', async () => {
+    await putIndex([competition(NOW, 'Plzeň')], NOW)
+    await openPage()
+    await opfs.putText(`competitions/${NOW}/corridors/session.json`, JSON.stringify({ markers: [{ id: 'a', lng: 14, lat: 50 }] }))
+    await click(button('Začít novou soutěž'))
+    await until(() => expect(document.querySelector('[data-project-dialog="start-new"]')).not.toBeNull())
   })
 
   it('goes straight to the form when the open competition is empty', async () => {
