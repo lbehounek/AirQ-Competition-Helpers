@@ -11,7 +11,12 @@
 
 import type { GeoJSON } from 'geojson'
 import { calculateDistance, extractAllSegments, isDashedConnectorLine, mergeDashRuns, type LonLatAlt } from './segments'
+import { METRES_PER_DEGREE } from './pointGrid'
 import { nearestOnPiece } from './polylineDistance'
+import {
+  overlap, SHARED_TOLERANCE_M, stretch, TooManyJumps, wayFinder,
+  type DrawnLine, type FindWays, type Pass, type Place, type Run, type Way,
+} from './waySearch'
 
 type LonLat = [number, number]
 
@@ -30,57 +35,72 @@ const MAX_WAYPOINT_OFFSET_M = 500
 const MAX_UNDRAWN_SHARE = 0.5
 const MIN_UNDRAWN_LIMIT_M = 500
 
-/**
- * Track that two legs may share before they count as using the same line.
- * Neighbouring legs meet in a point; anything longer belongs to one of them.
- */
-const SHARED_TOLERANCE_M = 50
+/** How many metres of a leg may be missing in the drawing when its waypoints are `straightM` apart. */
+const maxUndrawnM = (straightM: number): number => Math.max(MAX_UNDRAWN_SHARE * straightM, MIN_UNDRAWN_LIMIT_M)
 
 /** Two places closer than this are the same point drawn twice. */
 const SAME_POINT_M = 1
 
-/**
- * Price of a metre flown along a line, where a metre without a line costs 1. Low,
- * so that a long curve is always cheaper than a jump. Not zero, so that of two
- * complete ways the shorter wins. Against the direction of the drawing it costs a
- * little more: on a course that ends where it began and has one turning point,
- * both directions fit and only the drawing tells which one is flown.
- */
-const DRAWN_COST = 0.001
-const DRAWN_BACKWARDS_COST = 0.00101
-
 /** Price of a later pass of the same waypoint, so that of two equal ones the earlier wins despite rounding. */
 const LATER_PASS_COST = 0.01
 
-/** One line of the file with the distance from its start to each vertex, in metres. */
-type DrawnLine = { vertices: LonLatAlt[]; alongM: number[]; lengthM: number }
+/**
+ * From this many lines on, those far from the route are left out before the search. A
+ * course drawn leg by leg has tens of lines, dashed and undashed; hundreds mean that
+ * something else is in the file too. Below it nothing is left out, not even a line
+ * nobody would expect to be flown.
+ */
+const MANY_LINES = 300
 
-/** A place on a line; `offsetM` is how far the waypoint lies from it. */
-type Place = { line: number; alongM: number; offsetM: number }
+/**
+ * How far from the straight leg a line may lie and still be part of it: as far as the
+ * leg is long, but at least this. A half circle flown between two waypoints reaches
+ * only half as far.
+ */
+const MIN_REACH_M = 10_000
 
-/** A place and the direction in which the course passes it: along the drawing or against it. */
-type Pass = Place & { forward: boolean }
+/** Whether the box around `line` comes near enough to one of the straight legs. */
+function isNearRoute(line: LonLatAlt[], waypoints: ReadonlyArray<{ coord: LonLat }>): boolean {
+  const [west, east, south, north] = boxOf(line)
+  return waypoints.slice(1).some(({ coord: to }, i) => {
+    const from = waypoints[i].coord
+    const [legWest, legEast, legSouth, legNorth] = boxOf([from, to])
+    const reachLat = Math.max(MIN_REACH_M, calculateDistance(from, to)) / METRES_PER_DEGREE
+    const reachLng = reachLat / Math.cos((from[1] * Math.PI) / 180)
+    return west <= legEast + reachLng && east >= legWest - reachLng
+      && south <= legNorth + reachLat && north >= legSouth - reachLat
+  })
+}
 
-/** A stretch flown along one line; `toM < fromM` means against the drawing. */
-type Run = { line: number; fromM: number; toM: number }
-
-/** A way from one waypoint to the next: the lines it follows and how much of it is not drawn. */
-type Way = { runs: Run[]; drawnM: number; undrawnM: number; cost: number }
+/** The box around some points: west, east, south, north. */
+function boxOf(points: ReadonlyArray<LonLatAlt | LonLat>): [number, number, number, number] {
+  let [west, east, south, north] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const [lng, lat] of points) {
+    west = Math.min(west, lng)
+    east = Math.max(east, lng)
+    south = Math.min(south, lat)
+    north = Math.max(north, lat)
+  }
+  return [west, east, south, north]
+}
 
 /**
  * The lines of the course that can be flown along: dashed legs joined, gates and
- * short decorations left out. The same choice as in `buildContinuousTrackWithSources`.
+ * short decorations left out. The same choice as in `buildContinuousTrackWithSources`,
+ * and of very many lines only those near the route.
  */
-function drawnLines(course: GeoJSON): DrawnLine[] {
-  return mergeDashRuns(extractAllSegments(course)).segments
-    .filter(segment => !isDashedConnectorLine(segment.coordinates))
-    .map(({ coordinates }) => {
-      const alongM = [0]
-      for (let i = 1; i < coordinates.length; i++) {
-        alongM.push(alongM[i - 1] + calculateDistance(coordinates[i - 1], coordinates[i]))
-      }
-      return { vertices: coordinates, alongM, lengthM: alongM[alongM.length - 1] }
-    })
+function drawnLines(course: GeoJSON, waypoints: ReadonlyArray<{ coord: LonLat }>): DrawnLine[] {
+  const lines = mergeDashRuns(extractAllSegments(course)).segments
+    .map(({ coordinates }) => coordinates)
+    .filter(coordinates => !isDashedConnectorLine(coordinates))
+  const useful = lines.length < MANY_LINES ? lines : lines.filter(line => isNearRoute(line, waypoints))
+  return useful.map(coordinates => {
+    const alongM = [0]
+    for (let i = 1; i < coordinates.length; i++) {
+      alongM.push(alongM[i - 1] + calculateDistance(coordinates[i - 1], coordinates[i]))
+    }
+    return { vertices: coordinates, alongM, lengthM: alongM[alongM.length - 1] }
+  })
 }
 
 /**
@@ -110,116 +130,6 @@ function placesOf(lines: DrawnLine[], waypoint: LonLat): Place[] {
   })
 }
 
-/** The stretch of `run` as a rising pair of distances from the start of its line. */
-const stretch = ({ fromM, toM }: Run): [number, number] => [Math.min(fromM, toM), Math.max(fromM, toM)]
-
-/** How many metres of track two runs have in common. */
-function sharedM(a: Run, b: Run): number {
-  if (a.line !== b.line) return 0
-  const [aLo, aHi] = stretch(a)
-  const [bLo, bHi] = stretch(b)
-  return Math.max(0, Math.min(aHi, bHi) - Math.max(aLo, bLo))
-}
-
-/** Whether two sets of runs use the same track, beyond meeting in a waypoint. */
-const overlap = (a: readonly Run[], b: readonly Run[]): boolean =>
-  a.some(run => b.some(other => sharedM(run, other) > SHARED_TOLERANCE_M))
-
-/**
- * The search for ways over one set of lines. Lines are entered and left only at
- * their ends; from the end of one line the way may jump, undrawn, to an end of any
- * other. That is what makes the stored order and direction of the lines irrelevant.
- */
-function wayFinder(lines: DrawnLine[]) {
-  const count = lines.length
-  // The ends of the lines: `2 * line` is the start, `2 * line + 1` the last vertex.
-  const ends = lines.flatMap(({ vertices }) => [vertices[0], vertices[vertices.length - 1]])
-  const jumpM = ends.map(a => ends.map(b => calculateDistance(a, b)))
-  // A whole line flown one way, numbered by the end where it is left.
-  const leftAt = (line: number, forward: boolean) => 2 * line + (forward ? 1 : 0)
-  const enteredAt = (line: number, forward: boolean) => 2 * line + (forward ? 0 : 1)
-  const costOf = (run: Run) => Math.abs(run.toM - run.fromM) * (run.toM < run.fromM ? DRAWN_BACKWARDS_COST : DRAWN_COST)
-
-  /**
-   * The cheapest ways out of `from` that do not use the `taken` stretches.
-   * Returns a function giving the way to one pass of the next waypoint, or null
-   * when there is none. One search serves all passes of that waypoint.
-   */
-  return (from: Pass, taken: readonly Run[]) => {
-    const isFree = (run: Run) => !overlap([run], taken)
-    const exitM = from.forward ? lines[from.line].lengthM : 0
-    const firstRun: Run = { line: from.line, fromM: from.alongM, toM: exitM }
-    const exit = leftAt(from.line, from.forward)
-
-    // Dijkstra over whole lines. `cost[end]` is the price of standing at `end`
-    // after flying its line; `cameFrom` is the end where the previous line was left.
-    const cost = new Array<number>(2 * count).fill(Infinity)
-    const cameFrom = new Array<number>(2 * count).fill(-1)
-    const wholeRun = (end: number): Run => {
-      const line = end >> 1
-      const forward = end % 2 === 1
-      return { line, fromM: forward ? 0 : lines[line].lengthM, toM: forward ? lines[line].lengthM : 0 }
-    }
-    const canLeave = isFree(firstRun)
-    if (canLeave) {
-      const open = new Set<number>()
-      const wholeCost = new Array<number>(2 * count).fill(Infinity)
-      for (let end = 0; end < 2 * count; end++) {
-        const run = wholeRun(end)
-        // The line it starts on is not flown again as a whole.
-        if (run.line === from.line || !isFree(run)) continue
-        wholeCost[end] = costOf(run)
-        cost[end] = costOf(firstRun) + jumpM[exit][enteredAt(run.line, end % 2 === 1)] + wholeCost[end]
-        open.add(end)
-      }
-      while (open.size > 0) {
-        let here = -1
-        for (const end of open) if (here < 0 || cost[end] < cost[here]) here = end
-        open.delete(here)
-        for (const end of open) {
-          const viaHere = cost[here] + jumpM[here][enteredAt(end >> 1, end % 2 === 1)] + wholeCost[end]
-          if (viaHere < cost[end]) { cost[end] = viaHere; cameFrom[end] = here }
-        }
-      }
-    }
-
-    return (to: Pass): Way | null => {
-      if (to.line === from.line && to.forward === from.forward) {
-        const run: Run = { line: from.line, fromM: from.alongM, toM: to.alongM }
-        const ahead = to.forward ? run.toM >= run.fromM : run.toM <= run.fromM
-        if (ahead) {
-          return isFree(run)
-            ? { runs: [run], drawnM: Math.abs(run.toM - run.fromM), undrawnM: 0, cost: costOf(run) }
-            : null
-        }
-      }
-      if (!canLeave) return null
-      const lastRun: Run = { line: to.line, fromM: to.forward ? 0 : lines[to.line].lengthM, toM: to.alongM }
-      if (!isFree(lastRun)) return null
-      const entry = enteredAt(to.line, to.forward)
-      let last = exit
-      let best = costOf(firstRun) + jumpM[exit][entry]
-      for (let end = 0; end < 2 * count; end++) {
-        if (cost[end] + jumpM[end][entry] < best) { best = cost[end] + jumpM[end][entry]; last = end }
-      }
-      const runs = [lastRun]
-      const left: number[] = []
-      for (let end = last; end !== exit && end >= 0; end = cameFrom[end]) { runs.unshift(wholeRun(end)); left.unshift(end) }
-      runs.unshift(firstRun)
-      // Turning round on a line and flying it back is not a way of one leg.
-      if (runs.some((run, i) => runs.slice(i + 1).some(other => overlap([run], [other])))) return null
-      const drawnM = runs.reduce((sum, run) => sum + Math.abs(run.toM - run.fromM), 0)
-      let undrawnM = 0
-      let at = exit
-      for (const end of [...left, -1]) {
-        undrawnM += jumpM[at][end < 0 ? entry : enteredAt(end >> 1, end % 2 === 1)]
-        at = end
-      }
-      return { runs, drawnM, undrawnM, cost: undrawnM + runs.reduce((sum, run) => sum + costOf(run), 0) }
-    }
-  }
-}
-
 /**
  * The way of every leg, chosen for the whole route at once: each waypoint gets one
  * place on the lines and one direction, so that the way into it goes on out of it,
@@ -231,13 +141,16 @@ function wayFinder(lines: DrawnLine[]) {
  * whole loop that belongs to other legs. Offsets are compared in whole metres, so
  * that at a crossing rounding noise does not decide; the earlier pass then wins.
  *
- * `taken[i]` are stretches leg `i` must not use.
+ * `taken[i]` are stretches leg `i` must not use. `known` keeps the ways found, because
+ * the choice is made again whenever one leg loses a stretch and the search is the
+ * expensive part; the ways of the other legs are still the same.
  */
 function chooseWays(
-  findWays: ReturnType<typeof wayFinder>,
+  findWays: FindWays,
   waypoints: ReadonlyArray<{ coord: LonLat }>,
   places: Place[][],
   taken: Run[][],
+  known: Map<string, (Way | null)[]>,
 ): (Way | null)[] {
   type Node = { pass: Pass; cost: number; previous: Node | null; way: Way | null }
   const out = waypoints.slice(1).map((): Way | null => null)
@@ -255,15 +168,21 @@ function chooseWays(
       const { waypoint: from, nodes: earlier } = before
       // A leg that is not drawn costs its straight length, so that a missing line
       // does not push its waypoints to other places.
-      const straightM = calculateDistance(waypoints[from].coord, waypoints[waypoint].coord) + MIN_UNDRAWN_LIMIT_M
-      for (const previous of earlier) {
-        const wayTo = findWays(previous.pass, from === waypoint - 1 ? taken[from] : [])
-        for (const node of nodes) {
-          const way = wayTo(node.pass)
-          const cost = previous.cost + node.own + Math.min(way?.cost ?? Infinity, straightM)
+      const straightM = calculateDistance(waypoints[from].coord, waypoints[waypoint].coord)
+      const notDrawnCost = straightM + MIN_UNDRAWN_LIMIT_M
+      const forbidden = from === waypoint - 1 ? taken[from] : []
+      earlier.forEach((previous, pass) => {
+        // The passes of a waypoint are always the same and in the same order.
+        const key = `${waypoint} ${pass} ${forbidden.length}`
+        const ways = known.get(key)
+          ?? findWays(previous.pass, nodes.map(node => node.pass), forbidden, maxUndrawnM(straightM))
+        known.set(key, ways)
+        nodes.forEach((node, i) => {
+          const way = ways[i]
+          const cost = previous.cost + node.own + Math.min(way?.cost ?? Infinity, notDrawnCost)
           if (cost < node.cost) { node.cost = cost; node.previous = previous; node.way = way }
-        }
-      }
+        })
+      })
     }
     before = { waypoint, nodes }
     nodesOf[waypoint] = nodes
@@ -300,6 +219,9 @@ function coordinatesOf(lines: DrawnLine[], run: Run): LonLat[] {
   return run.toM < run.fromM ? rising.reverse() : rising
 }
 
+/** `tracks[i]` leads along leg `i`; `tooManyLines` is their number when the search gave up, else null. */
+export type LegTracks = { tracks: (LonLat[] | null)[]; tooManyLines: number | null }
+
 /**
  * The drawn track of every leg `waypoints[i] → waypoints[i + 1]`, or `null` where
  * the file has no usable track for it (the caller then uses the straight line).
@@ -313,20 +235,52 @@ function coordinatesOf(lines: DrawnLine[], run: Run): LonLat[] {
  * legs want the same stretch, it stays with the one that is drawn more completely,
  * and the other has to do without it. Otherwise a leg missing in the file would
  * run back along its neighbours and take their photos.
+ *
+ * With thousands of lines drawn over each other the search would freeze the page.
+ * It then gives up: every leg stays a straight line and `tooManyLines` says so, for
+ * the warning beside the map.
  */
-export function buildLegTracks(course: GeoJSON, waypoints: ReadonlyArray<{ coord: LonLat }>): (LonLat[] | null)[] {
-  const lines = drawnLines(course)
+function findLegTracks(course: GeoJSON, waypoints: ReadonlyArray<{ coord: LonLat }>): LegTracks {
+  const lines = drawnLines(course, waypoints)
+  try {
+    return { tracks: tracksAlong(lines, waypoints), tooManyLines: null }
+  } catch (err) {
+    if (!(err instanceof TooManyJumps)) throw err
+    return { tracks: waypoints.slice(1).map(() => null), tooManyLines: lines.length }
+  }
+}
+
+/** The tracks last found for a course, see `legTracksOf`. */
+const lastFound = new WeakMap<GeoJSON, { route: string; found: LegTracks }>()
+
+/**
+ * `findLegTracks`, remembered for the last route asked about in each course. The same
+ * question comes twice: when the course is prepared, for its warnings, and when the
+ * photos are assigned. The course object is never changed in place.
+ */
+export function legTracksOf(course: GeoJSON, waypoints: ReadonlyArray<{ coord: LonLat }>): LegTracks {
+  const route = JSON.stringify(waypoints.map(w => w.coord))
+  const known = lastFound.get(course)
+  if (known?.route === route) return known.found
+  const found = findLegTracks(course, waypoints)
+  lastFound.set(course, { route, found })
+  return found
+}
+
+/** The drawn track of every leg, see `findLegTracks`. */
+export const buildLegTracks = (course: GeoJSON, waypoints: ReadonlyArray<{ coord: LonLat }>): LegTracks['tracks'] =>
+  legTracksOf(course, waypoints).tracks
+
+/** The tracks of all legs along `lines`. Throws `TooManyJumps` when the search would take too long. */
+function tracksAlong(lines: DrawnLine[], waypoints: ReadonlyArray<{ coord: LonLat }>): LegTracks['tracks'] {
   const legs = waypoints.slice(1)
   if (lines.length === 0) return legs.map(() => null)
 
   const findWays = wayFinder(lines)
   const places = waypoints.map(w => placesOf(lines, w.coord))
   const taken: Run[][] = legs.map(() => [])
-  /** The ways that really are drawn; the others leave the leg a straight line. */
-  const drawnWays = () => chooseWays(findWays, waypoints, places, taken).map((way, i) => {
-    const straightM = calculateDistance(waypoints[i].coord, legs[i].coord)
-    return way && way.undrawnM <= Math.max(MAX_UNDRAWN_SHARE * straightM, MIN_UNDRAWN_LIMIT_M) ? way : null
-  })
+  const known = new Map<string, (Way | null)[]>()
+  const drawnWays = () => chooseWays(findWays, waypoints, places, taken, known)
   let ways = drawnWays()
   // Every round forbids one leg a stretch it wanted, so this ends; the limit only
   // guards against a course nobody can draw.

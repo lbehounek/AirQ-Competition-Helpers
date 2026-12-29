@@ -139,6 +139,28 @@ one piece per leg and `matchPoints.ts` measures to that.
   the first 5 NM (or 1 NM, by the option) after SP and 1 NM after a turning point
   (0.5 NM in precision) it never does. By the rule, not by the gate drawn on a leg
   too short for it.
+- **The same rule outside the corridors.** The nearest leg wins, unless its nearest
+  point lies in its own stretch without photos and another leg may hold the photo:
+  the photo is beside the part of that leg where photos are allowed, on the right side
+  and not further than a corridor reaches (300 m, in precision 100 m to the left).
+  Without such a leg the nearest one stays. Before, a dashed last leg crossing the
+  first one 2 NM after SP lost its photos to SP. It also covers a corridor in the wrong
+  place, built over the first miles of a line drawn backwards: there a leg without a
+  corridor that may hold the photo wins. In our course files this moved only points
+  within 300 m of the end of a dashed leg in `MZB_2026_RED.kml` (66 of 33,332) and
+  `BLUE.kml` (8 of 35,412), from the next leg, which may hold no photos in its first
+  mile, back to the dashed leg.
+- **Very many lines in the file.** The search for the ways no longer compares every end
+  of a line with every other one (`waySearch.ts`, `pointGrid.ts`), and the dashes are
+  joined with the same grid. 800 lines beside the course take 0.3 s instead of 3.4 s,
+  a course in 1950 two-point pieces 0.3 s instead of 5.4 s. From 300 lines on, those
+  far from the route are left out. When the search would still look at more than 5
+  million jumps (thousands of lines over each other), it gives up: all legs are straight
+  lines and the map shows the warning `tooManyLines`.
+- **Crossings of a gate with the track** are calculated in `trackLookup.ts`. Turf's
+  `lineIntersect` missed some that lie in a vertex: FP of `RF_RED.kml` and
+  `RF_2_RED.kml` was reported as having no gate, and with the lines of `RF_RED.kml` in
+  another order the finish moved by 308 m.
 - **Known zone where two legs meet:** after a sharp turn the next leg runs back
   through the end of the previous corridor, up to about 520 m in the shipped
   files. Photos there belong to the previous corridor, as before: they lie inside
@@ -154,7 +176,8 @@ one piece per leg and `matchPoints.ts` measures to that.
 Corridors are still built from the lines as stored, so a course with lines drawn
 backwards has fewer of them, and the map says which are missing.
 
-Guarded by `legTracks.test.ts`, `courseLineOrder.test.ts` (every line reversed, all
+Guarded by `noPhotoStretch.test.ts`, `manyLines.test.ts`, `trackLookup.test.ts`,
+`legTracks.test.ts`, `courseLineOrder.test.ts` (every line reversed, all
 reversed, shuffled) and `setFollowsAnswerSheet.test.ts` on every course file in the
 repository.
 

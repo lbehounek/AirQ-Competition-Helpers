@@ -77,3 +77,48 @@ describe('a leg takes no photo from a corridor where it may not hold photos (202
     expect(from(course, [7.08, 0.02])).toBe('SP')
   })
 })
+
+// Outside every corridor only the distance to the legs decided, so the stretch without
+// photos of the nearest leg still took photos of a crossing leg that has no corridor,
+// or whose corridor is in the wrong place (second review, 2026-12-29).
+describe('outside the corridors a leg takes no photo where it may not hold any (2026-12-29)', () => {
+  it('when the crossing leg is dashed and has no corridor', () => {
+    const course = buildCourse(crossing([line(...ROUTE.slice(0, 4)), ...dashed(ROUTE[3], ROUTE[4])]))
+    expect(course.corridors.map(c => c.startName)).toEqual(['SP', 'TP 1', 'TP 2'])
+    expect(BESIDE.map(p => from(course, p))).toEqual(BESIDE.map(() => 'TP 3'))
+  })
+
+  it('when the whole line is drawn from FP to SP', () => {
+    const course = buildCourse(crossing([line(...[...ROUTE].reverse())]))
+    expect(BESIDE.map(p => from(course, p))).toEqual(BESIDE.map(() => 'TP 3'))
+  })
+
+  it('keeps the nearest leg when no other one is within reach', () => {
+    const course = buildCourse(crossing([line(...ROUTE.slice(0, 4)), ...dashed(ROUTE[3], ROUTE[4])]))
+    // 1 NM after SP and 1 NM from the crossing leg; the corridor reaches 300 m.
+    expect(from(course, [1, 0.02])).toBe('SP')
+    // 0.2 NM = 370 m from the crossing leg.
+    expect(from(course, [1.8, 0.02])).toBe('SP')
+    expect(from(course, [2.2, 0.02])).toBe('SP')
+  })
+
+  it('keeps a photo on the outer side of a turn', () => {
+    // Beyond TP 1, where the first leg ends: the next one holds no photos so early, and
+    // the first one is not beside the photo any more. Both are equally far.
+    const course = buildCourse(crossing([line(...ROUTE)]))
+    expect(from(course, [12.05, -0.05])).toBe('SP')
+  })
+
+  it('looks only at the side where the discipline has its corridor', () => {
+    // In precision photos are up to 100 m left of the track. The last leg goes south,
+    // so its left side is in the east.
+    const course = buildCourse(crossing([line(...ROUTE.slice(0, 4)), ...dashed(ROUTE[3], ROUTE[4])]), 'precision')
+    const route = [[0, 0], [12, 0], [12, 6], [0.3, 6], [0.3, -6]] as XY[]
+    const early = buildCourse(file(
+      line(...route.slice(0, 4)), ...dashed(route[3], route[4]), ...route.map((p, i) => waypoint(NAMES[i], p))), 'precision')
+    expect(from(early, [0.33, 0.01])).toBe('TP 3')
+    expect(from(early, [0.27, 0.01])).toBe('SP')
+    // 2 NM after SP photos are allowed in precision, and the first leg is nearer.
+    expect(from(course, [2.05, 0.02])).toBe('SP')
+  })
+})

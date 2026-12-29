@@ -98,6 +98,11 @@ The map shows one route at a time. If you drop several route files, the first on
 used and the app names the others. A file that is damaged or contains no route changes
 nothing: the current route stays.
 
+Load a file with only the course in it. With thousands of other lines drawn over the
+course the app cannot follow the drawn legs and takes each one as a straight line. It
+says so above the map; a photo beside a curved leg may then be measured from the wrong
+turning point.
+
 The top bar shows whether your changes are **saved**. Going to the start page or the editor
 waits for the last save.
 
@@ -133,7 +138,8 @@ Click a photo's dot (or its row in the right-side list) to open its popup:
 - **Compare variants**: Ctrl/Cmd-click (or Shift-click a range) several photos
   of the same turn, then **Compare** to pick the best one side-by-side.
   The others are rejected. If the winner has no label and exactly one of the others
-  had one, the winner takes it over.
+  had one, the winner takes it over. A turning-point photo does not take it over; the
+  label is only released.
 
 ### 3.4 The right-side photo list
 

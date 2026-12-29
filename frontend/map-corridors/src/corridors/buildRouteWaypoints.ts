@@ -1,5 +1,5 @@
 import type { GeoJSON } from 'geojson'
-import { buildLegTracks } from './legTracks'
+import { buildLegTracks, legTracksOf } from './legTracks'
 import type { RouteWaypoint } from './matchPoints'
 import type { DisciplineConfig } from './preciseCorridor'
 
@@ -37,12 +37,13 @@ const METRES_PER_NM = 1852
  * derived here and not stored, so a competition saved by an older version gets it
  * too. Without it, or when the track cannot be read, the legs are straight lines.
  *
- * `rules` say how far after each waypoint a leg may hold photos (`photosFromM`).
+ * `rules` say how far after each waypoint a leg may hold photos (`photosFromM`) and
+ * how far beside its track (`photosBesideM`).
  */
 export function buildRouteWaypoints(
   exactPoints: unknown,
   course?: GeoJSON | null,
-  rules?: Pick<DisciplineConfig, 'spAfterNm' | 'tpAfterNm'>,
+  rules?: DisciplineConfig,
 ): RouteWaypoint[] {
   const out: RouteWaypoint[] = []
   const features = (exactPoints as { features?: unknown })?.features
@@ -77,7 +78,11 @@ export function buildRouteWaypoints(
     return a.name.localeCompare(b.name)
   })
   const route = rules
-    ? out.map(w => ({ ...w, photosFromM: (w.name === 'SP' ? rules.spAfterNm : rules.tpAfterNm) * METRES_PER_NM }))
+    ? out.map(w => ({
+        ...w,
+        photosFromM: (w.name === 'SP' ? rules.spAfterNm : rules.tpAfterNm) * METRES_PER_NM,
+        photosBesideM: { left: rules.leftDistanceM, right: rules.rightDistanceM },
+      }))
     : out
   return course ? withLegTracks(route, course) : route
 }
@@ -95,5 +100,18 @@ function withLegTracks(waypoints: RouteWaypoint[], course: GeoJSON): RouteWaypoi
     // not take the whole map down; straight legs are still usable.
     console.error('[buildRouteWaypoints] the track of the legs could not be read:', err)
     return waypoints
+  }
+}
+
+/**
+ * How many lines the course has when they are too many to look for the legs along them,
+ * else null. The legs are then straight lines, which the user has to be told.
+ */
+export function tooManyLinesIn(exactPoints: unknown, course: GeoJSON): number | null {
+  try {
+    return legTracksOf(course, buildRouteWaypoints(exactPoints)).tooManyLines
+  } catch {
+    // Reported by `withLegTracks`, which reads the same tracks right after this.
+    return null
   }
 }

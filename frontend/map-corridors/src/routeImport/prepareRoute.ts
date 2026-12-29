@@ -6,6 +6,7 @@
 
 import type { Feature, GeoJSON } from 'geojson'
 import { buildPreciseCorridorsAndGates, type DisciplineConfig } from '../corridors/preciseCorridor'
+import { tooManyLinesIn } from '../corridors/buildRouteWaypoints'
 import type { CourseWarning } from '../corridors/courseWarnings'
 import { buildContinuousTrack } from '../corridors/segments'
 import type { ComputedRoute } from '../hooks/useCorridorSessionOPFS'
@@ -39,16 +40,21 @@ export function computeRoute(
   config: DisciplineConfig,
 ): { route: ComputedRoute; warnings: CourseWarning[] } {
   const built = buildPreciseCorridorsAndGates(geojson, config)
+  const exactPoints = collectionOrNull(built.exactPoints)
+  const tooManyLines = tooManyLinesIn(exactPoints, geojson)
   return {
     route: {
       geojson,
       gates: collectionOrNull(built.gates),
       points: collectionOrNull(built.points),
-      exactPoints: collectionOrNull(built.exactPoints),
+      exactPoints,
       leftSegments: collectionOrNull(built.leftSegments),
       rightSegments: collectionOrNull(built.rightSegments),
     },
-    warnings: built.warnings,
+    // First, because it concerns every leg.
+    warnings: tooManyLines === null
+      ? built.warnings
+      : [{ key: 'tooManyLines', count: tooManyLines }, ...built.warnings],
   }
 }
 

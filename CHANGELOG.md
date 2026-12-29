@@ -62,6 +62,15 @@ new desktop release.
   turning point of whichever came first; now the nearer leg decides. A photo on a dashed leg
   that crosses a corridor stays with the dashed leg, except right after SP and after a
   turning point, where the rules allow no photos.
+- **Photo Placement:** a leg also takes no photo right after SP or after a turning point
+  when another leg may hold it and has no corridor there, for example a dashed leg
+  crossing the first one 2 NM after SP.
+- **Photo Placement:** a gate that crosses the route exactly in one of its points could be
+  overlooked. The finish was then reported as having no gate, and in one order of the
+  lines it moved by 300 m.
+- **Photo Placement:** a course file with hundreds or thousands of separate lines no
+  longer freezes the page. When there are too many to follow, the legs are measured as
+  straight lines and a warning above the map says so.
 - **Photo Placement:** a dashed leg whose dashes are drawn backwards or stored out of
   order was lost, and its turning point could move by kilometres. It is now joined like
   any other dashed leg.
@@ -79,7 +88,7 @@ new desktop release.
   a marker placed on the map without a photo, and was then scored by that marker.
 - **Photo Placement:** a rejected photo releases its label and is no longer in the
   answer sheet. When comparing photos, the winner takes over the label of a rejected
-  one if it has none.
+  one if it has none. A turning-point winner takes none, because it is not measured.
 
 *Photos on the right sheet*
 
