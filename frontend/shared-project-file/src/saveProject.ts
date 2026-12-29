@@ -2,8 +2,9 @@
 import { findCompetition } from '@airq/competitions';
 import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
 import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage';
+import type { ByteSource } from './bytes';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
-import { crc32, crcText, digestBlob } from './crc32';
+import { crc32, crcText, digestBytes } from './crc32';
 import {
   EDITOR_PATH,
   FORMAT_VERSION,
@@ -51,6 +52,11 @@ export interface SaveProjectOptions {
   onProgress?: (progress: ProjectProgress) => void;
   now?: Date;
   locks?: ProjectLocks;
+  /**
+   * How to get at a stored photo; `getPhotoBlob` of the storage by default. The Windows
+   * app reads photos in parts, see `bytes.ts`. Rejects like `getPhotoBlob`.
+   */
+  readPhoto?: (photosDir: DirectoryHandle, photoId: string) => Promise<ByteSource>;
 }
 
 /** A part of the competition that is there and cannot be read. */
@@ -64,9 +70,10 @@ export type SaveProjectResult =
       status: 'saved';
       /**
        * The finished file. It REFERS to the stored photos instead of copying them, so
-       * the competition must stay unchanged until the browser has written it out.
+       * the competition must stay unchanged until it has been written out. A real `Blob`
+       * unless `readPhoto` gives something else.
        */
-      file: Blob;
+      file: ByteSource;
       /** Suggested name, `<competition> <date>.zip`. */
       fileName: string;
       photoCount: number;
@@ -191,16 +198,16 @@ async function textEntry(name: string, content: string, limit = MAX_TEXT_BYTES):
 
 /** One photo as an entry, or why it cannot be in the file. */
 async function photoEntry(
-  storage: SafeReadStorage,
+  readPhoto: NonNullable<SaveProjectOptions['readPhoto']>,
   dir: DirectoryHandle | null,
   { photoId, storedId }: { photoId: string; storedId: string },
   signal: AbortSignal | undefined,
 ): Promise<ZipInput | PhotoProblem['reason']> {
   if (!dir) return 'missing';
   try {
-    const data = await storage.getPhotoBlob(dir, storedId);
+    const data = await readPhoto(dir, storedId);
     if (data.size > MAX_PHOTO_BYTES) return 'too-large';
-    const { crc32: crc, head } = await digestBlob(data, signal);
+    const { crc32: crc, head } = await digestBytes(data, signal);
     const type = photoType(head);
     return type ? { name: photoPath(photoId, type), data, crc32: crc } : 'not-a-photo';
   } catch (error) {
@@ -228,6 +235,7 @@ function losses(notes: Record<LossyPart, ReadNotes>) {
  */
 export async function saveProject(storage: SafeReadStorage, id: string, options: SaveProjectOptions): Promise<SaveProjectResult> {
   const { savedBy, signal, onProgress, now = new Date(), locks = defaultLocks } = options;
+  const readPhoto = options.readPhoto ?? ((dir: DirectoryHandle, photoId: string) => storage.getPhotoBlob(dir, photoId));
   const notes = { editor: newNotes(true), map: newNotes(true), list: newNotes(true) };
   try {
     stopIfCancelled(signal);
@@ -265,7 +273,7 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
     onProgress?.({ phase: 'reading', done, total: wanted.size });
     for (const [photoId, filename] of wanted) {
       stopIfCancelled(signal);
-      const result = await photoEntry(storage, photosDir, { photoId, storedId: storedIds.get(photoId) ?? photoId }, signal);
+      const result = await photoEntry(readPhoto, photosDir, { photoId, storedId: storedIds.get(photoId) ?? photoId }, signal);
       if (typeof result === 'string') photoProblems.push({ photoId, filename, reason: result });
       else entries.push(result);
       onProgress?.({ phase: 'reading', done: ++done, total: wanted.size });

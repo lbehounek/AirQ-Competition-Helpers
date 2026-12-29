@@ -1,16 +1,17 @@
 /**
  * Writes a ZIP without compression.
  *
- * The result is a `Blob` put together from small headers and the ORIGINAL blobs, so
+ * The result is put together from small headers and the ORIGINAL contents, so
  * the photos stay where they are and only their references are combined. Photos do
  * not get smaller by compression anyway.
  */
+import { joinBytes, type ByteSource } from './bytes';
 import { MAX_ENTRIES, MAX_TOTAL_BYTES } from './limits';
 
 export interface ZipInput {
   /** Path inside the archive, with forward slashes. */
   name: string;
-  data: Blob;
+  data: ByteSource;
   /** Checksum of `data`; the caller has already read it once. */
   crc32: number;
 }
@@ -55,13 +56,13 @@ function writeCommonFields(view: DataView, at: number, entry: ZipInput, nameByte
  * Combine the entries into one ZIP. Throws `ZipTooLargeError` instead of writing an
  * archive that other programs would read wrongly.
  */
-export function createZip(entries: readonly ZipInput[], now: Date): Blob {
+export function createZip(entries: readonly ZipInput[], now: Date): ByteSource {
   if (entries.length > MAX_ENTRIES) {
     throw new ZipTooLargeError(`${entries.length} files are more than ${MAX_ENTRIES}`);
   }
   const stamp = dosDateTime(now);
   const encoder = new TextEncoder();
-  const parts: BlobPart[] = [];
+  const parts: ByteSource[] = [];
   const directory: BlobPart[] = [];
   let offset = 0;
   let directoryBytes = 0;
@@ -74,7 +75,7 @@ export function createZip(entries: readonly ZipInput[], now: Date): Blob {
     const local = new DataView(new ArrayBuffer(LOCAL_HEADER_BYTES));
     local.setUint32(0, 0x04034b50, true);
     writeCommonFields(local, 4, entry, name.length, stamp);
-    parts.push(local.buffer, name, entry.data);
+    parts.push(new Blob([local.buffer, name]), entry.data);
 
     const central = new DataView(new ArrayBuffer(CENTRAL_HEADER_BYTES));
     central.setUint32(0, 0x02014b50, true);
@@ -96,5 +97,5 @@ export function createZip(entries: readonly ZipInput[], now: Date): Blob {
   end.setUint16(10, entries.length, true);
   end.setUint32(12, directoryBytes, true);
   end.setUint32(16, offset, true);
-  return new Blob([...parts, ...directory, end.buffer], { type: 'application/zip' });
+  return joinBytes([...parts, new Blob([...directory, end.buffer])], 'application/zip');
 }

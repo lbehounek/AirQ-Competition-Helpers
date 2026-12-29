@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { crc32, digestBlob } from '../src/crc32';
+import type { ByteSource } from '../src/bytes';
+import { crc32, digestBytes } from '../src/crc32';
 import { MAX_ENTRIES } from '../src/limits';
 import { listZip, readZipEntry, ZipError } from '../src/zipReader';
 import { createZip, ZipTooLargeError, type ZipInput } from '../src/zipWriter';
@@ -17,11 +18,11 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 const input = (name: string, data: Uint8Array<ArrayBuffer>): ZipInput => ({ name, data: new Blob([data]), crc32: crc32(data) });
 
 /** All entries unpacked and checked, as `[name, content]`. */
-async function unpack(file: Blob, limit = 1e6) {
+async function unpack(file: ByteSource, limit = 1e6) {
   const budget = { left: 1e8 };
   return Promise.all((await listZip(file)).map(async (entry) => {
-    const { blob } = await readZipEntry(file, entry, { limit, budget });
-    return [entry.name, Buffer.from(await blob.arrayBuffer()).toString('hex')];
+    const { bytes } = await readZipEntry(file, entry, { limit, budget });
+    return [entry.name, Buffer.from(await bytes.arrayBuffer()).toString('hex')];
   }));
 }
 
@@ -43,7 +44,7 @@ describe('checksum', () => {
 
   it('of a blob larger than one slice', async () => {
     const bytes = picture('png', 2, 9 * 1024 * 1024 + 3);
-    const { crc32: crc, head } = await digestBlob(new Blob([bytes]));
+    const { crc32: crc, head } = await digestBytes(new Blob([bytes]));
     expect(crc).toBe(zlib.crc32(bytes));
     expect(head).toEqual(bytes.slice(0, 16));
   });

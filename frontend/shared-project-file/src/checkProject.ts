@@ -3,6 +3,7 @@
  * Writes nothing, so whatever is wrong with the file, the storage stays as it was.
  */
 import type { Discipline } from '@airq/shared-discipline';
+import type { ByteSource } from './bytes';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
 import {
   EDITOR_PATH,
@@ -53,7 +54,7 @@ export interface CheckedProject {
   leftBehind: string[];
   /** For `openProject` only. */
   content: {
-    file: Blob;
+    file: ByteSource;
     manifest: Manifest;
     editor: EditorDocument | null;
     map: MapDocument | null;
@@ -200,7 +201,7 @@ function listedFiles(manifest: Manifest): Map<string, Manifest['files'][number]>
 }
 
 /** Everything `checkProjectFile` does; ends early by throwing. */
-async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): Promise<CheckedProject> {
+async function check(file: ByteSource, { signal, onProgress }: CheckProjectOptions): Promise<CheckedProject> {
   stopIfCancelled(signal);
   // The usual result of an interrupted download, not some other kind of file.
   if (file.size === 0) throw damaged('The file is empty');
@@ -209,9 +210,9 @@ async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): P
   const notes = newNotes(false);
   /** Content of one file as text. Broken UTF-8 is damage, not something to replace. */
   const readText = async (name: string, entry: ZipEntry, limit: number): Promise<{ text: string } & Digest> => {
-    const { blob, ...digest } = await readZipEntry(file, entry, { limit, budget, signal });
+    const { bytes, ...digest } = await readZipEntry(file, entry, { limit, budget, signal });
     try {
-      return { text: new TextDecoder('utf-8', { fatal: true }).decode(await blob.arrayBuffer()), ...digest };
+      return { text: new TextDecoder('utf-8', { fatal: true }).decode(await bytes.arrayBuffer()), ...digest };
     } catch (error) {
       if (error instanceof TypeError) throw damaged(`${name} is not a text`);
       throw error;
@@ -309,7 +310,7 @@ function zipResult({ problem, message }: ZipError): CheckProjectResult {
 }
 
 /** Check a file the user chose. Never rejects; every outcome is a result. */
-export async function checkProjectFile(file: Blob, options: CheckProjectOptions = {}): Promise<CheckProjectResult> {
+export async function checkProjectFile(file: ByteSource, options: CheckProjectOptions = {}): Promise<CheckProjectResult> {
   try {
     return { status: 'ok', project: await check(file, options) };
   } catch (error) {

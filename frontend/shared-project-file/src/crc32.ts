@@ -1,3 +1,4 @@
+import type { ByteSource } from './bytes';
 import { stopIfCancelled } from './cancel';
 
 /**
@@ -51,13 +52,13 @@ export interface Digest {
   head: Uint8Array;
 }
 
-/** Read a blob once, a slice at a time, without ever holding all of it. */
-export async function digestBlob(blob: Blob, signal?: AbortSignal): Promise<Digest> {
+/** Read the content once, a slice at a time, without ever holding all of it. */
+export async function digestBytes(source: ByteSource, signal?: AbortSignal): Promise<Digest> {
   let crc = 0;
   let head = new Uint8Array(0);
-  for (let at = 0; at < blob.size; at += SLICE_BYTES) {
+  for (let at = 0; at < source.size; at += SLICE_BYTES) {
     stopIfCancelled(signal);
-    const bytes = new Uint8Array(await blob.slice(at, at + SLICE_BYTES).arrayBuffer());
+    const bytes = new Uint8Array(await source.slice(at, at + SLICE_BYTES).arrayBuffer());
     if (at === 0) head = bytes.slice(0, 16);
     crc = crc32(bytes, crc);
   }

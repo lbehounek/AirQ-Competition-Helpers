@@ -11,6 +11,7 @@ const { loadCompetitionsIndex, saveCompetitionsIndex } = require('./lib/competit
 const { createCompetitionLibrary, requireCompetition } = require('./lib/competitionLibrary');
 const { openExternalSafely, handleNavigation } = require('./lib/externalUrl');
 const { buildTokenDialogHtml } = require('./lib/tokenDialog');
+const { createProjectFiles, freeBytesOf } = require('./lib/projectFiles');
 const { APP_FOLDERS, resolveAppUrl } = require('./lib/appFiles');
 
 // What was repaired and the user has not acknowledged yet, by kind: `index` (the
@@ -202,6 +203,7 @@ function createWindow() {
   // Emitted when the window is closed
   mainWindow.on('closed', () => {
     mainWindow = null;
+    void projectFiles.closeAll();
   });
 }
 
@@ -235,6 +237,9 @@ function buildCompetitionQuery(competitionId) {
  */
 async function openPage(url) {
   if (!mainWindow) return;
+  // Whoever was saving or opening a file is gone with the page. Not waited for: it never
+  // fails, and leaving must not depend on a slow disk.
+  void projectFiles.closeAll();
   if (isDev) {
     try {
       await mainWindow.webContents.session.clearCache();
@@ -539,6 +544,8 @@ safeHandle('storage-read-json', (event, ...args) => storageFiles.readJson(...arg
 safeHandle('storage-read-json-result', (event, ...args) => storageFiles.readJsonResult(...args));
 safeHandle('storage-save-photo', (event, ...args) => storageFiles.savePhoto(...args));
 safeHandle('storage-get-photo', (event, ...args) => storageFiles.getPhoto(...args));
+safeHandle('storage-photo-size', (event, ...args) => storageFiles.photoSize(...args));
+safeHandle('storage-read-photo-part', (event, ...args) => storageFiles.readPhotoPart(...args));
 safeHandle('storage-delete-photo', (event, ...args) => storageFiles.deletePhoto(...args));
 safeHandle('storage-clear-directory', (event, ...args) => storageFiles.clearDirectory(...args));
 safeHandle('storage-delete-session', (event, ...args) => storageFiles.deleteSession(...args));
@@ -746,8 +753,8 @@ safeHandle('competition-report-saved', afterSample(async (event, id, photoCount)
   competitionLibrary.reportSaved(id, photoCount)
 )));
 
-// Read the working folder for a competition. Returns null when unset.
-safeHandle('competition-get-working-dir', async (event, id) => {
+/** The working folder of a competition, or null when it has none that can be used. */
+function workingDirOf(id) {
   if (typeof id !== 'string' || !id) return null;
   const index = readCompetitionsIndex();
   const target = index.competitions.find(c => c.id === id);
@@ -757,7 +764,10 @@ safeHandle('competition-get-working-dir', async (event, id) => {
   // hand-edited config could otherwise still feed a poisoned path
   // back into save dialogs.
   return validateUserDir(target.workingDir);
-});
+}
+
+// Read the working folder for a competition. Returns null when unset.
+safeHandle('competition-get-working-dir', async (event, id) => workingDirOf(id));
 
 // Set discipline for a competition
 safeHandle('competition-set-discipline', async (event, id, discipline) => {
@@ -787,6 +797,48 @@ safeHandle('competition-delete', async (event, id) => {
   }
   return { activeCompetitionId };
 });
+
+// A whole competition in one file (docs/architecture/project-file-design.md). The page
+// reads and writes the content of the competition through the storage channels; these are
+// the file outside, in parts, and the two changes of the list. See lib/projectFiles.js.
+const projectFiles = createProjectFiles({
+  showSaveDialog: (options) => dialog.showSaveDialog(mainWindow, options),
+  showOpenDialog: (options) => dialog.showOpenDialog(mainWindow, options),
+});
+
+/** Where the native window starts. A list that cannot be read must not stop a backup. */
+function projectFileDir(competitionId) {
+  try {
+    return workingDirOf(competitionId) || app.getPath('documents');
+  } catch {
+    return app.getPath('documents');
+  }
+}
+
+safeHandle('project-file-save-start', async (event, name, size, competitionId) => (
+  projectFiles.startSave(name, size, projectFileDir(competitionId))
+));
+safeHandle('project-file-save-write', async (event, token, bytes) => projectFiles.writePart(token, bytes));
+safeHandle('project-file-save-finish', async (event, token) => projectFiles.finishSave(token));
+safeHandle('project-file-save-abort', async (event, token) => projectFiles.abortSave(token));
+safeHandle('project-file-open-start', async (event, competitionId) => projectFiles.startOpen(projectFileDir(competitionId)));
+safeHandle('project-file-open-read', async (event, token, from, length) => projectFiles.readPart(token, from, length));
+safeHandle('project-file-open-close', async (event, token) => projectFiles.closeOpened(token));
+// Room for the photos of an opened competition: `storage-get-stats` has no limit to tell.
+safeHandle('storage-free-space', async () => freeBytesOf(app.getPath('userData')));
+
+// The page has written all files of an opened competition; list it and open it. Gated on
+// `sampleReady`: reads the competitions index.
+safeHandle('competition-add-opened', afterSample(async (event, entry) => {
+  const added = competitionLibrary.addOpened(entry);
+  setConfigValue('activeCompetitionId', added.id);
+  return added;
+}));
+// Opening was given up, but the competition is in the list. Same gate.
+safeHandle('competition-remove-unfinished', afterSample(async (event, id) => {
+  const activeCompetitionId = competitionLibrary.removeUnfinished(id);
+  if (getConfigValue('activeCompetitionId') === id) setConfigValue('activeCompetitionId', activeCompetitionId);
+}));
 
 // Save map print image via native save dialog. Prefers the directory the
 // source KML was imported from (feedback 2026-04-23: every export dialog

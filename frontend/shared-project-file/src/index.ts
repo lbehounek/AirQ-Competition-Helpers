@@ -26,6 +26,7 @@ export {
 } from './checkProject';
 export { openProject, type OpenProjectOptions, type OpenProjectResult } from './openProject';
 export { cleanUpInterruptedOpenings, type CleanUpOptions } from './interrupted';
+export { PART_BYTES, remoteBytes, type ByteSource, type ReadPart } from './bytes';
 export type { ProjectProgress } from './cancel';
 export type { PhotoProblem, PhotoProblemReason } from './photos';
 export { defaultLocks, storedList, type ProjectList, type ProjectLocks } from './places';

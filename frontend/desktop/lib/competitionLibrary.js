@@ -10,6 +10,7 @@ const path = require('node:path');
 const { sanitizeFileName, validateStoragePath, validateUserDir } = require('./pathValidation');
 const { lastWorkedOnMs } = require('./cleanupCandidates');
 const { readJsonFileResult, writeJsonFile } = require('./jsonFile');
+const { OPENING_PROJECTS_FILE } = require('./competitionsIndex');
 
 /**
  * Folder of one competition. Validated on the joined path and strictly below the
@@ -48,6 +49,28 @@ function buildEmptySession(name, now) {
   };
 }
 
+/** Ids given to competitions by the apps. Checked where an id comes with a new entry. */
+const COMPETITION_ID = /^comp-[A-Za-z0-9-]{1,100}$/;
+/** The longest name the forms accept. */
+const MAX_NAME_LENGTH = 60;
+
+const isDate = (value) => typeof value === 'string' && value.length < 40 && !Number.isNaN(Date.parse(value));
+
+/**
+ * The index entry of an opened competition, made of the fields we know and nothing else.
+ * Throws for a value the start page could not show.
+ */
+function openedEntry(entry) {
+  const { id, name, discipline, createdAt, lastModified, photoCount } = entry && typeof entry === 'object' ? entry : {};
+  if (typeof id !== 'string' || !COMPETITION_ID.test(id)) throw new Error('Invalid competition id');
+  if (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME_LENGTH) throw new Error('Invalid competition name');
+  // Missing is allowed: the file may not say it, and the start page then asks.
+  if (discipline !== undefined && discipline !== 'precision' && discipline !== 'rally') throw new Error(`Invalid discipline: ${discipline}`);
+  if (!isDate(createdAt) || !isDate(lastModified)) throw new Error('Invalid date');
+  if (!Number.isInteger(photoCount) || photoCount < 0) throw new Error('Invalid photo count');
+  return { id, name, ...(discipline ? { discipline } : {}), createdAt, lastModified, photoCount, isActive: true };
+}
+
 /** Find a competition in the index; throws when it is not there. */
 function requireCompetition(index, id) {
   const target = index.competitions.find((c) => c.id === id);
@@ -64,7 +87,65 @@ function requireCompetition(index, id) {
  * @param {(index: object) => void} deps.writeIndex
  */
 function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
+  /** Is the editor's session there? It is written last, so without it nothing is finished. */
+  const isWhole = (id) => {
+    const session = readJsonFileResult(path.join(competitionDir(getRoot(), id), 'session.json'));
+    return session.status !== 'missing' && !(session.reason === 'parse' && session.text === '');
+  };
+
+  /**
+   * Take one entry out of the index and store it. Returns the id of the competition that
+   * is active afterwards, or null. After the active one that is the one worked on last,
+   * not the first of the list, which is usually the oldest.
+   */
+  const dropEntry = (index, id) => {
+    index.competitions = index.competitions.filter((c) => c.id !== id);
+    if (index.activeCompetitionId === id) {
+      const competitionsDir = path.join(getRoot(), 'competitions');
+      const [next] = index.competitions
+        .map((c) => ({ c, at: lastWorkedOnMs(c, competitionsDir) ?? -Infinity }))
+        .sort((a, b) => (a.at === b.at ? 0 : b.at - a.at)) // two unknown dates: Infinity - Infinity is NaN
+        .map(({ c }) => c);
+      if (next) next.isActive = true;
+      index.activeCompetitionId = next ? next.id : null;
+    }
+    writeIndex(index);
+    return index.activeCompetitionId;
+  };
+
   return {
+    /**
+     * Put a competition the page has opened from a file into the index and make it the
+     * active one. The page has written its files; this only lists it, and only when it is
+     * finished. Returns its entry.
+     */
+    addOpened(entry) {
+      const added = openedEntry(entry);
+      const index = readIndex();
+      if (!isWhole(added.id)) throw new Error('The competition is not finished');
+      // Listed already when the index was rebuilt from the folders just now.
+      index.competitions = index.competitions.filter((c) => c.id !== added.id);
+      index.competitions.forEach((c) => { c.isActive = false; });
+      index.competitions.push(added);
+      index.activeCompetitionId = added.id;
+      writeIndex(index);
+      return added;
+    },
+
+    /**
+     * Take a competition out of the index whose opening was given up. Refuses any other
+     * one, so that a mistake of the page can never make a real competition disappear.
+     * Returns the id that is active afterwards, or null.
+     */
+    removeUnfinished(id) {
+      if (typeof id !== 'string' || !COMPETITION_ID.test(id)) throw new Error('Invalid competition id');
+      const note = readJsonFileResult(path.join(getRoot(), OPENING_PROJECTS_FILE));
+      const noted = note.status === 'ok' && Array.isArray(note.data?.ids) && note.data.ids.includes(id);
+      if (!noted || isWhole(id)) throw new Error('The competition is not one that is being opened');
+      const index = readIndex();
+      return index.competitions.some((c) => c.id === id) ? dropEntry(index, id) : index.activeCompetitionId;
+    },
+
     /**
      * Create an empty competition and make it the active one.
      *
@@ -180,26 +261,14 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
 
     /**
      * Delete a competition with its folder. Returns the id of the competition
-     * that is active afterwards, or null. After the active one is deleted that is
-     * the one worked on last, not the first of the list, which is usually the oldest.
+     * that is active afterwards, or null.
      */
     remove(id) {
       const index = readIndex();
       requireCompetition(index, id);
       fs.rmSync(competitionDir(getRoot(), id), { recursive: true, force: true });
 
-      index.competitions = index.competitions.filter((c) => c.id !== id);
-      if (index.activeCompetitionId === id) {
-        const competitionsDir = path.join(getRoot(), 'competitions');
-        const [next] = index.competitions
-          .map((c) => ({ c, at: lastWorkedOnMs(c, competitionsDir) ?? -Infinity }))
-          .sort((a, b) => (a.at === b.at ? 0 : b.at - a.at)) // two unknown dates: Infinity - Infinity is NaN
-          .map(({ c }) => c);
-        if (next) next.isActive = true;
-        index.activeCompetitionId = next ? next.id : null;
-      }
-      writeIndex(index);
-      return index.activeCompetitionId;
+      return dropEntry(index, id);
     },
   };
 }

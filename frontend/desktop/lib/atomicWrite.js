@@ -64,6 +64,9 @@ function resolveLink(filePath) {
   }
 }
 
+/** A name for a temporary file next to `target`, which `sweepStaleTempFiles` recognises. */
+const tempPathFor = (target) => `${target}.${process.pid}-${crypto.randomBytes(6).toString('hex')}${TEMP_SUFFIX}`;
+
 /**
  * Write `data` (string or bytes) to `filePath` atomically.
  *
@@ -72,7 +75,7 @@ function resolveLink(filePath) {
  */
 function atomicWriteFileSync(filePath, data) {
   const target = resolveLink(filePath);
-  const temp = `${target}.${process.pid}-${crypto.randomBytes(6).toString('hex')}${TEMP_SUFFIX}`;
+  const temp = tempPathFor(target);
   try {
     // 'wx' = create, fail if it exists; never write through someone else's file.
     const fd = fs.openSync(temp, 'wx');
@@ -129,4 +132,4 @@ async function sweepStaleTempFiles(dir, options = {}) {
   return removed;
 }
 
-module.exports = { atomicWriteFileSync, renameWithRetrySync, sweepStaleTempFiles };
+module.exports = { atomicWriteFileSync, renameWithRetrySync, resolveLink, sweepStaleTempFiles, tempPathFor };

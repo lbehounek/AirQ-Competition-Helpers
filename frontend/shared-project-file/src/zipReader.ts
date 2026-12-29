@@ -5,8 +5,9 @@
  * data descriptors, ZIP64 fields, a comment). Strict where a header could lie: every
  * offset is checked against the file, and the bytes are counted as they are read.
  */
+import { streamOf, toBlob, type ByteSource } from './bytes';
 import { CancelledError, stopIfCancelled } from './cancel';
-import { crc32, digestBlob, type Digest } from './crc32';
+import { crc32, digestBytes, type Digest } from './crc32';
 import { MAX_ENTRIES } from './limits';
 
 export interface ZipEntry {
@@ -56,13 +57,13 @@ const DEFLATED = 8;
 const ZIP64_EXTRA = 0x0001;
 
 /** Read part of the file; a part that is not fully there means a cut-off file. */
-async function viewAt(file: Blob, from: number, length: number): Promise<DataView> {
+async function viewAt(file: ByteSource, from: number, length: number): Promise<DataView> {
   if (from < 0 || from + length > file.size) throw damaged('A header points outside the file');
   return new DataView(await file.slice(from, from + length).arrayBuffer());
 }
 
 /** A 64-bit number that can really be a position in this file. */
-function smallEnough(value: bigint, file: Blob): number {
+function smallEnough(value: bigint, file: ByteSource): number {
   if (value > BigInt(file.size)) throw damaged('A header points outside the file');
   return Number(value);
 }
@@ -74,7 +75,7 @@ interface Directory {
 }
 
 /** Find the end record, and through it the directory. */
-async function findDirectory(file: Blob): Promise<Directory> {
+async function findDirectory(file: ByteSource): Promise<Directory> {
   const start = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   if (start[0] !== 0x50 || start[1] !== 0x4b) throw new ZipError('not-a-zip', 'The file is not a ZIP');
 
@@ -99,7 +100,7 @@ async function findDirectory(file: Blob): Promise<Directory> {
  * The directory by the ZIP64 records, or null when there are none. Some services
  * (OneDrive for one) write them even for small downloads.
  */
-async function zip64Directory(file: Blob, endAt: number): Promise<Directory | null> {
+async function zip64Directory(file: ByteSource, endAt: number): Promise<Directory | null> {
   if (endAt < 20) return null;
   const locator = await viewAt(file, endAt - 20, 20);
   if (locator.getUint32(0, true) !== 0x07064b50) return null;
@@ -115,7 +116,7 @@ async function zip64Directory(file: Blob, endAt: number): Promise<Directory | nu
 }
 
 /** Replace the values a 32-bit field could not hold by those of the ZIP64 extra field. */
-function applyZip64(entry: ZipEntry, extra: DataView, file: Blob): void {
+function applyZip64(entry: ZipEntry, extra: DataView, file: ByteSource): void {
   const full = (value: number) => value === 0xffffffff;
   if (!full(entry.size) && !full(entry.compressedSize) && !full(entry.offset)) return;
   for (let at = 0; at + 4 <= extra.byteLength; ) {
@@ -144,7 +145,7 @@ function applyZip64(entry: ZipEntry, extra: DataView, file: Blob): void {
  * List what the archive contains. Reads only its directory, no content.
  * Rejects with a `ZipError`, or with the browser's error when the file cannot be read.
  */
-export async function listZip(file: Blob): Promise<ZipEntry[]> {
+export async function listZip(file: ByteSource): Promise<ZipEntry[]> {
   const directory = await findDirectory(file);
   if (directory.count > MAX_ENTRIES || directory.bytes > MAX_DIRECTORY_BYTES) {
     throw new ZipError('too-large', 'Too many files in the archive');
@@ -198,7 +199,7 @@ function refuseOverlaps(entries: readonly ZipEntry[], limit: number): void {
 }
 
 /** The packed bytes of an entry, as a reference into the file. */
-async function packedBytes(file: Blob, entry: ZipEntry): Promise<Blob> {
+async function packedBytes(file: ByteSource, entry: ZipEntry): Promise<ByteSource> {
   if (entry.encrypted) throw damaged('The archive is protected by a password');
   const header = await viewAt(file, entry.offset, LOCAL_BYTES);
   // The sizes in this header are 0 when a data descriptor follows, so only what has to
@@ -229,10 +230,10 @@ export const isFileReadError = (error: unknown): boolean =>
  * whatever size the archive promised. Every byte that came out is taken from `budget`
  * at once, so the work on an entry that turns out to be damaged counts as well.
  */
-async function inflate(packed: Blob, limit: number, budget: ReadBudget, signal: AbortSignal | undefined): Promise<{ blob: Blob } & Digest> {
+async function inflate(packed: ByteSource, limit: number, budget: ReadBudget, signal: AbortSignal | undefined): Promise<{ blob: Blob } & Digest> {
   let stream: ReadableStream<Uint8Array<ArrayBuffer>>;
   try {
-    stream = packed.stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    stream = streamOf(packed).pipeThrough(new DecompressionStream('deflate-raw'));
   } catch {
     throw new ZipError('unsupported', 'This browser cannot unpack the archive');
   }
@@ -266,29 +267,30 @@ async function inflate(packed: Blob, limit: number, budget: ReadBudget, signal: 
  * otherwise a small file could keep the app unpacking for as long as it likes.
  */
 export async function readZipEntry(
-  file: Blob,
+  file: ByteSource,
   entry: ZipEntry,
   { limit, budget, signal }: { limit: number; budget: ReadBudget; signal?: AbortSignal },
-): Promise<{ blob: Blob } & Digest> {
+): Promise<{ bytes: ByteSource } & Digest> {
   const packed = await packedBytes(file, entry);
-  let content: { blob: Blob } & Digest;
+  let content: { bytes: ByteSource } & Digest;
   if (entry.method === STORED) {
     if (packed.size > Math.min(limit, budget.left)) throw new ZipError('too-large', `${entry.name} is larger than allowed`);
     budget.left -= packed.size;
-    content = { blob: packed, ...(await digestBlob(packed, signal)) };
+    content = { bytes: packed, ...(await digestBytes(packed, signal)) };
   } else if (entry.method === DEFLATED) {
-    content = await inflate(packed, limit, budget, signal);
+    const { blob, ...digest } = await inflate(packed, limit, budget, signal);
+    content = { bytes: blob, ...digest };
   } else {
     throw damaged(`${entry.name} is packed by an unknown method`);
   }
-  if (content.blob.size !== entry.size || content.crc32 !== entry.crc32) {
+  if (content.bytes.size !== entry.size || content.crc32 !== entry.crc32) {
     throw damaged(`${entry.name} does not match its checksum`);
   }
   return content;
 }
 
 /** Content of an entry that `readZipEntry` has already checked. Reads as little as possible. */
-export async function zipEntryBlob(file: Blob, entry: ZipEntry, signal?: AbortSignal): Promise<Blob> {
+export async function zipEntryBlob(file: ByteSource, entry: ZipEntry, signal?: AbortSignal): Promise<Blob> {
   const packed = await packedBytes(file, entry);
-  return entry.method === STORED ? packed : (await inflate(packed, entry.size, { left: entry.size }, signal)).blob;
+  return entry.method === STORED ? toBlob(packed) : (await inflate(packed, entry.size, { left: entry.size }, signal)).blob;
 }

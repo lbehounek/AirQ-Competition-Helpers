@@ -55,6 +55,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // (feedback 2026-04-25). Persisted in the competitions index.
     setWorkingDir: (id, workingDir) => ipcRenderer.invoke('competition-set-working-dir', id, workingDir),
     getWorkingDir: (id) => ipcRenderer.invoke('competition-get-working-dir', id),
+    // Opening from a file: list the finished competition, which becomes the active one,
+    // or take an unfinished one out again.
+    addOpened: (entry) => ipcRenderer.invoke('competition-add-opened', entry),
+    removeUnfinished: (id) => ipcRenderer.invoke('competition-remove-unfinished', id),
   },
 
   // Repairs the user has to be told about (rebuilt list of competitions, restored
@@ -103,6 +107,24 @@ contextBridge.exposeInMainWorld('electronAPI', {
   //       renderer constructs a File directly; no follow-up IPC needed.
   //   { kind: 'empty' } — clipboard has nothing we can use.
   readClipboardPhotos: (maxFiles) => ipcRenderer.invoke('read-clipboard-photos', maxFiles),
+
+  // A whole competition in one ZIP file, written and read in parts of 8 MB. `startSave`
+  // and `startOpen` show the native window and give a token for the calls after them.
+  projectFile: {
+    startSave: (name, size, competitionId) => ipcRenderer.invoke('project-file-save-start', name, size, competitionId),
+    writePart: (token, bytes) => ipcRenderer.invoke('project-file-save-write', token, bytes),
+    finishSave: (token) => ipcRenderer.invoke('project-file-save-finish', token),
+    abortSave: (token) => ipcRenderer.invoke('project-file-save-abort', token),
+    startOpen: (competitionId) => ipcRenderer.invoke('project-file-open-start', competitionId),
+    readPart: (token, from, length) => ipcRenderer.invoke('project-file-open-read', token, from, length),
+    closeOpened: (token) => ipcRenderer.invoke('project-file-open-close', token),
+    // A photo of the storage in parts, for saving.
+    photoSize: (photosPath, photoId) => ipcRenderer.invoke('storage-photo-size', photosPath, photoId),
+    readPhotoPart: (photosPath, photoId, from, length) =>
+      ipcRenderer.invoke('storage-read-photo-part', photosPath, photoId, from, length),
+    // Free bytes on the disk with the competitions, or null.
+    freeSpace: () => ipcRenderer.invoke('storage-free-space'),
+  },
 
   // Save KML text via native save dialog. The renderer passes the directory
   // the source KML was imported from (see `getPathForFile`) so the export

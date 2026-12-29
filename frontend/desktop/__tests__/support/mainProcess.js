@@ -35,7 +35,7 @@ function loadWithElectron(file, electron) {
  * which calls a handler as the start page would, plus what the app opened outside,
  * the windows it created, its menu, and `request(url)` for its `app://` files.
  * `bridge()` is `window.electronAPI` as the real preload script makes it, and
- * `pickFolder` is what the user does in the native folder window.
+ * `pickFolder`, `pickFile` and `saveFile` are what the user does in the native windows.
  *
  * `alreadyRunning` starts it as a second copy of the app. `emit(name)` fires an event of
  * `app`, and `calls` lists what was done to the app and its windows, in order.
@@ -48,7 +48,11 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
   const calls = [];
   let menuTemplate = null;
   let serve = null;
-  const user = { pickFolder: async () => ({ canceled: true, filePaths: [] }) };
+  const user = {
+    pickFolder: async () => ({ canceled: true, filePaths: [] }),
+    pickFile: async () => ({ canceled: true, filePaths: [] }),
+    saveFile: async () => ({ canceled: true }),
+  };
 
   class BrowserWindow {
     constructor(options) {
@@ -97,7 +101,12 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
       buildFromTemplate: (template) => { menuTemplate = template; return template; },
       setApplicationMenu: () => {},
     },
-    dialog: { showOpenDialog: (_window, options) => user.pickFolder(options) },
+    dialog: {
+      showOpenDialog: (_window, options) => (
+        options.properties.includes('openFile') ? user.pickFile(options) : user.pickFolder(options)
+      ),
+      showSaveDialog: (_window, options) => user.saveFile(options),
+    },
     // The path itself is the answer: the tests ask which file would be sent.
     net: { fetch: async (url) => new Response(fileURLToPath(url)) },
     clipboard: {},

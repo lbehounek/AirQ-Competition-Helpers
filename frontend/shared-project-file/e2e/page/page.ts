@@ -46,7 +46,7 @@ const projectFile = {
     if (result.status !== 'saved') return result;
     const { file, ...rest } = result;
     const ms = performance.now() - started;
-    download(file, result.fileName);
+    download(file as Blob, result.fileName);
     return { ...rest, bytes: file.size, ms };
   },
 

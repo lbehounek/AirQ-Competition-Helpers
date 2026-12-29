@@ -12,6 +12,9 @@ const { readJsonFileResult, writeJsonFile } = require('./jsonFile');
 // without one.
 const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', ''];
 
+/** The most a page may ask for at once; it asks for 8 MB. */
+const MAX_PART_BYTES = 16 * 1024 * 1024;
+
 const MIME_BY_EXTENSION = { '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' };
 
 /** File extension for a photo's MIME type; `.jpg` when it is unknown. */
@@ -50,6 +53,13 @@ function createStorageFiles(getRoot) {
   const findPhoto = (photosPath, photoId) =>
     PHOTO_EXTENSIONS.map((ext) => ({ ext, filePath: joinBelowRoot(photosPath, sanitizeFileName(photoId) + ext) }))
       .find(({ filePath }) => fs.existsSync(filePath)) || null;
+
+  /** The same, but a photo that is not there throws, marked for the page (see `getPhoto`). */
+  const requirePhoto = (photosPath, photoId) => {
+    const found = findPhoto(photosPath, photoId);
+    if (!found) throw new Error(`NotFound: no photo file for '${sanitizeFileName(photoId)}'`);
+    return found;
+  };
 
   return {
     /** Create the root and sessions directories. Returns their paths. */
@@ -112,12 +122,36 @@ function createStorageFiles(getRoot) {
      * a genuine read failure.
      */
     getPhoto(photosPath, photoId) {
-      const found = findPhoto(photosPath, photoId);
-      if (!found) throw new Error(`NotFound: no photo file for '${sanitizeFileName(photoId)}'`);
+      const found = requirePhoto(photosPath, photoId);
       return {
         base64: fs.readFileSync(found.filePath).toString('base64'),
         mimeType: MIME_BY_EXTENSION[found.ext] || 'image/jpeg',
       };
+    },
+
+    /**
+     * Size of a photo in bytes. Together with `readPhotoPart` for saving a competition to
+     * a file, which goes through all photos: whole and as text they took 1 GB of memory
+     * (100 photos of 8 MB, 2026-12-29). A miss rejects like in `getPhoto`.
+     */
+    photoSize(photosPath, photoId) {
+      const found = requirePhoto(photosPath, photoId);
+      return fs.statSync(found.filePath).size;
+    },
+
+    /** `length` bytes of a photo from `from`; shorter at its end. */
+    readPhotoPart(photosPath, photoId, from, length) {
+      if (!Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(length) || length < 1 || length > MAX_PART_BYTES) {
+        throw new Error('Invalid part');
+      }
+      const found = requirePhoto(photosPath, photoId);
+      const fd = fs.openSync(found.filePath, 'r');
+      try {
+        const bytes = new Uint8Array(length);
+        return bytes.subarray(0, fs.readSync(fd, bytes, 0, length, from));
+      } finally {
+        fs.closeSync(fd);
+      }
     },
 
     /** Delete a photo; silent when it is already gone. */

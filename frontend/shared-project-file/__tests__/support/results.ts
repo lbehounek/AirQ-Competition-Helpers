@@ -1,7 +1,7 @@
 /** Short ways through the package for tests that are about something else. */
 import type { SafeReadStorage } from '@airq/shared-storage';
 import { expect } from 'vitest';
-import { checkProjectFile, openProject, saveProject, type CheckedProject, type OpenProjectOptions, type ProjectLocks } from '../../src/index';
+import { checkProjectFile, openProject, saveProject, type ByteSource, type CheckedProject, type OpenProjectOptions, type ProjectLocks } from '../../src/index';
 
 export const SAVED_AT = new Date('2026-12-29T12:00:00.000Z');
 export const OPENED_AT = new Date('2026-12-30T08:00:00.000Z');
@@ -19,10 +19,14 @@ export function as<R extends { status: string }, S extends R['status']>(result: 
   return result as Extract<R, { status: S }>;
 }
 
-export const save = async (storage: SafeReadStorage, id: string) =>
-  as(await saveProject(storage, id, { savedBy: { platform: 'web', appVersion: '1.2.3' }, now: SAVED_AT }), 'saved');
+/** Save as the web does: there the file is always a real `Blob`. */
+export async function save(storage: SafeReadStorage, id: string) {
+  const saved = as(await saveProject(storage, id, { savedBy: { platform: 'web', appVersion: '1.2.3' }, now: SAVED_AT }), 'saved');
+  expect(saved.file).toBeInstanceOf(Blob);
+  return { ...saved, file: saved.file as Blob };
+}
 
-export const check = async (file: Blob): Promise<CheckedProject> => as(await checkProjectFile(file), 'ok').project;
+export const check = async (file: ByteSource): Promise<CheckedProject> => as(await checkProjectFile(file), 'ok').project;
 
-export const open = async (storage: SafeReadStorage, file: Blob, options: Partial<OpenProjectOptions> = {}) =>
+export const open = async (storage: SafeReadStorage, file: ByteSource, options: Partial<OpenProjectOptions> = {}) =>
   as(await openProject(storage, await check(file), { fallbackName: 'Soutěž', now: OPENED_AT, ...options }), 'opened');
