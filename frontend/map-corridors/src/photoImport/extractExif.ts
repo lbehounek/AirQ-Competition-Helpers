@@ -1,27 +1,7 @@
 import exifr from 'exifr'
+import { PHOTO_HEAD_BYTES, sniffPhotoFormat } from '@airq/shared-storage'
 import type { ExifData } from './types'
 import { HeicNotSupportedError, isUnreadableFileError } from './types'
-
-// ISO base-media-file-format brands that exifr/photo-helper cannot decode.
-// Apple HEIC and its HEVC-derived codec brands all share the `ftyp` box
-// layout. We deliberately do NOT include the generic `mif1`/`msf1` MIAF
-// brands here — many JPEG-encoded HEIF files use those brands and exifr
-// CAN parse them. Treating mif1 as HEIC produced false "HEIC not
-// supported" rejections on otherwise-valid images.
-const HEIC_FTYP_BRANDS: ReadonlySet<string> = new Set([
-  'heic', 'heix', 'heim', 'heis', 'hevc', 'hevx',
-])
-
-// HEIC/HEIF detection by content (ADR-006). Filename extension is not
-// trusted — Apple Photos export sometimes writes `.jpg` over HEIC bytes.
-// Layout: bytes 0..3 = box size, 4..7 = "ftyp", 8..11 = brand.
-// Takes already-read bytes so the file is read exactly once per import.
-function isHeicContent(b: Uint8Array): boolean {
-  if (b.length < 12) return false
-  if (b[4] !== 0x66 || b[5] !== 0x74 || b[6] !== 0x79 || b[7] !== 0x70) return false
-  const brand = String.fromCharCode(b[8], b[9], b[10], b[11]).toLowerCase()
-  return HEIC_FTYP_BRANDS.has(brand)
-}
 
 // Reject the (0, 0) GPS sentinel — some cameras write zeros when GPS lock
 // fails. ADR-005 / Phase 1 test plan.
@@ -64,7 +44,9 @@ export async function extractExif(file: File, preRead?: Uint8Array): Promise<Exi
   // keeps this callable standalone (and is what the unit tests exercise).
   const bytes = preRead ?? new Uint8Array(await file.arrayBuffer())
 
-  if (isHeicContent(bytes)) {
+  // By content (ADR-006): Apple Photos export sometimes writes `.jpg` over HEIC
+  // bytes. The generic `mif1` brand does not count, see `sniffPhotoFormat`.
+  if (sniffPhotoFormat(bytes.subarray(0, PHOTO_HEAD_BYTES)) === 'heic') {
     throw new HeicNotSupportedError(file.name)
   }
 

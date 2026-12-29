@@ -2,25 +2,18 @@ import { useCallback, useState, useSyncExternalStore } from 'react';
 import {
   isElectronPhotoImportAvailable,
   openPhotosViaElectron,
-  type PhotoImportFailure,
 } from '../utils/electronPhotoImport';
-import { isValidImageFile } from '../utils/imageProcessing';
+import type { RefusedFile } from '../photoImport/checkPhotoFiles';
 import { useI18n } from '../contexts/I18nContext';
 
 /**
- * Single owner of the click → Electron-dialog → File[] flow shared by
- * DropZone, GridSizedDropZone, and PhotoGridSlotEmpty. Three identical
- * copies of try/catch-then-console.error were swallowing every failure
- * path, leaving users with a click that produced no UI feedback. The
- * hook exposes `importError` so each dropzone can render an Alert.
+ * Single owner of the click → Electron-dialog → File[] flow of every drop zone
+ * (`usePhotoDropZone`).
  *
- * Failure modes surfaced here:
- * - Dialog fails to open (mainWindow null, IPC channel closed) → `importError`
- * - User picks 9 photos, 4 fail to read (allowlist miss, EACCES, 30 MB
- *   cap, corrupted file) → partial-import message, valid files still
- *   delivered to the consumer
- * - `setWorkingDir` rejects (disk full, EACCES) → toast-style notice
- *   that the persistence side regressed; the import itself succeeded
+ * `importError` is only for the window itself: it did not open, or its folder
+ * could not be remembered (disk full, EACCES; the photos are in). Files that
+ * could not be read go to `onFiles` as `refused`, into the one message about
+ * the import.
  */
 
 // `isImporting` MUST be shared across every component that mounts this
@@ -65,21 +58,16 @@ export function useElectronPhotoImport() {
   const clearImportError = useCallback(() => setImportError(null), []);
 
   const pickPhotos = useCallback(
-    async (maxFiles: number, onFiles: (files: File[]) => void) => {
+    async (onFiles: (files: File[], refused: RefusedFile[]) => void) => {
       // Read the live singleton, not the rendered snapshot — between
       // render and click the value can change without us re-rendering.
       if (!isAvailable || globalIsImporting) return;
       setImportError(null);
       setGlobalIsImporting(true);
       try {
-        const result = await openPhotosViaElectron(maxFiles);
-        if (result.failures.length) {
-          setImportError(formatFailureMessage(t, result.files.length, result.failures));
-        } else if (result.workingDirPersistFailed) {
-          setImportError(t('upload.workingDirPersistFailed'));
-        }
-        const validFiles = result.files.filter(isValidImageFile);
-        if (validFiles.length > 0) onFiles(validFiles);
+        const { files, refused, workingDirPersistFailed } = await openPhotosViaElectron();
+        if (workingDirPersistFailed) setImportError(t('upload.workingDirPersistFailed'));
+        if (files.length > 0 || refused.length > 0) onFiles(files, refused);
       } catch (err) {
         // Reaches here only if openPhotosViaElectron itself rejects
         // (the IPC threw before returning a structured result — e.g.
@@ -94,19 +82,4 @@ export function useElectronPhotoImport() {
   );
 
   return { isAvailable, isImporting, importError, clearImportError, pickPhotos };
-}
-
-function formatFailureMessage(
-  t: ReturnType<typeof useI18n>['t'],
-  successCount: number,
-  failures: PhotoImportFailure[],
-): string {
-  if (successCount === 0) {
-    return t('upload.allFilesFailed', { count: failures.length });
-  }
-  return t('upload.partialImport', {
-    success: successCount,
-    failed: failures.length,
-    total: successCount + failures.length,
-  });
 }

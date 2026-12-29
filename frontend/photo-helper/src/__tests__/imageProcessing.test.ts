@@ -7,14 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import * as imageProcessing from '../utils/imageProcessing';
-import { generateTurningPointLabels, isValidImageFile } from '../utils/imageProcessing';
-
-/** Build a `File` with a chosen size without allocating that many bytes. */
-const makeFile = (name: string, type: string, size = 1024): File => {
-  const file = new File(['x'], name, { type });
-  Object.defineProperty(file, 'size', { value: size });
-  return file;
-};
+import { generateTurningPointLabels } from '../utils/imageProcessing';
 
 describe('generateTurningPointLabels', () => {
   it('labels a single photo as the start point', () => {
@@ -33,27 +26,10 @@ describe('generateTurningPointLabels', () => {
   });
 });
 
-describe('isValidImageFile', () => {
-  it('accepts the supported MIME types', () => {
-    expect(isValidImageFile(makeFile('a.jpg', 'image/jpeg'))).toBe(true);
-    expect(isValidImageFile(makeFile('a.png', 'image/png'))).toBe(true);
-  });
-
-  it('falls back to the extension when the type is missing (case-insensitively)', () => {
-    expect(isValidImageFile(makeFile('PHOTO.JPG', ''))).toBe(true);
-  });
-
-  it('rejects unsupported formats and oversized files', () => {
-    expect(isValidImageFile(makeFile('a.gif', 'image/gif'))).toBe(false);
-    expect(isValidImageFile(makeFile('a.jpg', 'image/jpeg', 21 * 1024 * 1024))).toBe(false);
-  });
-});
-
 describe('module surface', () => {
-  it('exports exactly the two live helpers', () => {
+  it('exports only the live helper', () => {
     expect(Object.keys(imageProcessing).sort()).toEqual([
       'generateTurningPointLabels',
-      'isValidImageFile',
     ]);
   });
 });

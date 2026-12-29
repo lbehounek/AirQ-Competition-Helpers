@@ -7,7 +7,7 @@ import {
   deletePhotoThumb as deletePhotoThumbImpl,
 } from '@airq/shared-storage';
 import type { AddPhotosResult, ApiPhoto } from '../types/api';
-import { asErrResult, asOkResult, makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
+import { importResult, makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import {
   resolveCandidateThumb,
   peekCandidateThumb,
@@ -227,9 +227,9 @@ async function setup() {
 }
 
 describe('useCompetitionSystem — smart-drop integration (PR #62 review G1)', () => {
-  it('addPhotosToSet routes overflow batches to the candidate tray', async () => {
+  it('LPH-12: addPhotosToSet fills the sheet and puts only the rest into the tray (2026-12-29)', async () => {
     const result = await setup();
-    // 9-slot landscape (default). Drop 12 files → over capacity → tray.
+    // 9-slot landscape (default). Until 2026-12-29 all 12 went to the tray.
     const files = Array.from({ length: 12 }, (_, i) => makeFile(`f${i}.jpg`));
 
     let resultValue: AddPhotosResult | undefined;
@@ -237,9 +237,9 @@ describe('useCompetitionSystem — smart-drop integration (PR #62 review G1)', (
       resultValue = await result.current.addPhotosToSet(files, 'set1');
     });
 
-    expect(resultValue).toEqual({ kind: 'ok', routedTo: 'tray', count: 12 });
-    expect(result.current.session?.sets.set1.photos.length).toBe(0);
-    expect(result.current.session?.candidates?.photos.length).toBe(12);
+    expect(resultValue).toEqual(importResult({ onSheet: 9, inTray: 3 }));
+    expect(result.current.session?.sets.set1.photos.map(p => p.filename)).toEqual(files.slice(0, 9).map(f => f.name));
+    expect(result.current.session?.candidates?.photos.map(p => p.filename)).toEqual(files.slice(9).map(f => f.name));
   });
 
   it('addPhotosToSet fills slots when batch fits within remaining capacity', async () => {
@@ -251,12 +251,12 @@ describe('useCompetitionSystem — smart-drop integration (PR #62 review G1)', (
       resultValue = await result.current.addPhotosToSet(files, 'set1');
     });
 
-    expect(resultValue).toEqual({ kind: 'ok', routedTo: 'slot', count: 5 });
+    expect(resultValue).toEqual(importResult({ onSheet: 5 }));
     expect(result.current.session?.sets.set1.photos.length).toBe(5);
     expect((result.current.session?.candidates?.photos ?? []).length).toBe(0);
   });
 
-  it('addPhotosToSet returns over-capacity err when set is already over the cap', async () => {
+  it('LPH-12: a set already over its limit gets nothing more, the photo waits in the tray (2026-12-29)', async () => {
     const result = await setup();
     // Force the session into a corrupted state with 11 photos in a 9-slot
     // capacity (simulates a legacy session or layout switch).
@@ -272,15 +272,13 @@ describe('useCompetitionSystem — smart-drop integration (PR #62 review G1)', (
       })),
     );
 
-    let errResult: AddPhotosResult | undefined;
+    let added: AddPhotosResult | undefined;
     await act(async () => {
-      errResult = await result.current.addPhotosToSet([makeFile('y.jpg')], 'set1');
+      added = await result.current.addPhotosToSet([makeFile('y.jpg')], 'set1');
     });
-    // `asErrResult` both asserts the arm and narrows it, so the `reason` read
-    // below is type-checked instead of riding on an `any`.
-    const err = asErrResult(errResult);
-    expect(err.kind).toBe('err');
-    expect(err.reason).toBe('over-capacity');
+    expect(added).toEqual(importResult({ inTray: 1 }));
+    expect(result.current.session!.sets.set1.photos).toHaveLength(12);
+    expect(result.current.session!.candidates!.photos.map(p => p.filename)).toEqual(['y.jpg']);
   });
 });
 
@@ -347,11 +345,11 @@ describe('useCompetitionSystem — promoteCandidateToSlot capacity clamp (PR #62
 describe('useCompetitionSystem — addPhotosToCandidates re-import dedup (ADR-020)', () => {
   it('adds distinct files and reports zero duplicates', async () => {
     const result = await setup();
-    let r: { added: number; duplicates: number } | undefined;
+    let r: AddPhotosResult | undefined;
     await act(async () => {
       r = await result.current.addPhotosToCandidates([makeFile('a.jpg'), makeFile('b.jpg')]);
     });
-    expect(r).toEqual({ added: 2, duplicates: 0 });
+    expect(r).toEqual(importResult({ inTray: 2 }));
     expect(result.current.session!.candidates!.photos).toHaveLength(2);
   });
 
@@ -360,11 +358,11 @@ describe('useCompetitionSystem — addPhotosToCandidates re-import dedup (ADR-02
     await act(async () => {
       await result.current.addPhotosToCandidates([makeFile('dup.jpg')]);
     });
-    let r: { added: number; duplicates: number } | undefined;
+    let r: AddPhotosResult | undefined;
     await act(async () => {
       r = await result.current.addPhotosToCandidates([makeFile('dup.jpg'), makeFile('new.jpg')]);
     });
-    expect(r).toEqual({ added: 1, duplicates: 1 });
+    expect(r).toEqual(importResult({ inTray: 1, duplicates: ['dup.jpg'] }));
     // 1 original + 1 genuinely-new = 2; the re-import of dup.jpg was dropped.
     expect(result.current.session!.candidates!.photos.map(p => p.filename).sort())
       .toEqual(['dup.jpg', 'new.jpg']);
@@ -372,11 +370,11 @@ describe('useCompetitionSystem — addPhotosToCandidates re-import dedup (ADR-02
 
   it('dedups within a single batch and stamps a SHA-1 contentHash on the kept photo', async () => {
     const result = await setup();
-    let r: { added: number; duplicates: number } | undefined;
+    let r: AddPhotosResult | undefined;
     await act(async () => {
       r = await result.current.addPhotosToCandidates([makeFile('x.jpg'), makeFile('x.jpg')]);
     });
-    expect(r).toEqual({ added: 1, duplicates: 1 });
+    expect(r).toEqual(importResult({ inTray: 1, duplicates: ['x.jpg'] }));
     const photos = result.current.session!.candidates!.photos;
     expect(photos).toHaveLength(1);
     expect(photos[0].contentHash).toMatch(/^[0-9a-f]{40}$/);
@@ -454,7 +452,7 @@ describe('useCompetitionSystem — deleteCandidates and clearAllCandidates (PR #
 });
 
 describe('useCompetitionSystem — addPhotosToTurningPoint overflow (PR #62 review G2)', () => {
-  it('routes 25-photo rally turning-point drop to candidates instead of erroring', async () => {
+  it('LPH-12: a drop of 25 fills both rally pages, five photos wait in the tray (2026-12-29)', async () => {
     const result = await setup();
     // Switch to turningpoint mode.
     await act(async () => { await result.current.updateSessionMode('turningpoint'); });
@@ -465,54 +463,33 @@ describe('useCompetitionSystem — addPhotosToTurningPoint overflow (PR #62 revi
       resultValue = await result.current.addPhotosToTurningPoint(files);
     });
 
-    expect(resultValue).toEqual({ kind: 'ok', routedTo: 'tray', count: 25 });
-    expect(result.current.session!.candidates!.photos.length).toBe(25);
-    expect(result.current.session!.sets.set1.photos.length).toBe(0);
-    expect(result.current.session!.sets.set2.photos.length).toBe(0);
+    expect(resultValue).toEqual(importResult({ onSheet: 20, inTray: 5 }));
+    const { sets, candidates } = result.current.session!;
+    expect([sets.set1.photos, sets.set2.photos, candidates!.photos].map(list => list.map(p => p.filename)))
+      .toEqual([files.slice(0, 10), files.slice(10, 20), files.slice(20)].map(list => list.map(f => f.name)));
   });
 });
 
-// PR #62 review I1: pre-fix, the rally turning-point dispatcher discarded the
-// AddPhotosResult of each inner addPhotosToSet call and computed count as
-// `result.toSet1.length + result.toSet2.length`. The fix routes the count
-// through the inner result so the outer caller can never claim more than
-// what actually landed. Under the current `distributeRallyDrop` invariants
-// (total cap = 20, set1 filled first then overflow into set2) the inner err
-// / inner-tray branches are unreachable — distribute itself protects them.
-// The test below pins the aggregation contract on the happy path; the err
-// / inner-tray branches are defense-in-depth for future distribute changes.
+// PR #62 review I1: the result must count what actually landed on each page.
 describe('useCompetitionSystem — addPhotosToTurningPoint result aggregation (PR #62 review I1)', () => {
-  it('returns r1.count when only set1 fires (distribute toSet2 is empty)', async () => {
+  it('counts photos that all fit on page 1', async () => {
     const result = await setup();
     await act(async () => { await result.current.updateSessionMode('turningpoint'); });
 
-    // 8 photos: distribute → toSet1=8 (set1Remaining=10), toSet2=0. Only r1
-    // runs; r2 short-circuits to null. The new aggregation must return
-    // r1.count (8) — pre-fix it returned `toSet1.length + toSet2.length`
-    // which happens to also be 8 here, but the code PATH is different and
-    // a future inner clamp could diverge.
     const files = Array.from({ length: 8 }, (_, i) => makeFile(`f${i}.jpg`));
     let aggResult: AddPhotosResult | undefined;
     await act(async () => {
       aggResult = await result.current.addPhotosToTurningPoint(files);
     });
 
-    // `asOkResult` asserts the arm AND narrows it, so the field reads below
-    // are type-checked rather than riding on an `any`.
-    const agg = asOkResult(aggResult);
-    expect(agg.kind).toBe('ok');
-    expect(agg.routedTo).toBe('slot');
-    expect(agg.count).toBe(8);
+    expect(aggResult).toEqual(importResult({ onSheet: 8 }));
     expect(result.current.session!.sets.set1.photos.length).toBe(8);
     expect(result.current.session!.sets.set2.photos.length).toBe(0);
   });
 
-  it('returns r2.count when only set2 fires (set1 pre-filled to cap)', async () => {
+  it('counts photos that go to page 2 because page 1 is full', async () => {
     const result = await setup();
     await act(async () => { await result.current.updateSessionMode('turningpoint'); });
-    // Pre-fill set1 to its turning-point cap of 10. Distribute then sends
-    // all subsequent files to set2 (set1Remaining=0). r1 short-circuits to
-    // null; r2 carries the count.
     await act(async () => {
       await result.current.addPhotosToSet(
         Array.from({ length: 10 }, (_, i) => makeFile(`pre${i}.jpg`)),
@@ -527,51 +504,9 @@ describe('useCompetitionSystem — addPhotosToTurningPoint result aggregation (P
       );
     });
 
-    const agg = asOkResult(aggResult);
-    expect(agg.kind).toBe('ok');
-    expect(agg.routedTo).toBe('slot');
-    // The critical regression marker: count comes from r2.count via the
-    // new aggregation, not from raw slice lengths.
-    expect(agg.count).toBe(5);
+    expect(aggResult).toEqual(importResult({ onSheet: 5 }));
     expect(result.current.session!.sets.set1.photos.length).toBe(10);
     expect(result.current.session!.sets.set2.photos.length).toBe(5);
-  });
-});
-
-// PR #62 review I2: pre-fix, the addPhotosToSet over-capacity branch
-// hardcoded an English error message — even after the IMP-5 cleanup-dialog
-// localisation, this banner was still English for Czech users. The fix
-// routes through t() with `errors.setOverCapacity`.
-describe('useCompetitionSystem — over-capacity error is localised (PR #62 review I2)', () => {
-  it('returns a localised over-capacity message instead of hardcoded English', async () => {
-    const result = await setup();
-    // Force corruption: set1 already over the 9-slot landscape cap.
-    const session = result.current.currentCompetition!.session;
-    session.sets.set1.photos.push(
-      ...Array.from({ length: 11 }, (_, i): ApiPhoto => ({
-        id: `c-${i}`,
-        sessionId: session.id,
-        url: '',
-        filename: 'x',
-        canvasState: makeCanvasState(),
-        label: '',
-      })),
-    );
-
-    let errResult: AddPhotosResult | undefined;
-    await act(async () => {
-      errResult = await result.current.addPhotosToSet([makeFile('z.jpg')], 'set1');
-    });
-
-    const err = asErrResult(errResult);
-    expect(err.kind).toBe('err');
-    expect(err.reason).toBe('over-capacity');
-    // The mock `t()` echoes `key:params-json`. A localised message must
-    // include the key — a hardcoded English string would NOT, so this is
-    // a direct regression guard.
-    expect(err.message).toContain('errors.setOverCapacity');
-    expect(err.message).toContain('"current":11');
-    expect(err.message).toContain('"cap":9');
   });
 });
 

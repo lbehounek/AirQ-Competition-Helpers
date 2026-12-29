@@ -120,6 +120,10 @@ type — no mode toggle):
 Re-importing the same file is skipped automatically (content-hash dedup), so you
 can safely re-drop a folder without creating duplicates.
 
+Files that are not JPG or PNG, or are damaged, are listed by name with the reason; the
+others are imported. An iPhone saves photos as **HEIC**, which the tools cannot open:
+see [Troubleshooting](#6-troubleshooting).
+
 ### 3.3 Decide on each photo
 
 Click a photo's dot (or its row in the right-side list) to open its popup:
@@ -261,6 +265,12 @@ Photos sent from Map Corridors arrive already routed:
 - Anything that doesn't fit a full sheet waits in the **candidate tray** below —
   drag it into any open slot.
 
+You can also add photos from the computer: drop them on a sheet, on **Candidates** or
+anywhere in the window, or use **Add photos**. As many as fit go to the sheet and the rest
+to **Candidates**; a message says how many went where. Photos dropped outside the sheets go
+to **Candidates**. Files the editor cannot take (not JPG or PNG, over 20 MB, empty or
+damaged) are listed by name with the reason, and the others are added.
+
 Turning-point photos are labelled by their order, so **the last photo on the sheet
 is always printed as FP**. When turning-point photos from the map do not fit (more
 than 9 in Precision, more than 10 on a page in Rally), a message above the sheets
@@ -376,6 +386,7 @@ then says what to check.
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
 | Map background is blank | Check the internet connection; the ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
 | "The map could not be printed: the graphics card did not keep up" | No file was saved, because it would be blank. Close other demanding programs and print the map again. |
+| "HEIC format from an iPhone" | The tools cannot open HEIC. On the iPhone set **Settings › Camera › Formats › Most Compatible**, then new photos are JPG. For photos you already have, export them as JPG and add them again. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |

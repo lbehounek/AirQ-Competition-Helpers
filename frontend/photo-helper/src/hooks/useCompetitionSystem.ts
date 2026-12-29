@@ -17,10 +17,8 @@ import { migrationService } from '../services/migrationService';
 import { watchPageReturn } from '@airq/shared-shell';
 import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
-import { distributeRallyDrop } from '../utils/distributeRallyDrop';
 import { getGridCapacity } from '../utils/getGridCapacity';
 import { resolveDiscipline } from '../utils/parseDiscipline';
-import { routeDrop } from '../utils/smartDropRoute';
 import { isPhotoReferencedInSession } from '../utils/sessionRefs';
 import {
   promoteCandidateToSlot as promoteCandidateToSlotPure,
@@ -48,7 +46,10 @@ import {
 } from '../utils/mapSyncRules';
 import { invalidateCandidateThumb } from '../utils/candidateThumbs';
 import { createPlaceholderPhoto, PLACEHOLDER_ID_PREFIX } from '../utils/placeholderPhoto';
-import { collectSessionContentHashes, partitionFilesByContentHash } from '../utils/contentHash';
+import { collectSessionContentHashes, type FileWithHash } from '../utils/contentHash';
+import { createSerialQueue } from '@airq/shared-storage';
+import { checkPhotoFiles } from '../photoImport/checkPhotoFiles';
+import { placePhotos, type FreePlaces, type PlacedPhotos } from '../photoImport/placePhotos';
 // Only the resolver is needed here — it already picks the right per-discipline
 // constants internally, so importing them individually just duplicated that
 // knowledge at the call site.
@@ -109,6 +110,12 @@ function revokeSessionBlobUrls(session: ApiPhotoSession): void {
   revokeInSet(session.setsTrack);
   revokeInSet(session.setsTurning);
   revokePhotos(session.candidates?.photos);
+}
+
+/** `set` with `added` at its end; `set` itself when there is nothing to add. */
+function appendPhotos(set: ApiPhotoSet | undefined, added: ApiPhoto[]): ApiPhotoSet {
+  if (set && added.length === 0) return set;
+  return { ...(set ?? { title: '' }), photos: [...(set?.photos ?? []), ...added] };
 }
 
 /**
@@ -255,7 +262,7 @@ export interface UseCompetitionSystemResult {
   applyLabelPositionToAll: (position: LabelPosition, excludePhotoId?: string) => Promise<void>;
 
   // Candidate pool operations (see docs/CANDIDATE_PHOTOS.md)
-  addPhotosToCandidates: (files: File[]) => Promise<{ added: number; duplicates: number }>;
+  addPhotosToCandidates: (files: File[]) => Promise<AddPhotosResult>;
   /**
    * Insert a pre-built `ApiPhoto` (bytes + thumb already on disk).
    * Used by `useMapPicksSync` (Phase 8b of photo-map-culling) to
@@ -965,12 +972,13 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   }, []);
 
   /**
-   * Build a fresh ApiPhoto from a File. Shared by slot-add and candidate-add
-   * paths so the canvasState/blob-URL/id construction stays in one place.
-   * `flag` is only set on the candidate path.
+   * Build fresh ApiPhotos from checked files. Shared by the sheets and Candidates
+   * so the canvasState/blob-URL/id construction stays in one place.
+   * `flag` is only set on the candidate path. The hash is kept in both, so that
+   * adding the same file later is recognised wherever the photo is.
    */
-  const filesToPhotos = useCallback((files: File[], sessionIdLocal: string, flag?: CandidateFlag): ApiPhoto[] => {
-    return files.map((file) => ({
+  const filesToPhotos = useCallback((files: FileWithHash[], sessionIdLocal: string, flag?: CandidateFlag): ApiPhoto[] => {
+    return files.map(({ file, contentHash }) => ({
       // `randomUUID` is unavailable on insecure origins and in older
       // WebViews, hence the feature test and the timestamp+random fallback.
       id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
@@ -989,54 +997,104 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         labelPosition: 'bottom-left' as const,
       },
       label: '',
+      contentHash,
       ...(flag !== undefined ? { flag } : {}),
     }));
   }, []);
 
+  /** Shared answer for an add while no competition is open. */
+  const refuseWithoutCompetition = useCallback((): AddPhotosResult => {
+    // PR #62 review I2: localised; surfaced instead of dropping files silently.
+    const message = t('errors.noActiveCompetition');
+    setError(message);
+    return { kind: 'err', reason: 'no-competition', message };
+  }, [t]);
+
+  // One import at a time. Checking takes seconds for a large batch, and on a
+  // turning-point sheet the order IS the label: a quick second drop must not
+  // overtake the first one.
+  const [importQueue] = useState(createSerialQueue);
+
   /**
-   * Append files into the candidate pool. Used directly by the tray dropzone
-   * and indirectly by `addPhotosToSet` via the smart-drop heuristic when a
-   * slot batch exceeds remaining capacity. New candidates start as `neutral`.
+   * The one way files get into the competition: check them, put as many as fit on
+   * the sheets and the rest into Candidates, and report what became of each. See
+   * docs/CANDIDATE_PHOTOS.md, "Adding files".
+   *
+   * `freePlaces` is asked inside the updater, so it counts photos added a moment
+   * ago: two quick drops used to be checked against the same old count and
+   * overfilled the set (LPH-03, 2026-12-23).
    */
-  const addPhotosToCandidates = useCallback(async (files: File[]): Promise<{ added: number; duplicates: number }> => {
-    const session = currentCompetitionRef.current?.session;
-    if (!session) {
-      setError(t('errors.noActiveCompetition'));
-      return { added: 0, duplicates: 0 };
-    }
-    if (files.length === 0) return { added: 0, duplicates: 0 };
-    // Reading and hashing a large batch takes a while before the save starts, so
+  const importFiles = useCallback(async (
+    files: File[],
+    freePlaces: (session: ApiPhotoSession) => FreePlaces,
+  ): Promise<AddPhotosResult> => {
+    const competition = currentCompetitionRef.current;
+    if (!competition) return refuseWithoutCompetition();
+    const { id: competitionId, session: { mode: aimedMode } } = competition;
+    if (files.length === 0) return { kind: 'ok', onSheet: 0, inTray: 0, duplicates: [], refused: [] };
+    // Reading and checking a large batch takes a while before the save starts, so
     // the wait is shown from here. An idle screen invites importing them again.
     setPhotoSavesRunning(n => n + 1);
     try {
-      // ADR-020 re-import dedup: skip any file whose bytes match a photo already
-      // anywhere in the session (tray or any set) or repeat within this batch, so a
-      // duplicate never creates a second candidate. The original is left untouched.
-      // Tracked: until the hashing ends these files are in no session, and leaving
-      // the editor would drop them without a word.
-      const { fresh } = await trackSave(partitionFilesByContentHash(files, collectSessionContentHashes(session)));
-      let added = 0;
-      await updateCurrentCompetition(live => {
-        // Hashing took a while; the same file may have arrived in the meantime.
-        const known = collectSessionContentHashes(live);
-        const wanted = fresh.filter(f => !known.has(f.contentHash));
-        added = wanted.length;
-        if (added === 0) return live;
-        // filesToPhotos preserves order, so zip the precomputed hashes back on.
-        const newPhotos = filesToPhotos(wanted.map(f => f.file), live.id, 'neutral')
-          .map((p, i) => ({ ...p, contentHash: wanted[i].contentHash }));
-        return {
-          ...live,
-          version: live.version + 1,
-          updatedAt: new Date().toISOString(),
-          candidates: { photos: [...(live.candidates?.photos ?? []), ...newPhotos] },
-        };
-      }, { addsPhotos: true });
-      return { added, duplicates: files.length - added };
+      // Tracked: until the check ends these files are in no session, and leaving
+      // the editor would drop them without a word. The save is not a part of the
+      // queued work, so a slow disk does not hold up the next batch.
+      const { refused, placed, save } = await trackSave(importQueue(async () => {
+        const checked = await checkPhotoFiles(files);
+        // Filled in by the updater, which runs before `updateCurrentCompetition` returns.
+        const outcome: { placed?: PlacedPhotos } = {};
+        // Another competition may have been opened meanwhile; these files are not for it.
+        const save = currentCompetitionRef.current?.id !== competitionId
+          ? Promise.resolve(false)
+          : updateCurrentCompetition(live => {
+            // A sheet of the other kind may be open by now. The photos were not meant
+            // for it and would get its letters there, so they wait in Candidates.
+            const free = live.mode === aimedMode ? freePlaces(live) : { set1: 0, set2: 0 };
+            const placed = placePhotos(checked.photos, free, collectSessionContentHashes(live));
+            const next = placed.set1.length + placed.set2.length + placed.tray.length === 0 ? live : {
+              ...live,
+              version: live.version + 1,
+              updatedAt: new Date().toISOString(),
+              sets: {
+                set1: appendPhotos(live.sets?.set1, filesToPhotos(placed.set1, live.id)),
+                set2: appendPhotos(live.sets?.set2, filesToPhotos(placed.set2, live.id)),
+              },
+              candidates: {
+                photos: [...(live.candidates?.photos ?? []), ...filesToPhotos(placed.tray, live.id, 'neutral')],
+              },
+            };
+            outcome.placed = placed;
+            return next;
+          }, { addsPhotos: true });
+        return { refused: checked.refused, placed: outcome.placed, save };
+      }));
+      await save;
+      if (!placed) {
+        if (!currentCompetitionRef.current) return refuseWithoutCompetition();
+        const message = t('errors.updateFailed');
+        setError(message);
+        return { kind: 'err', reason: 'failed', message };
+      }
+      return {
+        kind: 'ok',
+        onSheet: placed.set1.length + placed.set2.length,
+        inTray: placed.tray.length,
+        duplicates: placed.duplicates.map(({ file }) => file.name),
+        refused,
+      };
     } finally {
       setPhotoSavesRunning(n => n - 1);
     }
-  }, [updateCurrentCompetition, filesToPhotos, trackSave, t]);
+  }, [updateCurrentCompetition, filesToPhotos, trackSave, importQueue, refuseWithoutCompetition, t]);
+
+  /**
+   * Add files to Candidates: "Add photos", the tray, Ctrl+V and a drop outside the
+   * sheets. New candidates start as `neutral`.
+   */
+  const addPhotosToCandidates = useCallback(
+    (files: File[]) => importFiles(files, () => ({ set1: 0, set2: 0 })),
+    [importFiles],
+  );
 
   /**
    * Insert / replace a pre-built ApiPhoto. The bytes live in OPFS at
@@ -1141,109 +1199,35 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   }, [updateCurrentCompetition]);
 
   /**
-   * Add files to the active sheets, or send the WHOLE batch to the tray when it
-   * does not fit — never silently split. See `routeDrop` and
-   * docs/CANDIDATE_PHOTOS.md.
-   *
-   * `plan` says which files go where, or null for "does not fit". It runs
-   * inside the updater, so it counts photos added a moment ago: two quick drops
-   * used to be checked against the same old count and overfilled the set
-   * (LPH-03, 2026-12-23).
+   * Free places on one sheet of the active mode. Precision has no set 2: files for
+   * it are kept in the tray, where the user sees them, instead of on a sheet that
+   * is never shown (LPH-14, 2026-12-29). A set above its limit, left by an older
+   * version or by a layout switch, has none either.
    */
-  const addPhotosWithinCapacity = useCallback(async (
-    files: File[],
-    plan: (session: ApiPhotoSession) => { set1: File[]; set2: File[] } | null,
-  ): Promise<AddPhotosResult> => {
-    let toTray = false;
-    await updateCurrentCompetition(session => {
-      const planned = plan(session);
-      if (!planned) {
-        toTray = true;
-        return session;
-      }
-      if (files.length === 0) return session;
-      const append = (set: ApiPhotoSet | undefined, added: File[]): ApiPhotoSet => ({
-        ...(set ?? { title: '' }),
-        photos: [...(set?.photos ?? []), ...filesToPhotos(added, session.id)],
-      });
-      return {
-        ...session,
-        version: session.version + 1,
-        updatedAt: new Date().toISOString(),
-        sets: {
-          set1: append(session.sets?.set1, planned.set1),
-          set2: append(session.sets?.set2, planned.set2),
-        },
-      };
-    }, { addsPhotos: true });
-    if (toTray) await addPhotosToCandidates(files);
-    return { kind: 'ok', routedTo: toTray ? 'tray' : 'slot', count: files.length };
-  }, [updateCurrentCompetition, filesToPhotos, addPhotosToCandidates]);
+  const freePlacesOn = useCallback((session: ApiPhotoSession, setKey: 'set1' | 'set2'): number => {
+    if (isPrecisionDiscipline && setKey === 'set2') return 0;
+    const count = session.sets?.[setKey]?.photos?.length ?? 0;
+    return Math.max(0, getGridCapacity(session, isPrecisionDiscipline) - count);
+  }, [isPrecisionDiscipline]);
 
-  /** Shared answer for an add while no competition is open. */
-  const refuseWithoutCompetition = useCallback((): AddPhotosResult => {
-    // PR #62 review I2: localised; surfaced instead of dropping files silently.
-    const message = t('errors.noActiveCompetition');
-    setError(message);
-    return { kind: 'err', reason: 'no-competition', message };
-  }, [t]);
-
-  const addPhotosToSet = useCallback(async (files: File[], setKey: 'set1' | 'set2'): Promise<AddPhotosResult> => {
-    const live = currentCompetitionRef.current?.session;
-    if (!live) return refuseWithoutCompetition();
-    // Precision has no set 2. The files are kept in the tray, where the user sees
-    // them, instead of on a sheet that is never shown (LPH-14, 2026-12-29).
-    if (isPrecisionDiscipline && setKey === 'set2') return addPhotosWithinCapacity(files, () => null);
-
-    // A layout switch or an old session can leave a set above the current cap
-    // (PR #62 review I2). Say so instead of quietly filling the tray. Layout
-    // choice is fully manual (feedback 2026-05-12), so capacity follows
-    // `getGridCapacity` strictly.
-    const liveCount = live.sets?.[setKey]?.photos?.length ?? 0;
-    const liveCapacity = getGridCapacity(live, isPrecisionDiscipline);
-    if (liveCount > liveCapacity) {
-      const message = t('errors.setOverCapacity', { current: liveCount, cap: liveCapacity });
-      setError(message);
-      return { kind: 'err', reason: 'over-capacity', message };
-    }
-
-    return addPhotosWithinCapacity(files, session => {
-      const route = routeDrop({
-        files,
-        currentSlotCount: session.sets?.[setKey]?.photos?.length ?? 0,
-        slotCapacity: getGridCapacity(session, isPrecisionDiscipline),
-      });
-      return route.kind === 'tray' ? null : { set1: [], set2: [], [setKey]: route.files };
-    });
-  }, [addPhotosWithinCapacity, refuseWithoutCompetition, isPrecisionDiscipline, t]);
+  /** Add files to one sheet; what does not fit goes to Candidates. */
+  const addPhotosToSet = useCallback(
+    (files: File[], setKey: 'set1' | 'set2') => importFiles(files, session => ({
+      set1: 0, set2: 0, [setKey]: freePlacesOn(session, setKey),
+    })),
+    [importFiles, freePlacesOn],
+  );
 
   /**
-   * Turning-point initial drop. Rally: distribute files across set1 (first 10)
-   * and set2 (remainder) in one step. More than both pages hold goes to the
-   * tray as a whole, and the result says so (PR #62 review I1). Precision has a
-   * single page, so there it is an ordinary drop on set 1.
+   * Turning-point initial drop: fills page 1, then page 2 (rally only), then
+   * Candidates.
    */
-  const addPhotosToTurningPoint = useCallback(async (files: File[]): Promise<AddPhotosResult> => {
-    if (!currentCompetitionRef.current) return refuseWithoutCompetition();
-    if (isPrecisionDiscipline) return addPhotosToSet(files, 'set1');
-    return addPhotosWithinCapacity(files, session => {
-      const count = (key: 'set1' | 'set2') => session.sets?.[key]?.photos?.length ?? 0;
-      const result = distributeRallyDrop({
-        files,
-        layoutMode: session.layoutMode === 'portrait' ? 'portrait' : 'landscape',
-        set1Count: count('set1'),
-        set2Count: count('set2'),
-      });
-      if (!result.ok) return null;
-      // `distributeRallyDrop` assumes turning-point pages. Check the session's
-      // own capacity too, so no caller can overfill through this path.
-      const capacity = getGridCapacity(session, isPrecisionDiscipline);
-      const overfills = (key: 'set1' | 'set2', added: File[]) =>
-        added.length > 0 && count(key) + added.length > capacity;
-      if (overfills('set1', result.toSet1) || overfills('set2', result.toSet2)) return null;
-      return { set1: result.toSet1, set2: result.toSet2 };
-    });
-  }, [addPhotosToSet, addPhotosWithinCapacity, refuseWithoutCompetition, isPrecisionDiscipline]);
+  const addPhotosToTurningPoint = useCallback(
+    (files: File[]) => importFiles(files, session => ({
+      set1: freePlacesOn(session, 'set1'), set2: freePlacesOn(session, 'set2'),
+    })),
+    [importFiles, freePlacesOn],
+  );
 
   const removePhoto = useCallback(async (setKey: 'set1' | 'set2', photoId: string) => {
     const compId = currentCompetitionRef.current?.id;

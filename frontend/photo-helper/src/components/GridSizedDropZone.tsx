@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useDropzone } from 'react-dropzone';
 import {
   Box,
   Typography,
@@ -7,25 +6,24 @@ import {
   CircularProgress,
   Alert
 } from '@mui/material';
-import {
-  CloudUpload,
-  CheckCircle,
-  Error as ErrorIcon
-} from '@mui/icons-material';
-import { isValidImageFile } from '../utils/imageProcessing';
+import { CloudUpload } from '@mui/icons-material';
+import { MAX_PHOTO_BYTES } from '@airq/shared-storage';
 import { useI18n } from '../contexts/I18nContext';
 import { useAspectRatio } from '../contexts/AspectRatioContext';
-import { useElectronPhotoImport } from '../hooks/useElectronPhotoImport';
+import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { parseDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
 import { dispatchSlotDrop } from '../utils/slotDropDispatch';
 
 interface GridSizedDropZoneProps {
-  onFilesDropped: (files: File[]) => void;
+  onFilesDropped: OnPhotoFiles;
   // NB: no `setName`. Unlike `DropZone` (which names the set in its
   // "set is full" message), this zone only ever renders for an EMPTY set, so
   // every string it shows is set-agnostic — the prop was accepted and dropped.
+  /** Free places, only shown: what does not fit goes to Candidates (LPH-12). */
   maxPhotos: number;
   loading?: boolean;
+  /** Files are being checked and saved. Shown, but more files can still be dropped. */
+  processing?: boolean;
   error?: string | null;
   /**
    * Which set this empty drop zone fills. Required to recognise a cross-set
@@ -47,6 +45,7 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
   onFilesDropped,
   maxPhotos,
   loading = false,
+  processing = false,
   error = null,
   setKey = 'set1',
   onCandidateDropped,
@@ -55,46 +54,9 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
   const { t } = useI18n();
   const { currentRatio } = useAspectRatio();
 
-  const electronImport = useElectronPhotoImport();
-  const useElectronDialog = electronImport.isAvailable;
-  const isBusy = loading || electronImport.isImporting;
-
-  const {
-    getRootProps,
-    getInputProps,
-    isDragActive,
-    isDragAccept,
-    isDragReject
-  } = useDropzone({
-    accept: {
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/png': ['.png']
-    },
-    maxFiles: maxPhotos,
-    maxSize: 20 * 1024 * 1024, // 20MB
-    disabled: isBusy,
-    noClick: useElectronDialog,
-    onDrop: (acceptedFiles, rejectedFiles) => {
-      // Filter valid files
-      const validFiles = acceptedFiles.filter(isValidImageFile);
-
-      if (validFiles.length > 0) {
-        onFilesDropped(validFiles);
-      }
-
-      // Log rejected files for debugging
-      if (rejectedFiles.length > 0) {
-        rejectedFiles.forEach(({ file, errors }) => {
-          console.warn(`Rejected file ${file.name}:`, errors);
-        });
-      }
-    }
-  });
-
-  const handleElectronClick = async () => {
-    if (isBusy) return;
-    await electronImport.pickPhotos(maxPhotos, onFilesDropped);
-  };
+  const zone = usePhotoDropZone(onFilesDropped, { disabled: loading });
+  const { isDragActive } = zone;
+  const isWorking = loading || processing || zone.isImporting;
 
   // Internal candidate-tray drag channel. react-dropzone above owns the native
   // file-drop path (`dataTransfer.files`); here we layer the app's
@@ -129,7 +91,6 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
       files: [],
       dropIndex: 0,
       setKey,
-      isValidImageFile,
     });
 
     if (action.kind === 'promote') {
@@ -147,22 +108,6 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
         backgroundColor: 'grey.50',
         cursor: 'not-allowed',
         opacity: 0.7
-      };
-    }
-    
-    if (isDragReject) {
-      return {
-        borderColor: 'error.main',
-        backgroundColor: 'error.light',
-        color: 'error.dark'
-      };
-    }
-    
-    if (isDragAccept) {
-      return {
-        borderColor: 'success.main',
-        backgroundColor: 'success.light',
-        color: 'success.dark'
       };
     }
     
@@ -189,34 +134,26 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
   };
 
   const getStatusText = () => {
-    if (loading) {
-      return t('upload.processing');
-    }
-    
-    if (isDragReject) {
-      return t('upload.invalidFileType');
-    }
-    
-    if (isDragAccept) {
-      const photoText = maxPhotos > 1 ? t('upload.photos') : t('upload.photo');
-      return t('upload.dropPhotosHere', { count: maxPhotos, photoText });
-    }
-    
+    // First: a second batch may be dropped while the first one is worked on.
     if (isDragActive || dropActive) {
       return t('upload.dropImages');
+    }
+
+    if (isWorking) {
+      return t('upload.processing');
     }
 
     return t('upload.clickOrDrop');
   };
 
   const getSubText = () => {
-    if (loading || isDragActive || dropActive) {
+    if (isWorking || isDragActive || dropActive) {
       return null;
     }
     
     const slotText = maxPhotos !== 1 ? t('upload.slots') : t('upload.slot');
     const slotsAvailable = t('upload.slotsAvailable', { count: maxPhotos, slotText });
-    return t('upload.supported', { maxSize: 20 }) + ` • ${slotsAvailable}`;
+    return t('upload.supported', { maxSize: MAX_PHOTO_BYTES / 1024 / 1024 }) + ` • ${slotsAvailable}`;
   };
 
   // Calculate grid cell aspect ratio based on current ratio
@@ -231,22 +168,20 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
         </Alert>
       )}
 
-      {/* Electron-import error: dialog failed, partial read failure, or
-          working-folder persistence failure. */}
-      {electronImport.importError && (
+      {/* The native window did not open, or the folder could not be remembered. */}
+      {zone.importError && (
         <Alert
           severity="warning"
           sx={{ mb: 2, cursor: 'pointer' }}
-          onClose={electronImport.clearImportError}
+          onClose={zone.clearImportError}
         >
-          {electronImport.importError}
+          {zone.importError}
         </Alert>
       )}
 
       {/* Grid-Sized Drop Zone */}
       <Paper
-        {...getRootProps({
-          onClick: useElectronDialog ? handleElectronClick : undefined,
+        {...zone.getZoneProps({
           // Chain our internal tray-drop handlers through react-dropzone so the
           // native file-drop path stays intact (composeEventHandlers runs both).
           onDragOver: handleInternalDragOver,
@@ -271,7 +206,7 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
           ...getDropZoneStyles()
         }}
       >
-        <input {...getInputProps()} />
+        <input {...zone.getInputProps()} />
         
         {/* Content spans all grid cells */}
         <Box sx={{ 
@@ -286,18 +221,10 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
         }}>
           {/* Upload Icon */}
           <Box sx={{ mb: 2 }}>
-            {loading ? (
+            {isWorking ? (
               <CircularProgress size={48} color="primary" />
             ) : (
-              <>
-                {isDragReject ? (
-                  <ErrorIcon sx={{ fontSize: 48, color: 'error.main' }} />
-                ) : isDragAccept ? (
-                  <CheckCircle sx={{ fontSize: 48, color: 'success.main' }} />
-                ) : (
-                  <CloudUpload sx={{ fontSize: 48, color: 'text.secondary' }} />
-                )}
-              </>
+              <CloudUpload sx={{ fontSize: 48, color: 'text.secondary' }} />
             )}
           </Box>
 
@@ -308,7 +235,7 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
             sx={{ 
               mb: 1,
               fontWeight: 500,
-              color: isDragReject ? 'error.main' : isDragAccept ? 'success.main' : 'text.primary'
+              color: 'text.primary'
             }}
           >
             {getStatusText()}

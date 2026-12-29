@@ -7,7 +7,7 @@
 
 import Module, { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const MAIN = require.resolve('../../main.js');
@@ -35,7 +35,8 @@ function loadWithElectron(file, electron) {
  * which calls a handler as the start page would, plus what the app opened outside,
  * the windows it created, its menu, and `request(url)` for its `app://` files.
  * `bridge()` is `window.electronAPI` as the real preload script makes it, and
- * `pickFolder` is what the user does in the native folder window.
+ * `pickFolder` is what the user does in the native folder window, also in the one
+ * for choosing photos. `clipboard` is empty until a test puts something on it.
  */
 export async function startMainProcess({ userData, resourcesPath }) {
   const handlers = new Map();
@@ -45,6 +46,11 @@ export async function startMainProcess({ userData, resourcesPath }) {
   const listeners = new Map();
   let menuTemplate = null;
   let serve = null;
+  const clipboard = {
+    has: () => false,
+    availableFormats: () => [],
+    readImage: () => ({ isEmpty: () => true }),
+  };
   const user = { pickFolder: async () => ({ canceled: true, filePaths: [] }) };
 
   class BrowserWindow {
@@ -90,7 +96,7 @@ export async function startMainProcess({ userData, resourcesPath }) {
     dialog: { showOpenDialog: (_window, options) => user.pickFolder(options) },
     // The path itself is the answer: the tests ask which file would be sent.
     net: { fetch: async (url) => new Response(fileURLToPath(url)) },
-    clipboard: {},
+    clipboard,
     nativeImage: {},
     session: { defaultSession: { clearCache: async () => {} } },
   };
@@ -104,6 +110,12 @@ export async function startMainProcess({ userData, resourcesPath }) {
   return {
     invoke,
     user,
+    clipboard,
+    /** Copy files, as in a file manager. */
+    copyFiles: (paths) => Object.assign(clipboard, {
+      availableFormats: () => ['text/uri-list'],
+      read: () => paths.map((file) => pathToFileURL(file).href).join('\r\n'),
+    }),
     menuLabels: () => menuTemplate.map((m) => m.label),
     request: (url) => serve({ url }),
     bridge: () => {

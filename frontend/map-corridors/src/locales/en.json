@@ -76,20 +76,21 @@
       "progress": "Importing {{done}} of {{total}} photos…",
       "success": "Imported {{count}} photos",
       "successOne": "Imported 1 photo",
-      "partial": "Imported {{ok}} of {{total}} — {{failed}} failed",
-      "failureHeic": "{{count}} HEIC photos skipped (not supported)",
-      "failureHeicOne": "1 HEIC photo skipped (not supported)",
-      "failureCorrupt": "{{count}} photos are damaged or in an unsupported format",
-      "failureCorruptOne": "1 photo is damaged or in an unsupported format",
-      "failureRead": "{{count}} photos could not be opened — check they are still available and import them again",
-      "failureReadOne": "1 photo could not be opened — check it is still available and import it again",
-      "failureStorage": "{{count}} photos could not be saved (storage)",
-      "failureStorageOne": "1 photo could not be saved (storage)",
-      "unsupported": "Unsupported file: {{name}}",
+      "partial": "Imported {{ok}} of {{total}}.",
       "noCompetition": "Open a competition from the start page before importing photos",
       "duplicatesSkipped": "({{count}} duplicate(s) skipped)",
       "allDuplicates": "All selected photos are already imported — skipped ({{count}}).",
-      "notSaved": "The photos could not be saved to the competition (count: {{count}}). For now they are only on the map in this window."
+      "notSaved": "The photos could not be saved to the competition (count: {{count}}). For now they are only on the map in this window.",
+      "notAdded": "Not added: {{count}}.",
+      "more": "and {{count}} more",
+      "heicHint": "To get a JPG, open the photo on a computer and save it as JPG. To make the iPhone take JPG photos, choose Settings › Camera › Formats › Most Compatible.",
+      "reason": {
+        "heic": "HEIC format from an iPhone:",
+        "corrupt": "Damaged file, the picture cannot be shown:",
+        "unsupported": "Not a JPG or PNG photo, nor a KML or GPX route:",
+        "storage": "Cannot be saved, check the free space:",
+        "read": "The file cannot be opened, try copying it to the computer:"
+      }
     },
     "popup": {
       "pickTrack": "Track photo",

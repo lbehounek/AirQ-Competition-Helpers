@@ -116,6 +116,10 @@ souboru — žádné přepínání režimu):
 Opakovaný import téhož souboru se automaticky přeskočí (kontrola podle obsahu),
 takže můžete složku bez obav přetáhnout znovu, aniž by vznikly duplicity.
 
+Soubory, které nejsou JPG ani PNG nebo jsou poškozené, aplikace vypíše jménem i s důvodem;
+ostatní naimportuje. iPhone ukládá fotky jako **HEIC** a ten nástroje neumějí otevřít,
+viz [Řešení potíží](#6-řešení-potíží).
+
 ### 3.3 Rozhodnutí o každé fotce
 
 Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se okno:
@@ -256,6 +260,12 @@ bodů a FP). Fotky odeslané z Map Corridors přijdou už rozřazené:
 - Co se nevejde na plnou stránku, čeká v **zásobníku kandidátů** dole —
   přetáhněte to do libovolného volného místa.
 
+Fotky můžete přidat i z počítače: přetáhněte je na arch, do **Kandidátů** nebo kamkoli do
+okna, nebo použijte **Načíst fotky**. Na arch se dá tolik, kolik se vejde, zbytek do
+**Kandidátů**; zpráva řekne, kolik jich kam přišlo. Fotky puštěné mimo archy jdou do
+**Kandidátů**. Soubory, které editor nemůže vzít (nejsou JPG ani PNG, mají přes 20 MB, jsou
+prázdné nebo poškozené), zpráva vypíše jménem i s důvodem a ostatní se přidají.
+
 Fotky otočných bodů se popisují podle pořadí, takže **poslední fotka na listu se
 vždy vytiskne jako FP**. Když se fotky otočných bodů z mapy nevejdou (v přesném
 létání víc než 9, v rally víc než 10 na stránku), upozornění nad listy řekne kolik
@@ -371,6 +381,7 @@ naposledy. Upozornění pak řekne, co máte zkontrolovat.
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
 | Mapový podklad je prázdný | Zkontrolujte připojení k internetu; mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
 | „Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla“ | Soubor se neuložil, protože by byl prázdný. Zavřete ostatní náročné programy a vytiskněte mapu znovu. |
+| „Formát HEIC z iPhonu“ | HEIC nástroje neumějí otevřít. V iPhonu nastavte **Nastavení › Fotoaparát › Formáty › Nejkompatibilnější**, nové fotky pak budou JPG. Fotky, které už máte, vyexportujte jako JPG a přidejte znovu. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |

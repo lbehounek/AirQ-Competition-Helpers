@@ -154,26 +154,38 @@
     "clickOrDrop": "Click, drop, or paste (Ctrl+V) images",
     "dropImages": "Drop images here",
     "processing": "Processing photos...",
-    "invalidFileType": "Invalid file type. Please use JPEG or PNG files only.",
-    "dropPhotosHere": "Drop {{count}} {{photoText}} here",
-    "photo": "photo",
-    "photos": "photos",
     "slotsAvailable": "{{count}} {{slotText}} available",
     "slot": "slot",
     "slots": "slots",
     "electronDialogFailed": "Could not open the photo picker. Try again, or drag photos from File Explorer.",
-    "allFilesFailed": "None of the {{count}} selected photos could be read. Check the files exist and are JPEG/PNG under 30 MB.",
-    "partialImport": "Imported {{success}} of {{total}} photos. {{failed}} could not be read (corrupted, too large, or not JPEG/PNG).",
     "workingDirPersistFailed": "Photos imported, but the working folder could not be saved for next time.",
     "clipboardEmpty": "Nothing to paste — the clipboard has no JPEG/PNG photos or file references.",
     "clipboardReadFailed": "Could not read the clipboard. Try copying the photos again, or drag them from File Explorer.",
-    "clipboardAllFailed": "None of the {{count}} pasted items could be read (wrong format, too large, or not JPEG/PNG).",
-    "clipboardPartial": "Pasted {{success}} of {{total}} photos. {{failed}} could not be read (wrong format, too large, or not JPEG/PNG).",
     "addFilesFailed": "Photos were read, but could not be stored. Try again, or check available disk space."
   },
   "importControl": {
     "label": "Add photos",
     "tooltip": "Click to pick photos, drag-drop here, or press Ctrl+V to paste"
+  },
+  "importResult": {
+    "onSheet": "{{count}} on the sheet",
+    "inTray": "{{count}} in Candidates",
+    "nothing": "No photo was added",
+    "trayHint": "Photos in Candidates are not printed. Drag them onto a slot to put them on the sheet.",
+    "lastIsFp": "The last photo on the sheet prints as FP. Check that it is the right one.",
+    "notAdded": "Not added: {{count}}",
+    "more": "and {{count}} more",
+    "heicHint": "To get a JPG, open the photo on a computer and save it as JPG. To make the iPhone take JPG photos, choose Settings › Camera › Formats › Most Compatible.",
+    "reason": {
+      "heic": "HEIC format from an iPhone:",
+      "too-large": "Larger than 20 MB:",
+      "too-many": "At most 200 photos can be chosen at once, add these separately:",
+      "unsupported": "Not a JPG or PNG photo:",
+      "damaged": "Damaged file, the picture cannot be shown:",
+      "empty": "Empty file:",
+      "unreadable": "The file cannot be opened, try copying it to the computer:",
+      "duplicate": "Already in the competition:"
+    }
   },
   "photo": {
     "clickToEdit": "Click to Edit",
@@ -244,7 +256,6 @@
   },
   "errors": {
     "noActiveCompetition": "No active competition to add photos to",
-    "setOverCapacity": "This set already has {{current}} photos but the cap is now {{cap}}. Please reload the competition or remove photos before adding more.",
     "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage.",
     "updateFailed": "The change could not be made. Please try again.",
     "competitionCreateFailed": "The new competition could not be created. Please try again.",
@@ -266,8 +277,6 @@
     "hideRejects": "Hide rejected",
     "emptyHint": "Drop extra photos here — drag any onto a slot to use it in the print set",
     "dragHint": "Drag a thumbnail onto an empty slot to add it to the print set, or use the toolbar buttons below each photo.",
-    "smartDropToast": "Added {{count}} photos to Candidates — drag any onto a slot to use them.",
-    "duplicatesSkipped": "Skipped {{count}} photo(s) already imported.",
     "crossSetHint": "Cross-set moves go via the Candidates tray. Drag the photo there, then drag it into the other set.",
     "allFiltered": "All candidates are hidden by the filter.",
     "thumbMissing": "Image unavailable",

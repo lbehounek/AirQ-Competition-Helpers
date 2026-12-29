@@ -3,6 +3,7 @@
  */
 
 import type { Photo } from './index';
+import type { RefusedFile } from '../photoImport/checkPhotoFiles';
 
 // `pick` retained for back-compat with candidates created before the
 // pick/track split (A3, 2026-05-30); useMapPicksSync normalizes an incoming
@@ -11,17 +12,26 @@ import type { Photo } from './index';
 export type CandidateFlag = 'pick' | 'pick-track' | 'pick-turning' | 'neutral' | 'reject';
 
 /**
- * Result of a photo-add operation (`addPhotosToSet`, `addPhotosToTurningPoint`).
- * Discriminated union so callers can react specifically to smart-drop routing
- * vs. error paths without sniffing `result === undefined` (PR #62 review IMP-6).
+ * What became of files added by `addPhotosToSet`, `addPhotosToTurningPoint` or
+ * `addPhotosToCandidates`. On the `ok` arm every file is counted exactly once, so
+ * the message built from it (`PhotoImportMessage`) can account for all of them.
  *
- * The hook still calls `setError` on the `err` arm for the global Alert
- * banner; the returned result is for callers that want to react more
- * specifically (toast on tray-routing, dialog on over-capacity, etc.).
+ * On the `err` arm nothing was added; the hook has also called `setError`, which
+ * shows the global Alert.
  */
 export type AddPhotosResult =
-  | { kind: 'ok'; routedTo: 'slot' | 'tray'; count: number }
-  | { kind: 'err'; reason: 'no-competition' | 'over-capacity' | 'unknown'; message: string };
+  | {
+      kind: 'ok';
+      /** Photos placed on a sheet. */
+      onSheet: number;
+      /** Photos put into Candidates. */
+      inTray: number;
+      /** Names of files skipped because the competition already has that photo. */
+      duplicates: string[];
+      /** Files the editor does not take, with the reason. */
+      refused: RefusedFile[];
+    }
+  | { kind: 'err'; reason: 'no-competition' | 'failed'; message: string };
 
 // `capturedAt` is the EXIF source; `subjectAt` is the user-placed marker coord that flows to the answer sheet. See docs/photo-map-culling/implementation-plan.md Phase 0.
 export interface ApiPhotoGps {

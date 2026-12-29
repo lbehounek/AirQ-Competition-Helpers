@@ -1,6 +1,7 @@
 // Phase 1c of photo-map-culling: pipeline orchestrator.
 // See docs/photo-map-culling/implementation-plan.md.
 
+import { PHOTO_HEAD_BYTES, claimsToBeHeic, claimsToBePhoto, sniffPhotoFormat } from '@airq/shared-storage'
 import { extractExif } from './extractExif'
 import { generateThumb } from './generateThumb'
 import type {
@@ -17,18 +18,19 @@ export interface ImportPhotoFilesOpts {
   onProgress?: (done: number, total: number) => void
 }
 
-// Image MIME types we accept. PNG is included because some screenshot
-// pipelines write GPS as a sidecar; we still try to extract EXIF from
-// PNGs (some tools embed it in eXIf chunks).
-const SUPPORTED_MIMES = new Set(['image/jpeg', 'image/png'])
-const SUPPORTED_EXT_RX = /\.(jpe?g|png)$/i
-
-function isSupportedImage(file: File): boolean {
-  if (SUPPORTED_MIMES.has(file.type)) return true
-  // Some drag-drop sources (older Electron, drag from a network share)
-  // surface files with empty `type`. Fall back to filename extension.
-  if (file.type === '' && SUPPORTED_EXT_RX.test(file.name)) return true
-  return false
+/**
+ * Why `file` cannot be a photo, or null when it may be one. A JPG with a nonstandard
+ * type (`image/pjpeg`) or with none at all, as from a network share, is recognised by
+ * its name or its content (LMC-17, 2026-12-29). PNG is included because some
+ * screenshot pipelines write GPS as a sidecar; we still try to extract EXIF from it.
+ */
+async function refusalOf(file: File): Promise<'heic' | 'unsupported' | null> {
+  if (claimsToBePhoto(file)) return null
+  // An unreadable start says nothing; then only the name is left to judge by.
+  const head = await file.slice(0, PHOTO_HEAD_BYTES).arrayBuffer().catch(() => new ArrayBuffer(0))
+  const format = sniffPhotoFormat(new Uint8Array(head))
+  if (format === 'heic' || (!format && claimsToBeHeic(file))) return 'heic'
+  return format ? null : 'unsupported'
 }
 
 function makePhotoId(): string {
@@ -85,29 +87,21 @@ export async function importPhotoFiles(
     opts.onProgress?.(done, files.length)
   }
 
-  // Pre-filter — non-images never enter the worker pool.
-  const queue: File[] = []
-  for (const f of files) {
-    if (isSupportedImage(f)) {
-      queue.push(f)
-    } else {
-      failed.push({
-        filename: f.name,
-        reason: 'unsupported',
-        message: `Unsupported file type: ${f.type || f.name}`,
-      })
-      reportProgress()
-    }
-  }
-
   // Cooperative worker pool. Each worker pulls the next index until the
-  // queue drains. JS single-threadedness makes `nextIdx++` atomic.
+  // batch drains. JS single-threadedness makes `nextIdx++` atomic.
   let nextIdx = 0
   async function worker(): Promise<void> {
     while (true) {
       const idx = nextIdx++
-      if (idx >= queue.length) return
-      const file = queue[idx]
+      if (idx >= files.length) return
+      const file = files[idx]
+
+      const refusal = await refusalOf(file)
+      if (refusal) {
+        failed.push({ filename: file.name, reason: refusal, message: `Unsupported file type: ${file.type || file.name}` })
+        reportProgress()
+        continue
+      }
 
       // Read the bytes ONCE, here. This is the only point where a failure
       // unambiguously means "these bytes could not be read" (file moved or
@@ -154,7 +148,7 @@ export async function importPhotoFiles(
     }
   }
 
-  const workerCount = Math.min(concurrency, queue.length)
+  const workerCount = Math.min(concurrency, files.length)
   if (workerCount === 0) return { ok, failed }
 
   const workers = Array.from({ length: workerCount }, () => worker())
