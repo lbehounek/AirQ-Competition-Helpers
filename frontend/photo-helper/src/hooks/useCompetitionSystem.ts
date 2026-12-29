@@ -44,6 +44,7 @@ import { collectSessionContentHashes, partitionFilesByContentHash } from '../uti
 // knowledge at the call site.
 import { defaultTrackSetTitles } from '../utils/defaultTrackSetTitles';
 import { migrateLegacyPrecisionTitles } from '../utils/migrateLegacyPrecisionTitles';
+import { returnSet2ToTray } from '../utils/returnSet2ToTray';
 import { collectOrphanedBlobUrls, photoIdsMissingUrl, switchSessionMode } from '../utils/switchSessionMode';
 import { samePhotoIds } from '../utils/samePhotoIds';
 import { deriveSet2FromSet1 } from '../utils/autoPrefillSetTitle';
@@ -54,7 +55,8 @@ import { deriveSet2FromSet1 } from '../utils/autoPrefillSetTitle';
  * `set1Available` / `set2Available` are remaining slots against the CURRENT
  * grid capacity (`getGridCapacity`, which depends on mode AND layout), so they
  * are NOT derivable from the photo counts alone — a portrait track sheet holds
- * 10 per set, landscape 9, turning-point 10 in both.
+ * 10 per set, landscape 9, turning-point 10 in both (9 in precision). Precision
+ * has no set 2: its `set2Available` is 0 and only set 1 decides `isComplete`.
  */
 export interface SessionStats {
   set1Photos: number;
@@ -183,6 +185,12 @@ export interface UseCompetitionSystemResult {
   saveProblem: SaveProblem | null;
   /** Save the session as it is now, including photos that failed before. */
   retrySave: () => Promise<void>;
+  /**
+   * How many photos opening the current competition moved from set 2 to the tray,
+   * because precision flying has one set (LPH-14); 0 when none or dismissed.
+   */
+  returnedFromSet2: number;
+  dismissReturnedFromSet2: () => void;
   /** True while newly added photos are being read or written to storage. */
   savingPhotos: boolean;
   /**
@@ -438,32 +446,62 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // is resolved before React mounts (see utils/resolveBootDiscipline).
   const isPrecisionDiscipline = resolveDiscipline(typeof window !== 'undefined' ? window.location.search : '') === 'precision';
 
-  // One-shot migration for precision sessions persisted before feedback
-  // 2026-04-26 #1: their track-set titles still carry the legacy rally
-  // pair (`SP - TPX` / `TPX - FP`). Applies on every OPFS load and
-  // persists back the FIRST time it actually changes anything, so
-  // subsequent loads are a no-op (idempotent guard inside the helper).
-  // See `migrateLegacyPrecisionTitles` for the exact-match rule that
-  // protects user-customised titles from being clobbered.
+  // Kept with its competition, so the message never shows over another one.
+  const [returnedPhotos, setReturnedPhotos] = useState<{ competitionId: string; count: number } | null>(null);
+  const dismissReturnedFromSet2 = useCallback(() => setReturnedPhotos(null), []);
+
+  /**
+   * Whether competition `id` is precision beyond doubt, which moving photos out
+   * of set 2 needs: in a rally competition they are the second answer sheet.
+   *
+   * `isPrecisionDiscipline` alone is not enough. It describes the address, and an
+   * old bookmark, the Back button after changing the discipline on the start
+   * page, or an address without a competition can carry the discipline of another
+   * moment or another competition. The competitions list has the last word; when
+   * it records none, the address counts only for the competition it names.
+   */
+  const isSurelyPrecision = useCallback(async (id: string): Promise<boolean> => {
+    if (!isPrecisionDiscipline) return false;
+    try {
+      const index = await competitionService.getCompetitionsIndex();
+      const recorded = index.competitions.find(c => c.id === id)?.discipline;
+      return recorded ? recorded === 'precision' : id === externalCompetitionId;
+    } catch {
+      return false; // Not known now; the next opening tries again.
+    }
+  }, [isPrecisionDiscipline, externalCompetitionId]);
+
+  // What a precision competition saved by an older version needs before it is
+  // shown. Both steps are no-ops once done, so it is written only the first time:
+  //  - titles from before feedback 2026-04-26 #1 still carry the rally pair
+  //    (`SP - TPX` / `TPX - FP`); see `migrateLegacyPrecisionTitles` for the
+  //    exact-match rule that protects titles the user typed;
+  //  - photos in set 2, which precision neither shows nor prints, go back to the
+  //    tray (LPH-14, 2026-12-29).
   const migrateLoadedCompetition = useCallback(async (competition: Competition | null): Promise<Competition | null> => {
     if (!competition) return competition;
-    const result = migrateLegacyPrecisionTitles(competition.session, isPrecisionDiscipline);
-    if (!result.migrated) return competition;
+    const { session: titled } = migrateLegacyPrecisionTitles(competition.session, isPrecisionDiscipline);
+    const { session, returned } = await isSurelyPrecision(competition.id)
+      ? returnSet2ToTray(titled)
+      : { session: titled, returned: 0 };
+    if (session === competition.session) return competition;
+    // The copies in the mode buckets have image links of their own.
+    collectOrphanedBlobUrls(competition.session, session).forEach(url => URL.revokeObjectURL(url));
+    if (returned > 0) setReturnedPhotos({ competitionId: competition.id, count: returned });
     const migrated: Competition = {
       ...competition,
-      session: result.session,
+      session,
       lastModified: new Date().toISOString(),
     };
     try {
       await competitionService.updateCompetition(migrated);
     } catch (err) {
-      // Non-fatal: the in-memory migration still gives the user the
-      // correct titles for this session; persistence will retry on
-      // the next load.
-      console.warn('[useCompetitionSystem] persist of precision title migration failed (non-fatal):', err);
+      // Non-fatal: the user works with the corrected session, the next edit or
+      // flush writes it, and if neither happens the next load repeats it.
+      console.warn('[useCompetitionSystem] persist of precision migration failed (non-fatal):', err);
     }
     return migrated;
-  }, [isPrecisionDiscipline]);
+  }, [isPrecisionDiscipline, isSurelyPrecision]);
 
   // Generate default competition name using i18n
   const getDefaultCompetitionName = useCallback((competitionCount?: number) => {
@@ -1108,13 +1146,16 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   const addPhotosToSet = useCallback(async (files: File[], setKey: 'set1' | 'set2'): Promise<AddPhotosResult> => {
     const live = currentCompetitionRef.current?.session;
     if (!live) return refuseWithoutCompetition();
+    // Precision has no set 2. The files are kept in the tray, where the user sees
+    // them, instead of on a sheet that is never shown (LPH-14, 2026-12-29).
+    if (isPrecisionDiscipline && setKey === 'set2') return addPhotosWithinCapacity(files, () => null);
 
     // A layout switch or an old session can leave a set above the current cap
     // (PR #62 review I2). Say so instead of quietly filling the tray. Layout
     // choice is fully manual (feedback 2026-05-12), so capacity follows
     // `getGridCapacity` strictly.
     const liveCount = live.sets?.[setKey]?.photos?.length ?? 0;
-    const liveCapacity = getGridCapacity(live);
+    const liveCapacity = getGridCapacity(live, isPrecisionDiscipline);
     if (liveCount > liveCapacity) {
       const message = t('errors.setOverCapacity', { current: liveCount, cap: liveCapacity });
       setError(message);
@@ -1125,19 +1166,21 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       const route = routeDrop({
         files,
         currentSlotCount: session.sets?.[setKey]?.photos?.length ?? 0,
-        slotCapacity: getGridCapacity(session),
+        slotCapacity: getGridCapacity(session, isPrecisionDiscipline),
       });
       return route.kind === 'tray' ? null : { set1: [], set2: [], [setKey]: route.files };
     });
-  }, [addPhotosWithinCapacity, refuseWithoutCompetition, t]);
+  }, [addPhotosWithinCapacity, refuseWithoutCompetition, isPrecisionDiscipline, t]);
 
   /**
-   * Rally turning-point initial drop: distribute files across set1 (first 10)
+   * Turning-point initial drop. Rally: distribute files across set1 (first 10)
    * and set2 (remainder) in one step. More than both pages hold goes to the
-   * tray as a whole, and the result says so (PR #62 review I1).
+   * tray as a whole, and the result says so (PR #62 review I1). Precision has a
+   * single page, so there it is an ordinary drop on set 1.
    */
   const addPhotosToTurningPoint = useCallback(async (files: File[]): Promise<AddPhotosResult> => {
     if (!currentCompetitionRef.current) return refuseWithoutCompetition();
+    if (isPrecisionDiscipline) return addPhotosToSet(files, 'set1');
     return addPhotosWithinCapacity(files, session => {
       const count = (key: 'set1' | 'set2') => session.sets?.[key]?.photos?.length ?? 0;
       const result = distributeRallyDrop({
@@ -1149,13 +1192,13 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       if (!result.ok) return null;
       // `distributeRallyDrop` assumes turning-point pages. Check the session's
       // own capacity too, so no caller can overfill through this path.
-      const capacity = getGridCapacity(session);
+      const capacity = getGridCapacity(session, isPrecisionDiscipline);
       const overfills = (key: 'set1' | 'set2', added: File[]) =>
         added.length > 0 && count(key) + added.length > capacity;
       if (overfills('set1', result.toSet1) || overfills('set2', result.toSet2)) return null;
       return { set1: result.toSet1, set2: result.toSet2 };
     });
-  }, [addPhotosWithinCapacity, refuseWithoutCompetition]);
+  }, [addPhotosToSet, addPhotosWithinCapacity, refuseWithoutCompetition, isPrecisionDiscipline]);
 
   const removePhoto = useCallback(async (setKey: 'set1' | 'set2', photoId: string) => {
     const compId = currentCompetitionRef.current?.id;
@@ -1286,12 +1329,15 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     slotIndex: number,
   ) => {
     await updateCurrentCompetition(session => {
+      // Precision has no set 2: leave the photo in the tray, where it is visible,
+      // whoever asks (LPH-14, 2026-12-29).
+      if (isPrecisionDiscipline && setKey === 'set2') return session;
       // Capacity gate: the pure helper trusts the caller, but `handleSendCandidateToSet`
       // passes `slotIndex = photos.length` which would silently APPEND past capacity
       // when the set is full (PR #62 review C1, contract violation vs.
       // docs/CANDIDATE_PHOTOS.md swap-on-full row). Clamp out-of-range indices to
       // `capacity - 1` so the helper's swap branch fires instead.
-      const capacity = getGridCapacity(session);
+      const capacity = getGridCapacity(session, isPrecisionDiscipline);
       const safeIndex = slotIndex >= capacity
         ? Math.max(0, capacity - 1)
         : slotIndex < 0
@@ -1304,7 +1350,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       next[modeKey] = next.sets;
       return next;
     });
-  }, [updateCurrentCompetition]);
+  }, [updateCurrentCompetition, isPrecisionDiscipline]);
 
   // Insert a "no photo" placeholder at a slot (turning-point only). Holds the
   // position so SP/TP/FP numbering stays correct. The pure helper splices +
@@ -1320,11 +1366,13 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // too so a stray call can't insert a placeholder into a track set. Both
       // checks run inside the updater, so two quick clicks cannot pass together.
       if (session.mode !== 'turningpoint') return session;
-      if ((session.sets?.[setKey]?.photos?.length ?? 0) >= getGridCapacity(session)) return session;
+      if (isPrecisionDiscipline && setKey === 'set2') return session; // No such page.
+      const capacity = getGridCapacity(session, isPrecisionDiscipline);
+      if ((session.sets?.[setKey]?.photos?.length ?? 0) >= capacity) return session;
       const placeholder = createPlaceholderPhoto(session.id, t('photo.noPhotoFilename'));
       return insertPlaceholderIntoSet(session, setKey, slotIndex, placeholder);
     });
-  }, [updateCurrentCompetition, t]);
+  }, [updateCurrentCompetition, isPrecisionDiscipline, t]);
 
   const demoteSlotToCandidate = useCallback(async (
     setKey: 'set1' | 'set2',
@@ -1706,7 +1754,10 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
   const getSessionStats = useCallback(() => {
     if (!currentCompetition) {
-      return { set1Photos: 0, set2Photos: 0, totalPhotos: 0, set1Available: 9, set2Available: 9, isComplete: false };
+      return {
+        set1Photos: 0, set2Photos: 0, totalPhotos: 0,
+        set1Available: 9, set2Available: isPrecisionDiscipline ? 0 : 9, isComplete: false,
+      };
     }
     
     const session = currentCompetition.session;
@@ -1714,17 +1765,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     const set2Count = session.sets.set2.photos.length;
     // Same source-of-truth helper as usePhotoSessionOPFS so the four sites
     // can't drift (round-5 follow-up to feedback 2026-05-03).
-    const gridCapacity = getGridCapacity(session);
+    const gridCapacity = getGridCapacity(session, isPrecisionDiscipline);
     
     return {
       set1Photos: set1Count,
       set2Photos: set2Count,
       totalPhotos: set1Count + set2Count,
       set1Available: Math.max(0, gridCapacity - set1Count),
-      set2Available: Math.max(0, gridCapacity - set2Count),
-      isComplete: set1Count >= gridCapacity && set2Count >= gridCapacity
+      set2Available: isPrecisionDiscipline ? 0 : Math.max(0, gridCapacity - set2Count),
+      isComplete: set1Count >= gridCapacity && (isPrecisionDiscipline || set2Count >= gridCapacity)
     };
-  }, [currentCompetition]);
+  }, [currentCompetition, isPrecisionDiscipline]);
 
   // In this order: a running write may still turn out either way, and a failure
   // outweighs an older success. Hashing of added photos counts as saving too,
@@ -1745,6 +1796,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     retryStartup: initialize,
     saveProblem,
     retrySave,
+    returnedFromSet2: returnedPhotos && returnedPhotos.competitionId === currentCompetition?.id ? returnedPhotos.count : 0,
+    dismissReturnedFromSet2,
     savingPhotos: photoSavesRunning > 0,
     saveStatus,
 

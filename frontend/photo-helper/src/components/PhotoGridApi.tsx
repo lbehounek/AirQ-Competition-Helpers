@@ -42,10 +42,9 @@ interface PhotoGridApiProps {
   labelOffset?: number; // Offset for label sequence (e.g., set2 continues from where set1 left off)
   customLabels?: string[]; // Custom labels to use instead of generated ones (for turning point mode)
   /**
-   * Override the photo cap from `layoutConfig.maxPhotosPerSet`. Used by precision
-   * track mode (feedback 2026-04-18): the layout auto-switches between 9 and 10
-   * slots based on actual photo count, but the cap needs to stay at 10 in both
-   * layouts so a 10th upload can still land and flip the layout to portrait.
+   * Override the photo cap from `layoutConfig.maxPhotosPerSet`. Used by
+   * turning-point sheets, whose cap does not follow the layout: 10 in rally, 9 in
+   * precision (`getGridCapacity`).
    */
   maxPhotosOverride?: number;
   /**

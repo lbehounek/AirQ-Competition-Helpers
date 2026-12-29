@@ -1,0 +1,363 @@
+/**
+ * Precision flying has ONE set of photos, with at most nine turning points.
+ * Regressions of 2026-12-29:
+ *
+ *  - LPH-14  "Send to set 2" existed in turning-point mode, and photos sent there
+ *            disappeared from the screen and from the printed answer sheet
+ *  - LPH-25  the screen offered nine turning points, the rest accepted ten
+ *
+ * The real hook, the real service and the real app run on a storage double.
+ */
+import '@testing-library/jest-dom/vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, configure, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import type { DirectoryHandle } from '@airq/shared-storage';
+import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
+import AppApi from '../AppApi';
+import { AspectRatioProvider } from '../contexts/AspectRatioContext';
+import { I18nProvider } from '../contexts/I18nContext';
+import { LabelingProvider } from '../contexts/LabelingContext';
+import { LayoutModeProvider } from '../contexts/LayoutModeContext';
+import { useCompetitionSystem } from '../hooks/useCompetitionSystem';
+import cs from '../locales/cs.json';
+import en from '../locales/en.json';
+import { markTourSeen } from '../onboarding/photoHelperTour';
+import { competitionService } from '../services/competitionService';
+import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import type { CompetitionsIndex } from '../types/competition';
+import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
+import { OpfsLikeStorage, installBlobUrls, makeImageFile, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
+
+let storage: OpfsLikeStorage;
+
+vi.mock('@airq/shared-storage', async () => ({
+  ...(await vi.importActual<typeof import('@airq/shared-storage')>('@airq/shared-storage')),
+  initStorage: vi.fn(async () => storage),
+  getStorage: vi.fn(() => storage),
+}));
+const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn(async (...args: unknown[]) => { void args; }) }));
+vi.mock('../utils/pdfGenerator', () => ({ generatePDF }));
+// jsdom cannot decode or draw images; the canvas has its own tests.
+vi.mock('../components/PhotoEditorApi', () => ({ PhotoEditorApi: () => null }));
+
+// Mounting the whole app takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 120_000 });
+configure({ asyncUtilTimeout: 15_000 });
+
+const ROOT = { path: '/' } as DirectoryHandle;
+const INDEX_FILE = 'competitions-index.json';
+
+beforeEach(() => {
+  storage = new OpfsLikeStorage();
+  installBlobUrls(storage);
+  resetCompetitionServiceCaches(competitionService);
+  generatePDF.mockClear();
+  window.localStorage.clear();
+  window.localStorage.setItem('app-locale', 'cz');
+  markTourSeen();
+  window.matchMedia ??= ((query: string) => ({
+    matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {},
+    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+});
+afterEach(() => {
+  openAllGates();
+  cleanup();
+  window.history.replaceState(null, '', '/');
+  vi.restoreAllMocks();
+});
+
+type Mode = ApiPhotoSession['mode'];
+type Sheets = ApiPhotoSession['sets'];
+
+/** Photos with real bytes, named `<prefix>0`, `<prefix>1`, … */
+const photos = (prefix: string, count: number, extra: Partial<ApiPhoto> = {}): ApiPhoto[] =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `${prefix}${i}`, sessionId: 's', url: URL.createObjectURL(makeImageFile(`${prefix}${i}.jpg`)),
+    label: '', filename: `${prefix}${i}.jpg`, canvasState: makeCanvasState(), ...extra,
+  }));
+const sheets = (set1: ApiPhoto[], set2: ApiPhoto[] = []): Sheets =>
+  ({ set1: { title: 'První', photos: set1 }, set2: { title: 'Druhá', photos: set2 } });
+
+/** Store a competition; `discipline` is what the start page recorded for it, if anything. */
+async function store(
+  options: { mode: Mode; track?: Sheets; turning?: Sheets; tray?: ApiPhoto[]; discipline?: 'rally' | 'precision' },
+): Promise<string> {
+  const track = options.track ?? sheets([]);
+  const turning = options.turning ?? sheets([]);
+  const { id } = await competitionService.createCompetition('Závod', {
+    id: 's', version: 1, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+    mode: options.mode, competition_name: 'Závod',
+    sets: options.mode === 'track' ? track : turning, setsTrack: track, setsTurning: turning,
+    candidates: { photos: options.tray ?? [] },
+  });
+  await recordDiscipline(id, options.discipline);
+  return id;
+}
+
+/** What the start page does when the user picks a discipline. */
+async function recordDiscipline(id: string, discipline: 'rally' | 'precision' | undefined): Promise<void> {
+  const index = (await storage.readJSON<CompetitionsIndex>(ROOT, INDEX_FILE))!;
+  await storage.writeJSON(ROOT, INDEX_FILE, {
+    ...index, competitions: index.competitions.map(c => (c.id === id ? { ...c, discipline } : c)),
+  });
+}
+
+/** Address the page as the start page and the map do. */
+const address = (discipline: 'rally' | 'precision' | null, competitionId?: string) => {
+  const params = new URLSearchParams({ ...(discipline ? { discipline } : {}), ...(competitionId ? { competitionId } : {}) });
+  window.history.replaceState(null, '', `/?${params}`);
+};
+
+const onDisk = async (id: string): Promise<ApiPhotoSession> =>
+  (await storage.readJSON<ApiPhotoSession>({ path: `/competitions/${id}` } as DirectoryHandle, 'session.json'))!;
+const ids = (list: ApiPhoto[] | undefined): string[] => (list ?? []).map(p => p.id);
+
+/** The session hook on the competition in the address, once it is open. */
+async function openHook() {
+  const { result, unmount } = renderHook(() => useCompetitionSystem(), { wrapper: I18nProvider });
+  await waitFor(() => expect(result.current.session).not.toBeNull());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  return { result, unmount };
+}
+
+const Providers = ({ children }: { children: ReactNode }) => (
+  <I18nProvider>
+    <AspectRatioProvider>
+      <LabelingProvider>
+        <LayoutModeProvider>{children}</LayoutModeProvider>
+      </LabelingProvider>
+    </AspectRatioProvider>
+  </I18nProvider>
+);
+/** The whole editor, once a competition is open. */
+async function openEditor() {
+  render(<Providers><AppApi /></Providers>);
+  await screen.findByTestId('tools-row');
+}
+
+describe.each<Mode>(['track', 'turningpoint'])('LPH-14 (2026-12-29): no way into set 2 of precision, %s', (mode) => {
+  it('the tray does not offer it', async () => {
+    address('precision', await store({ mode, tray: photos('t', 1), discipline: 'precision' }));
+    await openEditor();
+    await screen.findByTestId('candidate-thumb-t0');
+    expect(screen.queryAllByLabelText(cs.candidates.sendToSet1).length).toBeGreaterThan(0);
+    expect(screen.queryAllByLabelText(cs.candidates.sendToSet2)).toHaveLength(0);
+  });
+
+  it('rally still offers it', async () => {
+    address('rally', await store({ mode, tray: photos('t', 1), discipline: 'rally' }));
+    await openEditor();
+    await screen.findByTestId('candidate-thumb-t0');
+    expect(screen.queryAllByLabelText(cs.candidates.sendToSet2).length).toBeGreaterThan(0);
+  });
+
+  it('the session refuses it and every photo stays visible', async () => {
+    const id = await store({ mode, tray: photos('t', 1), discipline: 'precision' });
+    address('precision', id);
+    const { result } = await openHook();
+
+    await act(async () => { await result.current.promoteCandidateToSlot('t0', 'set2', 0); });
+    expect(ids(result.current.session!.candidates?.photos)).toEqual(['t0']);
+
+    let added: unknown;
+    await act(async () => { added = await result.current.addPhotosToSet(makeImageFiles('new', 2), 'set2'); });
+    expect(added).toEqual({ kind: 'ok', routedTo: 'tray', count: 2 });
+    await act(async () => { await result.current.addPlaceholderToSet('set2', 0); });
+
+    expect(result.current.session!.sets.set2.photos).toEqual([]);
+    expect(result.current.session!.candidates!.photos).toHaveLength(3);
+    expect((await onDisk(id)).candidates!.photos).toHaveLength(3);
+    expect(result.current.getSessionStats().set2Available).toBe(0);
+  });
+});
+
+describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () => {
+  /** Precision turning points with `count` photos already on the sheet. */
+  const openWith = async (count: number, tray: ApiPhoto[] = []) => {
+    address('precision', await store({
+      mode: 'turningpoint', turning: sheets(photos('p', count)), tray, discipline: 'precision',
+    }));
+    return (await openHook()).result;
+  };
+
+  it.each(['landscape', 'portrait'] as const)('dropped files past nine wait in the tray (%s)', async (layout) => {
+    const result = await openWith(8);
+    await act(async () => { await result.current.updateLayoutMode(layout); });
+    await act(async () => { await result.current.addPhotosToTurningPoint(makeImageFiles('a', 2)); });
+    expect(result.current.session!.sets.set1.photos).toHaveLength(8);
+    expect(result.current.session!.candidates!.photos).toHaveLength(2);
+
+    await act(async () => { await result.current.addPhotosToSet(makeImageFiles('b', 1), 'set1'); });
+    expect(result.current.session!.sets.set1.photos).toHaveLength(9);
+    expect(result.current.getSessionStats()).toMatchObject({ set1Available: 0, set2Available: 0, isComplete: true });
+  });
+
+  it('the tenth photo from the map, the tray or a "no photo" cell does not get on the sheet', async () => {
+    const result = await openWith(9, photos('t', 1));
+    const [pick] = photos('pm-', 1);
+    await act(async () => { await result.current.importPickToSets(pick, 'turningpoint', 'set2'); });
+    expect(ids(result.current.session!.candidates!.photos)).toEqual(['t0', 'pm-0']);
+
+    await act(async () => { await result.current.addPlaceholderToSet('set1', 9); });
+    expect(result.current.session!.sets.set1.photos).toHaveLength(9);
+
+    // On a full sheet the last photo changes places with the one from the tray.
+    await act(async () => { await result.current.promoteCandidateToSlot('t0', 'set1', 9); });
+    expect(ids(result.current.session!.sets.set1.photos)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 't0']);
+    expect(ids(result.current.session!.candidates!.photos)).toEqual(['pm-0', 'p8']);
+    expect(result.current.session!.sets.set2.photos).toEqual([]);
+  });
+
+  it('a sheet saved with ten opens, is reported, and prints only after one is taken off', async () => {
+    const id = await store({ mode: 'turningpoint', turning: sheets(photos('p', 10)), discipline: 'precision' });
+    address('precision', id);
+    await openEditor();
+
+    const warning = cs.sets.overfilled
+      .replace('{{setName}}', cs.turningpoint.page1).replace('{{count}}', '10')
+      .replaceAll('{{limit}}', '9').replace('{{hidden}}', '1');
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+    expect(await screen.findByText(cs.pdf.error.overfilled)).toBeInTheDocument();
+    expect(generatePDF).not.toHaveBeenCalled();
+    // Reported, not removed.
+    expect((await onDisk(id)).sets.set1.photos).toHaveLength(10);
+  });
+});
+
+describe('LPH-14 (2026-12-29): photos stranded in set 2 come back when the competition opens', () => {
+  const edited = { label: 'TP3', canvasState: makeCanvasState({ brightness: 25, scale: 1.7 }) };
+
+  it.each<Mode>(['track', 'turningpoint'])('from both modes, with their edits, saved once (%s active)', async (mode) => {
+    const id = await store({
+      mode, discipline: 'precision', tray: photos('t', 1),
+      track: sheets(photos('a', 2), photos('b', 2, edited)),
+      turning: sheets(photos('c', 1), photos('d', 1, edited)),
+    });
+    address('precision', id);
+    let saves = 0;
+    storage.beforeWrite = (w) => { if (w.kind === 'json' && w.name === 'session.json') saves++; };
+
+    const { result, unmount } = await openHook();
+    const { session } = result.current;
+    const moved = mode === 'track' ? ['b0', 'b1', 'd0'] : ['d0', 'b0', 'b1'];
+    expect(ids(session!.candidates!.photos)).toEqual(['t0', ...moved]);
+    expect(result.current.returnedFromSet2).toBe(3);
+    for (const photo of session!.candidates!.photos.slice(1)) {
+      expect(photo).toMatchObject({ ...edited, flag: photo.id.startsWith('b') ? 'pick-track' : 'pick-turning' });
+      await expect(fetch(photo.url)).resolves.toBeTruthy(); // viewable, not just listed
+    }
+    for (const kept of session!.sets.set1.photos) await expect(fetch(kept.url)).resolves.toBeTruthy();
+
+    const disk = await onDisk(id);
+    expect(ids(disk.setsTrack!.set1.photos)).toEqual(['a0', 'a1']);
+    expect(ids(disk.setsTurning!.set1.photos)).toEqual(['c0']);
+    expect([disk.sets, disk.setsTrack!, disk.setsTurning!].flatMap(s => s.set2.photos)).toEqual([]);
+    expect(ids(disk.candidates!.photos)).toEqual(['t0', ...moved]);
+    expect(saves).toBe(1);
+
+    // The other mode does not bring them back, and the next opening is silent.
+    await act(async () => { await result.current.updateSessionMode(mode === 'track' ? 'turningpoint' : 'track'); });
+    expect(result.current.session!.sets.set2.photos).toEqual([]);
+    act(() => { result.current.dismissReturnedFromSet2(); });
+    expect(result.current.returnedFromSet2).toBe(0);
+    unmount();
+    saves = 0;
+    const again = await openHook();
+    expect(again.result.current.returnedFromSet2).toBe(0);
+    expect(again.result.current.session!.candidates!.photos).toHaveLength(4);
+    expect(saves).toBe(0);
+  });
+
+  it('changing the discipline back to rally loses nothing', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision', turning: sheets(photos('c', 1), photos('d', 2, edited)) });
+    address('precision', id);
+    (await openHook()).unmount();
+
+    await recordDiscipline(id, 'rally');
+    address('rally', id);
+    const { result } = await openHook();
+    expect(ids(result.current.session!.candidates!.photos)).toEqual(['d0', 'd1']);
+    await act(async () => { await result.current.promoteCandidateToSlot('d0', 'set2', 0); });
+    const [placed] = result.current.session!.sets.set2.photos;
+    expect(placed).toMatchObject({ id: 'd0', ...edited });
+    expect(placed).not.toHaveProperty('flag');
+    expect(placed).not.toHaveProperty('returnedFromSet2');
+  });
+
+  it('a "no photo" cell in set 2 stays there and is not counted', async () => {
+    const [blank] = photos('placeholder-', 1, { isPlaceholder: true, url: '' });
+    address('precision', await store({ mode: 'turningpoint', discipline: 'precision', turning: sheets([], [blank, ...photos('d', 1)]) }));
+    const { result } = await openHook();
+    expect(result.current.returnedFromSet2).toBe(1);
+    expect(ids(result.current.session!.candidates!.photos)).toEqual(['d0']);
+    expect(ids(result.current.session!.sets.set2.photos)).toEqual(['placeholder-0']);
+  });
+
+  it('survives a failed save: the photos are in the tray and the next save writes them', async () => {
+    const id = await store({ mode: 'track', discipline: 'precision', track: sheets([], photos('b', 1)) });
+    address('precision', id);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    storage.beforeWrite = (w) => { if (w.kind === 'json' && w.name === 'session.json') throw new Error('disk full'); };
+    const { result } = await openHook();
+    expect(ids(result.current.session!.candidates!.photos)).toEqual(['b0']);
+    expect(ids((await onDisk(id)).sets.set2.photos)).toEqual(['b0']);
+    storage.beforeWrite = null;
+    await act(async () => { await result.current.flushPersistence(); });
+    expect(ids((await onDisk(id)).candidates!.photos)).toEqual(['b0']);
+  });
+
+  describe('never on a guess', () => {
+    const cases: Array<[string, 'rally' | 'precision' | null, 'rally' | 'precision' | undefined, boolean]> = [
+      ['rally', 'rally', 'rally', true],
+      ['no discipline known anywhere', null, undefined, true],
+      ['an address without a discipline', null, 'precision', true],
+      ['an old precision address of a competition that is rally now', 'precision', 'rally', true],
+      ['a precision address that names no competition', 'precision', undefined, false],
+    ];
+    it.each(cases)('%s leaves set 2 alone', async (_name, inAddress, recorded, named) => {
+      const id = await store({ mode: 'track', discipline: recorded, track: sheets(photos('a', 1), photos('b', 2)) });
+      address(inAddress, named ? id : undefined);
+      const { result } = await openHook();
+      expect(ids(result.current.session!.sets.set2.photos)).toEqual(['b0', 'b1']);
+      expect(ids((await onDisk(id)).sets.set2.photos)).toEqual(['b0', 'b1']);
+      expect(result.current.returnedFromSet2).toBe(0);
+    });
+
+    it('a competition without a record is precision when its own address says so', async () => {
+      address('precision', await store({ mode: 'track', track: sheets([], photos('b', 1)) }));
+      const { result } = await openHook();
+      expect(result.current.returnedFromSet2).toBe(1);
+    });
+  });
+
+  it.each([['cz', cs], ['en', en]] as const)('says how many, until dismissed (%s)', async (locale, texts) => {
+    window.localStorage.setItem('app-locale', locale);
+    address('precision', await store({ mode: 'track', discipline: 'precision', turning: sheets([], photos('d', 2)) }));
+    await openEditor();
+    const message = texts.sets.returnedFromSet2.replace('{{count}}', '2');
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByTestId('candidate-thumb-d0')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: texts.common.close }));
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('keeps a photo the map no longer sends', async () => {
+    const id = await store({ mode: 'track', discipline: 'precision', track: sheets([], photos('pm-', 1)) });
+    // The map owns the file, so the editor's own save above did not write it.
+    await storage.savePhotoFile({ path: `/competitions/${id}/photos` } as DirectoryHandle, 'pm-0', makeImageFile('pm-0.jpg'));
+    await storage.writeJSON({ path: `/competitions/${id}` } as DirectoryHandle, MAP_PICKS_FILENAME, {
+      version: 1, updatedAt: '2026-12-01T00:00:00.000Z', picks: [],
+    });
+    const synced = vi.spyOn(storage, 'readJSON');
+    address('precision', id);
+    await openEditor();
+    await waitFor(() => expect(synced.mock.calls.some(([, name]) => name === MAP_PICKS_FILENAME)).toBe(true));
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    expect(ids((await onDisk(id)).candidates!.photos)).toEqual(['pm-0']);
+    expect(screen.getByTestId('candidate-thumb-pm-0')).toBeInTheDocument();
+  });
+});

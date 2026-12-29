@@ -15,7 +15,8 @@
     },
     "layout": {
       "title": "Page layout",
-      "body": "Choose the page orientation: landscape fits 9 photos per page, portrait fits 10. Switching to landscape hides the 10th photo of each set (it isn't deleted — it returns in portrait)."
+      "body": "Choose the page orientation: landscape fits 9 photos per page, portrait fits 10. Switching to landscape hides the 10th photo of each set (it isn't deleted — it returns in portrait).",
+      "bodyPrecision": "Choose the page orientation: landscape fits 9 track photos, portrait fits 10. Turning-point photos are at most 9 (SP, up to 7 turning points and FP), whichever you choose."
     },
     "edit": {
       "title": "Edit a photo",
@@ -94,8 +95,8 @@
     "portrait": {
       "name": "Portrait",
       "short": "2×5",
-      "description": "10 photos (2×5 grid)",
-      "tooltip": "Portrait layout with 10 photos per page"
+      "description": "{{count}} photos (2×5 grid)",
+      "tooltip": "Portrait layout with {{count}} photos per page"
     },
     "warning": {
       "title": "Layout Change Notice",
@@ -151,7 +152,8 @@
     "title": {
       "placeholder": "Enter title for {{setName}}..."
     },
-    "overfilled": "{{setName}} holds {{count}} photos, but the page has only 10 cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until 10 are left; the hidden ones then appear."
+    "overfilled": "{{setName}} holds {{count}} photos, but the page has only {{limit}} cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until {{limit}} are left; the hidden ones then appear.",
+    "returnedFromSet2": "Precision flying has only one set, so the photos from set 2 were returned to Candidates. Number of photos: {{count}}. Nothing was deleted and your edits were kept."
   },
   "upload": {
     "supported": "Supported: JPEG, PNG (max {{maxSize}}MB each)",
@@ -259,6 +261,7 @@
   "common": {
     "retry": "Retry",
     "delete": "Delete",
+    "close": "Close",
     "selected": "Selected"
   },
   "candidates": {

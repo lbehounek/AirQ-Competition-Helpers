@@ -216,7 +216,8 @@ upozorní, protože fotky ponechané v zásobníku se nepřenášejí.
 ### 4.1 Sady
 
 Pro rally máte **Sadu 1** a **Sadu 2** (dvě stránky odpovědního listu); přesné
-létání má jednu. Fotky odeslané z Map Corridors přijdou už rozřazené:
+létání má jednu, do které se vejde nejvýše 9 fotek otočných bodů (SP, až 7 otočných
+bodů a FP). Fotky odeslané z Map Corridors přijdou už rozřazené:
 
 - Traťová vs. otočný bod podle kategorie, kterou jste zvolili.
 - Sada 1 vs. Sada 2 podle rozdělení, které jste zvolili (nebo výchozí naplnění).
@@ -288,7 +289,8 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
 | Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, klikněte vlevo v horní liště na soutěž a otevřete ji z úvodní stránky. Nic se nesmaže ani nenahradí prázdnou soutěží. |
-| Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude 10; do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
+| Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude tolik, kolik upozornění uvádí (10, u otočných bodů v přesném létání 9); do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
+| *„Fotky ze sady 2 jsme vrátili do Kandidátů“* | Přesné létání má jen jednu sadu a fotky v sadě 2 nebyly vidět ani se netiskly. Teď jsou v **Kandidátech** i s úpravami; ty, které na list patří, na něj přetáhněte. |
 | Export PDF hlásí chybějící snímky | Znovu naimportujte dotčené fotky v editoru, nebo odeberte tyto buňky, a exportujte znovu. |
 
 ---

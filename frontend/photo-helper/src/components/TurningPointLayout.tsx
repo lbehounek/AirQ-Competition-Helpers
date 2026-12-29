@@ -7,7 +7,7 @@ import { generateTurningPointLabels } from '../utils/imageProcessing';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { gridShapeFor } from '../utils/gridShapeFor';
-import { TURNING_POINT_PER_SET } from '../utils/getGridCapacity';
+import { getGridCapacity } from '../utils/getGridCapacity';
 
 interface TurningPointLayoutProps {
   set1: ApiPhotoSet;
@@ -35,19 +35,11 @@ interface TurningPointLayoutProps {
   totalPhotoCount: number;
   /**
    * Precision discipline only uses a single set of up to 9 photos
-   * (SP + TP1…TP7 + FP) — user feedback 2026-04-18. Rally spreads its photos
-   * over two pages.
+   * (SP + TP1…TP7 + FP), rally spreads its photos over two pages. The number
+   * itself comes from `getGridCapacity`.
    */
   isPrecision?: boolean;
 }
-
-/**
- * What this screen OFFERS to precision turning points: SP + up to 7 turning
- * points + FP, as asked for on 2026-04-18. The hook, grid and PDF still accept a
- * tenth photo (`getGridCapacity`, FAI maximum). Which number should win is the
- * owner's decision (LPH-25); until then neither side is changed here.
- */
-const PRECISION_TURNING_MAX_PHOTOS = 9;
 
 export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   set1,
@@ -81,9 +73,11 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
     () => generateTurningPointLabels(set1.photos.length, effectiveSet2Count, layoutMode),
     [set1.photos.length, effectiveSet2Count, layoutMode],
   );
-  const initialDropMax = isPrecision ? PRECISION_TURNING_MAX_PHOTOS : 2 * TURNING_POINT_PER_SET;
-  // Undefined = the grid's own limit for the current layout.
-  const maxPerSet = isPrecision ? undefined : TURNING_POINT_PER_SET;
+  const maxPerSet = getGridCapacity({ mode: 'turningpoint', layoutMode }, isPrecision);
+  const initialDropMax = isPrecision ? maxPerSet : 2 * maxPerSet;
+  // What is left in precision's hidden set 2 must not replace the big drop zone
+  // with an empty grid.
+  const shownPhotoCount = isPrecision ? set1.photos.length : totalPhotoCount;
 
   // Per-set adapters for the (setKey, …) props this component receives. All of
   // them used to be inline arrows, which made every prop of both grids change
@@ -139,21 +133,21 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
     [onCandidateDropped],
   );
 
-  // Per-set cap is 10 in both orientations. Logic is in `utils/gridShapeFor.ts`
-  // so the boundary at count === 10 is unit-testable (round-5 follow-up to
-  // feedback 2026-05-03). Applied to precision too: the PDF switches a
-  // landscape page to 5×2 on photo count alone, so excluding precision here
-  // made a 10-photo set show 9 on screen and print 10.
-  const set1Grid = gridShapeFor(set1.photos.length, layoutMode);
-  const set2Grid = gridShapeFor(set2.photos.length, layoutMode);
+  // As many cells as the set may hold, in both orientations. Logic is in
+  // `utils/gridShapeFor.ts` so the boundary at count === 10 is unit-testable
+  // (round-5 follow-up to feedback 2026-05-03). A precision sheet saved with ten
+  // photos shows nine: AppApi warns about the tenth and refuses the PDF until it
+  // is taken off, see `findOverfilledSets`.
+  const set1Grid = gridShapeFor(set1.photos.length, layoutMode, maxPerSet);
+  const set2Grid = gridShapeFor(set2.photos.length, layoutMode, maxPerSet);
 
   /**
    * Note under a page whose grid looks full although one more photo fits: the
-   * landscape grid shows 3×3 until the tenth photo turns it into 5×2. Rally
-   * only, see `PRECISION_TURNING_MAX_PHOTOS`.
+   * landscape grid shows 3×3 until the tenth photo turns it into 5×2. Never in
+   * precision, whose limit is those nine cells.
    */
   const roomForOneMore = (count: number, slots: number) =>
-    !isPrecision && count === slots && count < TURNING_POINT_PER_SET && (
+    count === slots && count < maxPerSet && (
       <Typography variant="body2" sx={{ mt: 1, textAlign: 'center', color: 'text.secondary' }}>
         {t('turningpoint.roomForTenth')}
       </Typography>
@@ -161,7 +155,7 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
 
   return (
     <Box>
-      {totalPhotoCount === 0 ? (
+      {shownPhotoCount === 0 ? (
         /* Empty - Show Grid-Sized DropZone in Grid 1 position */
         <Paper elevation={3} sx={{ p: 4, mb: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
           <Box sx={{ mb: 2 }}>

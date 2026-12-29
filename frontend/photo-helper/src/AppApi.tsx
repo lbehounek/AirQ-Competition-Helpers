@@ -125,6 +125,8 @@ function AppApi() {
     startupFailure,
     retryStartup,
     saveProblem,
+    returnedFromSet2,
+    dismissReturnedFromSet2,
     retrySave,
     saveStatus,
   } = sessionHookResult;
@@ -637,7 +639,7 @@ function AppApi() {
     // No cast: `ApiPhotoSession` already satisfies `SessionShape` structurally
     // (`mode` + optional `layoutMode`), which is the whole point of that helper
     // taking a minimal shape instead of the full session type.
-    const capacity = getGridCapacity(session);
+    const capacity = getGridCapacity(session, isPrecision);
     const slotCount = session.sets[setKey].photos.length;
     const slotIndex = slotCount < capacity ? slotCount : Math.max(0, capacity - 1);
     await promoteCandidateToSlot(photoId, setKey, slotIndex);
@@ -1073,6 +1075,7 @@ function AppApi() {
             compact
             set1Count={session.sets.set1.photos.length || 0}
             set2Count={session.sets.set2.photos.length || 0}
+            portraitMax={getGridCapacity({ mode: session.mode, layoutMode: 'portrait' }, isPrecision)}
             onModeChangeComplete={(newMode) => {
               // Sync with session when layout mode changes
               updateLayoutMode(newMode);
@@ -1129,11 +1132,26 @@ function AppApi() {
           return retrySave();
         }} />}
 
-        {overfilledSets.map(({ setKey, count, hidden }) => (
+        {overfilledSets.map(({ setKey, count, hidden, limit }) => (
           <Alert key={setKey} severity="warning" sx={{ mb: 3 }}>
-            {t('sets.overfilled', { setName: setLabel(setKey), count, hidden })}
+            {t('sets.overfilled', { setName: setLabel(setKey), count, hidden, limit })}
           </Alert>
         ))}
+
+        {/* Photos that opening moved out of precision's hidden set 2 (LPH-14). */}
+        {returnedFromSet2 > 0 && (
+          <Alert
+            severity="info"
+            sx={{ mb: 3 }}
+            action={
+              <IconButton color="inherit" size="small" onClick={dismissReturnedFromSet2} aria-label={t('common.close')}>
+                <Close fontSize="small" />
+              </IconButton>
+            }
+          >
+            {t('sets.returnedFromSet2', { count: returnedFromSet2 })}
+          </Alert>
+        )}
 
         {/* Photo-map-culling handoff unavailable — surfaces the previously
             silent dir-resolution failure (cross-app sync would otherwise
@@ -1166,7 +1184,7 @@ function AppApi() {
             // onSendToTP is undefined).
             onSendToTP={session?.mode === 'turningpoint' ? undefined : handleSendCandidateToTP}
             onSlotDroppedIn={handleSlotDroppedToTray}
-            hideSet2={isPrecision && session?.mode === 'track'}
+            hideSet2={isPrecision}
             // Tri-state for the thumbnail tier: a handle = read/persist thumbs
             // in `photos/thumbs`; null = resolution failed, generate in memory
             // only; undefined = still resolving (also right after a competition

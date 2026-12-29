@@ -15,11 +15,17 @@ import {
 import { CropLandscape, CropPortrait, Warning } from '@mui/icons-material';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { useI18n } from '../contexts/I18nContext';
+import { TRACK_PORTRAIT_PER_SET } from '../utils/getGridCapacity';
 
 interface LayoutModeSelectorProps {
   compact?: boolean;
   set1Count?: number;
   set2Count?: number;
+  /**
+   * Photos one set takes in portrait. 9 for precision turning points, whose tenth
+   * cell does not exist in either layout; 10 everywhere else.
+   */
+  portraitMax?: number;
   // NB: there is no `onModeChangeStart` counterpart to `onModeChangeComplete`.
   // The switch is synchronous apart from the confirm dialog, so no consumer
   // ever had a use for a "starting" notification and none was wired up.
@@ -30,6 +36,7 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
   compact = false,
   set1Count = 0,
   set2Count = 0,
+  portraitMax = TRACK_PORTRAIT_PER_SET,
   onModeChangeComplete
 }) => {
   // `canSwitchToLandscape` from the context is not consulted here: the 10-photo
@@ -43,8 +50,10 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
   const handleModeChange = (_event: React.MouseEvent<HTMLElement>, newMode: 'landscape' | 'portrait' | null) => {
     if (!newMode || newMode === layoutMode) return;
 
-    // Warn only if at least one set has 10 photos (would lose the 10th slot)
-    if (layoutMode === 'portrait' && newMode === 'landscape' && (set1Count >= 10 || set2Count >= 10)) {
+    // Warn only if at least one set has 10 photos (would lose the 10th slot).
+    // Where portrait has no tenth slot either, the switch takes nothing away.
+    const losesSlot = portraitMax >= 10 && (set1Count >= 10 || set2Count >= 10);
+    if (layoutMode === 'portrait' && newMode === 'landscape' && losesSlot) {
       setPendingMode(newMode);
       setShowWarningDialog(true);
       return;
@@ -106,7 +115,7 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
             </Tooltip>
           </ToggleButton>
           <ToggleButton value="portrait">
-            <Tooltip title={t('layout.portrait.tooltip')} arrow placement="bottom">
+            <Tooltip title={t('layout.portrait.tooltip', { count: portraitMax })} arrow placement="bottom">
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <CropPortrait fontSize="small" />
                 <span>{t('layout.portrait.name')} {t('layout.portrait.short')}</span>
@@ -187,7 +196,7 @@ export const LayoutModeSelector: React.FC<LayoutModeSelectorProps> = ({
             <Typography variant="caption" sx={{
               color: "text.secondary"
             }}>
-              {t('layout.portrait.description')}
+              {t('layout.portrait.description', { count: portraitMax })}
             </Typography>
           </ToggleButton>
         </ToggleButtonGroup>

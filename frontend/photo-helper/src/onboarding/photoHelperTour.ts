@@ -39,7 +39,8 @@ export function buildTourSteps(t: T, isPrecision = false): DriveStep[] {
     {
       // Anchored on the real layout selector — "where exactly to change the sheet layout".
       element: '[data-tour="layout"]',
-      popover: { title: t('tour.layout.title'), description: t('tour.layout.body'), side: 'bottom', align: 'start' },
+      // Discipline-aware as well: precision turning points end at nine photos.
+      popover: { title: t('tour.layout.title'), description: t(isPrecision ? 'tour.layout.bodyPrecision' : 'tour.layout.body'), side: 'bottom', align: 'start' },
     },
     centered('edit'),         // intro — the editor opens automatically next
     {

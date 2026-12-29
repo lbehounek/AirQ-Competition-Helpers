@@ -238,7 +238,8 @@ describe('sets and their capacity', () => {
     show(<AppApi />);
 
     const warning = cs.sets.overfilled
-      .replace('{{setName}}', cs.sets.set1).replace('{{count}}', '25').replace('{{hidden}}', '15');
+      .replace('{{setName}}', cs.sets.set1).replace('{{count}}', '25').replace('{{hidden}}', '15')
+      .replaceAll('{{limit}}', '10');
     expect(await screen.findByText(warning, {}, { timeout: 15000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
     expect(await screen.findByText(cs.pdf.error.overfilled)).toBeInTheDocument();
@@ -262,7 +263,7 @@ describe('sets and their capacity', () => {
     expect(screen.getByText(cs.turningpoint.roomForTenth)).toBeInTheDocument();
     rerender(page(10, false));
     expect(screen.queryByText(cs.turningpoint.roomForTenth)).toBeNull();
-    // Precision was asked to end at 9 (feedback 2026-04-18), so no invitation.
+    // Precision ends at 9 (owner's decision, 2026-12-29), so no invitation.
     rerender(page(9, true));
     expect(screen.queryByText(cs.turningpoint.roomForTenth)).toBeNull();
   });

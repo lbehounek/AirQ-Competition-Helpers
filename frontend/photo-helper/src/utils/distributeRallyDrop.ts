@@ -1,3 +1,5 @@
+import { TURNING_POINT_PER_SET } from './getGridCapacity';
+
 export type RallyLayoutMode = 'landscape' | 'portrait';
 
 export type DistributeRallyDropInput = {
@@ -20,13 +22,14 @@ export type DistributeRallyDropResult =
  * Rally rules allow up to 18 turning points (= SP + 18 TP + FP = 20
  * photos) per feedback 2026-05-03. Per-set capacity is therefore 10 in
  * BOTH orientations — the landscape grid auto-expands from 3×3 to 5×2
- * once a set reaches 10 photos. `layoutMode` is retained on the input
+ * once a set reaches 10 photos. Precision has one set and never comes here
+ * (see `addPhotosToTurningPoint`). `layoutMode` is retained on the input
  * type for backward compatibility but no longer affects capacity.
  *
  * Exceeding the total returns `ok: false` so the caller can surface a
  * user-facing error instead of dropping files.
  */
-export const RALLY_TURNING_PER_SET = 10;
+export const RALLY_TURNING_PER_SET = TURNING_POINT_PER_SET;
 export const RALLY_TURNING_MAX_TOTAL = RALLY_TURNING_PER_SET * 2;
 
 export function distributeRallyDrop({

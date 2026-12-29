@@ -34,9 +34,9 @@ const getCandidatePhotos = (s: ApiPhotoSession): ApiPhoto[] =>
   s.candidates?.photos ?? [];
 
 /**
- * Copy of `photo` with the tray-only `flag` key *removed* — not set to
- * `undefined`. The distinction matters: the key is absent on every slotted
- * photo on disk, and `JSON.stringify` would drop an explicit `undefined`
+ * Copy of `photo` with the tray-only keys (`flag`, `returnedFromSet2`)
+ * *removed* — not set to `undefined`. The distinction matters: the keys are
+ * absent on every slotted photo on disk, and `JSON.stringify` would drop an explicit `undefined`
  * anyway, so deleting keeps in-memory and persisted shapes identical.
  *
  * Written as an explicit `delete` on a shallow copy rather than the usual
@@ -44,9 +44,10 @@ const getCandidatePhotos = (s: ApiPhotoSession): ApiPhoto[] =>
  * binding nobody reads, and this repo's `no-unused-vars` config only exempts
  * `_`-prefixed *parameters* (`argsIgnorePattern`), not variables.
  */
-const withoutFlag = (photo: ApiPhoto): Omit<ApiPhoto, 'flag'> => {
+const withoutTrayKeys = (photo: ApiPhoto): Omit<ApiPhoto, 'flag' | 'returnedFromSet2'> => {
   const stripped = { ...photo };
   delete stripped.flag;
+  delete stripped.returnedFromSet2;
   return stripped;
 };
 
@@ -72,7 +73,7 @@ export function promoteCandidateToSlot(
 
   const remainingCandidates = candidates.filter((p) => p.id !== candidateId);
   // Clear flag on entering a slot — flag is a tray-only concept.
-  const promoted: ApiPhoto = withoutFlag(candidate);
+  const promoted: ApiPhoto = withoutTrayKeys(candidate);
 
   const set = session.sets[setKey];
   const photos = [...set.photos];
@@ -277,7 +278,7 @@ export function routeImportedPickIntoSets(
   const capacity = getGridCapacity({
     mode: targetMode,
     layoutMode: (session as unknown as { layoutMode?: string }).layoutMode,
-  });
+  }, isPrecision);
   const allowSet2 = !isPrecision;
   // Precision is single-sheet, so the map's `desiredSet` is meaningless there —
   // ignore it and fall back to the default fill (which skips set2 anyway).
@@ -313,7 +314,7 @@ export function routeImportedPickIntoSets(
   }
 
   // Slot placement: flag is a tray-only concept — drop it on entering a set.
-  const rest = withoutFlag(photo);
+  const rest = withoutTrayKeys(photo);
   const slotPhoto: ApiPhoto = active
     ? { ...rest, sessionId: session.id }
     // Inactive bucket: store with empty URL like every other inactive-bucket
@@ -403,7 +404,7 @@ export function reconcilePlacedToDesiredSet(
   const capacity = getGridCapacity({
     mode: session.mode,
     layoutMode: (session as unknown as { layoutMode?: string }).layoutMode,
-  });
+  }, isPrecision);
   // The destination sheet is the OTHER one (currentSet !== desiredSet), so the
   // removal above didn't touch it — its current length is the capacity gate.
   // A "no photo" placeholder occupies a real grid slot, so it IS counted here

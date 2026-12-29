@@ -68,6 +68,13 @@ export interface ApiPhoto {
    * PDF (never aborts the export). Absent/false on every real photo.
    */
   isPlaceholder?: boolean;
+  /**
+   * True while the photo waits in the tray because precision flying has no set 2
+   * (`returnSet2ToTray`). The map sync removes tray photos the map no longer
+   * sends; this one was already placed on a sheet, so it must not be thrown away
+   * for that. Cleared, like `flag`, when the photo is placed again.
+   */
+  returnedFromSet2?: boolean;
 }
 
 export interface ApiPhotoSet {

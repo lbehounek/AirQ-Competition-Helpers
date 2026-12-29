@@ -46,6 +46,14 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
+  to a set 2 any more. Photos sent there disappeared from the screen and from the printed
+  answer sheet. When you open a competition that still has some, they return to
+  Candidates with their edits, and a message says how many.
+- **Photo Editor, precision flying:** a sheet takes at most 9 turning-point photos (SP, up
+  to 7 turning points and FP) everywhere: when adding files, sending from the map or from
+  Candidates. The rest waits in Candidates. A sheet saved earlier with 10 opens, says so, and
+  can be exported once one photo is taken off.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

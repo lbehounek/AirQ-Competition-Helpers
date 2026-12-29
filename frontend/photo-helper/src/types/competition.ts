@@ -2,6 +2,7 @@
  * Competition versioning system type definitions
  */
 
+import type { Discipline } from '@airq/shared-discipline';
 import type { ApiPhotoSession } from './api';
 
 export interface Competition {
@@ -20,6 +21,12 @@ export interface CompetitionMetadata {
   lastModified: string;
   photoCount: number;
   isActive: boolean;              // Currently selected competition
+  /**
+   * Chosen on the start page, the only place that writes it. Absent on entries
+   * created by the editor itself and on recovered ones: then it is unknown, NOT
+   * rally. The editor only reads it.
+   */
+  discipline?: Discipline;
 }
 
 export interface CompetitionsIndex {

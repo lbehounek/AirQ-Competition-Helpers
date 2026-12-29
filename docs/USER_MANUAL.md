@@ -217,7 +217,8 @@ because photos left in the tray don't transfer.
 ### 4.1 The sets
 
 For Rally you get **Set 1** and **Set 2** (the two answer-sheet pages); Precision
-has one. Photos sent from Map Corridors arrive already routed:
+has one, with at most 9 turning-point photos (SP, up to 7 turning points and FP).
+Photos sent from Map Corridors arrive already routed:
 
 - Track vs turning-point by the category you chose.
 - Set 1 vs Set 2 by the split you chose (or the default fill if none).
@@ -289,7 +290,8 @@ than a raw error.
 | "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
 | *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, click the competition on the left of the top bar and open it from the start page. Nothing is deleted or replaced by an empty competition. |
-| A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until 10 are left; PDF export is blocked until then so that no photo goes missing. |
+| A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until as many are left as the warning says (10, or 9 for turning points in Precision); PDF export is blocked until then so that no photo goes missing. |
+| *"The photos from set 2 were returned to Candidates"* | Precision has only one set, and photos in set 2 were neither visible nor printed. They are now in **Candidates** with their edits; drag onto the sheet those that belong there. |
 | PDF export reports missing images | Re-import the affected photos in the editor, or remove those cells, then export again. |
 
 ---

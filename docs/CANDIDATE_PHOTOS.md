@@ -229,7 +229,7 @@ Routing lives in the pure helper `routeImportedPickIntoSets`
 overflow spills into set2, and once both are full the photo stays in the
 candidate tray (flag preserved) for manual placement. **Precision** discipline
 is single-set, so set2 is skipped and overflow from set1 goes straight to the
-tray.
+tray. Its set1 takes 9 turning points, not 10 (`getGridCapacity`, LPH-25).
 
 **Designated sheet — `MapPickEntry.set`.** When the user marks a *set-break
 turning point* in map-corridors, each pick crosses the handoff with an explicit
@@ -252,6 +252,25 @@ to that mode's bucket (`setsTrack` / `setsTurning`) with `url: ''` — exactly
 like every other inactive-bucket photo — so it surfaces, with a freshly
 regenerated blob URL, when the user switches to that discipline. The user's
 current view is never yanked around.
+
+### Precision: photos left in set 2
+
+Precision neither shows nor prints set 2. Competitions saved before 2026-12-29, or
+worked on as rally and then changed to precision, can still have photos there
+(LPH-14). `returnSet2ToTray` moves them to the end of the tray when the competition
+opens, from both modes, with crop, adjustments and label, and a message says how
+many. They do not go to set 1: only the user knows their place on the sheet.
+
+- **Never on a guess.** The competitions list must record precision. When it
+  records nothing, the address must name both precision and this competition. A
+  stale precision address of a rally competition moves nothing.
+- **Once.** It is written together with the other load-time migration, and a session
+  without photos in set 2 is not touched. After a change back to rally the photos
+  stay in the tray.
+- **"No photo" cells stay** in set 2: they cannot live in the tray.
+- **`returnedFromSet2`** marks the moved photos until they are placed again. The map
+  sync removes `pm-` tray photos that the map no longer sends; without the mark it
+  would delete a photo that had been safe on its sheet.
 
 **Idempotency.** A placed photo loses its tray flag and leaves the candidate
 pool, so the candidates-only dedup in the sync can't see it. `AppApi` therefore
@@ -316,7 +335,7 @@ acting.
 | Case | Handling |
 |---|---|
 | Mode switch (track ↔ turningpoint) | Candidates persist (global pool). Slot transitions via existing per-mode bucket logic. |
-| Discipline = precision (single-set track) | "Send to Set 2" hidden in context menu. Tray + Set 1 only. |
+| Discipline = precision (single set, track and turning points) | "Send to Set 2" is not offered in either mode, and `useCompetitionSystem` refuses set 2 for files, tray photos and "no photo" cells, so no other path can use it. Tray + Set 1 only. See [Precision: photos left in set 2](#precision-photos-left-in-set-2). |
 | Layout flip with slot at threshold | `getGridCapacity` guard in `addPhotosToSet` still fires. Swap with a slot photo at the 9-vs-10 boundary uses the same guard. |
 | Reset session | Existing reset clears slots; extend to clear candidates and revoke their blob URLs. |
 | Delete competition | Existing path deletes the competition dir incl. all photos. Unchanged. |

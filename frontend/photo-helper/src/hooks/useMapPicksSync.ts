@@ -62,6 +62,7 @@ export interface MapPicksSyncSessionApi {
    * `addCandidate` for `pick-track` / `pick-turning` inserts. `desiredSet`
    * (from `MapPickEntry.set`, the user's TP set-break) targets a specific
    * sheet — overflow → tray, no cross-spill; absent → `set1→set2→tray` fill.
+   * Precision has only set 1, whatever `desiredSet` says: `set1→tray`.
    */
   importPick: (photo: ApiPhoto, targetMode: 'track' | 'turningpoint', desiredSet?: 'set1' | 'set2') => Promise<void> | void;
   /**
@@ -264,6 +265,10 @@ export async function syncMapPicksOnce(
   for (const local of localById.values()) {
     if (!local.id.startsWith(PM_PREFIX)) continue;
     if (remoteIds.has(local.id)) continue;
+    // Taken out of precision's non-existent set 2 a moment ago. While it was
+    // placed, un-picking it on the map did not touch it; being moved to the tray
+    // by us must not turn that into a deletion (LPH-14, 2026-12-29).
+    if (local.returnedFromSet2) continue;
     await session.removeCandidate(local.id);
     deletes++;
   }
