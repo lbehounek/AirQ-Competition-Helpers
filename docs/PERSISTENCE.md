@@ -54,6 +54,10 @@ What follows from it:
 - **A failed save does not undo the edit.** It stays on screen and `saveProblem`
   says what is not on disk; `SaveProblemAlert` names the photos and offers a
   retry. Any later successful save includes everything and clears it.
+- **Load-time migrations run before the competition is shown** and are saved in one
+  write (`migrateLoadedCompetition`): old precision titles, and precision photos left
+  in set 2 (`returnSet2ToTray`, see CANDIDATE_PHOTOS.md). If that write fails, the
+  corrected session is still the live one and the next save or flush writes it.
 - **Nothing unsaved is discarded silently.** Creating or opening another
   competition is refused while something is unsaved. This is checked twice, before
   loading the other one and right before it replaces the open one

@@ -15,7 +15,8 @@
     },
     "layout": {
       "title": "Page layout",
-      "body": "Choose the page orientation: landscape fits 9 photos per page, portrait fits 10. Switching to landscape hides the 10th photo of each set (it isn't deleted — it returns in portrait)."
+      "body": "Choose the page orientation: landscape fits 9 photos per page, portrait fits 10. A set of 10 photos is shown and printed whole in landscape too (5×2 grid).",
+      "bodyPrecision": "Choose the page orientation: landscape fits 9 track photos, portrait fits 10. Turning-point photos are at most 9 (SP, up to 7 turning points and FP), whichever you choose."
     },
     "edit": {
       "title": "Edit a photo",
@@ -94,15 +95,8 @@
     "portrait": {
       "name": "Portrait",
       "short": "2×5",
-      "description": "10 photos (2×5 grid)",
-      "tooltip": "Portrait layout with 10 photos per page"
-    },
-    "warning": {
-      "title": "Layout Change Notice",
-      "message": "Switching to landscape mode will hide the 10th photo from each set. The photos will not be deleted and will reappear when you switch back to portrait mode.",
-      "confirm": "Do you want to proceed?",
-      "cancel": "Cancel",
-      "proceed": "Switch to Landscape"
+      "description": "{{count}} photos (2×5 grid)",
+      "tooltip": "Portrait layout with {{count}} photos per page"
     }
   },
   "photoLabels": {
@@ -152,7 +146,8 @@
     "title": {
       "placeholder": "Enter title for {{setName}}..."
     },
-    "overfilled": "{{setName}} holds {{count}} photos, but the page has only 10 cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until 10 are left; the hidden ones then appear."
+    "overfilled": "{{setName}} holds {{count}} photos, but the page has only {{limit}} cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until {{limit}} are left; the hidden ones then appear.",
+    "returnedFromSet2": "Precision flying has only one set, so the photos from set 2 were returned to Candidates. Number of photos: {{count}}. Nothing was deleted and your edits were kept."
   },
   "upload": {
     "supported": "Supported: JPEG, PNG (max {{maxSize}}MB each)",
@@ -260,6 +255,7 @@
   "common": {
     "retry": "Retry",
     "delete": "Delete",
+    "close": "Close",
     "selected": "Selected"
   },
   "candidates": {
@@ -303,6 +299,13 @@
     "onMarker": "This label belongs to a marker on the map, check that it is this photo:",
     "place": "{{sheet}}, photo {{position}}: {{name}} (prints as {{label}})",
     "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}",
+    "back": "Go back",
+    "exportAnyway": "Export anyway"
+  },
+  "turningWaiting": {
+    "message": "A turning-point page takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait in Candidates and will not be printed. Labels follow the order, so the last photo on the sheet is printed as FP. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
+    "title": "Photos from the map are missing on the sheet",
+    "body": "Photos marked on the map as turning points are waiting in Candidates. Number of photos: {{count}}. They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
     "back": "Go back",
     "exportAnyway": "Export anyway"
   },

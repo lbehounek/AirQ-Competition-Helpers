@@ -161,7 +161,7 @@ describe('CandidateTray — populated state', () => {
     expect(screen.getByText('candidates.title:{"count":3}')).toBeInTheDocument();
   });
 
-  it('hides "Send to Set 2" button when hideSet2 is true (precision-track mode)', () => {
+  it('hides "Send to Set 2" button when hideSet2 is true (precision)', () => {
     renderTray({ photos: [p('a')], hideSet2: true });
     // The Send-to-Set-1 button is always rendered; Set-2 is gated behind hideSet2.
     // Tooltip titles use t('candidates.sendToSet1') and t('candidates.sendToSet2').

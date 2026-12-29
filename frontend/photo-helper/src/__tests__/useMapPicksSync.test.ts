@@ -569,6 +569,15 @@ describe('syncMapPicksOnce — delete path (ADR-019 cleanup)', () => {
     expect(session.removeCandidate).toHaveBeenCalledWith('pm-stale')
   })
 
+  it('LPH-14 (2026-12-29): keeps a photo the editor itself took out of precision\'s set 2', async () => {
+    const storage = fakeStorage()
+    storage.readJSON.mockResolvedValue({ version: 1, updatedAt: 'x', picks: [] })
+    const session = fakeSession([{ ...existing('pm-returned'), returnedFromSet2: true }])
+    const result = await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
+    expect(result.deletes).toBe(0)
+    expect(session.removeCandidate).not.toHaveBeenCalled()
+  })
+
   it('NEVER removes photo-helper-originated entries (no pm- prefix)', async () => {
     const storage = fakeStorage()
     storage.readJSON.mockResolvedValue({ version: 1, updatedAt: 'x', picks: [] })

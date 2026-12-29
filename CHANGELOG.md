@@ -86,6 +86,20 @@ new desktop release.
   (`tp4`, `TP 4`, `SP`). The map says how many photos have a name that does not tell the
   point; these you sort in the Photo Editor or rename. The name chooses only the set: check
   the order inside it in the editor, because labels go by position.
+- **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
+  to a set 2 any more. Photos sent there disappeared from the screen and from the printed
+  answer sheet. When you open a competition that still has some, they return to
+  Candidates with their edits, and a message says how many.
+- **Photo Editor, precision flying:** a sheet takes at most 9 turning-point photos (SP, up
+  to 7 turning points and FP) everywhere: when adding files, sending from the map or from
+  Candidates. The rest waits in Candidates. A sheet saved earlier with 10 opens, says so, and
+  can be exported once one photo is taken off.
+- **Photo Editor:** when turning-point photos from the map do not fit on the sheet (more than 9
+  in precision, more than 10 on a page in rally), a message says how many wait in Candidates.
+  Before the turning-point PDF the editor asks, because the last photo on the sheet is always
+  printed as FP. In rally such photos used to be left out without a word.
+- **Photo Editor:** switching a set of 10 photos to landscape no longer warns that the 10th
+  photo will be hidden. All ten are shown and printed there (5×2). The tour said the same.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

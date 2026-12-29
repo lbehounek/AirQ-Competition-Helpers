@@ -152,6 +152,18 @@ describe('promoteCandidateToSlot', () => {
   });
 });
 
+describe('LPH-25 (2026-12-29): a map photo returning to the tray keeps its category', () => {
+  // As a plain 'pick' it was not counted among the turning points missing on the sheet.
+  it.each([['turningpoint', 'pick-turning'], ['track', 'pick-track']] as const)('%s', (mode, flag) => {
+    const session = { ...makeSession([makePhoto('pm-1'), makePhoto('own')], [], [makePhoto('c1')]), mode };
+    const flagOf = (s: ApiPhotoSession, id: string) => s.candidates?.photos.find(p => p.id === id)?.flag;
+    expect(flagOf(demoteSlotToCandidate(session, 'set1', 'pm-1'), 'pm-1')).toBe(flag);
+    expect(flagOf(promoteCandidateToSlot(session, 'c1', 'set1', 0), 'pm-1')).toBe(flag);
+    expect(flagOf(demoteSlotToCandidate(session, 'set1', 'own'), 'own')).toBe('pick');
+    expect(flagOf(promoteCandidateToSlot(session, 'c1', 'set1', 1), 'own')).toBe('pick');
+  });
+});
+
 describe('demoteSlotToCandidate', () => {
   it('demotes slot photo with default flag = pick', () => {
     const s1 = makePhoto('s1');
@@ -330,7 +342,7 @@ describe('candidate helpers handle undefined session.candidates (legacy)', () =>
 describe('routeImportedPickIntoSets', () => {
   // Builds a session with explicit mode + optional discipline buckets so we
   // can exercise the active-vs-inactive routing branches. Track-landscape
-  // capacity is 9; turning-point is 10 (see getGridCapacity).
+  // capacity is 9; turning-point is 10, in precision 9 (see getGridCapacity).
   function makeRouteSession(opts: {
     mode: 'track' | 'turningpoint';
     sets?: { set1: ApiPhoto[]; set2: ApiPhoto[] };
@@ -436,6 +448,17 @@ describe('routeImportedPickIntoSets', () => {
     const full = makeRouteSession({ mode: 'turningpoint', sets: { set1: fill(10, 's'), set2: [] } });
     const eleventh = routeImportedPickIntoSets(full, makePhoto('pm-11', { flag: 'pick-turning' as CandidateFlag }), 'turningpoint', false);
     expect(eleventh.placement).toBe('set2');
+  });
+
+  it('LPH-25 (2026-12-29): precision turning points end at 9 — the 10th waits in the tray', () => {
+    for (const mode of ['turningpoint', 'track'] as const) { // shown, and hidden behind the track sheets
+      const turning = { set1: fill(9, 's'), set2: [] };
+      const session = makeRouteSession(mode === 'turningpoint' ? { mode, sets: turning } : { mode, setsTurning: turning });
+      const pick = makePhoto('pm-10', { flag: 'pick-turning' as CandidateFlag });
+      const { session: next, placement } = routeImportedPickIntoSets(session, pick, 'turningpoint', true);
+      expect(placement).toBe('tray');
+      expect(next.candidates?.photos.map(p => p.id)).toEqual(['pm-10']);
+    }
   });
 
   it('precision is single-set: overflow from a full set1 goes to the tray, never set2', () => {

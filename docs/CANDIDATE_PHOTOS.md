@@ -75,7 +75,9 @@ always normalizes to `{ photos: [] }` so subsequent reads are stable.
 **Why optional `flag`:** when a photo is in a slot, the flag is meaningless
 (slot membership is the commitment). When promoted from tray → slot, flag is
 cleared. When demoted from slot → tray, flag is set to `'pick'` (it was good
-enough to slot once, so it's a strong candidate by default).
+enough to slot once, so it's a strong candidate by default). A map photo (`pm-`)
+gets `'pick-track'` or `'pick-turning'` by the sheet it leaves, so that it still
+counts among the turning points missing on the sheet (see below).
 
 **Why global, not per-mode:** the mode buckets (`setsTrack`, `setsTurning`)
 exist so a mode switch preserves slot membership. Candidates are a workspace
@@ -182,8 +184,8 @@ text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
 | Source | Target | Effect |
 |---|---|---|
 | Tray thumb | Empty slot | Promote: insert at slot index, shift others; clear flag |
-| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as `pick`; tray photo takes the slot, flag cleared |
-| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray with `flag = 'pick'` |
+| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as a pick; tray photo takes the slot, flag cleared |
+| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos) |
 | Slot photo | Slot (same set) | Existing reorder behavior, unchanged |
 | Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
 | Tray thumb | Tray | No-op in v1 (manual sort deferred) |
@@ -229,7 +231,27 @@ Routing lives in the pure helper `routeImportedPickIntoSets`
 overflow spills into set2, and once both are full the photo stays in the
 candidate tray (flag preserved) for manual placement. **Precision** discipline
 is single-set, so set2 is skipped and overflow from set1 goes straight to the
-tray.
+tray. Its set1 takes 9 turning points, not 10 (`getGridCapacity`, LPH-25).
+
+**Turning points that do not fit are announced.** Turning points are labelled by
+their order and the last photo on the sheet is always FP. With ten picks for a
+precision sheet of nine, the tenth waited in the tray without a word and TP8 was
+printed as FP (2026-12-29). Rally did the same past 20 photos, and past 10 on the
+page the user's split chose, where the numbers after the missing photo shift as
+well. `findWaitingTurningPhotos` finds such photos: `pm-`, flagged `pick-turning`,
+in the tray.
+
+- **Message** while a turning-point page is full, in both modes: how many did not
+  fit, where they wait, and that the last photo is printed as FP. It stays until
+  dismissed or solved. After dismissing, it returns when another photo is left over
+  and when the page is loaded again.
+- **Question before a turning-point PDF** (`WaitingTurningDialog`: go back / export
+  anyway), whenever such a photo waits, **also when a place is free**. Taking one
+  photo off is the first step of putting the waiting one on, and in between the
+  sheet would print with a wrong FP. A photo left out on purpose stops being asked
+  about once its turning-point mark is removed on the map.
+- Photos the user added themselves are not counted: nobody said that they belong
+  on the sheet. The track PDF is not held back.
 
 **Designated sheet — `MapPickEntry.set`.** When the user marks a *set-break
 turning point* in map-corridors, each pick crosses the handoff with an explicit
@@ -253,6 +275,31 @@ to that mode's bucket (`setsTrack` / `setsTurning`) with `url: ''` — exactly
 like every other inactive-bucket photo — so it surfaces, with a freshly
 regenerated blob URL, when the user switches to that discipline. The user's
 current view is never yanked around.
+
+### Precision: photos left in set 2
+
+Precision neither shows nor prints set 2. Competitions saved before 2026-12-29, or
+worked on as rally and then changed to precision, can still have photos there
+(LPH-14). `returnSet2ToTray` moves them to the end of the tray when the competition
+opens, from both modes, with crop, adjustments and label, and a message says how
+many. They do not go to set 1: only the user knows their place on the sheet.
+
+- **Never on a guess** (`isSurelyPrecision`). Three sources count, in this order:
+  1. The competitions list. What it records decides, both ways: a stale precision
+     address of a rally competition moves nothing.
+  2. When it records nothing, the discipline in the address, if the address also
+     names this competition.
+  3. When the address names the competition but no discipline, the discipline in
+     the competition's map session (`corridors/session.json`), read at start by
+     `resolveBootDiscipline`. The user chose it in Photo Placement. The desktop app
+     opens the editor by such an address when the list has no discipline.
+- **Once.** It is written together with the other load-time migration, and a session
+  without photos in set 2 is not touched. After a change back to rally the photos
+  stay in the tray.
+- **"No photo" cells stay** in set 2: they cannot live in the tray.
+- **`returnedFromSet2`** marks the moved photos until they are placed again. The map
+  sync removes `pm-` tray photos that the map no longer sends; without the mark it
+  would delete a photo that had been safe on its sheet.
 
 **Idempotency.** A placed photo loses its tray flag and leaves the candidate
 pool, so the candidates-only dedup in the sync can't see it. `AppApi` therefore
@@ -343,7 +390,24 @@ photo; the grid, the edit dialog and the PDF only show its result.
 | Track, no photo has a letter from the map | position: A, B, C … or 1, 2, 3 …, set 2 continues |
 | Track, at least one has | the letter of the map; the others get, in sheet order, the next label not used on the map. Letters / numbers cannot be switched and empty cells show no label |
 
-**Check before the export** (`utils/findLabelProblems.ts`, track only): a label on
+**What the export button does, in this order** (`handleGeneratePDF` in `AppApi.tsx`).
+Everything after step 1 looks at the session as it is AFTER the sync, never at the
+one on screen when the button was clicked. At most one question is asked, because
+steps 4 and 5 concern different sheets.
+
+1. Read `map-picks.json` once more (`useMapPicksSync`).
+2. A set holds more photos than its page has cells: refuse.
+3. The labels go by position and step 1 added, removed or moved a photo on the
+   sheets: refuse and ask the user to look at them and export again. A photo added at
+   the end takes over FP, and nobody has seen that yet.
+4. Turning-point sheets: ask when a photo that the map marks as a turning point is
+   not on them, see "Turning points that do not fit are announced".
+5. Track sheets: ask about the labels (`utils/findLabelProblems.ts`), see below.
+
+"Export anyway" starts again from step 1 and passes only if the list the user agreed
+to is still the same. If the file cannot be read, the PDF is made and a warning says so.
+
+**Check of the labels** (track only): a label on
 two photos, a photo without a label, and, once the map uses letters, a photo from
 the map without a letter the answer sheet has a line for. A dialog lists them and
 offers to go back or to export anyway. Photos added in the editor are not
@@ -369,7 +433,7 @@ acting.
 | Case | Handling |
 |---|---|
 | Mode switch (track ↔ turningpoint) | Candidates persist (global pool). Slot transitions via existing per-mode bucket logic. |
-| Discipline = precision (single-set track) | "Send to Set 2" hidden in context menu. Tray + Set 1 only. |
+| Discipline = precision (single set, track and turning points) | "Send to Set 2" is not offered in either mode, and `useCompetitionSystem` refuses set 2 for files, tray photos and "no photo" cells, so no other path can use it. Tray + Set 1 only. See [Precision: photos left in set 2](#precision-photos-left-in-set-2). |
 | Layout flip with slot at threshold | `getGridCapacity` guard in `addPhotosToSet` still fires. Swap with a slot photo at the 9-vs-10 boundary uses the same guard. |
 | Reset session | Existing reset clears slots; extend to clear candidates and revoke their blob URLs. |
 | Delete competition | Existing path deletes the competition dir incl. all photos. Unchanged. |

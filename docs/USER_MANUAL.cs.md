@@ -230,7 +230,8 @@ upozorní, protože fotky ponechané v zásobníku se nepřenášejí.
 ### 4.1 Sady
 
 Pro rally máte **Sadu 1** a **Sadu 2** (dvě stránky odpovědního listu); přesné
-létání má jednu. Fotky odeslané z Map Corridors přijdou už rozřazené:
+létání má jednu, do které se vejde nejvýše 9 fotek otočných bodů (SP, až 7 otočných
+bodů a FP). Fotky odeslané z Map Corridors přijdou už rozřazené:
 
 - Traťová vs. otočný bod podle kategorie, kterou jste zvolili.
 - Sada 1 vs. Sada 2 podle rozdělení, které jste zvolili (nebo výchozí naplnění).
@@ -240,6 +241,13 @@ létání má jednu. Fotky odeslané z Map Corridors přijdou už rozřazené:
   TP1 … FP) se tisknou podle pořadí, ne podle názvu fotky.
 - Co se nevejde na plnou stránku, čeká v **zásobníku kandidátů** dole —
   přetáhněte to do libovolného volného místa.
+
+Fotky otočných bodů se popisují podle pořadí, takže **poslední fotka na listu se
+vždy vytiskne jako FP**. Když se fotky otočných bodů z mapy nevejdou (v přesném
+létání víc než 9, v rally víc než 10 na stránku), upozornění nad listy řekne kolik
+a zůstane, dokud ho nezavřete nebo věc nevyřešíte. Sundejte fotku, která na list
+nepatří, a čekající přetáhněte na její místo, nebo přebytečné fotce zrušte na mapě
+označení otočného bodu.
 
 Pokud **změníte rozdělení** zpět v Map Corridors a vrátíte se, editor přerovná
 umístěné fotky tak, aby odpovídaly, a **zachová ořez i štítek** každé fotky.
@@ -298,6 +306,9 @@ Tlačítkem **Zpět** se vrátíte a štítky opravíte v aplikaci Umístění f
 **Exportovat i tak**. Když se štítky z mapy načíst nepodaří, PDF se přesto vytvoří se
 štítky, které editor načetl naposledy, a upozornění vás vyzve, abyste je porovnali
 s odpovědním listem.
+Pokud v **Kandidátech** ještě čekají fotky otočných bodů z mapy, editor se před
+vytvořením PDF otočných bodů zeptá: **Zpět**, nebo **Exportovat i tak**, když jste
+je vynechali záměrně.
 
 ---
 
@@ -336,7 +347,9 @@ s odpovědním listem.
 | Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
 | Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, klikněte vlevo v horní liště na soutěž a otevřete ji z úvodní stránky. Nic se nesmaže ani nenahradí prázdnou soutěží. |
-| Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude 10; do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
+| Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude tolik, kolik upozornění uvádí (10, u otočných bodů v přesném létání 9); do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
+| *„Fotky ze sady 2 jsme vrátili do Kandidátů“* | Přesné létání má jen jednu sadu a fotky v sadě 2 nebyly vidět ani se netiskly. Teď jsou v **Kandidátech** i s úpravami; ty, které na list patří, na něj přetáhněte. |
+| *„Na stránku otočných bodů se vejde nejvýše 9 fotek…“* (v rally 10), nebo před PDF dotaz *„Na listu chybí fotky z mapy“* | Na mapě je jako otočný bod označených víc fotek, než se vejde na list, a poslední fotka na listu by se vytiskla jako FP. Fotky vyměňte, nebo přebytečným zrušte na mapě označení otočného bodu a vraťte se do editoru. |
 | Export PDF hlásí chybějící snímky | Znovu naimportujte dotčené fotky v editoru, nebo odeberte tyto buňky, a exportujte znovu. |
 
 ---

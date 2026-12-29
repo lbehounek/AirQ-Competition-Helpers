@@ -15,7 +15,8 @@
     },
     "layout": {
       "title": "Rozvržení stránky",
-      "body": "Zvolte orientaci stránky: na šířku se vejde 9 fotek na stránku, na výšku 10. Přepnutí na šířku skryje 10. fotku každé sady (nesmaže se – vrátí se na výšku)."
+      "body": "Zvolte orientaci stránky: na šířku se vejde 9 fotek na stránku, na výšku 10. Sada s 10 fotkami se i na šířku zobrazí a vytiskne celá (mřížka 5×2).",
+      "bodyPrecision": "Zvolte orientaci stránky: na šířku se vejde 9 traťových fotek, na výšku 10. Fotek otočných bodů je nejvýše 9 (SP, až 7 otočných bodů a FP), ať zvolíte cokoli."
     },
     "edit": {
       "title": "Úprava fotky",
@@ -94,15 +95,8 @@
     "portrait": {
       "name": "Na výšku",
       "short": "2×5",
-      "description": "10 fotek (mřížka 2×5)",
-      "tooltip": "Rozložení na výšku s 10 fotkami na stránku"
-    },
-    "warning": {
-      "title": "Oznámení o změně rozložení",
-      "message": "Přepnutí do režimu na šířku skryje 10. fotku z každé sady. Fotky nebudou smazány a znovu se zobrazí při přepnutí zpět do režimu na výšku.",
-      "confirm": "Chcete pokračovat?",
-      "cancel": "Zrušit",
-      "proceed": "Přepnout na šířku"
+      "description": "{{count}} fotek (mřížka 2×5)",
+      "tooltip": "Rozložení na výšku s {{count}} fotkami na stránku"
     }
   },
   "photoLabels": {
@@ -152,7 +146,8 @@
     "title": {
       "placeholder": "Zadejte název pro {{setName}}..."
     },
-    "overfilled": "{{setName}}: počet fotek je {{count}}, ale na stránku se jich vejde jen 10. Skrytých fotek: {{hidden}} – v PDF by chyběly. Odebírejte fotky nebo je přetahujte do Kandidátů, dokud jich nezbude 10; skryté fotky se pak zobrazí."
+    "overfilled": "{{setName}}: počet fotek je {{count}}, ale na stránku se jich vejde jen {{limit}}. Skrytých fotek: {{hidden}} – v PDF by chyběly. Odebírejte fotky nebo je přetahujte do Kandidátů, dokud jich nezbude {{limit}}; skryté fotky se pak zobrazí.",
+    "returnedFromSet2": "Přesné létání má jen jednu sadu, proto jsme fotky ze sady 2 vrátili do Kandidátů. Počet fotek: {{count}}. Nic se nesmazalo, úpravy zůstaly."
   },
   "upload": {
     "supported": "Podporované: JPEG, PNG (max {{maxSize}}MB každý)",
@@ -260,6 +255,7 @@
   "common": {
     "retry": "Opakovat",
     "delete": "Smazat",
+    "close": "Zavřít",
     "selected": "Vybráno"
   },
   "candidates": {
@@ -303,6 +299,13 @@
     "onMarker": "Tento popisek patří bodu na mapě, zkontrolujte, že je to tato fotka:",
     "place": "{{sheet}}, {{position}}. fotka: {{name}} (vytiskne se {{label}})",
     "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}",
+    "back": "Zpět",
+    "exportAnyway": "Exportovat i tak"
+  },
+  "turningWaiting": {
+    "message": "Na stránku otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají v Kandidátech a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
+    "title": "Na listu chybí fotky z mapy",
+    "body": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
     "back": "Zpět",
     "exportAnyway": "Exportovat i tak"
   },

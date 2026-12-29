@@ -12,8 +12,14 @@
  * the rally/precision toggle already persists (see map-corridors'
  * `useCorridorSessionOPFS.setDiscipline`), so this adds NO new persistence
  * layer — the editor simply reads the record the map app already owns.
- * photo-helper's own records (`competitions-index.json`,
- * `competitions/{id}/session.json`) carry no discipline field at all.
+ * photo-helper's own `competitions/{id}/session.json` carries no discipline.
+ * The competitions list (`competitions-index.json`) does since the start page
+ * records it, but not for every competition, and it is not consulted here: the
+ * start page puts the same value into the address.
+ *
+ * WHAT ELSE RELIES ON IT: `isSurelyPrecision` in `useCompetitionSystem` accepts the
+ * value read here as evidence when it returns photos from precision's set 2 to the
+ * tray and the list records no discipline.
  *
  * WHY THIS RUNS BEFORE REACT MOUNTS (from `main.tsx`) rather than inside a
  * hook: every consumer reads the discipline once at mount —

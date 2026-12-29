@@ -73,7 +73,7 @@ export interface CandidateTrayProps {
    * dataTransfer payload. If the payload is a slot drop, AppApi demotes it.
    */
   onSlotDroppedIn: (payload: { setKey: 'set1' | 'set2'; photoId: string }) => void;
-  /** Hide "Send to Set 2" in the context menu (precision-track single-set mode). */
+  /** Hide "Send to Set 2" in the context menu (precision has a single set, in both modes). */
   hideSet2?: boolean;
   /**
    * Competition photos dir (`competitions/{compId}/photos`); tray thumbs are

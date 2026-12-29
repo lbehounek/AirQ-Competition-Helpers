@@ -52,6 +52,7 @@ import { ImportPhotosControl } from './components/ImportPhotosControl';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
 import { LabelCheckDialog } from './components/LabelCheckDialog';
+import { WaitingTurningDialog } from './components/WaitingTurningDialog';
 import { StartupScreen } from './components/StartupScreen';
 import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
@@ -68,11 +69,19 @@ import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
+import { findWaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
 import { getGridCapacity } from './utils/getGridCapacity';
 import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from './utils/goToStart';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto, ApiPhotoSession } from './types/api';
+
+/** What the user agreed to with "Export anyway". Anything beyond it is asked again. */
+interface ExportConsent {
+  labels?: LabelProblems;
+  /** Ids of the turning-point photos the user agreed to leave out. */
+  waitingTurning?: readonly string[];
+}
 
 function AppApi() {
   // Desktop launcher passes `?discipline=precision|rally` when opening this app
@@ -124,6 +133,8 @@ function AppApi() {
     startupFailure,
     retryStartup,
     saveProblem,
+    returnedFromSet2,
+    dismissReturnedFromSet2,
     retrySave,
     saveStatus,
   } = sessionHookResult;
@@ -381,6 +392,23 @@ function AppApi() {
   useEffect(() => {
     if (overfilledCount > 0) track('set_overfilled', { sets: countBucket(overfilledCount) });
   }, [overfilledCount]);
+
+  // Turning-point photos from the map that are on no sheet (LPH-25, 2026-12-29).
+  // Dismissing remembers WHICH photos the user was told about, so that another one
+  // left over later is announced again. Ids no longer waiting are forgotten: a
+  // photo that comes back to the tray is news too.
+  const waitingTurning = useMemo(
+    () => (session ? findWaitingTurningPhotos(session, isPrecision) : null),
+    [session, isPrecision],
+  );
+  const waitingTurningIds = waitingTurning?.ids ?? [];
+  const [dismissedWaiting, setDismissedWaiting] = useState<readonly string[]>([]);
+  if (dismissedWaiting.some(id => !waitingTurningIds.includes(id))) {
+    setDismissedWaiting(dismissedWaiting.filter(id => waitingTurningIds.includes(id)));
+  }
+  const showWaitingTurning = Boolean(waitingTurning?.pageFull)
+    && waitingTurningIds.some(id => !dismissedWaiting.includes(id));
+
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
   
@@ -390,12 +418,14 @@ function AppApi() {
   // open and confirm doesn't sweep them away (PR #62 review IMP-4).
   const [cleanupCandidatesDialog, setCleanupCandidatesDialog] = useState<{ count: number; sizeMB: number; ids: string[] } | null>(null);
 
-  // Asking about the labels before the export. The problems are derived, not
-  // stored: a sync from the map may solve them while the dialog is open, and then
-  // it closes by itself instead of listing what is no longer true.
+  // The question asked before the export. ONE state for both dialogs, so that they
+  // can never stand on top of each other. What they list is derived, not stored: a
+  // sync from the map may solve it while the dialog is open, and then it closes by
+  // itself instead of listing what is no longer true.
   const labelProblems = useMemo(() => labelsInput && findLabelProblems(labelsInput), [labelsInput]);
-  const [labelCheckOpen, setLabelCheckOpen] = useState(false);
-  if (labelCheckOpen && !labelProblems) setLabelCheckOpen(false);
+  const [exportQuestion, setExportQuestion] = useState<'labels' | 'waitingTurning' | null>(null);
+  if (exportQuestion === 'labels' && !labelProblems) setExportQuestion(null);
+  if (exportQuestion === 'waitingTurning' && waitingTurningIds.length === 0) setExportQuestion(null);
 
   // Snackbar shown when smart-drop routes a slot-targeted batch into the
   // candidate tray (because the batch exceeded remaining slot capacity).
@@ -622,7 +652,7 @@ function AppApi() {
     // No cast: `ApiPhotoSession` already satisfies `SessionShape` structurally
     // (`mode` + optional `layoutMode`), which is the whole point of that helper
     // taking a minimal shape instead of the full session type.
-    const capacity = getGridCapacity(session);
+    const capacity = getGridCapacity(session, isPrecision);
     const slotCount = session.sets[setKey].photos.length;
     const slotIndex = slotCount < capacity ? slotCount : Math.max(0, capacity - 1);
     await promoteCandidateToSlot(photoId, setKey, slotIndex);
@@ -827,14 +857,15 @@ function AppApi() {
   };
 
   /**
-   * Export button: read the map once more, then refuse, ask about the labels, or
-   * export right away. `accepted` = the problems the user has just agreed to print.
+   * Export button: read the map once more, then refuse, ask, or export right away.
+   * `accepted` = what the user has just agreed to print. The order of the steps is
+   * described in docs/CANDIDATE_PHOTOS.md, "PDF export".
    *
    * WHY the map first: with the map and the editor in two windows side by side, a
    * letter changed on the map was printed with its old value and the check saw
    * nothing wrong (review of 2026-12-29).
    */
-  const handleGeneratePDF = async (accepted: LabelProblems | null = null) => {
+  const handleGeneratePDF = async (accepted: ExportConsent = {}) => {
     if (!session || !sessionId) {
       console.error('No session available for PDF generation');
       return;
@@ -863,11 +894,21 @@ function AppApi() {
       return;
     }
 
+    // Asked whenever such a photo waits, also when a place on the sheet is free:
+    // taking one photo off is the natural first step after "it does not fit", and
+    // until the waiting one is placed the last photo is still printed as FP.
+    if (live.session.mode === 'turningpoint') {
+      const { ids } = findWaitingTurningPhotos(live.session, isPrecision);
+      if (ids.some(id => !accepted.waitingTurning?.includes(id))) {
+        setExportQuestion('waitingTurning');
+        return;
+      }
+    }
     const input = labelsInputOf(live.session);
     const problems = findLabelProblems(input);
     // Agreed to a list that is no longer the same: ask again with the new one.
-    if (problems && !sameLabelProblems(problems, accepted)) {
-      setLabelCheckOpen(true);
+    if (problems && !sameLabelProblems(problems, accepted.labels ?? null)) {
+      setExportQuestion('labels');
       return;
     }
     // An unreadable file must not stop the export, but old letters must not pass in
@@ -1096,8 +1137,7 @@ function AppApi() {
         <ToolGroup label={t('layout.title')} tour="layout">
           <LayoutModeSelector
             compact
-            set1Count={session.sets.set1.photos.length || 0}
-            set2Count={session.sets.set2.photos.length || 0}
+            portraitMax={getGridCapacity({ mode: session.mode, layoutMode: 'portrait' }, isPrecision)}
             onModeChangeComplete={(newMode) => {
               // Sync with session when layout mode changes
               updateLayoutMode(newMode);
@@ -1154,11 +1194,40 @@ function AppApi() {
           return retrySave();
         }} />}
 
-        {overfilledSets.map(({ setKey, count, hidden }) => (
+        {overfilledSets.map(({ setKey, count, hidden, limit }) => (
           <Alert key={setKey} severity="warning" sx={{ mb: 3 }}>
-            {t('sets.overfilled', { setName: setLabel(setKey), count, hidden })}
+            {t('sets.overfilled', { setName: setLabel(setKey), count, hidden, limit })}
           </Alert>
         ))}
+
+        {showWaitingTurning && waitingTurning && (
+          <Alert
+            severity="warning"
+            sx={{ mb: 3 }}
+            action={
+              <IconButton color="inherit" size="small" onClick={() => setDismissedWaiting(waitingTurning.ids)} aria-label={t('common.close')}>
+                <Close fontSize="small" />
+              </IconButton>
+            }
+          >
+            {t('turningWaiting.message', { count: waitingTurning.ids.length, limit: waitingTurning.limit })}
+          </Alert>
+        )}
+
+        {/* Photos that opening moved out of precision's hidden set 2 (LPH-14). */}
+        {returnedFromSet2 > 0 && (
+          <Alert
+            severity="info"
+            sx={{ mb: 3 }}
+            action={
+              <IconButton color="inherit" size="small" onClick={dismissReturnedFromSet2} aria-label={t('common.close')}>
+                <Close fontSize="small" />
+              </IconButton>
+            }
+          >
+            {t('sets.returnedFromSet2', { count: returnedFromSet2 })}
+          </Alert>
+        )}
 
         {/* Photo-map-culling handoff unavailable — surfaces the previously
             silent dir-resolution failure (cross-app sync would otherwise
@@ -1191,7 +1260,7 @@ function AppApi() {
             // onSendToTP is undefined).
             onSendToTP={session?.mode === 'turningpoint' ? undefined : handleSendCandidateToTP}
             onSlotDroppedIn={handleSlotDroppedToTray}
-            hideSet2={isPrecision && session?.mode === 'track'}
+            hideSet2={isPrecision}
             // Tri-state for the thumbnail tier: a handle = read/persist thumbs
             // in `photos/thumbs`; null = resolution failed, generate in memory
             // only; undefined = still resolving (also right after a competition
@@ -1284,8 +1353,8 @@ function AppApi() {
                         onCandidateDropped={set1Handlers.onCandidateDropped}
                         onCrossSetDropRejected={handleCrossSetDropRejected}
                         // Render every photo the set actually holds. A set can
-                        // legitimately carry 10 in landscape (the layout switch
-                        // warns, then permits it), and the PDF prints all 10 as
+                        // legitimately carry 10 in landscape (a full portrait
+                        // set switched over), and the PDF prints all 10 as
                         // 5×2 — so a fixed 3×3 here hid the 10th photo on screen
                         // right up until it appeared on the printed sheet.
                         labels={sheetLabels?.set1 ?? []}
@@ -1662,14 +1731,25 @@ function AppApi() {
         />
       )}
 
-      {labelCheckOpen && labelProblems && (
+      {exportQuestion === 'labels' && labelProblems && (
         <LabelCheckDialog
           problems={labelProblems}
           sheetName={setLabel}
-          onBack={() => setLabelCheckOpen(false)}
+          onBack={() => setExportQuestion(null)}
           onExport={() => {
-            setLabelCheckOpen(false);
-            void handleGeneratePDF(labelProblems);
+            setExportQuestion(null);
+            void handleGeneratePDF({ labels: labelProblems });
+          }}
+        />
+      )}
+
+      {exportQuestion === 'waitingTurning' && (
+        <WaitingTurningDialog
+          count={waitingTurningIds.length}
+          onBack={() => setExportQuestion(null)}
+          onExport={() => {
+            setExportQuestion(null);
+            void handleGeneratePDF({ waitingTurning: waitingTurningIds });
           }}
         />
       )}

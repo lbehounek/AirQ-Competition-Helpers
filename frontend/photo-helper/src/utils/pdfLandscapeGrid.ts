@@ -63,7 +63,9 @@ export function calculateLandscapeGrid(
   // Threshold shared with the on-screen grid (`gridShapeFor`) rather than
   // duplicated: the two are the paper and screen halves of one behaviour, and
   // they drifted once already — precision printed 5×2 while the screen kept a
-  // fixed 3×3, hiding the 10th photo until it turned up on the sheet.
+  // fixed 3×3, hiding the 10th photo until it turned up on the sheet. Precision
+  // turning points end at nine: the export refuses a tenth before it gets here
+  // (`findOverfilledSets`), so no limit is needed on this side.
   const wide = pageCount >= LANDSCAPE_WIDE_AT;
   const cols = wide ? 5 : 3;
   const rows = wide ? 2 : 3;

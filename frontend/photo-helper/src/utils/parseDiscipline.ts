@@ -4,7 +4,7 @@
  * implementation), then applies photo-helper's own fallback chain, because
  * every consumer in this app needs a non-null Discipline:
  *
- *  - `AppApi.tsx` – `isPrecision` flips PDF set2 drop, 9-photo cap, etc.
+ *  - `AppApi.tsx` – `isPrecision` drops set 2, caps turning points at 9, etc.
  *  - `LabelingContext.tsx` – locks labeling to numbers
  *  - `useCompetitionSystem.ts` – gates competition mode + the track-set
  *    title migration (which PERSISTS, so a wrong value corrupts state)
