@@ -101,12 +101,32 @@ const FIXTURES = {
     [`competitions/${A}/`]: null, [`competitions/${B}/photos/`]: null,
     'competitions/comp-photos-only/photos/p1.jpg': 'JPEG',
   },
+  // 2026-12-29: a second tab listed a competition whose photos were still being written.
+  'competitions that are just being opened from a file': {
+    'competitions-index.json': index([]),
+    'opening-projects.json': { ids: ['comp-half', 'comp-empty', 'comp-whole', 'comp-torn', 'comp-nowhere', 7] },
+    'competitions/comp-half/photos/p1.jpg': 'JPEG',
+    'competitions/comp-half/corridors/session.json': untouchedMap({ markers: [{ id: 'm' }] }),
+    'competitions/comp-empty/photos/p1.jpg': 'JPEG', 'competitions/comp-empty/session.json': '',
+    // Whole although still noted: the note could not be removed. Nothing may hide it.
+    'competitions/comp-whole/session.json': session(),
+    'competitions/comp-torn/session.json': '{"half',
+    'competitions/comp-other/photos/p1.jpg': 'JPEG',
+  },
+  'a damaged note about opened competitions': {
+    'opening-projects.json': '{"ids', 'competitions/comp-half/photos/p1.jpg': 'JPEG',
+  },
+  'a note of a wrong shape': {
+    'opening-projects.json': { ids: 'comp-half' }, 'competitions/comp-half/photos/p1.jpg': 'JPEG',
+  },
   'a damaged index and no folders': { 'competitions-index.json': '{' },
   'an index that cannot be read': { 'competitions-index.json/': null, [`competitions/${A}/session.json`]: session() },
 };
 
 /** Ids both implementations must list, where agreeing with each other is not enough. */
 const EXPECTED_IDS = {
+  'competitions that are just being opened from a file': ['comp-other', 'comp-torn', 'comp-whole'],
+  'a damaged note about opened competitions': ['comp-half'],
   // Regression, 2026-12-23: a deleted competition came back named by its raw id.
   'folders that Map Corridors created again after a delete': [],
   'a map session next to other content': [

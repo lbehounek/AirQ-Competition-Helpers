@@ -1,10 +1,11 @@
 /**
  * A second page loads the list while the first one is writing a competition into an
- * empty storage. An empty list is rebuilt from the folders, so the second page takes in
- * a competition that is not finished. This was then reported as opened after a cancel,
- * and stayed in the list for good (review of 2026-12-29).
+ * empty storage. An empty list is rebuilt from the folders. The rebuild leaves out what is
+ * noted as unfinished, but a tab left open since before 2026-12-29 does not know that and
+ * takes it in. This was then reported as opened after a cancel, and stayed in the list
+ * for good (review of 2026-12-29).
  */
-import { loadCompetitionsIndex } from '@airq/competitions';
+import { loadCompetitionsIndex, saveCompetitionsIndex } from '@airq/competitions';
 import type { SafeReadStorage } from '@airq/shared-storage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanUpInterruptedOpenings, defaultLocks, openProject, type CheckedProject, type OpenProjectOptions } from '../src/index';
@@ -56,8 +57,40 @@ describe.each(BACKENDS)('another page loads the list during the writing on $name
   });
   afterEach(() => { backend.dispose(); vi.restoreAllMocks(); });
 
-  /** Load the list as the other page, and make sure that it has taken the folder in. */
-  const takeIn = async () => { expect(await loadList(storage)).toMatchObject([{ id: expect.stringMatching(/^comp-/) }]); };
+  /** What the older page does with an empty list: every folder becomes an entry. */
+  const takeIn = async () => {
+    const { root } = await storage.init();
+    const competitionsDir = await storage.getDirectoryHandle(root, 'competitions', { create: true });
+    const [{ name: id }] = await storage.listDirectory(competitionsDir);
+    const at = OPENED_AT.toISOString();
+    await saveCompetitionsIndex(storage, { root, competitionsDir }, {
+      competitions: [{ id, name: id, createdAt: at, lastModified: at, photoCount: 0, isActive: true }],
+      activeCompetitionId: id,
+      version: 1,
+    });
+  };
+
+  it('a page of this version never lists a competition that is not whole', async () => {
+    const seen: number[] = [];
+    const slow = interrupted(storage, async (step) => {
+      if (!String(step).startsWith('competitions-index') && step !== NOTE) seen.push((await loadList(storage)).length);
+    });
+    const { competition } = as(await openProject(slow, project, options), 'opened');
+    expect(seen.length).toBeGreaterThan(8);
+    expect(new Set(seen)).toEqual(new Set([0]));
+    expect(await loadList(storage)).toEqual([competition]);
+  });
+
+  it('a lost list does not cost a finished competition whose note has stayed', async () => {
+    const { competition: { id } } = as(await openProject(storage, project, options), 'opened');
+    const { root } = await storage.init();
+    await storage.writeJSON(root, NOTE, { ids: [id] });
+    await storage.writeJSON(root, 'competitions-index.json', { competitions: [], activeCompetitionId: null, version: 1 });
+    expect(await cleanUpInterruptedOpenings(storage)).toBe(0);
+    expect(await loadList(storage)).toMatchObject([{ id }]);
+    expect(await cleanUpInterruptedOpenings(storage)).toBe(0);
+    expect((await allFiles(storage))[NOTE]).toEqual({ ids: [] });
+  });
 
   /** No competition is listed, and none of its files is left. */
   async function expectNothingLeft(noted: number) {

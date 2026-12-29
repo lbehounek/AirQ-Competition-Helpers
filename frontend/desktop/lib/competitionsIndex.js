@@ -26,6 +26,8 @@ const {
 } = require('./jsonFile');
 
 const COMPETITIONS_INDEX_FILE = 'competitions-index.json';
+/** Ids of competitions that are just being opened from a file; written by the page. */
+const OPENING_PROJECTS_FILE = 'opening-projects.json';
 const COMPETITION_DIR_PREFIX = 'comp-';
 
 /** Return the value as an indexable object, or `undefined`. */
@@ -152,6 +154,23 @@ function listDirectories(dir) {
 }
 
 /**
+ * Is this competition only half written: noted as being opened from a file, and still
+ * without the editor's session, which is written last? Listed, it would look finished
+ * with photos missing (2026-12-29). The note alone is not enough: when removing it has
+ * failed, the user may have worked in that competition for hours. Returns a predicate.
+ */
+function halfOpened(rootPath, competitionsDir) {
+  const note = readJsonFileResult(path.join(rootPath, OPENING_PROJECTS_FILE));
+  const noted = note.status === 'ok' ? asRecord(note.data)?.ids : undefined;
+  if (!Array.isArray(noted)) return () => false;
+  return (id) => {
+    if (!noted.includes(id)) return false;
+    const session = readJsonFileResult(path.join(competitionsDir, id, 'session.json'));
+    return session.status === 'missing' || (session.reason === 'parse' && session.text === '');
+  };
+}
+
+/**
  * Rebuild the index from the competition folders. `damaged` is the parsed content
  * of an index with some unusable entries (or undefined): its good entries are
  * kept untouched and the rest is recovered.
@@ -165,9 +184,11 @@ function rebuildIndex(rootPath, damaged, now) {
 
   const kept = rawEntries(damaged).filter(isUsableEntry);
   const keptIds = new Set(kept.map((c) => c.id));
+  const isHalfOpened = halfOpened(rootPath, competitionsDir);
   const recovered = listDirectories(competitionsDir)
     // A known id is accepted whatever it is called (the bundled sample).
     .filter((id) => !keptIds.has(id) && (id.startsWith(COMPETITION_DIR_PREFIX) || hints.has(id)))
+    .filter((id) => !isHalfOpened(id))
     .map((id) => describeCompetition(competitionsDir, id, hints.get(id), now))
     .filter(Boolean);
 
@@ -251,4 +272,4 @@ function loadCompetitionsIndex(rootPath, options = {}) {
   }
 }
 
-module.exports = { COMPETITIONS_INDEX_FILE, loadCompetitionsIndex, saveCompetitionsIndex };
+module.exports = { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE, loadCompetitionsIndex, saveCompetitionsIndex };

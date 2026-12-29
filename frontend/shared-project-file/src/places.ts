@@ -6,7 +6,7 @@ import {
   saveCompetitionsIndex,
   type CompetitionMetadata,
 } from '@airq/competitions';
-import { withSessionLock, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
+import { withIndexLock, withSessionLock, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
 
 export const COMPETITIONS_DIR = 'competitions';
 export const SESSION_FILE = 'session.json';
@@ -16,10 +16,6 @@ export const CORRIDORS_DIR = 'corridors';
 /**
  * How the package keeps other tabs out. Order everywhere: a competition first, the
  * list inside it, never two of the same kind.
- *
- * SEAM: `withIndexLock` of `@airq/shared-storage` belongs into `withList` as soon as
- * it is on main (branch fix/one-writer); until then nobody locks the list, so a lock
- * of our own would only pretend to protect it.
  */
 export interface ProjectLocks {
   withCompetition<T>(id: string, run: () => Promise<T>): Promise<T>;
@@ -64,16 +60,15 @@ async function trySessionLock(id: string, run: () => Promise<void>): Promise<boo
 export const defaultLocks: ProjectLocks = {
   withCompetition: withSessionLock,
   tryCompetition: trySessionLock,
-  withList: (run) => run(),
+  withList: withIndexLock,
 };
 
 /**
  * The list of competitions, as far as opening needs it. Each call is one step for
  * everybody else, so the implementation takes the lock of the list by itself.
  *
- * SEAM: with fix/one-writer the main process of the Windows app is the only one who
- * writes the list, so there `add` and `remove` have to ask it instead (`storedList` is
- * refused).
+ * In the Windows app the main process is the only one who writes the list, so there it
+ * is asked instead (`windowsList`); `storedList` would be refused.
  */
 export interface ProjectList {
   /** Names in the list with their ids. Rejects when the list cannot be read. */

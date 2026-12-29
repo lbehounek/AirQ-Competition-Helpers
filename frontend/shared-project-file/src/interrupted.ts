@@ -3,14 +3,13 @@
  *
  * WHY: a failure or a cancel removes what it wrote by itself. A closed window or a
  * power cut cannot, and the photos would take up space with nothing pointing at them.
- * With an empty list it would be worse: the list is then rebuilt from the folders, and
- * half a competition would appear in it. The note lets the next start find them.
+ * The note lets the next start find them, and a list that is being rebuilt from the
+ * folders leave them out.
  *
- * That rebuild can also happen in another page WHILE the competition is being written.
- * So being in the list does not mean finished; only the editor's session, which is
- * written last, does.
+ * An older version of the page, open in another tab, still takes them in. So being in
+ * the list does not mean finished; only the editor's session, which is written last, does.
  */
-import { COMPETITIONS_INDEX_FILE } from '@airq/competitions';
+import { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE } from '@airq/competitions';
 import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage';
 import {
   COMPETITIONS_DIR,
@@ -23,7 +22,8 @@ import {
   type ProjectLocks,
 } from './places';
 
-export const OPENING_FILE = 'opening-projects.json';
+/** Rebuilding an empty list reads it too, and leaves the unfinished ones out. */
+export const OPENING_FILE = OPENING_PROJECTS_FILE;
 
 /** Only ids we give ourselves: the file decides what gets deleted. */
 const COMPETITION_ID = /^comp-[A-Za-z0-9-]+$/;
@@ -67,6 +67,14 @@ export async function listedEntry(storage: SafeReadStorage, root: DirectoryHandl
   if (read.status === 'missing') return undefined;
   const list = read.status === 'ok' ? read.data?.competitions : null;
   return Array.isArray(list) ? list.find((c: ListedEntry | null) => c?.id === id) : null;
+}
+
+/** Is there no list, or an empty one? The next page then rebuilds it from the folders. */
+async function willBeRebuilt(storage: SafeReadStorage, root: DirectoryHandle): Promise<boolean> {
+  const read = await storage.readJSONResult<{ competitions?: unknown } | null>(root, COMPETITIONS_INDEX_FILE);
+  if (read.status === 'missing') return true;
+  const list = read.status === 'ok' ? read.data?.competitions : null;
+  return Array.isArray(list) && list.length === 0;
 }
 
 /** The folder of a competition, or null when there is none. */
@@ -140,6 +148,9 @@ export async function cleanUpInterruptedOpenings(storage: SafeReadStorage, optio
         const state = await stateOf(storage, root, id);
         const listed = await listedEntry(storage, root, id);
         if (state === 'worked-on' || (state === 'whole' && listed)) settled = true;
+        // Complete, and the list is gone: it may be a competition the user has worked in,
+        // with a note that could not be removed. Rebuilding the list brings it back.
+        else if (state === 'whole' && (await willBeRebuilt(storage, root))) settled = false;
         else if (state === 'partial' || listed === undefined) {
           settled = await removeOpening(storage, root, list, id);
           if (settled) removed++;
