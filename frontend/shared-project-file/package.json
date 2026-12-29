@@ -1,0 +1,28 @@
+{
+  "name": "@airq/shared-project-file",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "measure": "playwright test -c playwright.measure.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@airq/competitions": "workspace:*",
+    "@airq/shared-discipline": "workspace:*",
+    "@airq/shared-handoff": "workspace:*",
+    "@airq/shared-storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "25.3.3",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "vitest": "5.0.3"
+  }
+}

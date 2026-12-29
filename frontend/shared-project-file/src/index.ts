@@ -1,0 +1,26 @@
+/**
+ * `@airq/shared-project-file`: a whole competition in one file, and back.
+ *
+ *   const saved = await saveProject(storage, competitionId, { savedBy: { platform: 'web' } });
+ *
+ *   const checked = await checkProjectFile(file);            // writes nothing
+ *   if (checked.status === 'ok') {
+ *     await openProject(storage, checked.project, { fallbackName: 'Soutěž' });
+ *   }
+ *
+ * Nothing here has a screen or a text for the user: every outcome is a typed result.
+ * The format and the reasons for it: docs/architecture/project-file-design.md.
+ */
+export { saveProject, type SaveProjectOptions, type SaveProjectResult, type UnreadablePart } from './saveProject';
+export {
+  checkProjectFile,
+  type CheckedProject,
+  type CheckProjectOptions,
+  type CheckProjectResult,
+} from './checkProject';
+export { openProject, type OpenProjectOptions, type OpenProjectResult } from './openProject';
+export { cleanUpInterruptedOpenings } from './interrupted';
+export type { ProjectProgress } from './cancel';
+export type { PhotoProblem, PhotoProblemReason } from './photos';
+export { defaultLocks, storedList, type ProjectList, type ProjectLocks } from './places';
+export { FORMAT_VERSION } from './documents';
