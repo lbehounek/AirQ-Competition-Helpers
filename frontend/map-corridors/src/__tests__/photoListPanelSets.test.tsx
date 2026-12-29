@@ -58,6 +58,20 @@ describe('PhotoListPanel — split into sets', () => {
     }
   })
 
+  // Review, 2026-12-29: the message promised that renamed photos "are sorted for
+  // you". Only the set was right; the editor adds a moved photo at the end and
+  // labels go by position, so a photo renamed to TP4 was printed as FP.
+  it('says that renaming chooses only the set and the order has to be checked', () => {
+    show(UNNAMED, 'TP 2', cs)
+    const notice = () => screen.getByTestId('turning-photos-to-sort')
+    expect(notice()).toHaveTextContent('určí jen sadu')
+    expect(notice()).toHaveTextContent('Pořadí v sadě pak zkontrolujte v editoru')
+    cleanup()
+    show(UNNAMED, 'TP 2', en)
+    expect(notice()).toHaveTextContent('only chooses the set')
+    expect(notice()).toHaveTextContent('check the order inside the set in the editor')
+  })
+
   it('says nothing when every name says its point, or when there is no split', () => {
     show(NAMED, 'TP 2')
     expect(screen.queryByTestId('turning-photos-to-sort')).toBeNull()

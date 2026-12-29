@@ -162,8 +162,10 @@ resets to north whenever the map is rotated.
 Use the **"Set 2 starts at"** selector at the top of the list and pick a route
 turning point (TP1, TP2, …):
 
-- **Track photos** are split by their position **along the route**: from that TP
-  on they go to **set 2**, before it to **set 1**.
+- **Track photos** are split by the **leg** they belong to: legs from that TP on go
+  to **set 2**, legs before it to **set 1**. It is the same leg the answer sheet
+  prints ("from TP 4"), so a photo close to the chosen TP can still belong to the
+  leg that ends there and to set 1.
 - **Turning-point photos** are split by their **name**, never by where they were
   taken. `SP`, `tp4`, `TP 4` or `TP4 (2).jpg` says which point the photo belongs
   to: points before the chosen TP go to **set 1**, the chosen TP and later ones to
@@ -171,8 +173,12 @@ turning point (TP1, TP2, …):
   has `CP 4`, name the photo `CP4`.
 - A name like `DSC_0123.JPG` does not say any point. A message under the selector
   tells how many such photos there are, and the list shows them under **"Sort in
-  the editor"**. Rename them with the pencil and they are split too; otherwise the
-  editor fills them into the sheets in order and you move them there yourself.
+  the editor"**. Rename them with the pencil and they go to the right set; otherwise
+  the editor fills them into the sheets in order and you move them there yourself.
+- **The name chooses only the set, not the place in it.** The editor prints the
+  labels (SP, TP1 … FP) by position, and a photo you rename later is added at the
+  end of its set. Always check the order of the turning-point photos in the editor
+  and drag them into the order of the route.
 - The chosen TP gets a **scissors badge** on the map, and a **"Set 2"** divider
   appears in the pick groups so you can see the cut.
 - Choose **"No split"** for a single set (the default fill).
@@ -232,6 +238,8 @@ has one. Photos sent from Map Corridors arrive already routed:
 - Set 1 vs Set 2 by the split you chose (or the default fill if none).
   Turning-point photos whose name does not say their point use the default fill
   even with a split: check them and drag them to the right set.
+- **Check the order of the turning-point photos in every set.** Their labels (SP,
+  TP1 … FP) are printed by position, not by the name of the photo.
 - Anything that doesn't fit a full sheet waits in the **candidate tray** below —
   drag it into any open slot.
 
@@ -297,7 +305,7 @@ than a raw error.
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |
-| The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right set in the editor. See [3.6](#36-choose-where-the-sheets-split-rally). |
+| The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right set in the editor. In both cases check the order inside the set in the editor: labels go by position. See [3.6](#36-choose-where-the-sheets-split-rally). |
 | "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
 | *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, click the competition on the left of the top bar and open it from the start page. Nothing is deleted or replaced by an empty competition. |

@@ -69,6 +69,9 @@ document exists to prevent.
   sheets in its normal order, and the map tells the user how many such photos
   there are. That message speaks about names only. It must not say, or hint, that
   a photo does not look like its point or was taken elsewhere.
+- **The name chooses only the set, never the place in it.** Labels go by slot
+  position, and a photo that changes its set is added at the end. The message and
+  the manual must not promise that renaming leaves nothing to check.
 
 ## What the code guarantees
 
