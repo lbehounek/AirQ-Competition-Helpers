@@ -143,7 +143,7 @@ for (const end of ['cancel', 'finish', 'crash'] as const) {
     const started = Date.now();
     expect(await second.evaluate(() => window.projectFile.cleanUp())).toBe(0);
     expect(Date.now() - started).toBeLessThan(4000); // one second, not until the first page is done
-    expect(await second.evaluate(() => window.projectFile.list())).toHaveLength(1);
+    expect(await second.evaluate(() => window.projectFile.list())).toEqual([]); // not half of one
 
     if (end === 'crash') {
       await first.close();

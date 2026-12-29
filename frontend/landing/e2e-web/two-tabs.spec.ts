@@ -340,6 +340,7 @@ test('a new competition on the start page leaves the one open elsewhere alone', 
   const start = await context.newPage()
   await start.goto('/')
   await press(start, 'Začít novou soutěž')
+  await press(start, 'Pokračovat bez uložení')
   await start.getByRole('textbox').fill('Nová')
   await press(start, 'Začít umístěním fotek')
   await start.waitForURL((url) => url.pathname === MAP)

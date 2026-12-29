@@ -70,6 +70,6 @@ describe('layout of the sheets', () => {
   it('the editor still keeps it where this package looks', () => {
     const source = fs.readFileSync(new URL('../../photo-helper/src/contexts/LayoutModeContext.tsx', import.meta.url), 'utf8');
     expect(source).toContain(`localStorage.getItem('${LAYOUT_SETTING}')`);
-    expect(source).toMatch(/return 'landscape';\n\s*\}\);/);
+    expect(source).toMatch(/return 'landscape';\n\}/);
   });
 });

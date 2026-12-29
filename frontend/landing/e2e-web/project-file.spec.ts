@@ -101,7 +101,8 @@ async function measure(page: Page, name: string) {
   for (const [width, height] of SCREENS) {
     await page.setViewportSize({ width, height })
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png` })
-    expect(await overflow(page), `${name} at ${width}`).toEqual([])
+    // An open menu moves to its button a moment after the screen has changed.
+    await expect.poll(() => overflow(page), `${name} at ${width}`).toEqual([])
   }
 }
 
