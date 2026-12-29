@@ -757,6 +757,18 @@ describe('a competition in a file (2026-12-29)', () => {
     expect(find('[data-project-dialog]')).toBeNull()
   })
 
+  it('removes a half-opened competition through the main process before it is shown', async () => {
+    const half = seed('comp-1790000000000-halfxx', { photos: 2 })
+    fs.rmSync(path.join(sessions(), 'competitions', half.id, 'session.json')) // written last, so the crash came before
+    putIndex([seed('open'), half], half.id)
+    fs.writeFileSync(path.join(sessions(), 'opening-projects.json'), JSON.stringify({ ids: [half.id] }))
+    await openPage()
+    expect(ids()).toEqual(['open'])
+    expect(row(half.id)).toBeNull()
+    expect(fs.existsSync(path.join(sessions(), 'competitions', half.id, 'photos', 'p0.jpg'))).toBe(false)
+    expect(readJson<{ ids: string[] }>(path.join(sessions(), 'opening-projects.json')).ids).toEqual([])
+  })
+
   it('saves every row of the library', async () => {
     putIndex([seed('open'), seed('other', { name: 'Loňská' })], 'open')
     await openPage()
