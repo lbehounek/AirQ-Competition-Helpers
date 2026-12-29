@@ -225,10 +225,11 @@ export const isFileReadError = (error: unknown): boolean =>
   ['NotReadableError', 'NotFoundError', 'SecurityError'].includes((error as { name?: string } | null)?.name ?? '');
 
 /**
- * Unpack through the browser. Stops at the first byte over `limit`, whatever size the
- * archive promised.
+ * Unpack through the browser. Stops at the first byte over `limit` or over `budget`,
+ * whatever size the archive promised. Every byte that came out is taken from `budget`
+ * at once, so the work on an entry that turns out to be damaged counts as well.
  */
-async function inflate(packed: Blob, limit: number, signal: AbortSignal | undefined): Promise<{ blob: Blob } & Digest> {
+async function inflate(packed: Blob, limit: number, budget: ReadBudget, signal: AbortSignal | undefined): Promise<{ blob: Blob } & Digest> {
   let stream: ReadableStream<Uint8Array<ArrayBuffer>>;
   try {
     stream = packed.stream().pipeThrough(new DecompressionStream('deflate-raw'));
@@ -245,7 +246,8 @@ async function inflate(packed: Blob, limit: number, signal: AbortSignal | undefi
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > limit) throw new ZipError('too-large', 'The content is larger than allowed');
+      budget.left -= value.length;
+      if (size > limit || budget.left < 0) throw new ZipError('too-large', 'The content is larger than allowed');
       crc = crc32(value, crc);
       chunks.push(value);
     }
@@ -260,25 +262,25 @@ async function inflate(packed: Blob, limit: number, signal: AbortSignal | undefi
 
 /**
  * Read one entry completely and check it against its checksum. `limit` is the most
- * bytes it may have. Every byte is counted into `budget`.
+ * bytes it may have. Every byte read is counted into `budget`, also of a damaged entry:
+ * otherwise a small file could keep the app unpacking for as long as it likes.
  */
 export async function readZipEntry(
   file: Blob,
   entry: ZipEntry,
   { limit, budget, signal }: { limit: number; budget: ReadBudget; signal?: AbortSignal },
 ): Promise<{ blob: Blob } & Digest> {
-  const allowed = Math.min(limit, budget.left);
   const packed = await packedBytes(file, entry);
   let content: { blob: Blob } & Digest;
   if (entry.method === STORED) {
-    if (packed.size > allowed) throw new ZipError('too-large', `${entry.name} is larger than allowed`);
+    if (packed.size > Math.min(limit, budget.left)) throw new ZipError('too-large', `${entry.name} is larger than allowed`);
+    budget.left -= packed.size;
     content = { blob: packed, ...(await digestBlob(packed, signal)) };
   } else if (entry.method === DEFLATED) {
-    content = await inflate(packed, allowed, signal);
+    content = await inflate(packed, limit, budget, signal);
   } else {
     throw damaged(`${entry.name} is packed by an unknown method`);
   }
-  budget.left -= content.blob.size;
   if (content.blob.size !== entry.size || content.crc32 !== entry.crc32) {
     throw damaged(`${entry.name} does not match its checksum`);
   }
@@ -288,5 +290,5 @@ export async function readZipEntry(
 /** Content of an entry that `readZipEntry` has already checked. Reads as little as possible. */
 export async function zipEntryBlob(file: Blob, entry: ZipEntry, signal?: AbortSignal): Promise<Blob> {
   const packed = await packedBytes(file, entry);
-  return entry.method === STORED ? packed : (await inflate(packed, entry.size, signal)).blob;
+  return entry.method === STORED ? packed : (await inflate(packed, entry.size, { left: entry.size }, signal)).blob;
 }

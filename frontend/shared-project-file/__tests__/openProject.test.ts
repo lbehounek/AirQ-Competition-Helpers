@@ -13,7 +13,7 @@ import { listZip, zipEntryBlob } from '../src/zipReader';
 import { archive } from './support/archives';
 import { allFiles, BACKENDS, watched, type Backend } from './support/backends';
 import { precision, rally, store } from './support/competitions';
-import { as, check, OPENED_AT, save } from './support/results';
+import { as, check, noLocks, OPENED_AT, save } from './support/results';
 
 const NOTE = 'opening-projects.json';
 const options: OpenProjectOptions = { fallbackName: 'Soutěž', now: OPENED_AT };
@@ -166,7 +166,7 @@ describe.each(BACKENDS)('opening on $name', ({ create }) => {
 
   it('knows beforehand that there is not enough space', async () => {
     const small = watched(storage, () => { throw new Error('nothing may be written'); }, { usage: 900, quota: 1000 });
-    const list = storedList(storage, { withCompetition: (_id, run) => run(), withList: (run) => run() });
+    const list = storedList(storage, noLocks);
     const result = as(await openProject(small, project, { ...options, list }), 'not-enough-space');
     expect(result).toMatchObject({ freeBytes: 100, cleanedUp: true });
     expect(result.neededBytes).toBeGreaterThan(project.totalBytes);
@@ -184,16 +184,15 @@ describe.each(BACKENDS)('opening on $name', ({ create }) => {
   });
 
   it('writes nothing when the list cannot be read', async () => {
-    const list = { load: async () => { throw new Error('locked'); }, add: vi.fn() };
+    const list = { load: async () => { throw new Error('locked'); }, add: vi.fn(), remove: vi.fn() };
     expect(await openProject(storage, project, { ...options, list })).toEqual({ status: 'list-unavailable', message: 'locked' });
     expect(list.add).not.toHaveBeenCalled();
     expect(await allFiles(storage)).toEqual(before);
   });
 
   it('keeps a competition whose entry was written although the list reported a failure', async () => {
-    const locks: ProjectLocks = { withCompetition: (_id, run) => run(), withList: (run) => run() };
-    const real = storedList(storage, locks);
-    const list = { load: real.load, add: async (entry: Parameters<typeof real.add>[0]) => { await real.add(entry); throw new Error('no answer'); } };
+    const real = storedList(storage, noLocks);
+    const list = { ...real, add: async (entry: Parameters<typeof real.add>[0]) => { await real.add(entry); throw new Error('no answer'); } };
     const { competition } = as(await openProject(storage, project, { ...options, list }), 'opened');
     const { files, noted } = await stored();
     expect(files).toHaveProperty([`competitions/${competition.id}/session.json`]);
@@ -210,15 +209,15 @@ describe.each(BACKENDS)('opening on $name', ({ create }) => {
       log.push(name.split(' ')[0]);
       try { return await run(); } finally { held.pop(); }
     };
-    const locks: ProjectLocks = { withCompetition: (id, run) => hold(`competition ${id}`, run), withList: (run) => hold('list', run) };
+    const locks: ProjectLocks = { ...noLocks, withCompetition: (id, run) => hold(`competition ${id}`, run), withList: (run) => hold('list', run) };
     const seen = watched(storage, (_step, _method, args) => {
       const target = String(args[1]);
       if (target.startsWith('competitions-index') || target === NOTE) expect(held.at(-1)).toBe('list');
       else if (target !== 'competitions') expect(held[0]).toMatch(/^competition comp-/);
     });
     as(await openProject(seen, project, { ...options, locks }), 'opened');
-    // Read the list, note, write (with the list at its end), forget the note.
-    expect(log).toEqual(['list', 'list', 'competition', 'list', 'list']);
+    // Read the list; then under one lock the note, the files and the list; forget the note.
+    expect(log).toEqual(['list', 'competition', 'list', 'list', 'list']);
     expect(held).toEqual([]);
   });
 

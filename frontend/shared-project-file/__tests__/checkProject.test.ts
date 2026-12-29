@@ -64,6 +64,7 @@ describe('packed again by another program', () => {
       { name: '__MACOSX/Závod/photos/._a.jpg', data: 'x' },
     ])],
     ['an old Windows', () => again((e) => ({ ...e, name: `Závod\\${e.name.replaceAll('/', '\\')}` }), [{ name: 'Závod\\Thumbs.db', data: 'x' }])],
+    ['a Mac, a folder with an icon of its own', () => again((e) => ({ ...e, name: `Závod/${e.name}` }), [{ name: 'Závod/Icon\r', data: '' }])],
     ['a command line, with ./ in front', () => again((e) => ({ ...e, name: `./${e.name}` }))],
     ['with a note added', () => again((e) => e, [{ name: 'poznámka.txt', data: 'pro Petra' }, { name: 'old/manifest.json', data: '{}' }])],
   ])('%s', async (_name, make) => {
@@ -99,6 +100,32 @@ describe('saved by a newer version', () => {
     });
   });
 
+  /** Change one value deep in a document of the saved rally. */
+  const withValue = (name: string, path: string, value: string): Blob => {
+    const document = json(name);
+    const keys = path.split('.');
+    const last = keys.pop()!;
+    keys.reduce((at, key) => at[key], document)[last] = value;
+    return name === 'manifest.json' ? changed({}, { manifest: document }) : changed({ [name]: document });
+  };
+
+  // Version 1 will be on people's computers when the next flag or colour is added, and
+  // its reader cannot be changed there. It used to call such a file damaged (2026-12-29).
+  it.each([
+    ['manifest.json', 'discipline'],
+    ['editor.json', 'mode'],
+    ['editor.json', 'layoutMode'],
+    ['editor.json', 'sets.set1.photos.0.flag'],
+    ['editor.json', 'candidates.photos.0.canvasState.labelPosition'],
+    ['editor.json', 'sets.set1.photos.0.canvasState.circle.color'],
+    ['map.json', 'discipline'],
+    ['map.json', 'markers.0.flag'],
+    ['map.json', 'markers.0.sheet'],
+    ['map.json', 'originalRoute'],
+  ])('a value of a closed list it does not know: %s %s', async (name, path) => {
+    expect(await checkProjectFile(withValue(name, path, 'brand-new'))).toEqual({ status: 'newer-format', formatVersion: 1, savedBy: '1.2.3' });
+  });
+
   it('a new optional field opens, and is reported', async () => {
     const editor = { ...json('editor.json'), brandNew: 1 };
     const { project } = as(await checkProjectFile(changed({ 'editor.json': editor, 'extra/thing.bin': 'x' }, { manifest: { mood: 'good' } })), 'ok');
@@ -119,7 +146,7 @@ describe('damaged', () => {
     ['an editor that is not JSON', () => changed({ 'editor.json': '{' })],
     ['an editor that is not UTF-8', () => changed({ 'editor.json': new Uint8Array([0x22, 0xff, 0x22]) })],
     ['an editor of another form', () => changed({ 'editor.json': { sets: [] } })],
-    ['nonsense in an optional field', () => changed({ 'editor.json': { ...json('editor.json'), layoutMode: 'diagonal' } })],
+    ['nonsense in an optional field', () => changed({ 'editor.json': { ...json('editor.json'), layoutMode: 5 } })],
     ['an infinite number', () => changed({ 'editor.json': JSON.stringify(json('editor.json')).replace('1.37', '1e999') })],
     ['an infinite coordinate', () => changed({ 'map.json': JSON.stringify(json('map.json')).replace('[14.1,49.9,null]', '[1e999,49.9,null]') })],
     ['no content at all', () => changed({ 'editor.json': null, 'map.json': null, 'route/original.kml': null })],
@@ -156,6 +183,9 @@ describe('damaged or missing photos', () => {
       return [{ name, data }];
     }))), 'ok');
     expect(project.photoCount).toBe(3);
+    // Space is needed only for what will be written.
+    const texts = good.filter(({ name }) => !name.startsWith('photos/')).reduce((sum, { data }) => sum + data.length, 0);
+    expect(project.totalBytes).toBe(texts + 3 * 3000);
     expect(Object.fromEntries(project.photoProblems.map(({ photoId, reason }) => [photoId, reason]))).toEqual({
       'pm-11111111-2222-3333-4444-555555555555': 'missing',
       [turning]: 'damaged',

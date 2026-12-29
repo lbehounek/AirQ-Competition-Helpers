@@ -164,6 +164,17 @@ describe('reading damaged and hostile archives', () => {
     expect(await problemOf(readZipEntry(bomb, entry, { limit: 1e8, budget: { left: 1000 } }))).toBe('too-large');
   });
 
+  it.each([true, false])('what was read of a damaged entry counts into the limit for everything (packed: %s)', async (deflate) => {
+    const file = archive([{ name: 'a.txt', data: 'x'.repeat(5000), deflate, claim: { crc32: 1 } }]);
+    const [entry] = await listZip(file);
+    const budget = { left: 12_000 };
+    for (const left of [7000, 2000]) {
+      expect(await problemOf(readZipEntry(file, entry, { limit: 1e6, budget }))).toBe('damaged');
+      expect(budget.left).toBe(left);
+    }
+    expect(await problemOf(readZipEntry(file, entry, { limit: 1e6, budget }))).toBe('too-large');
+  });
+
   it('too many entries, before reading them', async () => {
     expect(await problemOf(listZip(archive([good], { endRecord: { count: MAX_ENTRIES + 1 } })))).toBe('too-large');
     expect(await problemOf(listZip(archive([good], { zip64: true, endRecord: { count: 1e12 } })))).toBe('too-large');

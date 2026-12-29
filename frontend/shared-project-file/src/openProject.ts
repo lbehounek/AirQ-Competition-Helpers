@@ -10,7 +10,7 @@ import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
 import type { CheckedProject } from './checkProject';
 import { editorSessionFromDocument, emptyEditorDocument } from './editorDocument';
-import { forgetOpening, isListed, noteOpening, removeUnlisted } from './interrupted';
+import { forgetOpening, listedEntry, noteOpening, removeOpening } from './interrupted';
 import { SPACE_RESERVE_BYTES } from './limits';
 import { mapSessionFromDocument, ORIGINAL_KML_FILE } from './mapDocument';
 import { mapPicksFromDocument } from './mapPicks';
@@ -56,7 +56,7 @@ export type OpenProjectResult =
   /** The list of competitions cannot be read, so nothing was written. */
   | { status: 'list-unavailable'; message: string }
   /**
-   * `cleanedUp: false`: some files stayed, and `cleanUpInterruptedOpenings` will try
+   * `cleanedUp: false`: something stayed, and `cleanUpInterruptedOpenings` will try
    * again. Nothing that existed before was changed either way.
    */
   | { status: 'write-failed'; message: string; cleanedUp: boolean };
@@ -121,6 +121,18 @@ function listEntry({ content }: CheckedProject, name: string, now: string): Comp
 }
 
 /**
+ * After `list.add` has failed: is the finished competition in the list all the same? It
+ * may have been written although the answer got lost, and then deleting its files would
+ * destroy it. Name and discipline are compared because the entry can also be one another
+ * page made from the folder: before the name was there, and always without the
+ * discipline, which decides about the sheets. `null` when the list cannot be read.
+ */
+async function wasAdded(storage: SafeReadStorage, root: DirectoryHandle, { id, name, discipline }: CompetitionMetadata): Promise<boolean | null> {
+  const listed = await listedEntry(storage, root, id).catch(() => null);
+  return listed === null ? null : listed !== undefined && listed.name === name && listed.discipline === discipline;
+}
+
+/**
  * Write the checked file into a new competition and make it the open one. Never
  * rejects; every outcome is a result, and all but `opened` leave the list as it was.
  */
@@ -153,21 +165,27 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
   const { id } = competition;
   let cleanedUp = true; // as long as nothing has been written
   try {
-    await noteOpening(storage, root, id, locks);
     await locks.withCompetition(id, async () => {
+      // Inside the lock: a clean-up of another page would otherwise find a note about a
+      // competition nobody holds, and take it for one left by a crash.
+      await noteOpening(storage, root, id, locks);
+      let complete = false;
       try {
         const all = await storage.getDirectoryHandle(root, COMPETITIONS_DIR, { create: true });
         const dir = await storage.getDirectoryHandle(all, id, { create: true });
         await writeFiles(storage, dir, project, { competitionId: id, name, now: savedNow }, options);
+        complete = true;
         await list.add(competition);
       } catch (error) {
-        // The list may have been written although it reported a failure; then the
-        // competition is whole and open, and deleting its files would destroy it.
-        if ((await isListed(storage, root, id).catch(() => null)) === true) {
+        // Being in the list proves something only once all is written: before that it was
+        // another page that took the half-written folder in (review of 2026-12-29).
+        const added = complete ? await wasAdded(storage, root, competition) : false;
+        if (added) {
           console.warn('The competition is in the list, but adding it reported:', error);
           return;
         }
-        cleanedUp = await removeUnlisted(storage, root, id);
+        // Not knowing is no reason to delete a whole competition; the next start decides.
+        cleanedUp = added === false && (await removeOpening(storage, root, list, id));
         throw error;
       }
     });

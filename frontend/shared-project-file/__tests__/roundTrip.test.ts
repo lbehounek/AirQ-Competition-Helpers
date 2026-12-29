@@ -1,6 +1,6 @@
 /** Save, open on either platform, and compare everything that was stored. */
 import { loadCompetitionsIndex, type CompetitionsIndex } from '@airq/competitions';
-import type { SafeReadStorage } from '@airq/shared-storage';
+import { ElectronStorage, type SafeReadStorage } from '@airq/shared-storage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkProjectFile } from '../src/index';
 import { listZip } from '../src/zipReader';
@@ -94,7 +94,11 @@ describe.each(BACKENDS)('$name', ({ create }) => {
     const { competition } = await open(storage, (await save(storage, original.entry.id)).file, { replaces: original.entry.id });
     expect(competition).toMatchObject({ name: 'Přesné létání', discipline: 'precision', photoCount: 1 });
     const files = await competitionFiles(storage, competition.id);
-    expect(files['session.json']).toEqual(expectedEditor(original.editor!, (files['session.json'] as { id: string }).id));
+    // Its session does not say how the sheets are printed; the file does (`layout.ts`).
+    expect(files['session.json']).toEqual({
+      ...(expectedEditor(original.editor!, (files['session.json'] as { id: string }).id) as object),
+      ...(storage instanceof ElectronStorage ? {} : { layoutMode: 'landscape' }),
+    });
     expect(files['corridors/session.json']).toEqual(expectedMap(original, competition.id));
     expect(Object.keys(files).sort()).toEqual([
       // No `map-picks.json`: the map had not handed anything over.
@@ -191,6 +195,30 @@ describe.each(BACKENDS)('$name', ({ create }) => {
   it('a route whose original text was lost stays marked as such', async () => {
     const { storage } = backend;
     await store(storage, { ...rally(), routes: {} });
+    const saved = await save(storage, rally().entry.id);
+    expect(saved.originalRouteLost).toBe(true);
+    const files = await competitionFiles(storage, (await open(storage, saved.file)).competition.id);
+    expect(files['corridors/session.json']).toMatchObject({ originalKmlFile: 'original-kml.json' });
+    expect(files).not.toHaveProperty('corridors/original-kml.json');
+  });
+
+  it('a GPX from an older version stays a route without a KML', async () => {
+    // Those versions stored an empty text for it. The opened competition then claimed to
+    // have a KML, and the map warned on every export that it is lost (2026-12-29).
+    const { storage } = backend;
+    const { originalKmlFile: _file, ...map } = rally().map!;
+    await store(storage, { ...rally(), map, routes: { 'original-kml.json': { text: '' } } });
+    const saved = await save(storage, rally().entry.id);
+    expect(saved.originalRouteLost).toBe(false);
+    expect((await listZip(saved.file)).map((entry) => entry.name)).not.toContain('route/original.kml');
+    const files = await competitionFiles(storage, (await open(storage, saved.file)).competition.id);
+    expect(files['corridors/session.json']).toMatchObject({ originalKmlFile: null, geojson: map.geojson });
+    expect(files).not.toHaveProperty('corridors/original-kml.json');
+  });
+
+  it('an empty text in a named file is a lost KML', async () => {
+    const { storage } = backend;
+    await store(storage, { ...rally(), routes: { 'original-kml-2.json': { text: '' } } });
     const saved = await save(storage, rally().entry.id);
     expect(saved.originalRouteLost).toBe(true);
     const files = await competitionFiles(storage, (await open(storage, saved.file)).competition.id);

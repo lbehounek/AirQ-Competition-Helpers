@@ -4,7 +4,7 @@ import { MAX_PHOTO_BYTES } from '../src/limits';
 import { saveProject, type ProjectLocks } from '../src/index';
 import { allFiles, BACKENDS, type Backend } from './support/backends';
 import { picture, rally, store, type StoredCompetition } from './support/competitions';
-import { as, check, save, SAVED_AT } from './support/results';
+import { as, check, noLocks, save, SAVED_AT } from './support/results';
 
 const ID = rally().entry.id;
 const options = { savedBy: { platform: 'web' }, now: SAVED_AT };
@@ -140,12 +140,12 @@ describe.each(BACKENDS)('saving on $name', ({ create }) => {
     await store(backend.storage, rally());
     let held = false;
     const locks: ProjectLocks = {
+      ...noLocks,
       withCompetition: async (id, run) => {
         expect(id).toBe(ID);
         held = true;
         try { return await run(); } finally { held = false; }
       },
-      withList: (run) => run(),
     };
     const storage = replacing(backend.storage, 'getPhotoBlob', () => { expect(held).toBe(false); return undefined; });
     const sessions = replacing(storage, 'readJSONResult', (name) => {

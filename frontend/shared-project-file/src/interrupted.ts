@@ -5,10 +5,23 @@
  * power cut cannot, and the photos would take up space with nothing pointing at them.
  * With an empty list it would be worse: the list is then rebuilt from the folders, and
  * half a competition would appear in it. The note lets the next start find them.
+ *
+ * That rebuild can also happen in another page WHILE the competition is being written.
+ * So being in the list does not mean finished; only the editor's session, which is
+ * written last, does.
  */
 import { COMPETITIONS_INDEX_FILE } from '@airq/competitions';
 import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage';
-import { COMPETITIONS_DIR, defaultLocks, existingDir, type ProjectLocks } from './places';
+import {
+  COMPETITIONS_DIR,
+  CORRIDORS_DIR,
+  SESSION_FILE,
+  defaultLocks,
+  existingDir,
+  storedList,
+  type ProjectList,
+  type ProjectLocks,
+} from './places';
 
 export const OPENING_FILE = 'opening-projects.json';
 
@@ -41,32 +54,43 @@ export async function forgetOpening(storage: SafeReadStorage, root: DirectoryHan
   }
 }
 
+/** What the list says about one competition; it comes from a file, so nothing is certain. */
+type ListedEntry = { id?: unknown; name?: unknown; discipline?: unknown };
+
 /**
- * Is the competition in the list? Read from the file as it is, because loading the
- * list the usual way may rebuild it from the very folders in question. `null` when it
- * cannot be told, and then nothing may be deleted.
+ * The entry of a competition, read from the file as it is, because loading the list the
+ * usual way may rebuild it from the very folders in question. `undefined` when it is not
+ * in the list, `null` when that cannot be told.
  */
-export async function isListed(storage: SafeReadStorage, root: DirectoryHandle, id: string): Promise<boolean | null> {
+export async function listedEntry(storage: SafeReadStorage, root: DirectoryHandle, id: string): Promise<ListedEntry | undefined | null> {
   const read = await storage.readJSONResult<{ competitions?: unknown } | null>(root, COMPETITIONS_INDEX_FILE);
-  if (read.status === 'missing') return false;
+  if (read.status === 'missing') return undefined;
   const list = read.status === 'ok' ? read.data?.competitions : null;
-  return Array.isArray(list) ? list.some((c: { id?: unknown } | null) => c?.id === id) : null;
+  return Array.isArray(list) ? list.find((c: ListedEntry | null) => c?.id === id) : null;
+}
+
+/** The folder of a competition, or null when there is none. */
+async function folderOf(storage: SafeReadStorage, root: DirectoryHandle, id: string): Promise<DirectoryHandle | null> {
+  const all = await existingDir(storage, root, COMPETITIONS_DIR);
+  return all && existingDir(storage, all, id);
 }
 
 /**
- * Remove the files of a competition that is not in the list. True when nothing is
- * left. The empty folder stays: the storage has no way to remove it, and it never
- * shows up as a competition.
+ * Remove a competition that was not finished: its files, and its entry if another page
+ * has taken it into the list. True when nothing is left. The empty folder stays: the
+ * storage has no way to remove it, and it never shows up as a competition.
  */
-export async function removeUnlisted(storage: SafeReadStorage, root: DirectoryHandle, id: string): Promise<boolean> {
+export async function removeOpening(storage: SafeReadStorage, root: DirectoryHandle, list: ProjectList, id: string): Promise<boolean> {
   try {
-    if ((await isListed(storage, root, id)) !== false) return false;
-    const all = await existingDir(storage, root, COMPETITIONS_DIR);
-    const dir = all && (await existingDir(storage, all, id));
-    if (!dir) return true;
-    await storage.clearDirectory(dir);
+    // The files first. The other way round, a page loading the list in between would
+    // take the folder in again.
+    const dir = await folderOf(storage, root, id);
+    if (dir) await storage.clearDirectory(dir);
     // The browser's storage ignores a file it cannot delete, so look.
-    return (await storage.listDirectory(dir)).length === 0;
+    const emptied = !dir || (await storage.listDirectory(dir)).length === 0;
+    const listed = await listedEntry(storage, root, id);
+    if (listed) await list.remove(id);
+    return emptied && listed !== null;
   } catch (error) {
     console.warn('An unfinished competition could not be removed:', error);
     return false;
@@ -74,23 +98,54 @@ export async function removeUnlisted(storage: SafeReadStorage, root: DirectoryHa
 }
 
 /**
+ * How far the writing of a competition got.
+ * - `whole`    everything is there, or it cannot be told: then nothing may be deleted
+ * - `worked-on` not whole, but somebody has already worked with it on the map
+ * - `partial`  what an interrupted opening leaves behind
+ */
+async function stateOf(storage: SafeReadStorage, root: DirectoryHandle, id: string): Promise<'whole' | 'worked-on' | 'partial'> {
+  const dir = await folderOf(storage, root, id);
+  if (!dir) return 'partial';
+  const session = await storage.readJSONResult<unknown>(dir, SESSION_FILE);
+  // An empty file is what a browser leaves when it dies while creating one.
+  const written = session.status !== 'missing' && !(session.status === 'unreadable' && session.reason === 'parse' && session.text === '');
+  if (written) return 'whole';
+  // The editor does not open a competition without its session, the map does. It counts
+  // every change in `version`, which is 1 in what is written here.
+  const mapDir = await existingDir(storage, dir, CORRIDORS_DIR);
+  const map = mapDir ? await storage.readJSONResult<{ version?: unknown } | null>(mapDir, SESSION_FILE) : null;
+  return map?.status === 'ok' && Number(map.data?.version) > 1 ? 'worked-on' : 'partial';
+}
+
+export interface CleanUpOptions {
+  locks?: ProjectLocks;
+  list?: ProjectList;
+}
+
+/**
  * Remove what an interrupted opening left behind. Call it at the start BEFORE the list
  * is loaded for the first time. Resolves to the number of competitions removed; never
- * rejects, and without any note it reads one small file and ends.
+ * rejects, and without any note it reads one small file and ends. For a page that is
+ * opening a competition right now it waits a second at most.
  */
-export async function cleanUpInterruptedOpenings(storage: SafeReadStorage, locks: ProjectLocks = defaultLocks): Promise<number> {
+export async function cleanUpInterruptedOpenings(storage: SafeReadStorage, options: CleanUpOptions = {}): Promise<number> {
+  const { locks = defaultLocks, list = storedList(storage, locks) } = options;
   let removed = 0;
   try {
     const { root } = await storage.init();
     for (const id of await notedIds(storage, root)) {
-      // Another tab may be opening it right now; it holds the lock until it has finished.
-      const done = await locks.withCompetition(id, async () => {
-        if ((await isListed(storage, root, id)) === true) return true;
-        const gone = await removeUnlisted(storage, root, id);
-        if (gone) removed++;
-        return gone;
+      let settled = false;
+      // Whoever is opening it holds the lock until it has finished, and settles it itself.
+      await locks.tryCompetition(id, async () => {
+        const state = await stateOf(storage, root, id);
+        const listed = await listedEntry(storage, root, id);
+        if (state === 'worked-on' || (state === 'whole' && listed)) settled = true;
+        else if (state === 'partial' || listed === undefined) {
+          settled = await removeOpening(storage, root, list, id);
+          if (settled) removed++;
+        }
       });
-      if (done) await forgetOpening(storage, root, id, locks);
+      if (settled) await forgetOpening(storage, root, id, locks);
     }
   } catch (error) {
     console.warn('Unfinished competitions were not cleaned up:', error);

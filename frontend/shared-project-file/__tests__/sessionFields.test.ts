@@ -6,6 +6,12 @@
  * it. Add it to the matching shape in `src/documents.ts` (an optional field needs no
  * new version of the format), and to `support/competitions.ts`, so that the round trip
  * covers it. Only if it means nothing on another computer, add it there as `leftOut`.
+ *
+ * IF IT FAILS after you added a VALUE to a closed list (a flag, a colour, a discipline):
+ * add it to the same `oneOf` there. The version of the format stays. An app without the
+ * value says about a file that uses it "saved by a newer version", not "damaged"
+ * (`UnknownValueError`), and still opens all the others. Raise `FORMAT_VERSION` only when
+ * an existing field or value starts to mean something else, or disappears.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -139,7 +145,7 @@ describe.each(COMPARED)('$what', ({ file, type, shape, sample, notInType }) => {
 
   it('has no field nobody decided about', () => {
     expect(inType.length).toBeGreaterThan(4); // a type that was not found has none
-    expect([...pathsInType].filter((at) => !known.has(at))).toEqual([]);
+    expect([...pathsInType].filter((at) => !known.has(at)), 'a new field; see the top of this file').toEqual([]);
   });
 
   it('has no value the format refuses', () => {
@@ -147,7 +153,7 @@ describe.each(COMPARED)('$what', ({ file, type, shape, sample, notInType }) => {
       const allowed = known.get(at)?.values;
       return allowed ? values.filter((value) => !allowed.includes(value)).map((value) => `${at}: ${value}`) : [];
     });
-    expect(refused).toEqual([]);
+    expect(refused, 'a new value of a closed list; see the top of this file').toEqual([]);
   });
 
   it('is not listed with fields that do not exist', () => {

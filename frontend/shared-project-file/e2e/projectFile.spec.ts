@@ -112,3 +112,57 @@ test('a page closed in the middle is cleaned up at the next start', async ({ pag
   expect(note).toEqual({ ids: [] });
   expect(before).toHaveProperty([`competitions/${precision().entry.id}/session.json`]);
 });
+
+// The browser data are gone, the user opens the backup, and a second start page is opened
+// meanwhile. It took the half-written folder into the list for good (2026-12-29).
+for (const end of ['cancel', 'finish', 'crash'] as const) {
+  test(`a second page loads the empty list during the writing, then: ${end}`, async ({ page, browser }, info) => {
+    await visit(page);
+    await page.evaluate(() => window.projectFile.storeBoth());
+    const path = info.outputPath('saved.zip');
+    await saveToDisk(page, path);
+
+    const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+    const [first, second] = [await context.newPage(), await context.newPage()];
+    await visit(first);
+    await visit(second);
+    await first.setInputFiles('#file', path);
+    // Stops before the sixth file (the note and four photos are written) until told to go on.
+    const opening = first.evaluate((cancelAt) => {
+      const save = FileSystemWritableFileStream.prototype.close;
+      let written = 0;
+      const wait = new Promise<void>((resolve) => Object.assign(window, { goOn: resolve }));
+      FileSystemWritableFileStream.prototype.close = async function close(this: FileSystemWritableFileStream) {
+        if (++written === 6) { Object.assign(window, { stopped: true }); await wait; }
+        await save.call(this);
+      };
+      return window.projectFile.open({ cancelAt });
+    }, end === 'cancel' ? 5 : undefined).catch(() => null); // the page is closed in one of the cases
+    await first.waitForFunction(() => 'stopped' in window);
+
+    const started = Date.now();
+    expect(await second.evaluate(() => window.projectFile.cleanUp())).toBe(0);
+    expect(Date.now() - started).toBeLessThan(4000); // one second, not until the first page is done
+    expect(await second.evaluate(() => window.projectFile.list())).toHaveLength(1);
+
+    if (end === 'crash') {
+      await first.close();
+      // At once: the browser frees the lock of a closed page only a moment later.
+      expect(await second.evaluate(() => window.projectFile.cleanUp())).toBe(1);
+    } else {
+      await first.evaluate(() => (window as unknown as { goOn(): void }).goOn());
+      expect(await opening).toMatchObject(end === 'cancel' ? { status: 'cancelled', cleanedUp: true } : { status: 'opened' });
+      expect(await second.evaluate(() => window.projectFile.cleanUp())).toBe(0);
+    }
+    const listed = await second.evaluate(() => window.projectFile.list());
+    const stored = Object.keys(await allFiles(second)).filter((name) => name.startsWith('competitions/'));
+    if (end === 'finish') {
+      expect(listed).toMatchObject([{ name: rally().entry.name, discipline: 'rally', photoCount: 2 }]);
+      expect(stored.filter((name) => name.includes('/photos/'))).toHaveLength(7);
+    } else {
+      expect(listed).toEqual([]);
+      expect(stored).toEqual([]);
+    }
+    await context.close();
+  });
+}

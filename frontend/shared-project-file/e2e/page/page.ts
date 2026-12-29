@@ -2,6 +2,7 @@
  * The package in a real browser, without any screen. The tests call `projectFile` and
  * save and choose files the way the apps will: by a download and a file input.
  */
+import { loadCompetitionsIndex } from '@airq/competitions';
 import { initStorage, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
 import { checkProjectFile, cleanUpInterruptedOpenings, openProject, saveProject } from '../../src/index';
 import { picture, precision, rally, store } from '../../__tests__/support/competitions';
@@ -65,6 +66,13 @@ const projectFile = {
   },
 
   cleanUp: () => cleanUpInterruptedOpenings(storage),
+
+  /** Load the list as the start page does, which may rebuild it from the folders. */
+  async list() {
+    const { root } = await storage.init();
+    const competitionsDir = await storage.getDirectoryHandle(root, 'competitions', { create: true });
+    return (await loadCompetitionsIndex(storage, { root, competitionsDir })).index.competitions;
+  },
 
   /** Fill a competition with `count` photos of `megabytes` each, for the measurement. */
   async storeLarge(count: number, megabytes: number): Promise<string> {

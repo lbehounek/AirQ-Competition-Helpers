@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
+import { editorDocument, manifestShape, mapDocument } from '../src/documents';
 import { BACKENDS, competitionFiles, type Backend } from './support/backends';
 import { check, open } from './support/results';
 
@@ -27,5 +28,43 @@ describe.each(BACKENDS)('a file of version 1 on $name', ({ create }) => {
       .replaceAll(competition.id, 'COMPETITION')
       .replaceAll((files['session.json'] as { id: string }).id, 'SESSION');
     expect(JSON.parse(opened)).toEqual(JSON.parse(fixture('format-1.opened.json').toString()));
+  });
+});
+
+/**
+ * Closed lists as they were in version 1. A value may be added in `src/documents.ts`
+ * without changing this. One listed here may never disappear from there: files that
+ * contain it exist, and they would stop opening.
+ */
+const FLAGS = ['pick', 'pick-track', 'pick-turning', 'neutral', 'reject'];
+const VALUES = {
+  editor: {
+    mode: ['track', 'turningpoint'],
+    layoutMode: ['landscape', 'portrait'],
+    'sets.set1.photos[].flag': FLAGS,
+    'candidates.photos[].flag': FLAGS,
+    'sets.set1.photos[].canvasState.labelPosition': ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+    'sets.set1.photos[].canvasState.circle.color': ['white', 'red', 'yellow'],
+  },
+  map: {
+    discipline: ['precision', 'rally'],
+    'markers[].flag': ['pick', 'pick-track', 'pick-turning', 'reject'],
+    'markers[].sheet': ['set1', 'set2'],
+    originalRoute: ['kept', 'none', 'lost'],
+  },
+  manifest: { discipline: ['precision', 'rally'], format: ['airq-project'] },
+};
+
+describe('closed lists', () => {
+  it.each([
+    ['editor', editorDocument, VALUES.editor],
+    ['map', mapDocument, VALUES.map],
+    ['manifest', manifestShape, VALUES.manifest],
+  ] as const)('every value of version 1 is still known: %s', (_name, shape, values) => {
+    const known = new Map(shape.fields('').map((field) => [field.path, field.values ?? []]));
+    for (const [path, expected] of Object.entries(values)) expect(known.get(path), path).toEqual(expect.arrayContaining(expected));
+    // Nothing forgotten above: the same fields as in the sheets on screen repeat in the others.
+    const lists = [...known].filter(([path, list]) => list.length > 0 && !/^(?:sets\.set2|setsTrack|setsTurning|candidates.*canvasState)/.test(path));
+    expect(lists.map(([path]) => path).sort()).toEqual(Object.keys(values).sort());
   });
 });

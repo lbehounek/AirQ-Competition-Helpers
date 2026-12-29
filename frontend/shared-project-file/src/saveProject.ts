@@ -14,10 +14,12 @@ import {
   photoPath,
   storedListEntry,
   type EditorDocument,
+  type LayoutMode,
   type Manifest,
   type MapDocument,
 } from './documents';
 import { editorDocumentFromSession } from './editorDocument';
+import { layoutOfThisComputer } from './layout';
 import { MAX_MANIFEST_BYTES, MAX_PHOTO_BYTES, MAX_TEXT_BYTES } from './limits';
 import { mapDocumentFromSession, ORIGINAL_KML_FILE, ORIGINAL_KML_FILES } from './mapDocument';
 import { projectFileName } from './names';
@@ -33,12 +35,18 @@ import {
   messageOf,
   type ProjectLocks,
 } from './places';
-import { ShapeError, type ReadNotes } from './shapes';
+import { newNotes, ShapeError, type PhotoName, type ReadNotes } from './shapes';
 import { createZip, ZipTooLargeError, type ZipInput } from './zipWriter';
 
 export interface SaveProjectOptions {
   /** What saves it, written into the file: `web` or `windows`, and the version. */
   savedBy: { platform: string; appVersion?: string };
+  /**
+   * The layout the editor shows, used when the session does not have one. The editor
+   * has to pass it. On the web other pages may leave it out, it is then read from the
+   * settings of the browser; on Windows they cannot know it (`layoutUnknown`).
+   */
+  layoutMode?: LayoutMode;
   signal?: AbortSignal;
   onProgress?: (progress: ProjectProgress) => void;
   now?: Date;
@@ -47,6 +55,9 @@ export interface SaveProjectOptions {
 
 /** A part of the competition that is there and cannot be read. */
 export type UnreadablePart = 'editor' | 'map' | 'route' | 'map-picks';
+
+/** A part of the competition that lost single values. */
+export type LossyPart = 'editor' | 'map' | 'list';
 
 export type SaveProjectResult =
   | {
@@ -61,6 +72,18 @@ export type SaveProjectResult =
       photoCount: number;
       /** Photos that are not in the file. Never empty silently: tell the user. */
       photoProblems: PhotoProblem[];
+      /**
+       * Photos in the file whose crop, letter or another value was nonsense and is not
+       * saved, each once. Tell the user: they will look different after opening.
+       */
+      editsLost: PhotoName[];
+      /** The same for values that belong to no photo: which parts. Tell the user. */
+      valuesLost: LossyPart[];
+      /**
+       * The sheets may be printed in the other layout after opening, because this page
+       * cannot find out which one is used. Tell the user.
+       */
+      layoutUnknown: boolean;
       /** The route is there, but the text of the KML it came from is not. */
       originalRouteLost: boolean;
       /** Fields nobody decided about, or with nonsense in them. For the log. */
@@ -116,7 +139,10 @@ async function readRoute(storage: SafeReadStorage, dir: DirectoryHandle, session
     throw error;
   });
   const text = (stored as { text?: unknown } | null | undefined)?.text;
-  return typeof text === 'string' ? { state: 'kept' as const, text } : { state: 'lost' as const, text: null };
+  // Versions before the field `originalKmlFile` stored an empty text for a GPX. In a
+  // named file an empty text is a lost one. The map tells them apart in the same way.
+  if (text === '' && originalKmlFile === undefined) return { state: 'none' as const, text: null };
+  return typeof text === 'string' && text !== '' ? { state: 'kept' as const, text } : { state: 'lost' as const, text: null };
 }
 
 interface StoredCompetition {
@@ -128,9 +154,13 @@ interface StoredCompetition {
 }
 
 /** Read both sessions and what belongs to them. */
-async function readCompetition(storage: SafeReadStorage, dir: DirectoryHandle, notes: ReadNotes): Promise<StoredCompetition> {
+async function readCompetition(
+  storage: SafeReadStorage,
+  dir: DirectoryHandle,
+  notes: Record<LossyPart, ReadNotes>,
+): Promise<StoredCompetition> {
   const editorSession = await readPart(storage, dir, SESSION_FILE, 'editor');
-  const editor = editorSession === undefined ? null : convert('editor', () => editorDocumentFromSession(editorSession, notes));
+  const editor = editorSession === undefined ? null : convert('editor', () => editorDocumentFromSession(editorSession, notes.editor));
   const name = (editorSession as { competition_name?: unknown } | undefined)?.competition_name;
   const nameInSession = typeof name === 'string' && name.trim() ? name : undefined;
 
@@ -139,15 +169,15 @@ async function readCompetition(storage: SafeReadStorage, dir: DirectoryHandle, n
   if (!mapDir || mapSession === undefined) return { editor, map: null, route: null, nameInSession };
 
   // The shape first: the route is looked up by a field of the session.
-  convert('map', () => mapDocumentFromSession(mapSession, { picks: undefined, originalRoute: 'none' }, { ...notes, leftBehind: new Set() }));
+  convert('map', () => mapDocumentFromSession(mapSession, { picks: undefined, originalRoute: 'none' }, newNotes(true)));
   const route = await readRoute(storage, mapDir, mapSession);
   const picks = await readPart(storage, dir, MAP_PICKS_FILENAME, 'map-picks').catch((error: unknown) => {
     // The map writes this file again by itself, so a damaged one must not stop a backup.
     if (!(error instanceof UnreadableError) || error.reason === 'io') throw error;
-    notes.leftBehind.add(MAP_PICKS_FILENAME);
+    notes.map.leftBehind.add(MAP_PICKS_FILENAME);
     return { picks: [] };
   });
-  const map = convert('map', () => mapDocumentFromSession(mapSession, { picks, originalRoute: route.state }, notes));
+  const map = convert('map', () => mapDocumentFromSession(mapSession, { picks, originalRoute: route.state }, notes.map));
   return { editor, map, route: route.text, nameInSession };
 }
 
@@ -163,12 +193,12 @@ async function textEntry(name: string, content: string, limit = MAX_TEXT_BYTES):
 async function photoEntry(
   storage: SafeReadStorage,
   dir: DirectoryHandle | null,
-  photoId: string,
+  { photoId, storedId }: { photoId: string; storedId: string },
   signal: AbortSignal | undefined,
 ): Promise<ZipInput | PhotoProblem['reason']> {
   if (!dir) return 'missing';
   try {
-    const data = await storage.getPhotoBlob(dir, photoId);
+    const data = await storage.getPhotoBlob(dir, storedId);
     if (data.size > MAX_PHOTO_BYTES) return 'too-large';
     const { crc32: crc, head } = await digestBlob(data, signal);
     const type = photoType(head);
@@ -179,6 +209,17 @@ async function photoEntry(
   }
 }
 
+/** What was lost while reading, sorted for the user and for the log. */
+function losses(notes: Record<LossyPart, ReadNotes>) {
+  const parts = Object.entries(notes) as Array<[LossyPart, ReadNotes]>;
+  const lost = parts.flatMap(([, note]) => note.lost);
+  return {
+    editsLost: [...new Map(lost.flatMap(({ photo }) => (photo ? [[photo.photoId, photo]] : []))).values()],
+    valuesLost: parts.filter(([, note]) => note.lost.some(({ photo }) => !photo)).map(([part]) => part),
+    leftBehind: [...new Set(parts.flatMap(([, note]) => [...note.leftBehind]))].sort(),
+  };
+}
+
 /**
  * Save the competition `id` into one file. Never rejects; every outcome is a result.
  *
@@ -187,7 +228,7 @@ async function photoEntry(
  */
 export async function saveProject(storage: SafeReadStorage, id: string, options: SaveProjectOptions): Promise<SaveProjectResult> {
   const { savedBy, signal, onProgress, now = new Date(), locks = defaultLocks } = options;
-  const notes: ReadNotes = { tolerant: true, leftBehind: new Set() };
+  const notes = { editor: newNotes(true), map: newNotes(true), list: newNotes(true) };
   try {
     stopIfCancelled(signal);
     const { root } = await storage.init();
@@ -202,10 +243,11 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
 
     // Null also when the list cannot be read: a backup is needed most of all then.
     const listed = await findCompetition(storage, root, id);
-    const entry = storedListEntry.read({ ...listed, name: listed?.name || stored.nameInSession || id }, 'list', notes);
+    const entry = storedListEntry.read({ ...listed, name: listed?.name || stored.nameInSession || id }, 'list', notes.list);
+    const layoutMode = stored.editor?.layoutMode ?? options.layoutMode ?? layoutOfThisComputer();
 
     const entries = [
-      ...(stored.editor ? [await textEntry(EDITOR_PATH, JSON.stringify(stored.editor))] : []),
+      ...(stored.editor ? [await textEntry(EDITOR_PATH, JSON.stringify({ ...stored.editor, layoutMode }))] : []),
       ...(stored.map ? [await textEntry(MAP_PATH, JSON.stringify(stored.map))] : []),
       ...(stored.route !== null ? [await textEntry(ROUTE_PATH, stored.route)] : []),
     ];
@@ -213,12 +255,17 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
 
     const photosDir = await existingDir(storage, dir, PHOTOS_DIR);
     const wanted = wantedPhotos(stored.editor, stored.map);
+    const storedIds = new Map([...notes.editor.renamed, ...notes.map.renamed]);
     const photoProblems: PhotoProblem[] = [];
+    // A photo whose record on the map is of no use, and which is nowhere else either.
+    for (const photo of [...notes.editor.dropped, ...notes.map.dropped]) {
+      if (!wanted.has(photo.photoId)) photoProblems.push({ ...photo, reason: 'unusable' });
+    }
     let done = 0;
     onProgress?.({ phase: 'reading', done, total: wanted.size });
     for (const [photoId, filename] of wanted) {
       stopIfCancelled(signal);
-      const result = await photoEntry(storage, photosDir, photoId, signal);
+      const result = await photoEntry(storage, photosDir, { photoId, storedId: storedIds.get(photoId) ?? photoId }, signal);
       if (typeof result === 'string') photoProblems.push({ photoId, filename, reason: result });
       else entries.push(result);
       onProgress?.({ phase: 'reading', done: ++done, total: wanted.size });
@@ -245,7 +292,8 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
       photoCount: entries.length - documents,
       photoProblems,
       originalRouteLost: stored.map?.originalRoute === 'lost',
-      leftBehind: [...notes.leftBehind].sort(),
+      layoutUnknown: stored.editor !== null && layoutMode === undefined,
+      ...losses(notes),
     };
   } catch (error) {
     if (error instanceof CancelledError) return { status: 'cancelled' };

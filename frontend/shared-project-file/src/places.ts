@@ -2,6 +2,7 @@
 import {
   addCompetition,
   loadCompetitionsIndex,
+  removeCompetition,
   saveCompetitionsIndex,
   type CompetitionMetadata,
 } from '@airq/competitions';
@@ -22,11 +23,47 @@ export const CORRIDORS_DIR = 'corridors';
  */
 export interface ProjectLocks {
   withCompetition<T>(id: string, run: () => Promise<T>): Promise<T>;
+  /**
+   * The same lock for somebody in a hurry. False, and `run` was not called, when another
+   * page keeps it: the clean-up must not hold up a second start page for as long as the
+   * first one writes a competition.
+   */
+  tryCompetition(id: string, run: () => Promise<void>): Promise<boolean>;
   withList<T>(run: () => Promise<T>): Promise<T>;
+}
+
+/**
+ * How long the clean-up waits. Not zero: after a reload the browser needs a moment to
+ * free the lock of the page that is gone, and that is just when there is work to do.
+ */
+const TRY_MS = 1000;
+
+/** `withSessionLock` with a short wait. It has no such form, so the name of its lock is here again. */
+async function trySessionLock(id: string, run: () => Promise<void>): Promise<boolean> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks) {
+    await run();
+    return true;
+  }
+  const waiting = new AbortController();
+  const timer = setTimeout(() => waiting.abort(), TRY_MS);
+  let started = false;
+  try {
+    await locks.request(`airq-session-${id}`, { signal: waiting.signal }, async () => {
+      started = true;
+      clearTimeout(timer);
+      await run();
+    });
+    return true;
+  } catch (error) {
+    if (started) throw error; // it comes from `run`, not from the waiting
+    return false;
+  }
 }
 
 export const defaultLocks: ProjectLocks = {
   withCompetition: withSessionLock,
+  tryCompetition: trySessionLock,
   withList: (run) => run(),
 };
 
@@ -35,13 +72,20 @@ export const defaultLocks: ProjectLocks = {
  * everybody else, so the implementation takes the lock of the list by itself.
  *
  * SEAM: with fix/one-writer the main process of the Windows app is the only one who
- * writes the list, so there `add` has to ask it instead (`storedList` is refused).
+ * writes the list, so there `add` and `remove` have to ask it instead (`storedList` is
+ * refused).
  */
 export interface ProjectList {
   /** Names in the list with their ids. Rejects when the list cannot be read. */
   load(): Promise<Array<Pick<CompetitionMetadata, 'id' | 'name'>>>;
   /** Add the finished competition and make it the open one. */
   add(entry: CompetitionMetadata): Promise<void>;
+  /**
+   * Take a competition out whose files are already gone. Needed although only a finished
+   * one is ever added: an empty list is rebuilt from the folders by whichever page loads
+   * it, and takes in one that is just being written.
+   */
+  remove(id: string): Promise<void>;
 }
 
 /** The list kept in a file of the storage. */
@@ -60,6 +104,10 @@ export function storedList(storage: SafeReadStorage, locks: ProjectLocks): Proje
       // now. Without the filter the first competition would be listed twice.
       const competitions = index.competitions.filter((c) => c.id !== entry.id);
       await saveCompetitionsIndex(storage, location, addCompetition({ ...index, competitions }, entry));
+    }),
+    remove: (id) => locks.withList(async () => {
+      const { location, index } = await read();
+      await saveCompetitionsIndex(storage, location, removeCompetition(index, id).index);
     }),
   };
 }

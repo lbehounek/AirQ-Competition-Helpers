@@ -24,7 +24,7 @@ import { crcText, type Digest } from './crc32';
 import { MAX_MANIFEST_BYTES, MAX_PHOTO_BYTES, MAX_TEXT_BYTES, MAX_TOTAL_BYTES } from './limits';
 import { photoType, wantedPhotos, type PhotoProblem } from './photos';
 import { messageOf } from './places';
-import { ShapeError, type ReadNotes, type Shape } from './shapes';
+import { newNotes, ShapeError, UnknownValueError, type ReadNotes, type Shape } from './shapes';
 import { isFileReadError, listZip, readZipEntry, ZipError, type ReadBudget, type ZipEntry } from './zipReader';
 
 /** A photo of the file that passed every check. */
@@ -66,7 +66,10 @@ export type CheckProjectResult =
   | { status: 'ok'; project: CheckedProject }
   /** Something else: another ZIP, a picture, a document. */
   | { status: 'not-a-project' }
-  /** Saved by a newer version of the app, which has to be updated first. */
+  /**
+   * Saved by a newer version of the app, so this one has to be updated first. The format
+   * may be the same one: also when the file uses a value this version does not know.
+   */
   | { status: 'newer-format'; formatVersion: number; savedBy?: string }
   /** Ours, but not whole. `message` is for the log. */
   | { status: 'damaged'; message: string }
@@ -93,9 +96,12 @@ class CheckError extends Error {
 }
 const damaged = (message: string) => new CheckError({ status: 'damaged', message });
 
-/** Files the systems add on their own when a folder is packed again. */
+/**
+ * Files the systems add on their own when a folder is packed again. `Icon` with a
+ * carriage return is how macOS keeps the icon of a folder, and really is a file name.
+ */
 const isSystemFile = (path: string): boolean =>
-  path.startsWith('__MACOSX/') || /(?:^|\/)(?:\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini)$/i.test(path);
+  path.startsWith('__MACOSX/') || /(?:^|\/)(?:\.DS_Store|\._[^/]*|Icon\r|Thumbs\.db|desktop\.ini)$/i.test(path);
 
 /**
  * A path that could lead out of a folder. We never use a path of the archive for
@@ -136,8 +142,14 @@ function projectFiles(entries: readonly ZipEntry[]): Map<string, ZipEntry> {
   return byPath;
 }
 
-/** Parse and check one JSON file of the project. */
-function parse<T>(name: string, text: string, shape: Shape<T>, notes: ReadNotes): T {
+/** What a file says about its own origin, as the result `newer-format`. */
+type NewerFormat = Extract<CheckProjectResult, { status: 'newer-format' }>;
+
+/**
+ * Parse and check one JSON file of the project. `newer` is the answer when it has a
+ * value this version does not know.
+ */
+function parse<T>(name: string, text: string, shape: Shape<T>, { notes, newer }: { notes: ReadNotes; newer: NewerFormat }): T {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -147,6 +159,7 @@ function parse<T>(name: string, text: string, shape: Shape<T>, notes: ReadNotes)
   try {
     return shape.read(value, '', notes);
   } catch (error) {
+    if (error instanceof UnknownValueError) throw new CheckError(newer);
     if (error instanceof ShapeError) throw damaged(`${name}: ${error.message}`);
     throw error;
   }
@@ -155,8 +168,9 @@ function parse<T>(name: string, text: string, shape: Shape<T>, notes: ReadNotes)
 /**
  * Whether the file is ours and of a version we understand. Asked before the rest of
  * the manifest is checked, because a newer version may have changed everything else.
+ * Returns the answer for a file that turns out to be newer in a detail.
  */
-function checkVersion(text: string): void {
+function checkVersion(text: string): NewerFormat {
   let head: { format?: unknown; formatVersion?: unknown; savedBy?: { appVersion?: unknown } | null } | null;
   try {
     head = JSON.parse(text);
@@ -166,16 +180,16 @@ function checkVersion(text: string): void {
   if (head?.format !== PROJECT_FORMAT) throw new CheckError({ status: 'not-a-project' });
   const version = head.formatVersion;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw damaged('No version of the format');
-  if (version > FORMAT_VERSION) {
-    const savedBy = head.savedBy?.appVersion;
-    throw new CheckError({
-      status: 'newer-format',
-      formatVersion: version,
-      ...(typeof savedBy === 'string' ? { savedBy: savedBy.slice(0, 40) } : {}),
-    });
-  }
+  const savedBy = head.savedBy?.appVersion;
+  const newer: NewerFormat = {
+    status: 'newer-format',
+    formatVersion: version,
+    ...(typeof savedBy === 'string' ? { savedBy: savedBy.slice(0, 40) } : {}),
+  };
+  if (version > FORMAT_VERSION) throw new CheckError(newer);
   // Version 1 is the first one. A later version converts older files here, step by
   // step, before anything else looks at them.
+  return newer;
 }
 
 /** The files the manifest lists, by path. */
@@ -192,7 +206,7 @@ async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): P
   if (file.size === 0) throw damaged('The file is empty');
   const files = projectFiles(await listZip(file));
   const budget: ReadBudget = { left: MAX_TOTAL_BYTES };
-  const notes: ReadNotes = { tolerant: false, leftBehind: new Set() };
+  const notes = newNotes(false);
   /** Content of one file as text. Broken UTF-8 is damage, not something to replace. */
   const readText = async (name: string, entry: ZipEntry, limit: number): Promise<{ text: string } & Digest> => {
     const { blob, ...digest } = await readZipEntry(file, entry, { limit, budget, signal });
@@ -205,8 +219,8 @@ async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): P
   };
 
   const { text: manifestText } = await readText(MANIFEST_PATH, files.get(MANIFEST_PATH)!, MAX_MANIFEST_BYTES);
-  checkVersion(manifestText);
-  const manifest = parse(MANIFEST_PATH, manifestText, manifestShape, notes);
+  const newer = checkVersion(manifestText);
+  const manifest = parse(MANIFEST_PATH, manifestText, manifestShape, { notes, newer });
   const listed = listedFiles(manifest);
 
   /** A document the manifest lists; null when the competition does not have it. */
@@ -223,8 +237,8 @@ async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): P
   const mapText = await document(MAP_PATH);
   const route = await document(ROUTE_PATH);
   if (editorText === null && mapText === null) throw damaged('There is no content');
-  const editor = editorText === null ? null : parse(EDITOR_PATH, editorText, editorDocument, notes);
-  const map = mapText === null ? null : parse(MAP_PATH, mapText, mapDocument, notes);
+  const editor = editorText === null ? null : parse(EDITOR_PATH, editorText, editorDocument, { notes, newer });
+  const map = mapText === null ? null : parse(MAP_PATH, mapText, mapDocument, { notes, newer });
   if ((map?.originalRoute === 'kept') !== (route !== null)) throw damaged('The original route does not match the map');
 
   const pathOfPhoto = new Map<string, string>();
@@ -238,6 +252,8 @@ async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): P
   const wanted = wantedPhotos(editor, map);
   const photos: CheckedPhoto[] = [];
   const photoProblems: PhotoProblem[] = [];
+  // Not what was read: damaged photos were read too and are not going to be written.
+  let totalBytes = MAX_TOTAL_BYTES - budget.left;
   let done = 0;
   onProgress?.({ phase: 'checking', done, total: wanted.size });
   for (const [photoId, filename] of wanted) {
@@ -257,6 +273,7 @@ async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): P
           photoProblems.push({ photoId, filename, reason: 'not-a-photo' });
         } else {
           photos.push({ photoId, type, entry });
+          totalBytes += entry.size;
         }
       } catch (error) {
         // One damaged photo must not take the whole competition with it. Anything else
@@ -275,7 +292,7 @@ async function check(file: Blob, { signal, onProgress }: CheckProjectOptions): P
     savedBy: manifest.savedBy,
     photoCount: photos.length,
     photoProblems,
-    totalBytes: MAX_TOTAL_BYTES - budget.left,
+    totalBytes,
     leftBehind: [...notes.leftBehind].sort(),
     content: { file, manifest, editor, map, route, photos },
   };

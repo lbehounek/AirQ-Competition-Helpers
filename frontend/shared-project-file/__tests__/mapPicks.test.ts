@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapDocument } from '../src/documents';
 import { mapDocumentFromSession } from '../src/mapDocument';
 import { mapPicksFromDocument } from '../src/mapPicks';
+import { newNotes } from '../src/shapes';
 import { rally } from './support/competitions';
 
 /** Where the map writes the file; another checkout can be compared through the variable. */
@@ -17,7 +18,7 @@ const NOW = '2026-12-29T12:00:00.000Z';
 const documentOf = (extra: object[] = []): MapDocument => {
   const { map, mapPicks } = rally();
   const session = { ...map, markers: [...(map!.markers as object[]), ...extra] };
-  return mapDocumentFromSession(session, { picks: mapPicks, originalRoute: 'kept' }, { tolerant: false, leftBehind: new Set() });
+  return mapDocumentFromSession(session, { picks: mapPicks, originalRoute: 'kept' }, newNotes(false));
 };
 
 describe('list of photos for the editor', () => {

@@ -9,8 +9,10 @@ import { mapPhotos } from './mapDocument';
  * - `damaged`      its content is not what was saved
  * - `not-a-photo`  the content is neither JPG nor PNG
  * - `too-large`    over `MAX_PHOTO_BYTES`
+ * - `unusable`     only when saving: the map's record of it is damaged (no position, for
+ *                  example), so the map does not show the photo either
  */
-export type PhotoProblemReason = 'missing' | 'unreadable' | 'damaged' | 'not-a-photo' | 'too-large';
+export type PhotoProblemReason = 'missing' | 'unreadable' | 'damaged' | 'not-a-photo' | 'too-large' | 'unusable';
 
 export interface PhotoProblem {
   photoId: string;
