@@ -10,7 +10,7 @@
 // the pins whose own values changed.
 
 import { memo, useMemo } from 'react'
-import { Marker } from 'react-map-gl/mapbox'
+import { Marker } from '../mapEngine'
 import type { PhotoFlag, PhotoLabel } from '../types/markers'
 import type { ClickMods, EdgePanDragController } from './useEdgePanDrag'
 import { MarkerDragHandle } from './MarkerDragHandle'

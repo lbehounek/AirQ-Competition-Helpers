@@ -42,6 +42,7 @@ export async function startMainProcess({ userData, resourcesPath }) {
   const appEvents = new Map();
   const external = [];
   const windows = [];
+  const listeners = new Map();
   let menuTemplate = null;
   let serve = null;
   const user = { pickFolder: async () => ({ canceled: true, filePaths: [] }) };
@@ -56,6 +57,8 @@ export async function startMainProcess({ userData, resourcesPath }) {
         session: { clearCache: async () => {} },
         setWindowOpenHandler: (handler) => { this.openHandler = handler; },
         openDevTools: () => {},
+        // Reaches a page only over `bridge()`, as in the app.
+        send: (channel, ...args) => { (listeners.get(channel) ?? []).forEach((listener) => listener({}, ...args)); },
       };
       windows.push(this);
     }
@@ -116,7 +119,13 @@ export async function startMainProcess({ userData, resourcesPath }) {
       };
       loadWithElectron(PRELOAD, {
         contextBridge: { exposeInMainWorld: (_name, api) => { exposed = api; } },
-        ipcRenderer: { invoke: overIpc, on: () => {} },
+        ipcRenderer: {
+          invoke: overIpc,
+          on: (channel, listener) => { listeners.set(channel, [...(listeners.get(channel) ?? []), listener]); },
+          removeListener: (channel, listener) => {
+            listeners.set(channel, (listeners.get(channel) ?? []).filter((l) => l !== listener));
+          },
+        },
         webUtils: {},
       });
       return exposed;

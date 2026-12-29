@@ -16,6 +16,9 @@ declare module '@airq/shared-storage' {
     goHome?: () => void
     navigateToApp?: (app: string, competitionId: string) => void
     openMapboxSettings?: () => void
+    // Calls back after a Mapbox token was saved in the settings dialog, which is a
+    // window of its own. Returns the function that stops it.
+    onMapboxTokenSaved?: (callback: () => void) => () => void
     // Raw PNG bytes — binary IPC (base64 string transport was retired after
     // its 33% inflation pushed high-DPI captures over the main-process cap).
     saveMapImage?: (imageData: Uint8Array, defaultDir?: string, fileName?: string) => Promise<string | null>

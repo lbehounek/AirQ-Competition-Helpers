@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import type { Rollup } from 'vite'
-import { packageOf, vendorChunks, assertLazyOnly } from '../../../vite.chunks'
+import { packageOf, vendorChunks, assertLazyOnly, assertNotBundled } from '../../../vite.chunks'
 
 describe('packageOf', () => {
   it('reads a plain package name out of a posix module id', () => {
@@ -220,5 +220,28 @@ describe('assertLazyOnly', () => {
     const spy = vi.spyOn(bundle['index.js'], 'dynamicImports', 'get')
     run([/^driver\.js$/], bundle)
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('assertNotBundled', () => {
+  /** Run the guard over one chunk that holds these modules. */
+  const run = (moduleIds: string[]): void => {
+    const hook = assertNotBundled([/^mapbox-gl$/]).generateBundle as unknown as (
+      this: { error: (m: string) => never }, options: unknown, bundle: unknown,
+    ) => void
+    hook.call(
+      { error: (m: string) => { throw new Error(m) } },
+      {},
+      { 'lazy.js': { type: 'chunk', fileName: 'lazy.js', moduleIds }, 'index.css': { type: 'asset', fileName: 'index.css' } },
+    )
+  }
+
+  it('fails when the package is in any chunk, also one nobody loads at the start', () => {
+    expect(() => run(['/x/src/a.ts', '/x/node_modules/mapbox-gl/dist/mapbox-gl.js']))
+      .toThrow(/"mapbox-gl" must not be part of this build.*lazy\.js/)
+  })
+
+  it('passes when only other packages are there', () => {
+    expect(() => run(['/x/src/mapbox-gl.ts', '/x/node_modules/maplibre-gl/dist/maplibre-gl.mjs'])).not.toThrow()
   })
 })

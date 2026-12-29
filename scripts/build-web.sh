@@ -106,7 +106,7 @@ echo "No map tokens found in $WEB_OUT/ ($FILE_COUNT files scanned)."
 #
 # MapLibre v6 splits into entry + shared + worker and locates the worker at RUNTIME
 # with `new URL('./maplibre-gl-worker.mjs', import.meta.url)`. Rollup cannot follow a
-# constructed string, so before src/config/initMapWorker.ts re-declared it with
+# constructed string, so before src/mapEngine/maplibreWorkerUrl.ts re-declared it with
 # `?worker&url`, the chunk was simply never emitted. The failure was invisible:
 # Firebase's SPA rewrite answered a missing asset with index.html (a 404 since
 # 2026-12-23, see scripts/hosting-config.mjs), so the worker
@@ -119,8 +119,8 @@ echo "=== Checking the MapLibre worker asset shipped ==="
 if ! ls "$WEB_OUT"/map-corridors/assets/maplibre-gl-worker-*.js >/dev/null 2>&1; then
   echo "REFUSING TO CONTINUE — no MapLibre worker asset in $WEB_OUT/map-corridors/assets." >&2
   echo "Without it the map renders a grey canvas and requests no tiles, silently." >&2
-  echo "Check that src/config/maplibreWorkerUrl.web.ts still imports the worker with" >&2
-  echo "'?worker&url', and that vite.config.ts aliases virtual:maplibre-worker-url to it." >&2
+  echo "Check that src/mapEngine/maplibreWorkerUrl.ts still imports the worker with" >&2
+  echo "'?worker&url', and that maplibreEngine.ts hands it to setWorkerUrl()." >&2
   exit 1
 fi
 echo "MapLibre worker asset present."

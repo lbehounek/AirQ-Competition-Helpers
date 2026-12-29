@@ -238,7 +238,12 @@ safeHandle('get-config', (event, key) => {
 });
 
 safeHandle('set-config', (event, key, value) => {
-  return setConfigValue(key, value);
+  const saved = setConfigValue(key, value);
+  // The settings dialog is a window of its own, so the map in the main window would
+  // not learn of a new token (2026-12-29). The value is left out on purpose: the page
+  // asks for it with `get-config`, like at the start.
+  if (saved && key === 'mapboxToken' && mainWindow) mainWindow.webContents.send('mapbox-token-saved');
+  return saved;
 });
 
 // Open external URL in default browser
@@ -1140,7 +1145,8 @@ safeHandle('save-kml', async (event, kmlText, fileName, defaultDir, competitionI
 /**
  * Open one modal "paste your map key" window; `options` are those of
  * `buildTokenDialogHtml` that differ between the providers, plus its height.
- * The renderer reads the saved keys on start-up.
+ * The renderer reads the saved keys on start-up; Photo Placement is also told about
+ * a new Mapbox token while it is open (see `set-config`).
  */
 function showTokenDialog({ height, configKey, ...texts }) {
   const t = menuTranslations[currentMenuLocale] || menuTranslations.cs;

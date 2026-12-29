@@ -23,11 +23,8 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, cleanup, waitFor } from '@testing-library/react'
-// Import the MAPLIBRE entry explicitly. The app's source says
-// `react-map-gl/mapbox` and vite.config rewrites it to `/maplibre` for the web
-// build — but vitest.config SHADOWS vite.config, so that alias does not apply
-// under test. Importing the mapbox entry here would silently exercise the
-// wrapper the desktop build uses and prove nothing about the bug.
+// The MAPLIBRE entry on purpose: the bug is in that wrapper. The mapbox one, which
+// the desktop app uses with a Mapbox token, would prove nothing about it.
 import MapGL from 'react-map-gl/maplibre'
 
 type Listener = (e: unknown) => void

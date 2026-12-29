@@ -8,35 +8,7 @@
  */
 
 import type { StyleSpecification } from 'mapbox-gl'
-// Interop: mapbox-gl ships a DEFAULT export, maplibre-gl (v6, ESM) does not —
-// it exposes named exports only. The web build aliases this specifier to
-// maplibre-gl (see vite.config.ts), so a plain default import breaks there with
-// '"default" is not exported'. Reading `.default ?? namespace` works against
-// both without changing which renderer is bundled.
-import * as glNamespace from 'mapbox-gl'
-const gl = ((glNamespace as unknown as { default?: unknown }).default ?? glNamespace) as typeof glNamespace
-
-/**
- * Set the renderer's module-level access-token singleton, if it has one.
- *
- * Mapbox GL JS reads `mapboxgl.accessToken` from inside `setStyle('mapbox://…')`,
- * and react-map-gl's mirroring of the prop lags one microtask behind a
- * `mapStyle` update — so this must be written synchronously in the same call
- * that flips `_tokens.mapbox`, or `setStyle` fires before the token is visible
- * and throws "An API access token is required".
- *
- * MapLibre has no such singleton, and in the web build `gl` resolves to
- * maplibre's ES MODULE NAMESPACE, which is sealed. Assigning to it throws
- * "Attempting to define property on object that is not extensible" — during a
- * React effect, which took the whole app down to a blank page. `isExtensible`
- * is the precise distinction: a namespace object is not, a plain module export
- * object is.
- */
-function setRendererAccessToken(value: string): void {
-  if (!Object.isExtensible(gl)) return
-  ;(gl as unknown as { accessToken?: string }).accessToken = value
-}
-
+import { setEngineAccessToken } from '../mapEngine'
 
 // ---------------------------------------------------------------------------
 // Token state (module-scoped; shared across all consumers of this module)
@@ -70,7 +42,7 @@ export function setProviderToken(providerId: ProviderId, token: string | null | 
   const value = token && token.length > 0 ? token : null
   _tokens[providerId] = value
   if (providerId === 'mapbox') {
-    setRendererAccessToken(value || '')
+    setEngineAccessToken(value || '')
   }
   _notify()
 }

@@ -1,6 +1,24 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { detectOrientation, withTimeout, resolveLabelCollisions } from '../utils/mapCapture'
+import { captureMapForPrint, detectOrientation, PrintContextLostError, resolveLabelCollisions, withTimeout } from '../utils/mapCapture'
 import type { PrintLabelBox } from '../utils/mapCapture'
+
+/** Handlers of the map being printed, by event; 'load' and 'idle' come at once. */
+const mapEvents = vi.hoisted(() => new Map<string, () => void>())
+vi.mock('../mapEngine', () => ({
+  setEngineAccessToken: () => {},
+  gl: {
+    // Named PrintMap, because the class would otherwise hide the global Map.
+    Map: class PrintMap {
+      once(event: string, handler: () => void) {
+        mapEvents.set(event, handler)
+        if (event === 'load' || event === 'idle') handler()
+      }
+      fitBounds() {}
+      getCanvas() { return document.createElement('canvas') }
+      remove() {}
+    },
+  },
+}))
 
 // ---------------------------------------------------------------------------
 // detectOrientation
@@ -170,5 +188,32 @@ describe('resolveLabelCollisions — page bound', () => {
 
   it('defaults to unbounded so existing callers are unaffected', () => {
     expect(resolveLabelCollisions([box(0, 100), box(0, 100)], 4)).toEqual([100, 150])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2026-12-29: Chromium resets a graphics process that takes too long, which an A4
+// can on a slow computer. No call failed, and an empty sheet was saved as a print.
+// ---------------------------------------------------------------------------
+describe('captureMapForPrint when the graphics card gives up', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  /** Print an empty map; `whileEncoding` happens before the PNG is ready. */
+  const print = (whileEncoding: () => void) => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage: () => {}, fillText: () => {} } as unknown as RenderingContext)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => {
+      whileEncoding()
+      done(new Blob(['png']))
+    })
+    return captureMapForPrint({ bbox: [[14, 50], [15, 51]], style: 'x', overlays: [], markers: [] })
+  }
+
+  it('reports it instead of handing over an empty sheet', async () => {
+    await expect(print(() => mapEvents.get('webglcontextlost')?.())).rejects.toThrow(PrintContextLostError)
+  })
+
+  it('returns the picture otherwise', async () => {
+    expect((await print(() => {})).blob.size).toBe(3)
   })
 })

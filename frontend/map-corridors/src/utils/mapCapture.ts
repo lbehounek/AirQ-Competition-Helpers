@@ -1,10 +1,4 @@
-// Interop: mapbox-gl ships a DEFAULT export, maplibre-gl (v6, ESM) does not —
-// it exposes named exports only. The web build aliases this specifier to
-// maplibre-gl (see vite.config.ts), so a plain default import breaks there with
-// '"default" is not exported'. Reading `.default ?? namespace` works against
-// both without changing which renderer is bundled.
-import * as glNamespace from 'mapbox-gl'
-const gl = ((glNamespace as unknown as { default?: unknown }).default ?? glNamespace) as typeof glNamespace
+import { gl, setEngineAccessToken } from '../mapEngine'
 import type { LngLatBoundsLike, StyleSpecification } from 'mapbox-gl'
 import type { GeoJSON } from 'geojson'
 import { PRESERVE_DRAWING_BUFFER_OPTIONS } from '../config/drawingBuffer'
@@ -57,6 +51,12 @@ export type PrintCaptureResult = {
   blob: Blob
   warnings: string[]
 }
+
+/**
+ * The graphics card gave up while the print was being drawn, so the picture is
+ * empty although every step reported success.
+ */
+export class PrintContextLostError extends Error {}
 
 // A4 at 300 DPI
 const A4_LANDSCAPE = { width: 3508, height: 2480 }
@@ -154,18 +154,12 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
   document.body.appendChild(container)
 
   if (accessToken) {
-    // Writes the Mapbox singleton directly instead of going through
-    // `setProviderToken` so this utility stays dep-free of the mapProviders
-    // module. The caller is expected to pass the same value the rest of the
-    // app uses (`getMapboxAccessToken()`), so this is normally a no-op write.
-    // If a caller ever passes a different value, the module-scoped
-    // `_tokens.mapbox` will briefly lag until the next `setProviderToken`.
-    // Same sealed-namespace hazard as mapProviders.setRendererAccessToken:
-    // under the web build `gl` is maplibre's module namespace and cannot take
-    // a property. MapLibre needs no token anyway.
-    if (Object.isExtensible(gl)) {
-      ;(gl as unknown as { accessToken?: string }).accessToken = accessToken
-    }
+    // Goes to the map library directly instead of through `setProviderToken`, so
+    // this utility stays free of the mapProviders module. The caller is expected to
+    // pass the same value the rest of the app uses (`getMapboxAccessToken()`), so
+    // this is normally a no-op write. If a caller ever passes a different value, the
+    // module-scoped `_tokens.mapbox` will briefly lag until the next `setProviderToken`.
+    setEngineAccessToken(accessToken)
   }
 
   // NOTE: mapbox-gl has no `pixelRatio` MapOption (that's MapLibre-only), so
@@ -175,7 +169,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
   // back to exactly `dims`, so the output size is machine-independent.
   // See config/drawingBuffer.ts for why both context-attribute shapes are
   // passed. Cast for the same reason as there: mapbox-gl's typings do not
-  // declare `canvasContextAttributes`, but the aliased web renderer needs it.
+  // declare `canvasContextAttributes`, but MapLibre needs it.
   const mapOptions = {
     container,
     style,
@@ -188,6 +182,12 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
   const map = new gl.Map(mapOptions)
 
   try {
+    // Chromium resets the graphics process when one picture takes it too long, and a
+    // whole A4 can on a slow computer. Nothing throws then: the canvas is simply
+    // empty, and a blank sheet was saved as a finished print (2026-12-29).
+    let contextLost = false
+    map.once('webglcontextlost', () => { contextLost = true })
+
     // Wait for style to load
     await withTimeout(
       new Promise<void>(resolve => map.once('load', () => resolve())),
@@ -472,6 +472,8 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
         else reject(new Error('Canvas toBlob returned null'))
       }, 'image/png')
     })
+    // Asked only now: making the PNG waits for the drawing, so a reset is known.
+    if (contextLost) throw new PrintContextLostError('The WebGL context was lost during the print')
     return { blob, warnings }
   } finally {
     map.remove()

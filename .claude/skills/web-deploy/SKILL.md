@@ -283,19 +283,23 @@ every regression guard in this repo ran solely on a developer's machine, and
 Dependabot PRs (the exact thing `rendererPairing.test.ts` exists to catch) sailed
 through untested.
 
-## Renderer split (why the web build differs from desktop)
+## Map library (MapLibre, or Mapbox GL with a token)
 
-`vite.config.ts` aliases `mapbox-gl` → `maplibre-gl` and
-`react-map-gl/mapbox` → `react-map-gl/maplibre` for **web only**. Mapbox GL v2+
-runs a billing handshake on every render and throws without a token, which would
-kill a tokenless public build even on keyless raster styles. Desktop keeps real
-Mapbox GL — it has a token and needs Mapbox's own `mapbox://` resolver.
+`map-corridors/src/mapEngine` is the only place that imports a map library. MapLibre
+draws in the web build and in the desktop app without a Mapbox token. Mapbox GL v2+
+runs a billing handshake on every render and draws nothing without a token, not even
+keyless raster styles, but its `mapbox://` styles may only be drawn with it. So the
+desktop app loads it on demand when a token is saved. The choice is made once, before
+the first render (`src/config/prepareMap.ts`); a token changed later needs a reload,
+which the app offers.
 
 Consequences worth remembering:
 
-- `vitest.config.ts` **shadows** `vite.config.ts`, so none of those aliases
-  apply under test. A test meaning to exercise the web renderer must import
-  `react-map-gl/maplibre` explicitly, or it silently tests the desktop wrapper.
+- The web build must not contain `mapbox-gl`: `assertNotBundled` in `vite.config.ts`
+  fails the build. In the desktop build `assertLazyOnly` keeps it out of the start.
+- Under test the library is MapLibre, as at the start of the app. For the Mapbox one
+  stub `VITE_DESKTOP_BUILD` and call `chooseMapEngine` (see `mapEngine.test.ts`).
+- That tiles are really DRAWN shows only in pixels: `desktop/e2e/mapEngine.spec.ts`.
 - These three packages are pinned **exactly** (`maplibre-gl`, `mapbox-gl`,
   `react-map-gl`). Note what actually happened, because it is the stronger
   argument: `react-map-gl: "^8.0.4"` admitted **8.1.0** — a MINOR bump, not a

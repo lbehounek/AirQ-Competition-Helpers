@@ -1,4 +1,5 @@
-// Shared test double for `react-map-gl/mapbox`.
+// Shared test double for `react-map-gl/maplibre`, the wrapper tests get by default
+// (see src/mapEngine).
 //
 // WHY a shared module rather than a per-file `vi.mock` factory: two RTL suites
 // (photoMarkerPin, mapProviderViewMemo) need the SAME <Marker> shape, and one

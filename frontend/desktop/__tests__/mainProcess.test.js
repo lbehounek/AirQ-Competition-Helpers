@@ -158,6 +158,26 @@ describe('a damaged settings file (SEC-N05)', () => {
     expect(fs.readFileSync(path.join(userData, config.damagedCopy), 'utf8')).toBe('{"mapboxTok');
   });
 
+  it('tells the open map about a saved Mapbox token, without the token (2026-12-29)', async () => {
+    const main = await start();
+    const page = main.bridge();
+    const told = vi.fn();
+    const stop = page.onMapboxTokenSaved(told);
+
+    await main.invoke('set-config', 'locale', 'en');
+    expect(told).not.toHaveBeenCalled();
+    await main.invoke('set-config', 'mapboxToken', 'pk.example');
+    expect(told.mock.calls).toEqual([[]]);
+
+    fs.rmSync(configPath);
+    fs.mkdirSync(configPath); // the next save fails, so nothing has changed
+    expect(await main.invoke('set-config', 'mapboxToken', 'pk.other')).toBe(false);
+    stop();
+    fs.rmdirSync(configPath);
+    await main.invoke('set-config', 'mapboxToken', 'pk.third');
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
   it('answers false and overwrites nothing when the file cannot be read', async () => {
     fs.writeFileSync(configPath, JSON.stringify(settings));
     const main = await start();

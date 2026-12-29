@@ -17,6 +17,7 @@ import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './on
 import { downloadKML } from './utils/exportKML'
 import { appendFeaturesToKML } from './utils/kmlMerge'
 import { rasterizeGroundMarkerSet } from './utils/groundMarkerPng'
+import { PrintContextLostError } from './utils/mapCapture'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
 import { countBucket, saveFailureReporter, track, type TourStart } from '@airq/shared-usage'
@@ -51,6 +52,7 @@ import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
 import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog'
+import { MapTokenNotice } from './components/MapTokenNotice'
 import { PhotoListPanel } from './components/PhotoListPanel'
 import { PhotoCompareModal } from './components/PhotoCompareModal'
 import { PhotoPreviewModal } from './components/PhotoPreviewModal'
@@ -193,10 +195,11 @@ function App() {
   // below the session hook that reads it.
   const [competitionName, setCompetitionName] = useState<string | null>(null)
 
-  // Fetch Mapbox + Mapy.cz tokens from Electron config if running in desktop app,
-  // falling back to Vite env vars in the browser build. Tokens are pushed into
+  // Fetch the Mapy.cz token from Electron config if running in desktop app,
+  // falling back to the Vite env var in the browser build. It is pushed into
   // the shared mapProviders module so the MapStyleSelector only offers styles
-  // the user can actually render.
+  // the user can actually render. The Mapbox token is already there: it decides
+  // the map library, so it is read before the first render (config/prepareMap.ts).
   useEffect(() => {
     // Vite replaces `import.meta.env.VITE_*` statically at build time — only
     // when the access is plain dot-form. Optional chaining / `(… as any)`
@@ -215,12 +218,6 @@ function App() {
     }
     const electronAPI = window.electronAPI
     if (electronAPI?.getConfig) {
-      electronAPI.getConfig('mapboxToken').then((token: string | undefined) => {
-        setProviderToken('mapbox', token || envMapbox)
-      }).catch((err: unknown) => {
-        console.warn('[map tokens] getConfig("mapboxToken") failed, falling back to env:', err)
-        setProviderToken('mapbox', envMapbox)
-      })
       electronAPI.getConfig('mapyToken').then((token: string | undefined) => {
         setProviderToken('mapy', token || envMapy)
       }).catch((err: unknown) => {
@@ -228,7 +225,6 @@ function App() {
         setProviderToken('mapy', envMapy)
       })
     } else {
-      setProviderToken('mapbox', envMapbox)
       setProviderToken('mapy', envMapy)
     }
   }, [])
@@ -1592,7 +1588,8 @@ function App() {
     } catch (err) {
       console.error('Map print failed:', err)
       reportExport('map_print', 'failed')
-      alert(err instanceof Error ? err.message : t('errors.printFailed'))
+      alert(err instanceof PrintContextLostError ? t('errors.printContextLost')
+        : err instanceof Error ? err.message : t('errors.printFailed'))
     }
   }, [t, importedKmlDir, competitionName])
 
@@ -1840,6 +1837,7 @@ function App() {
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
         )}
+        <MapTokenNotice onSave={saveEverything} busy={importProgress !== null || routeLoading !== null} />
         {routeLoading !== null && (
           <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ borderRadius: 0 }}>
             {t('route.loading', { name: routeLoading })}

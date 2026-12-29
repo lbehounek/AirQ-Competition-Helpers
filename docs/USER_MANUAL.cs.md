@@ -43,12 +43,17 @@ se nespouští, při první návštěvě se jen nabídne.
 3. Otevře se úvodní stránka. Poprvé se zeptá na název soutěže; v horní liště je
    přepínač jazyka (čeština / angličtina).
 
-### Jednorázové nastavení mapy (Mapbox token)
+### Další mapy (Mapbox token, nepovinné)
 
-Map Corridors vykresluje mapové podklady. V menu **Nastavení → Mapbox Token**
-jednou vložte svůj přístupový token Mapbox; uloží se
-lokálně a používá se opakovaně. Bez tokenu se nemusí vykreslit mapový podklad,
-ale zbytek postupu funguje.
+Umístění fotek funguje hned s mapami **ESRI Streets** a **ESRI Satellite**; nepotřebují
+žádný token, jen připojení k internetu. Pokud chcete v aplikaci pro Windows i mapy Mapbox,
+vložte jednou v menu **Nastavení → Mapbox Token** svůj přístupový token Mapbox; uloží se
+lokálně a používá se opakovaně.
+
+Pokud máte Umístění fotek zrovna otevřené, zpráva nad mapou nabídne **Načíst znovu**.
+Rozdělaná práce se nejdřív uloží a mapa potom použije nový token. K mapám bez tokenu se
+vrátíte tak, že pole vymažete, uložíte a mapu načtete znovu. Soutěž uložená s mapou Mapbox
+se pak zobrazí na mapě ESRI.
 
 ---
 
@@ -281,7 +286,8 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
-| Mapový podklad je prázdný | Nastavte svůj **Mapbox token** v nastavení. |
+| Mapový podklad je prázdný | Zkontrolujte připojení k internetu; mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
+| „Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla“ | Soubor se neuložil, protože by byl prázdný. Zavřete ostatní náročné programy a vytiskněte mapu znovu. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |

@@ -25,6 +25,7 @@
 // than the entry.
 //
 // `assertLazyOnly` turns that silent regression into a failed build.
+// `assertNotBundled` does the same for a package that must not be there at all.
 
 import type { Plugin, Rollup } from 'vite'
 
@@ -68,7 +69,7 @@ export function packageOf(id: string): string | null {
  * packages (real paths — the hoisted linker gives them no `node_modules`
  * segment) and for EVERY stylesheet. CSS is excluded on purpose: it keeps the
  * emitted `index-*.css` byte-identical to the single-chunk build, so
- * `mapbox-gl.css` and `driver.css` stay in one stylesheet and the cascade
+ * `maplibre-gl.css` and `driver.css` stay in one stylesheet and the cascade
  * order cannot shift.
  */
 export function vendorChunks(rules: ReadonlyArray<VendorRule>): (id: string) => string | undefined {
@@ -137,6 +138,32 @@ export function assertLazyOnly(lazyOnly: ReadonlyArray<RegExp>): Plugin {
         for (const c of chunks) {
           if (!c.isEntry && c.name.startsWith('vendor-') && c.imports.includes(entry.fileName)) {
             this.error(`vendor chunk "${c.fileName}" statically imports the entry chunk — circular chunk graph.`)
+          }
+        }
+      }
+    },
+  }
+}
+
+/**
+ * Build guard: fail `vite build` when a package that must not be in this build ends
+ * up in any of its chunks, lazy ones included. Returns a Vite `Plugin` that only
+ * runs during builds.
+ *
+ * For the web build of the map: `import()` keeps Mapbox GL out of the first paint,
+ * but it would still be uploaded, and it is of no use there (src/mapEngine).
+ */
+export function assertNotBundled(forbidden: ReadonlyArray<RegExp>): Plugin {
+  return {
+    name: 'airq:assert-not-bundled',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        for (const id of chunk.moduleIds) {
+          const pkg = packageOf(id)
+          if (pkg && forbidden.some((re) => re.test(pkg))) {
+            this.error(`package "${pkg}" must not be part of this build, but chunk "${chunk.fileName}" contains it.`)
           }
         }
       }

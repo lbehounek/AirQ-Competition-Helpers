@@ -46,6 +46,14 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Photo Placement (Windows app):** without a Mapbox token the map was blank, although
+  an ESRI map was selected and its tiles were downloaded. The ESRI maps are now drawn
+  without any token, on screen and on the printed map; the token only adds the Mapbox maps.
+- **Photo Placement (Windows app):** a Mapbox token saved while the map was open did
+  nothing until the next start of the page. A message now offers to load the map again
+  and saves your work first.
+- **Photo Placement:** when the graphics card gave up during the print of the map, an
+  empty sheet was saved as if it had worked. The app now says so and saves nothing.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.
