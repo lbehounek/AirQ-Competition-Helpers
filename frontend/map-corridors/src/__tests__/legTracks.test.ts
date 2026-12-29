@@ -6,68 +6,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { basename } from 'path'
 import type { GeoJSON } from 'geojson'
-import { nearestPointOnLine } from '@turf/nearest-point-on-line'
-import { lineString, point, polygon } from '@turf/helpers'
-import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon'
 import { buildLegTracks } from '../corridors/legTracks'
 import { buildRouteWaypoints } from '../corridors/buildRouteWaypoints'
-import { buildContinuousTrack, calculateDistance } from '../corridors/segments'
 import { matchPointsToCorridors, type RouteWaypoint } from '../corridors/matchPoints'
 import { distanceToPolylineM } from '../corridors/polylineDistance'
-import { courseFiles, fixture, loadCourse, type Course } from './helpers/courseMatcher'
+import { courseFiles, fixture, loadCourse } from './helpers/courseMatcher'
+import { samplesAlongCourse, TURN_ZONE_M, wrongLegs } from './helpers/courseSamples'
 
 type LonLat = [number, number]
-type Sample = { id: string; lng: number; lat: number; alongM: number; leg: number; fromStartM: number; toEndM: number }
-
-/**
- * Points every `stepM` along the drawn course, each with the leg it lies on.
- *
- * The leg comes from the distance along the WHOLE course, not from `buildLegTracks`,
- * so the expectation does not repeat the code under test. Valid for the shipped
- * files, which are drawn in order and never cross themselves.
- */
-function samplesAlongCourse(course: Course, stepM: number): Sample[] {
-  const track = buildContinuousTrack(course.route.geojson!).map(c => [c[0], c[1]] as LonLat)
-  const line = lineString(track)
-  const reached = course.waypoints.map(w =>
-    nearestPointOnLine(line, point(w.coord)).properties.location! * 1000)
-  expect(reached, 'the course is drawn in the order it is flown').toEqual([...reached].sort((a, b) => a - b))
-
-  const out: Sample[] = []
-  let alongM = 0
-  for (let i = 1; i < track.length; i++) {
-    const [a, b] = [track[i - 1], track[i]]
-    const lengthM = calculateDistance(a, b)
-    for (let d = 0; d < lengthM; d += stepM) {
-      const at = alongM + d
-      const leg = reached.filter(m => m <= at).length - 1
-      if (leg < 0 || leg >= course.waypoints.length - 1) continue
-      const t = d / lengthM
-      out.push({
-        id: String(out.length), lng: a[0] + (b[0] - a[0]) * t, lat: a[1] + (b[1] - a[1]) * t,
-        alongM: at, leg, fromStartM: at - reached[leg], toEndM: reached[leg + 1] - at,
-      })
-    }
-    alongM += lengthM
-  }
-  return out
-}
-
-const match = (course: Course, points: readonly { id: string; lng: number; lat: number }[]) =>
-  matchPointsToCorridors(points, course.corridors, course.waypoints, course.coveredLegs)
-
-const insideCorridorOf = (course: Course, startName: string, p: { lng: number; lat: number }): boolean =>
-  course.corridors.some(c => c.startName === startName && booleanPointInPolygon([p.lng, p.lat], polygon([c.ring])))
-
-/** At a waypoint two legs meet; within this distance either of them is right. */
-const AT_WAYPOINT_M = 2
-/**
- * After a sharp turn the new leg first runs back through the end of the previous
- * corridor. Photos there belong to that corridor (the new leg has none in its
- * first mile), so the previous turning point is right for them. The
- * longest such stretch in the shipped files is 520 m, after CP 13 of RF_RED.
- */
-const TURN_ZONE_M = 600
 
 describe('every point on the drawn course belongs to its own leg (2026-12-29)', () => {
   const files = courseFiles()
@@ -80,18 +26,9 @@ describe('every point on the drawn course belongs to its own leg (2026-12-29)', 
     for (const discipline of ['rally', 'precision'] as const) {
       it(`${basename(file)}, ${discipline}`, () => {
         const course = loadCourse(file, discipline)
-        const names = course.waypoints.map(w => w.name)
         const samples = samplesAlongCourse(course, 50)
         expect(samples.length).toBeGreaterThan(1000)
-        const matches = match(course, samples)
-        const wrong = samples.filter(s => {
-          if (s.fromStartM <= AT_WAYPOINT_M || s.toEndM <= AT_WAYPOINT_M) return false
-          const got = matches[s.id]?.startName
-          if (got === names[s.leg]) return false
-          const previous = names[s.leg - 1]
-          return !(s.fromStartM <= TURN_ZONE_M && got === previous && insideCorridorOf(course, previous, s))
-        })
-        expect(wrong.map(s => `${names[s.leg]} +${Math.round(s.fromStartM)} m → ${matches[s.id]?.startName}`)).toEqual([])
+        expect(wrongLegs(course, course, samples)).toEqual([])
       })
     }
   }
@@ -101,7 +38,7 @@ describe('every point on the drawn course belongs to its own leg (2026-12-29)', 
     const cp13 = course.waypoints.findIndex(w => w.name === 'CP 13')
     const onArc = samplesAlongCourse(course, 50).filter(s => s.leg === cp13 && s.fromStartM > TURN_ZONE_M)
     expect(onArc.length).toBeGreaterThan(150)
-    const matches = match(course, onArc)
+    const matches = course.match(onArc)
     for (const s of onArc) {
       expect(matches[s.id]).toEqual({ startName: 'CP 13', startCoord: course.waypoints[cp13].coord })
     }
@@ -161,8 +98,8 @@ describe('buildLegTracks', () => {
       course([[0, 0], [0.05, 0.01], [0.099, 0]], [[0.101, 0], [0.12, 0]], [[0.14, 0], [0.2, 0]]),
       at([0, 0], [0.1, 0], [0.2, 0]),
     )
-    expect(lngs(legs[0])).toEqual([0, 0, 0.05, 0.099, 0.1])
-    expect(lngs(legs[1])).toEqual([0.1, 0.101, 0.12, 0.14, 0.2, 0.2])
+    expect(lngs(legs[0])).toEqual([0, 0.05, 0.099, 0.1])
+    expect(lngs(legs[1])).toEqual([0.1, 0.101, 0.12, 0.14, 0.2])
   })
 
   it('leaves out a line that is not part of the route', () => {
@@ -179,13 +116,38 @@ describe('buildLegTracks', () => {
     expect(legs.map(l => l === null)).toEqual([false, true, true, false])
   })
 
-  it('gives no track for legs stored in another order than they are flown', () => {
+  // Review, 2026-12-29: a line drawn backwards became a part of the next leg, and
+  // its own leg only the jump over the space.
+  it('finds a leg drawn backwards, and leaves its line to it', () => {
+    const waypoints = at([0, 0], [0.1, 0], [0.2, 0], [0.3, 0])
+    const [first, second, third]: LonLat[][] = [
+      [[0, 0], [0.05, 0.01], [0.1, 0]], [[0.1, 0], [0.15, 0.03], [0.2, 0]], [[0.2, 0], [0.25, 0.01], [0.3, 0]],
+    ]
+    const drawn = [first, second, third]
+    for (const lines of [
+      [first, [...second].reverse(), third],
+      [third, first, second],
+      [[...third].reverse(), second, [...first].reverse()],
+    ]) {
+      expect(buildLegTracks(course(...lines), waypoints)).toEqual(drawn)
+    }
+  })
+
+  it('leaves a leg that is not drawn straight, and never runs it along other legs', () => {
+    // A triangle: around the other two legs the course is drawn without a space.
+    const [a, b, c]: LonLat[] = [[0, 0], [0.2, 0], [0.1, 0.15]]
+    const legs = buildLegTracks(course([a, b], [b, c]), at(a, b, c, a))
+    expect(legs).toEqual([[a, b], [b, c], null])
+    const backwards = buildLegTracks(course([b, a], [c, b]), at(a, b, c, a))
+    expect(backwards).toEqual([[a, b], [b, c], null])
+  })
+
+  it('leaves the middle leg straight when only its neighbours are drawn', () => {
     const legs = buildLegTracks(
       course([[0.2, 0], [0.3, 0]], [[0, 0], [0.1, 0]]),
       at([0, 0], [0.1, 0], [0.2, 0], [0.3, 0]),
     )
-    // One of the two lines keeps its leg; the other must not get a made-up one.
-    expect(legs.filter(l => l === null)).toHaveLength(2)
+    expect(legs.map(l => l === null)).toEqual([false, true, false])
   })
 
   it('handles two waypoints at one place and a file without a line', () => {
@@ -231,7 +193,7 @@ describe('corridors of a course that crosses itself (2026-12-29)', () => {
   const waypoints: RouteWaypoint[] = [
     { name: 'SP', coord: [0, 0], trackToNext: [[0, 0], [0.2, 0]] },
     { name: 'TP1', coord: [0.2, 0], trackToNext: [[0.2, 0], [0.2, 0.1], [0.05, 0.1]] },
-    { name: 'TP2', coord: [0.05, 0.1], trackToNext: [[0.05, 0.1], [0.05, -0.1]] },
+    { name: 'TP2', coord: [0.05, 0.1], trackToNext: [[0.05, 0.1], [0.05, -0.1]], photosFromM: 1852 },
     { name: 'FP', coord: [0.05, -0.1] },
   ]
   const first = box('SP', [0, 0], [0.01, -0.0027, 0.2, 0.0027])
@@ -251,11 +213,30 @@ describe('corridors of a course that crosses itself (2026-12-29)', () => {
     expect(startOf([first], 0.052, 0.0001)).toBe('SP')
   })
 
+  // Review, 2026-12-29: any nearer leg without a corridor took the photo, also
+  // where it cannot have one by the rules.
+  it('a leg takes no photo out of a corridor in the stretch where it may not hold photos', () => {
+    // The crossing is 11.1 km after TP2.
+    const upTo = (photosFromM: number | undefined) =>
+      startOf([first], 0.05, 0.002, waypoints.map(w => (w.name === 'TP2' ? { ...w, photosFromM } : w)))
+    expect(upTo(5 * 1852)).toBe('TP2')
+    expect(upTo(7 * 1852)).toBe('SP')
+    // Longer than the leg itself, or not known at all.
+    expect(upTo(50 * 1852)).toBe('SP')
+    expect(upTo(undefined)).toBe('SP')
+  })
+
+  it('a leg that has a corridor takes no photo outside of it', () => {
+    // The corridor of the last leg ends before the crossing, as after a gap.
+    const elsewhere = box('TP2', [0.05, 0.1], [0.0473, 0.02, 0.0527, 0.08])
+    expect(startOf([first, elsewhere], 0.05, 0.002)).toBe('SP')
+  })
+
   it('at the turn the corridor that ends there keeps its photos', () => {
     // 200 m before TP1 and 100 m beside the track, with a turn back by 170°.
     const sharp: RouteWaypoint[] = [
       waypoints[0],
-      { name: 'TP1', coord: [0.2, 0], trackToNext: [[0.2, 0], [0.1, 0.02]] },
+      { name: 'TP1', coord: [0.2, 0], trackToNext: [[0.2, 0], [0.1, 0.02]], photosFromM: 1852 },
       { name: 'FP', coord: [0.1, 0.02] },
     ]
     expect(distanceToPolylineM([0.195, 0.0009], sharp[1].trackToNext!))
@@ -264,7 +245,7 @@ describe('corridors of a course that crosses itself (2026-12-29)', () => {
   })
 
   it('without a drawn track the corridor is never overruled', () => {
-    const straight = waypoints.map(({ name, coord }) => ({ name, coord }))
+    const straight = waypoints.map(({ name, coord, photosFromM }) => ({ name, coord, photosFromM }))
     expect(startOf([first], 0.05, 0.002, straight)).toBe('SP')
   })
 })

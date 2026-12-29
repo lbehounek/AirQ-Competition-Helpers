@@ -361,6 +361,10 @@ Two parts of the route-TP reframe above no longer hold (LMC-N01, LMC-N02):
   purpose, so their position says nothing. They go by the point in their name
   (`setSplit/filedWaypoint.ts`), a name that does not tell it gets no `set`, and
   the panel says how many there are. Why: [`RALLY_TP_PHOTOS.md`](../RALLY_TP_PHOTOS.md).
-- **Track photos go by the nearest leg of the drawn track**, not by the distance
-  along straight lines between the waypoints. A photo nearest to the break
-  waypoint itself still belongs to set 2.
+- **Track photos go by the leg the answer sheet prints them with**
+  (`corridors/courseMatcher.ts`), corridors included. The finished match is passed to
+  the split, so the two cannot disagree. A photo in the break waypoint itself
+  therefore goes with the leg that ends there, to set 1. A photo without a leg (no
+  position, or more than 50 km from the course) gets no `set`.
+- **The name chooses only the set.** The order inside it is checked in the editor,
+  because labels go by position.

@@ -3,9 +3,6 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { Feature, FeatureCollection, GeoJSON, LineString } from 'geojson'
 import { parseTextToGeoJSON } from '../parsers/detect'
-import { buildPreciseCorridorsAndGates, DISCIPLINE_CONFIGS } from '../corridors/preciseCorridor'
-import { buildRouteWaypoints } from '../corridors/buildRouteWaypoints'
-import { extractStartName, extractEndName } from '../corridors/extractStartName'
 import { calculateDistance } from '../corridors/segments'
 import {
   matchPointsToCorridors,
@@ -14,6 +11,7 @@ import {
   type PointForMatching,
   type RouteWaypoint,
 } from '../corridors/matchPoints'
+import { buildCourse } from './helpers/courseMatcher'
 
 // ---------------------------------------------------------------------------
 // Regression suite for the real MZB 2026 rally course.
@@ -84,85 +82,19 @@ const EXPECTED: Readonly<Record<string, string>> = {
 }
 
 // ---------------------------------------------------------------------------
-// Pipeline replica — mirrors what App.tsx assembles before calling the matcher
+// The arguments of the matcher, built by the code the app uses
 // ---------------------------------------------------------------------------
 
 type Pipeline = {
   corridorPolygons: CorridorPolygon[]
   waypoints: RouteWaypoint[]
-  coveredLegs: Set<string>
+  coveredLegs: ReadonlySet<string>
 }
 
-/**
- * Run the production corridor pipeline over a parsed course and assemble the
- * three arguments `App.tsx` passes to `matchPointsToCorridors`: the corridor
- * polygons (left segment + reversed right segment closed into a ring), the
- * ordered route waypoints, and the covered-leg key set. Kept a faithful copy
- * of App.tsx:341-427 — if that assembly drifts, this test stops reflecting
- * production and should be updated alongside it.
- */
+/** The corridors, waypoints and covered legs of a parsed rally course. */
 function buildPipeline(input: GeoJSON): Pipeline {
-  const built = buildPreciseCorridorsAndGates(input, DISCIPLINE_CONFIGS.rally)
-
-  // Pair left/right corridor edges by their `segment` property, exactly as App does.
-  const byName: Record<string, { left?: number[][]; right?: number[][] }> = {}
-  for (const f of built.leftSegments) {
-    const name = (f.properties as { segment?: string } | null)?.segment
-    if (!name) continue
-    byName[name] = byName[name] || {}
-    byName[name].left = f.geometry.coordinates as number[][]
-  }
-  for (const f of built.rightSegments) {
-    const name = (f.properties as { segment?: string } | null)?.segment
-    if (!name) continue
-    byName[name] = byName[name] || {}
-    byName[name].right = f.geometry.coordinates as number[][]
-  }
-
-  // Exact (track-snapped) waypoint coordinates keyed by waypoint name.
-  const exactLookup: Record<string, [number, number]> = {}
-  for (const f of built.exactPoints) {
-    const props = f.properties as { role?: string; name?: string } | null
-    if (props?.role !== 'exact' || !props?.name) continue
-    exactLookup[props.name] = [f.geometry.coordinates[0], f.geometry.coordinates[1]]
-  }
-
-  const corridorPolygons: CorridorPolygon[] = []
-  for (const name of Object.keys(byName)) {
-    const pair = byName[name]
-    if (!pair.left || !pair.right || pair.left.length < 2 || pair.right.length < 2) continue
-    const left2D = pair.left.map((c) => [Number(c[0]), Number(c[1])] as [number, number])
-    const right2D = pair.right.map((c) => [Number(c[0]), Number(c[1])] as [number, number])
-    const ring: [number, number][] = [...left2D, ...right2D.slice().reverse()]
-    const first = ring[0]
-    const last = ring[ring.length - 1]
-    if (first[0] !== last[0] || first[1] !== last[1]) ring.push([first[0], first[1]])
-    if (ring.length < 4) continue
-    let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity
-    for (const [lng, lat] of ring) {
-      if (lng < minLng) minLng = lng
-      if (lat < minLat) minLat = lat
-      if (lng > maxLng) maxLng = lng
-      if (lat > maxLat) maxLat = lat
-    }
-    const startName = extractStartName(name)
-    corridorPolygons.push({
-      name,
-      ring,
-      bbox: [minLng, minLat, maxLng, maxLat],
-      startName,
-      startCoord: exactLookup[startName],
-    })
-  }
-
-  const waypoints = buildRouteWaypoints({ features: built.exactPoints }, input)
-  const coveredLegs = new Set<string>()
-  for (const c of corridorPolygons) {
-    const from = extractStartName(c.name)
-    const to = extractEndName(c.name)
-    if (from && to) coveredLegs.add(legKey(from, to))
-  }
-  return { corridorPolygons, waypoints, coveredLegs }
+  const { corridors, waypoints, coveredLegs } = buildCourse(input)
+  return { corridorPolygons: corridors, waypoints, coveredLegs }
 }
 
 // ---------------------------------------------------------------------------

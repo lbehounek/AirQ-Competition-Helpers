@@ -32,7 +32,7 @@ import { NO_GPS_PHOTO_DRAG_TYPE } from './NoGpsTray'
 import { groupPhotosByFlag } from './groupPhotosByFlag'
 import { flagForGroup, canRecategorize } from '../recategorize/recategorize'
 import { countTurningPicksToSort, listRouteTpOptions, orderBySet, partitionPicksByRouteTP, setBreakDividerIndex, type SetKey } from '../setSplit/partitionPicksBySet'
-import type { RouteWaypoint } from '../corridors/matchPoints'
+import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
 import type { PhotoFlag } from '../types/markers'
 
 /** Drag MIME for recategorizing a photo row by dropping it on another group. */
@@ -48,6 +48,8 @@ const THUMB_H_PX = 30
  * route at all.
  */
 const EMPTY_WAYPOINTS: readonly RouteWaypoint[] = []
+/** The same for the matches of a list without them. */
+const NO_MATCHES: Readonly<Record<string, CorridorMatch | null>> = {}
 
 /**
  * How far outside the list's scroll box a row starts loading its thumbnail.
@@ -161,9 +163,14 @@ export interface PhotoListPanelProps {
   setBreakWaypointName?: string | null
   /**
    * The route's ordered turning points (SP, TP1…TPn, FP) — the options for the
-   * "Set 2 starts at" selector and the input to the geographic partition.
+   * "Set 2 starts at" selector and the input to the partition.
    */
   routeWaypoints?: readonly RouteWaypoint[]
+  /**
+   * The legs the answer sheet prints the photos with, by marker id. They decide
+   * the set of a track photo, so without them no track photo has a set.
+   */
+  trackMatchById?: Readonly<Record<string, CorridorMatch | null>>
   /**
    * Set/clear the set1↔set2 break from the panel's "Set 2 starts at" selector,
    * by route-TP waypoint name (`null` clears the split). Provided ONLY for rally
@@ -197,7 +204,7 @@ const GROUP_ORDER: readonly GroupKey[] = ['picksTurning', 'picksTrack', 'neutral
  */
 export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanelProps) {
   const { t } = useI18n()
-  const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, onSetBreakChange } = props
+  const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, trackMatchById, onSetBreakChange } = props
   // Starts folded on a phone, where an open list covers most of the map.
   const [collapsedPanel, setCollapsedPanel] = useState(() => window.innerWidth < 600)
   // The list's own scroll box, published to the rows through
@@ -228,7 +235,11 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
   // sees matches the set the editor receives. Empty map (no break / stale break /
   // precision) → no divider rendered.
   const waypoints = routeWaypoints ?? EMPTY_WAYPOINTS
-  const setByPhotoId = useMemo(() => partitionPicksByRouteTP(markers, waypoints, setBreakWaypointName), [markers, waypoints, setBreakWaypointName])
+  const matches = trackMatchById ?? NO_MATCHES
+  const setByPhotoId = useMemo(
+    () => partitionPicksByRouteTP(markers, waypoints, setBreakWaypointName, matches),
+    [markers, waypoints, setBreakWaypointName, matches],
+  )
   // Turning-point photos whose name does not say their point: the editor gets no
   // set for them, so the user is told how many are left to sort by hand.
   const turningToSort = useMemo(

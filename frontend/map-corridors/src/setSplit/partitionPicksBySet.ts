@@ -3,7 +3,10 @@
 //
 // The break is a route turning point (e.g. "TP4"), not a photo: "Set 2 starts at
 // TP4" means set 2 begins with TP4. What decides differs by the kind of photo:
-//  - a TRACK photo by the leg whose drawn track is nearest to it;
+//  - a TRACK photo by the leg it is printed with on the answer sheet. The finished
+//    match is passed in, never worked out here: near the break the two answers
+//    differed and a photo "from CP 12" went to the sheet starting at CP 13
+//    (2026-12-29);
 //  - a TURNING-POINT photo by the point it is filed under, read from its name.
 //    Never by its position: many are false on purpose, and by GPS a false photo
 //    for TP 1 landed on the second sheet (LMC-N02, 2026-12-29).
@@ -15,8 +18,7 @@
 // docs/photo-map-culling/set-split-suggestion-plan.md.)
 
 import { isPickFlag } from '@airq/shared-handoff'
-import { findNearestLeg, LEG_TIE_EPSILON_M, type RouteWaypoint } from '../corridors/matchPoints'
-import { nearestOnPiece } from '../corridors/polylineDistance'
+import { matchedLegIndex, type CorridorMatch, type RouteWaypoint } from '../corridors/matchPoints'
 import { photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
 import { filedWaypointIndex } from './filedWaypoint'
 
@@ -66,31 +68,31 @@ function breakIndex(waypoints: readonly RouteWaypoint[], breakWaypointName: stri
 }
 
 /**
- * Set of a track photo: `set2` when its nearest leg starts at the break or
- * later. A photo whose nearest place is the break waypoint itself is at the
- * break, so it is `set2` too. Null for a photo without a usable position.
+ * Set of a track photo from its answer-sheet match: `set2` when its leg starts at
+ * the break or later. Null for a photo that belongs to no leg.
  */
-function trackPhotoSet(m: PhotoMarker, waypoints: readonly RouteWaypoint[], breakIdx: number): SetKey | null {
-  if (!Number.isFinite(m.lng) || !Number.isFinite(m.lat)) return null
-  const leg = findNearestLeg(m, waypoints)
-  if (!leg) return null
-  if (leg.index >= breakIdx) return 'set2'
-  // On the outer side of the turn both legs are equally far, both in the
-  // waypoint, and the nearest leg is then the earlier one.
-  const { coord } = waypoints[breakIdx]
-  const toBreakM = nearestOnPiece([m.lng, m.lat], coord, coord).distanceM
-  return toBreakM <= leg.distanceM + LEG_TIE_EPSILON_M ? 'set2' : 'set1'
+function trackPhotoSet(
+  match: CorridorMatch | null | undefined,
+  waypoints: readonly RouteWaypoint[],
+  breakIdx: number,
+): SetKey | null {
+  const leg = match ? matchedLegIndex(match, waypoints) : -1
+  if (leg < 0) return null
+  return leg < breakIdx ? 'set1' : 'set2'
 }
 
 /**
  * Map each pick's photoId to its target sheet, given the chosen break TP.
  *
- * Track photos go by the nearest leg, turning-point photos by the turning
- * point their name says (the name shown in the list): before the break `set1`,
- * from it on `set2`.
+ * Track photos go by their leg on the answer sheet, turning-point photos by the
+ * turning point their name says (the name shown in the list): before the break
+ * `set1`, from it on `set2`.
+ *
+ * `trackMatchById` are the matches the answer sheet prints, by marker id.
  *
  * A photo that gives no answer is LEFT OUT: a turning-point photo whose name does
- * not say a point of this route, a track photo without a position. No `set` is
+ * not say a point of this route, a track photo without a leg (no position, or too
+ * far from the course, where the answer sheet is blank as well). No `set` is
  * then sent and the editor fills it in its normal order, without moving photos
  * already placed. Guessing would print it on a wrong sheet silently.
  *
@@ -102,6 +104,7 @@ export function partitionPicksByRouteTP(
   markers: readonly PhotoMarker[],
   waypoints: readonly RouteWaypoint[],
   breakWaypointName: string | null | undefined,
+  trackMatchById: Readonly<Record<string, CorridorMatch | null>>,
 ): Map<string, SetKey> {
   const out = new Map<string, SetKey>()
   const breakIdx = breakIndex(waypoints, breakWaypointName)
@@ -115,9 +118,9 @@ export function partitionPicksByRouteTP(
       if (filed !== null) out.set(m.photoId, filed < breakIdx ? 'set1' : 'set2')
       continue
     }
-    const set = trackPhotoSet(m, waypoints, breakIdx)
+    const set = trackPhotoSet(trackMatchById[m.id], waypoints, breakIdx)
     if (set) out.set(m.photoId, set)
-    else console.warn('[partitionPicksByRouteTP] pick has no usable position; left to default fill:', m.photoId)
+    else console.warn('[partitionPicksByRouteTP] pick belongs to no leg; left to default fill:', m.photoId)
   }
   return out
 }

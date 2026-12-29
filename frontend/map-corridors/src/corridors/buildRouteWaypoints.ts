@@ -1,6 +1,9 @@
 import type { GeoJSON } from 'geojson'
 import { buildLegTracks } from './legTracks'
 import type { RouteWaypoint } from './matchPoints'
+import type { DisciplineConfig } from './preciseCorridor'
+
+const METRES_PER_NM = 1852
 
 /**
  * Build the ordered route-waypoint list (SP, TP1, TP2, …, TPn, FP) used to
@@ -33,8 +36,14 @@ import type { RouteWaypoint } from './matchPoints'
  * waypoint also carries the drawn track of the leg that starts in it. It is
  * derived here and not stored, so a competition saved by an older version gets it
  * too. Without it, or when the track cannot be read, the legs are straight lines.
+ *
+ * `rules` say how far after each waypoint a leg may hold photos (`photosFromM`).
  */
-export function buildRouteWaypoints(exactPoints: unknown, course?: GeoJSON | null): RouteWaypoint[] {
+export function buildRouteWaypoints(
+  exactPoints: unknown,
+  course?: GeoJSON | null,
+  rules?: Pick<DisciplineConfig, 'spAfterNm' | 'tpAfterNm'>,
+): RouteWaypoint[] {
   const out: RouteWaypoint[] = []
   const features = (exactPoints as { features?: unknown })?.features
   if (!Array.isArray(features)) return out
@@ -67,7 +76,10 @@ export function buildRouteWaypoints(exactPoints: unknown, course?: GeoJSON | nul
     if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn
     return a.name.localeCompare(b.name)
   })
-  return course ? withLegTracks(out, course) : out
+  const route = rules
+    ? out.map(w => ({ ...w, photosFromM: (w.name === 'SP' ? rules.spAfterNm : rules.tpAfterNm) * METRES_PER_NM }))
+    : out
+  return course ? withLegTracks(route, course) : route
 }
 
 /** Copy of `waypoints` where each one also has the drawn track to the next, when there is one. */

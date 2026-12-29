@@ -10,7 +10,7 @@ import {
 } from '../setSplit/partitionPicksBySet'
 import type { PhotoMarker } from '../types/markers'
 import { fixture, loadCourse } from './helpers/courseMatcher'
-import type { RouteWaypoint } from '../corridors/matchPoints'
+import { matchPointsToCorridors, type RouteWaypoint } from '../corridors/matchPoints'
 
 function pm(over: Partial<PhotoMarker>): PhotoMarker {
   return { id: 'pm', lng: 0, lat: 0, name: 'x.jpg', ...over } as PhotoMarker
@@ -27,6 +27,10 @@ const route = (): RouteWaypoint[] => [
   { name: 'FP', coord: [4, 0] },
 ]
 
+/** The split of photos on a route without corridors, with the matches the answer sheet would print. */
+const partition = (markers: PhotoMarker[], waypoints: RouteWaypoint[], breakName: string | null | undefined) =>
+  partitionPicksByRouteTP(markers, waypoints, breakName, matchPointsToCorridors(markers, [], waypoints))
+
 // Track picks spread along the route, plus a turning-point pick.
 const picks = (): PhotoMarker[] => [
   pm({ id: 'a', photoId: 'pid-a', name: 'a.jpg', flag: 'pick-track', lng: 0.5, lat: 0 }),
@@ -37,13 +41,13 @@ const picks = (): PhotoMarker[] => [
 
 describe('partitionPicksByRouteTP', () => {
   it('returns an empty map when there is no break', () => {
-    expect(partitionPicksByRouteTP(picks(), route(), null).size).toBe(0)
-    expect(partitionPicksByRouteTP(picks(), route(), undefined).size).toBe(0)
-    expect(partitionPicksByRouteTP(picks(), route(), '').size).toBe(0)
+    expect(partition(picks(), route(), null).size).toBe(0)
+    expect(partition(picks(), route(), undefined).size).toBe(0)
+    expect(partition(picks(), route(), '').size).toBe(0)
   })
 
   it('splits track photos by route position — at/after the break TP → set2, before → set1', () => {
-    const m = partitionPicksByRouteTP(picks(), route(), 'TP2')
+    const m = partition(picks(), route(), 'TP2')
     expect(Object.fromEntries(m)).toEqual({
       'pid-a': 'set1', // lng 0.5 — before TP2
       'pid-b': 'set1', // filed under TP1 — before TP2
@@ -53,31 +57,31 @@ describe('partitionPicksByRouteTP', () => {
   })
 
   it('moving the break to TP3 shifts the cut (a pick before TP3 falls to set1)', () => {
-    const m = partitionPicksByRouteTP(picks(), route(), 'TP3')
+    const m = partition(picks(), route(), 'TP3')
     expect(m.get('pid-c')).toBe('set1') // lng 2.5 — now before TP3
     expect(m.get('pid-d')).toBe('set2') // lng 3.5 — still after
   })
 
   it('break at TP1 puts everything from the first leg onward in set2', () => {
-    const m = partitionPicksByRouteTP(picks(), route(), 'TP1')
+    const m = partition(picks(), route(), 'TP1')
     expect(m.get('pid-a')).toBe('set1') // lng 0.5 — before TP1
     expect([...m.values()].filter(s => s === 'set2')).toHaveLength(3) // b, c, d
   })
 
   it('returns an empty map for a stale break name (not a current waypoint)', () => {
-    expect(partitionPicksByRouteTP(picks(), route(), 'TP9').size).toBe(0)
+    expect(partition(picks(), route(), 'TP9').size).toBe(0)
   })
 
   it('returns an empty map when the break names SP (would be all-set2 = no split)', () => {
-    expect(partitionPicksByRouteTP(picks(), route(), 'SP').size).toBe(0)
+    expect(partition(picks(), route(), 'SP').size).toBe(0)
   })
 
   it('returns an empty map when the route has fewer than two waypoints', () => {
-    expect(partitionPicksByRouteTP(picks(), [{ name: 'SP', coord: [0, 0] }], 'TP2').size).toBe(0)
+    expect(partition(picks(), [{ name: 'SP', coord: [0, 0] }], 'TP2').size).toBe(0)
   })
 
   it('ignores non-pick markers (neutral / reject / KML)', () => {
-    const m = partitionPicksByRouteTP(
+    const m = partition(
       [
         pm({ id: 'k', photoId: undefined, name: 'k.jpg', lng: 0.5, lat: 0 }), // KML
         pm({ id: 'n', photoId: 'pid-n', name: 'n.jpg', lng: 0.5, lat: 0 }), // neutral
@@ -92,7 +96,7 @@ describe('partitionPicksByRouteTP', () => {
   })
 
   it('omits an unprojectable pick (non-finite coords) → editor default fill', () => {
-    const m = partitionPicksByRouteTP(
+    const m = partition(
       [pm({ id: 'x', photoId: 'pid-x', flag: 'pick-track', lng: NaN, lat: NaN })],
       route(),
       'TP2',
@@ -100,13 +104,15 @@ describe('partitionPicksByRouteTP', () => {
     expect(m.has('pid-x')).toBe(false)
   })
 
-  it('a pick exactly at the break TP vertex is set2 (at/after is inclusive)', () => {
-    const m = partitionPicksByRouteTP(
+  // Both legs are equally near there. The answer sheet prints the earlier one, so
+  // the photo stays on its sheet; until 2026-12-29 the split decided for itself.
+  it('a pick exactly at the break TP vertex goes with the leg on the answer sheet, the one that ends there', () => {
+    const m = partition(
       [pm({ id: 'v', photoId: 'pid-v', flag: 'pick-track', lng: 2, lat: 0 })], // == TP2 coord
       route(),
       'TP2',
     )
-    expect(m.get('pid-v')).toBe('set2')
+    expect(m.get('pid-v')).toBe('set1')
   })
 
   // Documents the known projection limitation (review Gap 1): on a route that
@@ -126,7 +132,7 @@ describe('partitionPicksByRouteTP', () => {
     ]
     // A pick at lng 1 lies on BOTH the out leg and the back leg; both are before
     // the break at TP2, and the tie goes to the earlier leg.
-    const m = partitionPicksByRouteTP(
+    const m = partition(
       [pm({ id: 'p', photoId: 'pid-p', flag: 'pick-track', lng: 1, lat: 0 })],
       uTurn,
       'TP2',
@@ -140,18 +146,17 @@ describe('partitionPicksByRouteTP', () => {
       { name: 'TP1', coord: [5, 5] },
       { name: 'TP2', coord: [5, 5] },
     ]
-    // The pick is exactly in the break waypoint, which is inclusive → set2. The
-    // contract we pin is "no throw, deterministic", not a specific sheet for a
-    // degenerate route.
+    // All legs are equally near, so the first one wins. The contract we pin is
+    // "no throw, deterministic", not a specific sheet for a degenerate route.
     let m!: Map<string, SetKey>
     expect(() => {
-      m = partitionPicksByRouteTP(
+      m = partition(
         [pm({ id: 'p', photoId: 'pid-p', flag: 'pick-track', lng: 5, lat: 5 })],
         coincident,
         'TP2',
       )
     }).not.toThrow()
-    expect(m.get('pid-p')).toBe('set2')
+    expect(m.get('pid-p')).toBe('set1')
   })
 })
 
@@ -162,7 +167,7 @@ describe('turning-point photos go by the point they are filed under (2026-12-29)
   const turning = (photoId: string, name: string, lng: number, over: Partial<PhotoMarker> = {}) =>
     pm({ id: photoId, photoId, name, flag: 'pick-turning', lng, lat: 0, ...over })
   const split = (photos: PhotoMarker[], breakName = 'TP2') =>
-    Object.fromEntries(partitionPicksByRouteTP(photos, route(), breakName))
+    Object.fromEntries(partition(photos, route(), breakName))
 
   it('ignores the position: a false photo stays with the point it is shown for', () => {
     expect(split([turning('false-1', 'tp1.JPG', 3.9), turning('false-3', 'tp3.JPG', 0.1)]))
@@ -190,7 +195,7 @@ describe('turning-point photos go by the point they are filed under (2026-12-29)
   it('counts exactly the turning-point photos that were left out', () => {
     const photos = [...picks(), turning('x', 'DSC_1.JPG', 1), turning('y', 'IMG_4.jpg', 3)]
     const count = (breakName: string | null) =>
-      countTurningPicksToSort(photos, route(), breakName, partitionPicksByRouteTP(photos, route(), breakName))
+      countTurningPicksToSort(photos, route(), breakName, partition(photos, route(), breakName))
     expect(count('TP2')).toBe(2)
     // No split: the editor fills the sheets in order and nothing is to be sorted.
     expect(count(null)).toBe(0)
@@ -207,7 +212,7 @@ describe('turning-point photos go by the point they are filed under (2026-12-29)
     const photos = [turning('d', 'DSC_1.JPG', 0), turning('fp', 'fp.jpg', 0), turning('sp', 'sp.jpg', 0),
       turning('tp1', 'tp1.jpg', 0), turning('tp2', 'tp2.jpg', 0)]
     const ids = (breakName: string | null) =>
-      orderBySet(photos, partitionPicksByRouteTP(photos, route(), breakName)).map(m => m.photoId)
+      orderBySet(photos, partition(photos, route(), breakName)).map(m => m.photoId)
     expect(ids('TP2')).toEqual(['sp', 'tp1', 'fp', 'tp2', 'd'])
     expect(ids(null)).toEqual(['d', 'fp', 'sp', 'tp1', 'tp2'])
   })
@@ -222,16 +227,8 @@ describe('track photos on a curved leg (2026-12-29)', () => {
     const photos = arc.slice(4, -3).map(([lng, lat], i) =>
       pm({ id: `p${i}`, photoId: `p${i}`, flag: 'pick-track', lng, lat }))
     expect(photos.length).toBeGreaterThan(20)
-    const sets = partitionPicksByRouteTP(photos, waypoints, 'CP 13')
+    const sets = partition(photos, waypoints, 'CP 13')
     expect(photos.map(p => sets.get(p.photoId!))).toEqual(photos.map(() => 'set2'))
-  })
-
-  it('a photo on the outer side of the break turn is at the break: set 2', () => {
-    const turn: RouteWaypoint[] = [
-      { name: 'SP', coord: [0, 0] }, { name: 'TP1', coord: [1, 0] }, { name: 'FP', coord: [1, 1] },
-    ]
-    const outside = pm({ id: 'o', photoId: 'o', flag: 'pick-track', lng: 1.001, lat: -0.001 })
-    expect(partitionPicksByRouteTP([outside], turn, 'TP1').get('o')).toBe('set2')
   })
 })
 

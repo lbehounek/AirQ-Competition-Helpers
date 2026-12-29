@@ -38,13 +38,23 @@ export const DISCIPLINE_CONFIGS: Record<Discipline, DisciplineConfig> = {
   rally:     { spAfterNm: 5.0, tpAfterNm: 1.0, leftDistanceM: 300, rightDistanceM: 300 },
 }
 
+/**
+ * The rules a competition is flown by: those of its discipline, with the rally
+ * option to let photos start 1 NM after SP instead of 5 NM. Precision ignores the
+ * option.
+ */
+export function corridorConfig(discipline: Discipline, use1NmAfterSp: boolean): DisciplineConfig {
+  const base = DISCIPLINE_CONFIGS[discipline]
+  return discipline === 'rally' && use1NmAfterSp ? { ...base, spAfterNm: 1.0 } : base
+}
+
 // How far from a waypoint label we will look for its gate perpendicular.
 const MAX_GATE_SEARCH_M = 2000
 // A gate crossing further than this from the label is not this waypoint's.
 const MAX_EXACT_SNAP_M = 500
 // A gate is placed this far short of the next waypoint at the latest, so a
 // short leg still leaves a corridor between the gate and the turn.
-const GATE_MARGIN_M = 200
+export const GATE_MARGIN_M = 200
 
 function calculateBearing(a: LonLatAlt, b: LonLatAlt): number {
   return turfBearing(point([a[0], a[1]]), point([b[0], b[1]]))

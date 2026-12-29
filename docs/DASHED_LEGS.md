@@ -48,6 +48,8 @@ So "dashed" is derived from shape, in `segments.ts`:
 Every short run is spliced back together so waypoints snap and distances
 measure — that is what fixed TP 5 landing 6.4 km off. Only a run whose pieces
 are genuinely *separated* is undrawn, and only those lose the corridor.
+Dashes up to 2 km count wherever they stand in the file and whichever way they are
+drawn (2026-12-29, `linkDashes`); longer pieces only when they follow one another.
 `MIN_GAP_TO_DASH_RATIO` (0.25) is the discriminator: MZB's real gaps measure
 gap/dash = 1.00, touching pieces 0, slop far below 0.25.
 

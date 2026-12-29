@@ -23,8 +23,8 @@ import {
   type MapPicksFile,
 } from '@airq/shared-handoff'
 import { comparePhotoMarkers, type PhotoMarker } from '../types/markers'
-import { partitionPicksByRouteTP } from '../setSplit/partitionPicksBySet'
-import type { RouteWaypoint } from '../corridors/matchPoints'
+import { partitionPicksByRouteTP, type SetKey } from '../setSplit/partitionPicksBySet'
+import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
 import { createSerialQueue } from '../utils/serialQueue'
 
 const FILENAME = MAP_PICKS_FILENAME
@@ -74,6 +74,16 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
   return entry
 }
 
+/** What decides the sheet of each pick. All three together, so that none can be forgotten. */
+export type SetSplit = {
+  /** The ordered waypoints of the route. */
+  waypoints: readonly RouteWaypoint[]
+  /** The turning point set 2 starts at; none means no split. */
+  breakWaypointName: string | null | undefined
+  /** The legs the answer sheet prints the photos with, by marker id. */
+  trackMatchById: Readonly<Record<string, CorridorMatch | null>>
+}
+
 /**
  * Project an array of PhotoMarkers, skipping non-photo entries AND
  * non-pick flags. User feedback 2026-05-17 (Martin Hrivna) flagged the
@@ -92,18 +102,17 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
  *    side (PhotoMarker.flag) — the wire file is now a transport for
  *    PICKS only, not a general flag-state mirror.
  *
- * When `breakWaypointName` names a route turning point (and `waypoints` is the
- * route's ordered waypoints), an entry also carries `set` (`set1`/`set2`), so the
- * editor fills the matching sheet: a track photo by its position along the
- * route, a turning-point photo by the point its name says. An entry without an
- * answer carries no `set` and the editor fills it in its normal order.
+ * When `split` names a turning point of the route, an entry also carries `set` (`set1`/`set2`), so the
+ * editor fills the matching sheet: a track photo by the leg the answer sheet
+ * prints it with, a turning-point photo by the point its name
+ * says. An entry without an answer carries no `set` and the editor fills it in its
+ * normal order.
  *
  * Used by both App.tsx (scheduling writes) and tests.
  */
 export function buildMapPicks(
   markers: readonly PhotoMarker[],
-  waypoints: readonly RouteWaypoint[] = [],
-  breakWaypointName?: string | null,
+  split?: SetSplit,
 ): MapPickEntry[] {
   // Emit picks in ROUTE order (filename, then EXIF time — `comparePhotoMarkers`).
   // The editor fills each sheet in file order, so a sorted file gives correct
@@ -117,7 +126,9 @@ export function buildMapPicks(
   // sees in the panel can never disagree. No break / stale name / no route →
   // empty map → no `set` emitted, and the editor falls back to its default
   // set1→set2→tray fill.
-  const setByPhotoId = partitionPicksByRouteTP(markers, waypoints, breakWaypointName)
+  const setByPhotoId = split
+    ? partitionPicksByRouteTP(markers, split.waypoints, split.breakWaypointName, split.trackMatchById)
+    : new Map<string, SetKey>()
 
   const out: MapPickEntry[] = []
   for (const m of sorted) {

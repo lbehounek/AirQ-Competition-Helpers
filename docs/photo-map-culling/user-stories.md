@@ -328,7 +328,7 @@ matches a contiguous section of the route instead of an arbitrary fill order.
 - The right-side panel shows a **"Set 2 starts at"** selector listing the
   route's turning points (TP1, TP2, …), read from the loaded route — so it works
   even when none of the imported photos are turning-point photos.
-- Choosing a TP assigns every track photo whose position **along the route** is at
+- Choosing a TP assigns every track photo whose **leg on the answer sheet** starts at
   or after that TP to **set 2**, the rest to **set 1**. Turning-point photos go by
   the point in their **name**, never by position (2026-12-29); the panel says how
   many have a name that does not tell it. Selecting **"No split"** clears it

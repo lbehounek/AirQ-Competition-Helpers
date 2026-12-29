@@ -7,6 +7,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, cleanup, waitFor } from '@testing-library/react'
 import type { MapPicksFile } from '@airq/shared-handoff'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
+import { polygon } from '@turf/helpers'
+import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon'
+import { distanceToPolylineM } from '../corridors/polylineDistance'
 import { calculateDistance } from '../corridors/segments'
 import { _resetMapPicksWriterForTests } from '../handoff/mapPicksWriter'
 import { fixture, loadCourse } from './helpers/courseMatcher'
@@ -75,6 +78,19 @@ const cp13 = course.waypoints.find(w => w.name === 'CP 13')!
 /** A vertex of the arc about 1.2 km after CP 13, where no corridor is. */
 const onArc = cp13.trackToNext!.find(c => calculateDistance(cp13.coord, c) > 1200)!
 
+/** A place inside the corridor of leg `leg` that is nearer to the track of the next leg. */
+function nearNextLegInCorridor(leg: number): { lng: number; lat: number } {
+  const [own, next] = [course.waypoints[leg], course.waypoints[leg + 1]]
+  const { ring } = course.corridors.find(c => c.startName === own.name)!
+  for (const [lng, lat] of next.trackToNext!.slice(1).map(([x, y]) =>
+    [next.coord[0] + (x - next.coord[0]) * 0.2, next.coord[1] + (y - next.coord[1]) * 0.2])) {
+    const p: [number, number] = [lng, lat]
+    if (booleanPointInPolygon(p, polygon([ring])) &&
+      distanceToPolylineM(p, next.trackToNext!) < distanceToPolylineM(p, own.trackToNext!) - 5) return { lng, lat }
+  }
+  throw new Error('no such place')
+}
+
 /** Sets of the picks in the last map-picks.json that was written. */
 const lastWrittenSets = () => {
   const [, , file] = sessionApi.storage.writeJSON.mock.lastCall as unknown as [unknown, string, MapPicksFile]
@@ -108,6 +124,31 @@ describe('App on a course with a curved leg', () => {
     render(<App />)
     const distances = rec.map.at(-1)!.markerDistanceNmById as Record<string, number | null>
     expect(distances['pm-1']).toBeCloseTo(calculateDistance(cp13.coord, onArc) / 1852, 2)
+  })
+
+  // Review, 2026-12-29: the split looked for the nearest leg by itself, so a photo
+  // in the end of the corridor before CP 13 was printed "from CP 12" and sent to the
+  // sheet that starts at CP 13.
+  it('sends a photo printed "from CP 12" to the sheet of CP 12, although CP 13 is nearer', async () => {
+    const leg12 = course.waypoints.findIndex(w => w.name === 'CP 12')
+    const photo = nearNextLegInCorridor(leg12)
+    const session = state.session as { markers: Record<string, unknown>[] }
+    session.markers = [{ ...session.markers[0], ...photo }]
+
+    render(<App />)
+    const distances = rec.map.at(-1)!.markerDistanceNmById as Record<string, number | null>
+    expect(distances['pm-1']).toBeCloseTo(calculateDistance(course.waypoints[leg12].coord, [photo.lng, photo.lat]) / 1852, 2)
+    await waitFor(() => expect(sessionApi.storage.writeJSON).toHaveBeenCalled())
+    expect(lastWrittenSets()).toEqual(['set1'])
+
+    sessionApi.storage.writeJSON.mockClear()
+    await act(async () => { (rec.panel.at(-1)!.onSendToEditor as () => void)() })
+    await waitFor(() => expect(sessionApi.storage.writeJSON).toHaveBeenCalled())
+    expect(lastWrittenSets()).toEqual(['set1'])
+
+    // The panel draws the line between the sets from the same match.
+    const panelMatches = rec.panel.at(-1)!.trackMatchById as Record<string, { startName: string }>
+    expect(panelMatches['pm-1'].startName).toBe('CP 12')
   })
 
   it('writes it into the set that starts at CP 13, by itself and when sending to the editor', async () => {
