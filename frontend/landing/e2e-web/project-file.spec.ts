@@ -1,0 +1,367 @@
+import fs from 'node:fs'
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { handOver, readArchive, SAMPLE, savedBy, SAMPLE_NAME } from '../../shared-project-file/e2e/support/archive'
+
+// A whole competition in one file (2026-12-29), on the built web bundle: the start page
+// saves and opens it, both apps save it, and nothing is lost on the way or in between.
+
+const BLANK_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+/** Answer everything outside with a blank picture and keep the tours away. */
+async function prepare(context: BrowserContext, baseURL: string) {
+  await context.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin, (route) =>
+    route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG }))
+  await context.addInitScript(() => {
+    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
+  })
+}
+/** A browser that only knows downloads, as Firefox and Safari. */
+const withoutPicker = (context: BrowserContext) => context.addInitScript(() => {
+  delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker
+})
+/**
+ * A browser whose window for saving the user has answered. The window itself cannot be
+ * operated by a test, the file behind it is a real one, so writing it is not pretended.
+ */
+const withPicker = (context: BrowserContext) => context.addInitScript(() => {
+  Object.assign(window, {
+    showSaveFilePicker: async ({ suggestedName }: { suggestedName: string }) => {
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chosen-by-user', { create: true })
+      return folder.getFileHandle(suggestedName, { create: true })
+    },
+  })
+})
+/** Names and content of the files written through that window. */
+const writtenFiles = (page: Page) => page.evaluate(async () => {
+  const files: Record<string, number[]> = {}
+  const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('chosen-by-user', { create: true })
+  for await (const [name, handle] of (folder as unknown as { entries(): AsyncIterable<[string, FileSystemFileHandle]> }).entries()) {
+    files[name] = [...new Uint8Array(await (await handle.getFile()).arrayBuffer())]
+  }
+  return files
+})
+
+/** The stored list, and which competitions have any files. */
+const stored = (page: Page) => page.evaluate(async () => {
+  const root = await navigator.storage.getDirectory()
+  const read = async (name: string) => {
+    try { return JSON.parse(await (await (await root.getFileHandle(name)).getFile()).text()) } catch { return null }
+  }
+  const all = await root.getDirectoryHandle('competitions', { create: true })
+  const withFiles: string[] = []
+  for await (const [id, folder] of (all as unknown as { entries(): AsyncIterable<[string, FileSystemDirectoryHandle]> }).entries()) {
+    for await (const _ of (folder as unknown as { keys(): AsyncIterable<string> }).keys()) { withFiles.push(id); break }
+  }
+  const index = await read('competitions-index.json')
+  return {
+    names: index?.competitions.map((c: { name: string }) => c.name) ?? [],
+    ids: index?.competitions.map((c: { id: string }) => c.id) ?? [],
+    active: index?.activeCompetitionId ?? null,
+    withFiles,
+    opening: (await read('opening-projects.json'))?.ids ?? [],
+  }
+})
+
+const dialog = (page: Page, name?: 'save' | 'open' | 'start-new') => page.locator(name ? `[data-project-dialog="${name}"]` : '[data-project-dialog]')
+const act = (page: Page, action: string) => dialog(page).locator(`[data-action="${action}"]`).click()
+const heading = (page: Page) => page.getByRole('heading', { level: 1 })
+/** Choose a file as a user does, through the button. */
+async function choose(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Otevřít ze souboru' }).click()
+  await (await chooser).setFiles(file)
+}
+/** The start page with the sample competition open. */
+async function openSample(page: Page) {
+  await page.goto('/')
+  await choose(page, SAMPLE)
+  await expect(heading(page)).toHaveText(SAMPLE_NAME)
+  await expect(page.getByText('je otevřená ze souboru')).toBeVisible()
+}
+/** Save from a dialog that is on screen, as a download; returns the path of the file. */
+async function download(page: Page) {
+  const started = page.waitForEvent('download')
+  await act(page, 'write')
+  const file = await started
+  return { path: await file.path(), name: file.suggestedFilename() }
+}
+/** Nothing may cross the right edge of the screen. */
+const overflow = (page: Page) => page.evaluate(() => {
+  const width = document.documentElement.clientWidth
+  return [...document.querySelectorAll('header *, main *, [role="dialog"], [role="dialog"] *, [role="menu"]')]
+    .filter((el) => el.getBoundingClientRect().right > width + 0.5 && !el.closest('[data-testid="map-tools"]') && getComputedStyle(el).position !== 'absolute')
+    .map((el) => `${el.tagName}.${el.className}`.slice(0, 80))
+})
+const SCREENS = [[320, 640], [375, 667], [440, 900], [667, 375], [1280, 800]] as const
+/** Look at the current screen in all sizes; `SHOTS` keeps pictures of them. */
+async function measure(page: Page, name: string) {
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png` })
+    expect(await overflow(page), `${name} at ${width}`).toEqual([])
+  }
+}
+
+test.beforeEach(({ context, baseURL }) => prepare(context, baseURL!))
+
+test('a competition saved on one computer opens on another with the same sheets', async ({ page, context, browser, baseURL }) => {
+  await withoutPicker(context)
+  await page.goto('/')
+  await expect(page.getByText('Máte soutěž uloženou v souboru?')).toBeVisible()
+  await measure(page, 'first-visit')
+  await openSample(page)
+  await measure(page, 'opened')
+
+  await page.getByRole('button', { name: 'Uložit do souboru' }).first().click()
+  await expect(dialog(page, 'save')).toContainText('Nedávejte ho posádkám')
+  await expect(dialog(page, 'save')).toContainText('Soubor je připravený. Fotek: 7')
+  await measure(page, 'save-ready')
+  const saved = await download(page)
+  expect(saved.name).toMatch(/^Rallye „Žďár“ 1-2 -finále \d{4}-\d\d-\d\d\.zip$/)
+  // The page cannot know how a download ended, and says so.
+  await expect(dialog(page, 'save')).toContainText(`Prohlížeč stahuje soubor „${saved.name}“`)
+  await expect(dialog(page, 'save')).toContainText('nám prohlížeč neřekne')
+  await measure(page, 'save-downloaded')
+  const archive = await readArchive(saved.path)
+  expect(archive).toEqual(await readArchive(SAMPLE))
+  handOver('web', saved.path)
+
+  const elsewhere = await browser.newContext({ baseURL })
+  await prepare(elsewhere, baseURL!)
+  await withoutPicker(elsewhere)
+  const other = await elsewhere.newPage()
+  await other.goto('/')
+  await choose(other, saved.path)
+  await expect(heading(other)).toHaveText(SAMPLE_NAME)
+  await other.getByRole('button', { name: 'Uložit do souboru' }).first().click()
+  await expect(dialog(other).locator('[data-action="write"]')).toBeEnabled()
+  expect(await readArchive((await download(other)).path)).toEqual(archive)
+  await act(other, 'cancel')
+
+  await test.step('the editor shows its photos', async () => {
+    await other.locator('[data-card="editor"]').click()
+    await other.waitForURL((url) => url.pathname === '/photo-helper/')
+    await expect(other.locator('[data-tour="layout"]')).toBeVisible()
+  })
+  await elsewhere.close()
+})
+
+test('a file saved by the Windows app opens with the same sheets, letters and photos', async ({ page, context }) => {
+  await withoutPicker(context)
+  await page.goto('/')
+  await choose(page, savedBy('windows'))
+  await expect(heading(page)).toHaveText(SAMPLE_NAME)
+  await page.getByRole('button', { name: 'Uložit do souboru' }).first().click()
+  await expect(dialog(page).locator('[data-action="write"]')).toBeEnabled()
+  const again = await readArchive((await download(page)).path)
+  expect(again).toEqual(await readArchive(savedBy('windows')))
+  expect(again).toEqual(await readArchive(SAMPLE))
+})
+
+test.describe('with a competition open', () => {
+  test('opening another one offers to save it first and deletes it only then', async ({ page, context }) => {
+    await withPicker(context)
+    await openSample(page)
+    const [old] = (await stored(page)).ids
+
+    await choose(page, SAMPLE)
+    await expect(dialog(page, 'open')).toContainText('se i s fotkami smaže')
+    await expect(dialog(page).locator('[data-action="cancel"]')).toBeFocused()
+    await measure(page, 'replace-question')
+    await act(page, 'save-first')
+    await act(page, 'write')
+    await expect(dialog(page, 'save')).toContainText('Soutěž je uložená v souboru')
+    const files = await writtenFiles(page)
+    expect(Object.keys(files)).toHaveLength(1)
+    expect(await readArchive(Buffer.from(Object.values(files)[0]))).toEqual(await readArchive(SAMPLE))
+    expect((await stored(page)).ids).toEqual([old]) // nothing happens without the last yes
+    await act(page, 'continue')
+
+    await expect(page.getByText('je otevřená ze souboru')).toBeVisible()
+    const after = await stored(page)
+    expect(after.names).toEqual([SAMPLE_NAME]) // not "(2)": the old one gives its name up
+    expect(after.ids).not.toEqual([old])
+    expect(after.withFiles).toEqual(after.ids)
+    expect(after.opening).toEqual([])
+  })
+
+  test('without saving, and after a download only when the user has the file', async ({ page, context }) => {
+    await withoutPicker(context)
+    await openSample(page)
+    const before = await stored(page)
+    await choose(page, SAMPLE)
+    await act(page, 'save-first')
+    await expect(dialog(page).locator('[data-action="write"]')).toBeEnabled()
+    await download(page)
+    await expect(dialog(page).locator('[data-action="continue"]')).toHaveText('Soubor mám, pokračovat')
+    await act(page, 'cancel') // back to the question
+    await expect(dialog(page, 'open')).toBeVisible()
+    expect(await stored(page)).toEqual(before)
+
+    await act(page, 'open')
+    await expect(page.getByText('je otevřená ze souboru')).toBeVisible()
+    expect((await stored(page)).ids).not.toEqual(before.ids)
+    expect((await stored(page)).ids).toHaveLength(1)
+  })
+
+  test('a cancelled opening changes nothing, at the question or in the middle', async ({ page, context }) => {
+    // Slow enough to be cancelled: every photo takes a moment to be written.
+    await context.addInitScript(() => {
+      const real = FileSystemFileHandle.prototype.createWritable
+      FileSystemFileHandle.prototype.createWritable = async function (options) {
+        await new Promise((done) => setTimeout(done, 400))
+        return real.call(this, options)
+      }
+    })
+    await openSample(page)
+    const before = await stored(page)
+    await choose(page, SAMPLE)
+    await act(page, 'cancel')
+    await expect(dialog(page)).toHaveCount(0)
+    expect(await stored(page)).toEqual(before)
+
+    await choose(page, SAMPLE)
+    await act(page, 'open')
+    await expect(dialog(page, 'open')).toContainText(/Otevírám soutěž: fotka [2-6] z 7/)
+    await measure(page, 'opening')
+    await act(page, 'cancel')
+    await expect(dialog(page)).toHaveCount(0)
+    expect(await stored(page)).toEqual(before)
+    await expect(heading(page)).toHaveText(SAMPLE_NAME)
+  })
+
+  test('says that it is open in another tab', async ({ page, context }) => {
+    await openSample(page)
+    const [id] = (await stored(page)).ids
+    const editor = await context.newPage()
+    await editor.goto(`/photo-helper/?competitionId=${id}&discipline=rally`)
+    await expect(editor.locator('[data-tour="layout"]')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Uložit do souboru' }).first().click()
+    await expect(dialog(page, 'save')).toContainText('otevřenou i na jiné kartě (Foto editor)')
+    await measure(page, 'save-elsewhere')
+    await act(page, 'cancel')
+
+    await choose(page, SAMPLE)
+    await expect(dialog(page, 'open')).toContainText('otevřenou i na jiné kartě (Foto editor)')
+    await act(page, 'open')
+    await expect(page.getByText('je otevřená ze souboru')).toBeVisible()
+    await expect(editor.locator('[data-tab-gate="deleted"]')).toBeVisible()
+    expect((await stored(page)).ids).toHaveLength(1)
+  })
+
+  test('"Začít novou" gives three clear choices and deletes nothing', async ({ page, context }) => {
+    await withPicker(context)
+    await openSample(page)
+    const start = page.getByRole('button', { name: 'Začít novou soutěž' })
+    await start.click()
+    await measure(page, 'start-new')
+    await act(page, 'cancel')
+    await expect(start).toBeFocused()
+
+    await start.click()
+    await act(page, 'skip')
+    await expect(page.getByRole('textbox', { name: 'Název soutěže' })).toBeFocused()
+    await page.keyboard.press('Escape')
+
+    await start.click()
+    await act(page, 'save-first')
+    await act(page, 'write')
+    await act(page, 'continue')
+    await expect(page.getByRole('textbox', { name: 'Název soutěže' })).toBeFocused()
+    expect(Object.keys(await writtenFiles(page))).toHaveLength(1)
+    await page.keyboard.type('Nová')
+    await page.keyboard.press('Enter')
+    await page.waitForURL((url) => url.pathname === '/map-corridors/')
+    await page.goto('/')
+    expect((await stored(page)).names).toEqual([SAMPLE_NAME, 'Nová'])
+
+    // An older competition can be saved, too, without opening it.
+    await page.getByRole('button', { name: /Starší soutěže/ }).click()
+    await page.getByRole('button', { name: `Uložit soutěž ${SAMPLE_NAME} do souboru` }).click()
+    await expect(dialog(page, 'save')).toContainText('Fotek: 7')
+    await act(page, 'cancel')
+    await measure(page, 'older')
+
+    // The new one is empty: there is nothing to save, so nobody asks.
+    await start.click()
+    await expect(page.getByRole('textbox', { name: 'Název soutěže' })).toBeFocused()
+  })
+})
+
+test('a wrong or damaged file is named in plain words and nothing is stored', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('textbox')).toBeVisible()
+  const sample = fs.readFileSync(SAMPLE)
+  const file = (buffer: Buffer) => ({ name: 'zavod.zip', mimeType: 'application/zip', buffer })
+  const changed = Buffer.from(sample)
+  changed.write('PK\u0003\u0004', 0)
+  changed.fill(0x20, changed.indexOf('editor.json') + 40, changed.indexOf('editor.json') + 60)
+  for (const [content, text] of [
+    [sample.subarray(0, sample.length / 2), 'Tohle není uložená soutěž|Soubor je poškozený'],
+    [changed, 'Soubor je poškozený'],
+    [BLANK_PNG, 'Tohle není uložená soutěž'],
+  ] as const) {
+    await choose(page, file(content))
+    await expect(dialog(page, 'open')).toContainText(new RegExp(text))
+    await measure(page, 'damaged')
+    await act(page, 'cancel')
+    await expect(dialog(page)).toHaveCount(0)
+  }
+  expect((await stored(page)).withFiles).toEqual([])
+})
+
+test('a dropped file opens, and a drop never leaves the page', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('textbox')).toBeVisible()
+  const drop = (names: string[]) => page.evaluate(([base64, list]) => {
+    const bytes = Uint8Array.from(atob(base64 as string), (c) => c.charCodeAt(0))
+    const dataTransfer = new DataTransfer()
+    for (const name of list as string[]) dataTransfer.items.add(new File([bytes], name))
+    const fire = (type: string) => document.querySelector('main')!.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }))
+    fire('dragover')
+    return new Promise<boolean>((done) => setTimeout(() => {
+      const shown = document.querySelector('[data-drop-target]') !== null
+      fire('drop')
+      done(shown)
+    }, 100))
+  }, [fs.readFileSync(SAMPLE).toString('base64'), names] as const)
+  expect(await drop(['a.zip', 'b.zip'])).toBe(true)
+  await expect(page.getByText('Pusťte sem prosím jen jeden soubor.')).toBeVisible()
+  await drop(['a.zip'])
+  await expect(heading(page)).toHaveText(SAMPLE_NAME)
+})
+
+test('both apps save what was changed just now', async ({ page, context }) => {
+  await withoutPicker(context)
+  await openSample(page)
+  const save = async () => {
+    await page.getByRole('button', { name: 'Nabídka soutěže' }).click()
+    await page.getByRole('menuitem', { name: 'Uložit soutěž do souboru' }).click()
+    await expect(dialog(page).locator('[data-action="write"]')).toBeEnabled()
+    const archive = await readArchive((await download(page)).path)
+    await act(page, 'cancel')
+    return archive
+  }
+  await page.locator('[data-card="editor"]').click()
+  const title = page.getByRole('heading', { level: 4 }).first()
+  await title.click()
+  await page.getByRole('textbox').first().fill('SP - TP9')
+  await page.keyboard.press('Enter')
+  const fromEditor = await save()
+  expect(Object.values(fromEditor.editor.sets).map((set) => set.title)).toContain('SP - TP9')
+  await page.getByRole('button', { name: 'Nabídka soutěže' }).click()
+  await measure(page, 'editor-menu')
+  await page.keyboard.press('Escape')
+
+  await page.locator('[data-step="map"]').click()
+  await expect(page.locator('[data-tour="import"]')).toBeVisible()
+  const fromMap = await save()
+  expect(fromMap.editor).toEqual(fromEditor.editor)
+  expect(fromMap.photos).toEqual(fromEditor.photos)
+  await page.getByRole('button', { name: 'Nabídka soutěže' }).click()
+  await measure(page, 'map-menu')
+})
