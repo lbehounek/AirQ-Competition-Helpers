@@ -43,8 +43,7 @@ import { collectSessionContentHashes, partitionFilesByContentHash } from '../uti
 // constants internally, so importing them individually just duplicated that
 // knowledge at the call site.
 import { defaultTrackSetTitles } from '../utils/defaultTrackSetTitles';
-import { initStorage } from '@airq/shared-storage';
-import { withRememberedLayout } from '../services/rememberLayout';
+import { getCompetitionWithLayout } from '../services/rememberLayout';
 import { migrateLegacyPrecisionTitles } from '../utils/migrateLegacyPrecisionTitles';
 import { collectOrphanedBlobUrls, photoIdsMissingUrl, switchSessionMode } from '../utils/switchSessionMode';
 import { samePhotoIds } from '../utils/samePhotoIds';
@@ -436,9 +435,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // subsequent loads are a no-op (idempotent guard inside the helper).
   // See `migrateLegacyPrecisionTitles` for the exact-match rule that
   // protects user-customised titles from being clobbered.
-  const migrateLoadedCompetition = useCallback(async (loaded: Competition | null): Promise<Competition | null> => {
-    if (!loaded) return loaded;
-    const competition = await withRememberedLayout(await initStorage(), loaded);
+  const migrateLoadedCompetition = useCallback(async (competition: Competition | null): Promise<Competition | null> => {
+    if (!competition) return competition;
     const result = migrateLegacyPrecisionTitles(competition.session, isPrecisionDiscipline);
     if (!result.migrated) return competition;
     const migrated: Competition = {
@@ -480,7 +478,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       return;
     }
     const target = defaultCompetition(index)!; // there is one, see above
-    const competition = await migrateLoadedCompetition(await competitionService.getCompetition(target.id));
+    const competition = await migrateLoadedCompetition(await getCompetitionWithLayout(target.id));
     if (!competition) throw new StartupError('unreadable');
     publishCompetition(competition);
   }, [getDefaultCompetitionName, isPrecisionDiscipline, migrateLoadedCompetition, publishCompetition]);
@@ -497,7 +495,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   const openRequestedCompetition = useCallback(async (id: string) => {
     const index = await competitionService.getCompetitionsIndex();
     if (!index.competitions.some(c => c.id === id)) throw new StartupError('not-found');
-    const competition = await migrateLoadedCompetition(await competitionService.getCompetition(id));
+    const competition = await migrateLoadedCompetition(await getCompetitionWithLayout(id));
     if (!competition) throw new StartupError('unreadable');
     await competitionService.setActiveCompetition(id);
     publishCompetition(competition);

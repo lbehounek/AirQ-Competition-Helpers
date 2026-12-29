@@ -32,6 +32,7 @@ import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSy
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
+import { SaveProjectDialog } from '@airq/shared-project-file/screens';
 import { ShellBar, TourOffer, type ShellLocale, type ShellSaveStatus, type ShellStep } from '@airq/shared-shell';
 import { countBucket, saveFailureReporter, track, type TourStart, type UsageEvents } from '@airq/shared-usage';
 import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportPhotosAdded, reportStartFailure } from './usageReports';
@@ -41,7 +42,6 @@ import {
   flushPendingEditorPicks,
   scheduleWriteEditorPicks,
 } from './handoff/editorPicksWriter';
-import { SaveProjectDialog } from '@airq/shared-project-file/screens';
 import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { GridSizedDropZone } from './components/GridSizedDropZone';
 import { PhotoGridApi } from './components/PhotoGridApi';
@@ -1616,6 +1616,18 @@ function AppApi() {
         message={pasteError ?? ''}
       />
 
+      {savingToFile && currentCompetition && (
+        <SaveProjectDialog
+          locale={locale}
+          storage={getStorage()}
+          competitionId={currentCompetition.id}
+          app="editor"
+          layoutMode={pickEffectiveLayout(layoutMode, session.layoutMode)}
+          savePending={storeEverything}
+          onClose={() => setSavingToFile(false)}
+        />
+      )}
+
       {heldExit && (
         <LeaveUnsavedDialog
           problem={heldExit.problem}
@@ -1628,18 +1640,6 @@ function AppApi() {
             setHeldExit(null);
             void heldExit.exit();
           }}
-        />
-      )}
-
-      {savingToFile && currentCompetition && (
-        <SaveProjectDialog
-          locale={locale}
-          storage={getStorage()}
-          competitionId={currentCompetition.id}
-          app="editor"
-          layoutMode={pickEffectiveLayout(layoutMode, session.layoutMode)}
-          savePending={storeEverything}
-          onClose={() => setSavingToFile(false)}
         />
       )}
 
