@@ -52,6 +52,7 @@
     },
     "selectKml": "Načíst KML nebo fotky",
     "exportKml": "Exportovat KML",
+    "exportingKml": "Exportuji KML…",
     "printMap": "Tisk mapy",
     "toggleBase": {
       "streets": "Mapa",
@@ -216,8 +217,8 @@
     "configureToken": "Nastavit Mapbox token",
     "setTokenWeb": "Přidejte svůj token do proměnné prostředí VITE_MAPBOX_TOKEN a restartujte aplikaci.",
     "getTokenLink": "Získejte zdarma token na mapbox.com →",
-    "noOriginalKml": "Původní KML není k dispozici pro export",
-    "exportFailed": "Export KML selhal",
+    "originalKmlUnavailable": "Původní soubor trati se nepodařilo přečíst. Exportované KML obsahuje celou trať tak, jak je na mapě, ale bez barev, složek a dalšího obsahu původního souboru.",
+    "exportFailed": "KML se nepodařilo uložit. Zkontrolujte volné místo na disku a zkuste to znovu.",
     "printFailed": "Tisk mapy selhal",
     "someGroundMarkersFailed": "Některé tvary pozemních značek nešlo exportovat do KML a zobrazí se jako výchozí žluté body: {{types}}"
   },
@@ -258,6 +259,7 @@
     "loading": "Načítám trať {{name}}…",
     "ignored": "Mapa zobrazuje vždy jen jednu trať. Další vybrané soubory se nenačetly: {{ignored}}.",
     "ignoredLoaded": "Mapa zobrazuje vždy jen jednu trať. Načetla se {{name}}, ostatní soubory ne: {{ignored}}.",
+    "ignoredPins": "Soubor {{name}} obsahuje i fotky a znaky z dřívějšího exportu ({{count}}). Do trati nepatří a na mapu se nenačetly.",
     "failed": {
       "read": "Soubor {{name}} se nepodařilo otevřít. Zkontrolujte, že je stále dostupný, a načtěte ho znovu. Dosavadní trať zůstala beze změny.",
       "app": "Trať {{name}} se nepodařilo načíst, protože se nenačetla část aplikace. Obnovte stránku a zkuste to znovu. Dosavadní trať zůstala beze změny.",

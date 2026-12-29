@@ -176,10 +176,28 @@ show this control.
 
 Two toolbar actions turn what's on screen into something you can hand out:
 
-- **Print Map** saves the current view as an A4 image at 300 DPI. It always
-  comes out exactly A4 regardless of your Windows display scaling.
-- **Export KML** writes the route, corridors, ground markers and photo pins to a
-  `.kml` you can open in Google Earth.
+- **Print Map** saves the whole route, with its turning points, photos and ground
+  markers, as an A4 image at 300 DPI. It does not matter what part of the map you are
+  looking at, but a photo or marker far from the route can be outside the sheet. It
+  always comes out exactly A4 regardless of your Windows display scaling.
+- **Export KML** writes the route, ground markers and photo pins to a `.kml` you can
+  open in Google Earth. The button is there as soon as the map shows a route, a photo
+  or a ground marker.
+
+What the KML contains besides the photos and ground markers depends on the route file:
+
+| Route loaded from | What is in the exported KML |
+|-------------------|------------------------------|
+| KML | Your file with its own colours, folders and notes. Only the name of the document changes to the name of the competition. Corridors are not added. |
+| GPX | A new file with the route, the names of its points and the corridors as shown on the map. They stay in it when you load this file and export it again. |
+| No route | Only the photos and ground markers. |
+
+**You can load the exported KML again as a route.** The start point, turning points,
+finish point and corridors come out the same. The photos and ground markers in it are not
+loaded onto the map, and a photo named `TP1` is never taken for a turning point; the app
+tells you how many it left out. The next export writes the photos and ground markers that
+are on the map at that moment and replaces the earlier ones in the file. To pass on a
+competition with its photos, do not use the KML.
 
 **Both carry each photo's name**, so what you call a photo decides how readable
 the export is. The printed map always shows the most useful identifier a photo
@@ -282,6 +300,8 @@ than a raw error.
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
+| A KML exported by an older version has no start point (SP) or corridors | Older versions wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. |
+| "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |
 | Map background is blank | Set your **Mapbox token** in settings. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |

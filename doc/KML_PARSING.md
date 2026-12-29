@@ -92,7 +92,8 @@
 ### Notes and invariants
 - Label `Point` positions are intentionally offset for readability; exact turnpoints are intersections of the main track and the nearest 3‑coordinate gate line. If missing, we snap labels to the track.
 - Dashed connectors: any 2‑point segment shorter than 500 m. Corridors are skipped whenever the span crosses these. Gates are NOT — a gate marks 1 NM after a turning point regardless of whether the following leg carries a corridor, so a course can show more gates than corridors. Since 2.31.5 a dashed *leg* (a run of such segments with real gaps between them) is reconstructed for measurement but deliberately uncovered — see docs/DASHED_LEGS.md.
-- Colors in export: original KML is preserved; we only append corridors (green), gates (green), and exact labels.
+- Export (`frontend/map-corridors/src/kmlExport/`): an original KML is preserved and only gets the photos and ground markers; its `<Document>` alone is renamed. Without an original (GPX) the file is built from the parsed route and gets the corridors and gates (green) as well.
+- Everything the export adds carries `role` in `ExtendedData`: `track_photos`, `ground_markers` (points), `corridor`, `gate` (lines); versions before 2.0.2 also wrote `exact` points. `computeRoute` drops such placemarks (`kmlExport/appFeatures.ts`), so they are never a turning point or a part of the track, and a repeated export replaces them. They are not imported back as markers. A new kind of exported placemark needs a role there. `kmlRoundTrip.test.ts` checks every course file in the repository, new ones included.
 
 ### Reuse
 - The same pipeline (segments extraction, continuity span checks, label→exact intersection) can be reused in other frontends. The minimal required data per KML:

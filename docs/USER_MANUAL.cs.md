@@ -174,11 +174,27 @@ ovládací prvek nezobrazují.
 
 Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdání:
 
-- **Tisk mapy** uloží aktuální pohled jako obrázek A4 v rozlišení 300 DPI.
-  Výsledek je vždy přesně A4 bez ohledu na nastavené měřítko zobrazení
-  ve Windows.
-- **Exportovat KML** zapíše trať, koridory, pozemní značky a špendlíky fotek do
-  souboru `.kml`, který otevřete v Google Earth.
+- **Tisk mapy** uloží celou trať s otočnými body, fotkami a pozemními značkami jako
+  obrázek A4 v rozlišení 300 DPI. Nezáleží na tom, kterou část mapy máte zrovna
+  zobrazenou, fotka nebo značka daleko od trati ale může být mimo list. Výsledek je
+  vždy přesně A4 bez ohledu na nastavené měřítko zobrazení ve Windows.
+- **Exportovat KML** zapíše trať, pozemní značky a špendlíky fotek do souboru `.kml`,
+  který otevřete v Google Earth. Tlačítko se objeví, jakmile je na mapě trať, fotka
+  nebo pozemní značka.
+
+Co je v KML kromě fotek a pozemních značek, záleží na souboru trati:
+
+| Trať načtená z | Co je v exportovaném KML |
+|----------------|--------------------------|
+| KML | Váš soubor s vlastními barvami, složkami a poznámkami. Změní se jen název dokumentu na název soutěže. Koridory se nepřidávají. |
+| GPX | Nový soubor s tratí, názvy jejích bodů a koridory tak, jak jsou na mapě. Zůstanou v něm, i když ho načtete a znovu exportujete. |
+| Bez trati | Jen fotky a pozemní značky. |
+
+**Exportované KML můžete znovu načíst jako trať.** Start, otočné body, cíl i koridory
+vyjdou stejně. Fotky a pozemní značky z něj se na mapu nenačtou a fotka s názvem `TP1`
+se nikdy nepovažuje za otočný bod; aplikace napíše, kolik jich vynechala. Další export
+zapíše fotky a pozemní značky, které jsou v tu chvíli na mapě, a ty dřívější v souboru
+nahradí. K předání soutěže i s fotkami proto KML nepoužívejte.
 
 **Obojí nese název každé fotky**, takže na pojmenování fotek záleží. Do mapy se
 vždy tiskne ten nejvýstižnější údaj, který fotka má:
@@ -281,6 +297,8 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
+| KML exportované ve starší verzi nemá start (SP) nebo koridory | Starší verze přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. |
+| Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |
 | Mapový podklad je prázdný | Nastavte svůj **Mapbox token** v nastavení. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |

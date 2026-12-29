@@ -194,7 +194,9 @@ ignore the result:
   `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and
   the session names it in `originalKmlFile`. One session write therefore switches the
   route and its export base together. `null` = a GPX, no base; absent = a session from
-  an older version, which uses `original-kml.json`.
+  an older version, which uses `original-kml.json`. Without a usable base the export is
+  built from the stored route (`kmlExport/routeKml.ts`), so a lost file costs the look of
+  the source, never the export.
 - **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
   interrupted import leaves at most one chunk of unreferenced photo files.
 - **Leaving** through Home or the editor button also runs `saveEverything`, and asks
