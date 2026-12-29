@@ -28,7 +28,7 @@
     "cleanupExcess": "Máte {{count}} soutěží (max 10). Zvažte smazání starších.",
     "cleanupTitle": "Smazat staré soutěže?",
     "cleanupWarning": "Tyto soutěže budou trvale smazány včetně všech fotek. Akci nelze vrátit zpět.",
-    "cleanupDetail": "Poslední změna: {{date}} · Fotek: {{photos}}",
+    "cleanupChanged": "Poslední změna: {{date}}",
     "cleanupProgress": "Mažu {{current}} z {{total}}: {{name}}",
     "cleanupConfirm": "Trvale smazat ({{count}})",
     "cleanupPartial": "Nepodařilo se smazat: {{names}}. Zkuste to znovu.",
@@ -62,6 +62,8 @@
     "saving": "Ukládám…",
     "openFailed": "Aplikaci se nepodařilo otevřít. Zkuste to prosím znovu.",
     "photos": "Fotek: {{count}}",
+    "photosUnread": "Počet fotek se nepodařilo zjistit",
+    "photosReading": "Zjišťuji počet fotek…",
     "configRestored": "Soubor s nastavením byl poškozený. Obnovili jsme naposledy uložené nastavení včetně mapových klíčů.",
     "configLost": "Soubor s nastavením byl poškozený a nešel obnovit. Mapové klíče prosím zadejte znovu v menu Nastavení. Poškozený soubor jsme uložili jako {{file}}."
   },

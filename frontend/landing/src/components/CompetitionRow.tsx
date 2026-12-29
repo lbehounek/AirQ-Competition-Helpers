@@ -27,7 +27,7 @@ export function CompetitionRow({ competition, detail, busy, opening = false, onO
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, py: 1 }}>
         <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
           <Typography sx={{ fontWeight: 600, color: 'text.primary', overflowWrap: 'anywhere' }}>{name}</Typography>
-          <Typography variant="caption">{detail}</Typography>
+          <Typography variant="caption" component="p">{detail}</Typography>
         </Box>
         <Button
           size="small"
@@ -39,7 +39,7 @@ export function CompetitionRow({ competition, detail, busy, opening = false, onO
         >
           {t(opening ? 'progress.opening' : 'competition.olderOpen')}
         </Button>
-        <IconButton color="error" disabled={busy || opening} onClick={onDelete} aria-label={t('competition.deleteNamed', { name })}>
+        <IconButton data-action="delete" color="error" disabled={busy || opening} onClick={onDelete} aria-label={t('competition.deleteNamed', { name })}>
           <DeleteIcon fontSize="small" />
         </IconButton>
       </Box>

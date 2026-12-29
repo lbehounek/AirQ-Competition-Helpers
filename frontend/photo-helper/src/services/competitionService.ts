@@ -288,7 +288,9 @@ export class CompetitionService {
           } else {
             console.warn(`Competition ${dir.name} has files but no readable session.json; listing it by folder name`);
             // The session cannot say how many photos there are; the folder can.
-            unreadable.push(await withFactsFromDisk(entry, this.storage!, this.competitionsDir!));
+            const counted = await withFactsFromDisk(entry, this.storage!, this.competitionsDir!);
+            delete counted.photosRead; // for showing only, must not get into the stored list
+            unreadable.push(counted);
           }
         } catch (err) {
           console.warn(`Competition folder ${dir.name} could not be read, leaving it out of the index:`, err);

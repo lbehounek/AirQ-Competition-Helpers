@@ -91,7 +91,9 @@ export interface CompetitionReader<Dir> {
  * edited yesterday can look untouched for months; and `photoCount` covers only
  * the photos placed in the editor grid, so a competition full of map photos
  * can read "0 photos". Anything that cannot be read keeps the index value (a
- * competition that was never opened in Map Corridors has no such folder).
+ * competition that was never opened in Map Corridors has no such folder), and
+ * `photosRead` says whether that happened to the number of photos: a "0" nobody
+ * counted, next to a Delete button, would be a lie (2026-12-29).
  *
  * @returns a copy of `competition`; the index itself is not modified.
  */
@@ -119,16 +121,17 @@ export async function withFactsFromDisk<Dir>(
     return Date.parse(String(route?.updatedAt));
   }, NaN);
   // `photos/` also holds the `thumbs/` directory, which is not a photo.
-  const photoCount = await readOr(
+  const counted = await readOr<number | null>(
     async () => (await storage.listDirectory(await openSubdir('photos'))).filter((e) => !e.isDirectory).length,
-    competition.photoCount,
+    null,
   );
 
   const indexChangedAt = lastChangeMs(competition);
   const routeIsNewer = !Number.isNaN(routeChangedAt) && (indexChangedAt === null || routeChangedAt > indexChangedAt);
   return {
     ...competition,
-    photoCount,
+    photoCount: counted ?? competition.photoCount,
+    photosRead: counted !== null,
     lastModified: routeIsNewer ? new Date(routeChangedAt).toISOString() : competition.lastModified,
   };
 }

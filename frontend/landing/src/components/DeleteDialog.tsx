@@ -8,15 +8,13 @@ import { useI18n } from '../contexts/I18nContext'
 
 interface Props {
   competition: CompetitionMetadata
-  /** Its number of photos was read from disk, not only from the list. */
-  photosRead: boolean
   /** Deletes and reports a failure itself; the dialog closes either way. */
   onConfirm: () => Promise<void>
   onClose: () => void
 }
 
 /** Asks before one competition is deleted. Mount it to open it. */
-export function DeleteDialog({ competition, photosRead, onConfirm, onClose }: Props) {
+export function DeleteDialog({ competition, onConfirm, onClose }: Props) {
   const { t, locale } = useI18n()
   const [busy, setBusy] = useState(false)
   const close = () => { if (!busy) onClose() }
@@ -31,7 +29,7 @@ export function DeleteDialog({ competition, photosRead, onConfirm, onClose }: Pr
       <DialogContent>
         <DialogContentText sx={{ overflowWrap: 'anywhere' }}>{t('competition.deleteConfirmText', { name: competition.name })}</DialogContentText>
         {/* The name alone may belong to several competitions. */}
-        <DialogContentText variant="body2" sx={{ mt: 1, fontWeight: 600 }}>{competitionDetail(t, locale, competition, photosRead)}</DialogContentText>
+        <DialogContentText variant="body2" sx={{ mt: 1, fontWeight: 600 }}>{competitionDetail(t, locale, competition)}</DialogContentText>
       </DialogContent>
       <DialogActions>
         {/* Focused first, so a stray Enter cancels instead of deleting. */}

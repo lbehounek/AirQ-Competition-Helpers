@@ -28,7 +28,7 @@
     "cleanupExcess": "You have {{count}} competitions (max 10). Consider deleting older ones.",
     "cleanupTitle": "Delete old competitions?",
     "cleanupWarning": "These competitions will be permanently deleted with all their photos. This cannot be undone.",
-    "cleanupDetail": "Last change: {{date}} · Photos: {{photos}}",
+    "cleanupChanged": "Last change: {{date}}",
     "cleanupProgress": "Deleting {{current}} of {{total}}: {{name}}",
     "cleanupConfirm": "Delete permanently ({{count}})",
     "cleanupPartial": "Could not delete: {{names}}. Please try again.",
@@ -62,6 +62,8 @@
     "saving": "Saving…",
     "openFailed": "The app could not be opened. Please try again.",
     "photos": "Photos: {{count}}",
+    "photosUnread": "The number of photos could not be read",
+    "photosReading": "Counting photos…",
     "configRestored": "The settings file was damaged. We restored the last saved settings, including the map keys.",
     "configLost": "The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {{file}}."
   },

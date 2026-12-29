@@ -212,6 +212,8 @@ describe('rebuilding the competitions index', () => {
       ['comp-route', 'comp-route', 0],
       ['comp-torn', 'comp-torn', 1],
     ]);
+    // For showing on the start page only (2026-12-29): stored, it would go stale.
+    expect(index.competitions.some((c) => 'photosRead' in c)).toBe(false);
     // The editor cannot open an unreadable one, so it must not become active.
     expect(index.activeCompetitionId).toBe('comp-real');
     expect(index.competitions.filter((c) => c.isActive).map((c) => c.id)).toEqual(['comp-real']);

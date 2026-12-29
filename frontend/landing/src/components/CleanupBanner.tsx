@@ -1,4 +1,6 @@
 import { Alert, Button, Stack } from '@mui/material'
+import CleaningIcon from '@mui/icons-material/CleaningServicesOutlined'
+import CloseIcon from '@mui/icons-material/Close'
 import type { CleanupCandidate } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
 import { alertWithButtonsSx } from './alertStyles'
@@ -36,10 +38,10 @@ export function CleanupBanner({ candidates, totalCount, onReview, onDismiss }: P
       sx={alertWithButtonsSx}
       action={
         <Stack direction="row" spacing={1}>
-          <Button color="warning" variant="contained" size="small" onClick={onReview}>
+          <Button data-action="cleanup" color="warning" variant="contained" size="small" startIcon={<CleaningIcon />} onClick={onReview}>
             {t('competition.cleanupAction')}
           </Button>
-          <Button color="inherit" size="small" onClick={onDismiss}>
+          <Button color="inherit" size="small" startIcon={<CloseIcon />} onClick={onDismiss}>
             {t('competition.cleanupDismiss')}
           </Button>
         </Stack>

@@ -68,6 +68,15 @@ describe('findCleanupCandidates — last change across both apps', () => {
     expect(counts).toEqual({ stale: 4, 'route-edited': 3 });
   });
 
+  // 2026-12-29: the start page wrote "Photos: 0" for a competition whose folder it
+  // could not read, in the list and in the question before a delete.
+  it('says whether the photos were really counted', async () => {
+    const competitionsDir = { dirs: { stale: { dirs: { photos: { files: {} } } } } };
+    const result = await ops.findCleanupCandidates(index, treeStorage, competitionsDir, { now: NOW_MS });
+    const read = Object.fromEntries(result.map((c) => [c.competition.id, [c.competition.photosRead, c.competition.photoCount]]));
+    expect(read).toEqual({ stale: [true, 0], 'route-edited': [false, 3] });
+  });
+
   it('does not touch the disk when nothing is a candidate', async () => {
     const untouchable = {
       getDirectoryHandle: () => { throw new Error('disk read'); },

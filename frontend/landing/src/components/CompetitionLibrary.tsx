@@ -6,6 +6,7 @@ import SearchIcon from '@mui/icons-material/Search'
 import { lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
 import { competitionDetail } from '../competitionDetail'
+import { useOpening } from '../useOpening'
 import { CompetitionRow } from './CompetitionRow'
 
 interface Props {
@@ -31,7 +32,7 @@ const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toL
 export function CompetitionLibrary({ competitions, busy, onOpen, onDelete }: Props) {
   const { t, locale } = useI18n()
   const [query, setQuery] = useState('')
-  const [openingId, setOpeningId] = useState<string | null>(null)
+  const { openingId, open } = useOpening(onOpen)
   if (competitions.length === 0) return null
 
   const searchable = competitions.length > MAX_WITHOUT_SEARCH
@@ -40,12 +41,6 @@ export function CompetitionLibrary({ competitions, busy, onOpen, onDelete }: Pro
   const shown = competitions
     .filter((c) => plain(c.name).includes(wanted))
     .sort((a, b) => (lastChangeMs(b) ?? 0) - (lastChangeMs(a) ?? 0))
-
-  const open = async (id: string) => {
-    setOpeningId(id)
-    await onOpen(id)
-    setOpeningId(null)
-  }
 
   return (
     <Paper variant="outlined" component="section" data-library aria-labelledby="library-title" sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
