@@ -59,10 +59,16 @@ overrides:
   # PostCSS arbitrary file read. Was pinned exact at 8.5.10 (vulnerable);
   # patched in 8.5.12, current advisory line is 8.5.23.
   'postcss@<8.5.23': '^8.5.23'
-  # node-tar: decompression/parse DoS via unlimited input, and a negative
-  # tar-entry size infinite loop. Previous `^7.5.11` still resolved a
-  # vulnerable 7.5.13 on one path.
-  'tar@<7.5.19': '^7.5.19'
+  # node-tar: over thirty advisories (links that leave the extraction folder,
+  # forged PAX headers, memory exhaustion) are fixed only in the 8.x line, the
+  # last one we can take today in 8.1.6. app-builder-lib 26 still asks for tar 7;
+  # its two calls, `extract({ file, cwd, strip })` and `create({ file, ... })`,
+  # return a promise in 8.x too. Remove once electron-builder asks for tar 8.
+  'tar@<8.1.12': '8.1.12'
+  # node-gyp before 13.2.0 pipes a download into tar as a Node.js stream, which
+  # tar 8 no longer supports, so the two have to move together. It arrives
+  # through @electron/rebuild, which still asks for node-gyp 12.
+  'node-gyp@<13.2.0': '13.2.0'
   # brace-expansion ReDoS / unbounded expansion, three separate major lines.
   # Each previous pin was overtaken by a later advisory.
   'brace-expansion@<1.1.21': '^1.1.21'
@@ -110,14 +116,22 @@ overrides:
   'source-map-js@<1.2.2': '^1.2.2'
   'proxy-addr@<2.0.8': '^2.0.8'
   '@modelcontextprotocol/sdk@<1.32.0': '^1.32.0'
-  'hono@<4.13.16': '^4.13.16'
+  # Exact target, see the December note at the end of this list.
+  'hono@<4.13.28': '4.13.28'
   '@hono/node-server@<2.1.13': '^2.1.13'
   'zod@<4.6.6': '^4.6.6'
   'body-parser@>=2.0.0 <2.4.0': '^2.4.0'
   'undici@>=6.0.0 <6.29.2': '^6.29.2'
   'undici@>=8.0.0 <8.14.1': '^8.14.1'
   'glob@>=9.0.0 <14.0.9': '^14.0.9'
-  'minimatch@>=7.0.0 <11.0.1': '^11.0.1'
+  'minimatch@>=7.0.0 <11.0.22': '11.0.22'
   # GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing). app-builder-lib asks for
   # `~7.7.3`, which excludes the patched 7.8.6 of the same major line.
   'semver@>=7.0.0 <7.8.6': '^7.8.6'
+
+  # December 2026: `hono`, `minimatch`, `tar` and `node-gyp` point at an EXACT
+  # version, the newest one that was public for at least 7 days when it was
+  # picked. A caret would let the next lockfile refresh take a release from the
+  # same morning. The selector stays conditional, so a parent that asks for
+  # something newer still gets it. When an advisory overtakes one of these, move
+  # the selector and the target together.

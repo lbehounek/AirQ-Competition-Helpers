@@ -46,9 +46,9 @@ WEB_OUT="$WEB_OUT" bash scripts/build-web.sh
 #   - the one-year immutable cache rules must name the files this build really
 #     shipped, otherwise a missing chunk's 404 is cached for a year as well
 #     (SEC-04, see scripts/hosting-config.mjs);
-#   - firebase.json hard-codes `"public": "public"`, and this CLI has no
-#     `--public` flag (verified: `firebase deploy --help` offers only --only /
-#     --config / --message), so a non-default WEB_OUT needs its own config.
+#   - firebase.json hard-codes `"public": "public"`, so a non-default WEB_OUT
+#     needs its own config. `firebase deploy` has a `--public` flag since
+#     firebase-tools 16, `hosting:channel:deploy` still has none.
 #
 # Absolute path: $FIREBASE runs as `pnpm --dir frontend exec firebase`, so the
 # CLI's cwd is frontend/ and a relative --config would be looked up as
