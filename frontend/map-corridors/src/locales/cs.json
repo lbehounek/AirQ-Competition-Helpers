@@ -294,6 +294,7 @@
   "courseWarning": {
     "noPoints": "Žádné koridory: trať potřebuje SP a alespoň jeden otočný bod.",
     "noGeometry": "Žádné koridory: v souboru není použitelná trať.",
+    "wrongLegs": "Úseky v souboru neodpovídají bodům, koridory jsou odhadnuté.",
     "skippedPoint": "Koridor vede {{from}} → {{to}}: čísla otočných bodů na sebe nenavazují.",
     "noTrack": "Bez koridoru {{from}} → {{to}}: za bodem {{from}} není použitelná trať.",
     "interrupted": "Bez koridoru {{from}} → {{to}}: trať je mezi nimi přerušená.",

@@ -294,6 +294,7 @@
   "courseWarning": {
     "noPoints": "No corridors: the course needs an SP and at least one turning point.",
     "noGeometry": "No corridors: the file contains no usable track geometry.",
+    "wrongLegs": "The legs in the file do not fit its points, so the corridors are estimated.",
     "skippedPoint": "Corridor jumps {{from}} → {{to}} — turning point numbers are not consecutive.",
     "noTrack": "No corridor {{from}} → {{to}}: no usable track after {{from}}.",
     "interrupted": "No corridor {{from}} → {{to}}: the track is interrupted between them.",
