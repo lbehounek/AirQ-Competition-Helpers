@@ -31,6 +31,8 @@ interface MapToolsProps {
   exportingKml: boolean
   /** Left out when there is no route to print. */
   onPrintMap?: () => void
+  /** The sheet is being drawn, which takes many seconds on a slow computer. */
+  printingMap: boolean
 }
 
 /** Drag source for placing photo markers */
@@ -52,7 +54,7 @@ const onDragStartGroundMarker = (e: React.DragEvent) => {
  */
 export function MapTools({
   loading, onFiles, fileInputRef, onDraw, drawWhat, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
-  use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap,
+  use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap, printingMap,
 }: MapToolsProps) {
   const { t } = useI18n()
 
@@ -124,7 +126,9 @@ export function MapTools({
           </Button>
         )}
         {onPrintMap && (
-          <Button {...TOOL_BUTTON} onClick={onPrintMap} startIcon={<Print />}>{t('app.printMap')}</Button>
+          <Button {...TOOL_BUTTON} onClick={onPrintMap} disabled={printingMap} startIcon={printingMap ? <CircularProgress size={18} color="inherit" /> : <Print />}>
+            {t(printingMap ? 'app.printingMap' : 'app.printMap')}
+          </Button>
         )}
       </Box>
     </Box>

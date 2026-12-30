@@ -80,6 +80,7 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Print Map** shows that the map is being prepared and cannot be started twice.
 - **Leaving Course and photos while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it.
 - **After the update,** open each competition you still work on once in Course and photos and

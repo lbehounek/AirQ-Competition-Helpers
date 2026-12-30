@@ -15,14 +15,14 @@ import { ShellBar, TourOffer, type ShellLocale, type ShellStep } from '@airq/sha
 import { useTour } from './onboarding/useTour'
 import { readMapToken } from './config/mapToken'
 import { downloadKML } from './utils/exportKML'
-import { kmlFileName, mapPrintFileName } from './utils/exportFileNames'
-import { PrintContextLostError } from './utils/mapCapture'
+import { kmlFileName } from './utils/exportFileNames'
 import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
-import { downloadBlob, goToStart, isWindowsApp, openTool } from '@airq/shared-platform'
+import { goToStart, isWindowsApp, openTool } from '@airq/shared-platform'
 import { saveFailureReporter, track } from '@airq/shared-usage'
 import { SaveProjectDialog } from '@airq/shared-project-file/screens'
 import { competitionTab } from '@airq/shared-storage'
+import { useMapPrint } from './hooks/useMapPrint'
 import { useMapStyle } from './hooks/useMapStyle'
 import {
   getStyleForId,
@@ -617,40 +617,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     }
   }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKml, setRouteNotice, t, competitionId, competitionName, importedKmlDir])
 
-  const handlePrintMap = useCallback(async () => {
-    if (!mapRef.current) return
-    try {
-      const { blob, warnings, isOtherMap } = await mapRef.current.captureForPrint()
-      const electronAPI = window.electronAPI
-
-      const printFileName = mapPrintFileName(competitionName, new Date())
-
-      if (electronAPI?.saveMapImage) {
-        // Electron: save via native dialog. Raw bytes over structured-clone
-        // IPC — the previous FileReader→base64 path inflated the payload by
-        // 33% and materialized a giant string, tripping the main-process
-        // size cap on high-DPI machines ("Image data too large").
-        const imageData = new Uint8Array(await blob.arrayBuffer())
-        // Round-5: chosen folder is no longer auto-promoted to workingDir.
-        await electronAPI.saveMapImage(imageData, importedKmlDir || undefined, printFileName)
-      } else {
-        downloadBlob(blob, printFileName)
-      }
-
-      reportExport('map_print', 'ok')
-      if (isOtherMap) setSnack({ severity: 'info', text: t('app.printOtherMap') })
-      // Surface non-fatal warnings (e.g. ground markers rendered as fallback diamonds
-      // because their SVG failed to load). On a competition map this matters.
-      if (warnings.length) {
-        alert(`${t('app.printMap')}:\n\n${warnings.join('\n')}`)
-      }
-    } catch (err) {
-      console.error('Map print failed:', err)
-      reportExport('map_print', 'failed')
-      alert(err instanceof PrintContextLostError ? t('errors.printContextLost')
-        : err instanceof Error ? err.message : t('errors.printFailed'))
-    }
-  }, [t, importedKmlDir, competitionName])
+  const { printMap, printingMap } = useMapPrint({ mapRef, competitionName, folder: importedKmlDir, onNotice: setSnack })
 
   const handleTakeBack = useCallback(async () => {
     try {
@@ -716,7 +683,8 @@ function App({ recordedDiscipline = null }: AppProps) {
           onOpenAnswerSheet={() => setAnswerSheetOpen(true)}
           onExportKml={canExportKml({ route: session?.geojson ?? null, markers, groundMarkers }) ? handleExportKML : undefined}
           exportingKml={exportingKml}
-          onPrintMap={session?.geojson ? handlePrintMap : undefined}
+          onPrintMap={session?.geojson ? printMap : undefined}
+          printingMap={printingMap}
         />}
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />

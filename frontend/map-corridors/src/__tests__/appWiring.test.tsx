@@ -248,6 +248,21 @@ describe('the printed map', () => {
     expect(await screen.findByText('app.printOtherMap')).toBeVisible()
   })
 
+  it('shows that it is being prepared, and is not started twice (2026-12-31)', async () => {
+    let finish = (_: unknown) => {}
+    rec.handle.captureForPrint.mockClear().mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    Object.assign(URL, { createObjectURL: () => 'blob:map', revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    open()
+    const button = screen.getByRole('button', { name: 'app.printMap' })
+    // Both before anything is drawn again.
+    act(() => { button.click(); button.click() })
+    expect(await screen.findByRole('button', { name: 'app.printingMap' })).toBeDisabled()
+    expect(rec.handle.captureForPrint).toHaveBeenCalledOnce()
+    await act(async () => finish({ blob: new Blob(['png']), warnings: [], isOtherMap: false }))
+    expect(screen.getByRole('button', { name: 'app.printMap' })).toBeEnabled()
+  })
+
   it('says why it could not be made', async () => {
     rec.handle.captureForPrint.mockRejectedValue(new Error('No tiles'))
     open()

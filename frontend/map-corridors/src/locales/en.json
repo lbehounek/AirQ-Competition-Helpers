@@ -58,6 +58,7 @@
     "exportKml": "Export KML",
     "exportingKml": "Exporting KML…",
     "printMap": "Print Map",
+    "printingMap": "Preparing the map…",
     "printOtherMap": "The printed map has another base map than the screen.",
     "toggleBase": {
       "streets": "Streets",

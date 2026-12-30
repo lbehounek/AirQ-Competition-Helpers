@@ -58,6 +58,7 @@
     "exportKml": "Exportovat KML",
     "exportingKml": "Exportuji KML…",
     "printMap": "Tisk mapy",
+    "printingMap": "Připravuji mapu…",
     "printOtherMap": "Vytištěná mapa má jiný podklad než mapa na obrazovce.",
     "toggleBase": {
       "streets": "Mapa",
