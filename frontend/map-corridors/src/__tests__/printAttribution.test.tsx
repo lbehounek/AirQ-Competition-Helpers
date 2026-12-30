@@ -33,10 +33,13 @@ const ROUTE = {
   data: { type: 'LineString' as const, coordinates: [[14, 50], [15, 51]] },
 }
 
-/** What each map has to be credited with on paper. */
+/**
+ * What each map has to be credited with on paper. Mapy.com may not be printed, so a sheet
+ * made from it shows the Esri map and has to name that one.
+ */
 const EXPECTED: Record<MapStyleId, string> = {
-  'mapy-basic': '© Seznam.cz, a.s.',
-  'mapy-aerial': '© Seznam.cz, a.s.',
+  'mapy-basic': 'Tiles © Esri',
+  'mapy-aerial': 'Tiles © Esri',
   'mapbox-streets': '© Mapbox © OpenStreetMap',
   'mapbox-satellite': '© Mapbox © OpenStreetMap © Maxar',
   'esri-streets': 'Tiles © Esri',

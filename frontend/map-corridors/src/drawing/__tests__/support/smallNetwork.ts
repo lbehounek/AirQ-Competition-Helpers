@@ -1,0 +1,63 @@
+// Map data of one small country: a river, a road and a railway between the places below.
+// Small enough to know every answer beforehand.
+
+import { vi } from 'vitest'
+import { CourseDataError, encodeTile, type CourseDataFailure, type Layer, type LngLat } from '@airq/shared-route-network'
+
+/** Places of a course. The river leads from A to B, the road from B to C; to D leads nothing. */
+export const A: LngLat = [15.03, 50.05], B: LngLat = [15.13, 50.07], C: LngLat = [15.16, 50.15], D: LngLat = [15.05, 50.16]
+/** A place without any data. */
+export const ABROAD: LngLat = [18.9, 47.5]
+
+const RIVER: LngLat[] = [A, [15.06, 50.073], [15.09, 50.052], B]
+const ROAD: LngLat[] = [B, [15.155, 50.1], [15.14, 50.12], C]
+const LINES: Partial<Record<Layer, LngLat[]>> = { water: RIVER, road: ROAD }
+/** The bends of the river between A and B, to be found in a leg that follows it. */
+export const RIVER_BEND = RIVER[1]
+
+const tileOf = (line: LngLat[]) => encodeTile([{ kind: 0, points: Int32Array.from(line.flat().map((degrees) => Math.round(degrees * 1e5))) }])
+const buffer = (content: Uint8Array | string) => new Uint8Array(typeof content === 'string' ? new TextEncoder().encode(content) : content).buffer as ArrayBuffer
+
+const INDEX = {
+  format: 1, area: 'test', tile: 0.2, data: '2026-12-01', attribution: '',
+  layers: Object.fromEntries(Object.keys(LINES).map((layer) => [layer, { '75_250': 1 }])),
+}
+
+/** One area over the river, from the ground, and one drop zone, which is not shown at first. */
+const ring: LngLat[] = [[15.07, 50.04], [15.1, 50.04], [15.1, 50.09], [15.07, 50.09], [15.07, 50.04]]
+export const airspaceOf = (day: string) => ({
+  format: 1, data: day,
+  areas: [
+    { name: 'LKR99 TEST', kind: 'R', class: '', from: 'GND', to: '4000 ft', ground: true, ring },
+    { name: 'DROP TEST', kind: 'drop', class: '', from: 'GND', to: 'FL 95', ground: true, ring },
+  ],
+})
+const today = () => new Date().toISOString().slice(0, 10)
+
+/** Map data in memory, which a test can break or hold back. */
+export function smallNetwork() {
+  const files: Record<string, Uint8Array | string> = {
+    'index.json': JSON.stringify(INDEX),
+    'airspace.json': JSON.stringify(airspaceOf(today())),
+    ...Object.fromEntries(Object.entries(LINES).map(([layer, line]) => [`${layer}/75_250.bin`, tileOf(line)])),
+  }
+  const broken = new Map<string, CourseDataFailure>()
+  let gate: Promise<void> | null = null, open = () => {}
+  const read = vi.fn(async (path: string) => {
+    if (gate && path !== 'airspace.json') await gate
+    const failure = [...broken].find(([part]) => path.includes(part))?.[1]
+    if (failure) throw new CourseDataError(failure, path)
+    if (!(path in files)) throw new CourseDataError('missing', path)
+    return buffer(files[path])
+  })
+  return {
+    read, files,
+    /** Every file whose name contains `part` fails from now on, until `mend`. */
+    breakFiles: (part: string, failure: CourseDataFailure) => { broken.set(part, failure) },
+    mend: () => broken.clear(),
+    /** The map data do not come until `release`. */
+    hold: () => { gate = new Promise((resolve) => { open = () => { gate = null; resolve() } }) },
+    release: () => open(),
+  }
+}
+export type SmallNetwork = ReturnType<typeof smallNetwork>

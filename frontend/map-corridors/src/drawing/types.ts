@@ -1,0 +1,33 @@
+import type { Discipline } from '@airq/shared-discipline'
+import type { CourseDrawing, ReadCourseData, SettledDrawing } from '@airq/shared-route-network'
+import type { MapStyleId } from '../config/mapProviders'
+import type { PlacedPhoto } from './courseFeatures'
+
+/** What the drawing needs from the application, and what it gives back. */
+export interface DrawingModeProps {
+  /** The drawing to go on with; `EMPTY_DRAWING` for a new course. Read once, when the drawing opens. */
+  initial: CourseDrawing
+  /** Photos that are already placed, shown as grey dots. */
+  photos: readonly PlacedPhoto[]
+  discipline: Discipline
+  /**
+   * Gets every changed drawing to store it, and never one the user did not change. May say
+   * how it went: `false` or a rejected promise means it is not stored, and then the page is
+   * not loaded anew over it.
+   */
+  onDraft: (drawing: CourseDrawing) => unknown
+  /**
+   * The user wants to use the course. Until the promise settles the button shows that it
+   * works; a rejected one is said, and the drawing goes on.
+   */
+  onApply: (drawing: SettledDrawing) => unknown
+  onClose: () => void
+  /** The base map of the competition; without it the first one that works. */
+  mapStyleId?: string | null
+  /** With it the user can change the base map. It gets only what the user picked, never a replacement. */
+  onMapStyleChange?: (id: MapStyleId) => void
+  /** Reads the map data and the airspace; for tests. */
+  readData?: ReadCourseData
+  /** Loads the page anew; for tests. */
+  reload?: () => void
+}

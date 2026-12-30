@@ -2,6 +2,7 @@ import { gl, setEngineAccessToken } from '../mapEngine'
 import type { LngLatBoundsLike, StyleSpecification } from 'mapbox-gl'
 import type { GeoJSON } from 'geojson'
 import { PRESERVE_DRAWING_BUFFER_OPTIONS } from '../config/drawingBuffer'
+import { getStyleAttribution, labelOptions, printStyle } from '../config/mapProviders'
 import { groundMarkerSvgString } from '../components/GroundMarkerIcons'
 import type { GroundMarkerType } from '@airq/shared-route-core'
 import { PRINT_GROUND_ICON_SIZE, PRINT_MARKER_DOT_RADIUS } from './markerSizes'
@@ -36,9 +37,12 @@ type GroundMarkerPrintConfig = {
 
 type PrintOptions = {
   bbox: [[number, number], [number, number]] // [[minLng, minLat], [maxLng, maxLat]]
-  /** `mapbox://` URL, hosted style JSON URL, or an inline `StyleSpecification`. */
+  /**
+   * `mapbox://` URL, hosted style JSON URL, or an inline `StyleSpecification`: the map on
+   * screen. One that may not be printed is replaced here, so that no caller can forget it.
+   */
   style: string | StyleSpecification
-  /** Whom to credit for that style; the caller knows the providers, this file does not. */
+  /** Whom to credit for that style. A replacement brings its own credit. */
   attribution: string
   accessToken?: string
   overlays: OverlayConfig[]
@@ -140,7 +144,9 @@ export function resolveLabelCollisions(
  * Auto-detects landscape vs portrait from the track bounding box.
  */
 export async function captureMapForPrint(options: PrintOptions): Promise<PrintCaptureResult> {
-  const { bbox, style, attribution, accessToken, overlays, markers } = options
+  const { bbox, accessToken, overlays, markers } = options
+  const style = printStyle(options.style)
+  const attribution = style === options.style ? options.attribution : getStyleAttribution(style)
   const warnings: string[] = []
 
   const dims = detectOrientation(bbox)
@@ -156,8 +162,8 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
   document.body.appendChild(container)
 
   if (accessToken) {
-    // Goes to the map library directly instead of through `setProviderToken`, so
-    // this utility stays free of the mapProviders module. The caller is expected to
+    // Goes to the map library directly instead of through `setProviderToken`, so that
+    // a print changes nothing for the map on screen. The caller is expected to
     // pass the same value the rest of the app uses (`getMapboxAccessToken()`), so
     // this is normally a no-op write. If a caller ever passes a different value, the
     // module-scoped `_tokens.mapbox` will briefly lag until the next `setProviderToken`.
@@ -176,6 +182,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     container,
     style,
     ...PRESERVE_DRAWING_BUFFER_OPTIONS,
+    ...labelOptions(style),
     interactive: false,
     fadeDuration: 0,
     attributionControl: false,

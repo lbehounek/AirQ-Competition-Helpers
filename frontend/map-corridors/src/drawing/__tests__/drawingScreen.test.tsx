@@ -1,0 +1,354 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clickMap, drawn, fakeMap, resetFakeMap } from './support/fakeMap'
+import { button, offered, openDrawing, press, row, rows, said, through } from './support/screen'
+import { A, ABROAD, B, C, D, RIVER_BEND, smallNetwork } from './support/smallNetwork'
+
+vi.mock('../../mapEngine', async () => (await import('./support/fakeMap')).fakeMapEngine)
+
+const RIVER = /^Řeka/, ROAD = /^Silnice/, STRAIGHT = /^Rovně \d/
+const WATER_LEG = { along: 'water', state: 'searching', scenic: true } as const
+const APPLY = 'Použít trať'
+
+beforeEach(() => { localStorage.clear(); resetFakeMap() })
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+describe('drawing a course', () => {
+  it('goes from the first click to a course to use', async () => {
+    const { latest, onApply, onDraft } = openDrawing()
+    expect(onDraft).not.toHaveBeenCalled()
+    expect(screen.getByText('Klikněte do mapy na SP, otočné body a FP')).toBeVisible()
+    clickMap(A)
+    clickMap(B)
+    // Two points are no course yet; the button says so and leads to what is missing.
+    expect(button(APPLY)).toHaveAttribute('aria-disabled', 'true')
+    press(APPLY)
+    expect(onApply).not.toHaveBeenCalled()
+    expect(document.activeElement).toHaveTextContent('Přidejte další body, aspoň 1')
+    clickMap(C)
+    expect(rows().map((text) => text.split(/Rovně/)[0])).toEqual(['SP', 'SP → TP 1', 'TP 1', 'TP 1 → FP', 'FP'])
+    fireEvent.click(row('SP → TP 1'))
+    fireEvent.click(await offered(RIVER))
+    expect(latest().legs.map(({ along, scenic, state }) => [along, scenic, state])).toEqual([['water', true, 'done'], ['straight', false, 'done']])
+    expect(latest().legs[0].line).toContainEqual(RIVER_BEND)
+    expect(screen.getByText(/^Úsek je teď bez koridoru/)).toBeVisible()
+    press(APPLY)
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1))
+    expect(onApply.mock.calls[0][0]).toMatchObject({ points: latest().points, legs: latest().legs })
+  })
+
+  it('offers only what leads there, each way with its length', async () => {
+    // From a place 600 m away from the river.
+    openDrawing({ initial: through([[A[0], A[1] + 0.0055], B, C]) })
+    fireEvent.click(row('SP → TP 1'))
+    await offered(RIVER)
+    const ways = screen.getByRole('group', { name: 'Kudy povede úsek SP → TP 1' })
+    // By the names a screen reader gets: until 2026-12-30 the tooltip left only the length there.
+    expect(within(ways).getAllByRole('button').map((way) => way.getAttribute('aria-label') ?? way.textContent)).toEqual([
+      expect.stringMatching(/^Rovně \d,\d\s?km$/), expect.stringMatching(/^Řeka \d+,\d\s?km$/),
+    ])
+    expect(button(STRAIGHT)).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button(RIVER))
+    expect(screen.getByText(/, z toho 0,\d\s?km rovně mimo mapovou čáru$/)).toBeVisible()
+    fireEvent.click(row('TP 1 → FP'))
+    await offered(ROAD)
+    expect(screen.queryByRole('button', { name: RIVER })).toBeNull()
+    expect(drawn('course-offers')).toHaveLength(2)
+  })
+
+  it('inserts a point where the leg was clicked, and both parts go on along the river', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C]) })
+    fireEvent.click(row('SP → TP 1'))
+    fireEvent.click(await offered(RIVER))
+    clickMap([15.0601, 50.0731], 0)
+    press('Vložit bod')
+    expect(latest().points).toHaveLength(4)
+    expect(latest().points[1].at[0]).toBeCloseTo(RIVER_BEND[0], 2)
+    await waitFor(() => expect(latest().legs.slice(0, 2).map(({ along, state }) => [along, state])).toEqual([['water', 'done'], ['water', 'done']]))
+    expect(document.activeElement).toBe(row('TP 1'))
+    expect(fakeMap.sources.course).toBeDefined()
+  })
+
+  it('moves a point by dragging, and shows its legs as straight lines on the way', async () => {
+    const { latest, onDraft } = openDrawing({ initial: through([A, B, C]) })
+    const badge = within(screen.getAllByTestId('marker').find((one) => one.textContent === 'TP 1')!).getByText('TP 1')
+    // jsdom has no PointerEvent with these fields.
+    const pointer = (type: string, target: EventTarget, x: number, y: number) =>
+      act(() => { target.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), { pointerId: 1, isPrimary: true })) })
+    pointer('pointerdown', badge, 5e8, 5e8)
+    pointer('pointermove', window, 5e8 + 20, 5e8 - 30)
+    expect(drawn('course')[0].geometry.coordinates[1]).toEqual([expect.closeTo(B[0] + 0.02, 5), expect.closeTo(B[1] + 0.03, 5)])
+    expect(onDraft).not.toHaveBeenCalled()
+    pointer('pointerup', window, 5e8 + 20, 5e8 - 30)
+    expect(latest().points[1].at).toEqual([expect.closeTo(B[0] + 0.02, 5), expect.closeTo(B[1] + 0.03, 5)])
+    expect(said()).toBe('Bod TP 1 posunut')
+  })
+
+  it('deletes a point and joins its neighbours', () => {
+    const { latest } = openDrawing({ initial: through([A, B, C, D]) })
+    fireEvent.click(row('TP 1'))
+    press('Smazat')
+    expect(latest().points.map(({ at }) => at)).toEqual([A, C, D])
+    expect(latest().legs[0].line).toEqual([A, C])
+    expect(document.activeElement).toBe(row('SP'))
+  })
+
+  it('goes back and forth by the buttons and by the keys, but not while a field is edited', async () => {
+    const { latest } = openDrawing()
+    ;[A, B, C].forEach((place) => clickMap(place))
+    const count = () => latest().points.length
+    press('Zpět')
+    expect(count()).toBe(2)
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    expect(count()).toBe(1)
+    fireEvent.keyDown(window, { key: 'Z', ctrlKey: true, shiftKey: true })
+    press('Znovu')
+    expect(count()).toBe(3)
+    expect(button('Znovu')).toBeDisabled()
+    press('Pravidla')
+    press('Vlastní')
+    fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Počet úseků, nejvýš' }), { key: 'z', ctrlKey: true })
+    expect(count()).toBe(3)
+  })
+
+  it('takes a suggestion back in one step', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C]) })
+    press('Navrhnout')
+    expect(screen.getByText(/^Hledám zajímavou trať/)).toBeVisible()
+    await screen.findByText(/^Návrh je hotový/)
+    expect(latest().legs.map(({ along }) => along)).toEqual(['water', 'road'])
+    press('Zpět')
+    expect(latest().legs.map(({ along }) => along)).toEqual(['straight', 'straight'])
+    expect(button('Zpět')).toBeDisabled()
+  })
+
+  it('does not let a stopped suggestion change the course', async () => {
+    const network = smallNetwork()
+    network.hold()
+    const { onDraft } = openDrawing({ initial: through([A, B, C]) }, network)
+    press('Navrhnout')
+    press('Zrušit')
+    fireEvent.click(row('SP → TP 1'))
+    network.release()
+    await offered(RIVER)
+    // Now the ways of all legs are known, which is what the suggestion was waiting for.
+    fireEvent.click(row('TP 1 → FP'))
+    await offered(ROAD)
+    expect(onDraft).not.toHaveBeenCalled()
+    expect(screen.queryByText(/^Návrh je hotový/)).toBeNull()
+  })
+
+  it('does not add a point to a course opened only to look at it', () => {
+    const { onDraft } = openDrawing({ initial: { ...through([A, B, C]), course: 'abc' } })
+    clickMap(D)
+    expect(onDraft).not.toHaveBeenCalled()
+    expect(button('Použít změnu')).toBeVisible()
+    press('Přidávat body')
+    clickMap(D)
+    expect(onDraft).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the whole course at first, also a way that goes around farther than its points', () => {
+    const north: [number, number] = [15.08, 50.3]
+    openDrawing({ initial: through([A, B, C], { 0: { along: 'own', line: [A, north, B] } }) })
+    expect(fakeMap.start).toMatchObject({ bounds: [A, [C[0], north[1]]] })
+    press('Ukázat celou trať')
+    expect(fakeMap.fitBounds).toHaveBeenCalledWith([A, [C[0], north[1]]], expect.anything())
+  })
+
+  it('keeps the drawing when the course could not be used', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let refuse: (error: Error) => void = () => {}
+    const onApply = vi.fn(() => new Promise((_resolve, reject) => { refuse = reject }))
+    openDrawing({ initial: through([A, B, C]), onApply })
+    press(APPLY)
+    // The wait is seen, and a second press starts nothing.
+    press('Připravuji trať…')
+    expect(onApply).toHaveBeenCalledTimes(1)
+    expect(button('Zavřít')).toBeDisabled()
+    await act(async () => refuse(new Error('full')))
+    expect(screen.getByText('Trať se nepodařilo použít. Kresba zůstala, jak byla.')).toBeVisible()
+    expect(rows()).toHaveLength(5)
+  })
+})
+
+describe('the keyboard alone', () => {
+  it('draws a course from an empty map and uses it', async () => {
+    const { latest, onApply } = openDrawing()
+    const add = button('Přidat bod doprostřed mapy')
+    act(() => add.focus())
+    expect(screen.getByTestId('crosshair')).toBeVisible()
+    fakeMap.centre = A
+    fireEvent.click(add)
+    fireEvent.keyDown(add, { key: 'ArrowRight' })
+    fireEvent.click(add)
+    fireEvent.keyDown(add, { key: 'ArrowUp' })
+    fireEvent.click(add)
+    expect(latest().points.map(({ at }) => at.map((degrees) => Number(degrees.toFixed(3))))).toEqual([[15.03, 50.05], [15.13, 50.05], [15.13, 50.15]])
+    fireEvent.click(row('TP 1'))
+    fakeMap.centre = B
+    press('Posunout na střed mapy')
+    expect(latest().points[1].at).toEqual(B)
+    fireEvent.click(row('SP → TP 1'))
+    fireEvent.click(await offered(RIVER))
+    expect(said()).toMatch(/^Řeka, 10\s?km\. Úsek je teď bez koridoru/)
+    press(APPLY)
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('a way that is not there', () => {
+  /** SP to TP 1 along the river; then TP 1 moves to where no river leads. */
+  async function loseTheRiver() {
+    const opened = openDrawing({ initial: through([A, B, C]) })
+    fireEvent.click(row('SP → TP 1'))
+    fireEvent.click(await offered(RIVER))
+    fireEvent.click(row('TP 1'))
+    fakeMap.centre = D
+    press('Posunout na střed mapy')
+    await waitFor(() => expect(opened.latest().legs[0].state).toBe('lost'))
+    return opened
+  }
+
+  it('is announced, gives the corridor back, and blocks the course until it is settled', async () => {
+    const { latest, onApply } = await loseTheRiver()
+    expect(said()).toBe('Úsek SP → TP 1: Řeka tudy nevede. Vyberte jinou cestu.')
+    expect(latest().legs[0]).toMatchObject({ scenic: false, line: [A, D] })
+    press(APPLY)
+    expect(onApply).not.toHaveBeenCalled()
+    const box = screen.getByRole('group', { name: 'Než trať použijete' })
+    expect(document.activeElement).toBe(box)
+    expect(box).toHaveTextContent('SP → TP 1 Řeka tudy nevede')
+    press('Nechat rovně úsek SP → TP 1')
+    expect(latest().legs[0]).toMatchObject({ along: 'straight', state: 'done', scenic: false })
+    expect(screen.queryByRole('group', { name: 'Než trať použijete' })).toBeNull()
+    press(APPLY)
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1))
+  })
+
+  it('can be kept straight for all legs at once', async () => {
+    const lost = { along: 'rail', state: 'searching', scenic: true } as const
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: lost, 1: lost }) })
+    await waitFor(() => expect(latest().legs.map(({ state }) => state)).toEqual(['lost', 'lost']))
+    press('Nechat rovně všechny')
+    expect(latest().legs.map(({ along, state }) => [along, state])).toEqual([['straight', 'done'], ['straight', 'done']])
+  })
+
+  it('comes back by a step back, without another search', async () => {
+    const { latest } = await loseTheRiver()
+    press('Zpět')
+    expect(latest().legs[0]).toMatchObject({ along: 'water', state: 'done', scenic: true })
+    expect(latest().legs[0].line).toContainEqual(RIVER_BEND)
+  })
+})
+
+describe('the searches', () => {
+  it('of a draft that was cut short begin again when it opens', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: WATER_LEG, 1: { along: 'road', state: 'noData', scenic: true } }) })
+    // The course cannot be used in the meantime.
+    expect(button(APPLY)).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(latest().legs.map(({ along, state }) => [along, state])).toEqual([['water', 'done'], ['road', 'done']]))
+    expect(button(APPLY)).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('do not put a late answer to a leg that has moved', async () => {
+    const network = smallNetwork()
+    network.hold()
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: WATER_LEG }) }, network)
+    fireEvent.click(row('TP 1'))
+    fakeMap.centre = D
+    press('Posunout na střed mapy')
+    network.release()
+    await waitFor(() => expect(latest().legs[0].state).toBe('lost'))
+    expect(latest().legs[0].line).toEqual([A, D])
+  })
+
+  it('take a click between two of them', async () => {
+    const network = smallNetwork()
+    network.hold()
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: WATER_LEG, 1: { along: 'road', state: 'searching', scenic: true } }) }, network)
+    clickMap(D)
+    expect(latest().points).toHaveLength(4)
+    network.release()
+    await waitFor(() => expect(latest().legs.map(({ along, state }) => [along, state])).toEqual([['water', 'done'], ['road', 'done'], ['straight', 'done']]))
+  })
+
+  it('outside the data say that only straight legs go there', async () => {
+    openDrawing({ initial: through([ABROAD, [19.1, 47.6], [19.2, 47.4]]) })
+    fireEvent.click(row('SP → TP 1'))
+    expect(await screen.findByText('Mimo Česko nemáme data, úsek může vést jen rovně.')).toBeVisible()
+    expect(within(screen.getByRole('group', { name: /^Kudy povede/ })).getAllByRole('button')).toHaveLength(1)
+  })
+})
+
+describe('map data that do not come', () => {
+  it('leave the leg open and named, and a retry finds the way', async () => {
+    const network = smallNetwork()
+    network.breakFiles('water', 'unreachable')
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: WATER_LEG }) }, network)
+    expect(await screen.findByText('Mapová data se nenačetla. Kreslit můžete dál.')).toBeVisible()
+    expect(screen.getByRole('group', { name: 'Než trať použijete' })).toHaveTextContent('SP → TP 1 Mapová data se nenačetla')
+    expect(button(APPLY)).toHaveAttribute('aria-disabled', 'true')
+    network.mend()
+    press('Zkusit znovu')
+    await waitFor(() => expect(latest().legs[0]).toMatchObject({ state: 'done', along: 'water', scenic: true }))
+    expect(screen.queryByText(/^Mapová data se nenačetla/)).toBeNull()
+  })
+
+  it('are tried again when the network is back', async () => {
+    const network = smallNetwork()
+    network.breakFiles('water', 'unreachable')
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: WATER_LEG }) }, network)
+    await screen.findByText('Mapová data se nenačetla. Kreslit můžete dál.')
+    network.mend()
+    act(() => { window.dispatchEvent(new Event('online')) })
+    await waitFor(() => expect(latest().legs[0].state).toBe('done'))
+  })
+
+  it('because the app was updated lead to saving and loading the page anew', async () => {
+    const network = smallNetwork()
+    network.breakFiles('water', 'missing')
+    const { onDraft, reload } = openDrawing({ initial: through([A, B, C]) }, network)
+    clickMap(D)
+    await screen.findByText('Aplikace byla mezitím aktualizována.')
+    expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull()
+    onDraft.mockResolvedValueOnce(false)
+    press('Uložit a načíst znovu')
+    expect(await screen.findByText(/^Trať se nepodařilo uložit/)).toBeVisible()
+    expect(reload).not.toHaveBeenCalled()
+    press('Uložit a načíst znovu')
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect(onDraft.mock.lastCall![0].points).toHaveLength(4)
+  })
+
+  it('make no unhandled error of a draft that cannot be stored', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    openDrawing({ onDraft: () => Promise.reject(new Error('disk full')) })
+    clickMap(A)
+    await waitFor(() => expect(log).toHaveBeenCalledWith('[drawing] the draft was not saved:', expect.any(Error)))
+  })
+})
+
+describe('the rules', () => {
+  it('are off at first, and warn only when chosen', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C]) })
+    expect(screen.queryByText(/^Krátk/)).toBeNull()
+    press('Pravidla')
+    expect(button('Nehlídat')).toHaveAttribute('aria-pressed', 'true')
+    press('Přesné létání')
+    press('Hotovo')
+    expect(latest().rules).toEqual({ kind: 'fai', discipline: 'precision' })
+    expect(screen.getByText(/^Krátká trať: 9 NM, nejméně 60/)).toBeVisible()
+    // A warning is no obstacle.
+    expect(button(APPLY)).toHaveAttribute('aria-disabled', 'false')
+  })
+})
+
+describe('the languages', () => {
+  it('changes with the app', () => {
+    localStorage.setItem('app-locale', 'en')
+    openDrawing({ initial: through([A, B, C]) })
+    expect(button('Use this course')).toBeVisible()
+    expect(row('SP → TP 1')).toHaveTextContent(/Straight7\.5\s?km/)
+  })
+})
