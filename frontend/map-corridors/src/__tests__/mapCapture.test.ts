@@ -204,7 +204,7 @@ describe('captureMapForPrint when the graphics card gives up', () => {
   /** Print an empty map; `whileEncoding` happens before the PNG is ready. */
   const print = (whileEncoding: () => void) => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockReturnValue({ drawImage: () => {}, fillText: () => {} } as unknown as RenderingContext)
+      .mockReturnValue({ drawImage: () => {}, strokeText: () => {}, fillText: () => {} } as unknown as RenderingContext)
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => {
       whileEncoding()
       done(new Blob(['png']))

@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, GeoJSON, LineString, Point } from 'geojson'
 import { APP_FOLDER, APP_ROLE, findAppWritten } from '@airq/shared-route-core'
-import { childElement, coordinatesElement, kmlElement, parseKml, serializeKml } from '../kmlExport/kmlDom'
+import { childElement, coordinatesElement, extendedData, kmlElement, parseKml, serializeKml } from '../kmlExport/kmlDom'
 import { KML_GROUND_MARKER_ICON_SCALE, KML_PHOTO_MARKER_ICON_SCALE } from './markerSizes'
 
 /** Add a shared style, unless the file already has one with this id. */
@@ -88,16 +88,6 @@ function removeAppPlacemarks(doc: Document) {
       && Array.from(parent.children).every(c => c.localName === 'name')
     ) parent.remove()
   }
-}
-
-/** Fields that let the next import recognise what we wrote; see kmlExport/appFeatures.ts. */
-const extendedData = (doc: Document, fields: Record<string, string | undefined>): Element[] => {
-  const data = Object.entries(fields).filter((f): f is [string, string] => !!f[1]).map(([name, value]) => {
-    const el = kmlElement(doc, 'Data', [kmlElement(doc, 'value', value)])
-    el.setAttribute('name', name)
-    return el
-  })
-  return data.length > 0 ? [kmlElement(doc, 'ExtendedData', data)] : []
 }
 
 /** A placemark with its children in the order the KML schema asks for. */

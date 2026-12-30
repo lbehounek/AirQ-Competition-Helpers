@@ -1,13 +1,17 @@
-import type { ComputedRoute } from '@airq/shared-route-core'
+import { creditsOf, type ComputedRoute } from '@airq/shared-route-core'
+import { LEG_PROPERTY } from '@airq/shared-route-network'
 import type { Discipline } from '@airq/shared-discipline'
 import type { Overlay } from './MapProviderView'
+
+/** Legs that say they have no corridor. The value is a text when the course came from a KML. */
+const IS_SCENIC = ['==', ['downcase', ['to-string', ['get', LEG_PROPERTY.scenic]]], 'true']
 
 /** The layers of a course in the order they are drawn: track, corridors, gates, waypoints. */
 export function courseOverlays(route: Partial<ComputedRoute>, discipline: Discipline): Overlay[] {
   // Annotated so the nulls widen to `Overlay | null` rather than to a union of
   // six literal shapes, which the type guard below could not narrow.
   const all: (Overlay | null)[] = [
-    route.geojson ? { id: 'uploaded-geojson', data: route.geojson, type: 'line' as const, paint: { 'line-color': '#d32f2f', 'line-width': 3 } } : null,
+    route.geojson ? { id: 'uploaded-geojson', data: route.geojson, type: 'line' as const, paint: { 'line-color': '#d32f2f', 'line-width': 3 }, dashedWhen: IS_SCENIC, credit: creditsOf(route.geojson).join(', ') } : null,
     // Segmented corridor borders in green
     route.leftSegments ? { id: 'left-segments', data: route.leftSegments, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,
     route.rightSegments && discipline !== 'precision' ? { id: 'right-segments', data: route.rightSegments, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,

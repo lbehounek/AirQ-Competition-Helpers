@@ -3,6 +3,7 @@ import type { LngLatBoundsLike, StyleSpecification } from 'mapbox-gl'
 import type { GeoJSON } from 'geojson'
 import { PRESERVE_DRAWING_BUFFER_OPTIONS } from '../config/drawingBuffer'
 import { getStyleAttribution, labelOptions, printStyle } from '../config/mapProviders'
+import { lineLayers } from '../map/lineLayers'
 import { groundMarkerSvgString } from '../components/GroundMarkerIcons'
 import type { GroundMarkerType } from '@airq/shared-route-core'
 import { PRINT_GROUND_ICON_SIZE, PRINT_MARKER_DOT_RADIUS } from './markerSizes'
@@ -15,6 +16,8 @@ type OverlayConfig = {
   // `Record<string, unknown>` is narrow enough to catch typos without enumerating it.
   paint?: Record<string, unknown>
   layout?: Record<string, unknown>
+  /** Lines that fit this filter are dashed. */
+  dashedWhen?: unknown[]
 }
 
 type MarkerConfig = {
@@ -44,6 +47,8 @@ type PrintOptions = {
   style: string | StyleSpecification
   /** Whom to credit for that style. A replacement brings its own credit. */
   attribution: string
+  /** Whom to credit for the lines of the course; printed with whatever map there is. */
+  courseCredit?: string
   accessToken?: string
   overlays: OverlayConfig[]
   markers: MarkerConfig[]
@@ -233,13 +238,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
         const printPaint = isTrack
           ? { ...basePaint, 'line-width': 12 }
           : { ...basePaint, 'line-width': Math.max(6, (basePaint['line-width'] as number) * 4) }
-        map.addLayer({
-          id: `${ov.id}-line`,
-          type: 'line',
-          source: ov.id,
-          paint: printPaint,
-          layout: ov.layout ?? {},
-        })
+        for (const layer of lineLayers({ ...ov, paint: printPaint })) map.addLayer({ ...layer, source: ov.id } as Parameters<typeof map.addLayer>[0])
       } else if (ov.type === 'circle') {
         map.addLayer({
           id: `${ov.id}-circles`,
@@ -475,13 +474,19 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
       }
     }
 
-    // Attribution
-    const attrSize = Math.round(10 * scaleX)
+    // Whom to credit. 22 px are 1.9 mm on the paper; with the 10 px of before 2026-12-30
+    // nobody could read it.
+    const attrSize = Math.round(22 * scaleX)
     ctx.font = `${attrSize}px Arial, sans-serif`
     ctx.textAlign = 'right'
     ctx.textBaseline = 'bottom'
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
-    ctx.fillText(attribution, offscreen.width - 8 * scaleX, offscreen.height - 4 * scaleY)
+    const credits = [attribution, options.courseCredit].filter(Boolean).join(' · ')
+    const [creditX, creditY] = [offscreen.width - PRINT_EDGE_MARGIN_PX, offscreen.height - PRINT_EDGE_MARGIN_PX / 2]
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+    ctx.lineWidth = 5 * scaleX
+    ctx.strokeText(credits, creditX, creditY)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'
+    ctx.fillText(credits, creditX, creditY)
 
     const encoded = new Promise<Blob>((resolve, reject) => {
       offscreen.toBlob(b => {

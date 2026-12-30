@@ -1,6 +1,7 @@
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { MapGL, Layer, Source, Marker, Popup } from '../mapEngine'
-import type { MapRef } from 'react-map-gl/mapbox'
+import type { LayerProps, MapRef } from 'react-map-gl/mapbox'
+import { lineLayers } from './lineLayers'
 import type { GeoJSON, Geometry, Position } from 'geojson'
 import type { LngLatBoundsLike, LngLatLike, StyleSpecification } from 'mapbox-gl'
 import { isWindowsApp } from '@airq/shared-platform'
@@ -56,6 +57,10 @@ export type Overlay = {
   // `Record<string, unknown>` is narrow enough to catch typos without enumerating the union here.
   paint?: Record<string, unknown>
   layout?: Record<string, unknown>
+  /** Only for lines: those that fit this filter are dashed. */
+  dashedWhen?: unknown[]
+  /** Whom to credit for the data, '' for nobody. On the map and on the print. */
+  credit?: string
 }
 
 export type MapProviderViewHandle = {
@@ -74,6 +79,19 @@ export type MapProviderViewHandle = {
    */
   getCenter: () => { lng: number; lat: number } | null
 }
+
+const NO_DATA = { type: 'FeatureCollection' as const, features: [] }
+
+/**
+ * A credit among those of the base map. The map library shows only the credits of sources
+ * something is drawn from, and a source cannot get another one later, so this one has a
+ * source of its own with nothing in it.
+ */
+const Credit = ({ text }: { text: string }) => (
+  <Source id="course-credit" type="geojson" data={NO_DATA} attribution={text}>
+    <Layer id="course-credit" type="line" />
+  </Source>
+)
 
 /** Ground markers and the edits of them. One object, so that the memo compares one prop. */
 export type GroundMarkerCallbacks = {
@@ -515,6 +533,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           type: ov.type as 'line' | 'circle',
           paint: ov.paint,
           layout: ov.layout,
+          dashedWhen: ov.dashedWhen,
         }))
 
       // Match the live map: rejected photos are hidden on screen, so the print
@@ -543,6 +562,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
         bbox: bbox as [[number, number], [number, number]],
         style: mapStyle,
         attribution: getStyleAttribution(mapStyle),
+        courseCredit: trackOverlay.credit,
         accessToken: mapboxAccessToken,
         overlays: printOverlays,
         markers: printMarkers,
@@ -660,9 +680,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     >
       {geojsonOverlays?.map((ov) => (
         <Source id={ov.id} key={ov.id} type="geojson" data={ov.data}>
-          {ov.type === 'line' && (
-            <Layer id={`${ov.id}-line`} type="line" paint={{ 'line-color': '#00b3ff', 'line-width': 3, ...(ov.paint || {}) }} layout={ov.layout ?? {}} />
-          )}
+          {ov.type === 'line' && lineLayers(ov).map(layer => <Layer key={layer.id} {...layer as LayerProps} />)}
           {ov.type === 'fill' && (
             <Layer id={`${ov.id}-fill`} type="fill" paint={{ 'fill-color': '#1d4ed8', 'fill-opacity': 0.25, ...(ov.paint || {}) }} layout={ov.layout ?? {}} />
           )}
@@ -692,6 +710,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           ]}
         </Source>
       ))}
+      {geojsonOverlays?.map(ov => ov.credit && <Credit key={ov.credit} text={ov.credit} />)}
       {/* Photo overlay layers: ghost dot at captured location + dashed
           line back to the live subject pin. Both only emit features for
           photos the user has dragged (capturedAt ≠ lng/lat). Unmoved

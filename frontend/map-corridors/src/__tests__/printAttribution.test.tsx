@@ -47,10 +47,10 @@ const EXPECTED: Record<MapStyleId, string> = {
 }
 
 /** Print the map chosen by `styleId`; returns every text written on the sheet. */
-async function printedTexts(styleId: string): Promise<string[]> {
+async function printedTexts(styleId: string, credit?: string): Promise<string[]> {
   const texts: string[] = []
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    drawImage: () => {}, fillText: (text: string) => { texts.push(text) },
+    drawImage: () => {}, strokeText: () => {}, fillText: (text: string) => { texts.push(text) },
   } as unknown as RenderingContext)
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['png'])))
   const ref = createRef<MapProviderViewHandle>()
@@ -59,7 +59,7 @@ async function printedTexts(styleId: string): Promise<string[]> {
       ref={ref}
       mapStyle={getStyleForId(styleId)}
       mapboxAccessToken={getMapboxAccessToken()}
-      geojsonOverlays={[ROUTE]}
+      geojsonOverlays={[{ ...ROUTE, credit }]}
     />,
   )
   await ref.current!.captureForPrint()
@@ -73,6 +73,10 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('the source named on the printed map', () => {
+  it('comes with the credit for the lines of a drawn course (2026-12-30)', async () => {
+    expect(await printedTexts('mapy-basic', '© OpenStreetMap contributors')).toContain('Tiles © Esri · © OpenStreetMap contributors')
+  })
+
   it.each(MAP_STYLES.map((style) => style.id))('is that of the printed map (%s)', async (id) => {
     expect(await printedTexts(id)).toEqual([EXPECTED[id]])
   })
