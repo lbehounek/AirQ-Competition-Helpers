@@ -7,7 +7,7 @@
       "downloadDesktop": "Stáhnout desktopovou verzi"
     },
     "documentTitle": "Příprava soutěže · AirQ",
-    "intro": "Umístěte soutěžní fotky na trať, seřaďte je a vytiskněte. Fotky zůstávají ve vašem prohlížeči.",
+    "intro": "Nakreslete trať, umístěte na ni soutěžní fotky a vytiskněte je. Fotky zůstávají ve vašem prohlížeči.",
     "close": "Zavřít"
   },
   "competition": {
@@ -135,7 +135,7 @@
   },
   "desktop": {
     "app": {
-      "intro": "Umístěte soutěžní fotky na trať, seřaďte je a vytiskněte. Fotky zůstávají v tomto počítači."
+      "intro": "Nakreslete trať, umístěte na ni soutěžní fotky a vytiskněte je. Fotky zůstávají v tomto počítači."
     },
     "competition": {
       "loadFailed": "Seznam soutěží se nepodařilo načíst. Uložená data zůstala beze změny. Zkuste to znovu; pokud to nepomůže, restartujte aplikaci.",

@@ -74,7 +74,7 @@
     "loadSample": "Load sample",
     "loadSampleFailed": "Couldn't load the sample competition.",
     "sampleName": "SAMPLE – {{label}}",
-    "courseWarnings": "Building corridors from this file required the following — check the map before printing it:",
+    "courseWarnings": "Check the following before you print the map:",
     "unnamedCompetition": "Competition"
   },
   "photo": {
@@ -316,7 +316,7 @@
     "dashesJoined": "Reconstructed a leg drawn as {{count}} dashes of {{length}} ({{total}} km total) — measured, but no corridor is drawn along a dashed leg.",
     "gaps": "The track has {{count}} gap(s); no corridor is drawn across a gap.",
     "tooManyLines": "The file has too many lines ({{count}}), so the legs are not looked for along them and each one is taken as a straight line between two points. A photo beside a curved leg may be measured from the wrong point. Check the answer sheet, or load a file with only the course in it.",
-    "failed": "Corridors could not be built from this file: {{error}}"
+    "failed": "The corridors could not be built: {{error}}"
   },
   "course": {
     "draw": "Draw course",

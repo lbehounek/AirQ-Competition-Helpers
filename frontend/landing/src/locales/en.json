@@ -7,7 +7,7 @@
       "downloadDesktop": "Download desktop version"
     },
     "documentTitle": "Competition preparation · AirQ",
-    "intro": "Place competition photos on the route, arrange them and print them. The photos stay in your browser.",
+    "intro": "Draw the course, place competition photos on it and print them. The photos stay in your browser.",
     "close": "Close"
   },
   "competition": {
@@ -135,7 +135,7 @@
   },
   "desktop": {
     "app": {
-      "intro": "Place competition photos on the route, arrange them and print them. The photos stay on this computer."
+      "intro": "Draw the course, place competition photos on it and print them. The photos stay on this computer."
     },
     "competition": {
       "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, restart the app.",

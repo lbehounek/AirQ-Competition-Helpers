@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, type RefObject } from 'react'
 import { Box, Button, Checkbox, CircularProgress, FormControlLabel } from '@mui/material'
 import { Assignment, Category, Download, Draw, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
 import type { Discipline } from '@airq/shared-discipline'
@@ -11,6 +11,8 @@ interface MapToolsProps {
   /** The stored session is still being opened: nothing can be imported yet. */
   loading: boolean
   onFiles: (files: File[]) => Promise<void>
+  /** The one place files are chosen in; the empty map opens it as well. */
+  fileInputRef: RefObject<HTMLInputElement | null>
   /** Opens the drawing of the course. */
   onDraw: () => void
   /** What there is to draw: the first course, the current one, or a drawing begun before. */
@@ -49,11 +51,10 @@ const onDragStartGroundMarker = (e: React.DragEvent) => {
  * half of the screen and left little of the map.
  */
 export function MapTools({
-  loading, onFiles, onDraw, drawWhat, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
+  loading, onFiles, fileInputRef, onDraw, drawWhat, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
   use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap,
 }: MapToolsProps) {
   const { t } = useI18n()
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const onFileInputChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target

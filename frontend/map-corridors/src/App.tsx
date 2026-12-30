@@ -485,6 +485,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   }, [effectiveSetBreakName, routeWaypoints])
 
   const { tourOffered, dismissTourOffer, startTour } = useTour()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleCompareVariants = useCallback((selected: readonly PhotoMarker[]) => {
     if (selected.length < 2) return
@@ -699,6 +700,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         {!drawing && <MapTools
           loading={isLoading}
           onFiles={importFiles}
+          fileInputRef={fileInputRef}
           onDraw={openDrawing}
           drawWhat={session?.drawingDraft ? 'continue' : session?.geojson ? 'edit' : 'draw'}
           onLoadSample={sampleAvailable ? loadSample : undefined}
@@ -773,7 +775,7 @@ function App({ recordedDiscipline = null }: AppProps) {
                 }}>{t('app.dropHint')}</Typography>
               </Box>
             )}
-            {isEmpty && !isDragOver && <EmptyMap onDraw={openDrawing} onFiles={importFiles} />}
+            {isEmpty && !isDragOver && <EmptyMap onDraw={openDrawing} onChooseFile={() => fileInputRef.current?.click()} />}
             {/* One map at a time: a second one would take the memory and the graphics
                 context a phone hardly has for the first. */}
             {drawing ? (
@@ -929,7 +931,7 @@ function App({ recordedDiscipline = null }: AppProps) {
       <TourOffer
         // It sits where the messages and the photos without GPS appear, and on a
         // phone it would cover them. Whoever has those has already started.
-        open={tourOffered && !drawing && snack === null && noGpsPhotos.length === 0}
+        open={tourOffered && !drawing && !undo && !session?.drawingDraft && snack === null && noGpsPhotos.length === 0}
         locale={locale}
         onStart={() => startTour('auto')}
         onClose={dismissTourOffer}
