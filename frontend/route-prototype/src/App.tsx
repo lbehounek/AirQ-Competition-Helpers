@@ -10,14 +10,24 @@ import FolderOpenIcon from '@mui/icons-material/FolderOpen'
 import NoteAddIcon from '@mui/icons-material/NoteAdd'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import RouteIcon from '@mui/icons-material/Route'
+import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import TouchAppIcon from '@mui/icons-material/TouchApp'
-import type { LegOption, LngLat } from '@airq/shared-route-network'
+import WarningAmberIcon from '@mui/icons-material/WarningAmber'
+import { breaches, type LegOption, type LngLat } from '@airq/shared-route-network'
+import { BaseMapPicker } from './BaseMapPicker.tsx'
+import { readKey, readMap, storeKey, storeMap } from './baseMaps.ts'
 import { readPoints, writeKml } from './courseFile.ts'
 import { LOOK, pointName, type Along } from './layers.tsx'
 import { MapView } from './MapView.tsx'
+import { NO_RULES, RULE_SETS, RulesButton, rulesOf, tell } from './rules.tsx'
 import { SAMPLE } from './sample.ts'
 import { suggest } from './suggest.ts'
 import { useLegs } from './useLegs.ts'
+
+/** The panel stands next to the map, not under it: on a computer and a phone held sideways. */
+const BESIDE = '@media (min-width: 900px), (orientation: landscape) and (min-width: 560px)'
+/** Only here can the buttons stay in view; elsewhere they would leave no room for the legs. */
+const ROOMY = '@media (min-width: 900px) and (min-height: 560px)'
 
 /** A turning point and what the leg that starts in it follows. */
 interface Stop { at: LngLat; along: Along }
@@ -31,6 +41,9 @@ export function App() {
   const [fit, setFit] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [problem, setProblem] = useState('')
+  const [base, setBase] = useState(readMap)
+  const [mapKey, setMapKey] = useState(readKey)
+  const [rules, setRules] = useState(NO_RULES)
   const input = useRef<HTMLInputElement>(null)
 
   // Only a moved point makes new legs, not another choice of what to follow.
@@ -41,6 +54,9 @@ export function App() {
   const chosen = legs.map((options, i) => options && (options.find((option) => option.along === stops[i].along) ?? options[0]))
   const ready = chosen.length > 0 && chosen.every((option) => option !== null)
   const total = chosen.reduce((sum, option) => sum + (option?.lengthM ?? 0), 0)
+
+  const broken = ready ? breaches(chosen as LegOption[], rulesOf(rules)) : []
+  const brokenWhole = broken.filter((breach) => !('at' in breach))
 
   const open = (list: readonly LngLat[]) => {
     setProblem('')
@@ -69,16 +85,18 @@ export function App() {
   }
 
   return (
-    <Box sx={{ height: '100dvh', display: 'flex', flexDirection: { xs: 'column', md: 'row' } }}>
-      <Box sx={{ position: 'relative', flex: 1, minHeight: { xs: '45%', md: 0 } }}>
+    <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', [BESIDE]: { flexDirection: 'row' } }}>
+      <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
         <MapView
-          points={points} chosen={chosen} offered={legs[active] ?? []} fit={fit}
+          base={base} mapKey={mapKey} points={points} chosen={chosen} offered={legs[active] ?? []} fit={fit}
           onAdd={(at) => setStops((before) => [...before, { at, along: 'road' }])}
           onMove={(index, at) => setStops((before) => before.map((stop, i) => (i === index ? { ...stop, at } : stop)))}
           onPickLeg={setActive}
+          onRefused={() => { setBase('esri'); setProblem('Mapy.cz odmítly uložený klíč. Zadejte ho znovu v nabídce nad mapou.') }}
         />
+        <BaseMapPicker map={base} mapKey={mapKey} onMap={(map) => { setBase(map); storeMap(map) }} onKey={(key) => { setMapKey(key); storeKey(key) }} />
       </Box>
-      <Paper square elevation={4} sx={{ width: { xs: '100%', md: 400 }, height: { xs: '55%', md: 'auto' }, display: 'flex', flexDirection: 'column', zIndex: 1 }}>
+      <Paper square elevation={4} sx={{ width: '100%', height: '55%', overflowY: 'auto', zIndex: 1, [BESIDE]: { width: 'min(400px, 46%)', height: 'auto' }, [ROOMY]: { display: 'flex', flexDirection: 'column' } }}>
         <Box sx={{ p: 2, pb: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <RouteIcon color="primary" />
@@ -89,6 +107,7 @@ export function App() {
             <Button size="small" variant="outlined" startIcon={<FolderOpenIcon />} onClick={() => input.current?.click()}>Otevřít KML</Button>
             <Button size="small" variant="outlined" startIcon={<ExploreIcon />} onClick={() => open(SAMPLE)}>Ukázka</Button>
             <Button size="small" variant="outlined" startIcon={<NoteAddIcon />} disabled={!stops.length} onClick={() => { setStops([]); setProblem('') }}>Nová trať</Button>
+            <RulesButton choice={rules} onChange={setRules} />
           </Stack>
           <input ref={input} type="file" accept=".kml,.gpx" hidden onChange={(event) => void openFile(event)} />
         </Box>
@@ -98,7 +117,7 @@ export function App() {
             Mapová data se nenačetla.
           </Alert>
         )}
-        <Box sx={{ flex: 1, overflowY: 'auto', px: 2, pb: 1 }}>
+        <Box sx={{ px: 2, pb: 1, [ROOMY]: { flex: 1, minHeight: 0, overflowY: 'auto' } }}>
           {stops.length < 2 && (
             <Stack sx={{ alignItems: 'center', py: 4, color: 'text.secondary', textAlign: 'center' }} spacing={1}>
               <TouchAppIcon sx={{ fontSize: 44 }} />
@@ -127,11 +146,16 @@ export function App() {
                   )
                 }) : <Chip icon={<CircularProgress size={16} />} label="Hledám cesty…" variant="outlined" />}
               </Stack>
+              {broken.filter((breach) => 'at' in breach && breach.at === i).map((breach) => <Broken key={breach.rule} text={tell(breach)} />)}
             </Box>
           ))}
         </Box>
         <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider' }}>
           {ready && <Typography sx={{ fontWeight: 700, mb: 1 }}>Celkem {km(total)} · {nm(total)}</Typography>}
+          {brokenWhole.map((breach) => <Broken key={breach.rule} text={tell(breach)} />)}
+          {ready && rules.set !== 'off' && !broken.length && (
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'success.main', mb: 1 }}><TaskAltIcon fontSize="small" /><Typography variant="body2">Pravidla dodržena ({RULE_SETS[rules.set]})</Typography></Stack>
+          )}
           <Stack direction="row" spacing={1}>
             <Button fullWidth variant="contained" startIcon={<AutoAwesomeIcon />} disabled={!ready}
               onClick={() => { const next = suggest(legs as LegOption[][]); setStops((before) => before.map((stop, i) => ({ ...stop, along: next[i] ?? stop.along }))) }}>
@@ -147,6 +171,11 @@ export function App() {
       </Paper>
     </Box>
   )
+}
+
+/** One thing in which the course does not keep the chosen rules. */
+function Broken({ text }: { text: string }) {
+  return <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'warning.dark', my: 0.5 }}><WarningAmberIcon fontSize="small" /><Typography variant="body2">{text}</Typography></Stack>
 }
 
 /** The name of a leg with its length and the button that removes the point it ends in. */

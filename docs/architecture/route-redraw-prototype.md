@@ -30,8 +30,21 @@ making derived content, which a KML of the course is (read on 2026-12-30).
 Needs the Python package `osmium` (4.1.1 used). The data are under the ODbL: the map and the
 exported KML name OpenStreetMap contributors.
 
+## Map and rules
+
+Decided by the owner on 2026-12-30 ("mapy chci vizualizovat na mapy.cz", rules "zatím spíš
+optional" because competitions differ):
+
+- The base map is Mapy.cz with the user's own key, kept in the browser and checked before it is
+  used. Without a key, or when it is refused, the map is the one of Esri. The logo and the
+  copyright link are a condition of Mapy.com.
+- The rules (`shared-route-network/src/courseRules.ts`) are off until the user chooses rally,
+  precision or own numbers. The two sets are the FAI rules of 2025; a changed number makes them
+  the user's own. They only warn, nothing is forbidden.
+
 ## Not solved yet
 
-- No limits of the rules (length of legs, sharpest turn, restricted airspace).
+- The rules do not know airspace, and in rally not the whole flight of 80 to 120 NM: that is
+  measured from take-off to landing, which a course does not have.
 - The weights in `classes.ts` and `suggest.ts` are a first guess, to be tuned on real courses.
 - Only the Czech Republic; a course across the border needs the neighbour's extract merged in.

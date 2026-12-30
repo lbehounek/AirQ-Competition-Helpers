@@ -2,11 +2,14 @@ import { useEffect, useRef } from 'react'
 import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, ScaleControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { LegOption, LngLat } from '@airq/shared-route-network'
+import { tilesOf, type BaseMap } from './baseMaps.ts'
 import { LOOK, pointName } from './layers.tsx'
 
 setWorkerUrl(workerUrl) // the bundled file; the same as in map-corridors/src/mapEngine
 
 interface Props {
+  base: BaseMap
+  mapKey: string
   points: readonly LngLat[]
   /** The chosen way of each leg, null while it is being worked out. */
   chosen: ReadonlyArray<LegOption | null>
@@ -17,6 +20,8 @@ interface Props {
   onAdd: (point: LngLat) => void
   onMove: (index: number, point: LngLat) => void
   onPickLeg: (index: number) => void
+  /** The map service refused the key. */
+  onRefused: () => void
 }
 
 const line = (option: LegOption, index: number) => ({
@@ -28,7 +33,7 @@ const collection = (features: ReturnType<typeof line>[]) => ({ type: 'FeatureCol
 
 /** The map: click adds a point, points can be dragged, a click on a leg opens its ways. */
 export function MapView(props: Props) {
-  const { points, chosen, offered, fit } = props
+  const { points, chosen, offered, fit, base, mapKey } = props
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibre | null>(null)
   const markers = useRef<Marker[]>([])
@@ -43,15 +48,10 @@ export function MapView(props: Props) {
       style: {
         version: 8,
         sources: {
-          streets: {
-            type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Esri | trať: © OpenStreetMap contributors',
-            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
-          },
-          offered: { type: 'geojson', data: collection([]) },
+          offered: { type: 'geojson', data: collection([]), attribution: 'Trať © OpenStreetMap contributors' },
           chosen: { type: 'geojson', data: collection([]) },
         },
         layers: [
-          { id: 'streets', type: 'raster', source: 'streets', paint: { 'raster-saturation': -0.35, 'raster-opacity': 0.85 } },
           { id: 'offered', type: 'line', source: 'offered', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.45, 'line-dasharray': [1, 1.6] } },
           { id: 'casing', type: 'line', source: 'chosen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8 } },
           { id: 'chosen', type: 'line', source: 'chosen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 } },
@@ -64,6 +64,10 @@ export function MapView(props: Props) {
       const hit = made.queryRenderedFeatures([[event.point.x - 6, event.point.y - 6], [event.point.x + 6, event.point.y + 6]], { layers: ['chosen'] })[0]
       if (hit) latest.current.onPickLeg(Number(hit.properties.index))
       else latest.current.onAdd([event.lngLat.lng, event.lngLat.lat])
+    })
+    made.on('error', (event) => {
+      const { sourceId, error } = event as unknown as { sourceId?: string; error?: { status?: number } }
+      if (sourceId === 'base' && (error?.status === 401 || error?.status === 403)) latest.current.onRefused()
     })
     map.current = made
     return () => { made.remove(); map.current = null }
@@ -79,6 +83,21 @@ export function MapView(props: Props) {
     if (made.getSource('chosen')) show()
     else made.once('load', show)
   }, [chosen, offered])
+
+  useEffect(() => {
+    const made = map.current
+    if (!made) return
+    const show = () => {
+      if (made.getLayer('base')) made.removeLayer('base')
+      if (made.getSource('base')) made.removeSource('base')
+      made.addSource('base', { type: 'raster', tileSize: 256, ...tilesOf(base, mapKey) })
+      // Paler, so that the course stands out of it.
+      made.addLayer({ id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -0.2, 'raster-opacity': 0.88 } }, 'offered')
+    }
+    if (made.getSource('chosen')) show()
+    else made.once('load', show)
+    return () => { made.off('load', show) }
+  }, [base, mapKey])
 
   useEffect(() => {
     markers.current.forEach((marker) => marker.remove())
@@ -100,5 +119,14 @@ export function MapView(props: Props) {
     map.current?.fitBounds(bounds, { padding: 50, duration: 0 })
   }, [fit])
 
-  return <div ref={box} style={{ position: 'absolute', inset: 0 }} aria-label="Mapa" />
+  return (
+    <>
+      <div ref={box} style={{ position: 'absolute', inset: 0 }} aria-label="Mapa" />
+      {base !== 'esri' && ( // the logo and its link are a condition of using the tiles
+        <a href="https://mapy.com/" target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', left: 10, bottom: 40, zIndex: 1 }}>
+          <img src="https://api.mapy.com/img/api/logo.svg" alt="Mapy.com" width={100} />
+        </a>
+      )}
+    </>
+  )
 }
