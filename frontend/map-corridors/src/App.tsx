@@ -50,7 +50,7 @@ import { useLeaving, type LeaveTarget } from './session/useLeaving'
 import { useSaveEverything } from './session/useSaveEverything'
 import { useSaveStatus } from './session/useSaveStatus'
 import { DrawingMode } from './drawing'
-import { isPhotoMarkerVisible } from './map/photoLayers/markerVisibility'
+import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
 import { MapTools } from './components/MapTools'
 import { CourseChangeDialog } from './components/CourseChangeDialog'
 import { CourseUndoNotice, DraftNotice } from './components/CourseNotices'
@@ -311,8 +311,9 @@ function App({ recordedDiscipline = null }: AppProps) {
   const { drawing, openDrawing } = useCourseDrawing({
     session, config: effectiveConfig, changeCourse, commitRoute, getRouteSnapshot, getLiveSession, saveDrawingDraft,
   })
+  // Pins placed by hand too: they are on the photo map, and a changed course counts them.
   const placedPhotos = useMemo(
-    () => markers.filter(isPhotoMarkerVisible).map(({ id, lng, lat, label }) => ({ id, lng, lat, label })),
+    () => markers.filter(isMarkerVisibleOnMap).map(({ id, lng, lat, label }) => ({ id, lng, lat, label })),
     [markers],
   )
   const {

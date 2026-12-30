@@ -14,6 +14,7 @@ import cs from '../locales/cs.json';
 const ALL_TOUR_KEYS = [
   'app.tour.next', 'app.tour.prev', 'app.tour.done',
   'app.tour.welcome.title', 'app.tour.welcome.body',
+  'app.tour.draw.title', 'app.tour.draw.body',
   'app.tour.import.title', 'app.tour.import.body',
   'app.tour.nogps.title', 'app.tour.nogps.body',
   'app.tour.categorize.title', 'app.tour.categorize.body',
@@ -41,20 +42,21 @@ function lookup(dict: Record<string, unknown>) {
 describe('buildTourSteps', () => {
   it('produces the ordered steps with the expected element anchors', () => {
     const steps = buildTourSteps(echo);
-    expect(steps).toHaveLength(11);
+    expect(steps).toHaveLength(12);
     // Anchored steps target stable [data-tour] selectors present at load.
-    expect(steps[1].element).toBe('[data-tour="import"]');
-    expect(steps[9].element).toBe('[data-tour="send"]');
-    expect(steps[10].element).toBe('[data-tour="help"]');
+    expect(steps[1].element).toBe('[data-tour="draw"]');
+    expect(steps[2].element).toBe('[data-tour="import"]');
+    expect(steps[10].element).toBe('[data-tour="send"]');
+    expect(steps[11].element).toBe('[data-tour="help"]');
     // The detailed/data-dependent steps are centered (no element).
-    for (const i of [0, 2, 3, 4, 5, 6, 7, 8]) {
+    for (const i of [0, 3, 4, 5, 6, 7, 8, 9]) {
       expect(steps[i].element, `step ${i} should be centered`).toBeUndefined();
     }
   })
 
   it('teaches the keyboard controls (they exist but nothing else surfaces them)', () => {
     const steps = buildTourSteps(echo);
-    expect(steps[8].popover?.title).toBe('app.tour.keyboard.title');
+    expect(steps[9].popover?.title).toBe('app.tour.keyboard.title');
   })
 
   it('numbers the visible steps consecutively in both locales', () => {
