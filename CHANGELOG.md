@@ -111,9 +111,11 @@ new desktop release.
   point; these you sort in the Photo Editor or rename. Check the order inside each set in
   the editor, because labels go by position.
 - **Photo Editor:** turning-point photos that the map moved to the other page, or that were
-  picked later, were put at the end of the page and the last one was printed as FP. They now
-  come at their place by the order of the file names. If you have sorted the page yourself,
-  they still go to the end; the message about changes tells you to check the order.
+  picked later, were put at the end of the page and the last one was printed as FP. A photo
+  whose name says its point (`tp4`, `SP`, `fp`) now comes at its place on the route, also
+  when the photos are sent for the first time: by the alphabet, `fp` used to come first. A
+  photo with another name, or any photo once you have sorted the page yourself, goes to the
+  end; a message then asks you to check the order before the PDF.
 - **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
   to a set 2 any more. Photos sent there disappeared from the screen and from the printed
   sheet. When you open a competition that still has some, they return to

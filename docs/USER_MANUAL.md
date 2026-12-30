@@ -200,9 +200,10 @@ turning point (TP1, TP2, …):
   the editor"**. Rename them with the pencil and they go to the right set; otherwise
   the editor fills them into the sheets in order and you move them there yourself.
 - **The labels (SP, TP1 … FP) are printed by position, not by the name.** A photo that
-  comes to a set later is placed by the order of the file names, or at the end once you have
-  sorted the photos yourself. Always check the order of the turning-point photos in the editor
-  and drag them into the order of the route.
+  comes to a set later is put at the place of the point its name says (`TP4`, `FP`). When the
+  name says no point, or you have sorted the photos differently from the route, it goes to the
+  end and the editor asks before the PDF. Always check the order of the turning-point photos in
+  the editor and drag them into the order of the route.
 - The chosen TP gets a **scissors badge** on the map, and a **"Set 2"** divider
   appears in the pick groups so you can see the cut.
 - Choose **"No split"** for a single set (the default fill).

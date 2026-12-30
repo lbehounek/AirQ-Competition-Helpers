@@ -71,13 +71,14 @@ document exists to prevent.
   there are. That message speaks about names only. It must not say, or hint, that
   a photo does not look like its point or was taken elsewhere.
 - **The name chooses the set; the order inside it is the user's.** Labels go by slot
-  position. A photo that the map adds or moves to a page comes at its place in the
-  order of the map, which is the order of the file names (`addFromMap` in
-  `photo-helper/src/utils/mapWaiting.ts`, 2026-12-30): added at the end, it was printed
-  as FP although the finish was before it. Photos already on the page never change their
-  order, and once the user has sorted them his own way the new one goes to the end. File
-  names of a camera say nothing about the route, so the message and the manual must not
-  promise that there is nothing to check.
+  position. A photo that the map adds or moves to a page comes at the place of the point
+  it is filed under (`addFromMap` in `photo-helper/src/utils/mapWaiting.ts`, 2026-12-30):
+  added at the end, it was printed as FP although the finish was before it. **The order of
+  the file names is not the order of the route:** `fp` comes before `sp`, and a finish
+  picked later shifted every label on the page. Photos already on the page never change
+  their order, and once the user has sorted them against the route the new one goes to the
+  end. So does one whose name says no point; that is a guess, so the user confirms it
+  before the PDF, and the manual must not promise that there is nothing to check.
 
 ## What the code guarantees
 
@@ -86,7 +87,8 @@ name, strictly: the letters and the number of a waypoint of this route, with at
 most a copy number or a description without digits. `TP 4-5`, `TP4_2`, `IMG_4` or
 `TP4` on a course that has only `CP 4` say nothing. `partitionPicksBySet.ts` is
 the only place that decides a set; the file for the editor, the list and the
-count all come from it. Guarded by `filedWaypoint.test.ts`,
+count all come from it. `buildMapPicks` sends the same answer as `point`, with or without
+a split. Guarded by `filedWaypoint.test.ts`,
 `partitionPicksBySet.test.ts`, `mapPicksWriter.test.ts` and
 `photoListPanelSets.test.tsx`.
 

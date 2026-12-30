@@ -15,13 +15,20 @@ import type { MapDocument, MapMarker } from './documents';
 /** A rejected photo holds no letter, even if an older session still stores one. */
 const heldLabel = (marker: MapMarker): string | undefined => (marker.flag === 'reject' ? undefined : marker.label);
 
-/** Order of the photos on a sheet: by the original file name, then by the time taken. */
+/** Order of the photos in the file: by the original file name, then by the time taken. */
 function byFilename(a: MapMarker, b: MapMarker): number {
   const byName = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   if (byName !== 0) return byName;
   const last = '\uffff'; // after every real time
   const [ta, tb] = [a.capturedAt?.timestamp ?? last, b.capturedAt?.timestamp ?? last];
   return ta < tb ? -1 : ta > tb ? 1 : 0;
+}
+
+/** Turning points among themselves by the point their name says, those that do not say it last. */
+function turningByPoint(byName: readonly MapMarker[]): MapMarker[] {
+  const pointOf = (m: MapMarker) => m.point ?? Number.MAX_SAFE_INTEGER;
+  const turning = byName.filter((m) => m.flag === 'pick-turning').sort((a, b) => pointOf(a) - pointOf(b));
+  return byName.map((m) => (m.flag === 'pick-turning' ? turning.shift()! : m));
 }
 
 /** One line of the file. */
@@ -50,6 +57,7 @@ function pickEntry(marker: MapMarker & { photoId: string }): MapPickEntry {
       ...(moved ? { subjectAt: { lng, lat } } : {}),
     },
     ...(marker.sheet ? { set: marker.sheet } : {}),
+    ...(marker.point !== undefined ? { point: marker.point } : {}),
   };
 }
 
@@ -60,7 +68,7 @@ export function mapPicksFromDocument({ markers }: MapDocument, now: string): Req
   return {
     version: 1,
     updatedAt: now,
-    picks: markers.filter(hasPhoto).filter((marker) => isPickFlag(marker.flag)).sort(byFilename).map(pickEntry),
+    picks: turningByPoint(markers.filter((marker) => isPickFlag(marker.flag)).sort(byFilename)).filter(hasPhoto).map(pickEntry),
     // `fromEntries` defines plain properties, so not even `__proto__` is special here.
     otherLabels: Object.fromEntries(
       labelled.filter(hasPhoto).filter((marker) => !isPickFlag(marker.flag)).map((m) => [m.photoId, heldLabel(m)!]),

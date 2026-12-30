@@ -170,7 +170,7 @@ export async function syncMapPicksOnce(
     if (!entry.photoId.startsWith(PM_PREFIX)) continue;
     remoteIds.add(entry.photoId);
     entries.push(entry);
-    wishes.push({ photoId: entry.photoId, ...(entry.set ? { set: entry.set } : {}) });
+    wishes.push({ photoId: entry.photoId, ...(entry.set ? { set: entry.set } : {}), ...(entry.point !== undefined ? { point: entry.point } : {}) });
   }
 
   // The photos that are here come first and the new ones last. The other way round a

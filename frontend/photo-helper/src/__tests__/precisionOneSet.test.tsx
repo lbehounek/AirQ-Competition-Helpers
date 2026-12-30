@@ -448,7 +448,7 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
 
   it('nor does a photo that the split of the map has just moved to the other page', async () => {
     const id = await store({ mode: 'turningpoint', discipline: 'rally' });
-    const picks = (last: 'set1' | 'set2') => [...turningPicks(2, 'set1'), { photoId: 'pm-x', set: last }, { photoId: 'pm-y', set: 'set2' as const }];
+    const picks = (last: 'set1' | 'set2') => [...turningPicks(2, 'set1'), { photoId: 'pm-x', set: last, point: 2 }, { photoId: 'pm-y', set: 'set2' as const, point: 3 }];
     await sendFromMap(id, picks('set1'));
     address('rally', id);
     await openEditor();
@@ -459,7 +459,7 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
     await confirmChanges();
     exportPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    expect(printed().slice(-2)).toEqual(['pm-x:TP2', 'pm-y:FP']); // As the map sends them.
+    expect(printed().slice(-2)).toEqual(['pm-x:TP2', 'pm-y:FP']); // As their names say.
   });
 
   it('track photos: an added one holds the PDF back, a changed letter of the map does not', async () => {

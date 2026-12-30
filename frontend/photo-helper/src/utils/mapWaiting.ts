@@ -107,33 +107,59 @@ export const waitingForSheetsOnScreen = (session: ApiPhotoSession): ApiPhoto[] =
   (session.candidates?.photos ?? []).filter(p =>
     isMissingOnSheets(p, session.mode) && sheetKindOnMap(session, p.id) === session.mode && !p.returnedFromSet2);
 
+/** Place on the route by photo id, for turning points whose name says it. */
+export type PointsOnRoute = ReadonlyMap<string, number>;
+
+/** The points the map told in the last sync; for `addFromMap`. */
+export const pointsOnRoute = (session: Pick<ApiPhotoSession, 'mapPicks'>): PointsOnRoute =>
+  new Map((session.mapPicks ?? []).flatMap(m => (m.sent && m.point !== undefined ? [[m.photoId, m.point] as const] : [])));
+
+/** Whether numbers never go down. Two photos of one point, a true and a false one, may follow each other. */
+const isAscending = (numbers: readonly number[]): boolean => numbers.every((n, i) => i === 0 || numbers[i - 1] <= n);
+
 /**
- * Add a photo that the map puts on a sheet: at the end, but a turning point at its place
- * in `order`, the ids as the map sends them.
+ * Add a photo that the map puts on a sheet: at the end, but a turning point at the
+ * place its name says.
  *
  * WHY: turning points are labelled by their place and the last one is FP. One moved from
  * page 1 by a changed split, or picked on the map later, was put behind the finish and
- * printed as FP (2026-12-30). The order of the map is the one a new competition gets.
+ * printed as FP. The order of the file names is no help: `fp` comes before `sp`, and a
+ * finish picked later then shifted every label on the page (both 2026-12-30).
  *
- * Only while the photos of the map on that page are in that order. Otherwise the user
- * has sorted them his own way and there is no right place to guess, so it goes to the
- * end. The order comes from the names of the photos, never from where they were taken
- * (docs/RALLY_TP_PHOTOS.md).
+ * The place is counted from the nearest photo with an earlier point: TP3 goes two places
+ * behind TP1. That leaves room for what the user has put between them himself (a photo
+ * from the computer, a "no photo" cell), and it never goes past a later point.
+ *
+ * To the end goes a photo whose name does not say the point, and any photo once the user
+ * has sorted the page against the route. That is a guess, see `isOrderToldByNames`.
+ * Where the photos were taken must never decide (docs/RALLY_TP_PHOTOS.md).
  */
 export function addFromMap(
-  photos: readonly ApiPhoto[], photo: ApiPhoto, kind: Mode, order: readonly string[],
+  photos: readonly ApiPhoto[], photo: ApiPhoto, kind: Mode, points: PointsOnRoute,
 ): ApiPhoto[] {
-  const place = order.indexOf(photo.id);
-  const places = photos.map(p => order.indexOf(p.id));
-  const known = places.filter(p => p !== -1);
-  const inOrder = known.every((p, i) => i === 0 || known[i - 1] < p);
-  const next = kind === 'turningpoint' && place !== -1 && inOrder ? places.findIndex(p => p > place) : -1;
-  return next === -1 ? [...photos, photo] : [...photos.slice(0, next), photo, ...photos.slice(next)];
+  const end = [...photos, photo];
+  const point = points.get(photo.id);
+  if (kind !== 'turningpoint' || point === undefined) return end;
+  const known = photos.flatMap((p, at) => (points.has(p.id) ? [{ at, point: points.get(p.id)! }] : []));
+  if (known.length === 0 || !isAscending(known.map(k => k.point))) return end;
+  const earlier = known.filter(k => k.point <= point).at(-1);
+  const later = known.find(k => k.point > point);
+  const last = later?.at ?? photos.length;
+  const at = earlier
+    ? Math.min(Math.max(earlier.at + point - earlier.point, earlier.at + 1), last)
+    : Math.max(last + 1 - (later!.point - point), 0);
+  return [...photos.slice(0, at), photo, ...photos.slice(at)];
 }
 
-/** The photos of the map in its order, as of the last sync; for `addFromMap`. */
-export const orderOnMap = (session: Pick<ApiPhotoSession, 'mapPicks'>): string[] =>
-  (session.mapPicks ?? []).filter(m => m.sent).map(m => m.photoId);
+/**
+ * Whether the names of all turning points on both pages say their points, and they lie in
+ * that order. Otherwise a photo the map adds was placed by a guess, and a label can be
+ * wrong without anything on the page looking wrong.
+ */
+export function isOrderToldByNames(sets: ApiPhotoSession['sets'], points: PointsOnRoute): boolean {
+  const onPages = [...sets.set1.photos, ...sets.set2.photos].map(p => points.get(p.id));
+  return onPages.every(p => p !== undefined) && isAscending(onPages as number[]);
+}
 
 /**
  * Put waiting photos on the sheets they are wanted on, as the import does (`addFromMap`):
@@ -145,13 +171,13 @@ export function placeWaiting(
   waiting: ReadonlyArray<{ photo: ApiPhoto; wanted?: SetKey }>,
   capacity: number,
   kind: Mode,
-  order: readonly string[],
+  points: PointsOnRoute,
 ): { sets: ApiPhotoSession['sets']; placed: ReadonlySet<string> } {
   const placed = new Set<string>();
   for (const { photo, wanted } of waiting) {
     const target = (wanted ? [wanted] : ['set1', 'set2'] as const).find(key => sets[key].photos.length < capacity);
     if (!target) continue;
-    sets = { ...sets, [target]: { ...sets[target], photos: addFromMap(sets[target].photos, withoutTrayKeys(photo), kind, order) } };
+    sets = { ...sets, [target]: { ...sets[target], photos: addFromMap(sets[target].photos, withoutTrayKeys(photo), kind, points) } };
     placed.add(photo.id);
   }
   return { sets, placed };

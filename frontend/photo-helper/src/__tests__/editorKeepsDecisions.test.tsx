@@ -81,7 +81,7 @@ afterEach(() => {
 type Mode = ApiPhotoSession['mode'];
 type Discipline = 'rally' | 'precision';
 type SetKey = 'set1' | 'set2';
-interface Pick { photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: SetKey; label?: string }
+interface Pick { photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: SetKey; label?: string; point?: number }
 
 const ROOT = { path: '/' } as DirectoryHandle;
 const dirOf = (id: string) => ({ path: `/competitions/${id}` }) as DirectoryHandle;
@@ -851,7 +851,7 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
 const range = (mode: Mode, from: number, count: number, set?: SetKey): Pick[] =>
   Array.from({ length: count }, (_, i) => ({
     photoId: `pm-${from + i}`, flag: flagOf(mode), ...(set ? { set } : {}),
-    ...(mode === 'track' ? { label: 'ABCDEFGHIJKLMNOPQRSTUVW'[from + i] } : {}),
+    ...(mode === 'track' ? { label: 'ABCDEFGHIJKLMNOPQRSTUVW'[from + i] } : { point: from + i }),
   }));
 const idsOf = (sent: Pick[]) => sent.map(p => p.photoId);
 const printedIds = () => printed().map(sheet => sheet.map(p => p.split(':')[0]));
@@ -1289,7 +1289,7 @@ describe('12. an open photo that the sync moves keeps the edits made after it (2
   });
 });
 
-describe('13. turning points the map puts on a page keep the order of the map (2026-12-30)', () => {
+describe('13. turning points the map puts on a page go where their name says (2026-12-30)', () => {
   it('moved to page 2 by a changed split: the last point of the route is still FP', async () => {
     const id = await store({ mode: 'turningpoint', discipline: 'rally' });
     await sendFromMap(id, [...range('turningpoint', 0, 5, 'set1'), ...range('turningpoint', 5, 3, 'set2')]);
@@ -1317,5 +1317,43 @@ describe('13. turning points the map puts on a page keep the order of the map (2
     clickPdf();
     await pdfMade();
     expect(printed()[0]).toEqual(['pm-0:SP', 'pm-1:TP1', 'pm-2:TP2', 'pm-3:FP']);
+  });
+
+  // The first version of this fix took the alphabet for the route: `fp` went in front of `sp`.
+  const named = (...names: string[]): Pick[] => names.map(name => (
+    { photoId: `pm-${name}`, flag: 'pick-turning', point: name === 'sp' ? 0 : name === 'fp' ? 8 : Number(name.slice(2)) }));
+
+  it.each<Discipline>(['precision', 'rally'])('the finish picked last, in an editor opened anew: every label stays (%s)', async (discipline) => {
+    const id = await store({ mode: 'turningpoint', discipline });
+    await sendFromMap(id, named('sp', 'tp1', 'tp2'));
+    const view = await openEditor();
+    view.unmount();
+    resetCompetitionServiceCaches(competitionService);
+    // In the order of the alphabet, as the map used to write the file: it must not matter.
+    await sendFromMap(id, named('fp', 'sp', 'tp1', 'tp2'));
+    await openEditor();
+    clickPdf(); // Nothing to ask about: the names say the order.
+    await pdfMade();
+    expect(printed()[0]).toEqual(['pm-sp:SP', 'pm-tp1:TP1', 'pm-tp2:TP2', 'pm-fp:FP']);
+  });
+
+  it.each<Discipline>(['precision', 'rally'])('a name that says nothing: the new photo is a guess, so the PDF waits, also in an editor opened anew (%s)', async (discipline) => {
+    const id = await store({ mode: 'turningpoint', discipline });
+    const camera = (...names: string[]): Pick[] => names.map(name => ({ photoId: `pm-${name}`, flag: 'pick-turning' }));
+    await sendFromMap(id, camera('IMG_1', 'IMG_3'));
+    const view = await openEditor();
+    expect(screen.queryByTestId('map-changes')).toBeNull(); // The first photos: the user has just come to see them.
+    view.unmount();
+    resetCompetitionServiceCaches(competitionService);
+    await sendFromMap(id, camera('IMG_1', 'IMG_2', 'IMG_3'));
+    await openEditor();
+    expect(await notice()).toHaveTextContent(cs.mapChanges.hintTurning);
+    clickPdf();
+    await wait(300);
+    expect(generatePDF).not.toHaveBeenCalled();
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed()[0]).toEqual(['pm-IMG_1:SP', 'pm-IMG_3:TP1', 'pm-IMG_2:FP']);
   });
 });

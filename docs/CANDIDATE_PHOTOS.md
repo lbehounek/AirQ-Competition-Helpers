@@ -363,11 +363,15 @@ last carried out.
 - A photo that waits in Candidates for want of room gets on its sheet when the *map* makes
   some, by moving others away or by wanting another sheet for it: one chance per change.
   Room the user makes is his, he may want it for another photo.
-- **Turning points come at their place in the order of the map**, not at the end, as long
-  as the map photos on that page are in that order (`addFromMap`, 2026-12-30). Moved to
-  page 2 by a changed split, TP4 used to stand behind the finish and was printed as FP. It
-  holds for every photo the map puts on a page. The user confirms the change, and the
-  message tells him to check the order. Track photos go to the end; the map labels them.
+- **Turning points come at the place their name says**, not at the end (`addFromMap`,
+  2026-12-30). Moved to page 2 by a changed split, TP4 used to stand behind the finish and
+  was printed as FP. The map sends `point`, the place of the point on the route
+  (`filedWaypoint.ts`), and the memory keeps it (`mapPicks[].point`). The order of the file
+  is not used: by the alphabet `fp` comes before `sp`. The place is counted from the nearest
+  earlier point, so a photo of the user or a "no photo" cell between them keeps its own.
+  To the end goes a photo whose name says nothing, and any photo when the page is not in
+  the order of the route, because the user has sorted it his own way. Track photos go to
+  the end as well; the map labels them.
 - Only the sheets on screen follow. The change of the others stays noted and is carried
   out when they are shown (the sync runs again on `session.mode`). Precision moves nothing.
 
@@ -382,7 +386,10 @@ there, a message lists the changes and the PDF waits for its button "Checked".
 - One message for all changes since the last confirmation, against what the user saw
   then. What no longer differs disappears from it.
 - The first sync of an opened editor is not announced, unless the PDF button was clicked
-  while it ran. Changes on the sheets of the other mode are announced when they are shown.
+  while it ran, or it changed pages that already had turning points whose names do not say
+  the order (`isOrderToldByNames`). Picking one more photo leads over the map and back, so
+  the editor opens anew and a photo placed by a guess, printed as FP, came without a word
+  (2026-12-30). Changes on the sheets of the other mode are announced when they are shown.
 - The button works a second after the last change and after the last return to the window,
   and only for a click that began on it. So neither the click that brings the window to
   the front nor a double click confirms anything.

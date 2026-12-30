@@ -63,6 +63,14 @@ export interface MapPickEntry {
    * docs/photo-map-culling/set-split-suggestion-plan.md.
    */
   set?: 'set1' | 'set2';
+  /**
+   * Turning-point photos only: which waypoint of the route the photo is filed under by
+   * its name, 0 = SP. The editor puts the photo at its place on the page by it, because
+   * the labels SP, TP1 … FP go by the place (2026-12-30: the alphabet, in which `fp`
+   * comes before `sp`, shifted all of them). Absent = the name does not say it, or the
+   * file is older. Never read from where the photo was taken (docs/RALLY_TP_PHOTOS.md).
+   */
+  point?: number;
 }
 
 export interface MapPicksFile {

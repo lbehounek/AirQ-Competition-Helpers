@@ -32,9 +32,22 @@ describe('list of photos for the editor', () => {
       { id: 'm8', lng: 1, lat: 2, name: 'č.jpg', photoId: 'p8', label: 'F' },
     ]);
     const { picks, otherLabels, markerLabels } = mapPicksFromDocument(document, NOW);
-    // The sheet comes from the saved file here and from the route there.
-    expect(picks.map(({ set: _set, ...pick }) => pick)).toEqual(map.buildMapPicks(document.markers));
+    // The sheet and the point come from the saved file here and from the route there.
+    expect(picks.map(({ set: _set, point: _point, ...pick }) => pick)).toEqual(map.buildMapPicks(document.markers));
     expect({ otherLabels, markerLabels }).toEqual(map.buildLabelsOutsidePicks(document.markers));
+  });
+
+  // 2026-12-30: by name `fp` came first and was printed as SP.
+  it('has turning points in the order of the route, like the map, also from a file saved here', async () => {
+    const map = await import(/* @vite-ignore */ fileURLToPath(new URL(WRITER, import.meta.url)));
+    const names = ['fp', 'IMG_1', 'sp', 'tp10', 'tp2'];
+    const markers = names.map((name) => ({ id: name, lng: 1, lat: 2, name: `${name}.JPG`, photoId: `pm-${name}`, flag: 'pick-turning' }));
+    const waypoints = ['SP', 'TP 2', 'TP 10', 'FP'].map((name, i) => ({ name, coord: [i, 0] }));
+    const written = map.buildMapPicks(markers, { waypoints, breakWaypointName: null, trackMatchById: {} });
+    const document = mapDocumentFromSession({ ...rally().map, markers }, { picks: { picks: written }, originalRoute: 'kept' }, newNotes(false));
+    const { picks } = mapPicksFromDocument(document, NOW);
+    expect(picks.map(({ photoId, point }) => [photoId, point])).toEqual([['pm-sp', 0], ['pm-tp2', 1], ['pm-tp10', 2], ['pm-fp', 3], ['pm-IMG_1', undefined]]);
+    expect(picks).toEqual(written);
   });
 
   it('gives every letter in use, but none of a rejected photo', () => {

@@ -22,8 +22,9 @@ import {
   type MapPickEntry,
   type MapPicksFile,
 } from '@airq/shared-handoff'
-import { comparePhotoMarkers, type PhotoMarker } from '../types/markers'
+import { comparePhotoMarkers, photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
 import { heldLabel } from '../photoLabels/photoLabels'
+import { filedWaypointIndex } from '../setSplit/filedWaypoint'
 import { partitionPicksByRouteTP, type SetKey } from '../setSplit/partitionPicksBySet'
 import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
 import { createSerialQueue } from '../utils/serialQueue'
@@ -76,7 +77,7 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
   return entry
 }
 
-/** What decides the sheet of each pick. All three together, so that none can be forgotten. */
+/** What decides the sheet and the place of each pick. All three together, so that none can be forgotten. */
 export type SetSplit = {
   /** The ordered waypoints of the route. */
   waypoints: readonly RouteWaypoint[]
@@ -110,18 +111,30 @@ export type SetSplit = {
  * says. An entry without an answer carries no `set` and the editor fills it in its
  * normal order.
  *
+ * A turning-point photo whose name says its point carries `point`, with or without a
+ * split. Labels of these photos go by their place on the page, so the editor needs the
+ * order of the route, and the alphabet is not it: `fp` comes before `sp`.
+ *
  * Used by both App.tsx (scheduling writes) and tests.
  */
 export function buildMapPicks(
   markers: readonly PhotoMarker[],
   split?: SetSplit,
 ): MapPickEntry[] {
-  // Emit picks in ROUTE order (filename, then EXIF time — `comparePhotoMarkers`).
-  // The editor fills each sheet in file order, so a sorted file gives correct
-  // within-sheet ordering for free. Set membership is separate, computed below
-  // from the chosen route TP.
+  // The editor fills the sheets in the order of this file, so it also decides which
+  // photos still fit: by filename, then EXIF time (`comparePhotoMarkers`). Turning points
+  // among themselves by the point their name says, those that do not say it last.
+  const waypointNames = (split?.waypoints ?? []).map(w => w.name)
+  const pointById = new Map(markers.flatMap(m => {
+    const point = m.flag === 'pick-turning' ? filedWaypointIndex(photoMarkerDisplayName(m), waypointNames) : null
+    return point === null ? [] : [[m.id, point] as const]
+  }))
+  const pointOf = (m: PhotoMarker): number => pointById.get(m.id) ?? Number.MAX_SAFE_INTEGER
   const picks = markers.filter(m => m.photoId && isPickFlag(m.flag))
-  const sorted = [...picks].sort(comparePhotoMarkers)
+  const byName = [...picks].sort(comparePhotoMarkers)
+  // `sort` is stable, so photos of one point stay by filename.
+  const turning = byName.filter(m => m.flag === 'pick-turning').sort((a, b) => pointOf(a) - pointOf(b))
+  const sorted = byName.map(m => (m.flag === 'pick-turning' ? turning.shift()! : m))
 
   // Set membership comes from the shared partition helper — the SAME source the
   // panel's set1│set2 divider reads — so the editor's file and what the user
@@ -138,6 +151,8 @@ export function buildMapPicks(
     if (!entry) continue
     const set = m.photoId ? setByPhotoId.get(m.photoId) : undefined
     if (set) entry.set = set
+    const point = pointById.get(m.id)
+    if (point !== undefined) entry.point = point
     out.push(entry)
   }
   return out

@@ -113,6 +113,8 @@ export interface MapPickMemory {
   wanted?: 'set1' | 'set2';
   /** The last such wish that was carried out, or that the user has answered by hand. */
   applied?: 'set1' | 'set2';
+  /** Turning points: place on the route its name says, 0 = SP (`MapPickEntry.point`). */
+  point?: number;
 }
 
 export interface ApiPhotoSession {

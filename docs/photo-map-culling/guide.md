@@ -175,6 +175,8 @@ type MapPickEntry = {
     subjectAt?: { lng: number; lat: number }  // present only if moved
   }
   label?: string
+  set?: 'set1' | 'set2'          // sheet by the split; absent = the editor decides
+  point?: number                 // turning point its NAME says, by place on the route (0 = SP)
 }
 ```
 

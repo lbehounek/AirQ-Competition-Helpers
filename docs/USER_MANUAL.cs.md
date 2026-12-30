@@ -195,8 +195,9 @@ trati (TP1, TP2, …):
   přejmenujete tužkou, půjdou do správné sady; jinak je editor doplní do sad
   popořadě a přesunete je tam sami.
 - **Popisky (SP, TP1 … FP) se tisknou podle pořadí fotek, ne podle názvu.** Fotku, která
-  do sady přijde později, zařadí editor podle názvů souborů, a pokud jste si fotky už
-  přerovnali, přidá ji na konec. Pořadí fotek otočných bodů v editoru vždy zkontrolujte
+  do sady přijde později, zařadí editor na místo bodu, který říká její název (`TP4`, `FP`).
+  Když název žádný bod neříká nebo jste si fotky přerovnali jinak, než vede trať, přidá ji
+  na konec a před PDF se zeptá. Pořadí fotek otočných bodů v editoru vždy zkontrolujte
   a přetáhněte je do pořadí trati.
 - Zvolený TP dostane na mapě odznak nůžek a ve skupinách vybraných se objeví
   oddělovač **„Sada 2"** v místě řezu.
