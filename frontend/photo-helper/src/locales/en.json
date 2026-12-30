@@ -296,6 +296,11 @@
       "unavailable": "Cross-app sync with the map view is unavailable — picks made in the map won't appear here until storage is restored."
     }
   },
+  "photoStatus": {
+    "none": "The photo has no picture",
+    "failed": "The picture could not be loaded",
+    "loading": "Loading…"
+  },
   "labelCheck": {
     "title": "Check the photo labels",
     "intro": "Labels are assigned on the map, in Photo Placement. As it is now, the PDF may not match the answer sheet:",

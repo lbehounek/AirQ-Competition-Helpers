@@ -121,6 +121,8 @@ new desktop release.
   before the PDF every photo whose label differs from the point in its name.
 - **Photo Editor:** a photo renamed on the map keeps up with the new name also when it is
   already on a sheet, not only in Candidates.
+- **Photo Editor:** the texts shown in place of a picture are no longer in English in the
+  Czech app.
 - **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
   to a set 2 any more. Photos sent there disappeared from the screen and from the printed
   sheet. When you open a competition that still has some, they return to

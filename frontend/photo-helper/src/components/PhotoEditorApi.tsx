@@ -9,6 +9,7 @@ import {
 import { getWebGLContextManager } from '../utils/webglContextManager';
 import { drawLabel, getCanvasContext } from '../utils/canvasUtils';
 import { useAspectRatio } from '../contexts/AspectRatioContext';
+import { useI18n } from '../contexts/I18nContext';
 import { useCachedImage } from '../utils/imageCache';
 import { intelligentResize } from '../utils/highQualityResize';
 import { debugLog } from '../utils/debugLog';
@@ -549,6 +550,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
   
   // All hooks must be called before any conditional logic or early returns
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { t } = useI18n();
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [circleMode, setCircleMode] = useState(externalCircleMode);
@@ -1274,7 +1276,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
           borderRadius: '8px',
           color: 'grey.600'
         }}>
-          No photo data
+          {t('photoStatus.none')}
         </Box>
       ) : imageError ? (
         <Box sx={{
@@ -1287,7 +1289,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
           color: 'error.contrastText',
           borderRadius: 1
         }}>
-          Failed to load image
+          {t('photoStatus.failed')}
         </Box>
       ) : !loadedImage ? (
         <Box sx={{
@@ -1300,7 +1302,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
           color: 'grey.600',
           borderRadius: 1
         }}>
-          Loading...
+          {t('photoStatus.loading')}
         </Box>
       ) : (
         <Box

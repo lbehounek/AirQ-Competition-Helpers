@@ -296,6 +296,11 @@
       "unavailable": "Synchronizace s mapou není k dispozici — výběry provedené v mapě se zde neobjeví, dokud nebude úložiště obnoveno."
     }
   },
+  "photoStatus": {
+    "none": "Fotka nemá obrázek",
+    "failed": "Obrázek se nepodařilo načíst",
+    "loading": "Načítám…"
+  },
   "labelCheck": {
     "title": "Zkontrolujte popisky fotografií",
     "intro": "Štítky se přiřazují na mapě v aplikaci Umístění fotek. PDF teď nemusí odpovídat odpovědnímu listu:",
