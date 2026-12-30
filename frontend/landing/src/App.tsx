@@ -8,6 +8,7 @@ import type {
   CompetitionsIndex,
   Discipline,
 } from '@airq/competitions'
+import type { RecoveryNotices, ToolName } from '@airq/shared-platform'
 import type { PickedFile } from '@airq/shared-project-file'
 import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
@@ -15,10 +16,9 @@ import { DeletionCancelledError } from '@airq/shared-storage'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
 import { forgetPhotos, keepFacts } from './services/keepFacts'
-import { platform, type AppName } from './services/platform'
+import { platform } from './services/platform'
 import { nextStep, type EditorProgress, type MapProgress } from './services/progress'
 import type { CompetitionProgress } from './services/readProgress'
-import type { RecoveryNotices } from './services/startPageStorage'
 import { useNextFocus } from './useNextFocus'
 import { alertWithButtonsSx } from './components/alertStyles'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
@@ -48,7 +48,7 @@ const { storage } = platform
 const APPS = {
   map: { path: 'map-corridors', event: 'map_corridors' },
   editor: { path: 'photo-helper', event: 'photo_helper' },
-} as const satisfies Record<AppStep, { path: AppName; event: UsageEvents['app_opened']['app'] }>
+} as const satisfies Record<AppStep, { path: ToolName; event: UsageEvents['app_opened']['app'] }>
 
 /** A line per count that is not zero. */
 const counted = (t: Translate, kind: Fact['kind'], key: string, count: number): Fact[] =>

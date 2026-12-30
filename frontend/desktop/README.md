@@ -72,7 +72,7 @@ bash build.sh package  # NSIS installer + portable .exe
 ```
 frontend/desktop/
   main.js           # Electron main process
-  preload.js        # Secure IPC bridge
+  preload.js        # Secure IPC bridge, described in ../shared-platform/src/bridge.ts
   lib/              # Logic of the main process, tested without Electron
   icons/
     icon.svg        # App icon source

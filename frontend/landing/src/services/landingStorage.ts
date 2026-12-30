@@ -36,9 +36,10 @@ import {
   type StorageHandles,
   type TabApp,
 } from '@airq/shared-storage'
+import type { RecoveryNotices } from '@airq/shared-platform'
 
 import { readProgress, type CompetitionProgress } from './readProgress'
-import type { RecoveryNotices, StartPageStorage } from './startPageStorage'
+import type { StartPageStorage } from './startPageStorage'
 
 type EmptySession = {
   id: string

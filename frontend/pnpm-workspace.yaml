@@ -5,6 +5,7 @@ packages:
   - shared-project-file
   - shared-usage
   - shared-shell
+  - shared-platform
   - photo-helper
   - map-corridors
   - landing

@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PART_BYTES } from '../src/bytes';
 import { pickOnWindows, writeInBrowser, writeOnWindows, type WriteResult } from '../src/outside';
-import { windowsPhotoReader, type StartedSave, type WindowsBridge, type WrittenPart } from '../src/windows';
+import type { StartedSave, WrittenPart } from '@airq/shared-platform';
+import { windowsPhotoReader, type WindowsBridge } from '../src/windows';
 
 const failWith = (name: string) => Object.assign(new Error(name), { name });
 const file = new Blob(['x'.repeat(100)]);

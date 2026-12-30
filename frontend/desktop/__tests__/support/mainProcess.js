@@ -28,6 +28,20 @@ function loadWithElectron(file, electron) {
 }
 
 /**
+ * `window.electronAPI` as the real preload script makes it, over the given stand-ins
+ * for `ipcRenderer` and `webUtils`.
+ */
+export function loadBridge(ipcRenderer, webUtils = {}) {
+  let exposed;
+  loadWithElectron(PRELOAD, {
+    contextBridge: { exposeInMainWorld: (_name, api) => { exposed = api; } },
+    ipcRenderer,
+    webUtils,
+  });
+  return exposed;
+}
+
+/**
  * Start the main process over `userData`.
  *
  * `resourcesPath` is where a packaged app looks for the bundled sample; an empty
@@ -38,6 +52,8 @@ function loadWithElectron(file, electron) {
  * `pickFolder`, `pickFile` and `saveFile` are what the user does in the native windows;
  * `pickFile` is also the one for choosing photos. `clipboard` is empty until a test puts
  * something on it.
+ *
+ * `channels()` names everything the main process answers to.
  *
  * `alreadyRunning` starts it as a second copy of the app. `emit(name)` fires an event of
  * `app`, and `calls` lists what was done to the app and its windows, in order.
@@ -150,8 +166,8 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
     }),
     menuLabels: () => menuTemplate.map((m) => m.label),
     request: (url) => serve({ url }),
+    channels: () => [...handlers.keys()],
     bridge: () => {
-      let exposed;
       // The two things a page meets on the way: values arrive as copies, and an
       // error as a new one with a prefixed message.
       const overIpc = async (channel, ...args) => {
@@ -161,18 +177,13 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
           throw new Error(`Error invoking remote method '${channel}': ${err}`);
         }
       };
-      loadWithElectron(PRELOAD, {
-        contextBridge: { exposeInMainWorld: (_name, api) => { exposed = api; } },
-        ipcRenderer: {
-          invoke: overIpc,
-          on: (channel, listener) => { listeners.set(channel, [...(listeners.get(channel) ?? []), listener]); },
-          removeListener: (channel, listener) => {
-            listeners.set(channel, (listeners.get(channel) ?? []).filter((l) => l !== listener));
-          },
+      return loadBridge({
+        invoke: overIpc,
+        on: (channel, listener) => { listeners.set(channel, [...(listeners.get(channel) ?? []), listener]); },
+        removeListener: (channel, listener) => {
+          listeners.set(channel, (listeners.get(channel) ?? []).filter((l) => l !== listener));
         },
-        webUtils: {},
       });
-      return exposed;
     },
     external,
     windows,

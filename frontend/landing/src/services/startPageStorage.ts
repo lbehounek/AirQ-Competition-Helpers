@@ -1,32 +1,11 @@
 import type {
   CleanupCandidate,
-  CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
-  IndexRecovery,
 } from '@airq/competitions'
+import type { CreatedCompetition, RecoveryNotices } from '@airq/shared-platform'
 import type { DeletionWait, TabApp } from '@airq/shared-storage'
 import type { CompetitionProgress } from './readProgress'
-
-/** The settings file of the Windows app (map keys, language) had to be repaired. */
-export interface ConfigRecovery {
-  /** False: there was no good copy, so the map keys have to be entered again. */
-  restored: boolean
-  /** Name of the copy kept of the damaged file. */
-  damagedCopy: string
-}
-
-/** Repairs the user has to be told about. */
-export interface RecoveryNotices {
-  index?: IndexRecovery
-  config?: ConfigRecovery
-}
-
-/** The new competition, and whether its folder had to be left out. */
-export type CreatedCompetition = CompetitionMetadata & {
-  /** The chosen folder cannot be used; the competition exists without it. */
-  workingDirRejected?: boolean
-}
 
 /**
  * All the start page needs from the storage of competitions. The web keeps them in

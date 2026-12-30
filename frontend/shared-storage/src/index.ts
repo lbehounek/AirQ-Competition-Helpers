@@ -22,7 +22,6 @@ export type {
   StorageHandles,
   SessionDirectoryHandles,
   StorageType,
-  ElectronStorageAPI,
   ReadJSONResult,
   SafeReadStorage,
 } from './types';

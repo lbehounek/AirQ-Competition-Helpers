@@ -13,9 +13,9 @@ import {
   initStorage,
   withIndexLock,
   type DirectoryHandle,
-  type ElectronStorageAPI,
   type SafeReadStorage,
 } from '@airq/shared-storage';
+import type { ElectronBridge } from '@airq/shared-platform';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
 import { loadCompetitionsIndex, saveCompetitionsIndex, type IndexLocation } from '../../../competitions/src/indexStore';
 import { addCompetition, createMetadata, setActive } from '../../../competitions/src/ops';
@@ -103,15 +103,20 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
   };
 }
 
-type DesktopApi = NonNullable<ElectronStorageAPI['competitions']>;
+/**
+ * The calls the editor needs. Renaming and the choice of the discipline belong to the
+ * start page and stay out of this type; `delete` is only for taking back a competition
+ * the editor has just failed to create.
+ */
+type DesktopApi = Pick<ElectronBridge['competitions'], 'list' | 'create' | 'setActive' | 'delete' | 'reportSaved'>;
 
 /** The list of the Windows app. The main process reads and writes it. */
 export function createDesktopList(getApi: () => DesktopApi | undefined): CompetitionsList {
-  /** One call of the bridge; rejects when this build does not have it. */
-  const api = (): Required<DesktopApi> => {
+  /** The bridge at the time of a call. */
+  const api = (): DesktopApi => {
     const competitions = getApi();
     if (!competitions?.list) throw new Error('The list of competitions is not available');
-    return competitions as Required<DesktopApi>;
+    return competitions;
   };
   return {
     load: async () => api().list(),

@@ -139,7 +139,10 @@ gh run download <run-id>
   - Mapbox token settings dialog
   - Application menu
 
-- **preload.js** - Exposes safe APIs to renderer:
+- **preload.js** - Exposes safe APIs to renderer. They are described once for all pages, in
+  `frontend/shared-platform/src/bridge.ts`. A new or changed method goes into three places:
+  `preload.js`, its handler in `main.js` and that file; `shared-platform/__tests__/bridge.test.ts`
+  fails when one of them is forgotten. The most used ones:
   - `electronAPI.navigateToApp(appName)` - Navigate between apps
   - `electronAPI.getConfig(key)` / `setConfig(key, value)` - Persistent config
   - `electronAPI.openExternal(url)` - Open URL in browser

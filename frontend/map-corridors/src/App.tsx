@@ -282,7 +282,7 @@ function App() {
   const [sampleAvailable, setSampleAvailable] = useState(false)
   useEffect(() => {
     let cancelled = false
-    const api = (window as { electronAPI?: { sample?: { manifest?: () => Promise<{ available?: boolean }> } } }).electronAPI?.sample
+    const api = window.electronAPI?.sample
     api?.manifest?.().then(m => { if (!cancelled) setSampleAvailable(!!m?.available) }).catch(() => {})
     return () => { cancelled = true }
   }, [])
@@ -470,7 +470,7 @@ function App() {
   // remembers where the user wants files to land.
   useEffect(() => {
     if (!competitionId) return
-    const api = (window as any)?.electronAPI
+    const api = window.electronAPI
     if (!api?.competitions?.getWorkingDir) return
     api.competitions.getWorkingDir(competitionId)
       .then((dir: string | null) => { if (dir) setImportedKmlDir(dir) })
@@ -1211,13 +1211,7 @@ function App() {
   // failed/early-returned import is retried on the next open instead of being
   // permanently cleared.
   const loadSample = useCallback(async (): Promise<boolean> => {
-    const electronAPI = window.electronAPI as undefined | {
-      sample?: {
-        manifest?: () => Promise<{ available?: boolean; label?: string; files?: { name: string; type: string }[] }>
-        readFile?: (name: string) => Promise<string>
-      }
-      competitions?: { rename?: (id: string, name: string) => Promise<unknown> }
-    }
+    const electronAPI = window.electronAPI
     const api = electronAPI?.sample
     if (!api?.manifest || !api?.readFile) return false
     try {
@@ -1288,15 +1282,12 @@ function App() {
   useEffect(() => {
     if (sampleAutoImportRef.current) return
     if (!competitionId || !storage || !competitionDir) return
-    const api = (window as { electronAPI?: { sample?: {
-      isPending?: (id: string) => Promise<boolean>
-      clearPending?: (id: string) => Promise<void>
-    } } }).electronAPI?.sample
+    const api = window.electronAPI?.sample
     if (!api?.isPending) return
     sampleAutoImportRef.current = true
     void (async () => {
       try {
-        if (!(await api.isPending!(competitionId))) return
+        if (!(await api.isPending(competitionId))) return
         // Only consume the pending marker if the import actually succeeded —
         // otherwise leave it so the next open retries (loadSample swallows its
         // own errors and resolves either way).
@@ -1353,7 +1344,7 @@ function App() {
       // Prefer the Electron save dialog when running in the desktop app so the
       // dialog defaults to the folder the source KML was imported from
       // (feedback 2026-04-23 — users don't care about our internal storage).
-      const api = (window as any)?.electronAPI
+      const api = window.electronAPI
       if (api && typeof api.saveKml === 'function') {
         // `null` means the user cancelled the save dialog: nothing to do. An error
         // is a real failure (full disk, 50 MB cap) and must not fall through to a

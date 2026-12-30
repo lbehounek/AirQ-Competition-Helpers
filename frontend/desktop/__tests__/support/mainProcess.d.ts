@@ -1,6 +1,6 @@
 // Types of the parts other packages use; `landing` and `photo-helper` run their
-// pages over this.
-import type { ElectronStorageAPI } from '@airq/shared-storage';
+// pages over this. By path: this package has no dependencies of its own.
+import type { ElectronBridge } from '../../../shared-platform/src/bridge';
 
 export function startMainProcess(where: { userData: string; resourcesPath: string }): Promise<{
   invoke(channel: string, ...args: unknown[]): Promise<unknown>;
@@ -13,6 +13,18 @@ export function startMainProcess(where: { userData: string; resourcesPath: strin
   windows: { loaded: string[] }[];
   copyFiles(paths: string[]): void;
   menuLabels(): string[];
+  /** Everything the main process answers to. */
+  channels(): string[];
   /** `window.electronAPI` as the real preload script makes it. */
-  bridge(): ElectronStorageAPI;
+  bridge(): ElectronBridge;
 }>;
+
+type Listener = (event: unknown, ...args: unknown[]) => void;
+export function loadBridge(
+  ipcRenderer: {
+    invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
+    on: (channel: string, listener: Listener) => void;
+    removeListener: (channel: string, listener: Listener) => void;
+  },
+  webUtils?: { getPathForFile?: (file: File) => string },
+): ElectronBridge;

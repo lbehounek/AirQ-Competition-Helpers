@@ -1,14 +1,11 @@
 import type { Discipline } from '@airq/competitions'
 import { pickOnWindows, windowsBridge, type PickedFile } from '@airq/shared-project-file'
+import type { ElectronBridge, ToolName } from '@airq/shared-platform'
 import { electronStorage, opfsStorage, type SafeReadStorage } from '@airq/shared-storage'
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from '../locales'
-import type { StartPageBridge } from '../types/electronApi'
 import { DesktopStorage } from './desktopStorage'
 import { landingStorage } from './landingStorage'
 import type { StartPageStorage } from './startPageStorage'
-
-/** Folders of the two apps, on the web and in the Windows app alike. */
-export type AppName = 'map-corridors' | 'photo-helper'
 
 /** Outcome of the native folder window. Only `canceled` needs no word to the user. */
 export type FolderPick =
@@ -26,7 +23,7 @@ export interface Platform {
   /** The files of the competitions, for saving one to a file and opening it. */
   files: SafeReadStorage
   /** Leave for an app with the competition it should open. */
-  openApp(app: AppName, competitionId: string, discipline: Discipline): Promise<void>
+  openApp(app: ToolName, competitionId: string, discipline: Discipline): Promise<void>
   /** The chosen language. The web knows it at once, the Windows app has to ask. */
   readLocale(): Locale | Promise<Locale>
   storeLocale(locale: Locale): Promise<void>
@@ -72,7 +69,7 @@ const web: Platform = {
 }
 
 /** The Windows app, over the bridge its preload script puts on the page. */
-const desktop = (api: StartPageBridge): Platform => ({
+const desktop = (api: ElectronBridge): Platform => ({
   isDesktop: true,
   storage: new DesktopStorage(api),
   files: electronStorage,
@@ -112,4 +109,4 @@ const desktop = (api: StartPageBridge): Platform => ({
 })
 
 /** The one place that decides where the page runs. */
-export const platform: Platform = window.electronAPI ? desktop(window.electronAPI as StartPageBridge) : web
+export const platform: Platform = window.electronAPI ? desktop(window.electronAPI) : web

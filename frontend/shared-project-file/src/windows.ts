@@ -1,49 +1,22 @@
 /**
  * What saving and opening need from the main process of the Windows app: photos in
- * parts, the list of competitions and the free space. The names are those of
- * `desktop/preload.js`; what stands behind them is `desktop/lib/projectFiles.js`.
+ * parts, the list of competitions and the free space. The bridge is described in
+ * `@airq/shared-platform`; what stands behind it is `desktop/lib/projectFiles.js`.
  */
-import type { CompetitionMetadata } from '@airq/competitions';
+import type { ElectronBridge } from '@airq/shared-platform';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import { remoteBytes, type ByteSource } from './bytes';
 import type { ProjectList } from './places';
 
-/** Answer to `startSave`, the native window for saving included. */
-export type StartedSave =
-  | { status: 'cancelled' }
-  | { status: 'not-enough-space'; neededBytes: number; freeBytes: number | null }
-  | { status: 'ready'; token: string; fileName: string };
-
-/** Answer to `writePart`. Anything else that goes wrong rejects. */
-export type WrittenPart =
-  | { status: 'written' }
-  | { status: 'not-enough-space'; neededBytes: number; freeBytes: number | null };
-
 /** The part of `window.electronAPI` this package uses besides the storage. */
-export interface WindowsBridge {
-  competitions: {
-    list(): Promise<{ competitions: CompetitionMetadata[] }>;
-    addOpened(entry: CompetitionMetadata): Promise<unknown>;
-    removeUnfinished(id: string): Promise<unknown>;
-  };
-  projectFile: {
-    startSave(name: string, size: number, competitionId: string): Promise<StartedSave>;
-    writePart(token: string, bytes: Uint8Array): Promise<WrittenPart>;
-    finishSave(token: string): Promise<string>;
-    abortSave(token: string): Promise<void>;
-    startOpen(competitionId: string | null): Promise<{ canceled: true } | { canceled: false; token: string; name: string; size: number }>;
-    readPart(token: string, from: number, length: number): Promise<Uint8Array>;
-    closeOpened(token: string): Promise<void>;
-    photoSize(photosPath: string, photoId: string): Promise<number>;
-    readPhotoPart(photosPath: string, photoId: string, from: number, length: number): Promise<Uint8Array>;
-    freeSpace(): Promise<number | null>;
-  };
+export interface WindowsBridge extends Pick<ElectronBridge, 'projectFile'> {
+  competitions: Pick<ElectronBridge['competitions'], 'list' | 'addOpened' | 'removeUnfinished'>;
 }
 
 /** The bridge of the Windows app; null in a browser. */
 export function windowsBridge(): WindowsBridge | null {
-  const api = (globalThis as { electronAPI?: Partial<WindowsBridge> }).electronAPI;
-  return api?.projectFile ? (api as WindowsBridge) : null;
+  const api = globalThis.window?.electronAPI;
+  return api?.projectFile ? api : null;
 }
 
 /** The list, whose only writer is the main process. It needs no lock here: it does one thing at a time. */
