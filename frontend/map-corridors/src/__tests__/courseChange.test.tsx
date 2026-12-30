@@ -387,6 +387,17 @@ describe('a file over drawn work', () => {
     expect(isAsking()).toBe(false)
   })
 
+  it('dropped over the question of a drawing does not leave that drawing waiting for ever', async () => {
+    await putCompetition(RED)
+    await openApp()
+    const change = await use(moved((await openDrawing()).initial, 2, 0.01))
+    await asked()
+    await act(async () => {
+      fireEvent.drop(screen.getByTestId('drawing').parentElement!, { dataTransfer: { types: ['Files'], files: [kmlFile('RED_SC.kml')], items: [] } })
+    })
+    await waitFor(() => expect(change()).toBe('done'))
+  })
+
   it('does not lose a drawing begun after the change that is taken back', async () => {
     await putCompetition(RED)
     await openApp()
