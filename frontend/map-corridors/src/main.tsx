@@ -1,7 +1,7 @@
 import { StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
+import { Boot } from './Boot'
 import { CssBaseline, ThemeProvider } from '@mui/material'
 import { I18nProvider } from './contexts/I18nContext'
 import { StartingScreen } from './components/StartingScreen'
@@ -41,7 +41,7 @@ function mapToOpen(): string {
 
 // The app may only render once the map library is chosen; see mapEngine/index.ts.
 show(<StartingScreen />)
-void prepareMap().then(() => show(<App />))
+void prepareMap().then(() => show(<Boot />))
 
 // Outside React: once per page, also when StrictMode mounts everything twice.
 void competitionTab.start('map', mapToOpen())

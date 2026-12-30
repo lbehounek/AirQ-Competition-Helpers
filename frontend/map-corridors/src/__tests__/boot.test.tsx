@@ -1,0 +1,147 @@
+/**
+ * The discipline the map starts with (2026-12-30). An address written before it was
+ * changed on the start page, as in a bookmark or behind the Back button, won over the
+ * list of competitions: the corridors were computed by the rules of the other
+ * discipline and saved, and the editor got the wrong labels with "Send to editor".
+ *
+ * The real App and matcher run here; the session hook is a double, so that every
+ * computed route that would be saved can be seen.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { resetStorage } from '@airq/shared-storage'
+import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
+import { fixture, readCourseFile, buildCourse } from './helpers/courseMatcher'
+
+const rec = vi.hoisted(() => ({ map: [] as Record<string, unknown>[] }))
+vi.mock('../map/MapProviderView', () => ({
+  MapProviderView: (p: Record<string, unknown>) => { rec.map.push(p); return null },
+}))
+vi.mock('../components/PhotoListPanel', () => ({ PhotoListPanel: () => null }))
+vi.mock('../components/NoGpsTray', () => ({ NoGpsTray: () => null, NO_GPS_PHOTO_DRAG_TYPE: 'x' }))
+const i18n = vi.hoisted(() => ({ t: (k: string) => k, locale: 'en', setLocale: () => {} }))
+vi.mock('../contexts/I18nContext', () => ({ useI18n: () => i18n }))
+vi.mock('../hooks/useMapStyle', () => ({ useMapStyle: () => ['mapbox-streets', vi.fn(), []] }))
+vi.mock('../config/mapProviders', () => ({
+  getStyleForId: () => 'style', setProviderToken: vi.fn(), subscribeToProvider: () => () => {},
+  getProviderSnapshot: () => 0, getMapboxAccessToken: () => '',
+}))
+const state = vi.hoisted(() => ({ session: null as unknown }))
+const setComputedData = vi.hoisted(() => vi.fn())
+vi.mock('../hooks/useCorridorSessionOPFS', () => ({
+  useCorridorSessionOPFS: () => ({
+    session: state.session, getLiveSession: () => state.session, setComputedData,
+    backendAvailable: true, storage: null, photosDir: null, competitionDir: null,
+    isLoading: false, loadError: null, saveStatus: 'idle', saveFailed: false,
+    hasUnsavedSession: () => false, flushSession: async () => true, flushSessionOnUnload: () => {},
+    closeIfDeleted: async () => {}, getExistingContentHashes: () => new Set<string>(),
+  }),
+}))
+
+import { Boot } from '../Boot'
+
+type Discipline = 'rally' | 'precision'
+const geojson = readCourseFile(fixture('RF_RED.kml'))
+/** What is computed and saved for a course flown as this discipline. */
+const routeOf = (discipline: Discipline) => buildCourse(geojson, discipline).route
+const INDEX = 'competitions-index.json'
+const listWith = (discipline?: unknown) => JSON.stringify({
+  version: 1, activeCompetitionId: 'c1',
+  competitions: [{ id: 'c1', name: 'Závod', createdAt: '2026-12-01T00:00:00Z', lastModified: '2026-12-01T00:00:00Z', photoCount: 0, isActive: true, ...(discipline ? { discipline } : {}) }],
+})
+const address = (discipline?: Discipline) =>
+  window.history.replaceState(null, '', `/?competitionId=c1${discipline ? `&discipline=${discipline}` : ''}`)
+const sessionOf = (discipline: Discipline) => ({
+  id: 's', version: 1, createdAt: '', updatedAt: '', mapStyleId: 'mapbox-streets', discipline, geojson,
+  markers: [], groundMarkers: [], noGpsPhotos: [], noGpsTrayOpen: false,
+})
+
+let opfs: MemoryDirectory
+let uninstall: () => void
+beforeEach(() => {
+  resetStorage()
+  opfs = new MemoryDirectory()
+  uninstall = installOpfs(async () => opfs)
+  rec.map.length = 0
+  setComputedData.mockClear()
+  state.session = sessionOf('rally')
+  for (const level of ['warn', 'log', 'info'] as const) vi.spyOn(console, level).mockImplementation(() => {})
+})
+afterEach(() => {
+  cleanup()
+  uninstall()
+  delete window.electronAPI
+  resetStorage()
+  window.history.replaceState(null, '', '/')
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+/** The first letter or number offered for a photo tells the discipline the page works with. */
+const firstLabels = () => rec.map.map(p => (p.availableLabels as string[])[0])
+/** The only discipline that was ever on the page and in a saved route. */
+async function expectOnly(discipline: Discipline) {
+  await waitFor(() => expect(setComputedData).toHaveBeenCalled())
+  expect(new Set(firstLabels())).toEqual(new Set([discipline === 'precision' ? '1' : 'A']))
+  expect(setComputedData.mock.calls.map(([route]) => route)).toEqual([routeOf(discipline)])
+}
+
+describe('the discipline at the start of the map (2026-12-30)', () => {
+  it('the two disciplines give another route, so the checks below mean something', () => {
+    expect(routeOf('rally')).not.toEqual(routeOf('precision'))
+  })
+
+  it.each<[Discipline, Discipline]>([['precision', 'rally'], ['rally', 'precision']])(
+    'the list (%s) wins over the address (%s), and nothing is computed by the other', async (listed, inAddress) => {
+      await opfs.putText(INDEX, listWith(listed))
+      address(inAddress)
+      state.session = sessionOf(inAddress)
+      render(<Boot />)
+      await expectOnly(listed)
+    })
+
+  it.each<[string, unknown]>([['records none', undefined], ['has nonsense', 'Precision']])('a list that %s: the address, then the session', async (_name, listed) => {
+    await opfs.putText(INDEX, listWith(listed))
+    address('precision')
+    render(<Boot />)
+    await expectOnly('precision')
+
+    cleanup()
+    rec.map.length = 0
+    setComputedData.mockClear()
+    address()
+    state.session = sessionOf('precision')
+    render(<Boot />)
+    await expectOnly('precision')
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['is damaged', () => opfs.putText(INDEX, '{')], ['is not there', async () => {}],
+  ])('a list that %s: the address', async (_name, prepare) => {
+    await prepare()
+    address('precision')
+    render(<Boot />)
+    await expectOnly('precision')
+  })
+
+  it('nothing is on the page while the list is being read, and it does not wait for ever', async () => {
+    vi.useFakeTimers()
+    uninstall()
+    uninstall = installOpfs(() => new Promise<never>(() => {}))
+    address('precision')
+    render(<Boot />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(rec.map).toEqual([])
+    expect(setComputedData).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(new Set(firstLabels())).toEqual(new Set(['1']))
+  })
+
+  it('Windows: the address has it from the list already, and the list is not read here', async () => {
+    window.electronAPI = { isElectron: true } as typeof window.electronAPI
+    await opfs.putText(INDEX, listWith('rally'))
+    address('precision')
+    render(<Boot />)
+    await expectOnly('precision')
+  })
+})

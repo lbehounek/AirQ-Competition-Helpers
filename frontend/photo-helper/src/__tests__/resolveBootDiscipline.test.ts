@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { resetStorage } from '@airq/shared-storage';
 import { resolveBootDiscipline, readPersistedDiscipline } from '../utils/resolveBootDiscipline';
 
 /**
@@ -33,7 +34,24 @@ class FakeStorage {
   async readJSON<T>(dir: Dir, name: string): Promise<T | null> {
     return (this.tree[`${dir.path}/${name}`] as T) ?? null;
   }
+
+  async readJSONResult(dir: Dir, name: string) {
+    const data = this.tree[`${dir.path}/${name}`];
+    return data === undefined ? { status: 'missing' } : { status: 'ok', data };
+  }
 }
+
+/** The list of competitions, as the start page writes it, next to the session of the map. */
+const withList = (discipline: unknown, onMap?: string) => new FakeStorage({
+  '/root/competitions-index.json': {
+    version: 1, activeCompetitionId: 'c1',
+    competitions: [
+      { id: 'other', name: 'Jiná', createdAt: '2026-12-01T00:00:00Z', lastModified: '2026-12-01T00:00:00Z', discipline: 'rally' },
+      { id: 'c1', name: 'Závod', createdAt: '2026-12-01T00:00:00Z', lastModified: '2026-12-01T00:00:00Z', ...(discipline === undefined ? {} : { discipline }) },
+    ],
+  },
+  ...(onMap ? { '/root/competitions/c1/corridors/session.json': { discipline: onMap } } : {}),
+});
 
 const withSession = (competitionId: string, session: unknown) => new FakeStorage({
   [`/root/competitions/${competitionId}/corridors/session.json`]: session,
@@ -75,13 +93,41 @@ describe('readPersistedDiscipline', () => {
 });
 
 describe('resolveBootDiscipline', () => {
-  it('takes a valid URL param without touching storage at all', async () => {
-    // The fast path that keeps the desktop build's boot free of extra I/O.
-    const storage = withSession('c1', { discipline: 'rally' });
+  afterEach(() => {
+    delete (window as { electronAPI?: unknown }).electronAPI;
+    resetStorage();
+  });
+
+  // 2026-12-30: an address from before a change on the start page (a bookmark, the page
+  // behind the Back button) opened the editor with the labels and sheets of the other one.
+  it.each([['precision', 'rally'], ['rally', 'precision']] as const)('the list (%s) wins over the address (%s) and the map', async (listed, old) => {
+    await expect(
+      resolveBootDiscipline(`?competitionId=c1&discipline=${old}`, withList(listed, old) as never),
+    ).resolves.toBe(listed);
+  });
+
+  it.each([['no record', undefined], ['nonsense', 'Precision']])('a list with %s changes nothing: the address, then the map', async (_name, listed) => {
+    const storage = withList(listed, 'precision');
+    await expect(resolveBootDiscipline('?competitionId=c1&discipline=rally', storage as never)).resolves.toBe('rally');
+    await expect(resolveBootDiscipline('?competitionId=c1', storage as never)).resolves.toBe('precision');
+    expect(storage.createFlags.every((f) => f === false)).toBe(true);
+  });
+
+  it('a list that cannot be read leaves it to the address', async () => {
+    const broken = { init: async () => { throw new Error('no storage'); } };
+    await expect(resolveBootDiscipline('?competitionId=c1&discipline=precision', broken as never)).resolves.toBe('precision');
+  });
+
+  it('Windows: takes a valid URL param without touching storage at all', async () => {
+    // The main process has just written it there from the same list.
+    (window as { electronAPI?: unknown }).electronAPI = { isElectron: true };
+    resetStorage();
+    const storage = withList('rally');
+    const init = vi.spyOn(storage, 'init');
     await expect(
       resolveBootDiscipline('?competitionId=c1&discipline=precision', storage as never),
     ).resolves.toBe('precision');
-    expect(storage.createFlags, 'storage must not be probed on the fast path').toEqual([]);
+    expect(init, 'storage must not be probed on the fast path').not.toHaveBeenCalled();
   });
 
   it('falls back to the persisted session when the param is absent', async () => {

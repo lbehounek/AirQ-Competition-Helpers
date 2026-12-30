@@ -94,8 +94,8 @@ describe('resolveDiscipline', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The fallback chain added 2026-07-26: URL -> boot-resolved persisted value ->
-// rally. Without the middle link a precision competition opened without
+// The chain: value resolved at boot -> URL -> rally (the boot value first since
+// 2026-12-30, the fallback itself since 2026-07-26). Without the middle link a precision competition opened without
 // ?discipline= (stale bookmark, hand-typed URL) printed letters and a spurious
 // second answer sheet.
 // ---------------------------------------------------------------------------
@@ -109,11 +109,11 @@ describe('resolveDiscipline — boot fallback', () => {
     expect(resolveDiscipline('?competitionId=abc')).toBe('precision');
   });
 
-  it('lets a valid URL param win over the boot value', () => {
-    // The param describes the window the user actually opened; the persisted
-    // value is only a fallback for when nobody told us.
+  it('lets the boot value win over a valid URL param (2026-12-30)', () => {
+    // The boot has already weighed the address against the list of competitions, which
+    // may be newer than a bookmark.
     setBootDiscipline('precision');
-    expect(resolveDiscipline('?discipline=rally')).toBe('rally');
+    expect(resolveDiscipline('?discipline=rally')).toBe('precision');
   });
 
   it('falls back to the boot value when the URL param is INVALID', () => {

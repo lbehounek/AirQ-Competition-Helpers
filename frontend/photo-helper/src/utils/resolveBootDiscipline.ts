@@ -3,19 +3,21 @@
  *
  * The discipline decides NUMBERED vs LETTERED photo labels and whether a
  * second answer sheet is printed — it changes the printed deliverable, so
- * getting it wrong is a real-world failure, not a cosmetic one. Until now
- * it came from `?discipline=` ONLY, so any entry point that lost the param
- * silently downgraded a precision competition to rally.
+ * getting it wrong is a real-world failure, not a cosmetic one.
  *
- * SOURCE OF TRUTH for the fallback: map-corridors' per-competition session,
+ * ORDER: the list of competitions (`competitions-index.json`), the address, the map's
+ * session, rally. The list comes first since 2026-12-30: it is what the start page
+ * changes, and an address can be older than the last change, for example a bookmark or
+ * the page behind the Back button. Not every competition has a record there. The Windows
+ * app does not read the list here: its main process puts the discipline into the
+ * address from the same list each time it opens the editor.
+ *
+ * SOURCE OF TRUTH for the last fallback: map-corridors' per-competition session,
  * `competitions/{id}/corridors/session.json` -> `.discipline`. That is where
  * the rally/precision toggle already persists (see map-corridors'
  * `useCorridorSessionOPFS.setDiscipline`), so this adds NO new persistence
  * layer — the editor simply reads the record the map app already owns.
  * photo-helper's own `competitions/{id}/session.json` carries no discipline.
- * The competitions list (`competitions-index.json`) does since the start page
- * records it, but not for every competition, and it is not consulted here: the
- * start page puts the same value into the address.
  *
  * WHAT ELSE RELIES ON IT: `isSurelyPrecision` in `useCompetitionSystem` accepts the
  * value read here as evidence when it returns photos from precision's set 2 to the
@@ -31,8 +33,10 @@
  * precision competition before the correction arrived. A boot gate keeps
  * every consumer synchronous, consistent, and correct on the first frame.
  */
-import { initStorage, type StorageInterface } from '@airq/shared-storage';
+import { initStorage, isElectron, type SafeReadStorage, type StorageInterface } from '@airq/shared-storage';
 import { isDiscipline, parseDisciplineFromSearch, type Discipline } from '@airq/shared-discipline';
+// By path, not as `@airq/competitions`: see TECH_DEBT #22.
+import { findCompetition } from '../../../competitions/src/indexStore';
 
 /** Where map-corridors keeps its per-competition session, relative to `competitions/{id}/`. */
 const CORRIDORS_DIR = 'corridors';
@@ -79,9 +83,26 @@ export async function readPersistedDiscipline(
 }
 
 /**
- * Full boot resolution. The URL wins when present and valid; otherwise fall
- * back to the persisted map-corridors session; otherwise return `null` and
- * let `resolveDiscipline` apply the single rally default.
+ * The discipline the list of competitions records for `competitionId`, or `null` when it
+ * records none or cannot be read. Never rejects and never writes; repairing the list is
+ * up to the start page.
+ */
+async function readRecordedDiscipline(competitionId: string, storage?: SafeReadStorage): Promise<Discipline | null> {
+  try {
+    const store = storage ?? (await initStorage());
+    const { root } = await store.init();
+    // Read as it is on the disk, so the value is checked here.
+    const recorded: unknown = (await findCompetition(store, root, competitionId))?.discipline;
+    return isDiscipline(recorded) ? recorded : null;
+  } catch {
+    return null; // The editor has its own screen for a storage that does not open.
+  }
+}
+
+/**
+ * Full boot resolution. The list of competitions wins (on the web), then the URL when
+ * present and valid; otherwise fall back to the persisted map-corridors session;
+ * otherwise return `null` and let `resolveDiscipline` apply the single rally default.
  *
  * Note the invalid-value path: `parseDisciplineFromSearch` still
  * `console.error`s a bad `?discipline=Precision` (that QA signal is
@@ -90,14 +111,16 @@ export async function readPersistedDiscipline(
  */
 export async function resolveBootDiscipline(
   search: string,
-  storage?: StorageInterface,
+  storage?: SafeReadStorage,
 ): Promise<Discipline | null> {
-  // Fast path: valid param present (desktop launcher, and the web handoff
-  // once App.tsx stamps it) -> zero storage I/O, zero added boot latency.
+  const competitionId = new URLSearchParams(search).get('competitionId');
+  const recorded = competitionId && !isElectron() ? await readRecordedDiscipline(competitionId, storage) : null;
+  if (recorded) return recorded;
+
+  // On Windows with a valid param: zero storage I/O, zero added boot latency.
   const fromUrl = parseDisciplineFromSearch(search);
   if (fromUrl) return fromUrl;
 
-  const competitionId = new URLSearchParams(search).get('competitionId');
   // Web standalone / no competition selected: nothing to look up, and no
   // competition whose discipline we could get wrong.
   if (!competitionId) return null;

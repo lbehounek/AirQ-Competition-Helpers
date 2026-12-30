@@ -11,7 +11,7 @@ import { resolveBootDiscipline } from './utils/resolveBootDiscipline';
  *
  * Reading it has no timeout of its own. If the storage wedges, or the Windows app
  * never answers, the editor would never appear: an empty page with no error, which
- * is worse than the wrong default. Rally is that default anyway.
+ * is worse than the wrong default. The address decides then, and without it rally.
  */
 const BOOT_DISCIPLINE_TIMEOUT_MS = 1500;
 
@@ -36,8 +36,8 @@ async function settleDiscipline(): Promise<void> {
  * persists based on it. Resolving it later would relabel a live grid and could
  * write rally track-set titles into a precision competition.
  *
- * With `?discipline=` in the address (the Windows app, the map's "Send to editor")
- * no file is read, so the common case adds no measurable delay.
+ * On the web the list of competitions is read, one small file. In the Windows app the
+ * address has `?discipline=` from the same list, and no file is read.
  *
  * Mounted only when this tab has the competition (OneTab): the discipline may have
  * been changed in the other tab until then (2026-12-29).

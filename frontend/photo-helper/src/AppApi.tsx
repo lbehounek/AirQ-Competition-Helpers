@@ -468,7 +468,8 @@ function AppApi() {
   );
   const waitingTurningIds = waitingTurning?.ids ?? [];
   // What the question before the PDF is about: those, those on a track sheet or taken off
-  // one, and those on the turning-point sheet that are not turning points on the map any more.
+  // one, those whose picture could not be read, and those on the turning-point sheet that
+  // are not turning points on the map any more.
   // The message above the sheets is only about the first kind, which did not fit.
   const questionedTurningIds = waitingTurning ? questionedTurning(waitingTurning) : [];
   // The label tells which cell it is: a file name is not visible on the sheet.

@@ -107,7 +107,12 @@ function classifyDroppedFiles(files: File[]): { kml: File[]; image: File[] } {
   }
 }
 
-function App() {
+interface AppProps {
+  /** The discipline in the list of competitions, read before the start (`Boot`); null when it has none. */
+  recordedDiscipline?: Discipline | null
+}
+
+function App({ recordedDiscipline = null }: AppProps) {
   const { t, locale, setLocale } = useI18n()
   // Keep document title in sync with current language
   useEffect(() => {
@@ -338,7 +343,8 @@ function App() {
   // Precision disciplines ignore this flag — the value came back in user feedback
   // 2026-04-18 and is persisted per-competition via `session.use1NmAfterSp`.
   const use1NmAfterSp = !!session?.use1NmAfterSp
-  const effectiveDiscipline: Discipline = (urlDiscipline || session?.discipline || 'rally')
+  // The list has the last word: the address may be from before a change on the start page.
+  const effectiveDiscipline: Discipline = (recordedDiscipline || urlDiscipline || session?.discipline || 'rally')
   // Precision discipline labels photos numerically (1..20) per FAI rules;
   // rally / web / legacy stays on letters (A..T). Mirrors photo-helper.
   const availableLabels = useMemo(() => getLabelsForDiscipline(effectiveDiscipline), [effectiveDiscipline])
