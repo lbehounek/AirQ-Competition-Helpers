@@ -49,6 +49,11 @@ describe('TabGate', () => {
     await become({ phase: 'handing-over' });
     expect(text()).toContain('APP'); // still mounted, it is saving
     expect(text()).toContain(cz('tabHandingOver'));
+    // 2026-12-30: nobody takes it over then, and the user can still get it back.
+    await become({ phase: 'handing-over', deleting: true });
+    expect(text()).toContain('APP');
+    expect(text()).toContain(cz('tabDeletionWaits'));
+    expect(text()).not.toContain(cz('tabHandingOver'));
     await become({ phase: 'moved', reason: 'take-over', saved: true });
     expect(text()).not.toContain('APP');
     expect(text()).toContain(cz('tabMovedBody'));

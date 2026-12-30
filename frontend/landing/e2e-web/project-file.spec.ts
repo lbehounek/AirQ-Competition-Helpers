@@ -607,6 +607,7 @@ test('a deletion waits for a tab that writes the file, and only the user may cut
   await openSample(start)
   const before = await stored(start)
   const editor = await context.newPage()
+  const map = await context.newPage()
   /** Open the editor and leave it in the middle of writing the file. */
   const writeFile = async () => {
     await editor.goto(`/photo-helper/?competitionId=${before.active}&discipline=rally`)
@@ -630,6 +631,13 @@ test('a deletion waits for a tab that writes the file, and only the user may cut
     await expect(question.getByRole('status')).toContainText('Čekám, až se na jiné kartě dokončí ukládání.')
     await expect(question.getByRole('button', { name: 'Zrušit' })).toBeFocused()
     await measure(start, 'delete-waiting')
+    // Opened only now, while the deletion waits for the editor: it has to be asked as well.
+    await map.goto(`/map-corridors/?competitionId=${before.active}&discipline=rally`)
+    await expect(map.getByText('Na úvodní stránce mažete tuto soutěž.')).toBeVisible()
+    await measure(map, 'deletion-waits')
+    // Next to the long sentence a narrow phone squeezed the spinner to a dot.
+    await map.setViewportSize({ width: 320, height: 640 })
+    expect(await map.getByRole('status').getByRole('progressbar').evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(28)
     await expect(question.getByRole('status')).toContainText('zatím se nesmazalo nic', { timeout: 40_000 })
     await measure(start, 'delete-slow')
     await expectWarningBefore(start, question.getByRole('status'), anyway)
@@ -642,7 +650,10 @@ test('a deletion waits for a tab that writes the file, and only the user may cut
     await expect(question).toHaveCount(0)
     await expect(start.getByRole('alert').filter({ hasText: 'nepodařilo smazat' })).toHaveCount(0)
     // Not locked any more although the file is not finished: it can be stopped there.
-    await expect(editor.getByText('Ukládám a předávám soutěž jiné kartě…')).toHaveCount(0)
+    for (const tool of [editor, map]) {
+      await expect(tool.getByText('Na úvodní stránce mažete tuto soutěž.')).toHaveCount(0)
+      await expect(tool.locator('[data-tab-gate]')).toHaveCount(0)
+    }
     await expect(dialog(editor).locator('[data-action="cancel"]')).toBeEnabled()
     await release()
     await expect(dialog(editor)).toContainText('Soutěž je uložená v souboru')

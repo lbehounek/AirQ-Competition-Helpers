@@ -13,6 +13,7 @@ import { signalAfter } from './lockRequest';
 import {
   askForLock,
   browserTabEnvironment,
+  deletionLockName,
   holdLock,
   tabLockName,
   takeByForce,
@@ -34,8 +35,11 @@ export type TabState =
   | { phase: 'open' }
   /** Open in another tab. `asking` is set after the user chose to continue here. */
   | { phase: 'elsewhere'; asking: AskProgress | null; refused: boolean }
-  /** Another tab asked for it: the app stays on screen, locked, and saves. */
-  | { phase: 'handing-over' }
+  /**
+   * Another tab asked for it: the app stays on screen, locked, and saves. `deleting` is
+   * there when the start page wants to delete it, which the user may still cancel.
+   */
+  | { phase: 'handing-over'; deleting?: true }
   /**
    * Given up for good. Nothing this page still does can be saved. `saved` is false
    * when the competition was taken by force, so its last changes may be missing.
@@ -167,8 +171,14 @@ export function createCompetitionTab(
   let fileFailed = false;
 
   /** Requests the running hand-over has to answer. */
-  const requests = new Set<string>();
-  let handOverReason: GiveUpReason = 'take-over';
+  const requests = new Map<string, GiveUpReason>();
+  /** Why the competition will be gone from here. `delete` only when that is certain. */
+  let goneFor: GiveUpReason = 'take-over';
+  /**
+   * Set while only the deletion is waited for: nothing runs here any more. `saved` is
+   * false when the work could not be stored; it is still in the app then.
+   */
+  let ready: { saved: boolean } | null = null;
   let lastRefused = '';
   let stopAsking: AbortController | null = null;
   let looking = false;
@@ -180,25 +190,43 @@ export function createCompetitionTab(
     state = next;
     listeners.forEach((notify) => notify());
   };
-  const answer = (request: string, text: 'saving' | 'refused') =>
-    channel?.postMessage({ type: 'answer', request, answer: text } satisfies TabMessage);
+  const answer = (request: string, text: 'saving' | 'refused' | 'ready') =>
+    channel?.postMessage({ type: 'answer', request, answer: text, from: clientId } satisfies TabMessage);
   const mayWrite = () => state.phase === 'open' || state.phase === 'handing-over';
 
   /** Give everything up. From here on every write of this page is refused. */
-  function giveUp(saved: boolean) {
+  function giveUp(saved: boolean, reason = goneFor) {
     const locks = [...held.values()];
     held.clear();
     const fileLost = filesRunning > 0 || fileFailed;
-    show({ phase: 'moved', reason: handOverReason, saved, ...(fileLost ? { fileLost } : {}) });
+    show({ phase: 'moved', reason, saved, ...(fileLost ? { fileLost } : {}) });
     // After the state, so that no write can slip in once the lock is free.
     locks.forEach((lock) => lock.release());
+  }
+
+  /**
+   * The lock `name` was taken from this tab. What it had is stored only if it was ready
+   * for that.
+   *
+   * This is heard before the news why. A tab that was waiting for a deletion takes it for
+   * the reason, or the screen would first say something else for a moment, and then looks:
+   * another tab may have used force.
+   */
+  function cutOff(name: string) {
+    const isGuess = goneFor !== 'delete' && state.phase === 'handing-over' && state.deleting === true;
+    giveUp(ready?.saved ?? false, isGuess ? 'delete' : goneFor);
+    if (!isGuess) return;
+    void (async () => {
+      const [holder, deleter] = [await holderOf(name), await holderOf(deletionLockOf(name))];
+      if (holder !== deleter && state.phase === 'moved' && goneFor !== 'delete') show({ ...state, reason: 'take-over' });
+    })().catch(() => {}); // only the wording is at stake
   }
 
   /** Remember a granted lock and notice when somebody takes it by force. */
   function keep(lock: HeldLock) {
     held.set(lock.name, lock);
     ours.add(lock.name);
-    void lock.stolen.then(() => { if (held.get(lock.name) === lock) giveUp(false); });
+    void lock.stolen.then(() => { if (held.get(lock.name) === lock) cutOff(lock.name); });
   }
 
   /**
@@ -213,10 +241,10 @@ export function createCompetitionTab(
       const askedAt = Date.now();
       try {
         const { held: all = [] } = await env.locks!.query();
-        const mine = names.every((name) =>
-          !held.has(name) || all.some((lock) => lock.name === name && lock.clientId === clientId));
-        if (mine) confirmedAt = askedAt;
-        else if (mayWrite()) giveUp(false);
+        const lost = names.find((name) =>
+          held.has(name) && !all.some((lock) => lock.name === name && lock.clientId === clientId));
+        if (!lost) confirmedAt = askedAt;
+        else if (mayWrite()) cutOff(lost);
       } catch (err) {
         // Says nothing about the lock; being told still works.
         console.warn('The locks of this tab could not be checked:', err);
@@ -226,7 +254,9 @@ export function createCompetitionTab(
     })();
     return confirming;
   }
-  const isConfirmed = () => Date.now() - confirmedAt < CONFIRMED_FOR_MS;
+  // While the deletion is waited for, the lock can be gone at any moment, and a late write
+  // would put a file back into the emptied folder. So every write asks then.
+  const isConfirmed = () => !ready && Date.now() - confirmedAt < CONFIRMED_FOR_MS;
 
   /** Locks asked for by a write, so that parallel writes ask once. */
   const claims = new Map<string, Promise<void>>();
@@ -286,6 +316,9 @@ export function createCompetitionTab(
     });
   }
 
+  /** The lock of a deletion of the competition that `lockName` belongs to. */
+  const deletionLockOf = (lockName: string) => deletionLockName(lockName.slice(lockOf('').length));
+
   /** The page that holds the lock now, as the browser calls it. */
   const holderOf = async (name: string) =>
     (await env.locks!.query()).held?.find((lock) => lock.name === name)?.clientId;
@@ -311,64 +344,96 @@ export function createCompetitionTab(
     show({ phase: 'open' });
   }
 
-  /** Is anybody still waiting for this lock? The one who asked may be gone. */
-  const isWaitedFor = async (name: string) =>
-    ((await env.locks!.query()).pending ?? []).some((lock) => lock.name === name);
+  /** Who still waits for this lock? The one who asked may be gone, or has cancelled. */
+  async function whoWaitsFor(lockName: string): Promise<{ takeOver: boolean; deletion: boolean }> {
+    const { held: all = [], pending = [] } = await env.locks!.query();
+    return {
+      takeOver: pending.some((lock) => lock.name === lockName),
+      deletion: all.some((lock) => lock.name === deletionLockOf(lockName)),
+    };
+  }
 
-  /** Save, then give the competition up; or keep it when it could not be saved. */
-  async function handOver(lockName: string) {
+  /**
+   * Wait for `work`, but not for longer than somebody waits for the lock: the user has to
+   * get this tab back soon after cancelling. Resolves to undefined then; `work` goes on.
+   */
+  async function whileWaitedFor<T>(lockName: string, work: Promise<T>): Promise<T | undefined> {
+    let ended: { result: T } | undefined;
+    const end = work.then((result) => { ended = { result }; });
+    for (;;) {
+      await Promise.race([end, pause(env.timing.repeat)]);
+      if (ended) return ended.result;
+      const asked = await whoWaitsFor(lockName);
+      if (state.phase !== 'handing-over' || (!asked.takeOver && !asked.deletion)) return undefined;
+    }
+  }
+
+  /**
+   * Save, then give the competition up; or keep it when it could not be saved. For a
+   * deletion it only gets ready: the start page takes the lock once the deletion is
+   * certain (`closeCompetitionTabs`), and until then nothing may be lost here (2026-12-30).
+   */
+  async function handOver(lockName: string, reason: GiveUpReason) {
     const stillHere = () => state.phase === 'handing-over';
     fileFailed = false;
-    show({ phase: 'handing-over' });
+    show({ phase: 'handing-over', ...(reason === 'delete' ? { deleting: true } : {}) });
     // The screen is locked by now, which also ends the typing in a text field, and
     // the app has put its last change into the work to be saved.
     await nextTask();
     while (stillHere()) {
-      // Before a deletion as well: the user may still cancel it while it waits for the
-      // other tool to finish, and this one is closed by then (2026-12-30).
-      const saved = await save().catch((err: unknown) => {
+      const saved = await whileWaitedFor(lockName, save().catch((err: unknown) => {
         console.error('Saving before another tab takes over failed:', err);
         return false;
-      });
-      if (!stillHere()) return;
+      }));
+      const asked = await whoWaitsFor(lockName);
+      if (saved === undefined || !stillHere() || (!asked.takeOver && !asked.deletion)) break;
       // A confirmed deletion is not stopped by work that cannot be stored.
-      if (!saved && handOverReason === 'take-over') {
-        requests.forEach((request) => { lastRefused = request; answer(request, 'refused'); });
+      if (!saved && !asked.deletion) {
+        requests.forEach((why, request) => {
+          if (why !== 'take-over') return;
+          lastRefused = request;
+          answer(request, 'refused');
+        });
         break;
       }
-      if (!await isWaitedFor(lockName)) break;
-      if (running === 0) {
-        if (stillHere()) giveUp(true);
+      if (running > 0) {
+        // Something else is being written. Let it finish and look again.
+        const idle = new Promise<true>((done) => { onIdle.push(() => done(true)); });
+        if (!await whileWaitedFor(lockName, idle)) break;
+        continue;
+      }
+      if (!asked.deletion) {
+        giveUp(true);
         break;
       }
-      // Something else is being written. Let it finish and look again. Not for longer
-      // than somebody waits for it: when the user cancels a deletion, this tab goes on.
-      let isIdle = false;
-      const idle = new Promise<void>((done) => { onIdle.push(() => { isIdle = true; done(); }); });
-      while (!isIdle && stillHere() && await isWaitedFor(lockName)) await Promise.race([idle, pause(env.timing.repeat)]);
-      if (!isIdle) break;
+      ready = { saved };
+      requests.forEach((why, request) => { if (why === 'delete') answer(request, 'ready'); });
+      while (stillHere() && (await whoWaitsFor(lockName)).deletion) await pause(env.timing.repeat);
+      ready = null;
+      // Cancelled. Another tab may be waiting for the competition as well.
+      if (stillHere()) show({ phase: 'handing-over' });
     }
     requests.clear();
     if (stillHere()) show({ phase: 'open' });
-    // Read by whoever asks next; a deletion that did not come through is over.
-    if (state.phase === 'open') handOverReason = 'take-over';
+    if (state.phase === 'open') goneFor = 'take-over';
   }
 
-  /** A question from another page. */
+  /** A question or news from another page. */
   function onMessage({ data }: MessageEvent<TabMessage>) {
-    if (data.type !== 'give-up' || !ours.has(data.lock)) return;
-    if (state.phase === 'moved') {
-      // Taken by force, and only now, awake again, do we learn what for.
-      if (data.reason === 'delete' && state.reason !== 'delete') show({ ...state, reason: 'delete' });
+    if (data.type === 'answer' || !ours.has(data.lock)) return;
+    if (data.type === 'deleting') {
+      goneFor = 'delete';
+      // The lock can be gone before this news is here, for a frozen tab long before.
+      if (state.phase === 'moved' && state.reason !== 'delete') show({ ...state, reason: 'delete' });
       return;
     }
-    if (!held.has(data.lock)) return;
-    if (data.request === lastRefused) return answer(data.request, 'refused');
-    answer(data.request, 'saving');
-    requests.add(data.request);
-    // The last one who asked: a deletion that was cancelled asks no more.
-    handOverReason = data.reason;
-    if (state.phase === 'open') void handOver(data.lock);
+    if (state.phase === 'moved' || !held.has(data.lock)) return;
+    const { request, reason } = data;
+    if (request === lastRefused) return answer(request, 'refused');
+    answer(request, reason === 'delete' && ready && running === 0 ? 'ready' : 'saving');
+    requests.set(request, reason);
+    if (state.phase === 'open') void handOver(data.lock, reason);
+    else if (reason === 'delete' && state.phase === 'handing-over' && !state.deleting) show({ phase: 'handing-over', deleting: true });
   }
 
   /** Open the competition by itself once the other tab is closed or has crashed. */
@@ -397,7 +462,7 @@ export function createCompetitionTab(
     if (state.phase !== 'elsewhere' || state.asking) return;
     show({ phase: 'elsewhere', asking: 'waiting', refused: false });
     stopAsking = new AbortController();
-    const result = await askForLock({ ...env, locks: env.locks! }, wanted, 'take-over', (asking) => {
+    const result = await askForLock({ ...env, locks: env.locks! }, wanted, (asking) => {
       if (state.phase === 'elsewhere' && state.asking !== asking) show({ phase: 'elsewhere', asking, refused: false });
     }, stopAsking.signal);
     // Granted in the very moment the user chose force: that one goes on.

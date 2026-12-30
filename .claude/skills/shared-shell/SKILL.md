@@ -47,7 +47,8 @@ Rules:
    While the file is written, `competitionTab.waitForFile` holds back the hand-over to another
    tab and a delete on the start page. Any new long write to a file outside the storage has to
    call it too. A download cannot be waited for. Nothing may cut such a tab off without asking
-   the user (`DeletionWait` in shared-storage).
+   the user (`DeletionWait` in shared-storage). A deletion only asks the tools to get ready;
+   they keep the competition until it can no longer be cancelled.
 10. **Icons:** `ArchiveOutlined` saves to a file, `UnarchiveOutlined` opens one. `Download` is
    an export of the map and `UploadFile` a route; do not mix them.
 11. **Opening a file deletes nothing**, on the web neither (owner, 2026-12-30): the competition

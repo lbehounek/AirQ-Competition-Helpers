@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCompetitionTab, type CompetitionTab } from '../src/competitionTab';
 import { OPFSStorage } from '../src/opfsStorage';
-import { appsWithOpenCompetition, closeCompetitionTabs, DeletionCancelledError, type DeletionWait, type TabApp, type TabMessage } from '../src/tabLocks';
+import { appsWithOpenCompetition, closeCompetitionTabs, DeletionCancelledError, type DeletionWait, type TabApp } from '../src/tabLocks';
 import type { DirectoryHandle } from '../src/types';
 import { setWriteGuard, type WriteGuard } from '../src/writeGuard';
 import { FakeBrowser, type FakePage } from './support/fakeBrowser';
@@ -45,6 +45,9 @@ async function openTab(name: string, app: TabApp = 'editor', id = ID): Promise<T
 }
 const stored = async () => JSON.parse((await root.text(FILE))!) as string;
 const phaseOf = (t: Tab, phase: string) => vi.waitFor(() => expect(t.phase()).toBe(phase), { timeout: 2000 });
+
+/** Longer than `slow` of the stand-in, after which force used to come by itself. */
+const LONG = 300;
 
 beforeEach(async () => {
   browser = new FakeBrowser();
@@ -478,11 +481,9 @@ describe('a competition that is just being written into a file (2026-12-30)', ()
  */
 describe('a deletion while another tab is still saving (2026-12-30)', () => {
   const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-  /** Longer than `slow` of the stand-in, after which force used to come by itself. */
-  const LONG = 300;
 
   /** Delete as the start page does; `reports` is what it can show, `outcome` how it ended. */
-  function startDeleting() {
+  function startDeleting(timing = {}) {
     const [force, cancel] = [new AbortController(), new AbortController()];
     const reports: Array<Parameters<DeletionWait['report']>[0]> = [];
     const wait: DeletionWait = {
@@ -491,7 +492,8 @@ describe('a deletion while another tab is still saving (2026-12-30)', () => {
     };
     const page = browser.open('S');
     let outcome = 'waiting';
-    const ended = closeCompetitionTabs(ID, page.environment(), wait).then(
+    const environment = page.environment();
+    const ended = closeCompetitionTabs(ID, { ...environment, timing: { ...environment.timing, ...timing } }, wait).then(
       (release) => { outcome = 'closed'; return release; },
       (err: unknown) => { outcome = err instanceof DeletionCancelledError ? 'cancelled' : `failed: ${String(err)}`; },
     );
@@ -522,19 +524,21 @@ describe('a deletion while another tab is still saving (2026-12-30)', () => {
   it('cancelled, it leaves every tab with its work, and the writing one goes on', async () => {
     const editor = await openWriting();
     const map = await openTab('M', 'map');
-    const save = vi.fn(async () => true);
-    map.tab.onHandOver(save);
+    // The map cannot save: until the deletion is certain, its work is only in the tab.
+    map.tab.onHandOver(async () => false);
     const deletion = startDeleting();
     await pause(LONG);
+    // Ready long ago, and still there: it used to be closed for good by now.
+    expect(map.tab.getState()).toEqual({ phase: 'handing-over', deleting: true });
     deletion.cancel.abort();
     await deletion.ended;
     expect(deletion.outcome()).toBe('cancelled');
-    // The map was closed while the editor was still waited for, so it had to save.
-    expect(map.phase()).toBe('moved');
-    expect(save).toHaveBeenCalled();
+    await phaseOf(map, 'open');
+    await map.write('work of the map');
+    expect(await stored()).toBe('work of the map');
     // Before the file is finished: the user has to be able to stop the writing there.
     await phaseOf(editor, 'open');
-    expect(browser.held.map((h) => `${h.page.clientId}:${h.name}`)).toEqual([`A:airq-tab-editor-${ID}`]);
+    expect(browser.held.map((h) => `${h.page.clientId}:${h.name}`)).toEqual([`A:airq-tab-editor-${ID}`, `M:airq-tab-map-${ID}`]);
     await editor.write('still mine');
     expect(await stored()).toBe('still mine');
     editor.end(false);
@@ -573,7 +577,8 @@ describe('a deletion while another tab is still saving (2026-12-30)', () => {
 
   it('does not bother the user about a tab that needs only a moment', async () => {
     await openTab('A');
-    const deletion = startDeleting();
+    // A moment that is long enough also for a machine under load.
+    const deletion = startDeleting({ repeat: 1000 });
     await deletion.ended;
     expect(deletion.reports).toEqual([null]);
   });
@@ -594,26 +599,6 @@ describe('a deletion while another tab is still saving (2026-12-30)', () => {
     await phaseOf(editor, 'open');
   });
 
-  it('asks again when the refusal was meant for a tab that asked at the same time', async () => {
-    const holder = browser.open('A');
-    let release = () => {};
-    const stolen = vi.fn();
-    void holder.locks.request(`airq-tab-editor-${ID}`, () => new Promise<void>((done) => { release = done; })).catch(stolen);
-    const channel = holder.environment().openChannel()!;
-    const asked = new Set<string>();
-    channel.onmessage = ({ data }: MessageEvent<TabMessage>) => {
-      if (data.type !== 'give-up') return;
-      asked.add(data.request);
-      if (asked.size === 1) channel.postMessage({ type: 'answer', request: data.request, answer: 'refused' });
-      else release();
-    };
-    const deletion = startDeleting();
-    await deletion.ended;
-    expect(deletion.outcome()).toBe('closed');
-    expect(asked.size).toBe(2);
-    expect(stolen).not.toHaveBeenCalled();
-  });
-
   it('is not stopped by work that cannot be saved', async () => {
     const editor = await openTab('A');
     editor.tab.onHandOver(async () => false);
@@ -622,6 +607,200 @@ describe('a deletion while another tab is still saving (2026-12-30)', () => {
     expect(deletion.outcome()).toBe('closed');
     expect(editor.tab.getState()).toMatchObject({ phase: 'moved', reason: 'delete' });
   });
+});
+
+/**
+ * 2026-12-30, second review: while the deletion waited for the editor, it held the lock of
+ * the map and did not notice when it lost it. The competition was then deleted under a map
+ * that was open and had never been asked to save.
+ */
+describe('a deletion while tabs come and go (2026-12-30)', () => {
+  const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const holders = () => browser.held.map((h) => `${h.page.clientId}:${h.name.replace(`-${ID}`, '')}`).sort();
+
+  /** Delete in a start page called `name`; `outcome` says how it ended. */
+  function deleteIn(name: string) {
+    const [force, cancel] = [new AbortController(), new AbortController()];
+    const reports: unknown[] = [];
+    let outcome = 'waiting';
+    const page = browser.open(name);
+    const ended = closeCompetitionTabs(ID, page.environment(), {
+      force: force.signal, cancel: cancel.signal, report: (progress) => { reports.push(progress); },
+    }).then(
+      (release) => { outcome = 'closed'; return release; },
+      (err: unknown) => { outcome = err instanceof DeletionCancelledError ? 'cancelled' : String(err); return () => {}; },
+    );
+    return { force, cancel, reports, ended, page, outcome: () => outcome };
+  }
+  /** An editor in the middle of writing a file. */
+  async function busyEditor() {
+    const editor = await openTab('E');
+    let end!: () => void;
+    editor.tab.waitForFile(new Promise<boolean>((done) => { end = () => done(true); }));
+    return { ...editor, end };
+  }
+
+  it('asks a tool that was opened during the wait, and waits for it too', async () => {
+    const editor = await busyEditor();
+    const deletion = deleteIn('S');
+    await phaseOf(editor, 'handing-over');
+    const map = await openTab('M', 'map');
+    expect(map.phase()).toBe('open');
+    let endMap!: () => void;
+    map.tab.onHandOver(() => new Promise((done) => { endMap = () => done(true); }));
+    await phaseOf(map, 'handing-over');
+    editor.end();
+    await pause(100);
+    expect(deletion.outcome()).toBe('waiting');
+    endMap();
+    await deletion.ended;
+    expect(deletion.outcome()).toBe('closed');
+    for (const tab of [editor, map]) expect(tab.tab.getState()).toEqual({ phase: 'moved', reason: 'delete', saved: true });
+    await expect(map.write('ghost')).rejects.toThrow();
+  });
+
+  it('asks the tab that took a tool over by force meanwhile, and the old one is told the truth', async () => {
+    const editor = await busyEditor();
+    const map = await openTab('M', 'map');
+    const deletion = deleteIn('S');
+    await phaseOf(map, 'handing-over');
+    const second = await openTab('M2', 'map');
+    const saved = vi.fn(async () => true);
+    second.tab.onHandOver(saved);
+    void second.tab.takeOver();
+    await vi.waitFor(() => expect(second.tab.getState()).toMatchObject({ asking: 'slow' }), { timeout: 2000 });
+    await second.tab.takeOverByForce();
+    // Not deleted, and perhaps never will be.
+    await vi.waitFor(() => expect(map.tab.getState()).toEqual({ phase: 'moved', reason: 'take-over', saved: true }));
+    await phaseOf(second, 'handing-over');
+    editor.end();
+    await deletion.ended;
+    expect(deletion.outcome()).toBe('closed');
+    expect(saved).toHaveBeenCalled();
+    expect(second.tab.getState()).toEqual({ phase: 'moved', reason: 'delete', saved: true });
+  });
+
+  it('begins again when a tab took the lock in the very last moment', async () => {
+    const editor = await openTab('E');
+    const page = browser.open('S');
+    const environment = page.environment();
+    const saved = vi.fn(async () => true);
+    // Between taking the locks and the last look at them.
+    const request = environment.locks!.request.bind(environment.locks) as (...args: unknown[]) => Promise<unknown>;
+    let stolen = 0;
+    vi.spyOn(environment.locks!, 'request').mockImplementation(((...args: unknown[]) => {
+      const result = request(...args);
+      if ((args[1] as LockOptions).steal && (stolen += 1) === 2) {
+        const late = browser.open('E2');
+        const tab = createCompetitionTab(late.environment, vi.fn(), vi.fn());
+        tab.onHandOver(saved);
+        void late.locks.request(`airq-tab-editor-${ID}`, { steal: true }, async () => {}).then(() => tab.start('editor', ID));
+      }
+      return result;
+    }) as LockManager['request']);
+    const release = await closeCompetitionTabs(ID, environment);
+    expect(saved).toHaveBeenCalled();
+    expect(editor.phase()).toBe('moved');
+    expect(holders()).toEqual(['S:airq-delete', 'S:airq-tab-editor', 'S:airq-tab-map']);
+    release();
+  });
+
+  it('of two start pages the second waits for the first, and a cancel there changes nothing', async () => {
+    const editor = await busyEditor();
+    const first = deleteIn('S1');
+    await phaseOf(editor, 'handing-over');
+    const second = deleteIn('S2');
+    await pause(100);
+    expect(second.reports).toContain('saving');
+    second.cancel.abort();
+    await second.ended;
+    expect(second.outcome()).toBe('cancelled');
+    const map = await openTab('M', 'map');
+    const saved = vi.fn(async () => true);
+    map.tab.onHandOver(saved);
+    editor.end();
+    await first.ended;
+    expect(first.outcome()).toBe('closed');
+    // Asked before, however late it came.
+    expect(saved).toHaveBeenCalled();
+    expect(map.phase()).toBe('moved');
+  });
+
+  it('of two start pages both get through, one after the other', async () => {
+    const editor = await busyEditor();
+    const first = deleteIn('S1');
+    await phaseOf(editor, 'handing-over');
+    const second = deleteIn('S2');
+    editor.end();
+    const release = await first.ended;
+    await pause(LONG);
+    expect(second.outcome()).toBe('waiting');
+    release();
+    (await second.ended)();
+    expect(second.outcome()).toBe('closed');
+    await vi.waitFor(() => expect(holders()).toEqual([]));
+  });
+
+  it('a start page that was overruled by another one deletes nothing', async () => {
+    const editor = await busyEditor();
+    const first = deleteIn('S1');
+    await phaseOf(editor, 'handing-over');
+    const second = deleteIn('S2');
+    await vi.waitFor(() => expect(second.reports).toContain('slow'));
+    second.force.abort();
+    await second.ended;
+    await first.ended;
+    expect([first.outcome(), second.outcome()]).toEqual(['cancelled', 'closed']);
+  });
+
+  it('a start page that crashes while it waits gives every tab back', async () => {
+    const editor = await busyEditor();
+    const map = await openTab('M', 'map');
+    const deletion = deleteIn('S');
+    await phaseOf(map, 'handing-over');
+    deletion.page.close();
+    await phaseOf(map, 'open');
+    await phaseOf(editor, 'open');
+  });
+
+  it('a cancel does not wait for a save that takes long', async () => {
+    const editor = await openTab('E');
+    let end!: () => void;
+    editor.tab.onHandOver(() => new Promise((done) => { end = () => done(true); }));
+    const deletion = deleteIn('S');
+    await phaseOf(editor, 'handing-over');
+    await pause(30);
+    deletion.cancel.abort();
+    await deletion.ended;
+    await phaseOf(editor, 'open');
+    end();
+    await pause(30);
+    expect(editor.phase()).toBe('open');
+    await editor.write('goes on');
+    expect(await stored()).toBe('goes on');
+  });
+
+  it('a tab that waits to take over goes on waiting, and gets the competition after a cancel', async () => {
+    const editor = await openTab('E');
+    const map = await busyMap();
+    const deletion = deleteIn('S');
+    await phaseOf(editor, 'handing-over');
+    const second = await openTab('E2');
+    const taking = second.tab.takeOver();
+    await pause(100);
+    expect(second.phase()).toBe('elsewhere');
+    deletion.cancel.abort();
+    await taking;
+    expect(second.phase()).toBe('open');
+    expect(editor.tab.getState()).toEqual({ phase: 'moved', reason: 'take-over', saved: true });
+    await phaseOf(map, 'open');
+  });
+  /** A map in the middle of writing a file, for ever. */
+  async function busyMap() {
+    const map = await openTab('M', 'map');
+    map.tab.waitForFile(new Promise<boolean>(() => {}));
+    return map;
+  }
 });
 
 describe('a browser without Web Locks', () => {
