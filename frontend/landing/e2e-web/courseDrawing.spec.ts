@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { writeGpsJpeg } from '../../desktop/e2e/gpsPhoto'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { button, chooseWay, clickMap, drawFourPoints, map, overflow, question, row } from '../../map-corridors/e2e/support/drawing'
 
@@ -34,15 +35,22 @@ async function createCompetition(page: Page): Promise<string> {
   return new URL(page.url()).searchParams.get('competitionId')!
 }
 
-/** The stored session of the map. */
+/** The stored session of the map. Asked again when the app is just putting a new file in its place. */
 const session = (page: Page, id: string) => page.evaluate(async (competition) => {
   let dir = await navigator.storage.getDirectory()
   for (const part of ['competitions', competition, 'corridors']) dir = await dir.getDirectoryHandle(part)
-  return JSON.parse(await (await (await dir.getFileHandle('session.json')).getFile()).text())
+  for (let left = 20; ; left -= 1) {
+    try {
+      return JSON.parse(await (await (await dir.getFileHandle('session.json')).getFile()).text())
+    } catch (error) {
+      if (!left) throw error
+      await new Promise((done) => setTimeout(done, 100))
+    }
+  }
 }, id)
 const photoMap = (page: Page) => page.locator('[data-tour="draw"]')
 
-test('a course is drawn, used, changed, taken back, exported and loaded again', async ({ page, context, baseURL }) => {
+test('a course is drawn, used, changed, taken back, exported and loaded again', async ({ page, context, baseURL }, testInfo) => {
   test.setTimeout(180_000)
   const outside = await prepare(context, baseURL!)
   const errors: string[] = []
@@ -74,6 +82,13 @@ test('a course is drawn, used, changed, taken back, exported and loaded again', 
     expect(leftSegments).not.toBeNull()
     expect(drawingDraft).toBeUndefined()
   })
+
+  await test.step('put a photo beside it', async () => {
+    const [[lng, lat]] = (await session(page, id)).drawing.legs[1].line
+    const photo = writeGpsJpeg(testInfo.outputPath('kostel.jpg'), { lng: lng + 0.01, lat })
+    await page.getByTestId('map-tools').locator('input[type="file"]').setInputFiles(photo)
+    await expect.poll(async () => (await session(page, id)).markers.length).toBe(1)
+  })
   const first = await session(page, id)
 
   await test.step('change it after reading what that does, and take it back', async () => {
@@ -81,14 +96,16 @@ test('a course is drawn, used, changed, taken back, exported and loaded again', 
     await expect(button(page, 'Přidávat body')).toHaveAttribute('aria-pressed', 'false')
     await row(page, 'TP 1 → TP 2').click()
     await button(page, 'Vložit bod').click()
-    await clickMap(page, 0.5, 0.3)
     await expect(row(page, 'TP 3 → FP')).toBeVisible()
     for (const leg of ['TP 1 → TP 2', 'TP 2 → TP 3']) await chooseWay(page, leg, /^Rovně/)
     await button(page, 'Použít změnu').click()
+    await expect(question(page)).toContainText('TP 2 je teď TP 3')
     await expect(question(page)).toContainText('Fotky zůstanou, kde jsou.')
     await button(question(page), 'Použít změnu').click()
     await expect(page.getByTestId('course-undo')).toBeVisible()
-    expect((await session(page, id)).geojson).not.toEqual(first.geojson)
+    const changed = await session(page, id)
+    expect(changed.geojson).not.toEqual(first.geojson)
+    expect(changed.markers).toEqual(first.markers)
     await button(page, 'Vrátit předchozí trať').click()
     await expect.poll(async () => (await session(page, id)).geojson).toEqual(first.geojson)
   })
