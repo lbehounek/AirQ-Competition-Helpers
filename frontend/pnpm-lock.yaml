@@ -522,6 +522,9 @@ importers:
       '@airq/shared-handoff':
         specifier: workspace:*
         version: link:../shared-handoff
+      '@airq/shared-route-network':
+        specifier: workspace:*
+        version: link:../shared-route-network
       '@tmcw/togeojson':
         specifier: 7.1.2
         version: 7.1.2

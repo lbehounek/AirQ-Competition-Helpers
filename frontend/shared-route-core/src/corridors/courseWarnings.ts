@@ -6,6 +6,8 @@
  */
 export type CourseWarning =
   | { key: 'noPoints' | 'noGeometry' }
+  /** The file says which line is which leg, but that does not fit its points: the legs were guessed. */
+  | { key: 'wrongLegs' }
   | { key: 'skippedPoint' | 'noTrack' | 'interrupted' | 'dashed' | 'gateBeyond' | 'notBuilt'; from: string; to: string }
   | { key: 'legTooShort'; from: string; to: string; gate: number }
   | { key: 'gateMoved'; from: string; to: string; gate: number; leg: string; moved: string }

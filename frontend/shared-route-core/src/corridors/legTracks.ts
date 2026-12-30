@@ -10,6 +10,7 @@
 // backwards became a part of the neighbouring leg).
 
 import type { GeoJSON } from 'geojson'
+import { declaredTracks } from './declaredCourse'
 import { calculateDistance, extractAllSegments, isDashedConnectorLine, mergeDashRuns, type LonLatAlt } from './segments'
 import { METRES_PER_DEGREE } from './pointGrid'
 import { nearestOnPiece } from './polylineDistance'
@@ -239,8 +240,12 @@ export type LegTracks = { tracks: (LonLat[] | null)[]; tooManyLines: number | nu
  * With thousands of lines drawn over each other the search would freeze the page.
  * It then gives up: every leg stays a straight line and `tooManyLines` says so, for
  * the warning beside the map.
+ *
+ * A course that declares its legs is not searched at all, see declaredCourse.ts.
  */
 function findLegTracks(course: GeoJSON, waypoints: ReadonlyArray<{ coord: LonLat }>): LegTracks {
+  const declared = declaredTracks(course, waypoints)
+  if (declared) return { tracks: declared, tooManyLines: null }
   const lines = drawnLines(course, waypoints)
   try {
     return { tracks: tracksAlong(lines, waypoints), tooManyLines: null }

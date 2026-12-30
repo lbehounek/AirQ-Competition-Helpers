@@ -250,7 +250,7 @@ function trackDistanceBetween(track: LonLatAlt[], fromIdx: number, toIdx: number
  * Clamp the walk to this leg, and report null when the leg cannot hold a gate
  * at all so the caller can say so instead of drawing nonsense.
  */
-function clampedGateOffset(track: LonLatAlt[], fromIdx: number, toIdx: number, desiredM: number): { offsetM: number, clamped: boolean, legM: number } | null {
+export function clampedGateOffset(track: LonLatAlt[], fromIdx: number, toIdx: number, desiredM: number): { offsetM: number, clamped: boolean, legM: number } | null {
   const legM = trackDistanceBetween(track, fromIdx, toIdx)
   const usable = legM - GATE_MARGIN_M
   if (usable <= 0) return null
@@ -262,7 +262,7 @@ function clampedGateOffset(track: LonLatAlt[], fromIdx: number, toIdx: number, d
 }
 
 /** One phrasing for the clamp notice, used by all three gate call sites. */
-function clampWarning(fromName: string, toName: string, offsetNm: number, g: { offsetM: number, legM: number }): CourseWarning {
+export function clampWarning(fromName: string, toName: string, offsetNm: number, g: { offsetM: number, legM: number }): CourseWarning {
   return { key: 'gateMoved', from: fromName, to: toName, gate: offsetNm, leg: (g.legM / 1852).toFixed(2), moved: (g.offsetM / 1852).toFixed(2) }
 }
 
@@ -358,7 +358,7 @@ function snapPointToTrack(track: LonLatAlt[], target: LonLatAlt): { point: LonLa
 }
 
 /** The track between two places on it, ends included; empty when they are in the wrong order. */
-function buildPreciseSlice(track: LonLatAlt[], start: { point: LonLatAlt, segmentIndex: number }, end: { point: LonLatAlt, segmentIndex: number }): LonLatAlt[] {
+export function buildPreciseSlice(track: LonLatAlt[], start: { point: LonLatAlt, segmentIndex: number }, end: { point: LonLatAlt, segmentIndex: number }): LonLatAlt[] {
   if (start.segmentIndex > end.segmentIndex) return []
   if (start.segmentIndex === end.segmentIndex) return [start.point, end.point]
   const out: LonLatAlt[] = []
@@ -370,6 +370,30 @@ function buildPreciseSlice(track: LonLatAlt[], start: { point: LonLatAlt, segmen
   out.push(end.point)
   return out
 }
+
+/**
+ * The name a corridor is stored under. The legs of the answer sheet are read from it
+ * (extractStartName.ts), so there is one template for guessed and declared legs.
+ */
+export const corridorName = (offsetNm: number, from: string, to: string): string => `${offsetNm}NM-after-${from}→${to}`
+
+/**
+ * Non-consecutive turning-point numbers mean a waypoint was lost upstream — an
+ * unreadable name, a missing gate, geometry filtered away. The corridor that spans the
+ * hole looks entirely normal on the map, so say it out loud.
+ */
+export function skippedPointWarnings(tps: ReadonlyArray<{ name: string }>): CourseWarning[] {
+  return tps.slice(1).flatMap(({ name }, i): CourseWarning[] =>
+    turningPointNumber(name) === turningPointNumber(tps[i].name) + 1 ? [] : [{ key: 'skippedPoint', from: tps[i].name, to: name }])
+}
+
+/**
+ * Named points of a file that are not part of the course. A placemark the author meant as
+ * a turning point but named unusually used to disappear without trace, and its corridor
+ * leg with it.
+ */
+export const unrecognisedWarnings = (names: readonly string[]): CourseWarning[] =>
+  names.length ? [{ key: 'unrecognised', count: names.length, names: names.map(n => `"${n}"`).join(', ') }] : []
 
 /**
  * One corridor per leg, from its gate to the next waypoint. A leg that gets none is
@@ -416,16 +440,7 @@ export function generateSegmentedCorridors(
   ]
   if (waypoints.fp) route.push({ name: 'FP', coord: waypoints.fp })
 
-  // Non-consecutive turning-point numbers mean a waypoint was lost upstream —
-  // an unreadable name, a missing gate, geometry filtered away. The corridor
-  // that spans the hole looks entirely normal on the map, so say it out loud.
-  for (let i = 1; i < waypoints.tps.length; i++) {
-    const prev = turningPointNumber(waypoints.tps[i - 1].name)
-    const cur = turningPointNumber(waypoints.tps[i].name)
-    if (cur !== prev + 1) {
-      warnings.push({ key: 'skippedPoint', from: waypoints.tps[i - 1].name, to: waypoints.tps[i].name })
-    }
-  }
+  warnings.push(...skippedPointWarnings(waypoints.tps))
 
   // Step 3: one corridor per leg, running from this leg's gate to the next
   // waypoint. Every abandoned leg appends a warning; none may exit quietly.
@@ -437,7 +452,7 @@ export function generateSegmentedCorridors(
     // every other leg used the KML's name, so on a course naming its points
     // `TP 1` the SP leg's key never matched the route and that leg was treated
     // as uncovered for the whole rest of the pipeline.
-    const segmentName = `${offsetNm}NM-after-${from.name}→${to.name}`
+    const segmentName = corridorName(offsetNm, from.name, to.name)
 
     const fromIdx = nearestTrackIndex(track, from.coord)
     const toIdx = nearestTrackIndex(track, to.coord)
@@ -683,11 +698,7 @@ export function buildPreciseCorridorsAndGates(input: GeoJSON, config: Discipline
   }
 
   // Everything a reader needs in order to distrust this map, in one place.
-  // A placemark the author meant as a turning point but named unusually used to
-  // disappear without trace, and its corridor leg with it.
-  if (named.unrecognised.length) {
-    warnings.push({ key: 'unrecognised', count: named.unrecognised.length, names: named.unrecognised.map(n => `"${n}"`).join(', ') })
-  }
+  warnings.push(...unrecognisedWarnings(named.unrecognised))
   for (const run of diagnostics.mergedDashRuns) {
     const dashLen = Math.round(run.dashLengthMinM) === Math.round(run.dashLengthMaxM)
       ? `${Math.round(run.dashLengthMinM)} m`
