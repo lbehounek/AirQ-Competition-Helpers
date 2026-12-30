@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { handOver, readArchive, SAMPLE, savedBy, SAMPLE_NAME } from '../../shared-project-file/e2e/support/archive'
 
 // A whole competition in one file (2026-12-29), on the built web bundle: the start page
@@ -119,6 +119,24 @@ async function measure(page: Page, name: string) {
     // An open menu moves to its button a moment after the screen has changed.
     await expect.poll(() => overflow(page), `${name} at ${width}`).toEqual([])
   }
+}
+
+/**
+ * On a small phone held sideways, with the bars of the browser: the way to `button` leads
+ * over `warning`, because the dialog scrolls as a whole. With the buttons fixed below a
+ * scrolling text, the button was in sight and the warning was not (review of 2026-12-29).
+ * The screen is this low on purpose: at 320 px of height a short question fits as a whole,
+ * and the check would pass with any layout. Leaves the page scrolled to the button.
+ */
+async function expectWarningBefore(page: Page, warning: Locator, button: Locator) {
+  await page.setViewportSize({ width: 568, height: 232 })
+  const paper = page.locator('.MuiDialog-paper')
+  await paper.evaluate((el) => el.scrollTo(0, 0))
+  const [screen, words, atFirst] = await Promise.all([paper.boundingBox(), warning.boundingBox(), button.boundingBox()])
+  expect(words!.y + words!.height).toBeLessThanOrEqual(atFirst!.y)
+  expect(atFirst!.y + atFirst!.height, 'the button is in sight before the warning was read').toBeGreaterThan(screen!.y + screen!.height)
+  await button.scrollIntoViewIfNeeded()
+  await expect(button).toBeInViewport({ ratio: 1 })
 }
 
 test.beforeEach(({ context, baseURL }) => prepare(context, baseURL!))
@@ -559,4 +577,82 @@ test('a tab that was not waited for says that the file is not finished', async (
   await expect(second.locator('[data-tour="layout"]')).toBeVisible()
   await expect(first.locator('[data-tab-gate="moved"]')).toContainText('Ukládání soutěže do souboru se nedokončilo')
   await measure(first, 'moved-file-lost')
+})
+
+// 2026-12-30: 20 s after the click the deletion cut the writing off by itself. The file was
+// not finished and the competition was gone, so nothing was left of either.
+test('a deletion waits for a tab that writes the file, and only the user may cut it off', async ({ page: start, context }) => {
+  test.setTimeout(180_000)
+  await withPicker(context)
+  await context.addInitScript(() => {
+    // The disk under the chosen file does not answer until the test says so.
+    const real = FileSystemWritableFileStream.prototype.write
+    const test = window as unknown as { stuck?: boolean; release: () => void }
+    const released = new Promise<void>((done) => { test.release = done })
+    FileSystemWritableFileStream.prototype.write = async function (data) {
+      if (data instanceof Uint8Array && location.pathname.startsWith('/photo-helper')) {
+        test.stuck = true
+        await released
+      }
+      return real.call(this, data)
+    }
+  })
+  await openSample(start)
+  const before = await stored(start)
+  const editor = await context.newPage()
+  /** Open the editor and leave it in the middle of writing the file. */
+  const writeFile = async () => {
+    await editor.goto(`/photo-helper/?competitionId=${before.active}&discipline=rally`)
+    await editor.getByRole('button', { name: 'Nabídka soutěže' }).click()
+    await editor.getByRole('menuitem', { name: 'Uložit soutěž do souboru' }).click()
+    await act(editor, 'write')
+    await editor.waitForFunction(() => (window as unknown as { stuck?: boolean }).stuck)
+  }
+  const question = start.getByRole('dialog')
+  const confirm = async () => {
+    await start.getByRole('button', { name: 'Smazat', exact: true }).first().click()
+    await question.getByRole('button', { name: 'Smazat' }).click()
+  }
+  const anyway = question.getByRole('button', { name: 'Smazat bez čekání' })
+  const release = () => editor.evaluate(() => (window as unknown as { release: () => void }).release())
+
+  await test.step('it says what it waits for and has deleted nothing', async () => {
+    await writeFile()
+    await confirm()
+    await expect(question.getByRole('button', { name: /Mažu…|Čekám…/ })).toBeDisabled()
+    await expect(question.getByRole('status')).toContainText('Čekám, až se na jiné kartě dokončí ukládání.')
+    await expect(question.getByRole('button', { name: 'Zrušit' })).toBeFocused()
+    await measure(start, 'delete-waiting')
+    await expect(question.getByRole('status')).toContainText('zatím se nesmazalo nic', { timeout: 40_000 })
+    await measure(start, 'delete-slow')
+    await expectWarningBefore(start, question.getByRole('status'), anyway)
+    await start.setViewportSize({ width: 1280, height: 800 })
+    expect(await stored(start)).toEqual(before)
+  })
+
+  await test.step('cancelled, it leaves the other tab to its work', async () => {
+    await question.getByRole('button', { name: 'Zrušit' }).click()
+    await expect(question).toHaveCount(0)
+    await expect(start.getByRole('alert').filter({ hasText: 'nepodařilo smazat' })).toHaveCount(0)
+    // Not locked any more although the file is not finished: it can be stopped there.
+    await expect(editor.getByText('Ukládám a předávám soutěž jiné kartě…')).toHaveCount(0)
+    await expect(dialog(editor).locator('[data-action="cancel"]')).toBeEnabled()
+    await release()
+    await expect(dialog(editor)).toContainText('Soutěž je uložená v souboru')
+    await expect(editor.locator('[data-tab-gate]')).toHaveCount(0)
+    expect(await stored(start)).toEqual(before)
+  })
+
+  await test.step('cut off by the user, that tab says that the file is of no use', async () => {
+    await writeFile()
+    await confirm()
+    await expect(anyway).toBeVisible({ timeout: 40_000 })
+    await anyway.click()
+    await expect(question).toHaveCount(0)
+    expect(await stored(start)).toMatchObject({ ids: [], withFiles: [] })
+    const gate = editor.locator('[data-tab-gate="deleted"]')
+    await expect(gate).toContainText('Soubor není hotový a nejde použít.')
+    await expect(gate).not.toContainText('znovu')
+    await measure(editor, 'deleted-file-lost')
+  })
 })

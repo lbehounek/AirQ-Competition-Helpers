@@ -75,12 +75,20 @@ describe('TabGate', () => {
       expect(calls.takeOverByForce).toHaveBeenCalledOnce();
     });
 
-  it.each([['take-over', true], ['take-over', false], ['delete', false]] as const)(
-    'names a file that was not finished (%s, saved: %s, 2026-12-30)', async (reason, saved) => {
+  // After a deletion the user was asked to save the competition again, which was gone.
+  it.each([
+    ['take-over', true, 'tabFileLost', 'tabFileLostDeleted'],
+    ['take-over', false, 'tabFileLost', 'tabFileLostDeleted'],
+    ['delete', false, 'tabFileLostDeleted', 'tabFileLost'],
+  ] as const)(
+    'names a file that was not finished, and asks to save it again only if that is possible (%s, saved: %s, 2026-12-30)',
+    async (reason, saved, right, wrong) => {
       const { become } = await show({ phase: 'moved', reason, saved, fileLost: true });
-      expect(text()).toContain(cz('tabFileLost'));
+      expect(text()).toContain(cz(right));
+      expect(text()).not.toContain(cz(wrong));
+      expect(/uložte ho prosím znovu/.test(text())).toBe(reason === 'take-over');
       await become({ phase: 'moved', reason, saved });
-      expect(text()).not.toContain(cz('tabFileLost'));
+      expect(text()).not.toContain(cz(right));
     });
 
   it('does not claim that everything is saved after the use of force', async () => {

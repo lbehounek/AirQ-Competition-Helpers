@@ -5,7 +5,7 @@ import type {
   Discipline,
   IndexRecovery,
 } from '@airq/competitions'
-import type { TabApp } from '@airq/shared-storage'
+import type { DeletionWait, TabApp } from '@airq/shared-storage'
 import type { CompetitionProgress } from './readProgress'
 
 /** The settings file of the Windows app (map keys, language) had to be repaired. */
@@ -56,8 +56,13 @@ export interface StartPageStorage {
   rename(id: string, name: string): Promise<void>
   setDiscipline(id: string, discipline: Discipline): Promise<void>
   setActive(id: string): Promise<void>
-  /** Delete a competition with its photos. The entry stays if files remain. */
-  deleteCompetition(id: string): Promise<unknown>
+  /**
+   * Delete a competition with its photos. The entry stays if files remain. `wait` lets
+   * the user decide while another tab is still saving it; given up, by the user or
+   * because nobody could be asked, it rejects with `DeletionCancelledError`. Never waits
+   * for a tab in the Windows app.
+   */
+  deleteCompetition(id: string, wait?: DeletionWait): Promise<unknown>
   /**
    * The apps that have the competition open in another tab now, to be named before it
    * is deleted. Always empty in the Windows app, which has one window.

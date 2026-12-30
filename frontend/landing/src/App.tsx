@@ -11,6 +11,7 @@ import type {
 import type { PickedFile } from '@airq/shared-project-file'
 import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
+import { DeletionCancelledError } from '@airq/shared-storage'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
 import { forgetPhotos, keepFacts } from './services/keepFacts'
@@ -254,6 +255,8 @@ function LandingMain() {
       await run()
       done?.()
     } catch (e) {
+      // The user's own decision; the page shows what it showed before.
+      if (e instanceof DeletionCancelledError) return false
       console.error(`Competition action failed (${action}):`, e)
       if (await isGone(id)) {
         // Trying again could never work, so the page shows the list as it is now.
@@ -559,10 +562,10 @@ function LandingMain() {
               // Its entry of now: the real last change may have been read meanwhile.
               competition={competitions.find((c) => c.id === toDelete.id) ?? toDelete}
               openElsewhere={openElsewhere}
-              onConfirm={async () => {
+              onConfirm={async (wait) => {
                 // Looked up while the row is still there; none when the open one is deleted.
                 const beside = neighbourDelete(toDelete.id)
-                if (await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))) {
+                if (await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id, wait), () => track('competition_deleted'))) {
                   focusNext(() => (beside?.isConnected ? beside : start()))
                 }
               }}

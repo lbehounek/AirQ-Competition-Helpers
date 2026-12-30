@@ -420,7 +420,8 @@ připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Ulož
 - **Soubor obsahuje řešení** (polohy fotek a odpovědní list). Nedávejte ho posádkám.
 - V Chrome a Edge aplikace pozná, že je soubor zapsaný. Firefox a Safari ho stáhnou jako
   každý jiný soubor a aplikaci neřeknou, jestli se to povedlo. Počkejte, až prohlížeč ukáže
-  stažení jako dokončené, a dřív soutěž nemažte.
+  stažení jako dokončené, a dřív soutěž nemažte. Na stahování nečeká ani jiná karta, která
+  soutěž převezme, ani mazání.
 - Safari na Macu může ZIP po stažení sám rozbalit. Složku stačí znovu zabalit.
 
 **Otevření:** na úvodní stránce **Otevřít ze souboru**, nebo soubor na stránku přetáhněte.
@@ -455,7 +456,8 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | „Soutěž už máte otevřenou na jiné kartě“ | Stiskněte **Pokračovat zde**, nebo se vraťte na druhou kartu. Když ji zavřete, soutěž se za pár sekund otevře sama. |
 | „Druhá karta neodpovídá“ | Přepněte se na druhou kartu, tím se probudí. Když stisknete **Pokračovat bez čekání**, změny, které neuložila, se ztratí. |
 | „Druhá karta ještě ukládá“ | Počkejte. Druhá karta dokončuje import fotek nebo ukládá soutěž do souboru; může v ní být i otevřené okno, ve kterém se vybírá místo pro soubor. Když stisknete **Pokračovat bez čekání**, neuložené změny se ztratí a soubor nebude hotový. |
-| „Ukládání soutěže do souboru se nedokončilo“ | Soutěž převzala jiná karta dřív, než byl soubor hotový. Uložte ji do souboru znovu, ten původní může chybět nebo mít starý obsah. |
+| „Ukládání soutěže do souboru se nedokončilo“ | Soutěž převzala jiná karta dřív, než byl soubor hotový. Uložte ji do souboru znovu, ten původní může chybět nebo mít starý obsah. Pokud jste soutěž mezitím smazali bez čekání, soubor nejde použít. |
+| „Soutěž se na jiné kartě ještě ukládá“ při mazání | Zatím se nic nesmazalo. Počkejte, až druhá karta uloží fotky nebo soubor; může v ní být i otevřené okno, ve kterém se vybírá místo pro soubor. Soutěž se pak smaže sama. **Zrušit** ji nechá být. Když stisknete **Smazat bez čekání**, soubor nebude hotový a soutěž bude pryč. |
 | „Na druhé kartě se nepodařilo uložit všechny změny“ | Soutěž zůstala na druhé kartě a nic se neztratilo. Přepněte se na ni, uložte změny a zkuste to znovu. |
 | KML exportované ve starší verzi nemá start (SP) nebo koridory | Verze 2.1 až 2.31 přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. Soubory z verzí před 2.1 můžete načíst tak, jak jsou; aplikace jen upozorní na bod s neznámým názvem (`corridors_export`). |
 | Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |

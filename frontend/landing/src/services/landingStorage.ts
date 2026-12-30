@@ -25,10 +25,12 @@ import { cleanUpInterruptedOpenings } from '@airq/shared-project-file'
 import {
   appsWithOpenCompetition,
   closeCompetitionTabs,
+  DeletionCancelledError,
   initStorage,
   opfsStorage,
   withIndexLock,
   withSessionLock,
+  type DeletionWait,
   type DirectoryHandle,
   type SafeReadStorage,
   type StorageHandles,
@@ -245,7 +247,13 @@ export class LandingStorage implements StartPageStorage {
     if (!(await isStillCandidate(candidate, index, this.storage!, this.competitionsDir!))) {
       throw new CandidateSparedError(id)
     }
-    await this.deleteCompetition(id)
+    try {
+      await this.deleteCompetition(id)
+    } catch (e) {
+      // Opened since the look above, and still saving: in use after all.
+      if (e instanceof DeletionCancelledError) throw new CandidateSparedError(id)
+      throw e
+    }
   }
 
   /** The apps that have the competition open in another tab now. */
@@ -260,11 +268,12 @@ export class LandingStorage implements StartPageStorage {
    * rule takes the first in the list, which is normally the oldest.
    *
    * A tab that has it open is closed first, or it would go on working on something
-   * that is gone and could put files back into the folder (STO-11, 2026-12-29).
+   * that is gone and could put files back into the folder (STO-11, 2026-12-29). While
+   * that tab is still saving, only `wait` may end the waiting; see `closeCompetitionTabs`.
    */
-  async deleteCompetition(id: string): Promise<{ activeCompetitionId: string | null }> {
+  async deleteCompetition(id: string, wait?: DeletionWait): Promise<{ activeCompetitionId: string | null }> {
     await this.initialize()
-    const reopenTabs = await closeCompetitionTabs(id)
+    const reopenTabs = await closeCompetitionTabs(id, undefined, wait)
     try {
       // Held until the list is written: a save of an editor in a browser that has no
       // tab locks would otherwise find the competition still listed.

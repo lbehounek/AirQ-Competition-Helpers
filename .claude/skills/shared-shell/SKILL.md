@@ -45,7 +45,9 @@ Rules:
    only when the page passes `onSaveToFile`. The page also passes `savePending`, the routine
    it hands a competition over to another tab with; when that says no, no file is made.
    While the file is written, `competitionTab.waitForFile` holds back the hand-over to another
-   tab. Any new long write to a file outside the storage has to call it too.
+   tab and a delete on the start page. Any new long write to a file outside the storage has to
+   call it too. A download cannot be waited for. Nothing may cut such a tab off without asking
+   the user (`DeletionWait` in shared-storage).
 10. **Icons:** `ArchiveOutlined` saves to a file, `UnarchiveOutlined` opens one. `Download` is
    an export of the map and `UploadFile` a route; do not mix them.
 11. **Opening a file deletes nothing**, on the web neither (owner, 2026-12-30): the competition

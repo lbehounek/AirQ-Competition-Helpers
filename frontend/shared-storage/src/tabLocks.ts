@@ -207,15 +207,38 @@ export async function appsWithOpenCompetition(id: string, env = browserTabEnviro
   return TAB_APPS.filter((app) => held.some((lock) => lock.name === tabLockName(app, id)));
 }
 
+/** The user gave the deletion up while another tab was still saving. Nothing was deleted. */
+export class DeletionCancelledError extends Error {
+  override name = 'DeletionCancelledError';
+}
+
+/** How the page that deletes lets the user decide while another tab is still saving. */
+export interface DeletionWait {
+  /**
+   * What the deletion waits for: a tab that is saving, or that is saving for a long time
+   * (`slow`). Null: it waits no longer, and `cancel` is not looked at any more.
+   */
+  report: (progress: 'saving' | 'slow' | null) => void;
+  /** Aborted when the user does not want to wait: the work of the other tab is cut off. */
+  force: AbortSignal;
+  /** Aborted when the user gives the deletion up. */
+  cancel: AbortSignal;
+}
+
 /**
  * Close the competition in every tab before the start page deletes it, and keep it
  * closed until the returned function is called.
  *
- * A tab that does not answer is closed by force: the user has just confirmed the
- * deletion, so there is no work in it to protect, and the storage refuses its
- * writes from then on (writeGuard.ts). Call it before any other lock is taken.
+ * A tab that never answers is closed by force: the user has just confirmed the
+ * deletion, and the storage refuses its writes from then on (writeGuard.ts). A tab that
+ * answers is still saving, perhaps the competition into a file, and is waited for: cut
+ * off, it would leave neither the file nor the competition (2026-12-30). Only the user
+ * may end that wait, by `wait`. Without it nobody can be asked, so after a long time the
+ * deletion is given up. Rejects with `DeletionCancelledError` when it was given up.
+ *
+ * Call it before any other lock is taken.
  */
-export async function closeCompetitionTabs(id: string, env = browserTabEnvironment()): Promise<() => void> {
+export async function closeCompetitionTabs(id: string, env = browserTabEnvironment(), wait?: DeletionWait): Promise<() => void> {
   const { locks } = env;
   if (!locks) return () => {};
   const held: HeldLock[] = [];
@@ -226,8 +249,11 @@ export async function closeCompetitionTabs(id: string, env = browserTabEnvironme
     for (const app of TAB_APPS) {
       const name = tabLockName(app, id);
       const free = await holdLock(locks, name, { ifAvailable: true });
-      held.push(free ?? await takeForDeletion({ ...env, locks }, app, id));
+      held.push(free ?? await takeForDeletion({ ...env, locks }, app, id, wait));
     }
+    // In one go with the last look at it, so that no cancel is promised and then ignored.
+    if (wait?.cancel.aborted) throw new DeletionCancelledError('The deletion was cancelled');
+    wait?.report(null);
     return release;
   } catch (err) {
     release();
@@ -235,12 +261,43 @@ export async function closeCompetitionTabs(id: string, env = browserTabEnvironme
   }
 }
 
-/** Get the lock from the tab that holds it, by force once it does not cooperate. */
-async function takeForDeletion(env: TabEnvironment & { locks: LockManager }, app: TabApp, id: string): Promise<HeldLock> {
+/** Get the lock from the tab that holds it; when force is used, see `closeCompetitionTabs`. */
+async function takeForDeletion(
+  env: TabEnvironment & { locks: LockManager },
+  app: TabApp,
+  id: string,
+  wait: DeletionWait | undefined,
+): Promise<HeldLock> {
   const stop = new AbortController();
+  const stopAsking = () => stop.abort();
+  const decisions = wait ? [wait.force, wait.cancel] : [];
+  if (decisions.some((decision) => decision.aborted)) stopAsking();
+  decisions.forEach((decision) => decision.addEventListener('abort', stopAsking));
+
+  const startedAt = Date.now();
+  let hasAnswered = false;
+  let isGivenUp = false;
   const lock = await askForLock(env, tabLockName(app, id), 'delete', (progress) => {
-    if (progress === 'silent' || progress === 'slow') stop.abort();
+    if (progress === 'waiting') return;
+    if (progress === 'silent' && !hasAnswered) return stopAsking();
+    hasAnswered = true;
+    if (progress === 'saving') {
+      // Nearly every tab needs only a moment; the page must not flicker with it.
+      if (Date.now() - startedAt >= env.timing.repeat) wait?.report('saving');
+    } else if (wait) {
+      // Also for a tab that answered and fell silent: it may be in the middle of a file.
+      wait.report('slow');
+    } else {
+      isGivenUp = true;
+      stopAsking();
+    }
   }, stop.signal);
+  decisions.forEach((decision) => decision.removeEventListener('abort', stopAsking));
+
   if (typeof lock === 'object') return lock;
+  // The refusal was meant for a tab that wants to go on with the competition and asked at
+  // the same time. It does not ask again, so this comes to an end.
+  if (lock === 'refused') return takeForDeletion(env, app, id, wait);
+  if (isGivenUp || wait?.cancel.aborted) throw new DeletionCancelledError('Another tab is still saving the competition');
   return takeByForce(env.locks, app, id);
 }

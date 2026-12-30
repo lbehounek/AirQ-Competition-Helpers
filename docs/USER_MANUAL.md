@@ -432,7 +432,8 @@ you click **Save the file**.
   the crews.
 - In Chrome and Edge the app knows that the file has been written. Firefox and Safari download
   it like any other file and do not tell the app how it ended. Wait until the browser shows the
-  download as finished, and do not delete the competition before that.
+  download as finished, and do not delete the competition before that. Neither a delete nor
+  another tab that takes the competition over waits for a download.
 - Safari on a Mac may unpack a downloaded ZIP by itself. Just compress the folder again.
 
 **Opening:** on the start page **Open from a file**, or drop the file on the page.
@@ -468,7 +469,8 @@ browser may delete its data after some time, the file stays with you.
 | "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself after a few seconds. |
 | "The other tab does not answer" | Switch to the other tab, which wakes it up. **Continue without waiting** loses the changes it has not saved. |
 | "The other tab is still saving" | Wait. The other tab is finishing an import of photos or saving the competition to a file; the window for choosing the place of the file may also still be open there. **Continue without waiting** loses its unsaved changes, and the file is not finished. |
-| "Saving the competition to a file was not finished" | Another tab took the competition over before the file was ready. Save it to a file again; the first one may be missing or have its old content. |
+| "Saving the competition to a file was not finished" | Another tab took the competition over before the file was ready. Save it to a file again; the first one may be missing or have its old content. If you deleted the competition without waiting, the file cannot be used. |
+| "Another tab is still saving the competition" when deleting | Nothing has been deleted yet. Wait until the other tab has saved the photos or the file; the window for choosing the place of the file may also still be open there. The competition is then deleted by itself. **Cancel** keeps it. With **Delete without waiting** the file is not finished and the competition is gone. |
 | "The other tab could not save all changes" | The competition stayed in the other tab and nothing was lost. Switch to it, save the changes and try again. |
 | A KML exported by an older version has no start point (SP) or corridors | Versions 2.1 to 2.31 wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. Files from versions before 2.1 can be loaded as they are; the app only reports a point with an unknown name (`corridors_export`). |
 | "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |

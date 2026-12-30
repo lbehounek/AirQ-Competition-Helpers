@@ -162,6 +162,31 @@ describe('deleting a competition that is open in another tab (STO-11, 2026-12-29
     expect(await names()).toEqual(['Plzeň'])
   })
 
+  // Opened right after the clean-up had looked, it was cut off after 20 s.
+  it('the clean-up spares one that a tab opened at the last moment and is still saving (2026-12-30)', async () => {
+    const old = '2026-09-01T00:00:00.000Z'
+    await opfs.putText(`competitions/${B}/session.json`, JSON.stringify({ updatedAt: old }))
+    await opfs.putText('competitions-index.json', JSON.stringify({
+      competitions: [entry(A, 'Plzeň'), { ...entry(B, 'Brno', old), createdAt: old }], activeCompetitionId: A, version: 1,
+    }))
+    const storage = new LandingStorage()
+    const [listed] = await storage.getCleanupCandidates(await storage.withRealDates(await storage.getIndex()))
+    const editor = await openInApp('editor', B)
+    editor.waitForFile(new Promise(() => {}))
+    vi.spyOn(storage, 'openElsewhere').mockResolvedValue([])
+    vi.useFakeTimers()
+    try {
+      const refused = vi.fn()
+      void storage.cleanUpCompetition(listed).catch(refused)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(refused).toHaveBeenCalledWith(expect.any(CandidateSparedError))
+      expect(editor.getState()).toEqual({ phase: 'open' })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await names()).toEqual(['Brno', 'Plzeň'])
+  })
+
   it('the question names the app, so that the user can go there and look', async () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     const root = createRoot(document.body.appendChild(document.createElement('div')))
