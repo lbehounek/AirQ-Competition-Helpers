@@ -21,8 +21,6 @@
     "written": "The competition is saved in the file “{{file}}”.",
     "handedOver": "Your browser is downloading the file “{{file}}”.",
     "handedOverCheck": "The browser does not tell us whether the download worked. Please wait until it shows the download as finished. Do not delete the competition before that, it would stop the download.",
-    "handedOverStays": "That is why we do not delete it yet either. It stays among the older competitions.",
-    "notOver": "Do not save it over the file “{{file}}”, which you want to open. Its content would be lost.",
     "again": "Download again",
     "continue": "Continue"
   },
@@ -103,16 +101,9 @@
     "noDiscipline": "The file does not say the discipline, so the competition opens as Rally. Check it before you print.",
     "missing": "These photos are missing from the file or cannot be used:",
     "missingHint": "You can open the competition without them and add them again later.",
-    "replaces": "On the web one competition is open at a time. Once this one is opened completely, the competition “{{name}}” is deleted with its photos.",
-    "replacesEmpty": "The empty competition “{{name}}” is deleted.",
-    "replacesElsewhere": "The competition “{{name}}” is also open in another tab ({{apps}}). Deleting it closes it there, and changes that are not saved yet are lost.",
-    "saveFirst": "Save the current one first",
-    "withoutSaving": "Open without saving",
     "submit": "Open",
     "submitWithout": "Open without these photos",
-    "changed": "The competition “{{name}}” has changed meanwhile, or was opened in another tab. Please decide again.",
-    "finishing": "Finishing…",
-    "removingOld": "Removing the previous competition…"
+    "finishing": "Finishing…"
   },
   "openFailed": {
     "nothingChanged": "Your saved competitions have not changed.",
@@ -145,8 +136,7 @@
     },
     "not-enough-space": {
       "title": "There is not enough space for the competition",
-      "body": "Free some space on the disk and try again.",
-      "bodyReplaces": "Until it is opened, there must be space for the competition “{{name}}” too. Save that one to a file, delete it and open this file again."
+      "body": "Delete a competition you no longer need, or free some space on the disk, and try again."
     },
     "cancelled": {
       "title": "Opening was cancelled",

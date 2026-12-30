@@ -35,17 +35,6 @@ const FORBIDDEN_IN_FILES = /[<>:"/\\|?*\u0000-\u001f\u007f]+/g;
 /** Names Windows gives to devices, whatever follows the dot. */
 const DEVICE_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
-/**
- * A name for a second file of the same day: with the time, and never the name of the file
- * `opened`. A browser empties the file the user picks at once, so a backup saved under
- * the name of the one being opened would destroy it.
- */
-export function fileNameBeside(fileName: string, opened: string, now: Date): string {
-  const two = (value: number) => String(value).padStart(2, '0');
-  const base = `${fileName.replace(/\.zip$/i, '')} ${two(now.getHours())}-${two(now.getMinutes())}`;
-  return sameName(`${base}.zip`) === sameName(opened) ? `${base} (2).zip` : `${base}.zip`;
-}
-
 /** Suggested file name, `<name> <date>.zip`, valid on Windows, macOS and Linux. */
 export function projectFileName(name: string, savedAt: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');

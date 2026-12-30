@@ -72,7 +72,7 @@ Fotky se ukládají bez komprese (JPG se zmenšit nedá), JSON také. Zápis je 
 1. Celý soubor se nejdřív zkontroluje (manifest, seznam, součty, každá fotka je opravdu JPG/PNG).
 2. Zapíše se do **nové** soutěže s novým číslem; do seznamu se přidá až nakonec.
 3. **Windows:** vždy přibude nová soutěž. Stejný název dostane dovětek „(2)“.
-4. **Web:** nahrazuje aktuální soutěž, takže se nejdřív zeptá a nabídne její uložení do souboru. Stará se smaže, až když je nová celá zapsaná; na to musí být místo, jinak se nezačne.
+4. **Web:** stejně jako ve Windows, nic se nemaže. Dosavadní soutěž zůstane mezi staršími. (Rozhodnutí z 2026-12-30; původní návrh ji po dotazu mazal.)
 5. Přerušení v kterémkoli kroku nechá původní soutěž nedotčenou.
 
 Poškozená nebo chybějící fotka soubor nezablokuje: aplikace vypíše, které chybí, a nechá volbu na uživateli. Poškozený `map.json` nebo `editor.json` otevření zastaví.
@@ -98,9 +98,7 @@ Soubor může přijít od kohokoli, bere se jako cizí vstup.
 Jak je to postavené (2026-12-29):
 
 - **Soubor se nejdřív připraví, místo se vybírá až potom.** Prohlížeč vybraný soubor hned vyprázdní. Starší záloha by tak zmizela dřív, než by člověk dočetl, že v nové chybí tři fotky.
-- **Web ví, že je soubor zapsaný, jen v Chrome a Edge**, kde ho zapisuje sama stránka. Jinde je to běžné stažení a prohlížeč neprozradí, jak dopadlo. Okno to řekne a po stažení se nic nemaže: prohlížeč čte fotky z úložiště až do konce stahování. Nahrazená soutěž proto zůstane mezi staršími a smaže ji uživatel.
-- **Stará soutěž se maže, jen když je pořád taková, o jaké uživatel rozhodl.** Když ji mezitím někdo změnil nebo otevřel na jiné kartě, okno se zeptá znovu; když se to stane až na konci, soutěž zůstane mezi staršími. (Doplněno 2026-12-29 po kontrole.)
-- **Současná soutěž uložená před otevřením zálohy dostane do názvu i čas**, aby nepřepsala zálohu ze stejného dne, která se právě otevírá.
+- **Web ví, že je soubor zapsaný, jen v Chrome a Edge**, kde ho zapisuje sama stránka. Jinde je to běžné stažení a prohlížeč neprozradí, jak dopadlo. Okno to řekne a po stažení se nic nemaže: prohlížeč čte fotky z úložiště až do konce stahování.
 - **„Začít novou“ na webu** má tři volby: uložit a pokračovat, pokračovat bez uložení, zrušit. Nic nemaže, soutěž zůstává mezi staršími. U prázdné soutěže se neptá.
 - **Windows** posílá velké soubory po částech přes hlavní proces. Přes text zabralo 100 fotek po 8 MB až 2 GB paměti, po částech 0,7 GB.
 - **Okna jsou jedna pro všechny stránky** (`src/screens`), texty každého stavu v `cs.json` a `en.json` vedle nich.
@@ -121,3 +119,4 @@ Jak je to postavené (2026-12-29):
 | 1 | Přípona | **`.zip`** (doporučení bylo `.airq`). |
 | 2 | Web při „Začít novou“ nejdřív nabídne uložení dosavadní soutěže do souboru | **Ano.** |
 | 3 | Otevírání dvojklikem ve Windows | **Později.** S příponou `.zip` ho nelze udělat rozumně: dvojklik na ZIP patří Průzkumníku. Znamenalo by to vlastní příponu. |
+| 4 | Dosavadní soutěž po otevření souboru na webu | **Zůstane mezi staršími** (2026-12-30: „ano ma zustat mezi starsimi“). |

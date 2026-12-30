@@ -21,8 +21,6 @@
     "written": "Soutěž je uložená v souboru „{{file}}“.",
     "handedOver": "Prohlížeč stahuje soubor „{{file}}“.",
     "handedOverCheck": "Jestli se stažení povedlo, nám prohlížeč neřekne. Počkejte prosím, až ho ukáže jako dokončené. Dřív soutěž nemažte, stahování by se přerušilo.",
-    "handedOverStays": "Proto ji ani my zatím nesmažeme, zůstane mezi staršími soutěžemi.",
-    "notOver": "Nepřepište přitom soubor „{{file}}“, který chcete otevřít. Jeho obsah by se ztratil.",
     "again": "Stáhnout znovu",
     "continue": "Pokračovat"
   },
@@ -103,16 +101,9 @@
     "noDiscipline": "V souboru není disciplína, soutěž se otevře jako Rally. Než budete tisknout, zkontrolujte ji.",
     "missing": "Tyto fotky v souboru chybí nebo nejdou použít:",
     "missingHint": "Můžete otevřít soutěž bez nich a nahrát je pak znovu.",
-    "replaces": "Na webu je otevřená vždy jedna soutěž. Až se tahle otevře celá, soutěž „{{name}}“ se i s fotkami smaže.",
-    "replacesEmpty": "Prázdná soutěž „{{name}}“ se přitom smaže.",
-    "replacesElsewhere": "Soutěž „{{name}}“ máte otevřenou i na jiné kartě ({{apps}}). Smazáním se tam zavře a změny, které ještě nejsou uložené, se ztratí.",
-    "saveFirst": "Nejdřív uložit současnou",
-    "withoutSaving": "Otevřít bez uložení",
     "submit": "Otevřít",
     "submitWithout": "Otevřít bez těchto fotek",
-    "changed": "Soutěž „{{name}}“ se mezitím změnila nebo se otevřela na jiné kartě. Rozhodněte se prosím znovu.",
-    "finishing": "Dokončuji otevření…",
-    "removingOld": "Odstraňuji předchozí soutěž…"
+    "finishing": "Dokončuji otevření…"
   },
   "openFailed": {
     "nothingChanged": "Vaše uložené soutěže zůstaly beze změny.",
@@ -145,8 +136,7 @@
     },
     "not-enough-space": {
       "title": "Pro soutěž není dost místa",
-      "body": "Uvolněte místo na disku a zkuste to znovu.",
-      "bodyReplaces": "Do otevření musí být místo i pro soutěž „{{name}}“. Uložte ji do souboru, smažte ji a otevřete soubor znovu."
+      "body": "Smažte soutěž, kterou už nepotřebujete, nebo uvolněte místo na disku, a zkuste to znovu."
     },
     "cancelled": {
       "title": "Otevírání je zrušené",
