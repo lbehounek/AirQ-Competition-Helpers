@@ -267,6 +267,23 @@ describe('the download', () => {
       assert.deepEqual(left, []);
     });
   }
+  test('the last failure is named', async () => {
+    assert.match((await get(status(500))).error.message, /: HTTP 500\n/);
+  });
+  test('a build that finds the work done by a faster one leaves it alone', async () => {
+    // Taking the good directory away and putting an equal one there would be a moment
+    // without data for the faster build, which may be copying them just then.
+    const dataDir = join(newDir(), 'data');
+    let faster;
+    const slowly = async () => {
+      await fetchCourseData({ manifest, dataDir, request: async () => new Response(archive) });
+      faster = statSync(join(dataDir, manifest.version)).ino;
+      return new Response(archive);
+    };
+    await fetchCourseData({ manifest, dataDir, request: slowly });
+    assert.equal(statSync(join(dataDir, manifest.version)).ino, faster);
+    assert.deepEqual(readdirSync(dataDir), [manifest.version]);
+  });
   test('an archive that was not uploaded is said at once, with the way out', async () => {
     const { error, asked: attempts } = await get(status(404));
     assert.match(error.message, /not on GitHub[^]*uploaded before the manifest/);
@@ -276,8 +293,10 @@ describe('the download', () => {
     let sent = 0;
     const endless = (response) => {
       const more = () => {
-        while (!response.destroyed && response.write(Buffer.alloc(65536))) sent += 65536;
-        if (!response.destroyed) response.once('drain', more);
+        // It does end, so that a broken guard fails the test instead of filling the memory.
+        if (sent > 100_000_000) { response.end(); return; }
+        while (sent <= 100_000_000 && !response.destroyed && response.write(Buffer.alloc(65536))) sent += 65536;
+        if (!response.destroyed) setImmediate(more);
       };
       more();
     };
