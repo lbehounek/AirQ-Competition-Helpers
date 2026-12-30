@@ -36,16 +36,24 @@ function splitPoint(name: string): { point: string; rest: string } | null {
 }
 
 /**
- * The label the editor should print for each waypoint, in the order of the route. The
- * waypoint's own name decides: `TP 4` is TP4 also when a point of another kind lies
- * before it. A route without any TP ("CP 1", "CP 2") is numbered by the order. In a
- * mixed route the other points have no label, so nothing is claimed about them.
+ * The label the editor should print for each waypoint, in the order of the route, or
+ * undefined where nothing certain can be said. The waypoint's own number decides: `TP 4`
+ * is TP4, and on a route that has no TP `CP 4` is too.
+ *
+ * Never the order: a start named otherwise or a mistyped point is not among the waypoints
+ * at all, and counting then shifted every label behind it, so the question before the PDF
+ * called a right sheet wrong (review of 2026-12-30). Two points of one number ("CP 1 A",
+ * "CP 1 B") have no label either.
  */
 export function waypointLabels(waypointNames: readonly string[]): (string | undefined)[] {
-  const own = waypointNames.map(name =>
-    splitPoint(name)?.point.match(/^(sp|fp|tp \d+)$/)?.[0].replace(' ', '').toUpperCase())
-  if (own.some(label => label?.startsWith('TP'))) return own
-  return own.map((label, i) => label ?? (i === 0 ? 'SP' : i === own.length - 1 ? 'FP' : `TP${i}`))
+  const points = waypointNames.map(name => splitPoint(name)?.point ?? '')
+  const numbered = points.some(point => /^tp \d+$/.test(point)) ? 'tp ' : 'cp '
+  const labels = points.map(point => {
+    if (point === 'sp' || point === 'fp') return point.toUpperCase()
+    const number = point.startsWith(numbered) ? point.slice(numbered.length) : ''
+    return /^\d+$/.test(number) ? `TP${number}` : undefined
+  })
+  return labels.map(label => (labels.filter(other => other === label).length === 1 ? label : undefined))
 }
 
 /**

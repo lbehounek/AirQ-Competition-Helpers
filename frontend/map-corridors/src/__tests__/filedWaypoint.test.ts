@@ -53,8 +53,12 @@ describe('filedWaypointIndex (turning-point photos by name, 2026-12-29)', () => 
 describe('waypointLabels (the label each point should be printed with, 2026-12-30)', () => {
   it.each<[string, string[], (string | undefined)[]]>([
     ['the names of the points', ['SP', 'TP 1', 'TP-02 (scenic)', 'tp4', 'FP'], ['SP', 'TP1', 'TP2', 'TP4', 'FP']],
-    ['a route without any TP: the order', ['SP', 'CP 1', 'CP 2', 'FP'], ['SP', 'TP1', 'TP2', 'FP']],
-    ['other names at both ends: the order', ['Start', 'Bridge', 'End'], ['SP', 'TP1', 'FP']],
+    ['a route without any TP: the numbers of CP', ['SP', 'CP 1', 'CP_02', 'FP'], ['SP', 'TP1', 'TP2', 'FP']],
+    // The importer leaves out a point it does not know: START, or CP 3 typed as OT 3.
+    ['a CP route without its start does not shift', ['CP 1', 'CP 2', 'FP'], ['TP1', 'TP2', 'FP']],
+    ['nor one with a gap', ['SP', 'CP 1', 'CP 2', 'CP 4', 'FP'], ['SP', 'TP1', 'TP2', 'TP4', 'FP']],
+    ['other names say nothing', ['Start', 'Bridge', 'End'], [undefined, undefined, undefined]],
+    ['neither do two points of one number', ['SP', 'CP 1 A', 'CP 1 B', 'CP 2'], ['SP', undefined, undefined, 'TP2']],
     ['a point of another kind does not shift those behind it', ['SP', 'TP 1', 'CP 1', 'TP 2', 'FP'], ['SP', 'TP1', undefined, 'TP2', 'FP']],
     ['no route', [], []],
   ])('%s', (_name, route, labels) => {

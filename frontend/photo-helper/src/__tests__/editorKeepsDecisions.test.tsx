@@ -1369,13 +1369,13 @@ describe('14. a turning point printed as another point than its name says is ask
     ({ buildMapPicks } = await import(/* @vite-ignore */ writer));
   });
   /** What the real map writes for these photos; `id=name` is a photo renamed there. */
-  const fromMap = (photos: string[], discipline: Discipline) => buildMapPicks(
+  const fromMap = (photos: string[], discipline: Discipline, route = NAMES) => buildMapPicks(
     photos.map(photo => {
       const [id, displayName] = photo.split('=');
       return { id, photoId: `pm-${id}`, name: `${id}.JPG`, ...(displayName ? { displayName } : {}), lng: 14, lat: 50, flag: 'pick-turning' };
     }),
     {
-      waypoints: NAMES.map((name, i) => ({ name, coord: [14 + i / 10, 50] })),
+      waypoints: route.map((name, i) => ({ name, coord: [14 + i / 10, 50] })),
       breakWaypointName: discipline === 'rally' ? 'TP 5' : null, trackMatchById: {},
     },
   );
@@ -1461,6 +1461,20 @@ describe('14. a turning point printed as another point than its name says is ask
       ['pm-sp:SP', 'pm-tp1:TP1', 'pm-tp2:TP2', 'pm-tp3:TP3', 'pm-tp4:TP4'],
       ['pm-tp5:TP5', 'pm-tp6:TP6', 'pm-tp7:TP7', 'pm-fp:FP'],
     ]);
+  });
+
+  // The start was named START, so the map does not know it. Counting the points made cp1
+  // belong to SP: the shifted sheet was printed without a word and a right one asked about.
+  it('a route of CP points without its start: every shifted photo is listed', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, fromMap(['cp1', 'cp2', 'fp', 'sp'], 'precision', ['CP 1', 'CP 2', 'FP']));
+    await open();
+    clickPdf();
+    const dialog = await question();
+    for (const [name, named, label] of [['cp1.JPG', 'TP1', 'SP'], ['cp2.JPG', 'TP2', 'TP1'], ['fp.JPG', 'FP', 'TP2']]) {
+      expect(within(dialog).getByText(line(name, named, label))).toBeInTheDocument();
+    }
+    expect(generatePDF).not.toHaveBeenCalled();
   });
 
   it('a nonsense point in the file costs the photo its place, not the photo', async () => {

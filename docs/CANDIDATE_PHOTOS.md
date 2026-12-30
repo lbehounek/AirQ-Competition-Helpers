@@ -572,8 +572,10 @@ than its name on the map asks for (`TP4` printed as TP5). Labels go by the place
 second photo of one point, a point without a photo, a missing finish or two photos in the
 wrong order shift everything behind them, and nothing on the sheet looks wrong. The map
 sends the expected label (`MapPickEntry.pointLabel`, `waypointLabels` in
-`filedWaypoint.ts`): the waypoint's own name, on a route without any TP the order. A point
-without a photo keeps its place with a "no photo" cell; then nothing is asked. A photo
+`filedWaypoint.ts`), always by the number in the waypoint's own name (`TP 4`, or `CP 4` on a
+route without any TP) and never by counting: the import leaves out a point it does not know.
+A list sent by an older version says no labels, so its photos are checked only once the
+competition has been opened in Photo Placement again. A point without a photo keeps its place with a "no photo" cell; then nothing is asked. A photo
 whose name says no point, and one added in the editor, is not checked. Only the name
 counts, never where the photo was taken (`docs/RALLY_TP_PHOTOS.md`).
 
