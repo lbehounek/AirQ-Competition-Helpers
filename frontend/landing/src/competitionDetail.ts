@@ -1,14 +1,14 @@
 import { lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
-import type { Locale } from './locales'
+import type { ShellLocale } from '@airq/shared-shell'
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
 /** A date as people write it in the language of the page. */
-export const dateText = (locale: Locale, epochMs: number): string =>
+export const dateText = (locale: ShellLocale, epochMs: number): string =>
   new Date(epochMs).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
 
 /** "Changed 1. 12. 2026"; empty when no date of the competition can be read. */
-export function changedText(t: Translate, locale: Locale, competition: CompetitionMetadata): string {
+export function changedText(t: Translate, locale: ShellLocale, competition: CompetitionMetadata): string {
   const changed = lastChangeMs(competition)
   return changed === null ? '' : t('competition.changed', { date: dateText(locale, changed) })
 }
@@ -28,5 +28,5 @@ export function photosText(t: Translate, { photoCount, photosRead }: Competition
  * of the same name, of which there are many: the old Windows start page offered
  * "Soutěž" as the name of every new one.
  */
-export const competitionDetail = (t: Translate, locale: Locale, competition: CompetitionMetadata): string =>
+export const competitionDetail = (t: Translate, locale: ShellLocale, competition: CompetitionMetadata): string =>
   [changedText(t, locale, competition), photosText(t, competition)].filter(Boolean).join(' · ')

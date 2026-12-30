@@ -5,7 +5,7 @@ import { render, act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { AspectRatioProvider, useAspectRatio, ASPECT_RATIO_OPTIONS } from '../contexts/AspectRatioContext';
 import { LabelingProvider, useLabeling, LABELING_OPTIONS } from '../contexts/LabelingContext';
 import { I18nProvider, useI18n } from '../contexts/I18nContext';
-import { SUPPORTED_LOCALES } from '../locales';
+import { SUPPORTED_LOCALES } from '@airq/shared-shell/i18n';
 import { LayoutModeProvider, useLayoutMode } from '../contexts/LayoutModeContext';
 
 // The four contexts sit above every photo component. Before this WP each

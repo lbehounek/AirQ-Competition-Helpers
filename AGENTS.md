@@ -24,3 +24,4 @@
 ## Shared frame
 
 - `.claude/skills/shared-shell/SKILL.md`: the bar, theme, step names and tours of all three screens live in `frontend/shared-shell`. Read it before changing a header, theme or navigation.
+- `frontend/shared-platform`: the one typed description of `window.electronAPI` (`bridge.ts`, compared with `preload.js` and `main.js` by a test) and the few things several pages do differently in the Windows app. Do not declare the bridge anywhere else.

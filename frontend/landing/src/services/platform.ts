@@ -1,7 +1,6 @@
 import { pickOnWindows, windowsBridge, type PickedFile } from '@airq/shared-project-file'
 import type { ElectronBridge } from '@airq/shared-platform'
 import { electronStorage, opfsStorage, type SafeReadStorage } from '@airq/shared-storage'
-import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from '../locales'
 import { DesktopStorage } from './desktopStorage'
 import { landingStorage } from './landingStorage'
 import type { StartPageStorage } from './startPageStorage'
@@ -21,11 +20,6 @@ export interface Platform {
   storage: StartPageStorage
   /** The files of the competitions, for saving one to a file and opening it. */
   files: SafeReadStorage
-  /** The chosen language. The web knows it at once, the Windows app has to ask. */
-  readLocale(): Locale | Promise<Locale>
-  storeLocale(locale: Locale): Promise<void>
-  /** Follow the language outside the page: the menu of the Windows app. */
-  announceLocale?(locale: Locale): void
   /**
    * Ask for a saved competition with the native window, which starts in the folder of
    * `competitionId`. Null when the user closed it. Missing on the web, where a file input
@@ -36,30 +30,10 @@ export interface Platform {
   pickFolder?(startIn: string | null, title: string): Promise<FolderPick>
 }
 
-const LOCALE_KEY = 'app-locale'
-
-/** A stored language as the page knows it. `cs` is what older versions stored for Czech. */
-const parseLocale = (stored: unknown): Locale =>
-  stored === 'cs' ? 'cz' : (SUPPORTED_LOCALES.find((l) => l.code === stored)?.code ?? DEFAULT_LOCALE)
-
 const web: Platform = {
   isDesktop: false,
   storage: landingStorage,
   files: opfsStorage,
-  readLocale() {
-    try {
-      return parseLocale(window.localStorage.getItem(LOCALE_KEY))
-    } catch {
-      return DEFAULT_LOCALE // storage refused by the browser
-    }
-  },
-  async storeLocale(locale) {
-    try {
-      window.localStorage.setItem(LOCALE_KEY, locale)
-    } catch {
-      // The page is in the chosen language; only the next visit will not be.
-    }
-  },
 }
 
 /** The Windows app, over the bridge its preload script puts on the page. */
@@ -68,25 +42,6 @@ const desktop = (api: ElectronBridge): Platform => ({
   storage: new DesktopStorage(api),
   files: electronStorage,
   pickProjectFile: async (competitionId) => pickOnWindows(windowsBridge()!, competitionId),
-  // Settings and not localStorage, which every `app://` page has for itself.
-  async readLocale() {
-    try {
-      return parseLocale(await api.getConfig('locale'))
-    } catch (e) {
-      console.error('Failed to read the language:', e)
-      return DEFAULT_LOCALE
-    }
-  },
-  async storeLocale(locale) {
-    try {
-      if (!(await api.setConfig('locale', locale))) console.error('The language was not stored')
-    } catch (e) {
-      console.error('Failed to store the language:', e)
-    }
-  },
-  announceLocale(locale) {
-    api.setMenuLocale(locale).catch((e: unknown) => console.error('Failed to translate the menu:', e))
-  },
   async pickFolder(startIn, title) {
     try {
       const picked = await api.pickDirectory(startIn, title)

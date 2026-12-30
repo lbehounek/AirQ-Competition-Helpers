@@ -17,6 +17,7 @@ and approved this: one bar, a start page that shows progress, tours only on requ
 | Save a competition to a file, open one, ask before a new one | `@airq/shared-project-file/screens`; pages only mount the dialogs |
 | Colours, buttons, fonts | `theme`, `SHELL_BLUE`; no app has its own theme |
 | Names of the steps, both languages | `shellText(locale, 'map')`, `'editor'`; never type them again |
+| Language, its switch and `t` | `createI18n` in `@airq/shared-shell/i18n`; each app only adds its texts |
 | Icon of a step | `StepIcon` |
 | Offer of a tour, its "1 z 11" | `TourOffer`, `tourProgressText` |
 

@@ -196,6 +196,8 @@ Since 2026-12-28 it is `frontend/landing`, the page of the web; the hand-written
 - **Storage:** `desktopStorage.ts` only asks over IPC. The main process stays the only
   writer of the index, because it also keeps `activeCompetitionId`, the working folders and
   the recovery notices.
+- **Language and leaving for a tool** are the same in all three apps: `createI18n`
+  (shared-shell) and `openTool` (shared-platform).
 - **Library:** `CompetitionLibrary` instead of the folded "older competitions".
 - **Folder of a new competition:** `FolderField`, optional. When the main process refuses
   it at the end (`workingDirRejected`), the page stays and says so.
@@ -255,13 +257,15 @@ The app supports Czech (cs/cz) and English (en):
 
 - **Language persistence**: Stored in Electron config (`electronAPI.getConfig('locale')`) - shared across all apps
 - **Menu translations**: `main.js` has `menuTranslations` object, updated via `set-menu-locale` IPC
-- **React apps**: Each has `I18nContext.tsx` that reads/writes locale via Electron config
-- **Start page**: `landing/src/contexts/I18nContext.tsx`. A text that must differ on Windows
-  (no "browser", no "tabs") has the same key again under `desktop` in `locales/*.json`
+- **React apps**: one provider for all three, `createI18n` in `shared-shell/src/i18n.tsx`; it
+  reads and writes the locale via Electron config. Each app's `I18nContext.tsx` only gives it
+  the app's texts
+- **Texts for Windows**: a text that must differ there (no "browser", no "tabs") has the same
+  key again under `desktop` in `locales/*.json`; now only the start page has any
 
 When locale changes:
-1. React app calls `setLocale()`
-2. Saves to Electron config via `electronAPI.setConfig('locale', value)`
+1. A page calls `setLocale()`
+2. The provider saves to Electron config via `electronAPI.setConfig('locale', value)`
 3. Calls `electronAPI.setMenuLocale(locale)` to update menu labels
 
 ## Versioning & Releasing
