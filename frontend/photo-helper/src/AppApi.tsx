@@ -153,7 +153,6 @@ function AppApi() {
     demoteSlotToCandidate,
     setCandidateFlag,
     applyMapLabels,
-    setCandidateFilename,
     deleteCandidates,
     // Drains the persistence queue. Fired at every point where the page (or
     // the desktop shell) is about to stop running this renderer.
@@ -308,6 +307,7 @@ function AppApi() {
     mapLabels: of.mapLabels,
     markerLabels: of.mapMarkerLabels,
     notMeasured: of.mapNotMeasured,
+    mapPicks: of.mapPicks,
   }), [isPrecision, currentLabeling.id, discipline]);
   /** What would be printed in one mode, also in the one that is not on screen. */
   const printedSheetsOf = useCallback((of: ApiPhotoSession, mode: ApiPhotoSession['mode']) => {
@@ -334,8 +334,7 @@ function AppApi() {
     removeCandidate: dropUnsentCandidate,
     setCandidateFlag,
     applyMapLabels: watchMapWrite(applyMapLabels),
-    setCandidateFilename,
-  }), [candidatePhotos, placedPmIds, removedPhotos, session?.mode, addExistingCandidate, watchMapWrite, importPickToSets, applyMapPicks, dropUnsentCandidate, setCandidateFlag, applyMapLabels, setCandidateFilename]);
+  }), [candidatePhotos, placedPmIds, removedPhotos, session?.mode, addExistingCandidate, watchMapWrite, importPickToSets, applyMapPicks, dropUnsentCandidate, setCandidateFlag, applyMapLabels]);
 
   const syncWithMap = useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi, pmcSyncUnavailable, syncDone);
 

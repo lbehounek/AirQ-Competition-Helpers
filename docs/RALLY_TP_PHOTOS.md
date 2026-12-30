@@ -79,6 +79,9 @@ document exists to prevent.
   their order, and once the user has sorted them against the route the new one goes to the
   end. So does one whose name says no point; that is a guess, so the user confirms it
   before the PDF, and the manual must not promise that there is nothing to check.
+- **Before the PDF the editor compares each label with the name** (`findOtherPoints` in
+  `photo-helper/src/utils/findLabelProblems.ts`, 2026-12-30): `TP4` printed as TP5 is
+  asked about. It says what the name says and nothing about the picture or the place.
 
 ## What the code guarantees
 
@@ -88,7 +91,7 @@ most a copy number or a description without digits. `TP 4-5`, `TP4_2`, `IMG_4` o
 `TP4` on a course that has only `CP 4` say nothing. `partitionPicksBySet.ts` is
 the only place that decides a set; the file for the editor, the list and the
 count all come from it. `buildMapPicks` sends the same answer as `point`, with or without
-a split. Guarded by `filedWaypoint.test.ts`,
+a split, and the label to be printed there as `pointLabel`. Guarded by `filedWaypoint.test.ts`,
 `partitionPicksBySet.test.ts`, `mapPicksWriter.test.ts` and
 `photoListPanelSets.test.tsx`.
 

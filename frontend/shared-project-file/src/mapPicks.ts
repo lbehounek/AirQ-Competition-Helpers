@@ -57,7 +57,7 @@ function pickEntry(marker: MapMarker & { photoId: string }): MapPickEntry {
       ...(moved ? { subjectAt: { lng, lat } } : {}),
     },
     ...(marker.sheet ? { set: marker.sheet } : {}),
-    ...(marker.point !== undefined ? { point: marker.point } : {}),
+    ...(marker.point !== undefined ? { point: marker.point, ...(marker.pointLabel ? { pointLabel: marker.pointLabel } : {}) } : {}),
   };
 }
 

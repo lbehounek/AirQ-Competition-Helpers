@@ -115,7 +115,7 @@ export function rally(id = 'comp-1767000000000-rallye'): StoredCompetition {
       mapNotMeasured: [shared],
       mapPicks: [
         { photoId: shared, sent: true, wanted: 'set2', applied: 'set2' },
-        { photoId: turning, sent: false, point: 3 },
+        { photoId: turning, sent: false, point: 3, pointLabel: 'TP3' },
       ],
     },
     map: {
@@ -172,7 +172,7 @@ export function rally(id = 'comp-1767000000000-rallye'): StoredCompetition {
       updatedAt: '2026-06-02T07:00:00.000Z',
       picks: [
         { photoId: shared, filename: 'Kostel svatého Jiří', flag: 'pick-track', label: 'A', set: 'set1' },
-        { photoId: turning, filename: 'IMG_10.JPG', flag: 'pick-turning', set: 'set2', point: 3 },
+        { photoId: turning, filename: 'IMG_10.JPG', flag: 'pick-turning', set: 'set2', point: 3, pointLabel: 'TP3' },
       ],
       otherLabels: {},
       markerLabels: ['E'],

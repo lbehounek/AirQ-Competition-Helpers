@@ -115,6 +115,8 @@ export interface MapPickMemory {
   applied?: 'set1' | 'set2';
   /** Turning points: place on the route its name says, 0 = SP (`MapPickEntry.point`). */
   point?: number;
+  /** The label its name asks for: `SP`, `TP4`, `FP` (`MapPickEntry.pointLabel`). */
+  pointLabel?: string;
 }
 
 export interface ApiPhotoSession {

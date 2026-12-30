@@ -199,6 +199,10 @@ trati (TP1, TP2, …):
   Když název žádný bod neříká nebo jste si fotky přerovnali jinak, než vede trať, přidá ji
   na konec a před PDF se zeptá. Pořadí fotek otočných bodů v editoru vždy zkontrolujte
   a přetáhněte je do pořadí trati.
+- Když by se fotka vytiskla s jiným popiskem, než říká její název (`TP4` jako TP5), editor
+  ji před PDF vypíše. Stane se to, když má jeden bod dvě fotky, některému bodu fotka chybí
+  nebo jsou fotky přehozené. Bodu bez fotky nechte místo tlačítkem **Vložit „bez fotky“**.
+  Fotky, jejichž název bod neříká, takto zkontrolovat nejde.
 - Zvolený TP dostane na mapě odznak nůžek a ve skupinách vybraných se objeví
   oddělovač **„Sada 2"** v místě řezu.
 - Volba **„Bez rozdělení (jedna sada)"** rozdělení zruší.
@@ -278,7 +282,8 @@ bodů a FP). Fotky odeslané z Map Corridors přijdou už rozřazené:
   Fotky otočných bodů, jejichž název neříká bod, se i při rozdělení doplní
   popořadě: zkontrolujte je a přetáhněte do správné sady.
 - **V každé sadě zkontrolujte pořadí fotek otočných bodů.** Jejich popisky (SP,
-  TP1 … FP) se tisknou podle pořadí, ne podle názvu fotky.
+  TP1 … FP) se tisknou podle pořadí. Když popisek nesedí s názvem fotky, editor se před
+  PDF zeptá.
 - Co se nevejde na plnou stránku, čeká v **zásobníku kandidátů** dole —
   přetáhněte to do libovolného volného místa, nebo použijte tlačítko pod fotkou. Na plném
   listu tlačítko nic nevymění a řekne to; fotku přetáhněte na tu, kterou má nahradit.

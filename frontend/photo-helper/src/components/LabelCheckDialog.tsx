@@ -31,11 +31,12 @@ function ProblemList({ title, places, sheetName }: {
             key={`${place.setKey}-${place.position}`}
             sx={{ display: 'list-item', px: 0, py: 0.25, overflowWrap: 'anywhere' }}
           >
-            {t(place.label ? 'labelCheck.place' : 'labelCheck.placeUnlabelled', {
+            {t(place.named ? 'labelCheck.placeOfPoint' : place.label ? 'labelCheck.place' : 'labelCheck.placeUnlabelled', {
               sheet: sheetName(place.setKey),
               position: place.position,
               name: place.filename,
               label: place.label,
+              named: place.named ?? '',
             })}
           </ListItem>
         ))}
@@ -45,7 +46,8 @@ function ProblemList({ title, places, sheetName }: {
 }
 
 /**
- * Asked before a PDF whose labels would not match the answer sheet. It asks
+ * Asked before a PDF whose labels would not match the answer sheet, or the names of the
+ * turning points. It asks
  * instead of refusing: the organiser may know better, for example when a photo is
  * on the sheet on purpose without being scored.
  */
@@ -58,7 +60,13 @@ export function LabelCheckDialog({ problems, sheetName, onBack, onExport }: Labe
         {t('labelCheck.title')}
       </DialogTitle>
       <DialogContent>
-        <DialogContentText>{t('labelCheck.intro')}</DialogContentText>
+        {problems.otherPoint.length === 0 && <DialogContentText>{t('labelCheck.intro')}</DialogContentText>}
+        {problems.otherPoint.length > 0 && (
+          <>
+            <DialogContentText>{t('labelCheck.introPoints')}</DialogContentText>
+            <ProblemList title={t('labelCheck.otherPoint')} places={problems.otherPoint} sheetName={sheetName} />
+          </>
+        )}
         {problems.duplicates.map(({ label, places }) => (
           <ProblemList key={label} title={t('labelCheck.duplicate', { label })} places={places} sheetName={sheetName} />
         ))}

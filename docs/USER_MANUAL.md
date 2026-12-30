@@ -204,6 +204,10 @@ turning point (TP1, TP2, …):
   name says no point, or you have sorted the photos differently from the route, it goes to the
   end and the editor asks before the PDF. Always check the order of the turning-point photos in
   the editor and drag them into the order of the route.
+- When a photo would be printed with another label than its name says (`TP4` as TP5), the
+  editor lists it before the PDF. It happens when one point has two photos, a point has none
+  or photos are swapped. For a point without a photo, keep its place with **Insert "no
+  photo"**. Photos whose name says no point cannot be checked this way.
 - The chosen TP gets a **scissors badge** on the map, and a **"Set 2"** divider
   appears in the pick groups so you can see the cut.
 - Choose **"No split"** for a single set (the default fill).
@@ -285,7 +289,8 @@ Photos sent from Map Corridors arrive already routed:
   Turning-point photos whose name does not say their point use the default fill
   even with a split: check them and drag them to the right set.
 - **Check the order of the turning-point photos in every set.** Their labels (SP,
-  TP1 … FP) are printed by position, not by the name of the photo.
+  TP1 … FP) are printed by position. When a label does not match the name of the photo, the
+  editor asks before the PDF.
 - Anything that doesn't fit a full sheet waits in the **candidate tray** below —
   drag it into any open slot, or use the button under the photo. On a full sheet the button
   replaces nothing and says so; drop the photo on the one it should replace.

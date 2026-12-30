@@ -36,6 +36,19 @@ function splitPoint(name: string): { point: string; rest: string } | null {
 }
 
 /**
+ * The label the editor should print for each waypoint, in the order of the route. The
+ * waypoint's own name decides: `TP 4` is TP4 also when a point of another kind lies
+ * before it. A route without any TP ("CP 1", "CP 2") is numbered by the order. In a
+ * mixed route the other points have no label, so nothing is claimed about them.
+ */
+export function waypointLabels(waypointNames: readonly string[]): (string | undefined)[] {
+  const own = waypointNames.map(name =>
+    splitPoint(name)?.point.match(/^(sp|fp|tp \d+)$/)?.[0].replace(' ', '').toUpperCase())
+  if (own.some(label => label?.startsWith('TP'))) return own
+  return own.map((label, i) => label ?? (i === 0 ? 'SP' : i === own.length - 1 ? 'FP' : `TP${i}`))
+}
+
+/**
  * Index in `waypointNames` of the point `photoName` is filed under, or null when
  * the name does not say it.
  *

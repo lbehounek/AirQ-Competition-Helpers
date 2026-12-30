@@ -19,7 +19,7 @@
  * files, `map-picks.json` and `corridors/session.json`.
  */
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
@@ -81,7 +81,7 @@ afterEach(() => {
 type Mode = ApiPhotoSession['mode'];
 type Discipline = 'rally' | 'precision';
 type SetKey = 'set1' | 'set2';
-interface Pick { photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: SetKey; label?: string; point?: number }
+interface Pick { photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: SetKey; label?: string; point?: number; pointLabel?: string }
 
 const ROOT = { path: '/' } as DirectoryHandle;
 const dirOf = (id: string) => ({ path: `/competitions/${id}` }) as DirectoryHandle;
@@ -1355,5 +1355,119 @@ describe('13. turning points the map puts on a page go where their name says (20
     clickPdf();
     await pdfMade();
     expect(printed()[0]).toEqual(['pm-IMG_1:SP', 'pm-IMG_3:TP1', 'pm-IMG_2:FP']);
+  });
+});
+
+describe('14. a turning point printed as another point than its name says is asked about (2026-12-30)', () => {
+  const NAMES = ['SP', 'TP 1', 'TP 2', 'TP 3', 'TP 4', 'TP 5', 'TP 6', 'TP 7', 'FP'];
+  const ALL = ['sp', 'tp1', 'tp2', 'tp3', 'tp4', 'tp5', 'tp6', 'tp7', 'fp'];
+  const without = (...names: string[]) => ALL.filter(name => !names.includes(name));
+  // By a computed path: the type checker would otherwise check the map app from here.
+  let buildMapPicks: (markers: object[], split: object) => (Pick & { filename: string })[];
+  beforeAll(async () => {
+    const writer = new URL('../../../map-corridors/src/handoff/mapPicksWriter.ts', import.meta.url).pathname;
+    ({ buildMapPicks } = await import(/* @vite-ignore */ writer));
+  });
+  /** What the real map writes for these photos; `id=name` is a photo renamed there. */
+  const fromMap = (photos: string[], discipline: Discipline) => buildMapPicks(
+    photos.map(photo => {
+      const [id, displayName] = photo.split('=');
+      return { id, photoId: `pm-${id}`, name: `${id}.JPG`, ...(displayName ? { displayName } : {}), lng: 14, lat: 50, flag: 'pick-turning' };
+    }),
+    {
+      waypoints: NAMES.map((name, i) => ({ name, coord: [14 + i / 10, 50] })),
+      breakWaypointName: discipline === 'rally' ? 'TP 5' : null, trackMatchById: {},
+    },
+  );
+  let view: ReturnType<typeof render>;
+  const open = async () => { view = await openEditor(); };
+  /** The user goes to the map; the next `open` is a new page that remembers only what was saved. */
+  const leave = () => { view.unmount(); resetCompetitionServiceCaches(competitionService); };
+  const question = () => screen.findByRole('dialog', { name: cs.labelCheck.title });
+  /** The line of one photo in the question. */
+  const line = (name: string, named: string, label: string) => new RegExp(`${name}.*patří k ${named}, vytiskne se ${label}$`);
+
+  it.each<[string, Discipline, string[], string[], [string, string, string][]]>([
+    ['a second photo of one point (rally)', 'rally', ALL, [...ALL, 'x=TP4 (2)'], [['TP4 \\(2\\)', 'TP4', 'TP5'], ['tp5.JPG', 'TP5', 'TP6']]],
+    ['a second photo of one point (precision)', 'precision', without('tp7'), [...without('tp7'), 'x=TP2 kostel'], [['TP2 kostel', 'TP2', 'TP3'], ['tp6.JPG', 'TP6', 'TP7']]],
+    ['a point without a photo', 'precision', ['sp', 'tp1', 'tp2', 'fp'], ['sp', 'tp1', 'tp2', 'tp4', 'fp'], [['tp4.JPG', 'TP4', 'TP3']]],
+    ['no photo of the finish', 'precision', ['sp', 'tp1'], ['sp', 'tp1', 'tp2'], [['tp2.JPG', 'TP2', 'FP']]],
+    ['names swapped on the map after the photos were placed', 'precision', ALL, [...without('tp4', 'tp5'), 'tp4=TP5', 'tp5=TP4'], [['TP5', 'TP5', 'TP4'], ['TP4', 'TP4', 'TP5']]],
+  ])('%s', async (_name, discipline, first, then, wrong) => {
+    const id = await store({ mode: 'turningpoint', discipline });
+    await sendFromMap(id, fromMap(first, discipline));
+    await open();
+    leave();
+    await sendFromMap(id, fromMap(then, discipline));
+    await open();
+    clickPdf();
+    const dialog = await question();
+    for (const [name, named, label] of wrong) expect(within(dialog).getByText(line(name, named, label))).toBeInTheDocument();
+    expect(generatePDF).not.toHaveBeenCalled();
+    // The user may know better.
+    fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.exportAnyway }));
+    await pdfMade();
+  });
+
+  it.each<Discipline>(['rally', 'precision'])('a guess that was not confirmed is not forgotten when the photo is renamed on the map (%s)', async (discipline) => {
+    const id = await store({ mode: 'turningpoint', discipline });
+    await sendFromMap(id, fromMap(without('tp3'), discipline));
+    await open();
+    leave();
+    await sendFromMap(id, fromMap([...without('tp3'), 'IMG_9'], discipline));
+    await open();
+    expect(await notice()).toHaveTextContent(cs.mapChanges.hintTurning);
+    leave();
+    await sendFromMap(id, fromMap([...without('tp3'), 'IMG_9=TP3'], discipline));
+    await open();
+    clickPdf();
+    expect(within(await question()).getByText(line('tp4.JPG', 'TP4', 'TP3'))).toBeInTheDocument();
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('nor when the page is only loaded again', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, fromMap(['sp', 'tp1', 'tp2', 'fp'], 'precision'));
+    await open();
+    leave();
+    await sendFromMap(id, fromMap(['sp', 'tp1', 'tp2', 'fp', 'IMG_9'], 'precision'));
+    await open();
+    leave();
+    await open();
+    clickPdf();
+    expect(within(await question()).getByText(line('fp', 'FP', 'TP3'))).toBeInTheDocument();
+  });
+
+  it('photos placed from a list of an old version, once the map has said their points', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    // It was in the order of the alphabet and said no point.
+    await sendFromMap(id, fromMap(ALL, 'precision').map(({ point: _point, pointLabel: _label, ...pick }) => pick)
+      .sort((a, b) => a.photoId.localeCompare(b.photoId)));
+    await open();
+    leave();
+    await sendFromMap(id, fromMap(ALL, 'precision'));
+    await open();
+    clickPdf();
+    expect(within(await question()).getByText(line('fp', 'FP', 'SP'))).toBeInTheDocument();
+  });
+
+  it('does not ask when every photo is at its point, a missing one held by a "no photo" cell', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'rally' });
+    await sendFromMap(id, fromMap(ALL, 'rally'));
+    await open();
+    clickPdf();
+    await pdfMade();
+    expect(printed()).toEqual([
+      ['pm-sp:SP', 'pm-tp1:TP1', 'pm-tp2:TP2', 'pm-tp3:TP3', 'pm-tp4:TP4'],
+      ['pm-tp5:TP5', 'pm-tp6:TP6', 'pm-tp7:TP7', 'pm-fp:FP'],
+    ]);
+  });
+
+  it('a nonsense point in the file costs the photo its place, not the photo', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    const picks = fromMap(['sp', 'tp1', 'fp'], 'precision');
+    await sendFromMap(id, picks.map((pick, i) => (i === 1 ? { ...pick, point: -1.5 } : pick)));
+    await open();
+    expect((await onSheets(id))[0].slice().sort()).toEqual(['pm-fp', 'pm-sp', 'pm-tp1']);
   });
 });

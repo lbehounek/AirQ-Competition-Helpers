@@ -33,7 +33,7 @@ describe('list of photos for the editor', () => {
     ]);
     const { picks, otherLabels, markerLabels } = mapPicksFromDocument(document, NOW);
     // The sheet and the point come from the saved file here and from the route there.
-    expect(picks.map(({ set: _set, point: _point, ...pick }) => pick)).toEqual(map.buildMapPicks(document.markers));
+    expect(picks.map(({ set: _set, point: _point, pointLabel: _label, ...pick }) => pick)).toEqual(map.buildMapPicks(document.markers));
     expect({ otherLabels, markerLabels }).toEqual(map.buildLabelsOutsidePicks(document.markers));
   });
 

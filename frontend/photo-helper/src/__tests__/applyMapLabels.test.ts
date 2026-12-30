@@ -107,6 +107,26 @@ describe('applyMapLabels', () => {
     expect(apply(after, turned).mapNotMeasured).toEqual([]);
   });
 
+  // User feedback 2026-05-17: `DSC_0123.JPG` renamed to `TP1` on the map after the first
+  // send kept its old name here. Fixed then for Candidates only, on the sheets 2026-12-30.
+  it('takes over a new name wherever the photo is, and leaves photos the map does not send', () => {
+    const f = file({ 'pm-1': undefined, 'pm-2': undefined, 'pm-3': undefined }, {});
+    f.picks.forEach((pick, i) => { pick.filename = `TP${i + 1}`; });
+    const after = apply(session({
+      sets: sheets([photo('pm-1'), photo('own')], [photo('pm-9')]),
+      setsTurning: sheets([photo('pm-1')]),
+      candidates: { photos: [photo('pm-2')] },
+      removedMapPhotos: [photo('pm-3')],
+    }), f);
+    const names = (photos: readonly ApiPhoto[] | undefined) => photos?.map(p => p.filename);
+    expect(names(after.sets.set1.photos)).toEqual(['TP1', 'own.jpg']);
+    expect(names(after.sets.set2.photos)).toEqual(['pm-9.jpg']);
+    expect(names(after.setsTurning?.set1.photos)).toEqual(['TP1']);
+    expect(names(after.candidates?.photos)).toEqual(['TP2']);
+    expect(names(after.removedMapPhotos)).toEqual(['TP3']);
+    expect(apply(after, f)).toBe(after);
+  });
+
   it('returns the same session when nothing differs, so nothing is saved', () => {
     const f = file({ 'pm-1': 'A' }, { 'pm-9': 'B' });
     const once = apply(session({ sets: sheets([photo('pm-1', 'A'), photo('own')]), candidates: { photos: [] } }), f);

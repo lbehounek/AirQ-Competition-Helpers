@@ -19,6 +19,7 @@ import {
   PM_PHOTO_ID_PREFIX,
   isMapPickEntry,
   isMapPicksFile,
+  readPointOfName,
   type MapPickEntry,
 } from '@airq/shared-handoff';
 import { watchPageReturn } from '@airq/shared-shell';
@@ -89,20 +90,9 @@ export interface MapPicksSyncSessionApi {
   /**
    * Take over the letters of the map for ALL photos the editor holds: placed ones
    * on both sheets of both modes and the tray, in one session write. Returns
-   * whether anything changed. The map owns the letters, see `applyMapLabels`.
+   * whether anything changed. The map owns letters and names, see `applyMapLabels`.
    */
   applyMapLabels: (labels: MapLabels) => Promise<boolean> | boolean;
-  /**
-   * Update the display filename in place. User feedback 2026-05-17
-   * (Martin Hrivna): map-corridors now lets the user rename imported
-   * photos to workflow-friendly names (`TP1` etc.). For freshly-handed-
-   * off photos that lands automatically via the insert path
-   * (`entry.filename` → `ApiPhoto.filename`), but a rename of a photo
-   * ALREADY in the editor's pool would otherwise be ignored — the prior
-   * update branch only diffed `flag` and `label`. Map-corridors is the
-   * authority for `filename` on `pm-` entries; one-way sync.
-   */
-  setCandidateFilename: (photoId: string, filename: string) => Promise<void> | void;
 }
 
 const PM_PREFIX = PM_PHOTO_ID_PREFIX;
@@ -143,7 +133,7 @@ export async function syncMapPicksOnce(
   }
   const file = raw;
 
-  // Letters first and all at once. Before anything is inserted or moved, so a
+  // Letters and names first and all at once. Before anything is inserted or moved, so a
   // letter handed from one photo to another is never on both (UX-02, 2026-12-29:
   // placed photos used to keep the letter they came with for good).
   const labels = readMapLabels(file);
@@ -170,7 +160,7 @@ export async function syncMapPicksOnce(
     if (!entry.photoId.startsWith(PM_PREFIX)) continue;
     remoteIds.add(entry.photoId);
     entries.push(entry);
-    wishes.push({ photoId: entry.photoId, ...(entry.set ? { set: entry.set } : {}), ...(entry.point !== undefined ? { point: entry.point } : {}) });
+    wishes.push({ photoId: entry.photoId, ...(entry.set ? { set: entry.set } : {}), ...readPointOfName(entry) });
   }
 
   // The photos that are here come first and the new ones last. The other way round a
@@ -181,21 +171,10 @@ export async function syncMapPicksOnce(
     const existing = localById.get(entry.photoId);
     if (!existing) continue;
     const entryFlag = normalizeCandidateFlag(entry.flag);
-    let touched = false;
     if (existing.flag !== entryFlag) {
       await session.setCandidateFlag(entry.photoId, entryFlag);
-      touched = true;
+      updates++;
     }
-    // One-way filename sync (map-corridors → editor). The editor has no
-    // rename UI, so every divergence is the map's authoritative value.
-    // Without this branch, a rename in map-corridors AFTER first Send is
-    // silently lost: the insert branch picks it up on the first sync, but
-    // subsequent renames hit the update branch which used to ignore it.
-    if (existing.filename !== entry.filename) {
-      await session.setCandidateFilename(entry.photoId, entry.filename);
-      touched = true;
-    }
-    if (touched) updates++;
   }
 
   // Cleanup pass: pool entries with `pm-` prefix that are no longer

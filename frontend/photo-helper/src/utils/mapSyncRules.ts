@@ -17,7 +17,7 @@
  * Pure: the caller stores the session, loads pictures and frees files. Every function
  * returns the SAME session when there is nothing to change.
  */
-import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
+import { PM_PHOTO_ID_PREFIX, type PointOfName } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, CandidateFlag, MapPickMemory } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
 import { addFromMap, placeWaiting, sheetKindOnMap, waitingForSheetsOnScreen } from './mapWaiting';
@@ -26,12 +26,10 @@ import { isPhotoReferencedInSession } from './sessionRefs';
 type SetKey = 'set1' | 'set2';
 
 /** One pick of the map, as far as these rules are concerned. */
-export interface MapPickWish {
+export interface MapPickWish extends PointOfName {
   photoId: string;
   /** The sheet the split on the map puts it on; absent when there is no split. */
   set?: SetKey;
-  /** Place on the route the name of a turning point says. */
-  point?: number;
 }
 
 const isFromMap = (photoId: string): boolean => photoId.startsWith(PM_PHOTO_ID_PREFIX);
@@ -98,13 +96,14 @@ export function returnRemovedPhotos(session: ApiPhotoSession, urls: ReadonlyMap<
 }
 
 /** The record without keys that would hold `undefined`, which JSON would not store. */
-const memoryOf = (photoId: string, sent: boolean, wanted?: SetKey, applied?: SetKey, point?: number): MapPickMemory =>
-  ({ photoId, sent, ...(wanted ? { wanted } : {}), ...(applied ? { applied } : {}), ...(point !== undefined ? { point } : {}) });
+const memoryOf = (photoId: string, sent: boolean, wanted?: SetKey, applied?: SetKey, { point, pointLabel }: PointOfName = {}): MapPickMemory =>
+  ({ photoId, sent, ...(wanted ? { wanted } : {}), ...(applied ? { applied } : {}),
+    ...(point !== undefined ? { point } : {}), ...(pointLabel ? { pointLabel } : {}) });
 
 const sameMemory = (a: readonly MapPickMemory[], b: readonly MapPickMemory[]): boolean =>
   a.length === b.length && a.every((m, i) =>
     m.photoId === b[i].photoId && m.sent === b[i].sent && m.wanted === b[i].wanted && m.applied === b[i].applied
-    && m.point === b[i].point);
+    && m.point === b[i].point && m.pointLabel === b[i].pointLabel);
 
 /** The sheet on screen that has the photo, or null. */
 const sheetOf = (sets: ApiPhotoSession['sets'], photoId: string): SetKey | null =>
@@ -194,9 +193,9 @@ export function applyMapPicks(
       // In Candidates there is nothing to move, wherever the user puts it from there. Only
       // the change for sheets that are not on screen has to wait until they are.
       const answered = held.candidates.has(id) && (isPrecision || concernsSheetsOnScreen(session, id));
-      memory.set(id, memoryOf(id, true, wish.set, answered ? wish.set ?? present : present, wish.point));
+      memory.set(id, memoryOf(id, true, wish.set, answered ? wish.set ?? present : present, wish));
     } else if (known) {
-      memory.set(id, memoryOf(id, true, known.wanted, known.applied, known.point));
+      memory.set(id, memoryOf(id, true, known.wanted, known.applied, known));
     }
   }
 
@@ -223,7 +222,7 @@ export function applyMapPicks(
           };
           moved++;
         }
-        memory.set(photoId, memoryOf(photoId, true, target, target, points.get(photoId)));
+        memory.set(photoId, memoryOf(photoId, true, target, target, wishOf.get(photoId)));
         progress = true;
         return false;
       });

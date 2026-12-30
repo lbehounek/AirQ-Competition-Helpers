@@ -67,11 +67,6 @@ function isOptionalSet(x: unknown): x is 'set1' | 'set2' | undefined {
   return x === undefined || x === 'set1' || x === 'set2';
 }
 
-/** Place of a waypoint on the route, or nothing. */
-function isOptionalPoint(x: unknown): x is number | undefined {
-  return x === undefined || (Number.isSafeInteger(x) && (x as number) >= 0);
-}
-
 function isFiniteNumber(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x);
 }
@@ -106,8 +101,20 @@ export function isMapPickEntry(x: unknown): x is MapPickEntry {
   if (!isOptionalString(x.label)) return false;
   if (!isOptionalNonEmptyString(x.labelUpdatedAt)) return false;
   if (!isOptionalSet(x.set)) return false;
-  if (!isOptionalPoint(x.point)) return false;
   return true;
+}
+
+/** What the name of a turning point says about its place, as the map sends it. */
+export type PointOfName = Pick<MapPickEntry, 'point' | 'pointLabel'>;
+
+/**
+ * `point` and `pointLabel` of an entry, or neither when `point` is no place on a route. A
+ * nonsense there must not drop the row: the photo would be missing on the sheet.
+ */
+export function readPointOfName(entry: MapPickEntry): PointOfName {
+  const { point, pointLabel } = entry as { point?: unknown; pointLabel?: unknown };
+  if (!Number.isSafeInteger(point) || (point as number) < 0) return {};
+  return { point: point as number, ...(typeof pointLabel === 'string' && /^(SP|FP|TP\d{1,3})$/.test(pointLabel) ? { pointLabel } : {}) };
 }
 
 export function isMapPicksFile(x: unknown): x is MapPicksFile {

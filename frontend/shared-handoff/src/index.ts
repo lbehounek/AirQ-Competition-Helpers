@@ -27,6 +27,8 @@ export {
   isMeasuredPhotoFlag,
   isMapPickEntry,
   isMapPicksFile,
+  readPointOfName,
+  type PointOfName,
   readOtherLabels,
   readMarkerLabels,
 } from './guards';

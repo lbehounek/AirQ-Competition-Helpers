@@ -71,7 +71,7 @@ const Impl: React.FC<CandidateThumbImageProps> = ({ photo, photosDir }) => {
  * source photo, not the edit, so none of them can change the pixels — and the
  * tray re-renders on every candidate flag/label change, which would otherwise
  * re-render all N images. `filename` IS included: it is the `<img alt>`, and
- * map-corridors can rename a `pm-` candidate through `setCandidateFilename`.
+ * map-corridors can rename a `pm-` photo (`applyMapLabels`).
  */
 export const CandidateThumbImage = React.memo(
   Impl,

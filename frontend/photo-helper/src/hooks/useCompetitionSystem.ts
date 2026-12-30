@@ -303,16 +303,10 @@ export interface UseCompetitionSystemResult {
   demoteSlotToCandidate: (setKey: 'set1' | 'set2', photoId: string) => Promise<void>;
   setCandidateFlag: (photoId: string, flag: CandidateFlag) => Promise<void>;
   /**
-   * Take over the letters of the map for all photos at once, wherever they are.
+   * Take over the letters and names of the map for all photos at once, wherever they are.
    * Returns whether anything changed. See `applyMapLabels`.
    */
   applyMapLabels: (labels: MapLabels) => Promise<boolean>;
-  /**
-   * Set the display filename in place. Called by `useMapPicksSync` when
-   * map-corridors renames a `pm-` photo after it's already been handed
-   * off. One-way; map is authoritative for pm- filenames.
-   */
-  setCandidateFilename: (photoId: string, filename: string) => Promise<void>;
   /**
    * Delete a specific subset of candidate ids — session entries removed AND
    * their OPFS files freed. Rethrows when any OPFS deletion fails so callers
@@ -1331,18 +1325,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     return changed;
   }, [updateCurrentCompetition]);
 
-  // One-way filename sync — map-corridors is authoritative for the
-  // display name on `pm-` candidates. `useMapPicksSync` calls this when
-  // it observes `existing.filename !== entry.filename` on an
-  // already-inserted entry.
-  const setCandidateFilename = useCallback(async (photoId: string, filename: string) => {
-    await updateCurrentCompetition(session => {
-      const existing = session.candidates?.photos ?? [];
-      const next = existing.map(p => p.id === photoId ? { ...p, filename } : p);
-      return { ...session, candidates: { photos: next } };
-    });
-  }, [updateCurrentCompetition]);
-
   /**
    * Targeted candidate deletion (PR #62 review CRIT-3, IMP-4). The cleanup
    * dialog snapshots ids at open time and passes them here — adding more
@@ -1734,7 +1716,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     demoteSlotToCandidate,
     setCandidateFlag,
     applyMapLabels,
-    setCandidateFilename,
     deleteCandidates,
     clearAllCandidates,
     

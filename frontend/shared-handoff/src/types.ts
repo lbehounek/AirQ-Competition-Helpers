@@ -71,6 +71,11 @@ export interface MapPickEntry {
    * file is older. Never read from where the photo was taken (docs/RALLY_TP_PHOTOS.md).
    */
   point?: number;
+  /**
+   * The label printed for that waypoint when every point has its photo: `SP`, `TP4`, `FP`.
+   * Sent and not worked out from `point`, because a route can hold other points too.
+   */
+  pointLabel?: string;
 }
 
 export interface MapPicksFile {

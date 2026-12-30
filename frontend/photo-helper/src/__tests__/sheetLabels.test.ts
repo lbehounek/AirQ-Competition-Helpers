@@ -119,7 +119,7 @@ describe('findLabelProblems', () => {
         { setKey: 'set1', position: 1, filename: 'pm-1.jpg', label: 'A' },
         { setKey: 'set2', position: 1, filename: 'pm-3.jpg', label: 'A' },
       ] }],
-      unlabelled: [], notInAnswerSheet: [], notMeasured: [], onMarker: [],
+      unlabelled: [], notInAnswerSheet: [], notMeasured: [], onMarker: [], otherPoint: [],
     });
   });
 
@@ -132,7 +132,7 @@ describe('findLabelProblems', () => {
   it('reports map photos without a letter once the map uses letters', () => {
     const pm2 = { setKey: 'set1', filename: 'pm-2.jpg', label: '' };
     expect(findLabelProblems(input(['pm-1:B', 'pm-2', 'own']))).toEqual({
-      duplicates: [], unlabelled: [{ ...pm2, position: 2 }], notInAnswerSheet: [], notMeasured: [], onMarker: [],
+      duplicates: [], unlabelled: [{ ...pm2, position: 2 }], notInAnswerSheet: [], notMeasured: [], onMarker: [], otherPoint: [],
     });
     // Also when only photos outside these sheets or plain markers have one.
     expect(findLabelProblems(input(['pm-2'], [], { mapLabels: ['C'] }))!.unlabelled).toEqual([{ ...pm2, position: 1 }]);
@@ -144,6 +144,7 @@ describe('findLabelProblems', () => {
     expect(found).toEqual({
       duplicates: [], unlabelled: [], notInAnswerSheet: [], notMeasured: [],
       onMarker: [{ setKey: 'set1', position: 2, filename: 'own1.jpg', label: 'B' }],
+      otherPoint: [],
     });
   });
 
@@ -154,6 +155,20 @@ describe('findLabelProblems', () => {
     // Even when the map uses no letters: it is on the wrong kind of sheet all the same.
     expect(findLabelProblems(input(['pm-1', 'pm-2'], [], over))!.notMeasured).toEqual([{ ...turned, label: 'A' }]);
     expect(findLabelProblems(input(['pm-1:A'], [], { ...over, mode: 'turningpoint' }))).toBeNull();
+  });
+
+  it('turning points 2026-12-30: reports the ones printed as another point than their name says', () => {
+    const memory = (photoId: string, pointLabel?: string) => ({ photoId, sent: true, ...(pointLabel ? { point: 1, pointLabel } : {}) });
+    const over = { mode: 'turningpoint' as const, mapPicks: [memory('pm-1', 'SP'), memory('pm-2', 'TP2'), memory('pm-3'), memory('pm-4', 'FP')] };
+    const wrong = { setKey: 'set1', position: 2, filename: 'pm-2.jpg', label: 'TP1', named: 'TP2' };
+    // One without a point in its name and one added here say nothing; page 2 continues page 1.
+    expect(findLabelProblems(input(['pm-1', 'pm-2'], ['pm-3', 'own', 'pm-4'], over))!.otherPoint).toEqual([wrong]);
+    // The place of a missing photo held by a "no photo" cell.
+    const held = input(['pm-1', 'ph-1', 'pm-2'], ['pm-4'], over);
+    held.set1.photos[1].isPlaceholder = true;
+    expect(findLabelProblems(held)).toBeNull();
+    // No longer a turning point on the map: another question asks about it.
+    expect(findLabelProblems(input(['pm-2', 'pm-3'], [], { ...over, mapPicks: [{ ...memory('pm-2', 'TP2'), sent: false }] }))).toBeNull();
   });
 
   it('reports a label the answer sheet of this discipline has no line for', () => {

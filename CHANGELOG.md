@@ -116,6 +116,11 @@ new desktop release.
   when the photos are sent for the first time: by the alphabet, `fp` used to come first. A
   photo with another name, or any photo once you have sorted the page yourself, goes to the
   end; a message then asks you to check the order before the PDF.
+- **Photo Editor, turning points:** a second photo of one point, a point without a photo or
+  two swapped photos shifted the labels behind them without a word. The editor now lists
+  before the PDF every photo whose label differs from the point in its name.
+- **Photo Editor:** a photo renamed on the map keeps up with the new name also when it is
+  already on a sheet, not only in Candidates.
 - **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
   to a set 2 any more. Photos sent there disappeared from the screen and from the printed
   sheet. When you open a competition that still has some, they return to

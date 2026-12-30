@@ -24,7 +24,7 @@ import {
 } from '@airq/shared-handoff'
 import { comparePhotoMarkers, photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
 import { heldLabel } from '../photoLabels/photoLabels'
-import { filedWaypointIndex } from '../setSplit/filedWaypoint'
+import { filedWaypointIndex, waypointLabels } from '../setSplit/filedWaypoint'
 import { partitionPicksByRouteTP, type SetKey } from '../setSplit/partitionPicksBySet'
 import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
 import { createSerialQueue } from '../utils/serialQueue'
@@ -113,7 +113,8 @@ export type SetSplit = {
  *
  * A turning-point photo whose name says its point carries `point`, with or without a
  * split. Labels of these photos go by their place on the page, so the editor needs the
- * order of the route, and the alphabet is not it: `fp` comes before `sp`.
+ * order of the route, and the alphabet is not it: `fp` comes before `sp`. `pointLabel` is
+ * the label that point should get; the editor asks before a PDF that prints another one.
  *
  * Used by both App.tsx (scheduling writes) and tests.
  */
@@ -125,6 +126,7 @@ export function buildMapPicks(
   // photos still fit: by filename, then EXIF time (`comparePhotoMarkers`). Turning points
   // among themselves by the point their name says, those that do not say it last.
   const waypointNames = (split?.waypoints ?? []).map(w => w.name)
+  const labels = waypointLabels(waypointNames)
   const pointById = new Map(markers.flatMap(m => {
     const point = m.flag === 'pick-turning' ? filedWaypointIndex(photoMarkerDisplayName(m), waypointNames) : null
     return point === null ? [] : [[m.id, point] as const]
@@ -152,7 +154,11 @@ export function buildMapPicks(
     const set = m.photoId ? setByPhotoId.get(m.photoId) : undefined
     if (set) entry.set = set
     const point = pointById.get(m.id)
-    if (point !== undefined) entry.point = point
+    if (point !== undefined) {
+      entry.point = point
+      const label = labels[point]
+      if (label) entry.pointLabel = label
+    }
     out.push(entry)
   }
   return out

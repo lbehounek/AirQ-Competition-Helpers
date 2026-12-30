@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filedWaypointIndex } from '../setSplit/filedWaypoint'
+import { filedWaypointIndex, waypointLabels } from '../setSplit/filedWaypoint'
 
 const ROUTE = ['SP', 'TP 1', 'TP 2', 'TP 4', 'TP 12', 'FP']
 /** The waypoint a photo name is filed under, as a name; null when it says none. */
@@ -47,5 +47,17 @@ describe('filedWaypointIndex (turning-point photos by name, 2026-12-29)', () => 
 
   it('a name two waypoints share says nothing', () => {
     expect(filed('tp4.jpg', ['TP 4', 'TP4'])).toBeNull()
+  })
+})
+
+describe('waypointLabels (the label each point should be printed with, 2026-12-30)', () => {
+  it.each<[string, string[], (string | undefined)[]]>([
+    ['the names of the points', ['SP', 'TP 1', 'TP-02 (scenic)', 'tp4', 'FP'], ['SP', 'TP1', 'TP2', 'TP4', 'FP']],
+    ['a route without any TP: the order', ['SP', 'CP 1', 'CP 2', 'FP'], ['SP', 'TP1', 'TP2', 'FP']],
+    ['other names at both ends: the order', ['Start', 'Bridge', 'End'], ['SP', 'TP1', 'FP']],
+    ['a point of another kind does not shift those behind it', ['SP', 'TP 1', 'CP 1', 'TP 2', 'FP'], ['SP', 'TP1', undefined, 'TP2', 'FP']],
+    ['no route', [], []],
+  ])('%s', (_name, route, labels) => {
+    expect(waypointLabels(route)).toEqual(labels)
   })
 })

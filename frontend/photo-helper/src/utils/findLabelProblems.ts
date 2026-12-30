@@ -1,6 +1,7 @@
 /**
- * Check of the track sheets before the PDF is made: would a label be printed
+ * Check of the sheets before the PDF is made. Track sheets: would a label be printed
  * twice, not at all, or against the wrong or an empty line of the answer sheet?
+ * Turning points: does the label say another point than the name of the photo?
  * The app used to print all of it without a word (LPH-N04, UX-N03, 2026-12-29).
  */
 
@@ -8,12 +9,14 @@ import {
   PHOTO_LABELS_LETTERS,
   PHOTO_LABELS_NUMBERS,
 } from '@airq/shared-discipline';
-import type { ApiPhoto } from '../types/api';
+import type { ApiPhoto, MapPickMemory } from '../types/api';
 import { computeSheetLabels, isMapPhoto, mapLetterOf, type SheetLabelsInput } from './sheetLabels';
 
 export interface LabelCheckInput extends SheetLabelsInput {
   /** `session.mapNotMeasured`: map photos the answer sheet has no distance for. */
   notMeasured?: readonly string[];
+  /** `session.mapPicks`: the label the name of a turning point asks for. */
+  mapPicks?: readonly MapPickMemory[];
 }
 
 /** One photo on a sheet, as the user can find it. */
@@ -24,6 +27,8 @@ export interface SheetPlace {
   filename: string;
   /** What is printed on it; may be `''`. */
   label: string;
+  /** The label its name asks for, when that is another one. */
+  named?: string;
 }
 
 export interface LabelProblems {
@@ -49,13 +54,44 @@ export interface LabelProblems {
    * click the question away.
    */
   onMarker: SheetPlace[];
+  /**
+   * Turning points printed with the label of another point than the one in their name on
+   * the map. Labels go by the place, so one photo too many, one missing or one in a wrong
+   * place shifts all that follow, and nothing on the sheet looks wrong (2026-12-30).
+   *
+   * WHY checked here, on the sheets as they are, and not only when a sync changes them:
+   * a change can be forgotten (the page is loaded again) or come from the map alone (the
+   * photo is renamed there). Only the name counts, never the place where the photo was
+   * taken (docs/RALLY_TP_PHOTOS.md); a name that says no point is not reported.
+   */
+  otherPoint: SheetPlace[];
+}
+
+const NO_PROBLEMS: LabelProblems =
+  { duplicates: [], unlabelled: [], notInAnswerSheet: [], notMeasured: [], onMarker: [], otherPoint: [] };
+
+/** Turning points whose printed label is not the one their name asks for. */
+function findOtherPoints(input: LabelCheckInput): SheetPlace[] {
+  const labels = computeSheetLabels(input);
+  const named = new Map((input.mapPicks ?? []).flatMap(({ photoId, sent, pointLabel }) =>
+    (sent && pointLabel !== undefined ? [[photoId, pointLabel] as const] : [])));
+  return (input.isPrecision ? ['set1'] as const : ['set1', 'set2'] as const).flatMap(setKey =>
+    input[setKey].photos.flatMap((photo, index) => {
+      const label = labels[setKey][index] ?? '';
+      const asked = named.get(photo.id);
+      return asked === undefined || asked === label
+        ? [] : [{ setKey, position: index + 1, filename: photo.filename, label, named: asked }];
+    }));
 }
 
 /** The problems of these sheets, or `null` when there is none to report. */
 export function findLabelProblems(input: LabelCheckInput): LabelProblems | null {
   // SP, TP1 ... FP cannot be missing or repeated, and turning-point photos are
   // not measured, so the answer sheet has no distance for them.
-  if (input.mode === 'turningpoint') return null;
+  if (input.mode === 'turningpoint') {
+    const otherPoint = findOtherPoints(input);
+    return otherPoint.length > 0 ? { ...NO_PROBLEMS, otherPoint } : null;
+  }
 
   const labels = computeSheetLabels(input);
   const lines: readonly string[] = input.onMap === 'numbers' ? PHOTO_LABELS_NUMBERS : PHOTO_LABELS_LETTERS;
@@ -86,7 +122,7 @@ export function findLabelProblems(input: LabelCheckInput): LabelProblems | null 
   const duplicates = [...byLabel]
     .filter(([, places]) => places.length > 1)
     .map(([label, places]) => ({ label, places }));
-  const problems: LabelProblems = { duplicates, unlabelled, notInAnswerSheet, notMeasured, onMarker };
+  const problems: LabelProblems = { duplicates, unlabelled, notInAnswerSheet, notMeasured, onMarker, otherPoint: [] };
   return Object.values(problems).some(list => list.length > 0) ? problems : null;
 }
 

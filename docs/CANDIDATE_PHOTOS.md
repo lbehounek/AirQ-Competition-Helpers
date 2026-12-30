@@ -393,7 +393,10 @@ there, a message lists the changes and the PDF waits for its button "Checked".
 - The button works a second after the last change and after the last return to the window,
   and only for a click that began on it. So neither the click that brings the window to
   the front nor a double click confirms anything.
-- It lives in memory only. Opening the editor again shows the sheets as they are.
+- It lives in memory only. Opening the editor again shows the sheets as they are. A guess
+  nobody confirmed is then caught by the check of the labels below, which looks at the
+  sheets themselves, as long as the names of the other photos say their points. When no
+  name does, the order is the user's work alone and nothing can check it.
 
 **Mode policy — never auto-switch.** `pick-track` → track sets, `pick-turning`
 → turning sets, regardless of which discipline the user is currently viewing. A
@@ -544,8 +547,8 @@ photo; the grid, the edit dialog and the PDF only show its result.
 
 **What the export button does, in this order** (`handleGeneratePDF` in `AppApi.tsx`).
 Everything after step 1 looks at the session as it is AFTER the sync, never at the
-one on screen when the button was clicked. Turning-point sheets get at most one question,
-track sheets at most two, one after the other.
+one on screen when the button was clicked. Each kind of sheet gets at most two
+questions, one after the other.
 
 1. Read `map-picks.json` once more (`useMapPicksSync`). If another tab took the competition
    over meanwhile, stop: this page shows only that (`docs/PERSISTENCE.md`).
@@ -559,12 +562,25 @@ track sheets at most two, one after the other.
    not on them, or one it does not mark is, see "Turning points that do not fit are announced".
 5. Track sheets: ask when a track photo of the map is on no track sheet, see "Track photos
    that are on no sheet are announced too".
-6. Track sheets: ask about the labels (`utils/findLabelProblems.ts`), see below.
+6. Ask about the labels (`utils/findLabelProblems.ts`), see below.
 
 "Export anyway" starts again from step 1 and passes only if the list the user agreed
 to is still the same. If the file cannot be read, the PDF is made and a warning says so.
 
-**Check of the labels** (track only): a label on
+**Check of the labels, turning points** (2026-12-30): a photo printed with another label
+than its name on the map asks for (`TP4` printed as TP5). Labels go by the place, so a
+second photo of one point, a point without a photo, a missing finish or two photos in the
+wrong order shift everything behind them, and nothing on the sheet looks wrong. The map
+sends the expected label (`MapPickEntry.pointLabel`, `waypointLabels` in
+`filedWaypoint.ts`): the waypoint's own name, on a route without any TP the order. A point
+without a photo keeps its place with a "no photo" cell; then nothing is asked. A photo
+whose name says no point, and one added in the editor, is not checked. Only the name
+counts, never where the photo was taken (`docs/RALLY_TP_PHOTOS.md`).
+
+The dialog shows the name from the map, so a rename there also reaches photos already on a
+sheet (`applyMapLabels`).
+
+**Check of the labels, track:** a label on
 two photos, a photo without a label, and, once the map uses letters, a photo from
 the map without a letter the answer sheet has a line for. A dialog lists them and
 offers to go back or to export anyway. Photos added in the editor are not
