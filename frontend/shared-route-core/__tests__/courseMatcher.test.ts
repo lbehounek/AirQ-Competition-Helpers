@@ -42,7 +42,7 @@ describe('buildCourseMatcher', () => {
 
   // 2026-12-30: a point that is none in the route made the search for the way endless, so
   // the map froze. On the old code this test does not fail, it never ends.
-  it.each([[[14.5]], [[]], ['x']])('a route with the point %j still has the corridors and legs of the rest', (none) => {
+  it.each([[[14.5]], [[]], ['x'], [[1e308, 50]], [[14.5, 1e300]]])('a route with the point %j still has the corridors and legs of the rest', (none) => {
     const geojson = structuredClone(readCourseFile(fixture('RF_RED.kml'))) as unknown as
       { features: { geometry: { type: string; coordinates: unknown[] } }[] }
     const { exactPoints, leftSegments, rightSegments } = buildCourse(geojson as unknown as GeoJSON).route

@@ -20,6 +20,7 @@ import { applyLabelPositionToAllInSession, applySettingToAllInSession, type Canv
 import { getGridCapacity } from '../utils/getGridCapacity';
 import { defaultCompetition } from '../utils/competitionToOpen';
 import { resolveDiscipline } from '../utils/parseDiscipline';
+import { readPersistedDiscipline } from '../utils/resolveBootDiscipline';
 import { isPhotoReferencedInSession } from '../utils/sessionRefs';
 import {
   promoteCandidateToSlot as promoteCandidateToSlotPure,
@@ -498,14 +499,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    *     Photo Placement, so it is no guess. The desktop app opens the editor by such
    *     an address when the list has no discipline.
    * 2 and 3 are already merged in `isPrecisionDiscipline`; the comparison with the
-   * id in the address is what ties them to this competition.
+   * id in the address is what ties them to this competition. An address without an id
+   * proves nothing, so the map session of this competition is asked itself: the start
+   * asks it as well, and set 2 would be hidden without a word (2026-12-30).
    */
   const isSurelyPrecision = useCallback(async (id: string): Promise<boolean> => {
     if (!isPrecisionDiscipline) return false;
     try {
       const index = await competitionService.getCompetitionsIndex();
       const recorded = index.competitions.find(c => c.id === id)?.discipline;
-      return recorded ? recorded === 'precision' : id === externalCompetitionId;
+      if (recorded) return recorded === 'precision';
+      return id === externalCompetitionId || (await readPersistedDiscipline(id)) === 'precision';
     } catch {
       return false; // Not known now; the next opening tries again.
     }
