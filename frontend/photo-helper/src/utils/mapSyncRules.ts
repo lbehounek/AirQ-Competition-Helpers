@@ -30,6 +30,8 @@ export interface MapPickWish {
   photoId: string;
   /** The sheet the split on the map puts it on; absent when there is no split. */
   set?: SetKey;
+  /** Place on the route the name of a turning point says. */
+  point?: number;
 }
 
 const isFromMap = (photoId: string): boolean => photoId.startsWith(PM_PHOTO_ID_PREFIX);
@@ -96,12 +98,13 @@ export function returnRemovedPhotos(session: ApiPhotoSession, urls: ReadonlyMap<
 }
 
 /** The record without keys that would hold `undefined`, which JSON would not store. */
-const memoryOf = (photoId: string, sent: boolean, wanted?: SetKey, applied?: SetKey): MapPickMemory =>
-  ({ photoId, sent, ...(wanted ? { wanted } : {}), ...(applied ? { applied } : {}) });
+const memoryOf = (photoId: string, sent: boolean, wanted?: SetKey, applied?: SetKey, point?: number): MapPickMemory =>
+  ({ photoId, sent, ...(wanted ? { wanted } : {}), ...(applied ? { applied } : {}), ...(point !== undefined ? { point } : {}) });
 
 const sameMemory = (a: readonly MapPickMemory[], b: readonly MapPickMemory[]): boolean =>
   a.length === b.length && a.every((m, i) =>
-    m.photoId === b[i].photoId && m.sent === b[i].sent && m.wanted === b[i].wanted && m.applied === b[i].applied);
+    m.photoId === b[i].photoId && m.sent === b[i].sent && m.wanted === b[i].wanted && m.applied === b[i].applied
+    && m.point === b[i].point);
 
 /** The sheet on screen that has the photo, or null. */
 const sheetOf = (sets: ApiPhotoSession['sets'], photoId: string): SetKey | null =>
@@ -146,7 +149,7 @@ export interface MapPicksResult {
  * places on it (2026-12-29). A photo that is not here yet is noted as being where the
  * map wants it, because that is where the import puts it.
  *
- * `sent` has the ids of ALL picks in the file, in its order, also of those whose row is damaged:
+ * `sent` has the ids of ALL picks in the file, also of those whose row is damaged:
  * those say nothing about the sheet, and must not look like photos taken back.
  *
  * - A photo without a memory was placed by an older version, or is about to be imported
@@ -169,7 +172,8 @@ export function applyMapPicks(
   const before = new Map((session.mapPicks ?? []).map(m => [m.photoId, m]));
   const wishOf = new Map(wishes.map(w => [w.photoId, w]));
 
-  const order = [...sent];
+  // Of this sync: a photo renamed on the map belongs elsewhere from now on.
+  const points = new Map(wishes.flatMap(w => (w.point !== undefined ? [[w.photoId, w.point] as const] : [])));
   const waitingHere = isPrecision ? [] : waitingForSheetsOnScreen(session);
   /** Whether the map wants a waiting photo elsewhere than when it last found no room. */
   const wishChanged = ({ id }: ApiPhoto): boolean => {
@@ -190,9 +194,9 @@ export function applyMapPicks(
       // In Candidates there is nothing to move, wherever the user puts it from there. Only
       // the change for sheets that are not on screen has to wait until they are.
       const answered = held.candidates.has(id) && (isPrecision || concernsSheetsOnScreen(session, id));
-      memory.set(id, memoryOf(id, true, wish.set, answered ? wish.set ?? present : present));
+      memory.set(id, memoryOf(id, true, wish.set, answered ? wish.set ?? present : present, wish.point));
     } else if (known) {
-      memory.set(id, memoryOf(id, true, known.wanted, known.applied));
+      memory.set(id, memoryOf(id, true, known.wanted, known.applied, known.point));
     }
   }
 
@@ -215,11 +219,11 @@ export function applyMapPicks(
           sets = {
             ...sets,
             [source]: { ...sets[source], photos: sets[source].photos.filter(p => p.id !== photoId) },
-            [target]: { ...sets[target], photos: addFromMap(sets[target].photos, photo, session.mode, order) },
+            [target]: { ...sets[target], photos: addFromMap(sets[target].photos, photo, session.mode, points) },
           };
           moved++;
         }
-        memory.set(photoId, memoryOf(photoId, true, target, target));
+        memory.set(photoId, memoryOf(photoId, true, target, target, points.get(photoId)));
         progress = true;
         return false;
       });
@@ -227,7 +231,7 @@ export function applyMapPicks(
   }
 
   const chosen = waitingHere.filter(p => wishOf.has(p.id) && (moved > 0 || wishChanged(p)));
-  const result = placeWaiting(sets, chosen.map(photo => ({ photo, wanted: wishOf.get(photo.id)?.set })), capacityOf(session), session.mode, order);
+  const result = placeWaiting(sets, chosen.map(photo => ({ photo, wanted: wishOf.get(photo.id)?.set })), capacityOf(session), session.mode, points);
   sets = result.sets;
   moved += result.placed.size;
 

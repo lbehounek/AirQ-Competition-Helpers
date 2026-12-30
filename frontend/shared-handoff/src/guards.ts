@@ -67,6 +67,11 @@ function isOptionalSet(x: unknown): x is 'set1' | 'set2' | undefined {
   return x === undefined || x === 'set1' || x === 'set2';
 }
 
+/** Place of a waypoint on the route, or nothing. */
+function isOptionalPoint(x: unknown): x is number | undefined {
+  return x === undefined || (Number.isSafeInteger(x) && (x as number) >= 0);
+}
+
 function isFiniteNumber(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x);
 }
@@ -101,6 +106,7 @@ export function isMapPickEntry(x: unknown): x is MapPickEntry {
   if (!isOptionalString(x.label)) return false;
   if (!isOptionalNonEmptyString(x.labelUpdatedAt)) return false;
   if (!isOptionalSet(x.set)) return false;
+  if (!isOptionalPoint(x.point)) return false;
   return true;
 }
 

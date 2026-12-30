@@ -19,7 +19,7 @@ import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidateFlag } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
 import { isRemovedMapPhoto } from './mapSyncRules';
-import { addFromMap, endRemovalFromOtherKind, orderOnMap, withoutTrayKeys } from './mapWaiting';
+import { addFromMap, endRemovalFromOtherKind, pointsOnRoute, withoutTrayKeys } from './mapWaiting';
 
 type SetKey = 'set1' | 'set2';
 
@@ -374,7 +374,7 @@ export function routeImportedPickIntoSets(
     ...working,
     [target]: {
       ...working[target],
-      photos: addFromMap(working[target].photos, slotPhoto, targetMode, orderOnMap(session)),
+      photos: addFromMap(working[target].photos, slotPhoto, targetMode, pointsOnRoute(session)),
     },
   };
 

@@ -196,7 +196,7 @@ const editorFieldsFor = <T>(photo: Shape<T>) => ({
    * next look at the map would undo what the user moved by hand.
    */
   mapPicks: mayBeAbsent(list(
-    record({ photoId, sent: flag, wanted: optional(oneOf('set1', 'set2')), applied: optional(oneOf('set1', 'set2')) }),
+    record({ photoId, sent: flag, wanted: optional(oneOf('set1', 'set2')), applied: optional(oneOf('set1', 'set2')), point: optional(number) }),
     { dropInvalid: true },
   )),
 });
@@ -300,6 +300,8 @@ export const mapDocument = record({
        * list of photos again (`mapPicks.ts`) without computing the route here.
        */
       sheet: optional(oneOf('set1', 'set2')),
+      /** Place on the route the name of a turning point says. Computed by the map as well. */
+      point: optional(number),
     }),
   ),
   /** `lost`: the route came from a KML whose text could not be found any more. */
@@ -345,6 +347,7 @@ export const storedMapPicks = record({
     record({
       photoId,
       set: optional(oneOf('set1', 'set2')),
+      point: optional(number),
       filename: leftOut('from the marker'),
       flag: leftOut('from the marker'),
       gps: leftOut('from the marker'),

@@ -204,6 +204,25 @@ describe('buildMapPicks — set-break assignment (route TP)', () => {
     expect(byId['pid-u']).not.toHaveProperty('set')
   })
 
+  // 2026-12-30: `fp` comes before `sp` in the alphabet, and the editor took that for the route.
+  it('sends turning points in the order of the route with their point, with or without a split', () => {
+    const photos = ['fp', 'IMG_7', 'sp', 'tp2 (2)', 'tp2', 'tp1'].map(name =>
+      pm({ id: name, photoId: `pid-${name}`, name: `${name}.JPG`, flag: 'pick-turning' }))
+    const expected = [['pid-sp', 0], ['pid-tp1', 1], ['pid-tp2 (2)', 2], ['pid-tp2', 2], ['pid-fp', 3], ['pid-IMG_7', undefined]]
+    for (const breakName of [null, 'TP2']) {
+      const picks = buildMapPicks(photos, split(photos, breakName))
+      expect(picks.map(e => [e.photoId, e.point])).toEqual(expected)
+    }
+  })
+
+  it('goes by the name given on the map, and never sends a point for a track photo', () => {
+    const photos = [
+      pm({ id: 'r', photoId: 'pid-r', name: 'IMG_1.JPG', displayName: 'TP2', flag: 'pick-turning' }),
+      pm({ id: 't', photoId: 'pid-t', name: 'tp1.JPG', flag: 'pick-track' }),
+    ]
+    expect(buildMapPicks(photos, split(photos, null)).map(e => [e.photoId, e.point])).toEqual([['pid-r', 2], ['pid-t', undefined]])
+  })
+
   it('emits no set when the break name is not a current waypoint (stale break)', () => {
     expect(buildMapPicks(markers(), split(markers(), 'TP9')).every(e => e.set === undefined)).toBe(true)
   })

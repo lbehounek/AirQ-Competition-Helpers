@@ -24,16 +24,16 @@ export function mapDocumentFromSession(
   notes: ReadNotes,
 ): MapDocument {
   const map = storedMapSession.read(session, '', notes);
-  const sheets = new Map(picks === undefined
+  const byPhoto = new Map(picks === undefined
     ? []
-    : storedMapPicks.read(picks, 'map-picks', notes).picks.map((pick) => [pick.photoId, pick.set]));
+    : storedMapPicks.read(picks, 'map-picks', notes).picks.map((pick) => [pick.photoId, pick]));
   const mapStyleId = map.mapStyleId || oldMapStyle(session);
   return {
     ...map,
     ...(mapStyleId ? { mapStyleId } : {}),
     markers: map.markers.map((marker) => {
-      const sheet = marker.photoId ? sheets.get(marker.photoId) : undefined;
-      return sheet ? { ...marker, sheet } : marker;
+      const { set: sheet, point } = (marker.photoId ? byPhoto.get(marker.photoId) : undefined) ?? {};
+      return { ...marker, ...(sheet ? { sheet } : {}), ...(point !== undefined ? { point } : {}) };
     }),
     originalRoute,
     handedOver: picks !== undefined,
@@ -49,7 +49,7 @@ export function mapSessionFromDocument(document: MapDocument, { competitionId, n
     ...rest,
     id: competitionId,
     version: 1,
-    markers: markers.map(({ sheet: _sheet, ...marker }) => marker),
+    markers: markers.map(({ sheet: _sheet, point: _point, ...marker }) => marker),
     // A lost text stays announced by the map, exactly as in the saved competition.
     originalKmlFile: originalRoute === 'none' ? null : ORIGINAL_KML_FILE,
   };

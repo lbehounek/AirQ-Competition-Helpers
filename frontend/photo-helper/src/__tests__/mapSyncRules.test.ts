@@ -5,7 +5,7 @@ import {
   applyMapPicks, blockedMapMoves, rememberRemovedPhoto, returnRemovedPhotos, settlePlacement,
   type MapPickWish,
 } from '../utils/mapSyncRules';
-import { addFromMap, keptOffWhenRemovedFromTray, unusedAfterPdf } from '../utils/mapWaiting';
+import { addFromMap, isOrderToldByNames, keptOffWhenRemovedFromTray, unusedAfterPdf } from '../utils/mapWaiting';
 import { makeCanvasState } from './support/testHelpers';
 
 const photo = (id: string, extra: Partial<ApiPhoto> = {}): ApiPhoto =>
@@ -231,24 +231,53 @@ describe('removed photos', () => {
   });
 });
 
-// 2026-12-30: a turning point moved by a changed split stood behind the finish and was printed as FP.
+// 2026-12-30: a turning point moved by a changed split stood behind the finish and was
+// printed as FP. Then `fp` was put in front of `sp`, because the alphabet has it so.
 describe('addFromMap: the place of a photo the map puts on a page', () => {
-  const order = ['sp', 'tp1', 'tp2', 'fp'];
+  const points = new Map([['sp', 0], ['tp1', 1], ['tp2', 2], ['tp2b', 2], ['tp3', 3], ['fp', 4]]);
   const added = (onPage: string[], id: string, kind: 'track' | 'turningpoint' = 'turningpoint') =>
-    addFromMap(onPage.map(p => photo(p)), photo(id), kind, order).map(p => p.id);
+    addFromMap(onPage.map(p => photo(p)), photo(id), kind, points).map(p => p.id);
 
   it.each<[string, string[], string, string[]]>([
     ['first', ['tp1', 'fp'], 'sp', ['sp', 'tp1', 'fp']],
     ['between', ['sp', 'tp1', 'fp'], 'tp2', ['sp', 'tp1', 'tp2', 'fp']],
     ['last', ['sp', 'tp1'], 'fp', ['sp', 'tp1', 'fp']],
     ['on an empty page', [], 'tp1', ['tp1']],
-    ['before the next one of the map, past photos the map does not know', ['sp', 'own', 'fp', 'own2'], 'tp1', ['sp', 'own', 'tp1', 'fp', 'own2']],
+    ['next to the other photo of the same point', ['tp1', 'tp2', 'fp'], 'tp2b', ['tp1', 'tp2', 'tp2b', 'fp']],
+    ['before a later one when a point between has no photo', ['sp', 'fp'], 'tp3', ['sp', 'tp3', 'fp']],
+    ['before the finish added from the computer', ['sp', 'tp1', 'own'], 'tp2', ['sp', 'tp1', 'tp2', 'own']],
+    ['behind a point added from the computer', ['sp', 'tp1', 'own'], 'tp3', ['sp', 'tp1', 'own', 'tp3']],
+    ['at its number, with a photo of the user after it', ['sp', 'own', 'fp', 'own2'], 'tp1', ['sp', 'tp1', 'own', 'fp', 'own2']],
+    ['behind a photo of the user before the first known one', ['own', 'tp1'], 'sp', ['own', 'sp', 'tp1']],
+    ['ahead of a photo that can be the point between', ['own', 'tp2'], 'sp', ['sp', 'own', 'tp2']],
     ['at the end once the user has sorted the page', ['fp', 'sp', 'tp1'], 'tp2', ['fp', 'sp', 'tp1', 'tp2']],
-    ['at the end when the map does not send it', ['sp', 'fp'], 'own', ['sp', 'fp', 'own']],
+    ['at the end when its name does not say the point', ['sp', 'fp'], 'own', ['sp', 'fp', 'own']],
+    ['at the end when no other name says it', ['own', 'own2'], 'tp1', ['own', 'own2', 'tp1']],
   ])('%s', (_where, onPage, id, expected) => expect(added(onPage, id)).toEqual(expected));
 
   it('a track photo goes to the end: the map labels it', () => {
     expect(added(['sp', 'fp'], 'tp1', 'track')).toEqual(['sp', 'fp', 'tp1']);
+  });
+});
+
+describe('the point the name of a turning point says (2026-12-30)', () => {
+  it('a page the user has put in the order of the route takes the next photo at its place', () => {
+    // It came as `fp tp3` from an older version, and sorting it used to switch the rule off.
+    const names = [['sp', 0], ['tp2', 2], ['tp3', 3], ['fp', 4]] as const;
+    const wishes = (split: number) => names.map(([id, point]): MapPickWish =>
+      ({ photoId: `pm-${id}`, set: point < split ? 'set1' : 'set2', point }));
+    const pages = { set1: { title: '', photos: [photo('pm-sp'), photo('pm-tp2')] }, set2: { title: '', photos: [photo('pm-tp3'), photo('pm-fp')] } };
+    const before = sync(session({ mode: 'turningpoint', sets: pages, mapNotMeasured: names.map(([id]) => `pm-${id}`) }), wishes(3)).session;
+    const { sets, mapPicks } = sync(before, wishes(2)).session;
+    expect(sets.set2.photos.map(p => p.id)).toEqual(['pm-tp2', 'pm-tp3', 'pm-fp']);
+    expect(mapPicks!.map(m => m.point)).toEqual([0, 2, 3, 4]);
+  });
+
+  it('is told only when every name says it and the pages follow it', () => {
+    const points = new Map([['sp', 0], ['tp1', 1], ['fp', 2]]);
+    const told = (set1: string[], set2: string[] = []) =>
+      isOrderToldByNames({ set1: { title: '', photos: set1.map(p => photo(p)) }, set2: { title: '', photos: set2.map(p => photo(p)) } }, points);
+    expect([told(['sp', 'tp1'], ['fp']), told(['sp', 'fp'], ['tp1']), told(['sp', 'own', 'fp'])]).toEqual([true, false, false]);
   });
 });
 

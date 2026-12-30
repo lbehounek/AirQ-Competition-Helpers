@@ -4,6 +4,7 @@ import {
   NO_CHANGES, addChanges, dropSettled, listChanges,
   type MapChange, type PrintedSheets, type UnseenChanges,
 } from '../utils/mapChanges';
+import { isOrderToldByNames, pointsOnRoute } from '../utils/mapWaiting';
 
 type Mode = ApiPhotoSession['mode'];
 /** The open competition, or null; only what is needed here. */
@@ -17,9 +18,11 @@ interface State {
   version: number;
   /** Before the end of the first sync of the opened editor. */
   opening: boolean;
+  /** How many turning points were on the pages before that sync; null until it writes. */
+  turningAtOpening: number | null;
 }
 const fresh = (competitionId: string | null): State =>
-  ({ competitionId, unseen: { track: NO_CHANGES, turningpoint: NO_CHANGES }, version: 0, opening: true });
+  ({ competitionId, unseen: { track: NO_CHANGES, turningpoint: NO_CHANGES }, version: 0, opening: true, turningAtOpening: null });
 
 export interface MapChanges {
   /**
@@ -45,8 +48,12 @@ export interface MapChanges {
  * user confirms it (2026-12-29). The rules are in `utils/mapChanges`.
  *
  * The first sync of an opened editor is not announced: the user has only just come to
- * the sheets and looks at its result. Unless a PDF was asked for meanwhile, because
- * that click was about the sheets from before it.
+ * the sheets and looks at its result. With two exceptions:
+ * - a PDF was asked for meanwhile, and that click was about the sheets from before it;
+ * - the sync changed pages that already had turning points, and their names do not say
+ *   the order. The new photo was placed by a guess and may be printed as FP, which
+ *   nobody sees on the page (2026-12-30: going to the map to pick one more photo opens
+ *   the editor anew, so the change came without a word).
  *
  * `getLive` must return the session as it is at that moment, and a wrapped function
  * must change it before it first awaits, as `updateCurrentCompetition` does. That is
@@ -79,22 +86,29 @@ export function useMapChanges(
       const add = (mode: Mode) =>
         addChanges(current.unseen[mode], sheetsOf(before.session, mode), sheetsOf(after.session, mode));
       const unseen = { track: add('track'), turningpoint: add('turningpoint') };
+      if (current.opening && current.turningAtOpening === null) {
+        publish({ ...current, turningAtOpening: sheetsOf(before.session, 'turningpoint').size });
+      }
       // The version starts the reading time again, so it moves only for a real change.
       if (unseen.track !== current.unseen.track || unseen.turningpoint !== current.unseen.turningpoint) {
-        publish({ ...current, unseen, version: current.version + 1 });
+        publish({ ...stateFor(after.id), unseen, version: current.version + 1 });
       }
     }
     return result;
   }, [getLive, sheetsOf, stateFor, publish]);
 
   const syncDone = useCallback(() => {
-    const id = getLive()?.id;
-    if (!id) return;
+    const live = getLive();
+    if (!live) return;
+    const { id, session: { mode, sets, setsTurning, mapPicks } } = live;
     const current = stateFor(id);
     if (!current.opening) return;
-    publish(pdfWaits.current > 0
-      ? { ...current, opening: false, version: current.version + 1 }
-      : { ...fresh(id), opening: false });
+    const pages = mode === 'turningpoint' ? sets : setsTurning;
+    const isGuess = Boolean(current.turningAtOpening) && current.unseen.turningpoint.size > 0
+      && pages !== undefined && !isOrderToldByNames(pages, pointsOnRoute({ mapPicks }));
+    const unseen = pdfWaits.current > 0 ? current.unseen
+      : { track: NO_CHANGES, turningpoint: isGuess ? current.unseen.turningpoint : NO_CHANGES };
+    publish({ ...fresh(id), unseen, opening: false, version: current.version + 1 });
   }, [getLive, stateFor, publish]);
 
   const waitForPdf = useCallback(() => {
