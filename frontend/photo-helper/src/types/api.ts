@@ -83,6 +83,12 @@ export interface ApiPhoto {
    * for that. Cleared, like `flag`, when the photo is placed again.
    */
   returnedFromSet2?: boolean;
+  /**
+   * Only on a photo from the map in Candidates or in `removedMapPhotos`: the kind of
+   * sheet the user keeps it off, because he took it off one. Absent in Candidates =
+   * nobody decided, it only found no room. See `utils/mapWaiting` (2026-12-29).
+   */
+  keptOff?: 'track' | 'turningpoint';
 }
 
 export interface ApiPhotoSet {

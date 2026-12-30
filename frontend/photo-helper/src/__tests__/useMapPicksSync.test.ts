@@ -57,7 +57,7 @@ function fakeSession(
     // Auto-routes category picks into sets — modelled as "leaves the candidate
     // pool" (the real helper clears the flag and moves it into a set bucket).
     importPick: vi.fn(async (_p: ApiPhoto, _mode: 'track' | 'turningpoint', _set?: 'set1' | 'set2') => { /* placed in a set */ }),
-    removedIds: new Set(removed),
+    removedAs: new Map(removed.map(id => [id, 'track'] as const)),
     // "Nothing moved". The rules themselves are tested in mapSyncRules.test.ts.
     applyPicks: vi.fn(async (_wishes: unknown, _sent: ReadonlySet<string>) => 0),
     removeCandidate: vi.fn(async (id: string) => {
@@ -290,7 +290,7 @@ describe('syncMapPicksOnce — reflow on TP set-break change (placed picks)', ()
     expect(storage.getPhotoBlob).not.toHaveBeenCalled() // placed → no blob fetch
   })
 
-  it('hands over all picks once, after the imports; one without a split has no sheet', async () => {
+  it('hands over all picks once, BEFORE the imports (2026-12-29); one without a split has no sheet', async () => {
     const storage = fakeStorage()
     storage.readJSON.mockResolvedValue({
       version: 1,
@@ -301,7 +301,8 @@ describe('syncMapPicksOnce — reflow on TP set-break change (placed picks)', ()
     const session = fakeSession([], ['pm-x'], 'track')
     await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
     expect(session.applyPicks.mock.calls).toEqual([[[{ photoId: 'pm-x' }, { photoId: 'pm-tp', set: 'set2' }], new Set(['pm-x', 'pm-tp'])]])
-    expect(session.importPick.mock.invocationCallOrder[0]).toBeLessThan(session.applyPicks.mock.invocationCallOrder[0])
+    // The other way round a new photo met sheets that the moves had not emptied yet.
+    expect(session.applyPicks.mock.invocationCallOrder[0]).toBeLessThan(session.importPick.mock.invocationCallOrder[0])
   })
 
   it('a damaged row says nothing about the sheet, but the photo IS sent (2026-12-29)', async () => {
@@ -533,7 +534,7 @@ describe('syncMapPicksOnce — concurrency & blob URL leak guards (CRITICAL bugs
       mode: 'track' as const,
       addCandidate: vi.fn(async () => undefined),
       importPick: vi.fn(async () => undefined),
-      removedIds: new Set<string>(),
+      removedAs: new Map(),
       applyPicks: vi.fn(async () => 0),
       removeCandidate: vi.fn(async () => undefined),
       setCandidateFlag: vi.fn(async () => undefined),

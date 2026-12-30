@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { ApiPhoto } from '../types/api';
+import { findWaitingTrackPhotos } from '../utils/findWaitingTrackPhotos';
+import { makeCanvasState } from './support/testHelpers';
+
+// 2026-12-29: a track photo from the map that found no room went to Candidates, nothing
+// said so, and the PDF was printed without it.
+
+const photo = (id: string, extra: Partial<ApiPhoto> = {}): ApiPhoto =>
+  ({ id, sessionId: 's', url: '', label: '', filename: `${id}.jpg`, canvasState: makeCanvasState(), ...extra });
+const sheets = (set1: string[] = [], set2: string[] = []) =>
+  ({ set1: { title: '', photos: set1.map(id => photo(id)) }, set2: { title: '', photos: set2.map(id => photo(id)) } });
+const sent = (...ids: string[]) => ids.map(photoId => ({ photoId, sent: true }));
+/** Ids per place. */
+const found = (session: Parameters<typeof findWaitingTrackPhotos>[0], isPrecision = false) => {
+  const { inTray, onTurningSheets, removed } = findWaitingTrackPhotos(session, isPrecision);
+  return [inTray, onTurningSheets, removed].map(list => list.map(p => p.id));
+};
+
+describe('findWaitingTrackPhotos', () => {
+  it('in Candidates: only track photos of the map the user did not put aside himself', () => {
+    const candidates = {
+      photos: [
+        photo('pm-1', { flag: 'pick-track' }), photo('pm-2', { flag: 'pick-turning' }), photo('pm-3', { flag: 'pick' }),
+        photo('own', { flag: 'pick-track' }), photo('pm-4', { flag: 'pick-track', keptOff: 'track' }),
+        photo('pm-5', { flag: 'pick-track', keptOff: 'turningpoint' }),
+      ],
+    };
+    expect(found({ mode: 'track', sets: sheets(), candidates })).toEqual([['pm-1', 'pm-5'], [], []]);
+  });
+
+  it.each(['track', 'turningpoint'] as const)('on a turning-point sheet and a track photo on the map, %s mode', (mode) => {
+    const turning = sheets(['pm-1', 'pm-t', 'pm-unpicked', 'pm-both'], ['pm-2']);
+    const track = sheets(['pm-both']);
+    const session = {
+      mode, sets: mode === 'track' ? track : turning, setsTrack: track, setsTurning: turning,
+      mapNotMeasured: ['pm-t'], mapPicks: [...sent('pm-1', 'pm-2', 'pm-t', 'pm-both'), { photoId: 'pm-unpicked', sent: false }],
+    };
+    expect(found(session)).toEqual([[], ['pm-1', 'pm-2'], []]);
+    expect(found(session, true)).toEqual([[], ['pm-1'], []]); // Precision does not print set 2.
+  });
+
+  it('removed as a turning point only', () => {
+    const removedMapPhotos = [photo('pm-1', { keptOff: 'turningpoint' }), photo('pm-2', { keptOff: 'track' }), photo('pm-t', { keptOff: 'turningpoint' })];
+    expect(found({ mode: 'track', sets: sheets(), removedMapPhotos, mapNotMeasured: ['pm-t'], mapPicks: sent('pm-1', 'pm-2', 'pm-t') }))
+      .toEqual([[], [], ['pm-1']]);
+  });
+
+  it('before the first sync nobody knows', () => {
+    expect(found({ mode: 'track', sets: sheets(), setsTurning: sheets(['pm-1']), removedMapPhotos: [photo('pm-2', { keptOff: 'turningpoint' })] }))
+      .toEqual([[], [], []]);
+  });
+});

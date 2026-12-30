@@ -317,12 +317,23 @@
     "title": "Na listu chybí fotky z mapy",
     "inCandidates": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}.",
     "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Přetáhněte je odtud do Kandidátů a pak na list otočných bodů.",
+    "removed": "Některé fotky jste odebrali z traťového listu a na mapě jsou teď označené jako otočné body. Počet: {{count}}. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list otočných bodů.",
     "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
     "back": "Zpět",
     "exportAnyway": "Exportovat i tak",
     "titleUnmarked": "Na listu jsou fotky, které na mapě nejsou otočné body",
     "unmarked": "Tyto fotky už na mapě nejsou označené jako otočné body, ale v PDF budou mít jejich popisky:",
     "unmarkedHint": "Pokud na list nepatří, odeberte je z něj nebo je přetáhněte do Kandidátů."
+  },
+  "trackWaiting": {
+    "message": "Tyto traťové fotky z mapy nejsou na žádném listu, čekají v Kandidátech a nevytisknou se: {{files}}. Přetáhněte je na list. Když je plný, nejdřív na něm uvolněte místo. Fotky, které tisknout nechcete, v Kandidátech smažte.",
+    "title": "Na listech chybí traťové fotky z mapy",
+    "consequence": "Tyto fotky jsou na mapě vybrané jako traťové, ale v PDF nebudou.",
+    "inTray": "Čekají v Kandidátech. Přetáhněte je odtud na list, nebo je tam smažte:",
+    "onTurningSheets": "Leží na listech otočných bodů. Přetáhněte je odtud do Kandidátů a pak na traťový list:",
+    "removed": "Odebrali jste je z listu otočných bodů. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list:",
+    "back": "Zpět",
+    "exportAnyway": "Exportovat i tak"
   },
   "mapChanges": {
     "title": "Fotky na listech se změnily podle mapy",

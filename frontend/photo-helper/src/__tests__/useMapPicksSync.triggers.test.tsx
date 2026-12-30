@@ -19,7 +19,7 @@ const file = { version: 1, updatedAt: 'now', picks: [] };
 
 /** An editor without photos; only the mode matters here. */
 const session = (mode: 'track' | 'turningpoint' = 'track'): MapPicksSyncSessionApi => ({
-  candidates: [], placedIds: new Set(), removedIds: new Set(), mode,
+  candidates: [], placedIds: new Set(), removedAs: new Map(), mode,
   addCandidate: vi.fn(), importPick: vi.fn(), applyPicks: vi.fn(async () => 0), removeCandidate: vi.fn(),
   setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(async () => false), setCandidateFilename: vi.fn(),
 });

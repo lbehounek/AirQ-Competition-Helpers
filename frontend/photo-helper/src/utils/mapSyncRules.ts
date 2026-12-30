@@ -4,9 +4,12 @@
  *
  *  - REMOVED STAYS REMOVED. A map photo the user removed is remembered and not
  *    imported again while the map keeps sending it. When it stops, so does the memory.
+ *    It is a decision about one kind of sheet, see `mapWaiting`.
  *  - PLACED BY HAND STAYS. The map moves a placed photo to the other sheet only when
  *    its wish has CHANGED since it was last carried out, and never when that sheet is
  *    full: then the photo stays where it is and is reported.
+ *  - A PHOTO THAT FOUND NO ROOM GETS IT when the map itself makes some, and not when
+ *    the user does: he may want the place for another one.
  *
  * Before, a sync compared only "what the map wants" with "what is here", so each
  * decision made in the editor looked like an error and was undone.
@@ -17,6 +20,7 @@
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, CandidateFlag, MapPickMemory } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
+import { placeWaiting, sheetKindOnMap, waitingForSheetsOnScreen } from './mapWaiting';
 import { isPhotoReferencedInSession } from './sessionRefs';
 
 type SetKey = 'set1' | 'set2';
@@ -46,19 +50,21 @@ export const isRemovedMapPhoto = (session: ApiPhotoSession, photoId: string): bo
 /**
  * Remember a map photo the user has just taken away. Call it with the session from
  * which it is already gone, in the same edit. `flag` is its category in Candidates,
- * should it come back.
+ * should it come back, and `keptOff` the kind of sheet the removal is about.
  *
  * Nothing is remembered about a photo that is still somewhere here (the same photo can
  * be on the sheets of both modes), or that the map does not send any more: it cannot
  * come back by itself, so the removal is final. A session that has not been synced yet
  * does not know, so the photo is remembered and the next sync decides.
  */
-export function rememberRemovedPhoto(session: ApiPhotoSession, photo: ApiPhoto, flag: CandidateFlag): ApiPhotoSession {
+export function rememberRemovedPhoto(
+  session: ApiPhotoSession, photo: ApiPhoto, flag: CandidateFlag, keptOff: ApiPhotoSession['mode'],
+): ApiPhotoSession {
   if (!isFromMap(photo.id) || isPhotoReferencedInSession(session, photo.id)) return session;
   if (session.mapPicks?.some(p => p.photoId === photo.id && !p.sent)) return session;
   // The whole photo, so that its crop and adjustments come back with it. Its link dies
   // with the removal, and a stored session never has any.
-  const remembered: ApiPhoto = { ...photo, url: '', flag };
+  const remembered: ApiPhoto = { ...photo, url: '', flag, keptOff };
   // A photo returned from precision's set 2 is protected from the map's cleanup because
   // the user had placed it. Now it was the user who removed it.
   delete remembered.returnedFromSet2;
@@ -70,7 +76,8 @@ export function rememberRemovedPhoto(session: ApiPhotoSession, photo: ApiPhoto, 
  * without one is returned as well and shows that its picture is missing.
  *
  * The category is what the last sync said, not what it was when the photo was removed:
- * it decides whether a turning point is reported as missing on its sheet.
+ * it decides whether a turning point is reported as missing on its sheet. They keep
+ * `keptOff`: from Candidates only the user puts them on that kind of sheet again.
  */
 export function returnRemovedPhotos(session: ApiPhotoSession, urls: ReadonlyMap<string, string>): ApiPhotoSession {
   const removed = removedMapPhotos(session);
@@ -106,7 +113,7 @@ const sheetOf = (sets: ApiPhotoSession['sets'], photoId: string): SetKey | null 
  * of the other kind here.
  */
 const concernsSheetsOnScreen = (session: ApiPhotoSession, photoId: string): boolean =>
-  (session.mapNotMeasured?.includes(photoId) ? 'turningpoint' : 'track') === session.mode;
+  sheetKindOnMap(session, photoId) === session.mode;
 
 /** Photos one sheet on screen takes. */
 const capacityOf = (session: ApiPhotoSession): number => getGridCapacity(session, false);
@@ -122,23 +129,31 @@ function heldMapPhotos(session: ApiPhotoSession): { all: Set<string>; candidates
 
 export interface MapPicksResult {
   session: ApiPhotoSession;
-  /** How many photos went to the other sheet. */
+  /** How many photos went to the other sheet, or from Candidates to one. */
   moved: number;
   /** Removed photos that can no longer be returned: their files may be freed. */
   forgotten: string[];
 }
 
 /**
- * Take over the wishes of one sync: move the photos whose wish has changed, remember
- * the rest, and forget the removed photos the map no longer sends. One edit, so that
- * no state in between can be stored or seen. Call it when the photos of this sync are
- * already in the session.
+ * Take over the wishes of one sync: move the photos whose wish has changed, let those
+ * that wait in Candidates into the room this makes, remember the rest, and forget the
+ * removed photos the map no longer sends. One edit, so that no state in between can be
+ * stored or seen.
+ *
+ * Call it BEFORE the new photos of this sync are imported. They used to come first,
+ * found the sheet full and stayed in Candidates, although the moves then left free
+ * places on it (2026-12-29). A photo that is not here yet is noted as being where the
+ * map wants it, because that is where the import puts it.
  *
  * `sent` has the ids of ALL picks in the file, also of those whose row is damaged:
  * those say nothing about the sheet, and must not look like photos taken back.
  *
- * - A photo without a memory was placed by an older version, or has just been imported
+ * - A photo without a memory was placed by an older version, or is about to be imported
  *   to the right place: its present place counts as what the map wanted.
+ * - A photo waiting in Candidates gets one chance per change on the map: when moves make
+ *   room, or when its own wish has changed. The room of a sheet that is not on screen
+ *   appears only when it is shown, so its chance waits as well.
  * - The sheets of the mode that is not on screen are left alone. The change stays noted,
  *   and is carried out when they are shown, where the user can see it.
  * - Precision has one sheet. The wish is only noted, for the case that the competition
@@ -154,6 +169,14 @@ export function applyMapPicks(
   const before = new Map((session.mapPicks ?? []).map(m => [m.photoId, m]));
   const wishOf = new Map(wishes.map(w => [w.photoId, w]));
 
+  const waitingHere = isPrecision ? [] : waitingForSheetsOnScreen(session);
+  /** Whether the map wants a waiting photo elsewhere than when it last found no room. */
+  const wishChanged = ({ id }: ApiPhoto): boolean => {
+    const known = before.get(id);
+    const wanted = wishOf.get(id)?.set;
+    return Boolean(known?.sent) && (wanted ? wanted !== known?.applied : known?.wanted !== undefined);
+  };
+
   const memory = new Map<string, MapPickMemory>();
   for (const id of new Set([...sent, ...held.all])) {
     const known = before.get(id);
@@ -163,8 +186,10 @@ export function applyMapPicks(
       memory.set(id, memoryOf(id, false, undefined, known?.applied));
     } else if (wish) {
       const present = known || isPrecision ? known?.applied : wish.set;
-      // In Candidates there is nothing to move, wherever the user puts it from there.
-      memory.set(id, memoryOf(id, true, wish.set, held.candidates.has(id) ? wish.set ?? present : present));
+      // In Candidates there is nothing to move, wherever the user puts it from there. Only
+      // the change for sheets that are not on screen has to wait until they are.
+      const answered = held.candidates.has(id) && (isPrecision || concernsSheetsOnScreen(session, id));
+      memory.set(id, memoryOf(id, true, wish.set, answered ? wish.set ?? present : present));
     } else if (known) {
       memory.set(id, memoryOf(id, true, known.wanted, known.applied));
     }
@@ -200,6 +225,11 @@ export function applyMapPicks(
     }
   }
 
+  const chosen = waitingHere.filter(p => wishOf.has(p.id) && (moved > 0 || wishChanged(p)));
+  const result = placeWaiting(sets, chosen.map(photo => ({ photo, wanted: wishOf.get(photo.id)?.set })), capacityOf(session));
+  sets = result.sets;
+  moved += result.placed.size;
+
   const removed = removedMapPhotos(session);
   const kept = removed.filter(p => sent.has(p.id));
   const forgotten = removed.filter(p => !sent.has(p.id)).map(p => p.id);
@@ -212,6 +242,9 @@ export function applyMapPicks(
     next.sets = sets;
     // Mirrored, or the next change of the mode would bring back the old place.
     next[session.mode === 'track' ? 'setsTrack' : 'setsTurning'] = sets;
+  }
+  if (result.placed.size > 0) {
+    next.candidates = { photos: session.candidates!.photos.filter(p => !result.placed.has(p.id)) };
   }
   if (forgotten.length > 0) {
     if (kept.length > 0) next.removedMapPhotos = kept;

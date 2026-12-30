@@ -10,6 +10,10 @@ describe('whereEditorHolds', () => {
     ['sheet', { setsTrack: sheets('pm-1') }],
     ['sheet', { setsTurning: sheets('pm-1'), candidates: { photos: [{ id: 'pm-1' }] } }],
     ['candidates', { candidates: { photos: [{ id: 'pm-1' }] } }],
+    // 2026-12-29: they were on a sheet, so the editor keeps them when the map lets them go.
+    ['aside', { candidates: { photos: [{ id: 'pm-1', keptOff: 'track' }] } }],
+    ['aside', { candidates: { photos: [{ id: 'pm-1', returnedFromSet2: true }] } }],
+    ['candidates', { candidates: { photos: [{ id: 'pm-1' }, { id: 'pm-2', keptOff: 'track' }] } }],
     ['removed', { removedMapPhotos: [{ id: 'pm-1' }] }],
     [null, { sets: sheets('pm-2') }],
   ])('%s', (where, session) => { expect(whereEditorHolds(session, 'pm-1')).toBe(where); });

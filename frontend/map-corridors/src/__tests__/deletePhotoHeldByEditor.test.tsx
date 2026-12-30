@@ -98,6 +98,7 @@ describe('STO-12, LPH-06 2026-12-29: a photo deleted on the map that Photo Edito
     ['on the sheet on screen', { sets: sheets(['pm-1']) }, texts.onSheet],
     ['on the second sheet of the other mode', { setsTurning: sheets([], ['pm-1']) }, texts.onSheet],
     ['in Candidates', { candidates: { photos: [{ id: 'pm-1' }] } }, texts.inCandidates],
+    ['in Candidates, put there from a sheet', { candidates: { photos: [{ id: 'pm-1', keptOff: 'track' }] } }, texts.putAside],
     ['among the removed ones that can be returned', { removedMapPhotos: [{ id: 'pm-1' }] }, texts.removedInEditor],
   ])('%s: the picture stays, and the question says what happens', async (_where, parts, text) => {
     await editorHas(parts)

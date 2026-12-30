@@ -1,6 +1,7 @@
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhotoSession } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
+import { removedAs } from './mapWaiting';
 
 export interface WaitingTurningPhotos {
   /** Map photos marked as turning points that are in the tray, on no sheet. */
@@ -10,6 +11,12 @@ export interface WaitingTurningPhotos {
    * there as track photos and changed on the map afterwards.
    */
   onTrackSheets: string[];
+  /**
+   * The same, but the user has taken them off the track sheet since, and the sync could
+   * not bring them to the turning points, for example because it could not read the
+   * picture. Those he removed as turning points are his decision and are not here.
+   */
+  removed: string[];
   /**
    * The opposite: map photos on a turning-point sheet that the map does not mark as
    * turning points (now a track photo, not chosen, or deleted there). They are printed
@@ -47,7 +54,7 @@ export interface WaitingTurningPhotos {
  * The same field tells which placed photos stopped being turning points (2026-12-29).
  */
 export function findWaitingTurningPhotos(
-  session: Pick<ApiPhotoSession, 'mode' | 'sets' | 'setsTrack' | 'setsTurning' | 'candidates' | 'mapNotMeasured'>,
+  session: Pick<ApiPhotoSession, 'mode' | 'sets' | 'setsTrack' | 'setsTurning' | 'candidates' | 'mapNotMeasured' | 'removedMapPhotos'>,
   isPrecision: boolean,
 ): WaitingTurningPhotos {
   const limit = getGridCapacity({ mode: 'turningpoint' }, isPrecision);
@@ -66,6 +73,9 @@ export function findWaitingTurningPhotos(
     onTrackSheets: trackPages
       .flatMap(page => page?.photos ?? [])
       .filter(p => turningOnMap.has(p.id))
+      .map(p => p.id),
+    removed: (session.removedMapPhotos ?? [])
+      .filter(p => removedAs(p) === 'track' && turningOnMap.has(p.id))
       .map(p => p.id),
     unmarked: (mapIsKnown ? pages : [])
       .flatMap(page => page?.photos ?? [])

@@ -58,6 +58,7 @@ import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
 import { LabelCheckDialog } from './components/LabelCheckDialog';
 import { WaitingTurningDialog } from './components/WaitingTurningDialog';
+import { WaitingTrackAlert, WaitingTrackDialog } from './components/WaitingTrackPhotos';
 import { StartupScreen } from './components/StartupScreen';
 import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
@@ -75,7 +76,9 @@ import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
 import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
+import { allWaitingTrack, findWaitingTrackPhotos } from './utils/findWaitingTrackPhotos';
 import { blockedMapMoves, removedMapPhotos } from './utils/mapSyncRules';
+import { removedAs } from './utils/mapWaiting';
 import { printedSheets, samePrinted } from './utils/mapChanges';
 import { useMapChanges } from './hooks/useMapChanges';
 import { MapChangesNotice } from './components/MapChangesNotice';
@@ -92,11 +95,13 @@ interface ExportConsent {
   labels?: LabelProblems;
   /** Ids of the photos in the question about turning points, see `questionedTurningIds`. */
   waitingTurning?: readonly string[];
+  /** The same for the question about track photos. */
+  waitingTrack?: readonly string[];
 }
 
 /** Ids of all photos the question about turning points lists. */
-const questionedTurning = ({ ids, onTrackSheets, unmarked }: WaitingTurningPhotos): string[] =>
-  [...ids, ...onTrackSheets, ...unmarked];
+const questionedTurning = ({ ids, onTrackSheets, removed, unmarked }: WaitingTurningPhotos): string[] =>
+  [...ids, ...onTrackSheets, ...removed, ...unmarked];
 
 function AppApi() {
   // Desktop launcher passes `?discipline=precision|rally` when opening this app
@@ -315,7 +320,7 @@ function AppApi() {
   const pmcSessionApi = useMemo(() => ({
     candidates: candidatePhotos,
     placedIds: placedPmIds,
-    removedIds: new Set(removedPhotos.map(p => p.id)),
+    removedAs: new Map(removedPhotos.map(p => [p.id, removedAs(p)])),
     // Only the sheets on screen follow a changed split; the others when they are shown.
     mode: session?.mode ?? 'track',
     addCandidate: addExistingCandidate,
@@ -436,8 +441,8 @@ function AppApi() {
     [session, isPrecision],
   );
   const waitingTurningIds = waitingTurning?.ids ?? [];
-  // What the question before the PDF is about: those, those on a track sheet, and those
-  // on the turning-point sheet that are not turning points on the map any more.
+  // What the question before the PDF is about: those, those on a track sheet or taken off
+  // one, and those on the turning-point sheet that are not turning points on the map any more.
   // The message above the sheets is only about the first kind, which did not fit.
   const questionedTurningIds = waitingTurning ? questionedTurning(waitingTurning) : [];
   // The label tells which cell it is: a file name is not visible on the sheet.
@@ -451,6 +456,15 @@ function AppApi() {
   }
   const showWaitingTurning = Boolean(waitingTurning?.pageFull)
     && waitingTurningIds.some(id => !dismissedWaiting.includes(id));
+
+  // The same for track photos (2026-12-29). Announced also when a place is free: nothing
+  // else says that they are missing. Closing it remembers which photos it was about.
+  const waitingTrack = useMemo(
+    () => (session?.mode === 'track' ? findWaitingTrackPhotos(session, isPrecision) : null),
+    [session, isPrecision],
+  );
+  const [dismissedTrack, setDismissedTrack] = useState<readonly string[]>([]);
+  const newWaitingTrack = waitingTrack?.inTray.some(p => !dismissedTrack.includes(p.id)) ?? false;
 
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
@@ -466,9 +480,13 @@ function AppApi() {
   // sync from the map may solve it while the dialog is open, and then it closes by
   // itself instead of listing what is no longer true.
   const labelProblems = useMemo(() => labelsInput && findLabelProblems(labelsInput), [labelsInput]);
-  const [exportQuestion, setExportQuestion] = useState<'labels' | 'waitingTurning' | null>(null);
+  const [exportQuestion, setExportQuestion] = useState<'labels' | 'waitingTurning' | 'waitingTrack' | null>(null);
   if (exportQuestion === 'labels' && !labelProblems) setExportQuestion(null);
   if (exportQuestion === 'waitingTurning' && questionedTurningIds.length === 0) setExportQuestion(null);
+  if (exportQuestion === 'waitingTrack' && (!waitingTrack || allWaitingTrack(waitingTrack).length === 0)) setExportQuestion(null);
+  // A track PDF can bring two questions. The answer to the first one must hold while the
+  // second is asked, or they would take turns for ever.
+  const givenConsent = useRef<ExportConsent>({});
 
   // Every import of files runs through this, and it holds the one message about
   // what became of them.
@@ -902,6 +920,7 @@ function AppApi() {
     // photos are being added, the line under the button says why nothing happens.
     if (exportBusy || savingPhotos) return;
 
+    givenConsent.current = accepted;
     setReadingMap(true);
     // Changes that come from here on were not on screen at the click, not even those of
     // the first sync after opening, which is not announced otherwise.
@@ -951,6 +970,12 @@ function AppApi() {
     if (input.mode === 'turningpoint'
       && questionedTurning(findWaitingTurningPhotos(live.session, isPrecision)).some(id => !accepted.waitingTurning?.includes(id))) {
       setExportQuestion('waitingTurning');
+      return;
+    }
+    // Before the labels: the answer may be to put the photo on the sheet, which changes them.
+    if (input.mode === 'track'
+      && allWaitingTrack(findWaitingTrackPhotos(live.session, isPrecision)).some(p => !accepted.waitingTrack?.includes(p.id))) {
+      setExportQuestion('waitingTrack');
       return;
     }
     const problems = findLabelProblems(input);
@@ -1274,6 +1299,10 @@ function AppApi() {
           >
             {t('turningWaiting.message', { count: waitingTurning.ids.length, limit: waitingTurning.limit })}
           </Alert>
+        )}
+
+        {newWaitingTrack && waitingTrack && (
+          <WaitingTrackAlert photos={waitingTrack.inTray} onClose={() => setDismissedTrack(waitingTrack.inTray.map(p => p.id))} />
         )}
 
         {/* Photos that opening moved out of precision's hidden set 2 (LPH-14). */}
@@ -1808,7 +1837,7 @@ function AppApi() {
           onBack={() => setExportQuestion(null)}
           onExport={() => {
             setExportQuestion(null);
-            void handleGeneratePDF({ labels: labelProblems });
+            void handleGeneratePDF({ ...givenConsent.current, labels: labelProblems });
           }}
         />
       )}
@@ -1817,11 +1846,23 @@ function AppApi() {
         <WaitingTurningDialog
           waiting={waitingTurningIds.length}
           onTrackSheets={waitingTurning?.onTrackSheets.length ?? 0}
+          removed={waitingTurning?.removed.length ?? 0}
           unmarked={unmarkedTurning}
           onBack={() => setExportQuestion(null)}
           onExport={() => {
             setExportQuestion(null);
             void handleGeneratePDF({ waitingTurning: questionedTurningIds });
+          }}
+        />
+      )}
+
+      {exportQuestion === 'waitingTrack' && waitingTrack && (
+        <WaitingTrackDialog
+          waiting={waitingTrack}
+          onBack={() => setExportQuestion(null)}
+          onExport={() => {
+            setExportQuestion(null);
+            void handleGeneratePDF({ waitingTrack: allWaitingTrack(waitingTrack).map(p => p.id) });
           }}
         />
       )}

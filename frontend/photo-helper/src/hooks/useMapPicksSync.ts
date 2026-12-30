@@ -26,6 +26,7 @@ import type { ApiPhoto, CandidateFlag } from '../types/api';
 import { reportPhotosAdded } from '../usageReports';
 import { readMapLabels, type MapLabels } from '../utils/applyMapLabels';
 import type { MapPickWish } from '../utils/mapSyncRules';
+import { wasOnSheet } from '../utils/mapWaiting';
 import { createDefaultCanvasState } from './usePhotoSessionOPFS';
 
 // Re-export so existing call sites that imported MapPickEntry from
@@ -48,8 +49,11 @@ export interface MapPicksSyncSessionApi {
    * leaves the candidate pool, so the candidates-only dedup can't see it).
    */
   placedIds: ReadonlySet<string>;
-  /** Photos the user removed in the editor: never imported while the map sends them. */
-  removedIds: ReadonlySet<string>;
+  /**
+   * Photos the user removed in the editor, and the kind of sheet he removed them from:
+   * not imported while the map sends them for that kind.
+   */
+  removedAs: ReadonlyMap<string, 'track' | 'turningpoint'>;
   /**
    * The active discipline. Only its sheets follow a changed split on the map; the
    * others do when they are shown, which is why a change of it starts a sync.
@@ -68,10 +72,10 @@ export interface MapPicksSyncSessionApi {
    */
   importPick: (photo: ApiPhoto, targetMode: 'track' | 'turningpoint', desiredSet?: 'set1' | 'set2') => Promise<void> | void;
   /**
-   * Once per sync, after the imports: the sheet the map wants for each pick, and the ids
+   * Once per sync, before the imports: the sheet the map wants for each pick, and the ids
    * of everything it sends, damaged rows included. Moves placed photos whose wish has
-   * changed and forgets removed photos that are no longer sent (`utils/mapSyncRules`).
-   * Returns how many moved. Must not reject when saving fails: the photos have moved on
+   * changed, gives the room to photos that wait for it, and forgets removed photos that
+   * are no longer sent (`utils/mapSyncRules`). Returns how many moved. Must not reject when saving fails: the photos have moved on
    * screen, and the session hook reports the unsaved change itself (`saveProblem`).
    */
   applyPicks: (wishes: readonly MapPickWish[], sent: ReadonlySet<string>) => Promise<number> | number;
@@ -146,18 +150,8 @@ export async function syncMapPicksOnce(
   if (await session.applyMapLabels(labels)) updates++;
 
   const remoteIds = new Set<string>();
-  // Local index of pm-prefixed candidates. Mutated as we insert so a
-  // second pass (or a duplicate entry in the file) sees the just-inserted
-  // photo and doesn't allocate a fresh blob URL for the same id.
-  const localById = new Map<string, ApiPhoto>();
-  for (const p of session.candidates) localById.set(p.id, p);
-  // Photos auto-routed into a set during THIS run. `session.placedIds` is a
-  // snapshot from render-time and can't see same-run placements, so a
-  // duplicate row in map-picks.json would otherwise place the same photo
-  // twice. Combined with `placedIds` this guards both within and across runs.
-  const placedThisRun = new Set<string>();
+  const entries: MapPickEntry[] = [];
   const wishes: MapPickWish[] = [];
-
   for (const entry of file.picks) {
     // Per-row validation — drop malformed entries individually so a
     // single bad row doesn't sink the whole sync. Log on drop so
@@ -175,89 +169,47 @@ export async function syncMapPicksOnce(
     }
     if (!entry.photoId.startsWith(PM_PREFIX)) continue;
     remoteIds.add(entry.photoId);
+    entries.push(entry);
     wishes.push({ photoId: entry.photoId, ...(entry.set ? { set: entry.set } : {}) });
-    if (session.removedIds.has(entry.photoId)) continue;
-    const entryFlag = normalizeCandidateFlag(entry.flag);
+  }
+
+  // The photos that are here come first and the new ones last. The other way round a
+  // new photo found its sheet full, went to Candidates and stayed there, although the
+  // moves of the changed split then left free places on it (2026-12-29).
+  const localById = new Map(session.candidates.map(p => [p.id, p]));
+  for (const entry of entries) {
     const existing = localById.get(entry.photoId);
-    if (!existing) {
-      // Already on a sheet since a previous (or this) sync. Don't re-insert it into
-      // the tray. Its letter is already up to date (`applyMapLabels` above), its
-      // sheet is `applyPicks`' business below, and flag/filename edits on the map
-      // stay detached from placed photos.
-      if (session.placedIds.has(entry.photoId) || placedThisRun.has(entry.photoId)) continue;
-      // Narrow the swallow to NotFoundError — other storage errors
-      // (permission revoked, InvalidStateError) shouldn't silently
-      // collapse into "photo missing".
-      let blob: Blob | null;
-      try {
-        blob = await storage.getPhotoBlob(photosDir, entry.photoId);
-      } catch (err) {
-        if (isNotFoundError(err)) {
-          blob = null;
-        } else {
-          console.warn('[useMapPicksSync] getPhotoBlob failed:', err);
-          continue;
-        }
-      }
-      if (!blob) continue;
-      const url = URL.createObjectURL(blob);
-      const photo: ApiPhoto = {
-        id: entry.photoId,
-        sessionId: '', // populated lazily by session hook on next persist
-        url,
-        filename: entry.filename,
-        canvasState: createDefaultCanvasState(),
-        label: labels.labelOf(entry.photoId) ?? '',
-        flag: entryFlag,
-      };
-      // Category-flagged picks auto-route into their discipline's sets on
-      // first import; everything else (defensive — only picks cross the
-      // handoff writer) lands in the candidate tray as before. `entry.set`
-      // (the user's TP set-break) targets a specific sheet; a pick whose
-      // target sheet (or both sheets, absent a break) is full falls back to
-      // the tray inside `importPick`.
-      if (entryFlag === 'pick-track' || entryFlag === 'pick-turning') {
-        const targetMode = entryFlag === 'pick-track' ? 'track' : 'turningpoint';
-        await session.importPick(photo, targetMode, entry.set);
-        placedThisRun.add(entry.photoId);
-      } else {
-        await session.addCandidate(photo);
-        localById.set(entry.photoId, photo);
-      }
-      inserts++;
-    } else {
-      let touched = false;
-      if (existing.flag !== entryFlag) {
-        await session.setCandidateFlag(entry.photoId, entryFlag);
-        touched = true;
-      }
-      // One-way filename sync (map-corridors → editor). The editor has no
-      // rename UI, so every divergence is the map's authoritative value.
-      // Without this branch, a rename in map-corridors AFTER first Send is
-      // silently lost: the insert branch picks it up on the first sync, but
-      // subsequent renames hit the update branch which used to ignore it.
-      if (existing.filename !== entry.filename) {
-        await session.setCandidateFilename(entry.photoId, entry.filename);
-        touched = true;
-      }
-      if (touched) updates++;
+    if (!existing) continue;
+    const entryFlag = normalizeCandidateFlag(entry.flag);
+    let touched = false;
+    if (existing.flag !== entryFlag) {
+      await session.setCandidateFlag(entry.photoId, entryFlag);
+      touched = true;
     }
+    // One-way filename sync (map-corridors → editor). The editor has no
+    // rename UI, so every divergence is the map's authoritative value.
+    // Without this branch, a rename in map-corridors AFTER first Send is
+    // silently lost: the insert branch picks it up on the first sync, but
+    // subsequent renames hit the update branch which used to ignore it.
+    if (existing.filename !== entry.filename) {
+      await session.setCandidateFilename(entry.photoId, entry.filename);
+      touched = true;
+    }
+    if (touched) updates++;
   }
 
   // Cleanup pass: pool entries with `pm-` prefix that are no longer
-  // in the file have been deleted in map-corridors. Photo-helper-
-  // originated entries (no prefix) are NEVER touched here — the user
-  // owns those independently. Iterate the local index (which we've
-  // kept current with inserts) rather than the snapshot we were given,
-  // so a freshly-inserted photo isn't immediately deleted on the same
-  // pass.
+  // in the file have been deleted in map-corridors, or are not picked any more.
+  // Photo-helper-originated entries (no prefix) are NEVER touched here — the user
+  // owns those independently.
   for (const local of localById.values()) {
     if (!local.id.startsWith(PM_PREFIX)) continue;
     if (remoteIds.has(local.id)) continue;
-    // Taken out of precision's non-existent set 2 a moment ago. While it was
-    // placed, un-picking it on the map did not touch it; being moved to the tray
-    // by us must not turn that into a deletion (LPH-14, 2026-12-29).
-    if (local.returnedFromSet2) {
+    // It was on a sheet, where un-picking or deleting it on the map would not touch it:
+    // the map even says so before it deletes one. Moved to the tray, by the user or out
+    // of precision's non-existent set 2 (LPH-14), it must not disappear with its picture
+    // at the next look at the map (2026-12-29).
+    if (wasOnSheet(local)) {
       // But its category came from the sheet it lay on, and the map no longer marks
       // it. With `pick-turning` kept, the question before the PDF called it a turning
       // point from the map for good, and nothing on the map could stop that.
@@ -271,8 +223,59 @@ export async function syncMapPicksOnce(
     deletes++;
   }
 
-  // Last, on the session that has all the photos of this sync.
   updates += await session.applyPicks(wishes, remoteIds);
+
+  // Photos inserted by THIS run: `session` is a snapshot from render-time and cannot see
+  // them, so a duplicate row in map-picks.json would otherwise bring the same photo twice.
+  const inserted = new Set<string>();
+  for (const entry of entries) {
+    const { photoId } = entry;
+    // Already here since a previous (or this) sync. The letter of a placed photo is up to
+    // date (`applyMapLabels` above) and so is its sheet (`applyPicks`); flag/filename edits
+    // on the map stay detached from it.
+    if (localById.has(photoId) || session.placedIds.has(photoId) || inserted.has(photoId)) continue;
+    const entryFlag = normalizeCandidateFlag(entry.flag);
+    const targetMode = entryFlag === 'pick-track' ? 'track' : entryFlag === 'pick-turning' ? 'turningpoint' : null;
+    // Removed by the user, and still a photo of the kind he removed it as. One the map has
+    // moved to the other kind since is missing there; `importPick` brings it with its edits.
+    const removedAs = session.removedAs.get(photoId);
+    if (removedAs && (targetMode === null || removedAs === targetMode)) continue;
+    // Narrow the swallow to NotFoundError — other storage errors
+    // (permission revoked, InvalidStateError) shouldn't silently
+    // collapse into "photo missing".
+    let blob: Blob | null;
+    try {
+      blob = await storage.getPhotoBlob(photosDir, photoId);
+    } catch (err) {
+      if (isNotFoundError(err)) {
+        blob = null;
+      } else {
+        console.warn('[useMapPicksSync] getPhotoBlob failed:', err);
+        continue;
+      }
+    }
+    if (!blob) continue;
+    const url = URL.createObjectURL(blob);
+    const photo: ApiPhoto = {
+      id: photoId,
+      sessionId: '', // populated lazily by session hook on next persist
+      url,
+      filename: entry.filename,
+      canvasState: createDefaultCanvasState(),
+      label: labels.labelOf(photoId) ?? '',
+      flag: entryFlag,
+    };
+    // Category-flagged picks auto-route into their discipline's sets on
+    // first import; everything else (defensive — only picks cross the
+    // handoff writer) lands in the candidate tray as before. `entry.set`
+    // (the user's TP set-break) targets a specific sheet; a pick whose
+    // target sheet (or both sheets, absent a break) is full falls back to
+    // the tray inside `importPick`.
+    if (targetMode) await session.importPick(photo, targetMode, entry.set);
+    else await session.addCandidate(photo);
+    inserted.add(photoId);
+    inserts++;
+  }
 
   return { inserts, updates, deletes, fileRead: true };
 }

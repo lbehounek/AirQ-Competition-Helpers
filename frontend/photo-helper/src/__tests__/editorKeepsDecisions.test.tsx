@@ -9,6 +9,12 @@
  *  5. letters of photos added in the editor shifted without a word
  *  STO-12, LPH-06: a photo deleted on the map lost its picture on the editor's sheet
  *
+ * And of the third one, the same day:
+ *
+ *  7. a photo picked together with a changed split stayed in Candidates, unannounced
+ *  8. a photo taken off the track sheet as a turning point was missing among those too
+ *  9. a photo deleted on the map and put aside in Candidates disappeared with its file
+ *
  * The real app, hooks and service run on a storage double; "the map" is its two
  * files, `map-picks.json` and `corridors/session.json`.
  */
@@ -830,5 +836,291 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
     expect(tiles()).toEqual(['pm-0:', 'pm-1:B', 'own0:A']);
     expect(generatePDF).not.toHaveBeenCalled();
     expect(ids((await onDisk(id)).setsTurning!.set1.photos)).toEqual(['pm-2']);
+  });
+});
+
+/** `count` picks from `from` on, for one sheet. Track photos have letters, as from the real map. */
+const range = (mode: Mode, from: number, count: number, set?: SetKey): Pick[] =>
+  Array.from({ length: count }, (_, i) => ({
+    photoId: `pm-${from + i}`, flag: flagOf(mode), ...(set ? { set } : {}),
+    ...(mode === 'track' ? { label: 'ABCDEFGHIJKLMNOPQRSTUVW'[from + i] } : {}),
+  }));
+const idsOf = (sent: Pick[]) => sent.map(p => p.photoId);
+const printedIds = () => printed().map(sheet => sheet.map(p => p.split(':')[0]));
+
+describe('7. a photo picked on the map does not get lost in Candidates (2026-12-29)', () => {
+  it.each<Mode>(['track', 'turningpoint'])('a changed split and one more photo in one sync: it gets the room the moves make (%s)', async (mode) => {
+    const full = mode === 'track' ? 9 : 10;
+    const id = await store({ mode, discipline: 'rally' });
+    await sendFromMap(id, [...range(mode, 0, 5, 'set1'), ...range(mode, 5, full, 'set2')]);
+    await openEditor();
+    // The break moves by three, and there is one more photo at the end of the route.
+    const last = `pm-${5 + full}`;
+    await sendFromMap(id, [...range(mode, 0, 8, 'set1'), ...range(mode, 8, full - 2, 'set2')]);
+    await focusWindow();
+    expect(await inTray(id)).toEqual([]);
+    expect(await notice()).toHaveTextContent(`${last}.jpg`);
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printedIds()).toEqual([idsOf(range(mode, 0, 8)), idsOf(range(mode, 8, full - 2))]);
+    expect(printed()[1].at(-1)).toBe(`${last}:${mode === 'track' ? 'O' : 'FP'}`);
+    expect(screen.queryByRole('dialog')).toBeNull(); // Nothing is offered for deletion.
+  });
+
+  it.each<Mode>(['track', 'turningpoint'])('the same when the editor is opened after the change (%s)', async (mode) => {
+    const full = mode === 'track' ? 9 : 10;
+    const id = await store({ mode, discipline: 'rally' });
+    await sendFromMap(id, [...range(mode, 0, 5, 'set1'), ...range(mode, 5, full, 'set2')]);
+    const view = await openEditor();
+    view.unmount();
+    resetCompetitionServiceCaches(competitionService);
+    await sendFromMap(id, [...range(mode, 0, 8, 'set1'), ...range(mode, 8, full - 2, 'set2')]);
+    await openEditor();
+    expect(await inTray(id)).toEqual([]);
+    clickPdf();
+    await pdfMade();
+    expect(printedIds()).toEqual([idsOf(range(mode, 0, 8)), idsOf(range(mode, 8, full - 2))]);
+  });
+
+  it('a full sheet without a split, then 4 + 5 and one more for set 1', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 9));
+    await openEditor();
+    await sendFromMap(id, [...range('track', 0, 4, 'set1'), ...range('track', 4, 5, 'set2'), ...range('track', 9, 1, 'set1')]);
+    await focusWindow();
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed()).toEqual([['pm-0:A', 'pm-1:B', 'pm-2:C', 'pm-3:D', 'pm-9:J'], ['pm-4:E', 'pm-5:F', 'pm-6:G', 'pm-7:H', 'pm-8:I']]);
+  });
+
+  it('on the sheets that are not on screen, whose moves wait until they are', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally', track: sheets([photo('own0')]) });
+    await sendFromMap(id, [...range('turningpoint', 0, 5, 'set1'), ...range('turningpoint', 5, 10, 'set2')]);
+    await openEditor();
+    await sendFromMap(id, [...range('turningpoint', 0, 8, 'set1'), ...range('turningpoint', 8, 8, 'set2')]);
+    await focusWindow();
+    await focusWindow();
+    expect(await inTray(id)).toEqual(['pm-15']);
+    fireEvent.click(screen.getByRole('button', { name: cs.mode.turningpoint.name }));
+    await confirmChanges();
+    expect(await inTray(id)).toEqual([]);
+    expect(await onSheets(id)).toEqual([idsOf(range('turningpoint', 0, 8)), idsOf(range('turningpoint', 8, 8))]);
+  });
+
+  it('the tenth of set 1 leaves Candidates when the map moves it to set 2', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 10, 'set1'));
+    await openEditor();
+    expect(await inTray(id)).toEqual(['pm-9']);
+    await sendFromMap(id, [...range('track', 0, 9, 'set1'), ...range('track', 9, 1, 'set2')]);
+    await focusWindow();
+    expect((await onSheets(id))[1]).toEqual(['pm-9']);
+    expect(await notice()).toHaveTextContent('pm-9.jpg');
+  });
+
+  it.each<Discipline>(['rally', 'precision'])('one that does not fit is announced, and the track PDF asks (%s)', async (discipline) => {
+    const id = await store({ mode: 'track', discipline });
+    // Labels of the other discipline, so that the PDF has a second question after this one.
+    const other = range('track', 0, 10, 'set1').map((p, i) => (discipline === 'precision' ? p : { ...p, label: String(i + 1) }));
+    await sendFromMap(id, other);
+    await openEditor();
+    expect(screen.getByTestId('waiting-track')).toHaveTextContent('pm-9.jpg');
+    fireEvent.click(within(screen.getByTestId('waiting-track')).getByRole('button', { name: cs.common.close }));
+    expect(screen.queryByTestId('waiting-track')).toBeNull();
+    clickPdf();
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('pm-9.jpg');
+    expect(dialog).not.toHaveTextContent('pm-8.jpg');
+    expect(generatePDF).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: cs.trackWaiting.exportAnyway }));
+    // The answer holds while the labels are asked about.
+    dialog = await screen.findByRole('dialog', { name: cs.labelCheck.title });
+    fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.exportAnyway }));
+    await pdfMade();
+    expect(printed()[0]).toHaveLength(9);
+  });
+
+  it('room the USER makes is his: the waiting photo does not jump in, and is still asked about', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 10, 'set1'));
+    await openEditor();
+    await removeFromSheet('pm-0');
+    await focusWindow();
+    expect(await inTray(id)).toEqual(['pm-9']);
+    clickPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('pm-9.jpg');
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('a photo the user put aside is neither placed by a changed split nor asked about', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 4, 'set1'));
+    await openEditor();
+    await dragToTray('pm-1', 'set1');
+    expect(screen.queryByTestId('waiting-track')).toBeNull();
+    await sendFromMap(id, [...range('track', 0, 1, 'set1'), ...range('track', 1, 3, 'set2')]);
+    await focusWindow();
+    expect(await inTray(id)).toEqual(['pm-1']);
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed()).toEqual([['pm-0:A'], ['pm-2:C', 'pm-3:D']]);
+  });
+});
+
+describe('8. a removal is about one kind of sheet (2026-12-29)', () => {
+  const letters: Record<Discipline, string[]> = { rally: ['A', 'B', 'C'], precision: ['1', '2', '3'] };
+  const track = (discipline: Discipline): Pick[] => letters[discipline].map((label, i) => ({ photoId: `pm-t${i}`, flag: 'pick-track', label }));
+  const turning: Pick[] = [0, 1, 2].map(i => ({ photoId: `pm-o${i}`, flag: 'pick-turning' }));
+  /** On the map pm-t2 has become a turning point. */
+  const changed = (discipline: Discipline): Pick[] => [...track(discipline).slice(0, 2), { photoId: 'pm-t2', flag: 'pick-turning' }, ...turning];
+  const edits = makeCanvasState({ brightness: 25, scale: 1.7 });
+
+  const open = async (discipline: Discipline) => {
+    const placed = track(discipline).map(p => photo(p.photoId, p.photoId === 'pm-t2' ? { canvasState: edits } : {}));
+    const id = await store({ mode: 'track', discipline, track: sheets(placed) });
+    await sendFromMap(id, [...track(discipline), ...turning]);
+    await openEditor();
+    return id;
+  };
+  /** Ways to take the photo off the track sheet; each returns with it gone from there. */
+  const ways: Record<string, (id: string, discipline: Discipline) => Promise<void>> = {
+    'changed on the map, then removed after the question before the track PDF': async (id, discipline) => {
+      await sendFromMap(id, changed(discipline));
+      clickPdf();
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('pm-t2.jpg');
+      fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.back }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await removeFromSheet('pm-t2');
+    },
+    'removed, then changed on the map': async (id, discipline) => {
+      await removeFromSheet('pm-t2');
+      await focusWindow();
+      await sendFromMap(id, changed(discipline));
+    },
+    'changed on the map, then put into Candidates and deleted there': async (id, discipline) => {
+      await sendFromMap(id, changed(discipline));
+      await focusWindow();
+      await dragToTray('pm-t2', 'set1');
+      await trayButton('pm-t2', cs.common.delete);
+    },
+  };
+
+  it.each(Object.keys(ways).flatMap(way => (['rally', 'precision'] as const).map(discipline => [way, discipline] as const)))(
+    '%s: it is a turning point in the PDF (%s)', async (way, discipline) => {
+      const id = await open(discipline);
+      await ways[way](id, discipline);
+      fireEvent.click(screen.getByRole('button', { name: cs.mode.turningpoint.name }));
+      expect(await notice()).toHaveTextContent('pm-t2.jpg');
+      await confirmChanges();
+      clickPdf();
+      await pdfMade();
+      expect(printed()[0]).toEqual(['pm-o0:SP', 'pm-o1:TP1', 'pm-o2:TP2', 'pm-t2:FP']);
+      const [back] = (await onDisk(id)).sets.set1.photos.slice(-1);
+      expect(back.canvasState).toEqual(edits);
+      expect(back).not.toHaveProperty('keptOff');
+      expect(screen.queryByTestId('removed-map-photos')).toBeNull();
+    });
+
+  it('removed from the turning points as well, it stays removed', async () => {
+    const id = await open('rally');
+    await ways['removed, then changed on the map'](id, 'rally');
+    fireEvent.click(screen.getByRole('button', { name: cs.mode.turningpoint.name }));
+    await notice();
+    await removeFromSheet('pm-t2');
+    await focusWindow();
+    clickPdf();
+    await pdfMade();
+    expect(printed()[0]).toEqual(['pm-o0:SP', 'pm-o1:TP1', 'pm-o2:FP']);
+    expect(screen.getByTestId('removed-map-photos')).toHaveTextContent('pm-t2.jpg');
+  });
+
+  it('the other way round: taken off the turning points, it is a track photo', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'rally' });
+    await sendFromMap(id, [...track('rally').slice(0, 2), ...turning]);
+    await openEditor();
+    await sendFromMap(id, [...track('rally').slice(0, 2), { photoId: 'pm-o1', flag: 'pick-track', label: 'C' }, turning[0], turning[2]]);
+    await focusWindow();
+    await removeFromSheet('pm-o1');
+    fireEvent.click(screen.getByRole('button', { name: cs.mode.track.name }));
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed()[0]).toEqual(['pm-t0:A', 'pm-t1:B', 'pm-o1:C']);
+  });
+
+  it.each<[string, Mode]>([['turning point', 'turningpoint'], ['track photo', 'track']])(
+    'its picture cannot be read: the PDF asks about the missing %s', async (_what, mode) => {
+      const sent = (flag: Pick['flag']): Pick[] => [{ photoId: 'pm-x', flag, ...(flag === 'pick-track' ? { label: 'B' } : {}) },
+        mode === 'track' ? { photoId: 'pm-0', flag: 'pick-track', label: 'A' } : { photoId: 'pm-0', flag: 'pick-turning' }];
+      const from: Mode = mode === 'track' ? 'turningpoint' : 'track';
+      const id = await store({ mode: from, discipline: 'rally' });
+      await sendFromMap(id, sent(flagOf(from)));
+      await openEditor();
+      await removeFromSheet('pm-x');
+      const read = storage.getPhotoBlob.bind(storage);
+      vi.spyOn(storage, 'getPhotoBlob').mockImplementation(async (dir, photoId) => {
+        if (photoId === 'pm-x') throw new Error('locked');
+        return read(dir, photoId);
+      });
+      await sendFromMap(id, sent(flagOf(mode)));
+      fireEvent.click(screen.getByRole('button', { name: cs.mode[mode].name }));
+      await wait(200);
+      clickPdf();
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent(mode === 'track' ? 'pm-x.jpg' : 'Některé fotky jste odebrali z traťového listu');
+      expect(generatePDF).not.toHaveBeenCalled();
+    });
+
+  it('a track photo still lying among the turning points: the track PDF asks', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, [...track('rally'), ...turning]);
+    await openEditor();
+    await sendFromMap(id, [...track('rally'), { photoId: 'pm-o1', flag: 'pick-track', label: 'D' }, turning[0], turning[2]]);
+    clickPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('pm-o1.jpg');
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+});
+
+describe('9. a photo put aside in Candidates stays there (2026-12-29)', () => {
+  it.each<Mode>(['track', 'turningpoint'])('deleted on the map, kept on the sheet and put aside for a moment (%s)', async (mode) => {
+    const kept = sheets([photo('pm-0'), photo('pm-1')]);
+    const id = await store({ mode, discipline: 'rally', ...(mode === 'track' ? { track: kept } : { turning: kept }) });
+    await sendFromMap(id, picks(mode, 1));
+    await mapHas(id, ['pm-0']);
+    await openEditor();
+    await dragToTray('pm-1', 'set1');
+    await focusWindow();
+    await wait(100);
+    expect(await inTray(id)).toEqual(['pm-1']);
+    expect(hasFile(id, 'pm-1')).toBe(true);
+    // The map does not send it, so nobody says that it is missing on the sheet.
+    clickPdf();
+    await pdfMade();
+    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await trayButton('pm-1', cs.candidates.sendToSet1);
+    await focusWindow();
+    expect((await onSheets(id))[0]).toEqual(['pm-0', 'pm-1']);
+    // Deleted here as well, it is gone for good, and its file with it.
+    await removeFromSheet('pm-1');
+    await waitFor(() => expect(hasFile(id, 'pm-1')).toBe(false));
+  });
+
+  it('replaced on the sheet by another photo, which puts it aside too', async () => {
+    const nine = Array.from({ length: 9 }, (_, i) => photo(`pm-${i}`));
+    const id = await store({ mode: 'track', discipline: 'rally', track: sheets(nine), tray: [photo('own', { flag: 'pick' })] });
+    await sendFromMap(id, picks('track', 8));
+    await mapHas(id, picks('track', 8).map(p => p.photoId));
+    await openEditor();
+    await trayButton('own', cs.candidates.sendToSet1); // In place of the last one, pm-8.
+    await focusWindow();
+    await wait(100);
+    expect(await inTray(id)).toEqual(['pm-8']);
+    expect(hasFile(id, 'pm-8')).toBe(true);
   });
 });

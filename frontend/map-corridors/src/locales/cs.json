@@ -160,6 +160,7 @@
       "checking": "Zjišťuji, jestli je fotka i ve Foto editoru…",
       "onSheet": "Fotka je i na listu ve Foto editoru. Tam zůstane, ale nebude mít štítek z mapy.",
       "inCandidates": "Fotka čeká v Kandidátech ve Foto editoru. Zmizí i odtud.",
+      "putAside": "Fotka je odložená v Kandidátech ve Foto editoru. Zůstane tam, ale nebude mít štítek z mapy.",
       "removedInEditor": "Ve Foto editoru jste tuto fotku odebrali. Po smazání ji tam už nepůjde vrátit.",
       "editorUnknown": "Nepodařilo se zjistit, jestli je fotka i ve Foto editoru. Pokud je tam na listu, zůstane na něm, ale nebude mít štítek z mapy."
     },
@@ -256,7 +257,7 @@
     "startEmpty": {
       "action": "Začít s prázdnou mapou",
       "title": "Začít s prázdnou mapou?",
-      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z Foto editoru zmizí kandidátní fotky, které do něj přišly z mapy. Poškozený soubor zůstane uložený jako kopie vedle nového.",
+      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z Kandidátů ve Foto editoru zmizí fotky z mapy, které tam jste sami neodložili z listu. Poškozený soubor zůstane uložený jako kopie vedle nového.",
       "cancel": "Zpět",
       "confirm": "Začít s prázdnou mapou"
     }

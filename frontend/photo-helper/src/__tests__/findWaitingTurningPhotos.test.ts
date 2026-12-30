@@ -27,7 +27,7 @@ describe('findWaitingTurningPhotos', () => {
   });
 
   it('nothing waits in a session without a tray', () => {
-    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(9) }, true)).toEqual({ ids: [], onTrackSheets: [], unmarked: [], pageFull: false, limit: 9 });
+    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(9) }, true)).toEqual({ ids: [], onTrackSheets: [], removed: [], unmarked: [], pageFull: false, limit: 9 });
   });
 
   it.each(['track', 'turningpoint'] as const)('2026-12-29: finds those on a track sheet, %s mode', (mode) => {
@@ -51,6 +51,13 @@ describe('findWaitingTurningPhotos', () => {
     expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets }, false).unmarked).toEqual([]);
   });
 
+  it('2026-12-29: finds those the user removed as TRACK photos, not those he removed as turning points', () => {
+    const removedMapPhotos = [
+      { ...photo('pm-1'), keptOff: 'track' as const }, { ...photo('pm-2'), keptOff: 'turningpoint' as const }, { ...photo('pm-3'), keptOff: 'track' as const },
+    ];
+    expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets: sheets(3), removedMapPhotos, mapNotMeasured: ['pm-1', 'pm-2'] }, true).removed).toEqual(['pm-1']);
+  });
+
   it.each<[string, boolean, ApiPhotoSession['sets'], boolean]>([
     ['precision, 8', true, sheets(8), false],
     ['precision, 9', true, sheets(9), true],
@@ -58,7 +65,7 @@ describe('findWaitingTurningPhotos', () => {
     ['rally, 9', false, sheets(9), false],
     ['rally, one page of two full', false, sheets(3, 10), true],
   ])('%s: is a page full?', (_name, isPrecision, sets, pageFull) => {
-    const result = { ids: ['pm-1'], onTrackSheets: [], unmarked: [], pageFull, limit: isPrecision ? 9 : 10 };
+    const result = { ids: ['pm-1'], onTrackSheets: [], removed: [], unmarked: [], pageFull, limit: isPrecision ? 9 : 10 };
     expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets, candidates: waiting }, isPrecision)).toEqual(result);
     // The same while the user looks at track photos, whose sheets do not count.
     expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(10, 10), setsTurning: sets, candidates: waiting }, isPrecision)).toEqual(result);

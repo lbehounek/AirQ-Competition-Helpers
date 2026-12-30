@@ -160,6 +160,7 @@
       "checking": "Checking whether the photo is also in Photo Editor…",
       "onSheet": "The photo is also on a sheet in Photo Editor. It stays there, but it will have no label from the map.",
       "inCandidates": "The photo waits in Candidates in Photo Editor. It will disappear from there as well.",
+      "putAside": "The photo was put aside in Candidates in Photo Editor. It stays there, but it will have no label from the map.",
       "removedInEditor": "You removed this photo in Photo Editor. Once deleted here, it cannot be returned there.",
       "editorUnknown": "It could not be checked whether the photo is also in Photo Editor. If it is on a sheet there, it stays, but it will have no label from the map."
     },
@@ -256,7 +257,7 @@
     "startEmpty": {
       "action": "Start with an empty map",
       "title": "Start with an empty map?",
-      "body": "You will have to load the route and place and label the photos and signs again. Candidate photos that came from the map will disappear from the Photo Editor. The damaged file is kept as a copy next to the new one.",
+      "body": "You will have to load the route and place and label the photos and signs again. Photos from the map will disappear from Candidates in Photo Editor, except those you put there yourself from a sheet. The damaged file is kept as a copy next to the new one.",
       "cancel": "Back",
       "confirm": "Start with an empty map"
     }

@@ -8,6 +8,7 @@ import type { EditorHoldingAnswer } from '../session/editorHolding'
 const EDITOR_TEXT: Partial<Record<EditorHoldingAnswer, string>> = {
   sheet: 'photo.deleteConfirm.onSheet',
   candidates: 'photo.deleteConfirm.inCandidates',
+  aside: 'photo.deleteConfirm.putAside',
   removed: 'photo.deleteConfirm.removedInEditor',
   unknown: 'photo.deleteConfirm.editorUnknown',
 }

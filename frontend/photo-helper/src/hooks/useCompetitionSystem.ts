@@ -44,6 +44,7 @@ import {
   settlePlacement,
   type MapPickWish,
 } from '../utils/mapSyncRules';
+import { keptOffWhenRemovedFromTray, wasOnSheet } from '../utils/mapWaiting';
 import { invalidateCandidateThumb } from '../utils/candidateThumbs';
 import { createPlaceholderPhoto, PLACEHOLDER_ID_PREFIX } from '../utils/placeholderPhoto';
 import { collectSessionContentHashes, type FileWithHash } from '../utils/contentHash';
@@ -284,7 +285,7 @@ export interface UseCompetitionSystemResult {
   importPickToSets: (photo: ApiPhoto, targetMode: 'track' | 'turningpoint', desiredSet?: 'set1' | 'set2') => Promise<void>;
   /**
    * Carry out what one sync from the map says about sheets and removed photos
-   * (`utils/mapSyncRules`). Returns how many photos moved to the other sheet.
+   * (`utils/mapSyncRules`). Returns how many photos moved, also from Candidates to a sheet.
    */
   applyMapPicks: (wishes: readonly MapPickWish[], sent: ReadonlySet<string>) => Promise<number>;
   /** The user leaves these photos on their sheet although the map wants them on the other. */
@@ -1269,7 +1270,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
       next[modeKey] = nextSets;
       // A photo from the map would come back with the next sync (2026-12-29).
-      const remembered = photoToRemove ? rememberRemovedPhoto(next, photoToRemove, flagOnReturn(photoToRemove, session)) : next;
+      const remembered = photoToRemove ? rememberRemovedPhoto(next, photoToRemove, flagOnReturn(photoToRemove, session), session.mode) : next;
       referencedElsewhere = isPhotoReferencedInSession(remembered, photoId);
       return remembered;
     });
@@ -1320,13 +1321,15 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     let referencedElsewhere = true;
     const saved = await updateCurrentCompetition(session => {
       const target = session.candidates?.photos?.find(p => p.id === photoId);
+      // The user has moved it here from a sheet while the sync was running.
+      if (target && byMap && wasOnSheet(target)) return session;
       if (typeof target?.url === 'string' && target.url.startsWith('blob:')) {
         try { URL.revokeObjectURL(target.url); } catch (err) {
           console.warn(`removeCandidate: revoke failed for ${photoId}:`, err);
         }
       }
       const without = removeCandidatePure(session, photoId);
-      const next = target && !byMap ? rememberRemovedPhoto(without, target, target.flag ?? 'pick') : without;
+      const next = target && !byMap ? rememberRemovedPhoto(without, target, target.flag ?? 'pick', keptOffWhenRemovedFromTray(session, target)) : without;
       referencedElsewhere = isPhotoReferencedInSession(next, photoId);
       return next;
     });
@@ -1512,7 +1515,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         }
         next = removeCandidatePure(next, id);
         // As in `removeCandidate`: photos from the map would come back.
-        if (target) next = rememberRemovedPhoto(next, target, target.flag ?? 'pick');
+        if (target) next = rememberRemovedPhoto(next, target, target.flag ?? 'pick', keptOffWhenRemovedFromTray(session, target));
       }
       // Only delete the OPFS files that no other container references —
       // protects against a promotion racing the delete (PR #62 review IMP-2).

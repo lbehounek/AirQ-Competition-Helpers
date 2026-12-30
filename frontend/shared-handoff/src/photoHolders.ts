@@ -10,8 +10,12 @@
 // FILE of the session could be read at all is for the caller, who must keep the
 // photo when it could not.
 
-/** Where the editor has a photo; `removed` = taken away by the user, but can be returned. */
-export type EditorHolding = 'sheet' | 'candidates' | 'removed';
+/**
+ * Where the editor has a photo. In `candidates` it disappears once the map does not send
+ * it; `aside` is there as well, but it has been on a sheet, so it stays. `removed` = taken
+ * away by the user, but can be returned.
+ */
+export type EditorHolding = 'sheet' | 'candidates' | 'aside' | 'removed';
 
 /** Property `key` of anything; `undefined` for what is not an object. */
 const at = (value: unknown, key: string): unknown =>
@@ -29,7 +33,13 @@ export function whereEditorHolds(editorSession: unknown, photoId: string): Edito
   const onSheet = ['sets', 'setsTrack', 'setsTurning'].some((sheets) =>
     ['set1', 'set2'].some((set) => lists(at(at(at(editorSession, sheets), set), 'photos'), 'id', photoId)));
   if (onSheet) return 'sheet';
-  if (lists(at(at(editorSession, 'candidates'), 'photos'), 'id', photoId)) return 'candidates';
+  const tray = at(at(editorSession, 'candidates'), 'photos');
+  if (lists(tray, 'id', photoId)) {
+    // The same rule as `wasOnSheet` in the editor.
+    const wasOnSheet = (tray as unknown[]).some((entry) => at(entry, 'id') === photoId
+      && (at(entry, 'keptOff') !== undefined || at(entry, 'returnedFromSet2') === true));
+    return wasOnSheet ? 'aside' : 'candidates';
+  }
   return lists(at(editorSession, 'removedMapPhotos'), 'id', photoId) ? 'removed' : null;
 }
 

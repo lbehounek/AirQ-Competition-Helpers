@@ -19,6 +19,7 @@ import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidateFlag } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
 import { isRemovedMapPhoto } from './mapSyncRules';
+import { endRemovalFromOtherKind, withoutTrayKeys } from './mapWaiting';
 
 type SetKey = 'set1' | 'set2';
 
@@ -37,24 +38,6 @@ const getCandidatePhotos = (s: ApiPhotoSession): ApiPhoto[] =>
   s.candidates?.photos ?? [];
 
 /**
- * Copy of `photo` with the tray-only keys (`flag`, `returnedFromSet2`)
- * *removed* — not set to `undefined`. The distinction matters: the keys are
- * absent on every slotted photo on disk, and `JSON.stringify` would drop an explicit `undefined`
- * anyway, so deleting keeps in-memory and persisted shapes identical.
- *
- * Written as an explicit `delete` on a shallow copy rather than the usual
- * `const { flag: _flag, ...rest } = photo` idiom because that idiom needs a
- * binding nobody reads, and this repo's `no-unused-vars` config only exempts
- * `_`-prefixed *parameters* (`argsIgnorePattern`), not variables.
- */
-const withoutTrayKeys = (photo: ApiPhoto): Omit<ApiPhoto, 'flag' | 'returnedFromSet2'> => {
-  const stripped = { ...photo };
-  delete stripped.flag;
-  delete stripped.returnedFromSet2;
-  return stripped;
-};
-
-/**
  * Flag of a photo going from a slot back to the tray. The user's own photos become
  * a plain 'pick'. A map photo gets the category of the sheet it leaves, as when the
  * import finds no room for it: with a plain 'pick' it would stop counting among
@@ -69,6 +52,16 @@ export const flagOnReturn = (photo: ApiPhoto, session: ApiPhotoSession): Candida
   if (session.mapNotMeasured?.includes(photo.id)) return 'pick-turning';
   return session.mode === 'turningpoint' ? 'pick-turning' : 'pick-track';
 };
+
+/**
+ * A photo the user moves from a sheet on screen to the tray. A map photo also remembers
+ * that it was his decision, so that the sync leaves it there (`utils/mapWaiting`).
+ */
+const putAside = (photo: ApiPhoto, session: ApiPhotoSession): ApiPhoto => ({
+  ...photo,
+  flag: flagOnReturn(photo, session),
+  ...(photo.id.startsWith(PM_PHOTO_ID_PREFIX) ? { keptOff: session.mode } : {}),
+});
 
 /**
  * Promote a candidate photo into a slot. If the slot index is currently
@@ -101,7 +94,7 @@ export function promoteCandidateToSlot(
     // Swap: displaced slot photo returns to the tray as a pick.
     const displaced = photos[slotIndex];
     photos[slotIndex] = promoted;
-    const demoted: ApiPhoto = { ...displaced, flag: flagOnReturn(displaced, session) };
+    const demoted = putAside(displaced, session);
     return bumpVersion({
       ...session,
       sets: { ...session.sets, [setKey]: { ...set, photos } },
@@ -161,7 +154,7 @@ export function demoteSlotToCandidate(
   if (photo.isPlaceholder) return session;
 
   const remainingSlotPhotos = set.photos.filter((p) => p.id !== photoId);
-  const demoted: ApiPhoto = { ...photo, flag: flagOnReturn(photo, session) };
+  const demoted = putAside(photo, session);
 
   return bumpVersion({
     ...session,
@@ -299,7 +292,11 @@ export function routeImportedPickIntoSets(
   // Removed by the user, possibly while this very sync was reading the picture
   // (2026-12-29). Decided here, on the live session, as everything about the import.
   if (isRemovedMapPhoto(session, photo.id)) {
-    return { session, placement: 'none', revokeUrl: photo.url };
+    const back = endRemovalFromOtherKind(session, photo.id, targetMode);
+    if (!back) return { session, placement: 'none', revokeUrl: photo.url };
+    // The edits of the removed one, everything else as the map sends it today.
+    const { url, filename, label, flag } = photo;
+    return routeImportedPickIntoSets(back.session, { ...back.photo, url, filename, label, flag }, targetMode, isPrecision, desiredSet);
   }
 
   const capacity = getGridCapacity({

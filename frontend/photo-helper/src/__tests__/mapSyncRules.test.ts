@@ -5,6 +5,7 @@ import {
   applyMapPicks, blockedMapMoves, rememberRemovedPhoto, returnRemovedPhotos, settlePlacement,
   type MapPickWish,
 } from '../utils/mapSyncRules';
+import { keptOffWhenRemovedFromTray } from '../utils/mapWaiting';
 import { makeCanvasState } from './support/testHelpers';
 
 const photo = (id: string, extra: Partial<ApiPhoto> = {}): ApiPhoto =>
@@ -121,11 +122,71 @@ describe('applyMapPicks: placed photos', () => {
   });
 });
 
+describe('applyMapPicks: photos waiting in Candidates (2026-12-29)', () => {
+  const waiting = (id: string, extra: Partial<ApiPhoto> = {}) => photo(id, { flag: 'pick-track', ...extra });
+  const tray = (s: ApiPhotoSession) => (s.candidates?.photos ?? []).map(p => p.id);
+  /** Set 2 is full, pm-w waits for it, and the map takes pm-a from it. */
+  const madeRoom = (extra: Partial<ApiPhoto> = {}, rest: Partial<ApiPhotoSession> = {}) => {
+    const start = session({ sets: sheets([], [photo('pm-a'), ...photos(8, 'own')]), candidates: { photos: [waiting('pm-w', extra)] }, ...rest });
+    const first = sync(start, [wish('pm-a', 'set2'), wish('pm-w', 'set2')]).session;
+    return sync(first, [wish('pm-a', 'set1'), wish('pm-w', 'set2')]);
+  };
+
+  it('gets the room a move makes, without the keys of Candidates, also in the stored sheets', () => {
+    const { session: next, moved } = madeRoom({ canvasState: makeCanvasState({ scale: 3 }) });
+    expect(moved).toBe(2);
+    expect(ids(next)[1].at(-1)).toBe('pm-w');
+    expect(next.sets.set2.photos.at(-1)).toMatchObject({ url: 'blob:pm-w', canvasState: { scale: 3 } });
+    expect(next.sets.set2.photos.at(-1)).not.toHaveProperty('flag');
+    expect(tray(next)).toEqual([]);
+    expect(next.setsTrack).toBe(next.sets);
+  });
+
+  it.each<[string, Partial<ApiPhoto>, Partial<ApiPhotoSession>]>([
+    ['put aside by the user', { keptOff: 'track' }, {}],
+    ['from precision\'s set 2', { returnedFromSet2: true }, {}],
+    ['a turning point', { flag: 'pick-turning' }, { mapNotMeasured: ['pm-w'] }],
+  ])('not one %s', (_what, extra, rest) => {
+    const { session: next, moved } = madeRoom(extra, rest);
+    expect(moved).toBe(1);
+    expect(tray(next)).toEqual(['pm-w']);
+  });
+
+  it('one taken off the OTHER kind of sheet waits for this one like any other', () => {
+    expect(tray(madeRoom({ keptOff: 'turningpoint' }).session)).toEqual([]);
+  });
+
+  it('gets one chance per changed wish: room made later by the user is his', () => {
+    const start = session({ sets: sheets(photos(9, 'own'), photos(9, 'oth')), candidates: { photos: [waiting('pm-w')] } });
+    const first = sync(start, [wish('pm-w', 'set1')]).session;
+    const refused = sync(first, [wish('pm-w', 'set2')]).session;
+    expect(tray(refused)).toEqual(['pm-w']);
+    const room = { ...refused, sets: sheets(photos(9, 'own'), photos(5, 'oth')) };
+    expect(tray(sync(room, [wish('pm-w', 'set2')]).session)).toEqual(['pm-w']);
+    expect(ids(sync(room, [wish('pm-w', 'set1')]).session)[0]).not.toContain('pm-w');
+  });
+
+  it('the split is taken back: it goes where there is room', () => {
+    const start = session({ sets: sheets(photos(9, 'own'), photos(2, 'oth')), candidates: { photos: [waiting('pm-w')] } });
+    const first = sync(start, [wish('pm-w', 'set1')]).session;
+    expect(tray(first)).toEqual(['pm-w']);
+    const { session: next } = sync(first, [wish('pm-w')]);
+    expect(ids(next)[1].at(-1)).toBe('pm-w');
+    expect(sync(next, [wish('pm-w')]).session).toBe(next);
+  });
+
+  it('precision has nowhere to put it', () => {
+    const start = session({ sets: sheets(photos(3, 'own')), candidates: { photos: [waiting('pm-w')] } });
+    const first = sync(start, [wish('pm-w', 'set1')], true).session;
+    expect(tray(sync(first, [wish('pm-w', 'set2')], true).session)).toEqual(['pm-w']);
+  });
+});
+
 describe('removed photos', () => {
   const taken = photo('pm-x', { label: 'C', returnedFromSet2: true, canvasState: makeCanvasState({ scale: 2 }) });
 
   it('is remembered with its edits, without the dead link and the protection of a placed photo', () => {
-    const [remembered] = rememberRemovedPhoto(session(), taken, 'pick-track').removedMapPhotos!;
+    const [remembered] = rememberRemovedPhoto(session(), taken, 'pick-track', 'track').removedMapPhotos!;
     expect(remembered).toMatchObject({ id: 'pm-x', url: '', flag: 'pick-track', label: 'C', canvasState: { scale: 2 } });
     expect(remembered).not.toHaveProperty('returnedFromSet2');
   });
@@ -135,11 +196,21 @@ describe('removed photos', () => {
     ['still on a sheet of the other mode', session({ setsTurning: sheets([taken]) }), taken],
     ['no longer sent by the map', session({ mapPicks: [{ photoId: 'pm-x', sent: false }] }), taken],
   ])('is not remembered when %s', (_why, from, what) => {
-    expect(rememberRemovedPhoto(from, what, 'pick-track')).toBe(from);
+    expect(rememberRemovedPhoto(from, what, 'pick-track', 'track')).toBe(from);
+  });
+
+  it('from Candidates: what the removal is about (2026-12-29)', () => {
+    const turning = session({ mapNotMeasured: ['pm-x'] });
+    // Taken off the track sheet and thrown away with those sheets on screen: no track photo.
+    expect(keptOffWhenRemovedFromTray(turning, { ...taken, keptOff: 'track' })).toBe('track');
+    // Thrown away among the turning points: no turning point either.
+    expect(keptOffWhenRemovedFromTray({ ...turning, mode: 'turningpoint' }, { ...taken, keptOff: 'track' })).toBe('turningpoint');
+    expect(keptOffWhenRemovedFromTray(turning, taken)).toBe('turningpoint');
+    expect(keptOffWhenRemovedFromTray(session(), taken)).toBe('track');
   });
 
   it('is forgotten when the map stops sending it, and only then', () => {
-    const removed = rememberRemovedPhoto(rememberRemovedPhoto(session(), taken, 'pick-track'), photo('pm-y'), 'pick-track');
+    const removed = rememberRemovedPhoto(rememberRemovedPhoto(session(), taken, 'pick-track', 'track'), photo('pm-y'), 'pick-track', 'track');
     const kept = sync(removed, [wish('pm-x'), wish('pm-y')]);
     expect(kept.forgotten).toEqual([]);
     const less = sync(kept.session, [wish('pm-y')]);
@@ -149,7 +220,7 @@ describe('removed photos', () => {
   });
 
   it('comes back with today\'s category, also without its picture', () => {
-    const removed = rememberRemovedPhoto(rememberRemovedPhoto(session({ mapNotMeasured: ['pm-x'] }), taken, 'pick-track'), photo('pm-y'), 'pick-turning');
+    const removed = rememberRemovedPhoto(rememberRemovedPhoto(session({ mapNotMeasured: ['pm-x'] }), taken, 'pick-track', 'track'), photo('pm-y'), 'pick-turning', 'turningpoint');
     const back = returnRemovedPhotos(removed, new Map([['pm-x', 'blob:new']]));
     expect(back.candidates!.photos).toMatchObject([
       { id: 'pm-x', url: 'blob:new', flag: 'pick-turning', canvasState: { scale: 2 } },

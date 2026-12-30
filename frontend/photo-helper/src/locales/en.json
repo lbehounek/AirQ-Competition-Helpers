@@ -317,12 +317,23 @@
     "title": "Photos from the map are missing on the sheet",
     "inCandidates": "Photos marked on the map as turning points are waiting in Candidates. Number of photos: {{count}}.",
     "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Drag them from there to Candidates and then onto the turning-point sheet.",
+    "removed": "You removed some photos from a track sheet, and the map now marks them as turning points. Number of photos: {{count}}. Under Candidates, click Return to Candidates and then drag them onto the turning-point sheet.",
     "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
     "back": "Go back",
     "exportAnyway": "Export anyway",
     "titleUnmarked": "Photos on the sheet are not turning points on the map",
     "unmarked": "These photos are no longer marked as turning points on the map, but the PDF will label them as such:",
     "unmarkedHint": "If they do not belong on the sheet, remove them or drag them to Candidates."
+  },
+  "trackWaiting": {
+    "message": "These track photos from the map are on no sheet. They wait in Candidates and will not be printed: {{files}}. Drag them onto a sheet. If it is full, make room on it first. Delete the photos you do not want to print in Candidates.",
+    "title": "Track photos from the map are missing on the sheets",
+    "consequence": "These photos are picked on the map as track photos, but they will not be in the PDF.",
+    "inTray": "They wait in Candidates. Drag them from there onto a sheet, or delete them there:",
+    "onTurningSheets": "They are on the turning-point sheets. Drag them from there to Candidates and then onto a track sheet:",
+    "removed": "You removed them from a turning-point sheet. Under Candidates, click Return to Candidates and then drag them onto a sheet:",
+    "back": "Go back",
+    "exportAnyway": "Export anyway"
   },
   "mapChanges": {
     "title": "The photos on the sheets have changed to match the map",
