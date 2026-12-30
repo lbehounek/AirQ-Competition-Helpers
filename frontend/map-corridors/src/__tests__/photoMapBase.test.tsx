@@ -18,7 +18,7 @@ import { useMapStyle } from '../hooks/useMapStyle'
 const chosen = vi.fn()
 function PhotoMap() {
   const [id] = useMapStyle({ preferredId: 'mapy-basic', onChange: chosen })
-  return <MapProviderView mapStyle={getStyleForId(id)} mapStyleId={id satisfies MapStyleId} />
+  return <MapProviderView mapStyle={getStyleForId(id)} mapStyleId={id satisfies MapStyleId} onReload={() => {}} />
 }
 const tileFails = (source: string, status?: number) => act(() => seen.map!.onError({ sourceId: source, tile: {}, error: { status, message: 'https://example.com/?apikey=secret' } }))
 

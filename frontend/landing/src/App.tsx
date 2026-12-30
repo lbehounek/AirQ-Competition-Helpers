@@ -58,7 +58,9 @@ const counted = (t: Translate, kind: Fact['kind'], key: string, count: number): 
 function mapFacts(t: Translate, map: MapProgress | null): Fact[] {
   if (!map) return [{ kind: 'info', text: t('progress.unknown') }]
   return [
-    map.hasRoute ? { kind: 'done', text: t('progress.route') } : { kind: 'info', text: t('progress.noRoute') },
+    ...(map.hasRoute ? [{ kind: 'done' as const, text: t('progress.route') }] : []),
+    ...(map.hasDraft ? [{ kind: 'todo' as const, text: t(map.hasRoute ? 'progress.draftChange' : 'progress.draft') }] : []),
+    ...(map.hasRoute || map.hasDraft ? [] : [{ kind: 'info' as const, text: t('progress.noRoute') }]),
     ...(map.placed + map.withoutPosition === 0 ? [{ kind: 'info' as const, text: t('progress.noPhotos') }] : []),
     ...counted(t, 'done', 'placed', map.placed),
     ...counted(t, 'todo', 'withoutPosition', map.withoutPosition),
@@ -483,7 +485,7 @@ function LandingMain() {
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ alignItems: 'stretch' }}>
                 {card('map', 1, mapFacts(t, shown!.map), <RoutePicture sketch={shown!.map?.sketch ?? null} />,
-                  shown!.map && (shown!.map.hasRoute || shown!.map.placed + shown!.map.withoutPosition > 0))}
+                  shown!.map && (shown!.map.hasRoute || shown!.map.hasDraft || shown!.map.placed + shown!.map.withoutPosition > 0))}
                 {card('editor', 2, editorFacts(t, shown!.editor), <PhotosPicture thumbs={shown!.thumbs} />,
                   shown!.editor && shown!.editor.track + shown!.editor.turning + shown!.editor.waiting > 0)}
               </Stack>

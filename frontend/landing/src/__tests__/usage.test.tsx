@@ -79,7 +79,7 @@ const typeName = async (value: string) => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
-const FIRST_VISIT = /Začít umístěním fotek|Start with photo placement/
+const FIRST_VISIT = /Začít tratí|Start with the course/
 
 describe('the start page', { timeout: 60_000 }, () => {
   it('reports a new competition by the number of them, never by its name', async () => {

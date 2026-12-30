@@ -15,7 +15,7 @@ async function prepare(context: BrowserContext, baseURL: string) {
   await context.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin, (route) =>
     route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG }))
   await context.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
+    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
   })
 }
 /** A browser that only knows downloads, as Firefox and Safari. */

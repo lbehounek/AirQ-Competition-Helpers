@@ -343,6 +343,10 @@ function App({ recordedDiscipline = null }: AppProps) {
     return saveEverything()
   }, [whenCourseChanged, whenPhotosImported, saveEverything])
   useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
+  /** For parts of the app that an update has replaced meanwhile. When saving fails, the page stays. */
+  const handleReload = useCallback(() => {
+    void finishAndSave().then(saved => { if (saved) window.location.reload() })
+  }, [finishAndSave])
   /** The dialog for saving the competition to a file is open. */
   const [savingToFile, setSavingToFile] = useState(false)
 
@@ -822,6 +826,7 @@ function App({ recordedDiscipline = null }: AppProps) {
               onProvisionalDrag={handleProvisionalDrag}
               onProvisionalCommit={handleProvisionalCommit}
               onProvisionalCancel={handleProvisionalCancel}
+              onReload={handleReload}
             />
             {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. */}
             <NoGpsTray

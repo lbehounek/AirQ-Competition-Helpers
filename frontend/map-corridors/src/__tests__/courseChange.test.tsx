@@ -1,0 +1,495 @@
+/**
+ * Changing and replacing the course of a competition (2026-12-30): what the user is asked,
+ * what is stored, and the way back. The real App, storage in memory, translations and the
+ * whole computation run here. Replaced are the two maps, whose callbacks the tests call, the
+ * photo panel, and the decoding of image files.
+ */
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  declaredLegs, insertPoint, keepAllStraight, keepStraight, movePoint, pointNames, removePoint, settled, type CourseDrawing, type LngLat, type SettledDrawing,
+} from '@airq/shared-route-network'
+import type { DrawingModeProps } from '../drawing'
+import type { MapProviderView } from '../map/MapProviderView'
+import type { PhotoListPanel } from '../components/PhotoListPanel'
+
+const latest: { map?: Parameters<typeof MapProviderView>[0]; panel?: Parameters<typeof PhotoListPanel>[0]; drawing?: DrawingModeProps } = {}
+vi.mock('../drawing', () => ({ DrawingMode: (props: DrawingModeProps) => { latest.drawing = props; return <div data-testid="drawing" /> } }))
+vi.mock('../map/MapProviderView', () => ({ MapProviderView: (props: Parameters<typeof MapProviderView>[0]) => { latest.map = props; return <div data-testid="photo-map" /> } }))
+vi.mock('../components/PhotoListPanel', () => ({ PhotoListPanel: (props: Parameters<typeof PhotoListPanel>[0]) => { latest.panel = props; return null } }))
+vi.mock('../components/NoGpsTray', () => ({ NoGpsTray: () => null }))
+vi.mock('../onboarding/mapCorridorsTour', () => ({ startMapCorridorsTour: () => {}, markTourSeen: () => {}, scheduleAutoStartTour: () => () => {} }))
+vi.mock('../photoImport/importPhotoFiles', () => ({
+  importPhotoFiles: async (files: File[]) => ({
+    ok: files.map((file) => ({
+      photoId: `pm-${file.name}`, file, thumbnail: new Blob(['thumb']), contentHash: `hash-${file.name}`,
+      exif: { capturedAt: { lng: 14, lat: 50 } },
+    })),
+    failed: [],
+  }),
+}))
+const track = vi.hoisted(() => vi.fn())
+vi.mock('@airq/shared-usage', async (original) => ({ ...await original<object>(), track }))
+
+import { competitionTab } from '@airq/shared-storage'
+import {
+  asked, button, choose, click, editorText, fixture, isAsking, kmlFile, openApp, photo, putCompetition, putEditor, setUpDisk, settle,
+  storedOriginal, storedPicks, storedSession, storedText, tearDownDisk,
+} from './support/courseApp'
+
+configure({ asyncUtilTimeout: 8000 })
+vi.setConfig({ testTimeout: 40_000 })
+
+beforeEach(() => setUpDisk())
+afterEach(() => {
+  cleanup()
+  tearDownDisk()
+  track.mockReset()
+  for (const key of Object.keys(latest)) delete latest[key as keyof typeof latest]
+})
+
+const RED = fixture('RED.kml')
+/** A drawing of three points that nothing was made of yet. */
+const DRAFT = settled(keepAllStraight(([[15, 50], [15.2, 50.1], [15.4, 50.1]] as LngLat[]).reduce<CourseDrawing>(
+  (drawing, at, i) => insertPoint(drawing, i, { id: `d${i}`, at }),
+  { version: 1, course: null, points: [], legs: [], rules: null, dataVersion: null },
+)))!
+
+/** By the button in the tools; an unfinished drawing has another one in its banner. */
+const openDrawing = async () => {
+  await act(async () => { fireEvent.click(document.querySelector('[data-tour="draw"]')!) })
+  await screen.findByTestId('drawing')
+  return latest.drawing!
+}
+/** Press "use" in the drawing. The promise is that of the button there. */
+const use = async (drawing: CourseDrawing) => {
+  let outcome: 'pending' | 'done' | 'failed' = 'pending'
+  await act(async () => {
+    void (latest.drawing!.onApply(settled(drawing)!) as Promise<void>).then(() => { outcome = 'done' }, () => { outcome = 'failed' })
+  })
+  await settle()
+  return () => outcome
+}
+/** Move a point by a part of a degree and keep both legs of it straight. */
+const moved = (drawing: CourseDrawing, index: number, by: number): SettledDrawing => {
+  const { id, at: [lng, lat] } = drawing.points[index]
+  return settled([index - 1, index].filter((leg) => leg >= 0 && leg < drawing.legs.length)
+    .reduce(keepStraight, movePoint(drawing, id, [lng + by, lat])))!
+}
+/** Another point halfway in a leg, both halves straight. */
+const withPointIn = (drawing: CourseDrawing, leg: number): SettledDrawing => {
+  const [a, b] = [drawing.points[leg].at, drawing.points[leg + 1].at]
+  const made = insertPoint(drawing, leg + 1, { id: 'new', at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] })
+  return settled([leg, leg + 1].reduce(keepStraight, made))!
+}
+const namesOf = ({ geojson }: { geojson?: unknown }) =>
+  (geojson as { features: { geometry: { type: string }; properties?: { name?: string } }[] }).features
+    .filter(({ geometry }) => geometry.type === 'Point').map(({ properties }) => properties?.name)
+const pointAt = async (index: number) => (await openDrawing()).initial.points[index].at
+const confirm = async () => {
+  await click(/^(Použít změnu|Nahradit trať|Vrátit trať)$/)
+  await settle()
+}
+
+describe('a course from a file, opened for editing', () => {
+  it.each(['RED.kml', 'RED_SC.kml', 'MZB_2026_RED.kml', 'RF_RED.kml'])('%s: using it without a change writes nothing', async (name) => {
+    await putCompetition(fixture(name))
+    await openApp()
+    const { initial } = await openDrawing()
+    expect(initial.points.length).toBeGreaterThan(5)
+    const before = await storedText()
+    // A leg the file has no track for has to be decided first; nothing can be used before.
+    if (!settled(initial)) return expect(name).toBe('MZB_2026_RED.kml')
+    const outcome = await use(initial)
+    expect(outcome()).toBe('done')
+    expect(isAsking()).toBe(false)
+    expect(await storedText()).toBe(before)
+    // Closed, with the same map as before and nothing to take back.
+    expect(screen.getByTestId('photo-map')).toBeInTheDocument()
+    expect(screen.queryByTestId('course-undo')).toBeNull()
+  })
+
+  it.each(['RED.kml', 'RED_SC.kml', 'MZB_2026_RED.kml'])('%s: one moved point keeps the names, the other points and the legs nobody touched', async (name) => {
+    await putCompetition(fixture(name))
+    await openApp()
+    const { initial } = await openDrawing()
+    const all = keepOpen(initial)
+    await use(moved(all, 2, 0.01))
+    // The first change of a file: its lines and styles will not be in the export any more.
+    expect((await asked()).at(-1) ?? '').toBeTruthy()
+    expect((await asked()).join()).toContain('styly a poznámky z původního souboru')
+    await confirm()
+
+    const now = await storedSession()
+    expect(now.drawing!.points.map(({ id }) => id)).toEqual(initial.points.map(({ id }) => id))
+    expect(pointNames(now.drawing!)).toEqual(pointNames(initial))
+    expect([...namesOf(now)].sort()).toEqual([...namesOf({ geojson: await originalPoints(name) })].sort())
+    const legs = declaredLegs(now.geojson!).map(({ line }) => line)
+    initial.legs.forEach(({ line, state }, i) => { if (i !== 1 && i !== 2 && state === 'done') expect(legs[i]).toEqual(line) })
+    expect(await storedOriginal()).toBeNull()
+  })
+
+  /** Legs without a track of their own, decided as straight. */
+  const keepOpen = (drawing: CourseDrawing) => drawing.legs.reduce((made, { state }, i) => (state === 'done' ? made : keepStraight(made, i)), drawing)
+  const originalPoints = async (name: string) => {
+    const { parseTextToGeoJSON } = await import('../parsers/detect')
+    return parseTextToGeoJSON(fixture(name), name)
+  }
+
+  it('goes back exactly, with the original file, and forth again', async () => {
+    await putCompetition(RED)
+    await openApp()
+    const before = await storedSession()
+    await use(moved((await openDrawing()).initial, 2, 0.01))
+    await confirm()
+    const changed = await storedSession()
+    expect(screen.getByTestId('course-undo')).toHaveTextContent('Už vytištěné listy a PDF neplatí.')
+
+    await click(/Vrátit předchozí trať/)
+    await settle()
+    expect(isAsking()).toBe(false)
+    const back = await storedSession()
+    expect(back.geojson).toEqual(before.geojson)
+    expect(back.leftSegments).toEqual(before.leftSegments)
+    expect(back.drawing ?? null).toBeNull()
+    expect(await storedOriginal()).toBe(RED)
+
+    await click(/Vrátit změnu/)
+    await settle()
+    expect((await storedSession()).geojson).toEqual(changed.geojson)
+    expect((await storedSession()).drawing).toEqual(changed.drawing)
+  })
+
+  it('keeps new rules without touching the course or its file', async () => {
+    await putCompetition(RED)
+    await openApp()
+    const before = await storedSession(), { initial } = await openDrawing()
+    await use({ ...initial, rules: { kind: 'fai', discipline: 'rally' } as SettledDrawing['rules'] })
+    const now = await storedSession()
+    expect(now.drawing!.rules).toEqual({ kind: 'fai', discipline: 'rally' })
+    expect(now.geojson).toEqual(before.geojson)
+    expect(await storedOriginal()).toBe(RED)
+    expect(screen.queryByTestId('course-undo')).toBeNull()
+  })
+
+  it('is drawn anew over the old line when it has no start', async () => {
+    const line = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><LineString><coordinates>15,50 15.2,50.1 15.4,50.1</coordinates></LineString></Placemark></Document></kml>`
+    await putCompetition(line)
+    await openApp()
+    const { initial, behind } = await openDrawing()
+    expect(initial.points).toEqual([])
+    expect(initial.course).toEqual(expect.any(String))
+    expect(JSON.stringify(behind)).toContain('LineString')
+    await use(DRAFT)
+    expect(await asked()).toEqual(['1 další čára z původního souboru z mapy zmizí.', 'V exportu KML už nebudou styly a poznámky z původního souboru.'])
+  })
+})
+
+describe('the question about a changed course', () => {
+  /** A photo on the leg after TP 1, one near the end, and the course opened for editing. */
+  async function openWithPhotos(more: object = {}) {
+    const route = await putCompetition(RED)
+    const points = (route!.exactPoints as unknown as { features: { geometry: { coordinates: LngLat } }[] }).features.map(({ geometry }) => geometry.coordinates)
+    const between = (i: number): LngLat => [(points[i][0] + points[i + 1][0]) / 2, (points[i][1] + points[i + 1][1]) / 2]
+    await putCompetition(RED, {
+      markers: [
+        photo('a', ...between(1), { label: 'A' }), photo('b', ...between(4), { label: 'B' }),
+        photo('t', points[4][0], points[4][1], { name: 'tp4.jpg', flag: 'pick-turning' }),
+      ],
+      ...more,
+    })
+    await openApp()
+    return points
+  }
+
+  it('says what happens to the photos, and leaves them where they are', async () => {
+    await openWithPhotos()
+    const before = await storedSession()
+    await use(moved((await openDrawing()).initial, 1, 0.08))
+    const lines = await asked()
+    expect(lines).toContain('1 fotka je teď mimo koridor: A')
+    expect(lines.join()).toMatch(/vzdálenost v odpovědním listu/)
+    expect(screen.getByRole('dialog')).toHaveTextContent('Fotky zůstanou, kde jsou.')
+    // Nothing is stored before the answer.
+    expect((await storedSession()).geojson).toEqual(before.geojson)
+    await confirm()
+    expect((await storedSession()).markers).toEqual(before.markers)
+  })
+
+  it('goes back to the drawing when the user does not agree', async () => {
+    await openWithPhotos()
+    const before = await storedText()
+    const outcome = await use(moved((await openDrawing()).initial, 2, 0.08))
+    expect(outcome()).toBe('pending')
+    await click(/Zpět ke kreslení/)
+    expect(outcome()).toBe('done')
+    expect(screen.getByTestId('drawing')).toBeInTheDocument()
+    expect(await storedText()).toBe(before)
+  })
+
+  it('takes the start of set 2 along with its point, and the names of photos when asked to', async () => {
+    await openWithPhotos({ setBreakWaypointName: 'TP 4' })
+    await putEditor(['SP - TP3', 'TP4 - FP'])
+    const editor = await editorText()
+    await use(withPointIn((await openDrawing()).initial, 1))
+    const lines = await asked()
+    expect(lines).toContain('TP 2 až TP 5 jsou teď TP 3 až TP 6')
+    expect(lines).toContain('Název tp4.jpg teď znamená jiný bod')
+    expect(lines).toContain('V editoru je v nadpisu listu TP4, teď je to TP 5.')
+    // The older copy of the same sheets is not what is printed.
+    expect(lines.join()).not.toContain('TP 1')
+    expect(screen.getByRole('checkbox', { name: /tp4\.jpg → tp5/ })).toBeChecked()
+    await confirm()
+    const now = await storedSession()
+    expect(now.setBreakWaypointName).toBe('TP 5')
+    expect(now.markers.find(({ id }) => id === 't')!.displayName).toMatch(/^tp5/)
+    expect(await editorText(), 'the editor owns its titles').toBe(editor)
+
+    // Back again, but a photo the user has renamed meanwhile keeps his name.
+    await act(async () => { latest.panel!.onPhotoRename!('t', 'kostel') })
+    await click(/Vrátit předchozí trať/)
+    await settle()
+    const back = await storedSession()
+    expect(back.setBreakWaypointName).toBe('TP 4')
+    expect(back.markers.find(({ id }) => id === 't')!.displayName).toBe('kostel')
+  })
+
+  it('leaves the names alone when that is switched off, and gives them back otherwise', async () => {
+    await openWithPhotos()
+    await use(withPointIn((await openDrawing()).initial, 1))
+    await asked()
+    fireEvent.click(screen.getByRole('checkbox'))
+    await confirm()
+    expect((await storedSession()).markers.find(({ id }) => id === 't')!.displayName).toBeUndefined()
+    await click(/Vrátit předchozí trať/)
+    await settle()
+    await use(withPointIn((await openDrawing()).initial, 1))
+    await asked()
+    await confirm()
+    await click(/Vrátit předchozí trať/)
+    await settle()
+    const back = (await storedSession()).markers.find(({ id }) => id === 't')!
+    expect(back.displayName ?? back.name).toBe('tp4.jpg')
+  })
+
+  it('asks for another start of set 2 when its point is gone', async () => {
+    await openWithPhotos({ setBreakWaypointName: 'TP 2' })
+    const { initial } = await openDrawing()
+    await use(settled(keepStraight(removePoint(initial, initial.points[2].id), 1))!)
+    expect(await asked()).toContain('Druhá sada začínala v TP 2, který už není. Vyberte začátek znovu.')
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    const choices = within(screen.getByRole('listbox')).getAllByRole('option').map(({ textContent }) => textContent)
+    expect(choices).toEqual(['Vybrat později', 'TP 1', 'TP 2', 'TP 3', 'TP 4'])
+    fireEvent.click(screen.getByRole('option', { name: 'TP 3' }))
+    await confirm()
+    expect((await storedSession()).setBreakWaypointName).toBe('TP 3')
+  })
+
+  it('is asked again when the photos have changed meanwhile, and only then', async () => {
+    await openWithPhotos()
+    const [, , near] = await openWithPhotosAgain()
+    await use(moved(latest.drawing!.initial, 2, 0.08))
+    expect(await asked()).toContain('1 fotka je teď mimo koridor: A')
+    // Another tab of the same page cannot do this, but an import still running can.
+    await act(async () => { await addPhoto(near) })
+    await confirm()
+    expect(await asked()).toContain('2 fotky jsou teď mimo koridor: A, C')
+    await confirm()
+    expect(isAsking()).toBe(false)
+    expect((await storedSession()).markers).toHaveLength(4)
+  })
+  /** The drawing opened over the photos, with a place near TP 2 on the old course. */
+  const openWithPhotosAgain = async () => {
+    const at = await pointAt(2), next = latest.drawing!.initial.points[3].at
+    return [null, null, [(at[0] * 3 + next[0]) / 4, (at[1] * 3 + next[1]) / 4] as LngLat] as const
+  }
+  /** The photo map is not mounted while drawing; its callback is still that of the App. */
+  const addPhoto = async ([lng, lat]: LngLat) => {
+    latest.map!.onMarkerAdd!(lng, lat)
+    await new Promise((done) => setTimeout(done, 20))
+    const { markers } = await storedSession(), { id } = markers.at(-1)!
+    latest.map!.onPhotoIncludeTrack!(id)
+    latest.map!.onMarkerLabelChange!(id, 'C')
+    await new Promise((done) => setTimeout(done, 20))
+  }
+})
+
+describe('a file over drawn work', () => {
+  // The user's case (2026-12-30): an old KML dropped by mistake on an unfinished course.
+  it('asks before it replaces a draft, even without photos', async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    expect(screen.getByTestId('course-draft')).toHaveTextContent('Máte rozkreslenou trať.')
+    await choose(kmlFile('RED.kml'))
+    expect(await asked()).toEqual(['Zahodí se trať, kterou máte rozkreslenou.'])
+    expect(screen.getByRole('dialog')).toHaveTextContent('Nahradit rozkreslenou trať souborem?')
+    await click(/Nechat, jak je/)
+    await settle()
+    expect((await storedSession()).drawingDraft).toEqual(DRAFT)
+    expect((await storedSession()).geojson).toBeNull()
+
+    await choose(kmlFile('RED.kml'))
+    await asked()
+    await confirm()
+    expect((await storedSession()).drawingDraft).toBeUndefined()
+    expect(namesOf(await storedSession())).toContain('TP 5')
+
+    await click(/Vrátit rozkreslenou trať/)
+    await settle()
+    expect((await storedSession()).drawingDraft).toEqual(DRAFT)
+    expect((await storedSession()).geojson).toBeNull()
+  })
+
+  it('asks before it replaces a drawn course, and is asked nothing for a plain file', async () => {
+    await putCompetition(RED)
+    await openApp()
+    await choose(kmlFile('RED_SC.kml'))
+    await screen.findByTestId('course-undo')
+    expect(isAsking()).toBe(false)
+
+    await use(moved((await openDrawing()).initial, 2, 0.01))
+    await confirm()
+    await choose(kmlFile('RED.kml'))
+    expect(await asked()).toContain('Trať nakreslenou v aplikaci nahradí jiná.')
+  })
+
+  it('closes the drawing it has replaced, and only then', async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await openDrawing()
+    // The tools of the map are away, so the file comes by a drop.
+    const drop = () => act(async () => {
+      fireEvent.drop(screen.getByTestId('drawing').parentElement!, { dataTransfer: { types: ['Files'], files: [kmlFile('RED.kml')], items: [] } })
+    })
+    await drop()
+    await asked()
+    await click(/Nechat, jak je/)
+    expect(screen.getByTestId('drawing')).toBeInTheDocument()
+    await drop()
+    await asked()
+    await confirm()
+    expect(await screen.findByTestId('photo-map')).toBeInTheDocument()
+    // A search that ends after that must not bring the draft back.
+    await act(async () => { await latest.drawing!.onDraft(moved(DRAFT, 1, 0.01)) })
+    expect((await storedSession()).drawingDraft).toBeUndefined()
+  })
+
+  it('a newer file takes the question of the older one away', async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await choose(kmlFile('RED.kml'))
+    await asked()
+    await choose(kmlFile('RED_SC.kml'))
+    await settle(100)
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    await confirm()
+    expect(namesOf(await storedSession())).toContain('SC 01')
+    expect(isAsking()).toBe(false)
+  })
+
+  it('does not lose a drawing begun after the change that is taken back', async () => {
+    await putCompetition(RED)
+    await openApp()
+    await choose(kmlFile('RED_SC.kml'))
+    await screen.findByTestId('course-undo')
+    const { initial, onDraft, onClose } = await openDrawing()
+    const begun = moved(initial, 1, 0.01)
+    await act(async () => { await onDraft(begun); onClose() })
+    await click(/Vrátit předchozí trať/)
+    expect(await asked()).toEqual(['Zahodí se trať, kterou máte rozkreslenou.'])
+    await click(/Nechat, jak je/)
+    expect((await storedSession()).drawingDraft).toEqual(begun)
+  })
+})
+
+describe('another tab takes the competition over while the question is open (2026-12-30)', () => {
+  it.each(['file', 'drawing'] as const)('from a %s: it ends at once, with the draft and the picks stored', async (source) => {
+    let handOver: (() => Promise<boolean>) | null = null
+    vi.spyOn(competitionTab, 'onHandOver').mockImplementation((save) => { handOver = save; return () => {} })
+    const course = await putCompetition(RED)
+    const [lng, lat] = (course!.exactPoints as unknown as { features: { geometry: { coordinates: LngLat } }[] }).features[2].geometry.coordinates
+    await putCompetition(RED, { markers: [photo('a', lng, lat, { label: 'A' })], drawingDraft: { ...DRAFT, course: 'other' } })
+    await openApp()
+    const { initial, onDraft } = await openDrawing()
+    const draft = moved(initial, 1, 0.02)
+    await act(async () => { await onDraft(draft) })
+    if (source === 'drawing') await use(draft)
+    else {
+      await act(async () => { latest.drawing!.onClose() })
+      await choose(kmlFile('RED_SC.kml'))
+    }
+    await asked()
+
+    let agreed: boolean | null = null
+    await act(async () => { void handOver!().then((saved) => { agreed = saved }) })
+    await waitFor(() => expect(agreed).toBe(true))
+    expect(isAsking()).toBe(false)
+    const now = await storedSession()
+    expect(now.drawingDraft).toEqual(draft)
+    expect(now.geojson).toEqual(course!.geojson)
+    expect(await storedPicks()).toEqual(['a'])
+  })
+})
+
+describe('the first course, drawn', () => {
+  it('is used without a question, and is not counted as an imported file', async () => {
+    await putCompetition(null)
+    await openApp()
+    const empty = screen.getByTestId('empty-map')
+    fireEvent.click(within(empty).getByRole('button', { name: 'Nakreslit trať' }))
+    await screen.findByTestId('drawing')
+    expect(latest.drawing!.initial.course).toBeNull()
+    await act(async () => { await latest.drawing!.onDraft(DRAFT) })
+    expect((await storedSession()).drawingDraft).toEqual(DRAFT)
+    expect((await use(DRAFT))()).toBe('done')
+    expect(isAsking()).toBe(false)
+    const now = await storedSession()
+    expect(now.drawingDraft).toBeUndefined()
+    expect(namesOf(now)).toEqual(['SP', 'TP 1', 'FP'])
+    expect(now.leftSegments).not.toBeNull()
+    expect(screen.queryByTestId('course-undo')).toBeNull()
+    expect(screen.queryByTestId('empty-map')).toBeNull()
+    expect(track.mock.calls.map(([event]) => event)).not.toContain('route_imported')
+    expect(button('Upravit trať')).toBeEnabled()
+  })
+
+  it('is refused when the computation would have to guess its legs, and nothing changes', async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await openDrawing()
+    const before = await storedText()
+    // The end of the first leg lies far from the point where the second one starts.
+    const torn = { ...DRAFT, legs: [{ ...DRAFT.legs[0], line: [DRAFT.points[0].at, [15.1, 50.05]] }, DRAFT.legs[1]] } as SettledDrawing
+    expect((await use(torn))()).toBe('failed')
+    expect(screen.getByTestId('drawing')).toBeInTheDocument()
+    expect(await storedText()).toBe(before)
+  })
+
+  it('leaves no draft behind when every step was taken back', async () => {
+    await putCompetition(RED)
+    await openApp()
+    const { initial, onDraft } = await openDrawing()
+    await act(async () => { await onDraft(moved(initial, 1, 0.01)) })
+    expect((await storedSession()).drawingDraft).toBeDefined()
+    await act(async () => { await onDraft(initial) })
+    expect((await storedSession()).drawingDraft).toBeUndefined()
+  })
+})
+
+describe('a draft that waits', () => {
+  it('says when the course has changed since, and is thrown away only after a question', async () => {
+    await putCompetition(RED, { drawingDraft: DRAFT })
+    await openApp()
+    const notice = screen.getByTestId('course-draft')
+    expect(notice).toHaveTextContent('trať se od té doby změnila')
+    fireEvent.click(within(notice).getByRole('button', { name: 'Zahodit' }))
+    await click('Nechat')
+    expect((await storedSession()).drawingDraft).toEqual(DRAFT)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(within(notice).getByRole('button', { name: 'Zahodit' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Zahodit' }))
+    await waitFor(() => expect(screen.queryByTestId('course-draft')).toBeNull())
+    await settle()
+    expect((await storedSession()).drawingDraft).toBeUndefined()
+  })
+})

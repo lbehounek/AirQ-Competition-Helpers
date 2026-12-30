@@ -26,7 +26,7 @@ async function prepare(context: BrowserContext, baseURL: string) {
   await context.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin, (route) =>
     route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG }))
   await context.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) {
+    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) {
       window.localStorage.setItem(key, 'e2e')
     }
   })
@@ -36,7 +36,7 @@ async function prepare(context: BrowserContext, baseURL: string) {
 async function createCompetition(page: Page, name: string): Promise<string> {
   await page.goto('/')
   await page.getByRole('textbox').fill(name)
-  await page.getByRole('button', { name: 'Začít umístěním fotek' }).click()
+  await page.getByRole('button', { name: 'Začít tratí' }).click()
   await page.waitForURL((url) => url.pathname === MAP)
   return new URL(page.url()).searchParams.get('competitionId')!
 }
@@ -345,7 +345,7 @@ test('a new competition on the start page leaves the one open elsewhere alone', 
   await press(start, 'Začít novou soutěž')
   await press(start, 'Pokračovat bez uložení')
   await start.getByRole('textbox').fill('Nová')
-  await press(start, 'Začít umístěním fotek')
+  await press(start, 'Začít tratí')
   await start.waitForURL((url) => url.pathname === MAP)
   await isOpen(start)
   await typeTitle(editor, 'SP - TP6')

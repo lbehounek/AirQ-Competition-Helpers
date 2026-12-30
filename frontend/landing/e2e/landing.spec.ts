@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-const START = /^Začít umístěním fotek$|^Start with photo placement$/
+const START = /^Začít tratí$|^Start with the course$/
 const NEW = /^Začít novou soutěž$|^Start a new competition$/
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
 const card = (page: Page, step: 'map' | 'editor') => page.locator(`[data-card="${step}"]`)

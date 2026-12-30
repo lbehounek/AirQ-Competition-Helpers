@@ -13,8 +13,9 @@ import 'driver.js/dist/driver.css';
 
 /** Bumped if the tour changes materially → re-shows once for returning users.
  *  v2: added the keyboard-navigation step (client asked for the map rotation
- *  controls twice — they were shipped but nothing in the app taught them). */
-export const ONBOARDING_KEY = 'airq.mapCorridors.onboarding.v2';
+ *  controls twice — they were shipped but nothing in the app taught them).
+ *  v3: drawing the course (2026-12-30). */
+export const ONBOARDING_KEY = 'airq.mapCorridors.onboarding.v3';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -30,6 +31,10 @@ export function buildTourSteps(t: T): DriveStep[] {
   return [
     // Basics first (most important), then the detailed features.
     centered('welcome'),
+    {
+      element: '[data-tour="draw"]',
+      popover: { title: t('app.tour.draw.title'), description: t('app.tour.draw.body'), side: 'bottom', align: 'start' },
+    },
     {
       element: '[data-tour="import"]',
       popover: {

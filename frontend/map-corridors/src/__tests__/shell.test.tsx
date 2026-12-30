@@ -266,7 +266,7 @@ describe('the language', () => {
     expect(label('editor')).toBe('Photo Editor')
     expect(button('Select KML or photos')).toBeDefined()
     expect(document.documentElement.lang).toBe('en')
-    expect(document.title).toBe('Photo Placement · AirQ')
+    expect(document.title).toBe('Course and photos · AirQ')
     expect(window.localStorage.getItem('app-locale')).toBe('en')
     expect(send.mock.calls).toContainEqual(['language_changed', { language: 'en' }])
   })

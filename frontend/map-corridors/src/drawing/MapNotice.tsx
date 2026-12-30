@@ -8,7 +8,8 @@ import { Alert, Box } from '@mui/material'
 export function MapNotices({ place = 'bottom', children }: { place?: 'bottom' | 'top'; children: ReactNode }) {
   return (
     <Box sx={{
-      position: 'absolute', left: 8, right: 8, [place]: place === 'top' ? 8 : 44, zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75,
+      position: 'absolute', left: 8, right: 8, ...(place === 'top' ? { top: { xs: 56, sm: 8 } } : { bottom: 44 }), // on a phone under the airspace button
+      zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75,
       // Only the notices themselves catch clicks; between them it is still the map.
       pointerEvents: 'none', '& > *': { pointerEvents: 'auto' },
     }}>

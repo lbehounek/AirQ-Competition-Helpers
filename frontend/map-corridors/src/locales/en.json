@@ -1,48 +1,52 @@
 {
   "app": {
-    "title": "Photo Placement",
+    "title": "Course and photos",
     "tour": {
       "next": "Next",
       "prev": "Back",
       "done": "Got it",
       "welcome": {
-        "title": "Welcome to Photo Placement",
+        "title": "Welcome to Course and photos",
         "body": "A quick tour of how to get your photos from the map into the printable answer sheets. You can replay it anytime from the ? button."
       },
+      "draw": {
+        "title": "1. Draw the course",
+        "body": "Click the map: SP, turning points, FP. For each leg, choose whether it goes straight or along a road, railway or river. You can change the course here at any time."
+      },
       "import": {
-        "title": "1. Load the route & photos",
+        "title": "2. Or load it, and add photos",
         "body": "Use this button to choose a KML/GPX route and your JPG/PNG photos, or drag them straight onto the map. Photos with GPS land on the map; photos without GPS go to the \"No GPS\" tray. Re-dropping the same file is skipped automatically."
       },
       "nogps": {
-        "title": "2. Photos without GPS",
+        "title": "3. Photos without GPS",
         "body": "A photo with no GPS data appears in the \"No GPS\" tray. Drag it from the tray onto its real location on the map (or click its row to drop a movable pin) — that gives it a position. Until you place it, it won't transfer to the Photo Editor."
       },
       "categorize": {
-        "title": "3. Sort your photos",
+        "title": "4. Sort your photos",
         "body": "Click a photo on the map to open its popup: mark it as a Track photo (blue), a Turning-point photo (purple), Neutral, or Reject it. They group in the list on the right — drag a row between the two pick groups to switch track ↔ turning without reopening the popup."
       },
       "labels": {
-        "title": "4. Answer-sheet labels",
+        "title": "5. Answer-sheet labels",
         "body": "In the same photo popup you can assign the answer-sheet label (A, B, …) used for scoring. A label already used elsewhere is disabled; click the current one again to clear it."
       },
       "compare": {
-        "title": "5. Compare variants",
+        "title": "6. Compare variants",
         "body": "Have several shots of the same point? Ctrl/Cmd-click them (or Shift-click a range) in the photo list, then \"Compare variants\" to view them side by side and pick the best — the winner is kept, the rest are rejected."
       },
       "split": {
-        "title": "6. Split the sets (rally)",
+        "title": "7. Split the sets (rally)",
         "body": "In the photo list, use \"Set 2 starts at\" to pick the route turning point where the answer sheet changes to page 2. Track photos from that TP on go to Set 2, the rest to Set 1. Turning-point photos are split by their name, for example \"TP4\"; check their order inside the set in the editor. Precision is a single sheet, so this is hidden."
       },
       "maptools": {
-        "title": "7. Map tools",
+        "title": "8. Map tools",
         "body": "Switch the base map (Streets / Satellite), drag a photo or ground marker onto the map, double-click a marker for a full-resolution preview, drag a marker to move the subject pin, and open \"Answer sheet\", \"Print Map\" or \"Export KML\" from the toolbar. The printed map and the exported KML carry each photo's name, so renaming a photo in the list (or giving it an answer-sheet label) is what makes the export readable."
       },
       "keyboard": {
-        "title": "8. Move the map with the keyboard",
+        "title": "9. Move the map with the keyboard",
         "body": "Arrow keys pan the map. Hold Shift (or Ctrl) and press ← / → to rotate, ↑ / ↓ to tilt — the same controls as Google Earth. Page Up / Page Down or + / − zoom, N faces north, U looks straight down, and R resets the view. Hold a key to keep moving. The keys work wherever you last clicked, and never interrupt typing in a text field."
       },
       "send": {
-        "title": "9. Send to the Photo Editor",
+        "title": "10. Send to the Photo Editor",
         "body": "When your selection is ready, send it to the Photo Editor — the sets arrive pre-filled, ready to fine-tune and export to PDF. Unplaced No-GPS photos won't transfer (the panel warns you)."
       },
       "help": {
@@ -106,6 +110,8 @@
       "labelRejected": "A rejected photo has no label. First return it to the selected or neutral ones."
     },
     "map": {
+      "airspace": "Airspace",
+      "airspaceFailed": "Airspace did not load. Save and reload",
       "resetNorth": "Reset map to north",
       "resetNorthTooltip": "Reset map to north (N)",
       "comparePill": "Compare these photos side-by-side",

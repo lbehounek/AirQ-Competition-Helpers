@@ -12,6 +12,7 @@ import { getStyleAttribution, labelOptions } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { MapCredits } from '../components/MapCredits'
 import { MapNotice, MapNotices } from '../drawing/MapNotice'
+import { PhotoMapAirspace } from './PhotoMapAirspace'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
@@ -187,6 +188,8 @@ export type MapProviderViewProps = {
   onProvisionalDrag?: (lng: number, lat: number) => void
   onProvisionalCommit?: (flag: PhotoFlag | null) => void
   onProvisionalCancel?: () => void
+  /** Saves everything and loads the page anew. */
+  onReload: () => void
 }
 
 /**
@@ -1239,6 +1242,12 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           </React.Fragment>
         )
       })()}
+      <PhotoMapAirspace
+        map={isMapLoaded ? mapRef.current?.getMap() as unknown as React.ComponentProps<typeof PhotoMapAirspace>['map'] ?? null : null}
+        // The course is the lowest of what is drawn here, so the areas lie under all of it.
+        beforeId={geojsonOverlays?.some(({ id }) => id === 'uploaded-geojson') ? 'uploaded-geojson-line' : undefined}
+        onReload={props.onReload}
+      />
       {/* Reset-to-north compass — appears only when the map is rotated. The
           needle rotates by -bearing so "N" keeps pointing at true north as the
           map turns; clicking eases the bearing back to 0 (so does the N key). */}
@@ -1249,7 +1258,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           aria-label={t('photo.map.resetNorth')}
           title={t('photo.map.resetNorthTooltip')}
           style={{
-            position: 'absolute', top: 12, left: 12, zIndex: 25,
+            position: 'absolute', top: 60, left: 12, zIndex: 25, // under the airspace button
             width: 40, height: 40, borderRadius: '50%', border: 'none',
             background: 'rgba(33,33,33,0.94)', color: '#fff', cursor: 'pointer',
             boxShadow: '0 2px 10px rgba(0,0,0,0.4)',

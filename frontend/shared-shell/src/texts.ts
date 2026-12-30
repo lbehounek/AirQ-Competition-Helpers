@@ -4,8 +4,8 @@ export type ShellLocale = 'cz' | 'en';
 const TEXTS = {
   cz: {
     steps: 'Kroky přípravy soutěže',
-    map: 'Umístění fotek',
-    mapShort: 'Umístění',
+    map: 'Trať a fotky',
+    mapShort: 'Trať',
     editor: 'Foto editor',
     editorShort: 'Editor',
     competition: 'Soutěž',
@@ -50,8 +50,8 @@ const TEXTS = {
   },
   en: {
     steps: 'Steps of preparing a competition',
-    map: 'Photo Placement',
-    mapShort: 'Placement',
+    map: 'Course and photos',
+    mapShort: 'Course',
     editor: 'Photo Editor',
     editorShort: 'Editor',
     competition: 'Competition',

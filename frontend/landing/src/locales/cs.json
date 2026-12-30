@@ -52,7 +52,7 @@
     "name": "Název soutěže",
     "namePlaceholder": "např. Jarní rally 2027",
     "discipline": "Disciplína",
-    "start": "Začít umístěním fotek",
+    "start": "Začít tratí",
     "starting": "Zakládám soutěž…",
     "newKeepsOld": "Soutěž „{{name}}“ zůstane uložená mezi staršími soutěžemi.",
     "rename": "Přejmenovat",
@@ -99,8 +99,10 @@
     "signal": "Pokud váš prohlížeč vysílá signál Global Privacy Control, neměříme nic."
   },
   "progress": {
-    "route": "Trať je nahraná",
-    "noRoute": "Trať zatím není nahraná",
+    "route": "Trať je hotová",
+    "noRoute": "Trať zatím není",
+    "draft": "Rozkreslená trať",
+    "draftChange": "Rozkreslená změna trati",
     "placed": "Fotek na mapě: {{count}}",
     "noPhotos": "Zatím žádné fotky",
     "withoutPosition": "Fotek bez polohy: {{count}}",

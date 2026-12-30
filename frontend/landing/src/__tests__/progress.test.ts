@@ -62,8 +62,22 @@ describe('isEmptyCompetition', () => {
   })
 })
 
+describe('an unfinished drawing of the course (2026-12-30)', () => {
+  const drawingDraft = { points: [], legs: [{ line: [[14, 50], [14.2, 50.1]] }, { line: 'damaged' }, null] }
+  it('is said, and drawn until there is a course', () => {
+    const drawn = mapProgress({ drawingDraft })!
+    expect(drawn).toMatchObject({ hasRoute: false, hasDraft: true })
+    expect(drawn.sketch!.lines).toHaveLength(1)
+    const course = { type: 'LineString', coordinates: [[13, 49], [13.1, 49], [13.2, 49]] }
+    const changed = mapProgress({ drawingDraft, geojson: { features: [{ geometry: course }] } })!
+    expect(changed).toMatchObject({ hasRoute: true, hasDraft: true })
+    expect(changed.sketch!.lines[0]).toHaveLength(3)
+  })
+  it.each([{}, { drawingDraft: null }])('is not there in %j', (session) => expect(mapProgress(session)!.hasDraft).toBe(false))
+})
+
 describe('nextStep', () => {
-  const map = (placed: number, withoutPosition = 0) => ({ hasRoute: true, placed, withoutPosition, sketch: null })
+  const map = (placed: number, withoutPosition = 0) => ({ hasRoute: true, hasDraft: false, placed, withoutPosition, sketch: null })
   const editor = (track: number) => ({ track, turning: 0, waiting: 0, photoIds: [] })
   it.each([
     ['nothing done', map(0), editor(0), 'map'],
@@ -71,5 +85,6 @@ describe('nextStep', () => {
     ['all photos are placed', map(42), editor(0), 'editor'],
     ['work in the editor has begun', map(42, 4), editor(3), 'editor'],
     ['nothing could be read', null, null, 'map'],
+    ['a drawn course waits to be used', { ...map(42), hasDraft: true }, editor(3), 'map'],
   ] as const)('%s', (_name, m, e, step) => expect(nextStep(m, e)).toBe(step))
 })

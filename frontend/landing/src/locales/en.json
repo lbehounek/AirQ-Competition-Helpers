@@ -52,7 +52,7 @@
     "name": "Competition name",
     "namePlaceholder": "e.g. Spring Rally 2027",
     "discipline": "Discipline",
-    "start": "Start with photo placement",
+    "start": "Start with the course",
     "starting": "Creating the competition…",
     "newKeepsOld": "“{{name}}” stays saved among the older competitions.",
     "rename": "Rename",
@@ -99,8 +99,10 @@
     "signal": "If your browser sends the Global Privacy Control signal, we measure nothing."
   },
   "progress": {
-    "route": "Route loaded",
-    "noRoute": "No route yet",
+    "route": "Course ready",
+    "noRoute": "No course yet",
+    "draft": "Unfinished course",
+    "draftChange": "Unfinished change of the course",
     "placed": "Photos on the map: {{count}}",
     "noPhotos": "No photos yet",
     "withoutPosition": "Photos without a position: {{count}}",

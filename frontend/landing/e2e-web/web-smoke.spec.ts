@@ -63,7 +63,7 @@ async function watch(page: Page, baseURL: string): Promise<Watch> {
   // First-run tours cover the page. Same keys as desktop/e2e/electronApp.ts;
   // after a version bump the Home click below is blocked and names the overlay.
   await page.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) {
+    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) {
       window.localStorage.setItem(key, 'e2e')
     }
   })
@@ -91,7 +91,7 @@ async function collectReports(page: Page): Promise<Report[]> {
 /** Start page: fill in the form and go on; ends on the map. */
 async function createCompetition(page: Page, name: string) {
   await page.getByRole('textbox').fill(name)
-  await page.getByRole('button', { name: /^Začít umístěním fotek$|^Start with photo placement$/ }).click()
+  await page.getByRole('button', { name: /^Začít tratí$|^Start with the course$/ }).click()
   await page.waitForURL((url) => url.pathname === '/map-corridors/')
 }
 /** A step in the shared bar; the same one on every page. */

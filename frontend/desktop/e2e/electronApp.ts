@@ -48,13 +48,13 @@ export async function launchApp(extraArgs: readonly string[] = []): Promise<Laun
   // before app code, so the auto-start gate sees the flags already set.
   //
   // Every version of each key is set, not just the current one: the tour keys
-  // are deliberately bumped (`…onboarding.v2`) whenever the tour changes
+  // are deliberately bumped (`…onboarding.v3`) whenever the tour changes
   // materially so returning users see it once, and a bump that forgot to update
   // this list would silently un-suppress the tour and flake every spec here.
   await page.addInitScript(() => {
     const keys = [
       'airq.mapCorridors.onboarding.v1',
-      'airq.mapCorridors.onboarding.v2',
+      'airq.mapCorridors.onboarding.v3',
       'airq.photoHelper.onboarding.v1',
     ];
     try {

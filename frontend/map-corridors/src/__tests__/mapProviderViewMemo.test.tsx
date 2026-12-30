@@ -72,6 +72,7 @@ function makeProps(): Props {
     onMarkerDragEnd: vi.fn(),
     onMarkerClick: vi.fn(),
     onCompareVariants: vi.fn(),
+    onReload: vi.fn(),
     groundMarkerProps: {
       groundMarkers: [],
       activeGroundMarkerId: null,

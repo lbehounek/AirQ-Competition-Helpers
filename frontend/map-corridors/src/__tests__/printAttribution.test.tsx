@@ -60,6 +60,7 @@ async function printedTexts(styleId: string, credit?: string): Promise<string[]>
       mapStyle={getStyleForId(styleId)}
       mapboxAccessToken={getMapboxAccessToken()}
       geojsonOverlays={[{ ...ROUTE, credit }]}
+      onReload={() => {}}
     />,
   )
   await ref.current!.captureForPrint()

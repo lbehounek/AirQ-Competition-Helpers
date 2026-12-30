@@ -124,7 +124,7 @@ describe('first start', () => {
   it('goes on without a folder on one click', async () => {
     await openPage()
     await type('form input', ' Jarní rally ')
-    await click(button('Začít umístěním fotek'))
+    await click(button('Začít tratí'))
     await until(() => expect(lastPage()).toContain('app://map-corridors/'))
     const [created] = index().competitions
     expect(created).toMatchObject({ name: 'Jarní rally', discipline: 'rally' })
@@ -139,7 +139,7 @@ it('does not offer to create the competition again when only the map did not ope
   bridge = { ...bridge, navigateToApp: async () => { throw new Error('gone') } }
   await openPage()
   await type('form input', 'Jarní rally')
-  await click(button('Začít umístěním fotek'))
+  await click(button('Začít tratí'))
   await until(() => expect(find('h1')?.textContent).toBe('Jarní rally'))
   expect(find('form')).toBeNull()
   expect(document.body.textContent).toContain('Aplikaci se nepodařilo otevřít.')
@@ -172,7 +172,7 @@ describe('folder of a new competition', () => {
     expect(titles).toEqual(['Vyberte složku pro soutěž „Plzeň“'])
 
     await click(button('Precision'))
-    await click(button('Začít umístěním fotek'))
+    await click(button('Začít tratí'))
     await until(() => expect(lastPage()).toMatch(/^app:\/\/map-corridors\/.*discipline=precision$/))
     expect(index().competitions).toMatchObject([{ name: 'Plzeň', discipline: 'precision', workingDir: chosen }])
   })
@@ -219,7 +219,7 @@ describe('folder of a new competition', () => {
     await until(() => expect(find('[data-folder-path]')).not.toBeNull())
     const before = main.windows[0].loaded.length
     fs.rmdirSync(chosen) // the disk was unplugged
-    await click(button('Začít umístěním fotek'))
+    await click(button('Začít tratí'))
     await until(() => expect(find('h1')?.textContent).toBe('Plzeň'))
     expect(document.body.textContent).toContain('vybranou složku se k ní nepodařilo uložit')
     expect(main.windows[0].loaded).toHaveLength(before)
@@ -545,7 +545,7 @@ describe('language', () => {
     await bridge.setConfig('locale', 'cs') // written by versions before the shared bar
     await openPage()
     expect(document.documentElement.lang).toBe('cs')
-    expect(button('Začít umístěním fotek')).toBeDefined()
+    expect(button('Začít tratí')).toBeDefined()
 
     const czechMenu = main.menuLabels()
     await click(find('[data-testid="language"]'))

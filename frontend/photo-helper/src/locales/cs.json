@@ -10,8 +10,8 @@
     "sets": {
       "title": "Vaše odpovědní listy",
       "titlePrecision": "Váš odpovědní list",
-      "body": "Fotky odeslané z aplikace Umístění fotek dorazí předtříděné do Sady 1 a Sady 2 (dvě stránky odpovědního listu, pouze rally). Traťové fotky a fotky otočných bodů jdou do odpovídajících sad.",
-      "bodyPrecision": "Fotky odeslané z aplikace Umístění fotek se rozmístí na jeden odpovědní list. Přetáhněte je do mřížky v pořadí, ve kterém se mají vytisknout."
+      "body": "Fotky odeslané z kroku Trať a fotky dorazí předtříděné do Sady 1 a Sady 2 (dvě stránky odpovědního listu, pouze rally). Traťové fotky a fotky otočných bodů jdou do odpovídajících sad.",
+      "bodyPrecision": "Fotky odeslané z kroku Trať a fotky se rozmístí na jeden odpovědní list. Přetáhněte je do mřížky v pořadí, ve kterém se mají vytisknout."
     },
     "layout": {
       "title": "Rozvržení stránky",
@@ -101,7 +101,7 @@
   },
   "photoLabels": {
     "title": "Popisky fotografií",
-    "fromMap": "Určuje mapa – podle štítků z aplikace Umístění fotek.",
+    "fromMap": "Určuje mapa – podle štítků z kroku Trať a fotky.",
     "types": {
       "letters": {
         "name": "Písmena",
@@ -303,7 +303,7 @@
   },
   "labelCheck": {
     "title": "Zkontrolujte popisky fotografií",
-    "intro": "Štítky se přiřazují na mapě v aplikaci Umístění fotek. PDF teď nemusí odpovídat odpovědnímu listu:",
+    "intro": "Štítky se přiřazují na mapě v kroku Trať a fotky. PDF teď nemusí odpovídat odpovědnímu listu:",
     "duplicate": "Popisek {{label}} má více fotek:",
     "unlabelled": "Nemají štítek a vytisknou se bez popisku:",
     "notInAnswerSheet": "Jejich štítek z mapy patří k jiné disciplíně a v odpovědním listu není:",
@@ -376,7 +376,7 @@
       "turningPoint": "Foto otočných bodů"
     },
     "error": {
-      "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v aplikaci Umístění fotek a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
+      "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v kroku Trať a fotky a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
       "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte.",

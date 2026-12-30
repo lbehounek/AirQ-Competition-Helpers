@@ -34,7 +34,7 @@
   },
   "part": {
     "editor": "Foto editor",
-    "map": "Umístění fotek",
+    "map": "Trať a fotky",
     "list": "název a disciplína soutěže"
   },
   "photo": {
@@ -110,7 +110,7 @@
     "leftovers": "Část nedokončených dat se nepodařilo smazat. Zkusíme to znovu při příštím otevření úvodní stránky.",
     "not-a-project": {
       "title": "Tohle není uložená soutěž",
-      "body": "Vyberte soubor ZIP, který vznikl tlačítkem Uložit do souboru. Trať a fotky se nahrávají až v Umístění fotek."
+      "body": "Vyberte soubor ZIP, který vznikl tlačítkem Uložit do souboru. Trať i snímky se přidávají až potom, v kroku Trať a fotky."
     },
     "newer-format": {
       "title": "Soubor je z novější verze aplikace",

@@ -41,7 +41,7 @@ describe('ShellBar', () => {
   it('shows the competition and both steps, in the order of the work', async () => {
     await show();
     expect([...host.querySelectorAll('[data-step]')].map((b) => b.getAttribute('aria-label')))
-      .toEqual(['Jarní rally', 'Umístění fotek', 'Foto editor']);
+      .toEqual(['Jarní rally', 'Trať a fotky', 'Foto editor']);
     expect(step('home').textContent).toContain('Rally');
   });
 
@@ -96,7 +96,7 @@ describe('ShellBar', () => {
     await click(host.querySelector('[data-testid="language"]')!);
     expect(onLocaleChange).toHaveBeenCalledWith('en');
     await show({ locale: 'en' });
-    expect(step('map').getAttribute('aria-label')).toBe('Photo Placement');
+    expect(step('map').getAttribute('aria-label')).toBe('Course and photos');
     await click(host.querySelector('[data-testid="language"]')!);
     expect(onLocaleChange).toHaveBeenCalledWith('cz');
   });

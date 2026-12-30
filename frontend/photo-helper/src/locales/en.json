@@ -10,8 +10,8 @@
     "sets": {
       "title": "Your answer sheets",
       "titlePrecision": "Your answer sheet",
-      "body": "Photos sent from Photo Placement arrive pre-sorted into Set 1 and Set 2 (the two answer-sheet pages, rally only). Track and turning-point photos go to their matching sets.",
-      "bodyPrecision": "Photos sent from Photo Placement are laid out on a single answer sheet. Drag them into the grid in the order you want them printed."
+      "body": "Photos sent from Course and photos arrive pre-sorted into Set 1 and Set 2 (the two answer-sheet pages, rally only). Track and turning-point photos go to their matching sets.",
+      "bodyPrecision": "Photos sent from Course and photos are laid out on a single answer sheet. Drag them into the grid in the order you want them printed."
     },
     "layout": {
       "title": "Page layout",
@@ -101,7 +101,7 @@
   },
   "photoLabels": {
     "title": "Photo Labels",
-    "fromMap": "Set by the map: labels come from Photo Placement.",
+    "fromMap": "Set by the map: labels come from Course and photos.",
     "types": {
       "letters": {
         "name": "Letters",
@@ -303,7 +303,7 @@
   },
   "labelCheck": {
     "title": "Check the photo labels",
-    "intro": "Labels are assigned on the map, in Photo Placement. As it is now, the PDF may not match the answer sheet:",
+    "intro": "Labels are assigned on the map, in Course and photos. As it is now, the PDF may not match the answer sheet:",
     "duplicate": "Label {{label}} is on more than one photo:",
     "unlabelled": "Without a label, printed without one:",
     "notInAnswerSheet": "The label from the map belongs to the other discipline and is not in the answer sheet:",
@@ -376,7 +376,7 @@
       "turningPoint": "TP photos"
     },
     "error": {
-      "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Photo Placement and send them to the editor, or remove those cells in the editor, then export again.",
+      "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Course and photos and send them to the editor, or remove those cells in the editor, then export again.",
       "generic": "Couldn't create the PDF. Please try again.",
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
       "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again.",
