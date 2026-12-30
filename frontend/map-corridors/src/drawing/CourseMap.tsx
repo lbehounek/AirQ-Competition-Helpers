@@ -205,14 +205,6 @@ export function CourseMap({
             <Layer id="course-behind-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#757575', 'line-width': 5, 'line-opacity': 0.55 }} />
           </Source>
         )}
-        <Source id="course-photos" type="geojson" data={dots}>
-          <Layer id="course-photos-dot" type="circle" paint={{ 'circle-radius': 5, 'circle-color': '#757575', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 }} />
-          <Layer
-            id="course-photos-label" type="symbol"
-            layout={{ 'text-field': ['get', 'label'], 'text-font': ['Open Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-optional': true }}
-            paint={{ 'text-color': '#424242', 'text-halo-color': '#fff', 'text-halo-width': 1.4 }}
-          />
-        </Source>
         <Source id="course-offers" type="geojson" data={offers}>
           <Layer id="course-offers-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.5, 'line-dasharray': [1, 1.6] }} />
         </Source>
@@ -223,7 +215,16 @@ export function CourseMap({
           <Layer id="course-line-scenic" type="line" filter={['==', ['get', 'look'], 'scenic']} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5, 'line-dasharray': [2.4, 1] }} />
           <Layer id="course-line-open" type="line" filter={['==', ['get', 'look'], 'open']} layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [0.2, 2] }} />
         </Source>
-        {map && <AirspaceLayers areas={airspace} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId="course-photos-dot" />}
+        {/* Over the course: most photos lie so close to it that the line would hide them. */}
+        <Source id="course-photos" type="geojson" data={dots}>
+          <Layer id="course-photos-dot" type="circle" paint={{ 'circle-radius': 5, 'circle-color': '#757575', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 }} />
+          <Layer
+            id="course-photos-label" type="symbol"
+            layout={{ 'text-field': ['get', 'label'], 'text-font': ['Open Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-optional': true }}
+            paint={{ 'text-color': '#424242', 'text-halo-color': '#fff', 'text-halo-width': 1.4 }}
+          />
+        </Source>
+        {map && <AirspaceLayers areas={airspace} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId="course-offers-line" />}
 
         {insertAt && (!activeDrag || activeDrag.id === INSERTING) && (
           <Marker longitude={heldOr(INSERTING, insertAt)[0]} latitude={heldOr(INSERTING, insertAt)[1]}>

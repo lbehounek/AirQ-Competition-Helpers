@@ -69,7 +69,8 @@ function MapGL({ ref, children, mapStyle, initialViewState, ...handlers }: Handl
 /** What `vi.mock('../../mapEngine')` gives. */
 export const fakeMapEngine = {
   MapGL,
-  Layer: () => null,
+  // In the page only for its place among the others: the later one lies on top.
+  Layer: ({ id }: { id: string }) => <i data-layer={id} />,
   Source: ({ id, data, children }: { id: string; data: unknown; children: ReactNode }) => {
     fakeMap.sources[id] = data
     return <>{children}</>

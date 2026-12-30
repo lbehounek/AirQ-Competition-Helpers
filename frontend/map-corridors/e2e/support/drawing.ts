@@ -6,7 +6,8 @@
 import type { Locator, Page } from '@playwright/test'
 
 export const button = (page: Page | Locator, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
-export const map = (page: Page) => page.getByRole('region', { name: /^Mapa pro kreslení trati/ })
+/** The map with its tools. The canvas inside has the same name for a screen reader. */
+export const map = (page: Page) => page.locator('div[aria-label^="Mapa pro kreslení trati"]')
 /** The head of a leg or of a point in the list. */
 export const row = (page: Page, name: string) =>
   page.getByRole('list', { name: 'Body a úseky trati' }).locator('button[aria-expanded]').filter({ hasText: name }).first()

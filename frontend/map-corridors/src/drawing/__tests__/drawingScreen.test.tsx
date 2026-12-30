@@ -156,6 +156,14 @@ describe('drawing a course', () => {
     expect(fakeMap.fitBounds).toHaveBeenCalledWith([A, [C[0], north[1]]], expect.anything())
   })
 
+  // 2026-12-31: a change has to keep clear of the photos, and the line hid those beside it.
+  it('draws the photos over the course', () => {
+    openDrawing({ initial: through([A, B, C]), photos: [{ id: 'a', lng: A[0], lat: A[1], label: 'A' }] })
+    const order = () => Array.from(document.querySelectorAll('[data-layer]'), (layer) => layer.getAttribute('data-layer'))
+    expect(drawn('course-photos')).toHaveLength(1)
+    expect(order().indexOf('course-photos-dot')).toBeGreaterThan(order().indexOf('course-line-open'))
+  })
+
   it('keeps the drawing when the course could not be used', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     let refuse: (error: Error) => void = () => {}
