@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combine, decodeTile, distanceM, encodeTile, legOptions, Network, routeAlong, tilesAround, type LngLat } from '../src/index.ts'
+import { combine, decodeTile, distanceM, encodeTile, legOptions, Network, routeAlong, tilesAround, wayAlong, type LngLat } from '../src/index.ts'
 
 // 0.01 degree is 1000 units: about 715 m to the east and 1112 m to the north.
 const edge = (kind: number, ...points: number[]) => ({ kind, points: Int32Array.from(points.map((value, i) => (i % 2 ? 5_000_000 : 1_500_000) + value)) })
@@ -98,5 +98,15 @@ describe('the options of a leg', () => {
     expect(options.map(({ along }) => along)).toEqual(['straight', 'road'])
     expect(options[1].detour).toBeGreaterThan(1.1)
     expect(options[1].lengthM).toBeCloseTo(distanceM(options[1].points))
+  })
+  it('leave out a combination that is one of the lines alone, but a leg along it is still found', () => {
+    const river = network(edge(0, 0, 0, 5000, 2000, 10_000, 0))
+    expect(legOptions({ water: river }, at(0, 0), at(10_000, 0)).map(({ along }) => along)).toEqual(['straight', 'water'])
+    expect(rounded(wayAlong({ water: river }, 'mix', at(0, 0), at(10_000, 0))!.points)).toEqual([[0, 0], [5000, 2000], [10_000, 0]])
+  })
+  it('are none along a layer without data or with too long a detour', () => {
+    const rail = network(edge(0, 0, 0, 0, 30_000, 10_000, 0))
+    expect(wayAlong({ rail }, 'rail', at(0, 0), at(10_000, 0))).toBeNull()
+    expect(wayAlong({ rail }, 'lane', at(0, 0), at(10_000, 0))).toBeNull()
   })
 })

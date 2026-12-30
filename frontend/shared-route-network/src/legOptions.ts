@@ -27,22 +27,31 @@ export function distanceM(points: readonly LngLat[]): number {
   return sum
 }
 
+/** The length of a leg in metres, and that length against the straight line (1 when both ends are one place). */
+export function measureLeg(points: readonly LngLat[]): { points: readonly LngLat[]; lengthM: number; detour: number } {
+  const lengthM = distanceM(points), direct = points.length > 1 ? distanceM([points[0], points[points.length - 1]]) : 0
+  return { points, lengthM, detour: direct ? lengthM / direct : 1 }
+}
+
+const optionOf = (along: LegOption['along'], leg: Leg): LegOption => ({ ...leg, ...measureLeg(leg.points), points: leg.points, along })
+
+/**
+ * The way along one layer, or along a combination of them, from one point to the next. null
+ * when nothing leads there, or only with a long detour or mostly beside the lines.
+ */
+export function wayAlong(networks: Partial<Record<Layer, Network>>, along: Layer | 'mix', from: LngLat, to: LngLat): LegOption | null {
+  const network = along === 'mix' ? combine(networks, from, to, MIX_MARGIN_KM) : networks[along]
+  const leg = network && routeAlong(network, along, from, to)
+  if (!leg) return null
+  const option = optionOf(along, leg)
+  return option.detour <= MAX_DETOUR && 1 - option.gapM / option.lengthM >= MIN_FOLLOWED ? option : null
+}
+
 /** Every usable way from one point to the next, the straight one first. */
 export function legOptions(networks: Partial<Record<Layer, Network>>, from: LngLat, to: LngLat): LegOption[] {
-  const direct = distanceM([from, to])
-  const option = (along: LegOption['along'], leg: Leg): LegOption => {
-    const lengthM = distanceM(leg.points)
-    return { ...leg, along, lengthM, detour: direct ? lengthM / direct : 1 }
-  }
-  const followed = LAYERS.flatMap((layer) => {
-    const network = networks[layer]
-    const leg = network && routeAlong(network, layer, from, to)
-    return leg ? [option(layer, leg)] : []
-  })
-  const mixed = routeAlong(combine(networks, from, to, MIX_MARGIN_KM), 'mix', from, to)
-  if (mixed) followed.push(option('mix', mixed))
-  const usable = followed.filter((leg) => leg.detour <= MAX_DETOUR && 1 - leg.gapM / leg.lengthM >= MIN_FOLLOWED)
+  const usable = ([...LAYERS, 'mix'] as const).flatMap((along) => wayAlong(networks, along, from, to) ?? [])
   // Often the best combination is one of the lines alone; the same leg is not offered twice.
+  // So a leg that already goes along `mix` has to be searched with `wayAlong`, not looked up here.
   const distinct = usable.filter((leg) => leg.along !== 'mix' || !usable.some((other) => other !== leg && Math.abs(other.lengthM - leg.lengthM) < 0.01 * leg.lengthM))
-  return [option('straight', straightLeg(from, to)), ...distinct]
+  return [optionOf('straight', straightLeg(from, to)), ...distinct]
 }
