@@ -85,6 +85,9 @@ const storedTitle = async (page: Page, id: string) =>
 /** Open the editor and give it one photo; only a sheet with photos has a title to edit. */
 async function openWithPhoto(page: Page, id: string) {
   await open(page, EDITOR, id)
+  // While the editor finishes opening, the sheet says that it is working and takes no
+  // files. A person cannot click it then, this helper could (2026-12-30).
+  await expect(page.getByText('Klikněte, přetáhněte').first()).toBeVisible()
   // The first input, in the toolbar, adds candidates; the next one belongs to the sheet.
   await page.locator('input[type="file"]').nth(1).setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
   await expect.poll(async () => JSON.parse((await stored(page, `competitions/${id}/session.json`)) ?? 'null')?.sets.set1.photos.length).toBe(1)

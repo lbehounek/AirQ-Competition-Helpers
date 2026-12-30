@@ -44,6 +44,8 @@ test('a save in the Photo Editor reaches the list without rewriting it', async (
     const listed = () => JSON.parse(fs.readFileSync(path.join(userDataDir, 'photo-sessions', 'competitions-index.json'), 'utf8'))
       .competitions.find((c: { id: string }) => c.id === id);
     await navigateToApp(page, 'photo-helper', id);
+    // Until then the sheet says that it is working and takes no files (2026-12-30).
+    await expect(page.getByText('Klikněte, přetáhněte').first()).toBeVisible();
     // The first input, in the toolbar, adds candidates; the next one belongs to the sheet.
     await page.locator('input[type="file"]').nth(1).setInputFiles({
       name: 'foto.png', mimeType: 'image/png',

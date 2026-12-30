@@ -156,6 +156,9 @@ test.describe('Start page — core flow', () => {
 
   // 2026-12-24: at phone widths the "new competition" button was beyond the right edge.
   test('12. the page fits a phone in every state', async ({ page }) => {
+    // Seven states at four sizes: on a busy machine more than the usual 30 s (2026-12-30).
+    // Each single check keeps its own short limit.
+    test.slow()
     const fits = async (state: string) => {
       for (const [width, height] of [[320, 700], [375, 700], [440, 900], [844, 390]]) {
         await page.setViewportSize({ width, height })
