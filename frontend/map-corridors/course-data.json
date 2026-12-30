@@ -1,3 +1,9 @@
 {
-  "version": null
+  "version": "2026-12-30-fe802d2a",
+  "network": "2026-10-27",
+  "airspace": "2026-12-30",
+  "archive": "course-data-2026-12-30-fe802d2a.tar",
+  "sha256": "fe802d2aab4451d673307930df4a968929a30b61636a6d400515fa2bb4e2eae0",
+  "bytes": 18447360,
+  "files": 1515
 }
