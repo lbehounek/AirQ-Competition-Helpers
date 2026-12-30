@@ -107,8 +107,12 @@ function LandingMain() {
   const [askingToSave, setAskingToSave] = useState(false)
   const [toSave, setToSave] = useState<CompetitionMetadata | null>(null)
   const [toOpen, setToOpen] = useState<PickedFile | null>(null)
-  /** What was opened from a file just now, and on the web the competition open until then. */
-  const [opened, setOpened] = useState<{ name: string; previous?: string } | null>(null)
+  /**
+   * Ids of what was opened from a file just now, and on the web of the competition open
+   * until then. Not the names: both can be renamed, deleted or opened again while the
+   * message is on the page, which then said what was no longer true (2026-12-30).
+   */
+  const [opened, setOpened] = useState<{ id: string; previousId?: string } | null>(null)
   const [toDelete, setToDelete] = useState<CompetitionMetadata | null>(null)
   const [leavingTo, setLeavingTo] = useState<AppStep | null>(null)
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
@@ -327,7 +331,7 @@ function LandingMain() {
   const showOpened = async (competition: CompetitionMetadata) => {
     setCreating(false)
     await reload()
-    setOpened({ name: competition.name, previous: platform.isDesktop ? undefined : active?.name })
+    setOpened({ id: competition.id, previousId: platform.isDesktop ? undefined : active?.id })
     setToOpen(null)
     document.documentElement.scrollTop = 0
     focusNext(start)
@@ -343,6 +347,8 @@ function LandingMain() {
   )
 
   const others = competitions.filter((c) => c.id !== activeId)
+  /** Still in the list, and not open again: only then it is where the message says. */
+  const previous = others.find((c) => c.id === opened?.previousId)
   /** Open another competition here, on the start page. */
   const select = async (id: string) => {
     const selected = await change('select', id, () => storage.setActive(id), () => { track('competition_selected'); setCreating(false) })
@@ -403,10 +409,10 @@ function LandingMain() {
             </Alert>
           )}
 
-          {opened && (
+          {active && active.id === opened?.id && (
             <Alert severity="success" onClose={() => setOpened(null)} closeText={t('app.close')} sx={{ '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
-              {t('competition.openedFromFile', { name: opened.name })}
-              {opened.previous && ` ${t('competition.openedKeepsOld', { name: opened.previous })}`}
+              {t('competition.openedFromFile', { name: active.name })}
+              {previous && ` ${t('competition.openedKeepsOld', { name: previous.name })}`}
             </Alert>
           )}
 
