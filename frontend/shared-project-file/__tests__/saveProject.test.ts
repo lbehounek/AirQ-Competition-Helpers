@@ -85,6 +85,19 @@ describe.each(BACKENDS)('saving on $name', ({ create }) => {
     expect((await save(broken('original-kml-2.json'), ID)).originalRouteLost).toBe(true);
   });
 
+  // 2026-12-30: only a file that is no JSON was passed over; one of a wrong shape blocked
+  // every backup, although the map writes it again by itself.
+  it.each<[string, unknown]>([
+    ['no object', 'nonsense'], ['nothing', null], ['no list of picks', { version: 1 }], ['picks that are no list', { version: 1, picks: 'none' }],
+  ])('goes on without a map-picks.json that holds %s', async (_name, content) => {
+    await store(backend.storage, rally());
+    const storage = replacing(backend.storage, 'readJSONResult', (file) => (file === 'map-picks.json' ? { status: 'ok', data: content } : undefined));
+    const saved = await save(storage, ID);
+    expect(saved).toMatchObject({ photoCount: 7, photoProblems: [], leftBehind: ['map-picks.json'] });
+    // Handed over all the same, so the editor gets the list when the file is opened.
+    expect((await check(saved.file)).content.map!.handedOver).toBe(true);
+  });
+
   it('reports fields it does not know, and nonsense in optional ones, but saves', async () => {
     const { editor, map, ...rest } = rally();
     await store(backend.storage, {
