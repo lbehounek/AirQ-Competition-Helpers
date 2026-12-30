@@ -59,6 +59,8 @@ const DOWNLOAD_STARTS_MS = 1000;
 export function downloadBlob(blob: Blob, fileName: string, startsWithinMs = DOWNLOAD_STARTS_MS): void {
   const url = URL.createObjectURL(blob);
   const link = Object.assign(document.createElement('a'), { href: url, download: fileName });
+  // A click that reached the page would close its open messages, as a click elsewhere does.
+  link.addEventListener('click', (event) => event.stopPropagation());
   document.body.append(link); // Firefox ignores a click on a link outside the page
   link.click();
   link.remove();

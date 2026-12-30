@@ -82,3 +82,16 @@ it('a download is clicked inside the page and keeps its address for a while', ()
   vi.advanceTimersByTime(1);
   expect(revokeObjectURL.mock.calls).toEqual([['blob:1']]);
 });
+
+it('a download is not a click on the page, which would close its messages (2026-12-30)', () => {
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} }));
+  const elsewhere = vi.fn((event: Event) => event.preventDefault());
+  const clicked = vi.fn((event: Event) => event.preventDefault()); // jsdom cannot follow the link
+  document.addEventListener('click', elsewhere);
+  document.addEventListener('click', clicked, { capture: true });
+  downloadBlob(new Blob(['x']), 'map.png');
+  document.removeEventListener('click', elsewhere);
+  document.removeEventListener('click', clicked, { capture: true });
+  expect(clicked).toHaveBeenCalledTimes(1);
+  expect(elsewhere).not.toHaveBeenCalled();
+});

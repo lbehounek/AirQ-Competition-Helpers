@@ -30,13 +30,17 @@ export interface I18nContextType {
   t: Translate;
 }
 
-interface I18nOptions {
-  /**
-   * What the first render shows. `stored`: the stored language, which in the Windows app
-   * means an empty page for the few milliseconds until its settings answer. `default`:
-   * Czech, replaced by the stored language right after.
-   */
-  firstRender: 'stored' | 'default';
+/**
+ * Hear of a language chosen in another tab, which stores it for all of them. The browser
+ * does not tell the tab that stored it. In the Windows app there is one page at a time.
+ */
+function onStoredElsewhere(show: (locale: ShellLocale) => void): () => void {
+  const listener = ({ key, newValue }: StorageEvent) => {
+    // Null when the storage was cleared: no reason to change what the user is reading.
+    if (key === LOCALE_KEY && newValue !== null && !isWindowsApp()) show(parseLocale(newValue));
+  };
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
 }
 
 /** A stored code as the apps know it. `cs` is what older versions stored for Czech. */
@@ -106,24 +110,23 @@ const interpolate = (text: string, params: Record<string, string | number> = {})
  * the browser tab; an app without it sets the title itself. Under `desktop` a text may
  * have its own wording for the Windows app, where "browser" and "tabs" mean nothing; a
  * component asks for the same key in both.
+ *
+ * The first render is in the stored language. In the Windows app it is therefore empty for
+ * the few milliseconds until the settings answer; Czech meanwhile was a flash of another
+ * language, and a choice made in it was lost when the answer came.
  */
-export function createI18n(dictionaries: Record<ShellLocale, object>, { firstRender }: I18nOptions) {
+export function createI18n(dictionaries: Record<ShellLocale, object>) {
   const I18nContext = createContext<I18nContextType | undefined>(undefined);
 
   function I18nProvider({ children }: { children: ReactNode }) {
-    const [first] = useState(() => (firstRender === 'stored' ? readLocale() : DEFAULT_LOCALE));
+    const [stored] = useState(readLocale);
     // Null only while the settings of the Windows app are being asked.
-    const [locale, setLocaleState] = useState<ShellLocale | null>(typeof first === 'string' ? first : null);
-    /** The stored language is known. Until then the menu must not hear of any. */
-    const [isLoaded, setIsLoaded] = useState(false);
+    const [locale, setLocaleState] = useState<ShellLocale | null>(typeof stored === 'string' ? stored : null);
 
     useEffect(() => {
-      const show = (stored: ShellLocale) => { setLocaleState(stored); setIsLoaded(true); };
-      const stored = firstRender === 'stored' ? first : readLocale();
-      // Not awaited in the browser: the page would stay in Czech for longer.
-      if (typeof stored === 'string') show(stored);
-      else void stored.then(show);
-    }, [first]);
+      if (typeof stored !== 'string') void stored.then(setLocaleState);
+    }, [stored]);
+    useEffect(() => onStoredElsewhere(setLocaleState), []);
 
     useEffect(() => {
       if (!locale) return;
@@ -131,11 +134,8 @@ export function createI18n(dictionaries: Record<ShellLocale, object>, { firstRen
       document.documentElement.lang = locale === 'cz' ? 'cs' : 'en';
       const title = findText(dictionaries[locale], 'app.documentTitle');
       if (title) document.title = title;
+      void translateMenu(locale);
     }, [locale]);
-
-    useEffect(() => {
-      if (isLoaded && locale) void translateMenu(locale);
-    }, [isLoaded, locale]);
 
     const setLocale = useCallback(async (next: ShellLocale) => {
       const known = parseLocale(next);

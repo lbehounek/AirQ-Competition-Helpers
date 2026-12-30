@@ -1,7 +1,7 @@
 /**
  * The language of the three apps, each through its own binding of `createI18n`. Until
  * 2026-12-30 each had a copy of the provider. The cases were written against those
- * copies first, so what the apps do differently here is what they did before.
+ * copies first; what has changed since is dated in the test that says so.
  */
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -13,25 +13,22 @@ interface AppLanguage {
   useI18n: () => { locale: string; setLocale: (locale: never) => unknown; t: T };
 }
 
-/** A key both languages have, its two texts, and how the app starts. */
+/** A key both languages have, its two texts, and its title. */
 const APPS = [
   {
     app: 'landing', load: () => import('../../landing/src/contexts/I18nContext'),
     key: 'competition.deleteBtn', czech: 'Smazat', english: 'Delete',
     title: { cz: 'Příprava soutěže · AirQ', en: 'Competition preparation · AirQ' },
-    waits: true,
   },
   {
     app: 'map-corridors', load: () => import('../../map-corridors/src/contexts/I18nContext'),
     key: 'popup.delete', czech: 'Smazat', english: 'Delete',
     title: null, // set by the app itself, from the name of the tool
-    waits: false,
   },
   {
     app: 'photo-helper', load: () => import('../../photo-helper/src/contexts/I18nContext'),
     key: 'common.delete', czech: 'Smazat', english: 'Delete',
     title: { cz: 'Foto editor · AirQ', en: 'Photo Editor · AirQ' },
-    waits: false,
   },
 ] as const;
 
@@ -61,7 +58,7 @@ afterEach(async () => {
   delete (window as { electronAPI?: unknown }).electronAPI;
 });
 
-describe.each(APPS)('$app', ({ load, key, czech, english, title, waits }) => {
+describe.each(APPS)('$app', ({ load, key, czech, english, title }) => {
   /** Show one text of the app inside its provider. */
   async function open() {
     const { I18nProvider, useI18n } = await load() as unknown as AppLanguage;
@@ -111,8 +108,8 @@ describe.each(APPS)('$app', ({ load, key, czech, english, title, waits }) => {
     localStorage.setItem('app-locale', 'en');
     await open();
     expectEnglish();
-    // The two apps have always drawn once in Czech before they looked.
-    expect(said[0]).toBe(waits ? english : czech);
+    // 2026-12-30: the editor and the map drew once in Czech before they looked.
+    expect(new Set(said)).toEqual(new Set([english]));
   });
 
   it('is Czech, and can still be changed, when the browser refuses its storage', async () => {
@@ -134,12 +131,21 @@ describe.each(APPS)('$app', ({ load, key, czech, english, title, waits }) => {
     expect(localStorage.getItem('app-locale')).toBe('cz');
   });
 
-  it('does not follow a change made in another tab while it is open', async () => {
+  // 2026-12-30: an open page kept its language until it was loaded again.
+  it('follows a change made in another tab, and nothing else that is stored there', async () => {
     await open();
-    localStorage.setItem('app-locale', 'en');
-    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'app-locale', newValue: 'en' })); });
-    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    const stored = (event: StorageEventInit) => act(async () => { window.dispatchEvent(new StorageEvent('storage', event)); });
+    await stored({ key: 'other', newValue: 'en' });
     expectCzech();
+    await stored({ key: 'app-locale', newValue: 'en' });
+    expectEnglish();
+    await stored({ key: 'app-locale', newValue: null });
+    await stored({ key: null, newValue: null }); // everything cleared
+    expectEnglish();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await stored({ key: 'app-locale', newValue: 'cz' });
+    expect(document.documentElement.lang).toBe('en'); // a page that is gone does not listen
   });
 
   it('gives components the same `t` until the language changes', async () => {
@@ -174,13 +180,14 @@ describe.each(APPS)('$app', ({ load, key, czech, english, title, waits }) => {
       expect(localStorage.getItem('app-locale')).toBe('cz');
     });
 
-    it('does not tell the menu a language before the settings have answered', async () => {
+    // 2026-12-30: the editor and the map were in Czech meanwhile, and the answer took back
+    // a language the user had chosen in the menu before it came.
+    it('waits for the settings: no page and no menu in a language nobody chose', async () => {
       const { getConfig, setMenuLocale } = onWindows({});
       let answer!: (locale: string) => void;
       getConfig.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
       await open();
-      // The start page stays empty meanwhile; the two apps start in Czech.
-      expect(host.textContent).toBe(waits ? '' : czech);
+      expect(host.textContent).toBe('');
       expect(setMenuLocale).not.toHaveBeenCalled();
       await act(async () => answer('en'));
       expectEnglish();
@@ -197,6 +204,13 @@ describe.each(APPS)('$app', ({ load, key, czech, english, title, waits }) => {
       await open();
       expectCzech();
       expect(bridge.setMenuLocale).toHaveBeenLastCalledWith('cz');
+    });
+
+    it('does not listen to the storage of the browser', async () => {
+      onWindows({ locale: 'en' });
+      await open();
+      await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'app-locale', newValue: 'cz' })); });
+      expectEnglish();
     });
 
     it.each([

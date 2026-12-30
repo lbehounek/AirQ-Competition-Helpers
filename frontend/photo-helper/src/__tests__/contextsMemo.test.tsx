@@ -186,8 +186,8 @@ describe('I18nContext memoization', () => {
         <I18nProvider><Consumer /></I18nProvider>
       </Rerenderer>,
     );
-    // The provider sets `translations` from an effect on mount; let that settle
-    // so the identities we then compare are the steady-state ones.
+    // Let the effects of the first render settle, so that the identities we then
+    // compare are the steady-state ones.
     await act(async () => {});
     const titleBefore = screen.getByTestId('title').textContent;
 
