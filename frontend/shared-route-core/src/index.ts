@@ -27,6 +27,16 @@ export {
 export { matchPointsIncremental } from './corridors/markerMatchCache'
 export { isMeasurablePhoto, measurableMarkers } from './corridors/measurableMarkers'
 export { creditsOf } from './corridors/courseCredits'
+export {
+  compareCourses,
+  hasCourseChanges,
+  type ComparedCourse,
+  type CourseChanges,
+  type CourseComparison,
+  type DrawnCourse,
+  type LegName,
+} from './courseChange/compareCourses'
+export { renamePatch, type PhotoNameChange, type TitleChange } from './courseChange/namedPoints'
 export { distancesNm, fromPointNames } from './answerSheet/answerSheet'
 export { filedWaypointIndex, waypointLabels } from './setSplit/filedWaypoint'
 export {
