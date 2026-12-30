@@ -424,15 +424,14 @@ describe('a competition that is just being written into a file (2026-12-30)', ()
     expect(first.tab.getState()).toEqual({ phase: 'moved', reason: 'take-over', saved: true });
   });
 
-  it.each<[string, Promise<boolean>]>([
-    ['could not be written', Promise.resolve(false)],
-    ['ended with an error', Promise.reject(new Error('disk'))],
+  it.each<[string, () => boolean]>([
+    ['could not be written', () => false],
+    ['ended with an error', () => { throw new Error('disk'); }],
   ])('says so when it %s meanwhile', async (_what, result) => {
-    result.catch(() => {});
     const first = await openTab('A');
     const second = await openTab('B');
     const backup = file();
-    first.tab.waitForFile(backup.written.then(() => result));
+    first.tab.waitForFile(backup.written.then(result));
     const taking = second.tab.takeOver();
     await phaseOf(first, 'handing-over');
     backup.end(true);
