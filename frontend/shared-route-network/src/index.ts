@@ -1,6 +1,7 @@
-// The search for ways along the lines of a map, and warnings about a course.
+// The search for ways along the lines of a map, and the model of a course drawn with it.
 //
-// Plain data in, plain data out: nothing here needs React, a map library or a browser. Reading the map data goes through a function the caller passes in.
+// Plain data in, plain data out: nothing here needs React, a map library or a browser
+// (noBrowser.test.ts). Reading the map data goes through a function the caller passes in.
 
 // The map data.
 export { decodeTile, encodeTile, type TileEdge } from './tile.ts'
@@ -20,3 +21,25 @@ export { suggest } from './suggest.ts'
 // Warnings about a course.
 export { breaches, FAI_RULES, METRES_PER_NM, turnBetween, type Breach, type CourseRules } from './courseRules.ts'
 export { areasOnTheWay, isInside, type Airspace, type AirspaceFile, type AirspaceKind } from './airspace.ts'
+
+// The drawn course: what is stored, and every edit of it.
+export {
+  EMPTY_DRAWING,
+  type Along, type ChosenRules, type CourseDrawing, type DoneLeg, type DrawnLeg, type DrawnPoint, type Followed, type Line,
+  type OpenLeg, type SettledDrawing,
+} from './course/types.ts'
+export {
+  appendPoint, chooseWay, FOLLOWED_LEGS_START_SCENIC, insertPoint, keepAllStraight, keepStraight, movePoint, newPointId,
+  removePoint, setScenic, startsScenic, type OfferedWay,
+} from './course/edit.ts'
+export { nearestOnLine } from './course/line.ts'
+export { isCoursePointName, nameMap, pointNames, type NameMap } from './course/names.ts'
+export { answerSearch, openSearches, retrySearches, type LegSearch, type SearchAnswer } from './course/searches.ts'
+export { applyProblems, isSameCourse, limitsOf, MIN_POINTS, settled, type ApplyProblem } from './course/ready.ts'
+export { creditOf, OSM_CREDIT } from './course/credits.ts'
+
+// Between a drawing and the course the application computes from.
+export { courseChecksum } from './course/checksum.ts'
+export { declaredCourse, declaredLegs, LEG_PROPERTY, type DeclaredLeg } from './course/declaredLegs.ts'
+export { drawingFromCourse, type ComputedCourse } from './course/fromCourse.ts'
+export { drawingToGeojson, type CourseFromDrawing, type ReplacedCourse } from './course/toGeojson.ts'
