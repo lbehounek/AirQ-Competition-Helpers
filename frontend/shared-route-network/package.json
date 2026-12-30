@@ -1,0 +1,18 @@
+{
+  "name": "@airq/shared-route-network",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "25.3.3",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  }
+}
