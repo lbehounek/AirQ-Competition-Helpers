@@ -1,0 +1,129 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the course on the map > is drawn for precision 1`] = `
+[
+  {
+    "id": "uploaded-geojson",
+    "paint": {
+      "line-color": "#d32f2f",
+      "line-width": 3,
+    },
+    "type": "line",
+  },
+  {
+    "id": "left-segments",
+    "paint": {
+      "line-color": "#00ff00",
+      "line-width": 2,
+    },
+    "type": "line",
+  },
+  {
+    "id": "gates",
+    "paint": {
+      "line-color": "#00ff00",
+      "line-width": 2,
+    },
+    "type": "line",
+  },
+  {
+    "id": "waypoints",
+    "layout": {
+      "text-field": "",
+    },
+    "paint": {
+      "circle-opacity": 0,
+    },
+    "type": "circle",
+  },
+  {
+    "id": "exact-points",
+    "layout": {
+      "text-allow-overlap": true,
+      "text-anchor": "top",
+      "text-field": [
+        "get",
+        "name",
+      ],
+      "text-ignore-placement": true,
+      "text-offset": [
+        0,
+        1.2,
+      ],
+    },
+    "paint": {
+      "circle-color": "#111111",
+      "circle-radius": 0,
+    },
+    "type": "circle",
+  },
+]
+`;
+
+exports[`the course on the map > is drawn for rally 1`] = `
+[
+  {
+    "id": "uploaded-geojson",
+    "paint": {
+      "line-color": "#d32f2f",
+      "line-width": 3,
+    },
+    "type": "line",
+  },
+  {
+    "id": "left-segments",
+    "paint": {
+      "line-color": "#00ff00",
+      "line-width": 2,
+    },
+    "type": "line",
+  },
+  {
+    "id": "right-segments",
+    "paint": {
+      "line-color": "#00ff00",
+      "line-width": 2,
+    },
+    "type": "line",
+  },
+  {
+    "id": "gates",
+    "paint": {
+      "line-color": "#00ff00",
+      "line-width": 2,
+    },
+    "type": "line",
+  },
+  {
+    "id": "waypoints",
+    "layout": {
+      "text-field": "",
+    },
+    "paint": {
+      "circle-opacity": 0,
+    },
+    "type": "circle",
+  },
+  {
+    "id": "exact-points",
+    "layout": {
+      "text-allow-overlap": true,
+      "text-anchor": "top",
+      "text-field": [
+        "get",
+        "name",
+      ],
+      "text-ignore-placement": true,
+      "text-offset": [
+        0,
+        1.2,
+      ],
+    },
+    "paint": {
+      "circle-color": "#111111",
+      "circle-radius": 0,
+    },
+    "type": "circle",
+  },
+]
+`;
