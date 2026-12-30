@@ -439,8 +439,8 @@ many. They do not go to set 1: only the user knows their place on the sheet.
   2. When it records nothing, the discipline in the address, if the address also
      names this competition. (Since 2026-12-30 the whole editor starts by the same order,
      see [`PERSISTENCE.md`](./PERSISTENCE.md).)
-  3. When the address names the competition but no discipline, the discipline in
-     the competition's map session (`corridors/session.json`), read at start by
+  3. When the address names the competition but no discipline, or no competition at
+     all, the discipline in the competition's map session (`corridors/session.json`), read at start by
      `resolveBootDiscipline`. The user chose it in Photo Placement. The desktop app
      opens the editor by such an address when the list has no discipline.
 - **Once.** It is written together with the other load-time migration, and a session

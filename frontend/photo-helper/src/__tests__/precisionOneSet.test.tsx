@@ -679,13 +679,13 @@ describe('LPH-14 (2026-12-29): photos stranded in set 2 come back when the compe
       expect(result.current.returnedFromSet2).toBe(1);
     });
 
-    /** Open `id` by an address without a discipline, as the page does at start. */
-    const bootWithoutDiscipline = async (id: string, onMap: 'rally' | 'precision') => {
+    /** Open `id` by an address without a discipline, or without anything, as the page does at start. */
+    const bootWithoutDiscipline = async (id: string, onMap: 'rally' | 'precision', named = true) => {
       const competitions = await storage.getDirectoryHandle(ROOT, 'competitions', { create: true });
       const compDir = await storage.getDirectoryHandle(competitions, id, { create: true });
       const corridors = await storage.getDirectoryHandle(compDir, 'corridors', { create: true });
       await storage.writeJSON(corridors, 'session.json', { discipline: onMap });
-      address(null, id);
+      address(null, named ? id : undefined);
       setBootDiscipline(await resolveBootDiscipline(window.location.search, storage));
       return (await openHook()).result;
     };
@@ -702,12 +702,21 @@ describe('LPH-14 (2026-12-29): photos stranded in set 2 come back when the compe
       expect(ids((await onDisk(id)).candidates!.photos)).toEqual(['b0']);
     });
 
+    // 2026-12-30: the start took precision from there and set 2 was hidden without a word.
+    it('the map session is enough also when the address names no competition', async () => {
+      const id = await store({ mode: 'track', track: sheets(photos('a', 1), photos('b', 2)) });
+      const result = await bootWithoutDiscipline(id, 'precision', false);
+      expect(result.current.returnedFromSet2).toBe(2);
+      expect(ids((await onDisk(id)).candidates!.photos)).toEqual(['b0', 'b1']);
+    });
+
     it.each([
-      ['a precision map session of a competition recorded as rally', 'rally', 'precision'],
-      ['a rally map session', undefined, 'rally'],
-    ] as const)('%s leaves set 2 alone', async (_name, recorded, onMap) => {
+      ['a precision map session of a competition recorded as rally', 'rally', 'precision', true],
+      ['a rally map session', undefined, 'rally', true],
+      ['a rally map session and an address without a competition', undefined, 'rally', false],
+    ] as const)('%s leaves set 2 alone', async (_name, recorded, onMap, named) => {
       const id = await store({ mode: 'track', discipline: recorded, track: sheets([], photos('b', 1)) });
-      const result = await bootWithoutDiscipline(id, onMap);
+      const result = await bootWithoutDiscipline(id, onMap, named);
       expect(result.current.returnedFromSet2).toBe(0);
       expect(ids((await onDisk(id)).sets.set2.photos)).toEqual(['b0']);
     });
