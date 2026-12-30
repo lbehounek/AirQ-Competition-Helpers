@@ -7,7 +7,7 @@
  */
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import AppApi from '../AppApi';
 import { AspectRatioProvider } from '../contexts/AspectRatioContext';
@@ -39,6 +39,10 @@ vi.mock('../components/PhotoEditorApi', () => ({
 
 // See startupAndSaveScreens.test.tsx: the whole app is slow on a busy machine.
 vi.setConfig({ testTimeout: 120_000 });
+// The page behind a closing dialog stays hidden from roles while the dialog fades. On a
+// busy machine that took longer than the default 1 s of `findBy…`, and the suite failed
+// although the app was right (2026-12-29).
+configure({ asyncUtilTimeout: 15_000 });
 
 beforeEach(() => {
   storage = new OpfsLikeStorage();
