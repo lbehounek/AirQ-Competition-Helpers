@@ -14,6 +14,7 @@ import {
   ROUTE_PATH,
   photoPath,
   storedListEntry,
+  storedMapPicks,
   type EditorDocument,
   type LayoutMode,
   type Manifest,
@@ -178,7 +179,12 @@ async function readCompetition(
   // The shape first: the route is looked up by a field of the session.
   convert('map', () => mapDocumentFromSession(mapSession, { picks: undefined, originalRoute: 'none' }, newNotes(true)));
   const route = await readRoute(storage, mapDir, mapSession);
-  const picks = await readPart(storage, dir, MAP_PICKS_FILENAME, 'map-picks').catch((error: unknown) => {
+  const picks = await readPart(storage, dir, MAP_PICKS_FILENAME, 'map-picks').then((stored) => {
+    // Valid JSON of a wrong shape is damaged as well (2026-12-30). The notes are thrown
+    // away: the reading below makes them again.
+    if (stored !== undefined) convert('map-picks', () => storedMapPicks.read(stored, 'map-picks', newNotes(true)));
+    return stored;
+  }).catch((error: unknown) => {
     // The map writes this file again by itself, so a damaged one must not stop a backup.
     if (!(error instanceof UnreadableError) || error.reason === 'io') throw error;
     notes.map.leftBehind.add(MAP_PICKS_FILENAME);

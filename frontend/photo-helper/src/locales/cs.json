@@ -323,6 +323,7 @@
     "inCandidates": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}.",
     "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Přetáhněte je odtud do Kandidátů a pak na list otočných bodů.",
     "removed": "Některé fotky jste odebrali z traťového listu a na mapě jsou teď označené jako otočné body. Počet: {{count}}. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list otočných bodů.",
+    "unreadable": "Obrázek těchto otočných bodů z mapy se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
     "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
     "back": "Zpět",
     "exportAnyway": "Exportovat i tak",
@@ -337,6 +338,7 @@
     "inTray": "Čekají v Kandidátech. Přetáhněte je odtud na list, nebo je tam smažte:",
     "onTurningSheets": "Leží na listech otočných bodů. Přetáhněte je odtud do Kandidátů a pak na traťový list:",
     "removed": "Odebrali jste je z listu otočných bodů. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list:",
+    "unreadable": "Jejich obrázek se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
     "back": "Zpět",
     "exportAnyway": "Exportovat i tak"
   },

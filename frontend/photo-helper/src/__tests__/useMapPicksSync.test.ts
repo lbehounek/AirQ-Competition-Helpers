@@ -278,7 +278,7 @@ describe('syncMapPicksOnce — reflow on TP set-break change (placed picks)', ()
     const session = fakeSession([], ['pm-x'], 'track') // active = track, pm-x placed
     session.applyPicks.mockResolvedValueOnce(1) // a move happened
     const result = await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.applyPicks).toHaveBeenCalledWith([{ photoId: 'pm-x', set: 'set2' }], new Set(['pm-x']))
+    expect(session.applyPicks).toHaveBeenCalledWith([{ photoId: 'pm-x', filename: 'pm-x.jpg', set: 'set2' }], new Set(['pm-x']))
     expect(result.updates).toBe(1)
     expect(session.importPick).not.toHaveBeenCalled() // not a re-insert
     expect(storage.getPhotoBlob).not.toHaveBeenCalled() // placed → no blob fetch
@@ -294,7 +294,7 @@ describe('syncMapPicksOnce — reflow on TP set-break change (placed picks)', ()
     storage.getPhotoBlob.mockResolvedValue(new Blob([new Uint8Array(8)], { type: 'image/jpeg' }))
     const session = fakeSession([], ['pm-x'], 'track')
     await syncMapPicksOnce(storage as unknown as StorageInterface, competitionDir, photosDir, session)
-    expect(session.applyPicks.mock.calls).toEqual([[[{ photoId: 'pm-x' }, { photoId: 'pm-tp', set: 'set2' }], new Set(['pm-x', 'pm-tp'])]])
+    expect(session.applyPicks.mock.calls).toEqual([[[{ photoId: 'pm-x', filename: 'pm-x.jpg' }, { photoId: 'pm-tp', filename: 'pm-tp.jpg', set: 'set2' }], new Set(['pm-x', 'pm-tp'])]])
     // The other way round a new photo met sheets that the moves had not emptied yet.
     expect(session.applyPicks.mock.invocationCallOrder[0]).toBeLessThan(session.importPick.mock.invocationCallOrder[0])
   })

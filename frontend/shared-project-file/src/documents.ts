@@ -112,8 +112,10 @@ const numberOr = (neutral: number) => repaired(number, () => neutral);
 const canvasState = record({
   position: repaired(record({ x: numberOr(0), y: numberOr(0) }), () => ({ x: 0, y: 0 })),
   scale: numberOr(1),
-  brightness: optional(number),
-  contrast: optional(number),
+  // Not left out like the sharpness: without them the editor draws the photo black
+  // (2026-12-30). The neutral contrast is 1.
+  brightness: optional(numberOr(0)),
+  contrast: optional(numberOr(1)),
   sharpness: optional(number),
   whiteBalance: optional(record({ temperature: numberOr(0), tint: numberOr(0), auto: repaired(flag, () => false) })),
   labelPosition: optional(oneOf('top-left', 'top-right', 'bottom-left', 'bottom-right')),
@@ -196,7 +198,7 @@ const editorFieldsFor = <T>(photo: Shape<T>) => ({
    * next look at the map would undo what the user moved by hand.
    */
   mapPicks: mayBeAbsent(list(
-    record({ photoId, sent: flag, wanted: optional(oneOf('set1', 'set2')), applied: optional(oneOf('set1', 'set2')), point: optional(number), pointLabel: optional(text) }),
+    record({ photoId, sent: flag, wanted: optional(oneOf('set1', 'set2')), applied: optional(oneOf('set1', 'set2')), point: optional(number), pointLabel: optional(text), filename: optional(text) }),
     { dropInvalid: true },
   )),
 });

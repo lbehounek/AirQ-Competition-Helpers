@@ -486,7 +486,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    * Whether competition `id` is precision beyond doubt, which moving photos out
    * of set 2 needs: in a rally competition they are the second answer sheet.
    *
-   * `isPrecisionDiscipline` alone is not enough. It comes from the address, and an
+   * `isPrecisionDiscipline` alone is not enough. It can come from the address, and an
    * old bookmark, the Back button after changing the discipline on the start
    * page, or an address without a competition can carry the discipline of another
    * moment or another competition. So three sources count, in this order:

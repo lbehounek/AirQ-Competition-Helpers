@@ -1,7 +1,7 @@
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhotoSession } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
-import { removedAs } from './mapWaiting';
+import { removedAs, unreadablePicks, type UnreadablePick } from './mapWaiting';
 
 export interface WaitingTurningPhotos {
   /** Map photos marked as turning points that are in the tray, on no sheet. */
@@ -17,6 +17,8 @@ export interface WaitingTurningPhotos {
    * picture. Those he removed as turning points are his decision and are not here.
    */
   removed: string[];
+  /** Turning points of the map that are nowhere here, because the picture could not be read. */
+  unreadable: UnreadablePick[];
   /**
    * The opposite: map photos on a turning-point sheet that the map does not mark as
    * turning points (now a track photo, not chosen, or deleted there). They are printed
@@ -54,7 +56,7 @@ export interface WaitingTurningPhotos {
  * The same field tells which placed photos stopped being turning points (2026-12-29).
  */
 export function findWaitingTurningPhotos(
-  session: Pick<ApiPhotoSession, 'mode' | 'sets' | 'setsTrack' | 'setsTurning' | 'candidates' | 'mapNotMeasured' | 'removedMapPhotos'>,
+  session: Pick<ApiPhotoSession, 'mode' | 'sets' | 'setsTrack' | 'setsTurning' | 'candidates' | 'mapNotMeasured' | 'mapPicks' | 'removedMapPhotos'>,
   isPrecision: boolean,
 ): WaitingTurningPhotos {
   const limit = getGridCapacity({ mode: 'turningpoint' }, isPrecision);
@@ -77,6 +79,7 @@ export function findWaitingTurningPhotos(
     removed: (session.removedMapPhotos ?? [])
       .filter(p => removedAs(p) === 'track' && turningOnMap.has(p.id))
       .map(p => p.id),
+    unreadable: unreadablePicks(session, 'turningpoint'),
     unmarked: (mapIsKnown ? pages : [])
       .flatMap(page => page?.photos ?? [])
       .filter(p => p.id.startsWith(PM_PHOTO_ID_PREFIX) && !turningOnMap.has(p.id))

@@ -11,6 +11,7 @@
 
 import type { GeoJSON } from 'geojson'
 import { calculateDistance, extractAllSegments, isDashedConnectorLine, mergeDashRuns, type LonLatAlt } from './segments'
+import { isPoint } from './isPoint'
 import { METRES_PER_DEGREE } from './pointGrid'
 import { nearestOnPiece } from './polylineDistance'
 import {
@@ -88,9 +89,16 @@ function boxOf(points: ReadonlyArray<LonLatAlt | LonLat>): [number, number, numb
  * The lines of the course that can be flown along: dashed legs joined, gates and
  * short decorations left out. The same choice as in `buildContinuousTrackWithSources`,
  * and of very many lines only those near the route.
+ *
+ * A point that is none is left out. A stored competition is not checked point by point, and
+ * a distance that is not a number made the search for the way endless: the map froze while
+ * the page rendered (2026-12-30).
  */
 function drawnLines(course: GeoJSON, waypoints: ReadonlyArray<{ coord: LonLat }>): DrawnLine[] {
-  const lines = mergeDashRuns(extractAllSegments(course)).segments
+  const segments = extractAllSegments(course)
+    .map(segment => ({ ...segment, coordinates: segment.coordinates.filter(isPoint) }))
+    .filter(({ coordinates }) => coordinates.length > 1)
+  const lines = mergeDashRuns(segments).segments
     .map(({ coordinates }) => coordinates)
     .filter(coordinates => !isDashedConnectorLine(coordinates))
   const useful = lines.length < MANY_LINES ? lines : lines.filter(line => isNearRoute(line, waypoints))

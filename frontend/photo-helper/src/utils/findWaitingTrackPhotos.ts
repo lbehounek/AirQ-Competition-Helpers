@@ -1,5 +1,5 @@
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
-import { isMissingOnSheets, removedAs, sheetKindOnMap } from './mapWaiting';
+import { isMissingOnSheets, removedAs, sheetKindOnMap, unreadablePicks, type UnreadablePick } from './mapWaiting';
 
 /** Track photos of the map that are on no track sheet although nobody decided so. */
 export interface WaitingTrackPhotos {
@@ -12,11 +12,13 @@ export interface WaitingTrackPhotos {
    * not bring them back, for example because it could not read the picture.
    */
   removed: ApiPhoto[];
+  /** Nowhere here, because the picture could not be read. */
+  unreadable: UnreadablePick[];
 }
 
 /** All of them, in the order of the message. */
-export const allWaitingTrack = ({ inTray, onTurningSheets, removed }: WaitingTrackPhotos): ApiPhoto[] =>
-  [...inTray, ...onTurningSheets, ...removed];
+export const allWaitingTrack = ({ inTray, onTurningSheets, removed, unreadable }: WaitingTrackPhotos): UnreadablePick[] =>
+  [...inTray, ...onTurningSheets, ...removed, ...unreadable];
 
 /**
  * Photos picked on the map as track photos that the track PDF would miss.
@@ -46,5 +48,6 @@ export function findWaitingTrackPhotos(
     onTurningSheets: photosOn(session.mode === 'turningpoint' ? session.sets : session.setsTurning)
       .filter(p => isTrackPick(p) && !onTrack.has(p.id)),
     removed: (session.removedMapPhotos ?? []).filter(p => removedAs(p) === 'turningpoint' && isTrackPick(p)),
+    unreadable: unreadablePicks(session, 'track'),
   };
 }

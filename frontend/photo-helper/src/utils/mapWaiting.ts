@@ -14,7 +14,7 @@
  * Pure, and it knows nothing about moving photos between two sheets: that is
  * `mapSyncRules`, which uses this.
  */
-import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
+import { PM_PHOTO_ID_PREFIX, whereEditorHolds } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 
 type Mode = ApiPhotoSession['mode'];
@@ -86,6 +86,27 @@ const isPickFor = (photo: ApiPhoto, kind: Mode): boolean =>
 /** Whether a photo in Candidates is missing on the sheets of `kind` without the user's doing. */
 export const isMissingOnSheets = (photo: ApiPhoto, kind: Mode): boolean =>
   isPickFor(photo, kind) && photo.keptOff !== kind;
+
+/** A photo of the map that is not here, with the name the map gives it. */
+export type UnreadablePick = Pick<ApiPhoto, 'id' | 'filename'>;
+
+/**
+ * Photos the map sends for the sheets of `kind` that are nowhere in the editor: on no
+ * sheet of either kind, not in Candidates and not among the removed ones. The import
+ * brings every other one, so the picture of these could not be read.
+ *
+ * WHY: only the console said so, and the PDF was printed without them (2026-12-30).
+ *
+ * Call it after a sync. While one is running, the photos it has not brought yet look the
+ * same.
+ */
+export const unreadablePicks = (
+  session: Pick<ApiPhotoSession, 'sets' | 'setsTrack' | 'setsTurning' | 'candidates' | 'removedMapPhotos' | 'mapNotMeasured' | 'mapPicks'>,
+  kind: Mode,
+): UnreadablePick[] =>
+  (session.mapPicks ?? [])
+    .filter(m => m.sent && sheetKindOnMap(session, m.photoId) === kind && whereEditorHolds(session, m.photoId) === null)
+    .map(m => ({ id: m.photoId, filename: m.filename ?? m.photoId }));
 
 /**
  * Candidates nobody needs once the PDF of `printed` is made; the clean-up offers these.

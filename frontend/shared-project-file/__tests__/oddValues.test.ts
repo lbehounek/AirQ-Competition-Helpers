@@ -47,7 +47,10 @@ describe.each(BACKENDS)('odd values in the storage on $name', ({ create }) => {
     ['a position', (s) => { s.position.x = NaN; }, { position: { x: 0, y: 0.000123 } }],
     ['the whole position', (s) => { s.position = 'left'; }, { position: { x: 0, y: 0 } }],
     ['the zoom', (s) => { s.scale = NaN; }, { scale: 1 }],
-    ['the brightness', (s) => { s.brightness = '5'; }, { brightness: undefined }],
+    // Without a number the editor drew the photo black (2026-12-30). NaN is stored as null.
+    ['the brightness', (s) => { s.brightness = '5'; }, { brightness: 0 }],
+    ['the brightness, no number', (s) => { s.brightness = NaN; }, { brightness: 0 }],
+    ['the contrast, no number', (s) => { s.contrast = NaN; }, { contrast: 1 }],
     ['the white balance', (s) => { s.whiteBalance.tint = null; }, { whiteBalance: { temperature: 12, tint: 0, auto: false } }],
     ['the circle', (s) => { s.circle.radius = NaN; }, { circle: undefined }],
     ['the colour of the circle', (s) => { s.circle.color = 'pink'; }, { circle: undefined }],

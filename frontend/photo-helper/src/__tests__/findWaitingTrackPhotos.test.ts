@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiPhoto } from '../types/api';
-import { findWaitingTrackPhotos } from '../utils/findWaitingTrackPhotos';
+import { allWaitingTrack, findWaitingTrackPhotos } from '../utils/findWaitingTrackPhotos';
 import { makeCanvasState } from './support/testHelpers';
 
 // 2026-12-29: a track photo from the map that found no room went to Candidates, nothing
@@ -44,6 +44,26 @@ describe('findWaitingTrackPhotos', () => {
     const removedMapPhotos = [photo('pm-1', { keptOff: 'turningpoint' }), photo('pm-2', { keptOff: 'track' }), photo('pm-t', { keptOff: 'turningpoint' })];
     expect(found({ mode: 'track', sets: sheets(), removedMapPhotos, mapNotMeasured: ['pm-t'], mapPicks: sent('pm-1', 'pm-2', 'pm-t') }))
       .toEqual([[], [], ['pm-1']]);
+  });
+
+  // 2026-12-30: a photo whose picture could not be read was nowhere in the editor, and
+  // the PDF was printed without it and without a question.
+  it.each(['track', 'turningpoint'] as const)('sent by the map and nowhere here, %s mode', (mode) => {
+    const named = (id: string) => ({ photoId: id, sent: true, filename: `${id}.JPG` });
+    const session = {
+      mode, sets: sheets(['pm-here']), setsTrack: sheets(['pm-track']), setsTurning: sheets([], ['pm-turning']),
+      candidates: { photos: [photo('pm-tray', { flag: 'pick-track', keptOff: 'track' })] },
+      removedMapPhotos: [photo('pm-removed', { keptOff: 'track' })],
+      mapNotMeasured: ['pm-t'],
+      mapPicks: [
+        ...['pm-lost', 'pm-here', 'pm-track', 'pm-turning', 'pm-tray', 'pm-removed', 'pm-t'].map(named),
+        { ...named('pm-unpicked'), sent: false },
+        { photoId: 'pm-old', sent: true }, // Stored before the name was.
+      ],
+    };
+    const waiting = findWaitingTrackPhotos(session, false);
+    expect(waiting.unreadable).toEqual([{ id: 'pm-lost', filename: 'pm-lost.JPG' }, { id: 'pm-old', filename: 'pm-old' }]);
+    expect(allWaitingTrack(waiting).map(p => p.id)).toEqual(expect.arrayContaining(['pm-lost', 'pm-old']));
   });
 
   it('before the first sync nobody knows', () => {

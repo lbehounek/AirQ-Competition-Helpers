@@ -160,7 +160,7 @@ export async function syncMapPicksOnce(
     if (!entry.photoId.startsWith(PM_PREFIX)) continue;
     remoteIds.add(entry.photoId);
     entries.push(entry);
-    wishes.push({ photoId: entry.photoId, ...(entry.set ? { set: entry.set } : {}), ...readPointOfName(entry) });
+    wishes.push({ photoId: entry.photoId, filename: entry.filename, ...(entry.set ? { set: entry.set } : {}), ...readPointOfName(entry) });
   }
 
   // The photos that are here come first and the new ones last. The other way round a
@@ -219,6 +219,8 @@ export async function syncMapPicksOnce(
     // moved to the other kind since is missing there; `importPick` brings it with its edits.
     const removedAs = session.removedAs.get(photoId);
     if (removedAs && (targetMode === null || removedAs === targetMode)) continue;
+    // Without its picture the photo is not brought in. The next sync tries again, and
+    // until then the question before the PDF names it (`unreadablePicks`, 2026-12-30).
     // Narrow the swallow to NotFoundError — other storage errors
     // (permission revoked, InvalidStateError) shouldn't silently
     // collapse into "photo missing".

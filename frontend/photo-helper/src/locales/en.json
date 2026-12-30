@@ -323,6 +323,7 @@
     "inCandidates": "Photos marked on the map as turning points are waiting in Candidates. Number of photos: {{count}}.",
     "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Drag them from there to Candidates and then onto the turning-point sheet.",
     "removed": "You removed some photos from a track sheet, and the map now marks them as turning points. Number of photos: {{count}}. Under Candidates, click Return to Candidates and then drag them onto the turning-point sheet.",
+    "unreadable": "The pictures of these turning points from the map could not be read, so they are neither on the sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
     "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
     "back": "Go back",
     "exportAnyway": "Export anyway",
@@ -337,6 +338,7 @@
     "inTray": "They wait in Candidates. Drag them from there onto a sheet, or delete them there:",
     "onTurningSheets": "They are on the turning-point sheets. Drag them from there to Candidates and then onto a track sheet:",
     "removed": "You removed them from a turning-point sheet. Under Candidates, click Return to Candidates and then drag them onto a sheet:",
+    "unreadable": "Their pictures could not be read, so they are neither on a sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
     "back": "Go back",
     "exportAnyway": "Export anyway"
   },

@@ -9,16 +9,16 @@
  *  - `useCompetitionSystem.ts` – gates competition mode + the track-set
  *    title migration (which PERSISTS, so a wrong value corrupts state)
  *
- * Chain: `?discipline=` -> boot-resolved persisted value -> `'rally'`.
+ * Chain: value resolved at boot -> `?discipline=` -> `'rally'`.
  *
- * The middle link exists because the URL param is NOT guaranteed. A stale
- * bookmark, a hand-typed URL, or (until the companion fix) the web build's
- * map -> editor handoff all arrive without it, and jumping straight to
- * rally silently downgrades a precision competition: letter labels and a
- * spurious second answer sheet on a PRINTED deliverable.
- * `utils/resolveBootDiscipline.ts` fills the holder from map-corridors'
- * persisted session exactly once, before React mounts — see its docstring
- * for why it has to be boot-time and not a hook.
+ * The first link exists because the URL param is neither guaranteed nor always right.
+ * A hand-typed URL has none, and a bookmark may be from before the discipline was
+ * changed on the start page (2026-12-30). Either way the wrong one means wrong labels
+ * and a spurious or missing second answer sheet on a PRINTED deliverable.
+ * `utils/resolveBootDiscipline.ts` weighs the list of competitions, the URL and
+ * map-corridors' persisted session exactly once, before the editor mounts — see its
+ * docstring for the order and for why it has to be boot-time and not a hook. The URL is
+ * read here again for the case that the boot ran out of time.
  *
  * The map-corridors app uses the shared parser directly instead, because it
  * has a meaningful third state (null = "use the persisted session
@@ -46,12 +46,11 @@ export function setBootDiscipline(discipline: Discipline | null): void {
 }
 
 /**
- * Resolve the active discipline: URL param first (the desktop launcher and
- * map-corridors' "Send to editor" both stamp it and it describes the window
- * the user actually opened), then the boot-resolved persisted value, then
+ * Resolve the active discipline: the value resolved at boot first (the URL is one of
+ * its sources), then the URL param alone, then
  * the historical `'rally'` default. Synchronous by construction — never
  * returns null, never changes value during a page's lifetime.
  */
 export function resolveDiscipline(search: string): Discipline {
-  return parseDisciplineFromSearch(search) ?? bootDiscipline ?? 'rally';
+  return bootDiscipline ?? parseDisciplineFromSearch(search) ?? 'rally';
 }
