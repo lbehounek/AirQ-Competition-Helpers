@@ -4,38 +4,14 @@
 // a photo of TP 3, 9.98 NM, was printed as SP, 2.05 NM (review, 2026-12-29).
 
 import { describe, expect, it } from 'vitest'
-import type { Feature, GeoJSON } from 'geojson'
 import { buildCourse, type Course } from './support/courseMatcher'
+import { at, BESIDE, crossing, dashed, file, line, NAMES, ROUTE, waypoint, type XY } from './support/crossingCourse'
 
-type XY = [number, number]
-const NM = 1852
-/** A place `x` NM east and `y` NM north of the start, as [lng, lat] near 50° N. */
-const at = ([x, y]: XY): XY => [15 + (x * NM) / (111_195 * Math.cos((50 * Math.PI) / 180)), 50 + (y * NM) / 111_195]
-const line = (...points: XY[]): Feature =>
-  ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map(at) } })
-const waypoint = (name: string, p: XY): Feature =>
-  ({ type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates: at(p) } })
-const file = (...features: Feature[]): GeoJSON => ({ type: 'FeatureCollection', features })
-/** A leg drawn as dashes of 400 m with spaces of the same length. */
-function dashed(from: XY, to: XY): Feature[] {
-  const lengthNm = Math.hypot(to[0] - from[0], to[1] - from[1])
-  const pieces = 2 * Math.round((lengthNm * NM) / 800) + 1
-  const point = (k: number): XY => [from[0] + ((to[0] - from[0]) * k) / pieces, from[1] + ((to[1] - from[1]) * k) / pieces]
-  return Array.from({ length: (pieces + 1) / 2 }, (_, i) => line(point(2 * i), point(2 * i + 1)))
-}
 /** The turning point a photo at `p` is printed with. */
 const from = (course: Course, p: XY) => {
   const [lng, lat] = at(p)
   return course.match([{ id: 'p', lng, lat }]).p?.startName
 }
-
-// SP east 12 NM, north 6, west to x = 2, and the last leg south across the first
-// one, 2 NM after SP.
-const ROUTE: XY[] = [[0, 0], [12, 0], [12, 6], [2, 6], [2, -6]]
-const NAMES = ['SP', 'TP 1', 'TP 2', 'TP 3', 'FP']
-const crossing = (drawn: Feature[]) => file(...drawn, ...ROUTE.map((p, i) => waypoint(NAMES[i], p)))
-/** Beside the crossing: nearer to the first leg, and inside the corridor of the last one. */
-const BESIDE: XY[] = [[2.05, 0.02], [1.95, -0.03], [2.1, 0.05], [1.9, -0.08]]
 
 describe('a leg takes no photo from a corridor where it may not hold photos (2026-12-29)', () => {
   it('in the first 5 NM after SP', () => {

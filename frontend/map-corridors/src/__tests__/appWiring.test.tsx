@@ -1,9 +1,9 @@
 /**
  * What App itself does between the stored session and the screen: the answer sheet
- * and its print, the printed map, the edits of points and signs, a photo without GPS
- * placed by hand, the large preview, the comparison, dropped files and the rebuild
- * after a change of the rules. Written on 2026-12-30, before this logic left App.tsx,
- * to show that the move changed nothing.
+ * and its print, the printed map, the exported KML, the picks for the editor, the edits
+ * of points and signs, a photo without GPS placed by hand, the large preview, the
+ * comparison, dropped files and the rebuild after a change of the rules. Written on
+ * 2026-12-30, before this logic left App.tsx, to show that the move changed nothing.
  *
  * The children are replaced with recorders of their props. The session is a small
  * working one: a setter changes it and App renders again, like with the real hook.
@@ -12,8 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { MapProviderViewHandle } from '../map/MapProviderView'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
+import type { FeatureCollection, LineString } from 'geojson'
+import type { MapPicksFile } from '@airq/shared-handoff'
 import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
-import { fixture, loadCourse } from '../../../shared-route-core/__tests__/support/courseMatcher'
+import { buildCourse, fixture, loadCourse } from '../../../shared-route-core/__tests__/support/courseMatcher'
+import { at, BESIDE, crossing, line, ROUTE } from '../../../shared-route-core/__tests__/support/crossingCourse'
 
 type Props = Record<string, any>
 const rec = vi.hoisted(() => ({
@@ -73,7 +76,9 @@ const api = vi.hoisted(() => {
     return true
   })
   return {
-    backendAvailable: true, storage: { writeJSON: vi.fn(async () => {}) }, photosDir: { path: '/photos' }, competitionDir: null,
+    backendAvailable: true, storage: { writeJSON: vi.fn(async () => {}) }, photosDir: { path: '/photos' },
+    // Null keeps the picks for the editor from being written; `openCompetition` sets it.
+    competitionDir: null as { path: string } | null,
     setMapStyleId: setter('mapStyleId'), setSetBreakWaypointName: setter('setBreakWaypointName'),
     setMarkers: setter('markers'), setGroundMarkers: setter('groundMarkers'), setNoGpsTrayOpen: setter('noGpsTrayOpen'),
     setUse1NmAfterSp: setter('use1NmAfterSp'),
@@ -92,6 +97,7 @@ vi.mock('../hooks/useCorridorSessionOPFS', async () => {
 })
 
 import App from '../App'
+import { _resetMapPicksWriterForTests } from '../handoff/mapPicksWriter'
 
 const course = loadCourse(fixture('RED.kml'))
 /** A vertex of the course a good way after its first turning point. */
@@ -109,6 +115,22 @@ function open(more: Partial<CorridorsSession> = {}): void {
   store.session = session(more)
   render(<App />)
 }
+/** The same in the Windows app, with a competition called "Plzeň 2026" and `more` of its bridge. */
+async function openCompetition(more: Partial<CorridorsSession>, bridge: object = {}): Promise<void> {
+  window.history.replaceState({}, '', '/?competitionId=c1')
+  window.electronAPI = {
+    isElectron: true, navigateToApp: vi.fn(async () => {}), getConfig: async () => undefined,
+    competitions: {
+      list: async () => ({ competitions: [{ id: 'c1', name: 'Plzeň 2026' }] }), getWorkingDir: async () => null,
+      rename: async () => {},
+    },
+    ...bridge,
+  } as unknown as typeof window.electronAPI
+  api.competitionDir = { path: '/competition' }
+  open(more)
+  // The name comes from the list, after the first render.
+  await screen.findAllByText('Plzeň 2026')
+}
 const run = (action: () => unknown) => act(async () => { await action() })
 const click = (name: string) => run(() => { fireEvent.click(screen.getByRole('button', { name })) })
 const markers = () => rec.map.markers as PhotoMarker[]
@@ -124,6 +146,10 @@ afterEach(() => {
   vi.clearAllMocks()
   vi.restoreAllMocks()
   document.querySelectorAll('iframe').forEach(f => f.remove())
+  _resetMapPicksWriterForTests()
+  api.competitionDir = null
+  delete window.electronAPI
+  window.history.replaceState({}, '', '/')
 })
 
 describe('the answer sheet', () => {
@@ -197,11 +223,89 @@ describe('the printed map', () => {
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:map'), { timeout: 5000 })
   })
 
+  it('is named after the competition', async () => {
+    rec.handle.captureForPrint.mockResolvedValue({ blob: new Blob(['png']), warnings: [] })
+    const saveMapImage = vi.fn(async () => 'C:/map.png')
+    await openCompetition({}, { saveMapImage })
+    await click('app.printMap')
+    await waitFor(() => expect(saveMapImage).toHaveBeenCalledOnce())
+    expect(saveMapImage.mock.lastCall).toEqual([
+      expect.any(Uint8Array), undefined, `map-print-plzen-2026-${new Date().toISOString().slice(0, 10)}.png`,
+    ])
+  })
+
   it('says why it could not be made', async () => {
     rec.handle.captureForPrint.mockRejectedValue(new Error('No tiles'))
     open()
     await click('app.printMap')
     expect(window.alert).toHaveBeenCalledWith('No tiles')
+  })
+})
+
+describe('the exported KML', () => {
+  /** Coordinates of a line as they stand in a KML. */
+  const written = (route: CorridorsSession['leftSegments']) => (route as FeatureCollection<LineString>).features
+    .map(f => f.geometry.coordinates.map(c => c.join(',')).join('\n'))
+
+  // The border on the right is in the stored route of precision too, on the track itself.
+  it.each([['rally', true], ['precision', false]] as const)('has the corridor lines that %s has on the map', async (discipline, onTheRight) => {
+    const { route } = loadCourse(fixture('RED.kml'), discipline)
+    const saveKml = vi.fn(async (_kml: string) => 'C:/course.kml')
+    api.loadOriginalKml.mockResolvedValue({ text: null, expected: false })
+    await openCompetition({ discipline, ...route }, { saveKml })
+    await click('app.exportKml')
+    await waitFor(() => expect(saveKml).toHaveBeenCalledOnce())
+    const kml = saveKml.mock.lastCall![0].replace(/\s+/g, '\n')
+    const [left, right] = [written(route.leftSegments), written(route.rightSegments)]
+    expect(left.length).toBeGreaterThan(0)
+    expect(left.filter(l => !kml.includes(l))).toEqual([])
+    expect(right.map(l => kml.includes(l))).toEqual(right.map(() => onTheRight))
+  })
+})
+
+describe('the picks for the editor', () => {
+  /** The set of each pick, in every file written so far. */
+  const writtenSets = () => (api.storage.writeJSON.mock.calls as unknown as [unknown, string, MapPicksFile][])
+    .map(([, , file]) => file.picks.map(p => [p.photoId, p.set]))
+
+  // The save on leaving builds the course again. With the rules of 5 NM the photo would
+  // be of the last leg, which crosses the first one there.
+  it.each([[true, 'SP', 'set1'], [false, 'TP 3', 'set2']] as const)(
+    'on leaving, a photo 2 NM after SP goes to the leg of the answer sheet (from 1 NM: %s)', async (use1NmAfterSp, leg, set) => {
+      const { route } = buildCourse(crossing([line(...ROUTE)]), 'rally', use1NmAfterSp)
+      const [lng, lat] = at(BESIDE[0])
+      await openCompetition({
+        ...route, use1NmAfterSp, setBreakWaypointName: 'TP 3', markers: [photo('a', { flag: 'pick-track', lng, lat })],
+      })
+      expect(rec.panel.trackMatchById.a.startName).toBe(leg)
+      await waitFor(() => expect(writtenSets()).toEqual([[['a', set]]]))
+      api.storage.writeJSON.mockClear()
+      await run(() => rec.panel.onSendToEditor())
+      await waitFor(() => expect(window.electronAPI!.navigateToApp).toHaveBeenCalledWith('photo-helper', 'c1'))
+      expect(writtenSets()).toEqual([[['a', set]]])
+    })
+
+  it('of the sample are written with their sets', async () => {
+    const rename = vi.fn(async () => {})
+    const [lng, lat] = at(BESIDE[0])
+    const { route } = buildCourse(crossing([line(...ROUTE)]))
+    await openCompetition({ ...route, setBreakWaypointName: 'TP 3', markers: [photo('a', { lng, lat })] }, {
+      competitions: { list: async () => ({ competitions: [{ id: 'c1', name: 'Plzeň 2026' }] }), getWorkingDir: async () => null, rename },
+      sample: {
+        manifest: async () => ({ available: true, files: [{ name: 'a.jpg', type: 'image/jpeg' }] }),
+        readFile: async () => btoa('x'), isPending: async () => false,
+      },
+    })
+    imported.photos.mockResolvedValue({ ok: [], failed: [], duplicates: [], notSaved: 0 })
+    await screen.findByRole('button', { name: 'app.loadSample' })
+    // The empty list from the start is out of the way, so what follows is the sample's.
+    await waitFor(() => expect(writtenSets()).toEqual([[]]))
+    api.storage.writeJSON.mockClear()
+    await click('app.loadSample')
+    // Renamed as its last step, after the picks were stored.
+    await waitFor(() => expect(rename).toHaveBeenCalledOnce())
+    expect(markers()[0].flag).toBe('pick-track')
+    expect(writtenSets().at(-1)).toEqual([['a', 'set2']])
   })
 })
 

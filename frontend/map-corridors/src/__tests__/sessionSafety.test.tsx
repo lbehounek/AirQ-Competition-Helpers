@@ -167,6 +167,17 @@ async function startPicking(...files: File[]) {
   return reset
 }
 const file = (name: string, text = 'x') => new File([text], name)
+/**
+ * Start importing a route and stop it while its original text is being stored; the map
+ * does not have the new route yet. Returns what lets it finish.
+ */
+async function startRouteImport() {
+  let release: (() => void) | null = null
+  holdWrite = (name) => (name.startsWith('original-kml') ? new Promise((r) => { release = r }) : undefined)
+  await startPicking(file('new.kml', kml('NEW')))
+  await until(() => release !== null)
+  return () => act(async () => { release!() })
+}
 
 beforeEach(async () => {
   opfs = new MemoryDirectory()
@@ -576,6 +587,22 @@ describe('route files (LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12)'
     expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/)
   })
 
+  // The map computes a new route once more as soon as it has it, with the right rules in
+  // any case. But the warnings of the import are shown after the session is stored, so
+  // wrong ones would replace those and stay.
+  it.each([['rally', true], ['precision', false]])('builds a new route by the rules of %s', async (discipline, warned) => {
+    window.history.replaceState(null, '', `/?competitionId=comp-1&discipline=${discipline}`)
+    await openMap()
+    // A real disk takes longer than the computing.
+    holdWrite = (name) => (name === 'session.json' ? new Promise((r) => { setTimeout(r, 30) }) : undefined)
+    // A first leg of 3 NM: too short for photos from 5 NM after SP, long enough for 0.5 NM.
+    await pick(file('short.kml', kml('SHORT').replaceAll('14.3,50.0', '14.08,50.0')))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('SHORT')
+    // The points without a gate line are named in both.
+    const warnings = (await screen.findByTestId('course-warnings')).textContent!
+    expect(warnings.includes('SP → TP1: úsek má jen')).toBe(warned)
+  })
+
   it('names the files that were not used', async () => {
     await openMap()
     await pick(file('RED.kml', kml('RED')), file('BLUE.kml', kml('BLUE')))
@@ -704,6 +731,20 @@ describe('another tab takes the competition over (STO-09)', () => {
     expect(await storedPicks()).toEqual(['pm-1'])
   })
 
+  it('waits for a route import still running (2026-12-30)', async () => {
+    const handOver = await openAndGetHandOver()
+    const release = await startRouteImport()
+    let agreed: boolean | null = null
+    await act(async () => { void handOver().then((ok) => { agreed = ok }) })
+    await settle(50)
+    expect(agreed, 'the import is still running').toBeNull()
+
+    await release()
+    await until(() => agreed !== null)
+    expect(agreed).toBe(true)
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+  })
+
   it('refuses when the last change cannot be stored', async () => {
     const handOver = await openAndGetHandOver()
     refuseWrite = (name) => name === 'session.json'
@@ -737,6 +778,18 @@ describe('saving the whole competition to a file (2026-12-29)', () => {
     await act(async () => { decoded() })
     await waitFor(() => expect(dialogText()).not.toContain('Dokončuji'))
     expect((await readJson(SESSION)).markers).toHaveLength(3)
+  })
+
+  it('waits for a route import still running (2026-12-30)', async () => {
+    await openMap()
+    const release = await startRouteImport()
+    await saveToFile()
+    await settle(50)
+    expect(dialogText()).toContain('Dokončuji ukládání posledních změn…')
+
+    await release()
+    await waitFor(() => expect(dialogText()).not.toContain('Dokončuji'))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
   })
 
   it('makes no file when the last change cannot be stored', async () => {
