@@ -283,13 +283,14 @@
     "sendToSet1": "Send to Set 1",
     "sendToSet2": "Send to Set 2",
     "sendToTP": "Send to TP photos",
+    "sheetFull": "{{sheet}}: there is no free place, so the photo stayed in Candidates. Drop it on the photo it should replace, or make room on the sheet first.",
     "cleanup": {
       "title": "Delete unused candidates?",
       "message": "You have {{count}} candidate photos that aren't in the final set. Delete them to free ~{{size}} MB of storage?",
       "keep": "Keep candidates",
       "delete": "Delete {{count}} candidates",
       "error": "Failed to delete candidates. Some files may still occupy storage.",
-      "allPromoted": "None of the {{count}} candidates were deleted — they were moved to slots before confirm."
+      "allPromoted": "Nothing was deleted (photos chosen: {{count}}). Before you confirmed, they got on the sheets or the map gave them to the other kind of sheets."
     },
     "handoff": {
       "unavailable": "Cross-app sync with the map view is unavailable — picks made in the map won't appear here until storage is restored."
@@ -334,6 +335,7 @@
   "mapChanges": {
     "title": "The photos on the sheets have changed to match the map",
     "hint": "Check the sheets. The PDF waits until you confirm the changes.",
+    "hintTurning": "Check the sheets, above all the order of the photos: the labels SP, TP and FP follow it. The PDF waits until you confirm the changes.",
     "added": "{{file}}: added, {{place}}",
     "moved": "{{file}}: moved, {{from}} → {{place}}",
     "takenOff": "{{file}}: taken off, {{from}}",

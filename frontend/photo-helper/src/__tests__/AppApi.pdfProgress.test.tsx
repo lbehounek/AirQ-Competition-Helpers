@@ -68,7 +68,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
     setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(), setCandidateFilename: vi.fn(),
-    updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
+    deleteCandidates: vi.fn(),
     flushPersistence: vi.fn(async () => null),
   }),
 }));

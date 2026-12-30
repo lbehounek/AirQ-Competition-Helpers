@@ -234,7 +234,7 @@ describe('edits overlapping slower saves (2026-12-23)', () => {
     photoGate.open();
     await settle();
     const photoId = result.current.session!.sets.set1.photos[0].id;
-    await act(async () => { work.push(result.current.updatePhotoState('set1', photoId, { brightness: 25 })); });
+    await act(async () => { work.push(result.current.updatePhotoState(photoId, { brightness: 25 })); });
     titleGate.open();
     await act(async () => { await Promise.all(work); });
 

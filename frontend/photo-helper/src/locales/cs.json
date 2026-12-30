@@ -283,13 +283,14 @@
     "sendToSet1": "Přesunout do sady 1",
     "sendToSet2": "Přesunout do sady 2",
     "sendToTP": "Poslat do fotek otočných bodů",
+    "sheetFull": "{{sheet}}: není tu volné místo, fotka zůstala v Kandidátech. Přetáhněte ji na fotku, kterou má nahradit, nebo nejdřív na listu uvolněte místo.",
     "cleanup": {
       "title": "Smazat nepoužité kandidáty?",
       "message": "Máte {{count}} kandidátských fotografií, které nejsou v žádné sadě. Smazat je a uvolnit přibližně {{size}} MB úložiště?",
       "keep": "Ponechat kandidáty",
       "delete": "Smazat {{count}} kandidátů",
       "error": "Smazání kandidátů selhalo. Některé soubory mohou stále zabírat úložiště.",
-      "allPromoted": "Žádný z {{count}} kandidátů nebyl smazán — všechny byly před potvrzením přesunuty do sad."
+      "allPromoted": "Nic se nesmazalo (vybraných fotek: {{count}}). Než jste mazání potvrdili, dostaly se na listy, nebo je mapa určila pro druhý typ listů."
     },
     "handoff": {
       "unavailable": "Synchronizace s mapou není k dispozici — výběry provedené v mapě se zde neobjeví, dokud nebude úložiště obnoveno."
@@ -334,6 +335,7 @@
   "mapChanges": {
     "title": "Fotky na listech se změnily podle mapy",
     "hint": "Zkontrolujte listy. PDF počká, dokud změny nepotvrdíte.",
+    "hintTurning": "Zkontrolujte listy, hlavně pořadí fotek: popisky SP, TP a FP jdou podle něj. PDF počká, dokud změny nepotvrdíte.",
     "added": "{{file}}: přibyla, {{place}}",
     "moved": "{{file}}: přesunuta, {{from}} → {{place}}",
     "takenOff": "{{file}}: odebrána, {{from}}",

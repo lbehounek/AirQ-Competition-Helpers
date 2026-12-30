@@ -198,6 +198,14 @@ const dragToTray = async (photoId: string, setKey: SetKey) => {
   await wait(30);
 };
 
+/** Drop a candidate on the cell of a photo, which it replaces. */
+const dropOnPhoto = async (candidateId: string, placedId: string) => {
+  const payload = serializeDragPayload({ kind: 'tray', photoId: candidateId });
+  const canvas = screen.getAllByTestId('canvas').find(el => el.textContent!.startsWith(`${placedId}:`))!;
+  fireEvent.drop(canvas, { dataTransfer: { types: [DRAG_PAYLOAD_MIME], getData: (type: string) => (type === DRAG_PAYLOAD_MIME ? payload : ''), files: [], items: [] } });
+  await wait(30);
+};
+
 /** The one message about changes the map made on the sheets. */
 const notice = () => screen.findByTestId('map-changes');
 const noNotice = () => expect(screen.queryByTestId('map-changes')).toBeNull();
@@ -974,8 +982,8 @@ describe('8. a removal is about one kind of sheet (2026-12-29)', () => {
   const letters: Record<Discipline, string[]> = { rally: ['A', 'B', 'C'], precision: ['1', '2', '3'] };
   const track = (discipline: Discipline): Pick[] => letters[discipline].map((label, i) => ({ photoId: `pm-t${i}`, flag: 'pick-track', label }));
   const turning: Pick[] = [0, 1, 2].map(i => ({ photoId: `pm-o${i}`, flag: 'pick-turning' }));
-  /** On the map pm-t2 has become a turning point. */
-  const changed = (discipline: Discipline): Pick[] => [...track(discipline).slice(0, 2), { photoId: 'pm-t2', flag: 'pick-turning' }, ...turning];
+  /** On the map pm-t2 has become a turning point, by its name the last one of the route. */
+  const changed = (discipline: Discipline): Pick[] => [...turning, ...track(discipline).slice(0, 2), { photoId: 'pm-t2', flag: 'pick-turning' }];
   const edits = makeCanvasState({ brightness: 25, scale: 1.7 });
 
   const open = async (discipline: Discipline) => {
@@ -1117,10 +1125,197 @@ describe('9. a photo put aside in Candidates stays there (2026-12-29)', () => {
     await sendFromMap(id, picks('track', 8));
     await mapHas(id, picks('track', 8).map(p => p.photoId));
     await openEditor();
-    await trayButton('own', cs.candidates.sendToSet1); // In place of the last one, pm-8.
+    await dropOnPhoto('own', 'pm-8');
     await focusWindow();
     await wait(100);
     expect(await inTray(id)).toEqual(['pm-8']);
     expect(hasFile(id, 'pm-8')).toBe(true);
+  });
+});
+
+describe('10. the clean-up after a PDF leaves the photos of the other kind alone (2026-12-30)', () => {
+  /** How many photos of a kind the map picks for one sheet, one more than fits there. */
+  const tooMany = (kind: Mode, discipline: Discipline) => (kind === 'track' || discipline === 'precision' ? 10 : 11);
+  const other = (mode: Mode): Mode => (mode === 'track' ? 'turningpoint' : 'track');
+  /** `count` picks with the labels of the discipline, `pm-<letter of the kind><number>`. */
+  const sent = (kind: Mode, count: number, discipline: Discipline): Pick[] => Array.from({ length: count }, (_, i) => ({
+    photoId: `pm-${kind === 'track' ? 'a' : 'o'}${i}`, flag: flagOf(kind), set: 'set1',
+    ...(kind === 'track' ? { label: discipline === 'rally' ? 'ABCDEFGHIJKL'[i] : String(i + 1) } : {}),
+  }));
+  const deleteLeftovers = async (count: number) => {
+    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.delete.replace('{{count}}', String(count)) }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+
+  /** Three photos of `first`, one too many of the other kind, and an own photo nobody needs. */
+  const open = async (first: Mode, discipline: Discipline) => {
+    const id = await store({ mode: first, discipline, tray: [photo('own', { flag: 'neutral' })] });
+    const second = other(first);
+    await sendFromMap(id, [...sent(first, 3, discipline), ...sent(second, tooMany(second, discipline), discipline)]);
+    await openEditor();
+    const waiting = sent(second, tooMany(second, discipline), discipline).at(-1)!.photoId;
+    expect(await inTray(id)).toEqual(['own', waiting]);
+    return { id, second, waiting };
+  };
+
+  it.each(everySheet)('%s printed first (%s): the photo waiting for the other sheet is asked about before its PDF', async (first, discipline) => {
+    const { id, second, waiting } = await open(first, discipline);
+    clickPdf();
+    await pdfMade();
+    await deleteLeftovers(1); // Only the own one is unused.
+    expect(await inTray(id)).toEqual([waiting]);
+
+    fireEvent.click(screen.getByRole('button', { name: cs.mode[second].name }));
+    await wait(200);
+    clickPdf();
+    await screen.findByRole('dialog', { name: second === 'track' ? cs.trackWaiting.title : cs.turningWaiting.title });
+    expect(generatePDF).toHaveBeenCalledTimes(1);
+  });
+
+  it('nor does it offer a photo put aside from the other sheet, which would be missing there', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'precision' });
+    await sendFromMap(id, [...sent('track', 3, 'precision'), ...sent('turningpoint', 4, 'precision')]);
+    await openEditor();
+    await dragToTray('pm-o3', 'set1');
+    fireEvent.click(screen.getByRole('button', { name: cs.mode.track.name }));
+    await wait(200);
+    clickPdf();
+    await pdfMade();
+    await waitFor(() => expect(screen.getByRole('button', { name: cs.actions.generatePdf })).toBeEnabled());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await inTray(id)).toEqual(['pm-o3']);
+  });
+
+  it('a photo the map gives to the other kind while the question is open is not deleted', async () => {
+    const id = await store({ mode: 'track', discipline: 'precision' });
+    await sendFromMap(id, sent('track', 10, 'precision'));
+    await openEditor();
+    clickPdf();
+    fireEvent.click(await screen.findByRole('button', { name: cs.trackWaiting.exportAnyway }));
+    await screen.findByText(cs.candidates.cleanup.title);
+    await sendFromMap(id, [...sent('track', 9, 'precision'), { photoId: 'pm-a9', flag: 'pick-turning' }]);
+    await focusWindow();
+    await deleteLeftovers(1);
+    expect(await inTray(id)).toEqual(['pm-a9']);
+    expect((await onDisk(id)).removedMapPhotos).toBeUndefined();
+  });
+});
+
+describe('11. the buttons under a candidate push no photo off a full sheet (2026-12-30)', () => {
+  it('track: the sheet stays, the user is told, and the PDF still asks', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 10, 'set1'));
+    await openEditor();
+    await trayButton('pm-9', cs.candidates.sendToSet1);
+    expect((await onSheets(id))[0]).toEqual(idsOf(range('track', 0, 9)));
+    expect(await inTray(id)).toEqual(['pm-9']);
+    expect(await screen.findByTestId('sheet-full')).toHaveTextContent('Sada 1');
+    expect(screen.getByTestId('waiting-track')).toHaveTextContent('pm-9.jpg');
+    clickPdf();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('pm-9.jpg');
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('turning points, sent from the track sheets: the last one stays FP', async () => {
+    const id = await store({ mode: 'track', discipline: 'precision' });
+    await sendFromMap(id, picks('turningpoint', 10));
+    await openEditor();
+    await trayButton('pm-9', cs.candidates.sendToTP);
+    expect(await screen.findByTestId('sheet-full')).toHaveTextContent('Stránka 1');
+    expect((await onSheets(id))[0]).toEqual(idsOf(picks('turningpoint', 9)));
+    expect(await inTray(id)).toEqual(['pm-9']);
+  });
+
+  it('two quick clicks for the last free place: the second photo waits, the first one keeps it', async () => {
+    const own = (count: number, prefix: string) => Array.from({ length: count }, (_, i) => photo(`${prefix}${i}`, { flag: 'neutral' }));
+    const id = await store({ mode: 'track', discipline: 'rally', track: sheets(own(8, 'placed')), tray: own(2, 'new') });
+    await openEditor();
+    const buttons = screen.getAllByRole('button', { name: cs.candidates.sendToSet1 });
+    // In one go: the second click comes before the first one is on screen.
+    await act(async () => { buttons.forEach(button => fireEvent.click(button)); });
+    await wait(60);
+    expect((await onSheets(id))[0]).toEqual([...ids(own(8, 'placed')), 'new0']);
+    expect(await inTray(id)).toEqual(['new1']);
+  });
+});
+
+describe('12. an open photo that the sync moves keeps the edits made after it (2026-12-30)', () => {
+  /** Open the photo from the sheets, let the map change, then edit it. */
+  const brighten = async () => {
+    const slider = [...screen.getByRole('presentation').querySelectorAll<HTMLInputElement>('input[type="range"]')]
+      .find(input => input.min === '-100' && input.max === '100')!;
+    fireEvent.change(slider, { target: { value: '40' } });
+    await wait(300); // The edit is stored after a short pause.
+  };
+  const stored = async (id: string, setKey: SetKey, photoId: string) =>
+    (await onDisk(id)).sets[setKey].photos.find(p => p.id === photoId);
+
+  it('moved to the other set by a changed split', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 4, 'set1'));
+    await openEditor();
+    fireEvent.click(screen.getByText('pm-2:C'));
+    await screen.findByText('3 / 4');
+    await sendFromMap(id, [...range('track', 0, 2, 'set1'), ...range('track', 2, 2, 'set2')]);
+    await focusWindow();
+    // The dialog follows as well: the arrows go through the set the photo is in now.
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    await brighten();
+    expect((await stored(id, 'set2', 'pm-2'))?.canvasState.brightness).toBe(40);
+  });
+
+  it('put from Candidates on a sheet', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 10, 'set1'));
+    await openEditor();
+    fireEvent.click(await screen.findByTestId('candidate-thumb-pm-9'));
+    await screen.findByRole('presentation');
+    await sendFromMap(id, [...range('track', 0, 9, 'set1'), ...range('track', 9, 1, 'set2')]);
+    await focusWindow();
+    await brighten();
+    expect((await stored(id, 'set2', 'pm-9'))?.canvasState.brightness).toBe(40);
+  });
+
+  it('closes when the photo is gone, instead of taking edits nobody stores', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 10, 'set1'));
+    await openEditor();
+    fireEvent.click(await screen.findByTestId('candidate-thumb-pm-9'));
+    await screen.findByRole('presentation');
+    expect(document.querySelector('.MuiModal-root')).not.toBeNull();
+    await sendFromMap(id, range('track', 0, 9, 'set1'));
+    await focusWindow();
+    await waitFor(() => expect(document.querySelector('.MuiModal-root')).toBeNull());
+  });
+});
+
+describe('13. turning points the map puts on a page keep the order of the map (2026-12-30)', () => {
+  it('moved to page 2 by a changed split: the last point of the route is still FP', async () => {
+    const id = await store({ mode: 'turningpoint', discipline: 'rally' });
+    await sendFromMap(id, [...range('turningpoint', 0, 5, 'set1'), ...range('turningpoint', 5, 3, 'set2')]);
+    await openEditor();
+    await sendFromMap(id, [...range('turningpoint', 0, 3, 'set1'), ...range('turningpoint', 3, 5, 'set2')]);
+    await focusWindow();
+    expect(await notice()).toHaveTextContent(cs.mapChanges.hintTurning);
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed()).toEqual([
+      ['pm-0:SP', 'pm-1:TP1', 'pm-2:TP2'],
+      ['pm-3:TP3', 'pm-4:TP4', 'pm-5:TP5', 'pm-6:TP6', 'pm-7:FP'],
+    ]);
+  });
+
+  it.each<Discipline>(['precision', 'rally'])('picked later in the middle of the route: it is not printed as FP (%s)', async (discipline) => {
+    const id = await store({ mode: 'turningpoint', discipline });
+    const all = range('turningpoint', 0, 4);
+    await sendFromMap(id, all.filter(p => p.photoId !== 'pm-2'));
+    await openEditor();
+    await sendFromMap(id, all);
+    await focusWindow();
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed()[0]).toEqual(['pm-0:SP', 'pm-1:TP1', 'pm-2:TP2', 'pm-3:FP']);
   });
 });

@@ -35,7 +35,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
     setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(), setCandidateFilename: vi.fn(),
-    updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
+    deleteCandidates: vi.fn(),
     // Not invoked at mount — only from the pagehide/visibility handlers and
     // the two ways out in the bar, which `await` it. Stubbed so the mock keeps
     // the shape `UseCompetitionSystemResult` actually declares.

@@ -5,7 +5,7 @@ import {
   applyMapPicks, blockedMapMoves, rememberRemovedPhoto, returnRemovedPhotos, settlePlacement,
   type MapPickWish,
 } from '../utils/mapSyncRules';
-import { keptOffWhenRemovedFromTray } from '../utils/mapWaiting';
+import { addFromMap, keptOffWhenRemovedFromTray, unusedAfterPdf } from '../utils/mapWaiting';
 import { makeCanvasState } from './support/testHelpers';
 
 const photo = (id: string, extra: Partial<ApiPhoto> = {}): ApiPhoto =>
@@ -229,4 +229,36 @@ describe('removed photos', () => {
     expect(back).not.toHaveProperty('removedMapPhotos');
     expect(returnRemovedPhotos(back, new Map())).toBe(back);
   });
+});
+
+// 2026-12-30: a turning point moved by a changed split stood behind the finish and was printed as FP.
+describe('addFromMap: the place of a photo the map puts on a page', () => {
+  const order = ['sp', 'tp1', 'tp2', 'fp'];
+  const added = (onPage: string[], id: string, kind: 'track' | 'turningpoint' = 'turningpoint') =>
+    addFromMap(onPage.map(p => photo(p)), photo(id), kind, order).map(p => p.id);
+
+  it.each<[string, string[], string, string[]]>([
+    ['first', ['tp1', 'fp'], 'sp', ['sp', 'tp1', 'fp']],
+    ['between', ['sp', 'tp1', 'fp'], 'tp2', ['sp', 'tp1', 'tp2', 'fp']],
+    ['last', ['sp', 'tp1'], 'fp', ['sp', 'tp1', 'fp']],
+    ['on an empty page', [], 'tp1', ['tp1']],
+    ['before the next one of the map, past photos the map does not know', ['sp', 'own', 'fp', 'own2'], 'tp1', ['sp', 'own', 'tp1', 'fp', 'own2']],
+    ['at the end once the user has sorted the page', ['fp', 'sp', 'tp1'], 'tp2', ['fp', 'sp', 'tp1', 'tp2']],
+    ['at the end when the map does not send it', ['sp', 'fp'], 'own', ['sp', 'fp', 'own']],
+  ])('%s', (_where, onPage, id, expected) => expect(added(onPage, id)).toEqual(expected));
+
+  it('a track photo goes to the end: the map labels it', () => {
+    expect(added(['sp', 'fp'], 'tp1', 'track')).toEqual(['sp', 'fp', 'tp1']);
+  });
+});
+
+// 2026-12-30: the clean-up after the track PDF deleted the finish that waited for its own.
+it('unusedAfterPdf leaves out what the map means for the other kind, whoever put it aside', () => {
+  const tray = [
+    photo('own', { flag: 'pick-turning' }), photo('pm-track', { flag: 'pick-track' }), photo('pm-none', { flag: 'neutral' }),
+    photo('pm-turning', { flag: 'pick-turning' }), photo('pm-aside', { flag: 'pick-turning', keptOff: 'turningpoint' }),
+  ];
+  const unused = (kind: 'track' | 'turningpoint') => unusedAfterPdf(session({ candidates: { photos: tray } }), kind).map(p => p.id);
+  expect(unused('track')).toEqual(['own', 'pm-track', 'pm-none']);
+  expect(unused('turningpoint')).toEqual(['own', 'pm-none', 'pm-turning', 'pm-aside']);
 });

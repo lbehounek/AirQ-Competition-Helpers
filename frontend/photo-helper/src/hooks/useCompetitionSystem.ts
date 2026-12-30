@@ -29,7 +29,7 @@ import {
   // This hook's `clearAllCandidates` routes through `deleteCandidates` so the
   // OPFS files are freed and per-id failures are rethrown (PR #62 CRIT-3);
   // the pure session-only variant would silently orphan the photo bytes.
-  updateCandidateCanvasState as updateCandidateCanvasStatePure,
+  updateCanvasState as updateCanvasStatePure,
   routeImportedPickIntoSets,
   insertPlaceholderIntoSet,
   flagOnReturn,
@@ -227,7 +227,8 @@ export interface UseCompetitionSystemResult {
   addPhotosToSet: (files: File[], setKey: 'set1' | 'set2') => Promise<AddPhotosResult>;
   addPhotosToTurningPoint: (files: File[]) => Promise<AddPhotosResult>;
   removePhoto: (setKey: 'set1' | 'set2', photoId: string) => Promise<void>;
-  updatePhotoState: (setKey: 'set1' | 'set2', photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => Promise<void>;
+  /** Store an edit of one photo on the sheets on screen or in the tray, wherever it is now. */
+  updatePhotoState: (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => Promise<void>;
   updateSetTitle: (setKey: 'set1' | 'set2', title: string) => Promise<void>;
   updateSetTitles: (titles: { set1?: string; set2?: string }) => Promise<void>;
   updateSessionMode: (mode: 'track' | 'turningpoint') => Promise<void>;
@@ -286,7 +287,13 @@ export interface UseCompetitionSystemResult {
   dropUnsentCandidate: (photoId: string) => Promise<void>;
   /** Put the removed map photos back into the tray, with their edits. */
   returnRemovedMapPhotos: () => Promise<void>;
+  /** Put a tray photo on the chosen cell; the photo that is there goes to the tray. */
   promoteCandidateToSlot: (candidateId: string, setKey: 'set1' | 'set2', slotIndex: number) => Promise<void>;
+  /**
+   * Put a tray photo on the first free cell of a sheet. A full sheet stays as it is and
+   * the photo waits; that is the only case that resolves to `'full'`.
+   */
+  sendCandidateToSet: (candidateId: string, setKey: 'set1' | 'set2') => Promise<'done' | 'full'>;
   /**
    * Insert a "no photo" placeholder at `slotIndex` (turning-point mode), holding
    * the slot position so the SP/TP/FP numbering of surrounding photos stays
@@ -306,7 +313,6 @@ export interface UseCompetitionSystemResult {
    * off. One-way; map is authoritative for pm- filenames.
    */
   setCandidateFilename: (photoId: string, filename: string) => Promise<void>;
-  updateCandidatePhotoState: (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => Promise<void>;
   /**
    * Delete a specific subset of candidate ids — session entries removed AND
    * their OPFS files freed. Rethrows when any OPFS deletion fails so callers
@@ -340,6 +346,20 @@ export interface UseCompetitionSystemResult {
   flushPersistence: () => Promise<SaveProblem | null>;
   getSessionStats: () => SessionStats;
   updateStorageStats: () => Promise<void>;
+}
+
+/**
+ * One tray photo placed by the user on `slotIndex` of a sheet, as one edit; the same
+ * session when it is not in the tray any more.
+ */
+function placeByHand(session: ApiPhotoSession, candidateId: string, setKey: 'set1' | 'set2', slotIndex: number): ApiPhotoSession {
+  const placed = promoteCandidateToSlotPure(session, candidateId, setKey, slotIndex);
+  if (placed === session) return session;
+  // Placed by hand: the split on the map must not move it away again (2026-12-29).
+  const next = settlePlacement(placed, [candidateId]);
+  // Mirrored into the stored sheets of the mode, or a change of the mode would bring the
+  // old state back.
+  return { ...next, [session.mode === 'track' ? 'setsTrack' : 'setsTurning']: next.sets };
 }
 
 export function useCompetitionSystem(): UseCompetitionSystemResult {
@@ -1236,27 +1256,32 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // Precision has no set 2: leave the photo in the tray, where it is visible,
       // whoever asks (LPH-14, 2026-12-29).
       if (isPrecisionDiscipline && setKey === 'set2') return session;
-      // Capacity gate: the pure helper trusts the caller, but `handleSendCandidateToSet`
-      // passes `slotIndex = photos.length` which would silently APPEND past capacity
-      // when the set is full (PR #62 review C1, contract violation vs.
-      // docs/CANDIDATE_PHOTOS.md swap-on-full row). Clamp out-of-range indices to
-      // `capacity - 1` so the helper's swap branch fires instead.
+      // Capacity gate: the pure helper trusts the caller, and an index past the page
+      // would silently APPEND past capacity (PR #62 review C1). Clamp out-of-range
+      // indices to `capacity - 1` so the helper's swap branch fires instead.
       const capacity = getGridCapacity(session, isPrecisionDiscipline);
-      const safeIndex = slotIndex >= capacity
-        ? Math.max(0, capacity - 1)
-        : slotIndex < 0
-          ? 0
-          : slotIndex;
-      // Placed by hand: the split on the map must not move it away again (2026-12-29).
-      const placed = promoteCandidateToSlotPure(session, candidateId, setKey, safeIndex);
-      const next = placed === session ? session : settlePlacement(placed, [candidateId]);
-      // Mirror the slot mutation into the active mode bucket so a subsequent
-      // mode switch doesn't resurrect pre-promotion state from the bucket.
-      const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
-      next[modeKey] = next.sets;
-      return next;
+      return placeByHand(session, candidateId, setKey, Math.max(0, Math.min(slotIndex, capacity - 1)));
     });
   }, [updateCurrentCompetition, isPrecisionDiscipline]);
+
+  /**
+   * The buttons under a tray photo. They name a sheet and no cell, so they may not
+   * replace anything: they used to swap with the last photo of a full sheet, which then
+   * looked like one the user had put aside and was missing in the PDF without a question
+   * (2026-12-30). The room is looked up inside the edit, because two quick clicks both
+   * see the last free cell on screen.
+   */
+  const sendCandidateToSet = useCallback(async (candidateId: string, setKey: 'set1' | 'set2'): Promise<'done' | 'full'> => {
+    let result: 'done' | 'full' = 'done';
+    await updateCurrentCompetition(session => {
+      if (freePlacesOn(session, setKey) === 0) {
+        result = 'full';
+        return session;
+      }
+      return placeByHand(session, candidateId, setKey, session.sets[setKey].photos.length);
+    });
+    return result;
+  }, [updateCurrentCompetition, freePlacesOn]);
 
   // Insert a "no photo" placeholder at a slot (turning-point only). Holds the
   // position so SP/TP/FP numbering stays correct. The pure helper splices +
@@ -1316,10 +1341,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       const next = existing.map(p => p.id === photoId ? { ...p, filename } : p);
       return { ...session, candidates: { photos: next } };
     });
-  }, [updateCurrentCompetition]);
-
-  const updateCandidatePhotoState = useCallback(async (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => {
-    await updateCurrentCompetition(session => updateCandidateCanvasStatePure(session, photoId, canvasState));
   }, [updateCurrentCompetition]);
 
   /**
@@ -1496,29 +1517,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     });
   }, [updateCurrentCompetition, t]);
 
-  const updatePhotoState = useCallback(async (setKey: 'set1' | 'set2', photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => {
-    await updateCurrentCompetition(session => {
-      // Ensure sets structure is valid
-      const ensuredSets = {
-        set1: session.sets?.set1 || { title: '', photos: [] },
-        set2: session.sets?.set2 || { title: '', photos: [] }
-      };
-      
-      return {
-        ...session,
-        version: session.version + 1,
-        updatedAt: new Date().toISOString(),
-        sets: {
-          ...ensuredSets,
-          [setKey]: {
-            ...ensuredSets[setKey],
-            photos: (ensuredSets[setKey].photos || []).map(p => 
-              p.id === photoId ? { ...p, canvasState: { ...p.canvasState, ...canvasState } } : p
-            )
-          }
-        }
-      };
-    });
+  const updatePhotoState = useCallback(async (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => {
+    await updateCurrentCompetition(session => updateCanvasStatePure(session, photoId, canvasState));
   }, [updateCurrentCompetition]);
 
   const updateSetTitle = useCallback(async (setKey: 'set1' | 'set2', title: string) => {
@@ -1729,12 +1729,12 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     dropUnsentCandidate,
     returnRemovedMapPhotos,
     promoteCandidateToSlot,
+    sendCandidateToSet,
     addPlaceholderToSet,
     demoteSlotToCandidate,
     setCandidateFlag,
     applyMapLabels,
     setCandidateFilename,
-    updateCandidatePhotoState,
     deleteCandidates,
     clearAllCandidates,
     

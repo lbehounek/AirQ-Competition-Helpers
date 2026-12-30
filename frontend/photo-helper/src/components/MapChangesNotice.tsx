@@ -76,6 +76,8 @@ interface MapChangesNoticeProps {
   sheetName: (set: PrintedPlace['set']) => string;
   /** Precision has one sheet, so naming it says nothing. */
   oneSheet: boolean;
+  /** Turning points: the labels follow the order of the photos, so that is what to check. */
+  byOrder: boolean;
   onConfirm: (version: number) => void;
   ref?: Ref<HTMLDivElement>;
 }
@@ -84,7 +86,7 @@ interface MapChangesNoticeProps {
  * What the last syncs from the map changed on the sheets. The PDF waits for its button,
  * see `useMapChanges`. One message for all changes, however many syncs brought them.
  */
-export function MapChangesNotice({ changes, version, sheetName, oneSheet, onConfirm, ref }: MapChangesNoticeProps) {
+export function MapChangesNotice({ changes, version, sheetName, oneSheet, byOrder, onConfirm, ref }: MapChangesNoticeProps) {
   const { t } = useI18n();
   const labelOf = (place: PrintedPlace) => place.label || t('mapChanges.noLabel');
   /** The sheet and the label, as the user finds the photo on screen. */
@@ -101,7 +103,7 @@ export function MapChangesNotice({ changes, version, sheetName, oneSheet, onConf
   return (
     <Alert severity="warning" ref={ref} tabIndex={-1} sx={{ mb: 3, scrollMarginTop: 80 }} data-testid="map-changes">
       <AlertTitle>{t('mapChanges.title')}</AlertTitle>
-      {t('mapChanges.hint')}
+      {t(byOrder ? 'mapChanges.hintTurning' : 'mapChanges.hint')}
       {/* A camera's file name is one long word; it must break on a phone. */}
       <Box component="ul" sx={{ my: 1, pl: 2.5, listStyle: 'disc', overflowWrap: 'anywhere' }}>
         {changes.slice(0, LISTED_FILES).map(change => <li key={change.photoId}>{describe(change)}</li>)}

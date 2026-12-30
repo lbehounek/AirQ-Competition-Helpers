@@ -133,8 +133,8 @@ describe('useCompetitionSystem — persistence', () => {
     writeSpy.mockClear();
 
     await act(async () => {
-      const a = result.current.updatePhotoState('set1', photoId, { brightness: 10 });
-      const b = result.current.updatePhotoState('set1', photoId, { brightness: 20 });
+      const a = result.current.updatePhotoState(photoId, { brightness: 10 });
+      const b = result.current.updatePhotoState(photoId, { brightness: 20 });
       await Promise.all([a, b]);
     });
 
@@ -154,7 +154,7 @@ describe('useCompetitionSystem — persistence', () => {
 
     await act(async () => {
       await Promise.all([1, 2, 3, 4, 5].map(b =>
-        result.current.updatePhotoState('set1', photoId, { brightness: b })));
+        result.current.updatePhotoState(photoId, { brightness: b })));
     });
 
     expect(countSessionWrites()).toBe(1);
@@ -175,8 +175,8 @@ describe('useCompetitionSystem — persistence', () => {
     };
 
     await act(async () => {
-      const a = result.current.updatePhotoState('set1', photoId, { brightness: 11 });
-      const b = result.current.updatePhotoState('set1', photoId, { brightness: 22 });
+      const a = result.current.updatePhotoState(photoId, { brightness: 11 });
+      const b = result.current.updatePhotoState(photoId, { brightness: 22 });
       await Promise.all([a, b]);
     });
 
@@ -195,7 +195,7 @@ describe('useCompetitionSystem — persistence', () => {
 
     failWriteJSON = (_dir, name) => (name === SESSION_FILE ? new Error('disk full') : null);
     await act(async () => {
-      await result.current.updatePhotoState('set1', photoId, { brightness: 44 });
+      await result.current.updatePhotoState(photoId, { brightness: 44 });
     });
     expect(result.current.saveProblem?.sessionFailed).toBe(true);
     expect(result.current.session!.sets.set1.photos[0].canvasState.brightness).toBe(44);
@@ -234,7 +234,7 @@ describe('useCompetitionSystem — persistence', () => {
 
     // A canvas edit adds no photo, so there is no file to write.
     await act(async () => {
-      await result.current.updatePhotoState('set1', photoId, { brightness: 15 });
+      await result.current.updatePhotoState(photoId, { brightness: 15 });
     });
     expect(savePhotoSpy).not.toHaveBeenCalled();
   });

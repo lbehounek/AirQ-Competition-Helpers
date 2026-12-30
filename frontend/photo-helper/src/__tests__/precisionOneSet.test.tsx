@@ -26,6 +26,7 @@ import cs from '../locales/cs.json';
 import en from '../locales/en.json';
 import { markTourSeen } from '../onboarding/photoHelperTour';
 import { competitionService } from '../services/competitionService';
+import { DRAG_PAYLOAD_MIME, serializeDragPayload } from '../utils/dragPayload';
 import { setBootDiscipline } from '../utils/parseDiscipline';
 import { resolveBootDiscipline } from '../utils/resolveBootDiscipline';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
@@ -42,8 +43,8 @@ vi.mock('@airq/shared-storage', async () => ({
 }));
 const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn(async (...args: unknown[]) => { void args; }) }));
 vi.mock('../utils/pdfGenerator', () => ({ generatePDF }));
-// jsdom cannot decode or draw images; the canvas has its own tests.
-vi.mock('../components/PhotoEditorApi', () => ({ PhotoEditorApi: () => null }));
+// jsdom cannot decode or draw images; the canvas has its own tests. The id shows which cell it is.
+vi.mock('../components/PhotoEditorApi', () => ({ PhotoEditorApi: ({ photo }: { photo: ApiPhoto }) => <i data-testid="canvas">{photo.id}</i> }));
 
 // Mounting the whole app takes seconds on a busy machine.
 vi.setConfig({ testTimeout: 120_000 });
@@ -313,8 +314,9 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
     // The track sheet misses nothing, so its PDF is not held back.
     fireEvent.click(screen.getByRole('button', { name: texts.actions.generatePdf }));
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    fireEvent.click(await screen.findByRole('button', { name: texts.candidates.cleanup.keep }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Nor does the clean-up after it offer to delete them: their own PDF is still to come.
+    await waitFor(() => expect(screen.getByRole('button', { name: texts.actions.generatePdf })).toBeEnabled());
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(within(screen.getByText(message).closest<HTMLElement>('.MuiAlert-root')!).getByRole('button'));
     expect(screen.queryByText(message)).toBeNull();
 
@@ -365,7 +367,9 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
     fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: cs.candidates.sendToSet1 }));
+    const cell = screen.getAllByTestId('canvas').find(el => el.textContent === 'pm-8')!;
+    const payload = serializeDragPayload({ kind: 'tray', photoId: 't0' });
+    fireEvent.drop(cell, { dataTransfer: { types: [DRAG_PAYLOAD_MIME], getData: (type: string) => (type === DRAG_PAYLOAD_MIME ? payload : ''), files: [], items: [] } });
     expect(await screen.findByText(waitingText(1, 9))).toBeInTheDocument();
     expect(await screen.findByTestId('candidate-thumb-pm-8')).toBeInTheDocument();
   });
@@ -455,7 +459,7 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
     await confirmChanges();
     exportPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    expect(printed().at(-1)).toBe('pm-x:FP');
+    expect(printed().slice(-2)).toEqual(['pm-x:TP2', 'pm-y:FP']); // As the map sends them.
   });
 
   it('track photos: an added one holds the PDF back, a changed letter of the map does not', async () => {

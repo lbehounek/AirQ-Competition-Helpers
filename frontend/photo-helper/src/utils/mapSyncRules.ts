@@ -20,7 +20,7 @@
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, CandidateFlag, MapPickMemory } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
-import { placeWaiting, sheetKindOnMap, waitingForSheetsOnScreen } from './mapWaiting';
+import { addFromMap, placeWaiting, sheetKindOnMap, waitingForSheetsOnScreen } from './mapWaiting';
 import { isPhotoReferencedInSession } from './sessionRefs';
 
 type SetKey = 'set1' | 'set2';
@@ -146,7 +146,7 @@ export interface MapPicksResult {
  * places on it (2026-12-29). A photo that is not here yet is noted as being where the
  * map wants it, because that is where the import puts it.
  *
- * `sent` has the ids of ALL picks in the file, also of those whose row is damaged:
+ * `sent` has the ids of ALL picks in the file, in its order, also of those whose row is damaged:
  * those say nothing about the sheet, and must not look like photos taken back.
  *
  * - A photo without a memory was placed by an older version, or is about to be imported
@@ -169,6 +169,7 @@ export function applyMapPicks(
   const before = new Map((session.mapPicks ?? []).map(m => [m.photoId, m]));
   const wishOf = new Map(wishes.map(w => [w.photoId, w]));
 
+  const order = [...sent];
   const waitingHere = isPrecision ? [] : waitingForSheetsOnScreen(session);
   /** Whether the map wants a waiting photo elsewhere than when it last found no room. */
   const wishChanged = ({ id }: ApiPhoto): boolean => {
@@ -214,7 +215,7 @@ export function applyMapPicks(
           sets = {
             ...sets,
             [source]: { ...sets[source], photos: sets[source].photos.filter(p => p.id !== photoId) },
-            [target]: { ...sets[target], photos: [...sets[target].photos, photo] },
+            [target]: { ...sets[target], photos: addFromMap(sets[target].photos, photo, session.mode, order) },
           };
           moved++;
         }
@@ -226,7 +227,7 @@ export function applyMapPicks(
   }
 
   const chosen = waitingHere.filter(p => wishOf.has(p.id) && (moved > 0 || wishChanged(p)));
-  const result = placeWaiting(sets, chosen.map(photo => ({ photo, wanted: wishOf.get(photo.id)?.set })), capacityOf(session));
+  const result = placeWaiting(sets, chosen.map(photo => ({ photo, wanted: wishOf.get(photo.id)?.set })), capacityOf(session), session.mode, order);
   sets = result.sets;
   moved += result.placed.size;
 

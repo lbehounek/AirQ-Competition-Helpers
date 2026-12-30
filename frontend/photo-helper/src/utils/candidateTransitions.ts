@@ -19,7 +19,7 @@ import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidateFlag } from '../types/api';
 import { getGridCapacity } from './getGridCapacity';
 import { isRemovedMapPhoto } from './mapSyncRules';
-import { endRemovalFromOtherKind, withoutTrayKeys } from './mapWaiting';
+import { addFromMap, endRemovalFromOtherKind, orderOnMap, withoutTrayKeys } from './mapWaiting';
 
 type SetKey = 'set1' | 'set2';
 
@@ -209,6 +209,30 @@ export function updateCandidateCanvasState(
   return bumpVersion({ ...session, candidates: { photos: next } });
 }
 
+/** Where a photo is among what the user sees now: on a sheet, in Candidates, or nowhere (null). */
+export const findPhoto = (session: ApiPhotoSession, photoId: string): SetKey | 'candidates' | null =>
+  (['set1', 'set2'] as const).find(key => session.sets?.[key]?.photos?.some(p => p.id === photoId))
+  ?? (getCandidatePhotos(session).some(p => p.id === photoId) ? 'candidates' : null);
+
+/**
+ * Store an edit of one photo, wherever the photo is NOW. The same session when it is
+ * nowhere. The caller cannot name the place: a sync from the map may have moved the
+ * photo since the edit began, and the edit was then sent to the old place and lost
+ * (2026-12-30).
+ */
+export function updateCanvasState(
+  session: ApiPhotoSession,
+  photoId: string,
+  canvasState: Partial<ApiPhoto['canvasState']>,
+): ApiPhotoSession {
+  const place = findPhoto(session, photoId);
+  if (place === null) return session;
+  if (place === 'candidates') return updateCandidateCanvasState(session, photoId, canvasState);
+  const photos = session.sets[place].photos.map(p =>
+    (p.id === photoId ? { ...p, canvasState: { ...p.canvasState, ...canvasState } } : p));
+  return bumpVersion({ ...session, sets: { ...session.sets, [place]: { ...session.sets[place], photos } } });
+}
+
 export interface RouteImportedPickResult {
   session: ApiPhotoSession;
   /**
@@ -350,7 +374,7 @@ export function routeImportedPickIntoSets(
     ...working,
     [target]: {
       ...working[target],
-      photos: [...working[target].photos, slotPhoto],
+      photos: addFromMap(working[target].photos, slotPhoto, targetMode, orderOnMap(session)),
     },
   };
 

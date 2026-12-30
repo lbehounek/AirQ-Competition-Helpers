@@ -24,6 +24,8 @@ import {
 import {
   FlightTakeoff,
   Close,
+  DeleteOutlined,
+  PhotoLibrary,
   PictureAsPdf,
   Refresh,
   Shuffle,
@@ -79,7 +81,8 @@ import { findOverfilledSets } from './utils/findOverfilledSets';
 import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
 import { allWaitingTrack, findWaitingTrackPhotos } from './utils/findWaitingTrackPhotos';
 import { blockedMapMoves, removedMapPhotos } from './utils/mapSyncRules';
-import { removedAs } from './utils/mapWaiting';
+import { findPhoto } from './utils/candidateTransitions';
+import { removedAs, unusedAfterPdf } from './utils/mapWaiting';
 import { printedSheets, samePrinted } from './utils/mapChanges';
 import { useMapChanges } from './hooks/useMapChanges';
 import { MapChangesNotice } from './components/MapChangesNotice';
@@ -145,12 +148,12 @@ function AppApi() {
     dropUnsentCandidate,
     returnRemovedMapPhotos,
     promoteCandidateToSlot,
+    sendCandidateToSet,
     addPlaceholderToSet,
     demoteSlotToCandidate,
     setCandidateFlag,
     applyMapLabels,
     setCandidateFilename,
-    updateCandidatePhotoState,
     deleteCandidates,
     // Drains the persistence queue. Fired at every point where the page (or
     // the desktop shell) is about to stop running this renderer.
@@ -497,7 +500,10 @@ function AppApi() {
   // successful PDF generation). Snapshots BOTH the count AND the specific
   // candidate ids at export time so adding more candidates between dialog
   // open and confirm doesn't sweep them away (PR #62 review IMP-4).
-  const [cleanupCandidatesDialog, setCleanupCandidatesDialog] = useState<{ count: number; sizeMB: number; ids: string[] } | null>(null);
+  // `printed` is the kind of sheet that PDF was of, see `unusedAfterPdf`.
+  const [cleanupCandidatesDialog, setCleanupCandidatesDialog] = useState<{
+    count: number; sizeMB: number; ids: string[]; printed: ApiPhotoSession['mode'];
+  } | null>(null);
 
   // The question asked before the export. ONE state for both dialogs, so that they
   // can never stand on top of each other. What they list is derived, not stored: a
@@ -589,10 +595,17 @@ function AppApi() {
   // reuses the same editor and persistence dispatches to the right hook method.
   // Its label is not kept here but looked up at render (`selectedLabel`), so a
   // sync from the map while the dialog is open shows there too.
-  const [selectedPhoto, setSelectedPhoto] = useState<{
+  const [openedPhoto, setSelectedPhoto] = useState<{
     photo: ApiPhoto;
     setKey: 'set1' | 'set2' | 'candidates';
   } | null>(null);
+  // Where it is NOW. The sync may move it while it is open, and the label, the arrows and
+  // the count belong to the new place (2026-12-30). When the map took it away altogether,
+  // the dialog closes: edits of a photo that is not here would be stored nowhere.
+  const openedPlace = openedPhoto && session ? findPhoto(session, openedPhoto.photo.id) : null;
+  const selectedPhoto = openedPhoto && openedPlace ? { photo: openedPhoto.photo, setKey: openedPlace } : null;
+  if (openedPhoto && session && !openedPlace) setSelectedPhoto(null);
+  const isEditing = selectedPhoto !== null;
 
   const stats = getSessionStats();
   const SHOW_WELCOME_INSTRUCTIONS = false;
@@ -667,15 +680,16 @@ function AppApi() {
   // ends (no wrap).
   const navigateModalPhoto = useCallback((dir: -1 | 1) => {
     setSelectedPhoto(prev => {
-      if (!prev) return prev;
-      const list = prev.setKey === 'candidates'
+      const setKey = prev && session && findPhoto(session, prev.photo.id);
+      if (!prev || !setKey) return prev;
+      const list = setKey === 'candidates'
         ? (session?.candidates?.photos || [])
-        : (session?.sets[prev.setKey]?.photos || []);
+        : (session?.sets[setKey]?.photos || []);
       const idx = list.findIndex((p: ApiPhoto) => p.id === prev.photo.id);
       if (idx === -1) return prev;
       const nextIdx = idx + dir;
       if (nextIdx < 0 || nextIdx >= list.length) return prev;
-      return { photo: list[nextIdx], setKey: prev.setKey };
+      return { photo: list[nextIdx], setKey };
     });
   }, [session]);
 
@@ -689,14 +703,14 @@ function AppApi() {
 
   // Arrow-key navigation while the modal is open.
   useEffect(() => {
-    if (!selectedPhoto) return;
+    if (!isEditing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') { e.preventDefault(); navigateModalPhoto(-1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); navigateModalPhoto(1); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedPhoto, navigateModalPhoto]);
+  }, [isEditing, navigateModalPhoto]);
 
   // Tray → slot promotion. The hook handles swap-on-occupied semantics and the
   // capacity clamp for out-of-range indices (PR #62 review C1). Errors are
@@ -713,29 +727,20 @@ function AppApi() {
     await demoteSlotToCandidate(payload.setKey, payload.photoId);
   };
 
-  // "Send to Set X" from the tray toolbar. If the target set is full, we ask
-  // the hook for a swap with the LAST slot photo by passing `capacity - 1`;
-  // otherwise we append at the next empty index. The hook clamps anyway, but
-  // computing it here keeps the intent explicit at the call site.
+  /** The sheet a photo did not get on by the button under it, for the message. */
+  const [fullSheet, setFullSheet] = useState<'set1' | 'set2' | null>(null);
+  // "Send to Set X" from the tray toolbar: the first free cell, or a message when there
+  // is none. Which photo to replace is for the user to say, by dropping on it.
   const handleSendCandidateToSet = async (photoId: string, setKey: 'set1' | 'set2') => {
-    if (!session || !promoteCandidateToSlot) return;
-    // No cast: `ApiPhotoSession` already satisfies `SessionShape` structurally
-    // (`mode` + optional `layoutMode`), which is the whole point of that helper
-    // taking a minimal shape instead of the full session type.
-    const capacity = getGridCapacity(session, isPrecision);
-    const slotCount = session.sets[setKey].photos.length;
-    const slotIndex = slotCount < capacity ? slotCount : Math.max(0, capacity - 1);
-    await promoteCandidateToSlot(photoId, setKey, slotIndex);
+    if (!sendCandidateToSet) return;
+    setFullSheet(await sendCandidateToSet(photoId, setKey) === 'full' ? setKey : null);
   };
 
   // "Send to TP photos": route a tray candidate into the turning-point set.
   // There is no always-on TP container — turning-point photos ARE set1/set2
   // while the editor is in turning-point mode. So: if already in TP mode, place
   // directly; otherwise switch mode first and let the effect below finish the
-  // placement once `session.mode` has actually flipped (updateSessionMode is
-  // async, and `handleSendCandidateToSet` below reads the slot count from the
-  // rendered session, so it has to run after the switch has rendered). Reuses the existing tested
-  // promote path — no new session-mutation logic.
+  // placement once `session.mode` has actually flipped (updateSessionMode is async).
   const [pendingTPSend, setPendingTPSend] = useState<string | null>(null);
 
   const handleSendCandidateToTP = async (photoId: string) => {
@@ -758,27 +763,22 @@ function AppApi() {
     if (session.candidates?.photos?.some((p: ApiPhoto) => p.id === photoId)) {
       void handleSendCandidateToSet(photoId, 'set1');
     }
-  // handleSendCandidateToSet closes over the fresh post-switch session; keying
-  // on session.mode + pendingTPSend is the intended trigger.
+  // Keying on session.mode + pendingTPSend is the intended trigger.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.mode, pendingTPSend]);
 
+  /**
+   * Store an edit of a photo. The sheet the editor names is where the photo was when it
+   * was opened; a sync may have moved it since, so it is not used (2026-12-30).
+   */
   const handlePhotoUpdate = useCallback((
-    setKey: 'set1' | 'set2' | 'candidates',
+    _openedFrom: 'set1' | 'set2' | 'candidates',
     photoId: string,
     canvasState: Partial<ApiPhoto['canvasState']>,
   ) => {
-    // Dispatch to the right backend method — slot photos go through
-    // updatePhotoState, candidates through updateCandidatePhotoState. The
-    // explicit `void` prefix marks fire-and-forget intent (PR #62 review
-    // IMP-8) — hook owns its error reporting via `setError`, and we want the
-    // optimistic local state update below to happen synchronously rather
-    // than waiting on persistence.
-    if (setKey === 'candidates') {
-      if (updateCandidatePhotoState) void updateCandidatePhotoState(photoId, canvasState);
-    } else {
-      void updatePhotoState(setKey, photoId, canvasState);
-    }
+    // `void` = not waited for: the hook reports a failed save itself, and the update of
+    // the open photo below has to happen at once.
+    void updatePhotoState(photoId, canvasState);
 
     // Optimistically update the selected photo. FUNCTIONAL and id-guarded (the
     // guard lives in the updater, see mergeSelectedPhotoPatch): commits are
@@ -786,7 +786,7 @@ function AppApi() {
     // next photo, and a closure-captured `selectedPhoto` would then re-open the
     // modal or revert the new selection.
     setSelectedPhoto(prev => mergeSelectedPhotoPatch(prev, photoId, canvasState));
-  }, [updatePhotoState, updateCandidatePhotoState]);
+  }, [updatePhotoState]);
 
   /**
    * Close the editor and re-sync the grid with whatever the modal changed.
@@ -1057,12 +1057,13 @@ function AppApi() {
       // is a rough estimate.
       // Snapshot the specific candidate ids so adding more candidates between
       // dialog open and confirm doesn't sweep them away (PR #62 review IMP-4).
-      const leftovers = session.candidates?.photos ?? [];
+      const leftovers = unusedAfterPdf(session, session.mode);
       if (leftovers.length > 0) {
         setCleanupCandidatesDialog({
           count: leftovers.length,
           sizeMB: Math.round(leftovers.length * 3),
           ids: leftovers.map((p) => p.id),
+          printed: session.mode,
         });
       }
     } catch (error) {
@@ -1108,7 +1109,11 @@ function AppApi() {
       // the user knows it didn't complete (PR #62 review CRIT-3 — previously
       // `clearAllCandidates` swallowed failures internally, making the
       // outer try/catch unreachable dead code).
-      const result = await deleteCandidates(dialog.ids);
+      // Asked again on the live session: while the dialog was open, a sync may have made
+      // one of them a photo of the other kind (2026-12-30).
+      const live = getLiveCompetition();
+      const unused = new Set(live ? unusedAfterPdf(live.session, dialog.printed).map(p => p.id) : []);
+      const result = await deleteCandidates(dialog.ids.filter(id => unused.has(id)));
       reportLeftovers('delete', result.deleted);
       setCleanupCandidatesDialog(null);
       // PR #62 review I6: when every snapshot id was promoted to a slot
@@ -1116,8 +1121,8 @@ function AppApi() {
       // silent success — the user believed 5 photos of storage were freed
       // but 0 were. Surface the snapshot-drift via the same Snackbar so
       // expectations match reality.
-      if (result.deleted === 0 && result.skipped > 0) {
-        setCleanupErrorToast(t('candidates.cleanup.allPromoted', { count: result.skipped }));
+      if (result.deleted === 0) {
+        setCleanupErrorToast(t('candidates.cleanup.allPromoted', { count: dialog.count }));
       }
     } catch (err) {
       // PR #62 review IMP-5: replaced blocking `alert()` with a Snackbar
@@ -1302,6 +1307,7 @@ function AppApi() {
             version={mapChanges.version}
             sheetName={setLabel}
             oneSheet={isPrecision}
+            byOrder={session.mode === 'turningpoint'}
             onConfirm={mapChanges.confirm}
           />
         )}
@@ -1723,7 +1729,7 @@ function AppApi() {
       </Box>
 
       {/* On a phone it would lie under the messages at the bottom. */}
-      <TourOffer open={tourOffer && !(importReport || pdfError || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      <TourOffer open={tourOffer && !(importReport || pdfError || fullSheet || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal
@@ -1809,6 +1815,18 @@ function AppApi() {
           </Alert>
         </Snackbar>
       )}
+
+      {/* The button under a candidate named a sheet with no free cell. */}
+      <Snackbar
+        open={fullSheet !== null}
+        autoHideDuration={14000}
+        onClose={(_event, reason) => { if (reason !== 'clickaway') setFullSheet(null); }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="info" variant="filled" onClose={() => setFullSheet(null)} sx={{ maxWidth: 560 }} data-testid="sheet-full">
+          {fullSheet && t('candidates.sheetFull', { sheet: setLabel(fullSheet) })}
+        </Alert>
+      </Snackbar>
 
       {/* Hint when the user tries an unsupported cross-set slot drag (PR #62
           review I4). The two-step via the tray works; this just tells them. */}
@@ -1924,13 +1942,14 @@ function AppApi() {
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleCleanupCandidatesDecline}>
+          <Button onClick={handleCleanupCandidatesDecline} startIcon={<PhotoLibrary />}>
             {t('candidates.cleanup.keep')}
           </Button>
           <Button
             onClick={handleCleanupCandidatesConfirm}
             color="error"
             variant="contained"
+            startIcon={<DeleteOutlined />}
             disabled={loading}
           >
             {cleanupCandidatesDialog

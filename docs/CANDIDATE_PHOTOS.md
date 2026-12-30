@@ -185,6 +185,8 @@ text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
 |---|---|---|
 | Tray thumb | Empty slot | Promote: insert at slot index, shift others; clear flag |
 | Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as a pick; tray photo takes the slot, flag cleared |
+| Buttons "Send to Set 1/2", "Send to TP photos" | A sheet with room | The first free cell |
+| The same buttons | A full sheet | **Nothing moves**, a message says that the sheet is full (see below) |
 | Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos, and `keptOff`) |
 | Slot photo | Slot (same set) | Existing reorder behavior, unchanged |
 | Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
@@ -285,6 +287,12 @@ offered to delete it as unused.
   session from before 2026-12-29 does not say who put it there, so it is asked about;
   deleting it in Candidates ends that.
 
+**The buttons under a candidate replace nothing** (2026-12-30,
+`useCompetitionSystem.sendCandidateToSet`). They name a sheet, not a cell. On a full sheet
+they used to swap with the last photo, which counted as put aside by the user: the message
+about waiting photos went away and the PDF was made without it. Only a drop on a chosen
+photo replaces one.
+
 **Designated sheet — `MapPickEntry.set`.** When the user marks a *set-break
 turning point* in map-corridors, each pick crosses the handoff with an explicit
 `set` (`set1`/`set2`), except a turning-point photo whose name does not say its
@@ -324,6 +332,13 @@ Candidates can return it with its crop and adjustments.
   there without a word, and the photo before it was printed as FP. A photo deleted in
   Candidates was removed as what the map says it is, except when it had been taken off a
   sheet of the kind on screen: that is the same decision in two steps.
+- **The clean-up after a PDF leaves the photos of the other kind alone** (`unusedAfterPdf`,
+  2026-12-30). A turning point waiting in Candidates is not unused after the track PDF, its
+  own PDF is still to come. The offer used to count it, and the deletion was remembered as a
+  decision about the turning points: no message, no question, and the photo before it was
+  printed as FP. Whether a photo is of the other kind is asked again after the click,
+  because a sync may have changed it while the question was open. Deleting such a photo in
+  Candidates one by one is still the user's decision.
 - The sync itself takes photos out of Candidates by `dropUnsentCandidate`, which is not
   a removal by the user.
 
@@ -348,6 +363,11 @@ last carried out.
 - A photo that waits in Candidates for want of room gets on its sheet when the *map* makes
   some, by moving others away or by wanting another sheet for it: one chance per change.
   Room the user makes is his, he may want it for another photo.
+- **Turning points come at their place in the order of the map**, not at the end, as long
+  as the map photos on that page are in that order (`addFromMap`, 2026-12-30). Moved to
+  page 2 by a changed split, TP4 used to stand behind the finish and was printed as FP. It
+  holds for every photo the map puts on a page. The user confirms the change, and the
+  message tells him to check the order. Track photos go to the end; the map labels them.
 - Only the sheets on screen follow. The change of the others stays noted and is carried
   out when they are shown (the sync runs again on `session.mode`). Precision moves nothing.
 
@@ -483,6 +503,12 @@ The modal works identically for tray and slot photos. The only differences:
 - **"Apply to all"** in the modal applies to **slots only** (v1). Tray photos
   are skipped. A tooltip clarifies: "Applies to photos in print sets, not
   candidates."
+
+**An edit is stored by the id of the photo**, never by the sheet it was opened from
+(`updateCanvasState`, 2026-12-30). A sync may move the photo while the modal is open; the
+edits then went to the old place and were lost although the modal showed them. The label,
+the arrows and the count follow the photo as well. When the map takes the photo away
+altogether, the modal closes.
 
 Edits to tray photos travel with the photo id when promoted. `canvasState` is
 already on the photo object, so this is automatic.

@@ -70,9 +70,14 @@ document exists to prevent.
   sheets in its normal order, and the map tells the user how many such photos
   there are. That message speaks about names only. It must not say, or hint, that
   a photo does not look like its point or was taken elsewhere.
-- **The name chooses only the set, never the place in it.** Labels go by slot
-  position, and a photo that changes its set is added at the end. The message and
-  the manual must not promise that renaming leaves nothing to check.
+- **The name chooses the set; the order inside it is the user's.** Labels go by slot
+  position. A photo that the map adds or moves to a page comes at its place in the
+  order of the map, which is the order of the file names (`addFromMap` in
+  `photo-helper/src/utils/mapWaiting.ts`, 2026-12-30): added at the end, it was printed
+  as FP although the finish was before it. Photos already on the page never change their
+  order, and once the user has sorted them his own way the new one goes to the end. File
+  names of a camera say nothing about the route, so the message and the manual must not
+  promise that there is nothing to check.
 
 ## What the code guarantees
 
