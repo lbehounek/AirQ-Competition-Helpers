@@ -2,6 +2,7 @@ packages:
   - shared-storage
   - shared-discipline
   - shared-handoff
+  - shared-project-file
   - shared-usage
   - shared-shell
   - photo-helper
@@ -44,7 +45,7 @@ overrides:
   # conditional (`pkg@<patched`) with a caret target: it fires only while the
   # resolution would be vulnerable, and becomes a no-op once upstream moves on.
   # Do not convert these back to exact pins.
-  flatted: '^3.4.2'
+  flatted: '^3.6.1'
   lodash: '^4.18.1'
   picomatch: '^4.0.4'
   'yaml@<1.10.3': '^1.10.3'
@@ -58,10 +59,16 @@ overrides:
   # PostCSS arbitrary file read. Was pinned exact at 8.5.10 (vulnerable);
   # patched in 8.5.12, current advisory line is 8.5.23.
   'postcss@<8.5.23': '^8.5.23'
-  # node-tar: decompression/parse DoS via unlimited input, and a negative
-  # tar-entry size infinite loop. Previous `^7.5.11` still resolved a
-  # vulnerable 7.5.13 on one path.
-  'tar@<7.5.19': '^7.5.19'
+  # node-tar: over thirty advisories (links that leave the extraction folder,
+  # forged PAX headers, memory exhaustion) are fixed only in the 8.x line, the
+  # last one we can take today in 8.1.6. app-builder-lib 26 still asks for tar 7;
+  # its two calls, `extract({ file, cwd, strip })` and `create({ file, ... })`,
+  # return a promise in 8.x too. Remove once electron-builder asks for tar 8.
+  'tar@<8.1.12': '8.1.12'
+  # node-gyp before 13.2.0 pipes a download into tar as a Node.js stream, which
+  # tar 8 no longer supports, so the two have to move together. It arrives
+  # through @electron/rebuild, which still asks for node-gyp 12.
+  'node-gyp@<13.2.0': '13.2.0'
   # brace-expansion ReDoS / unbounded expansion, three separate major lines.
   # Each previous pin was overtaken by a later advisory.
   'brace-expansion@<1.1.21': '^1.1.21'
@@ -73,13 +80,13 @@ overrides:
   # js-yaml: YAML merge-key chains force quadratic CPU, plus an empty
   # merge-source variant. Build-time only (electron-builder reads its own
   # config), but patch-level and free.
-  'js-yaml@>=4.0.0 <4.3.2': '^4.3.2'
+  'js-yaml@>=4.0.0 <4.3.3': '^4.3.3'
   # form-data: CRLF injection via unescaped field names. Build-time only.
-  'form-data@>=4.0.0 <4.0.6': '^4.0.6'
+  'form-data@>=4.0.0 <4.0.7': '^4.0.7'
   # undici: TLS certificate validation bypass, WebSocket DoS, and cross-origin
   # request routing. Reaches us only through jsdom, i.e. the test environment.
   # Separate 6.x and 8.x patches are listed in the November refresh below.
-  'undici@>=7.0.0 <7.30.1': '^7.30.1'
+  'undici@>=7.0.0 <7.30.4': '^7.30.4'
   # browserslist: ReDoS. Dev-time only (bundler target resolution).
   'browserslist@<4.28.7': '^4.28.7'
   # electron-builder was bumped to 26.15.3, but its optional peer
@@ -100,7 +107,7 @@ overrides:
   'uuid@<11.1.1': '^11.1.1'
   'esbuild@<0.28.1': '^0.28.1'
   '@babel/core@<7.29.6': '^7.29.6'
-  '@opentelemetry/core@<2.8.0': '^2.8.0'
+  '@opentelemetry/core@<2.12.2': '^2.12.2'
   '@humanfs/node@<0.16.8': '^0.16.8'
   'qs@<6.16.1': '^6.16.1'
   'fast-uri@>=3.0.0 <3.1.9': '^3.1.9'
@@ -109,11 +116,22 @@ overrides:
   'source-map-js@<1.2.2': '^1.2.2'
   'proxy-addr@<2.0.8': '^2.0.8'
   '@modelcontextprotocol/sdk@<1.32.0': '^1.32.0'
-  'hono@<4.13.16': '^4.13.16'
-  '@hono/node-server@<2.1.6': '^2.1.6'
+  # Exact target, see the December note at the end of this list.
+  'hono@<4.13.28': '4.13.28'
+  '@hono/node-server@<2.1.13': '^2.1.13'
   'zod@<4.6.6': '^4.6.6'
   'body-parser@>=2.0.0 <2.4.0': '^2.4.0'
-  'undici@>=6.0.0 <6.29.1': '^6.29.1'
-  'undici@>=8.0.0 <8.12.2': '^8.12.2'
-  'glob@>=9.0.0 <14.0.2': '^14.0.2'
-  'minimatch@>=7.0.0 <11.0.1': '^11.0.1'
+  'undici@>=6.0.0 <6.29.2': '^6.29.2'
+  'undici@>=8.0.0 <8.14.1': '^8.14.1'
+  'glob@>=9.0.0 <14.0.9': '^14.0.9'
+  'minimatch@>=7.0.0 <11.0.22': '11.0.22'
+  # GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing). app-builder-lib asks for
+  # `~7.7.3`, which excludes the patched 7.8.6 of the same major line.
+  'semver@>=7.0.0 <7.8.6': '^7.8.6'
+
+  # December 2026: `hono`, `minimatch`, `tar` and `node-gyp` point at an EXACT
+  # version, the newest one that was public for at least 7 days when it was
+  # picked. A caret would let the next lockfile refresh take a release from the
+  # same morning. The selector stays conditional, so a parent that asks for
+  # something newer still gets it. When an advisory overtakes one of these, move
+  # the selector and the target together.

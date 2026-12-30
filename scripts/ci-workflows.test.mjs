@@ -169,10 +169,16 @@ test('build-web.yml runs both browser suites on the built bundle (TST-01 / TST-1
   assert.ok(at(/test:e2e:web$/m) > at(/build-web\.sh/), 'the smoke test must follow the build');
 });
 
+test('build-web.yml opens a project file in a real browser (2026-12-29)', () => {
+  const steps = Object.values(jobsOf('build-web.yml')).flatMap((j) => j.steps ?? []);
+  assert.ok(steps.some((s) => s['working-directory'] === 'frontend/shared-project-file' && /test:e2e$/m.test(s.run ?? '')));
+});
+
 test('a failed browser suite keeps its trace until the upload (review of TST-01 / TST-15, 2026-12-23)', async () => {
   // Playwright empties a config's outputDir when it starts. The landing suite
   // runs after a failed smoke test, so a nested folder lost the smoke trace.
-  const configs = ['playwright.config.ts', 'playwright.web.config.ts'].map((f) => join(FRONTEND, 'landing', f));
+  const configs = ['landing/playwright.config.ts', 'landing/playwright.web.config.ts', 'shared-project-file/playwright.config.ts']
+    .map((f) => join(FRONTEND, f));
   const dirs = await Promise.all(
     configs.map(async (file) => {
       const { default: config } = await import(pathToFileURL(file).href);
@@ -180,7 +186,8 @@ test('a failed browser suite keeps its trace until the upload (review of TST-01 
     }),
   );
   const contains = (parent, child) => !relative(parent, child).startsWith('..');
-  assert.ok(!contains(dirs[0], dirs[1]) && !contains(dirs[1], dirs[0]), `one folder holds the other: ${dirs}`);
+  const nested = dirs.some((a, i) => dirs.some((b, j) => i !== j && contains(a, b)));
+  assert.ok(!nested, `one folder holds the other: ${dirs}`);
 
   const upload = Object.values(jobsOf('build-web.yml'))
     .flatMap((j) => j.steps)

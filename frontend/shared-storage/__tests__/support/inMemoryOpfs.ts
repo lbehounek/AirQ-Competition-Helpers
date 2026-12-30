@@ -31,6 +31,7 @@ class MemoryFile {
     return {
       write: async (part: BlobPart) => { parts.push(part); },
       close: async () => { this.content = new Blob(parts); },
+      abort: async () => {},
     };
   }
 }

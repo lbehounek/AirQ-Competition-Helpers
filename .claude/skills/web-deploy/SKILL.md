@@ -38,7 +38,7 @@ alternative, so CI deployment meant one of:
   pinned to the repo, an impersonated service account).
 
 WIF is the better of the two — the firebase CLI supports it, since
-`firebase-tools` depends on `google-auth-library` ^9, which ships the
+`firebase-tools` depends on `google-auth-library` ^11, which ships the
 `external_account` clients, and its `autoAuth()` is plain ADC. It was rejected
 on cost, not on merit: this project ships when a human says so, and there is no
 release cadence that a keyless CI pipeline would pay for.
@@ -67,8 +67,8 @@ the worker check for the wrong reason.
 
 The deployed config is always generated from `firebase.json` by
 `scripts/hosting-config.mjs` (see "Routing and cache headers"). That is also how
-a non-default `WEB_OUT` works, since this CLI has **no `--public` flag**. The
-temporary file sits beside `firebase.json`, because Hosting resolves `public`
+a non-default `WEB_OUT` works, since `hosting:channel:deploy` has **no `--public`
+flag** (`firebase deploy` got one in firebase-tools 16). The temporary file sits beside `firebase.json`, because Hosting resolves `public`
 relative to the config file's own directory, and is deleted afterwards.
 
 Those `WEB_OUT` directories accumulate and only a human can remove them.

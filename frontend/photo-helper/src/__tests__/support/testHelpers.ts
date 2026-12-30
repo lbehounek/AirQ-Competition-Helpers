@@ -12,7 +12,7 @@
 
 import type { StorageInterface, StorageHandles, DirectoryHandle } from '@airq/shared-storage';
 import type { CompetitionService } from '../../services/competitionService';
-import type { AddPhotosResult, ApiPhoto } from '../../types/api';
+import type { AddPhotosResult, ApiPhoto, ApiPhotoSession } from '../../types/api';
 
 /** The editor's canvas state, as carried by every `ApiPhoto`. */
 type CanvasState = ApiPhoto['canvasState'];
@@ -56,7 +56,7 @@ type CompetitionServiceCaches = {
   competitionsDir: DirectoryHandle | null;
   pendingSessionWrites: Map<string, unknown>;
   indexTouch: Map<string, unknown>;
-  indexDirty: Set<string>;
+  indexDirty: Map<string, number>;
   storedPhotoIds: Map<string, unknown>;
   unsavedPhotos: Map<string, unknown>;
 };
@@ -94,4 +94,14 @@ export function resetCompetitionServiceCaches(service: CompetitionService): void
   // from before the fix, which had neither map.
   caches.storedPhotoIds?.clear();
   caches.unsavedPhotos?.clear();
+}
+
+/** A stored session without photos, as the start page creates it. */
+export function makeEmptySession(name = ''): ApiPhotoSession {
+  const now = new Date().toISOString();
+  const sets = () => ({ set1: { title: '', photos: [] }, set2: { title: '', photos: [] } });
+  return {
+    id: `session-${name}`, version: 1, createdAt: now, updatedAt: now, mode: 'track', competition_name: name,
+    sets: sets(), setsTrack: sets(), setsTurning: sets(),
+  };
 }

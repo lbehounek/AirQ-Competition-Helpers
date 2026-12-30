@@ -52,6 +52,7 @@
     },
     "selectKml": "Select KML or photos",
     "exportKml": "Export KML",
+    "exportingKml": "Exporting KML…",
     "printMap": "Print Map",
     "toggleBase": {
       "streets": "Streets",
@@ -223,9 +224,9 @@
     "configureToken": "Configure Mapbox Token",
     "setTokenWeb": "Add your token to the VITE_MAPBOX_TOKEN environment variable and restart the app.",
     "getTokenLink": "Get a free token at mapbox.com →",
-    "noOriginalKml": "Original KML file not available for export",
-    "exportFailed": "KML export failed",
     "printContextLost": "The map could not be printed: the graphics card did not keep up and the picture would be blank. Close other demanding programs and try again.",
+    "originalKmlUnavailable": "The original route file could not be read. The exported KML contains the whole route as shown on the map, but not the colours, folders and other content of the original file.",
+    "exportFailed": "The KML could not be saved. Check the free disk space and try again.",
     "printFailed": "Map print failed",
     "someGroundMarkersFailed": "Some ground-marker shapes could not be exported to KML and will appear as default yellow dots: {{types}}"
   },
@@ -266,6 +267,7 @@
     "loading": "Loading route {{name}}…",
     "ignored": "The map shows one route at a time. The other selected files were not loaded: {{ignored}}.",
     "ignoredLoaded": "The map shows one route at a time. {{name}} was loaded, the other files were not: {{ignored}}.",
+    "ignoredPins": "{{name}} also contains photos and ground markers from an earlier export ({{count}}). They are not a part of the route and were not loaded onto the map.",
     "failed": {
       "read": "The file {{name}} could not be opened. Check that it is still available and load it again. The current route was not changed.",
       "app": "The route {{name}} could not be loaded because a part of the app did not load. Refresh the page and try again. The current route was not changed.",

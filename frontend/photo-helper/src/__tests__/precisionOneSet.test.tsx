@@ -94,7 +94,7 @@ async function store(
   const turning = options.turning ?? sheets([]);
   const { id } = await competitionService.createCompetition('Závod', {
     id: 's', version: 1, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
-    mode: options.mode, competition_name: 'Závod',
+    mode: options.mode, competition_name: 'Závod', layoutMode: 'landscape',
     sets: options.mode === 'track' ? track : turning, setsTrack: track, setsTurning: turning,
     candidates: { photos: options.tray ?? [] },
   });

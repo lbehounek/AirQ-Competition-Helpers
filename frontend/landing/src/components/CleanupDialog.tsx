@@ -17,6 +17,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever'
 import { deleteCandidates, type CleanupCandidate } from '@airq/competitions'
 import { countBucket, track } from '@airq/shared-usage'
+import { dateText, photosText } from '../competitionDetail'
 import { useI18n } from '../contexts/I18nContext'
 
 interface Props {
@@ -80,9 +81,6 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
     onClose()
   }
 
-  const formatDate = (epochMs: number) =>
-    new Date(epochMs).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
-
   return (
     // Escape and a click outside must not hide a delete that is still running.
     <Dialog
@@ -106,10 +104,8 @@ export function CleanupDialog({ candidates, onDelete, onDeleted, onClose }: Prop
                   reason === 'age'
                     ? t('competition.cleanupReasonAge', { days: daysOld ?? '' })
                     : t('competition.cleanupReasonExcess'),
-                  t('competition.cleanupDetail', {
-                    date: formatDate(changedAt),
-                    photos: competition.photoCount,
-                  }),
+                  t('competition.cleanupChanged', { date: dateText(locale, changedAt) }),
+                  photosText(t, competition),
                 ].join(' · ')}
                 slotProps={{ primary: { sx: { fontWeight: 600, overflowWrap: 'anywhere' } } }}
               />

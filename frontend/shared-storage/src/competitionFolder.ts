@@ -1,4 +1,5 @@
 import { isUntouchedCorridorsSession } from '../../competitions/src/corridorsContent';
+import { runWithLock, sessionLockName } from './lockRequest';
 import type { DirectoryHandle, SafeReadStorage } from './types';
 
 const isNotFound = (e: unknown): boolean => (e as { name?: string } | null)?.name === 'NotFoundError';
@@ -38,7 +39,7 @@ export async function wasCompetitionDeleted(
 /**
  * Run a write of the editor's `session.json`, or the deletion of the whole
  * competition, while no other tab does either. Never nest two for one id: the
- * inner one would wait for ever.
+ * inner one would only wait until it fails.
  *
  * The start page copies a new name into that file by reading and rewriting it
  * whole. Without the lock, a save of the editor in another tab that landed in
@@ -46,8 +47,13 @@ export async function wasCompetitionDeleted(
  * save is either finished before the folder is emptied, or finds the competition
  * gone from the list. The browser frees the lock when a
  * tab closes. Where locks do not exist (tests), it simply runs.
+ *
+ * Rejects when a tab that hangs keeps the lock: the save then counts as failed and
+ * the user can repeat it. It used to wait without a limit, and "Saving…" never ended
+ * (review of 2026-12-29). Taking a competition by force takes this lock as well, see
+ * `takeByForce`.
  */
 export async function withSessionLock<T>(id: string, run: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-  return locks ? await locks.request(`airq-session-${id}`, run) : run();
+  return locks ? await runWithLock(locks, sessionLockName(id), run) : run();
 }

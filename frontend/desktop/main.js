@@ -11,6 +11,7 @@ const { loadCompetitionsIndex, saveCompetitionsIndex } = require('./lib/competit
 const { createCompetitionLibrary, requireCompetition } = require('./lib/competitionLibrary');
 const { openExternalSafely, handleNavigation } = require('./lib/externalUrl');
 const { buildTokenDialogHtml } = require('./lib/tokenDialog');
+const { createProjectFiles, freeBytesOf } = require('./lib/projectFiles');
 const { APP_FOLDERS, resolveAppUrl } = require('./lib/appFiles');
 const { MAX_PHOTO_BYTES, MAX_PHOTOS_AT_ONCE, inspectPhotoFile } = require('./lib/photoFiles');
 
@@ -69,6 +70,30 @@ protocol.registerSchemesAsPrivileged([
 
 // Keep a global reference of the window object
 let mainWindow;
+
+// The app runs only once per folder with data. Every copy would keep its own state of
+// the open competition and write it over the work of the other one (STO-11,
+// 2026-12-29); within one copy this process does one change at a time. The lock belongs
+// to the user-data directory, so the end-to-end tests, each with its own, are free to
+// run several. The copy that comes second ends at once and does nothing else here.
+const isOnlyInstance = app.requestSingleInstanceLock();
+if (!isOnlyInstance) app.quit();
+
+// Somebody started the app again: they want to see it, so show the window there is.
+app.on('second-instance', () => {
+  if (!mainWindow) {
+    // Not ready yet: the window is about to be created anyway.
+    if (app.isReady()) createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  // One that is still loading shows itself when it has something to show.
+  if (mainWindow.isVisible()) mainWindow.focus();
+});
+
+// Without waiting for the end of the process: a start right after closing the app would
+// otherwise be sent to a copy that is just ending, and no window would appear.
+app.on('will-quit', () => app.releaseSingleInstanceLock());
 
 // Settles once the bundled sample competition is in the competitions index (or
 // the copy failed, or no sample is bundled at all). It starts RESOLVED so a
@@ -176,9 +201,19 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // Whoever was saving or opening a file is gone with the page, whatever took it away: a
+  // step to another app, a reload from the menu or by a key, or a crash. Listened for
+  // here, because a reload does not go through `openPage` (2026-12-29). Not waited for:
+  // it never fails, and leaving must not depend on a slow disk.
+  mainWindow.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) void projectFiles.closeAll();
+  });
+  mainWindow.webContents.on('render-process-gone', () => void projectFiles.closeAll());
+
   // Emitted when the window is closed
   mainWindow.on('closed', () => {
     mainWindow = null;
+    void projectFiles.closeAll();
   });
 }
 
@@ -355,8 +390,8 @@ function safeHandle(channel, fn) {
 // marker, so the rest of the IPC surface stays instant:
 //   - `storage-init` is the first call every sub-app makes (photo-helper's
 //     CompetitionService.initialize → storage.init; map-corridors'
-//     ElectronStorage.init), and photo-helper rewrites an index that looks
-//     empty, so it must not run before the sample is in it.
+//     ElectronStorage.init). It holds back everything they do next, before the
+//     sample is in the index.
 //   - `competition-library` is the first call the start page makes
 //     (landing/src/services/desktopStorage.ts), and `competition-list` is what
 //     map-corridors' App.tsx calls directly at mount.
@@ -510,16 +545,18 @@ function normalizePathKey(absPath) {
 const storageFiles = createStorageFiles(getPhotoSessionsPath);
 
 // Initialize storage - create root and sessions directories
-// Gated on `sampleReady`: photo-helper rewrites an index that looks empty, and
-// this is the first call it makes.
+// Gated on `sampleReady`: the first call every sub-app makes, so nothing after it
+// sees an index without the sample.
 safeHandle('storage-init', afterSample(async () => storageFiles.init()));
 
 safeHandle('storage-ensure-session-dirs', (event, ...args) => storageFiles.ensureSessionDirs(...args));
-safeHandle('storage-write-json', (event, ...args) => storageFiles.writeJson(...args));
+safeHandle('storage-write-json', (event, ...args) => storageFiles.writeJsonFromPage(...args));
 safeHandle('storage-read-json', (event, ...args) => storageFiles.readJson(...args));
 safeHandle('storage-read-json-result', (event, ...args) => storageFiles.readJsonResult(...args));
 safeHandle('storage-save-photo', (event, ...args) => storageFiles.savePhoto(...args));
 safeHandle('storage-get-photo', (event, ...args) => storageFiles.getPhoto(...args));
+safeHandle('storage-photo-size', (event, ...args) => storageFiles.photoSize(...args));
+safeHandle('storage-read-photo-part', (event, ...args) => storageFiles.readPhotoPart(...args));
 safeHandle('storage-delete-photo', (event, ...args) => storageFiles.deletePhoto(...args));
 safeHandle('storage-clear-directory', (event, ...args) => storageFiles.clearDirectory(...args));
 safeHandle('storage-delete-session', (event, ...args) => storageFiles.deleteSession(...args));
@@ -719,8 +756,16 @@ safeHandle('competition-set-working-dir', async (event, id, workingDir) => {
   return target;
 });
 
-// Read the working folder for a competition. Returns null when unset.
-safeHandle('competition-get-working-dir', async (event, id) => {
+// The Photo Editor saved a competition, which now has `photoCount` photos on its
+// sheets. The whole change is one synchronous step here; the editor used to read the
+// list and write it back itself, and lost whatever this process changed in between
+// (STO-10, 2026-12-29). Gated on `sampleReady`: reads the competitions index.
+safeHandle('competition-report-saved', afterSample(async (event, id, photoCount) => (
+  competitionLibrary.reportSaved(id, photoCount)
+)));
+
+/** The working folder of a competition, or null when it has none that can be used. */
+function workingDirOf(id) {
   if (typeof id !== 'string' || !id) return null;
   const index = readCompetitionsIndex();
   const target = index.competitions.find(c => c.id === id);
@@ -730,7 +775,10 @@ safeHandle('competition-get-working-dir', async (event, id) => {
   // hand-edited config could otherwise still feed a poisoned path
   // back into save dialogs.
   return validateUserDir(target.workingDir);
-});
+}
+
+// Read the working folder for a competition. Returns null when unset.
+safeHandle('competition-get-working-dir', async (event, id) => workingDirOf(id));
 
 // Set discipline for a competition
 safeHandle('competition-set-discipline', async (event, id, discipline) => {
@@ -760,6 +808,48 @@ safeHandle('competition-delete', async (event, id) => {
   }
   return { activeCompetitionId };
 });
+
+// A whole competition in one file (docs/architecture/project-file-design.md). The page
+// reads and writes the content of the competition through the storage channels; these are
+// the file outside, in parts, and the two changes of the list. See lib/projectFiles.js.
+const projectFiles = createProjectFiles({
+  showSaveDialog: (options) => dialog.showSaveDialog(mainWindow, options),
+  showOpenDialog: (options) => dialog.showOpenDialog(mainWindow, options),
+});
+
+/** Where the native window starts. A list that cannot be read must not stop a backup. */
+function projectFileDir(competitionId) {
+  try {
+    return workingDirOf(competitionId) || app.getPath('documents');
+  } catch {
+    return app.getPath('documents');
+  }
+}
+
+safeHandle('project-file-save-start', async (event, name, size, competitionId) => (
+  projectFiles.startSave(name, size, projectFileDir(competitionId))
+));
+safeHandle('project-file-save-write', async (event, token, bytes) => projectFiles.writePart(token, bytes));
+safeHandle('project-file-save-finish', async (event, token) => projectFiles.finishSave(token));
+safeHandle('project-file-save-abort', async (event, token) => projectFiles.abortSave(token));
+safeHandle('project-file-open-start', async (event, competitionId) => projectFiles.startOpen(projectFileDir(competitionId)));
+safeHandle('project-file-open-read', async (event, token, from, length) => projectFiles.readPart(token, from, length));
+safeHandle('project-file-open-close', async (event, token) => projectFiles.closeOpened(token));
+// Room for the photos of an opened competition: `storage-get-stats` has no limit to tell.
+safeHandle('storage-free-space', async () => freeBytesOf(app.getPath('userData')));
+
+// The page has written all files of an opened competition; list it and open it. Gated on
+// `sampleReady`: reads the competitions index.
+safeHandle('competition-add-opened', afterSample(async (event, entry) => {
+  const added = competitionLibrary.addOpened(entry);
+  setConfigValue('activeCompetitionId', added.id);
+  return added;
+}));
+// Opening was given up, but the competition is in the list. Same gate.
+safeHandle('competition-remove-unfinished', afterSample(async (event, id) => {
+  const activeCompetitionId = competitionLibrary.removeUnfinished(id);
+  if (getConfigValue('activeCompetitionId') === id) setConfigValue('activeCompetitionId', activeCompetitionId);
+}));
 
 // Save map print image via native save dialog. Prefers the directory the
 // source KML was imported from (feedback 2026-04-23: every export dialog
@@ -1404,6 +1494,7 @@ function createMenu(locale = 'cs') {
 
 // This method will be called when Electron has finished initialization
 app.whenReady().then(async () => {
+  if (!isOnlyInstance) return;
   // Clear disk cache in dev so rebuilt files are always loaded fresh
   if (isDev) {
     const { session } = require('electron');

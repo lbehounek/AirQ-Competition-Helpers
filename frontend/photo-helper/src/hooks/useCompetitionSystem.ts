@@ -10,7 +10,6 @@ import type {
 } from '../types/competition';
 import type { ApiPhotoSession, ApiPhoto, ApiPhotoSet, CandidateFlag, AddPhotosResult } from '../types/api';
 import type { ShellSaveStatus } from '@airq/shared-shell';
-import { countBucket, track } from '@airq/shared-usage';
 import { reportMode } from '../usageReports';
 import { competitionService, type UnsavedPhoto } from '../services/competitionService';
 import { migrationService } from '../services/migrationService';
@@ -18,6 +17,7 @@ import { watchPageReturn } from '@airq/shared-shell';
 import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { getGridCapacity } from '../utils/getGridCapacity';
+import { defaultCompetition } from '../utils/competitionToOpen';
 import { resolveDiscipline } from '../utils/parseDiscipline';
 import { isPhotoReferencedInSession } from '../utils/sessionRefs';
 import {
@@ -55,6 +55,7 @@ import { placePhotos, type FreePlaces, type PlacedPhotos } from '../photoImport/
 // constants internally, so importing them individually just duplicated that
 // knowledge at the call site.
 import { defaultTrackSetTitles } from '../utils/defaultTrackSetTitles';
+import { getCompetitionWithLayout } from '../services/rememberLayout';
 import { migrateLegacyPrecisionTitles } from '../utils/migrateLegacyPrecisionTitles';
 import { returnSet2ToTray } from '../utils/returnSet2ToTray';
 import { collectOrphanedBlobUrls, photoIdsMissingUrl, switchSessionMode } from '../utils/switchSessionMode';
@@ -81,20 +82,16 @@ export interface SessionStats {
 
 /**
  * Revoke every live `blob:` URL a session holds: the active `sets`, BOTH mode
- * buckets and the candidate tray. Call before the current competition is
- * replaced (create / switch / delete) — each bucket carries INDEPENDENT URL
+ * buckets and the candidate tray. Call once the open competition is closed
+ * because it was deleted elsewhere — each bucket carries INDEPENDENT URL
  * strings (`loadSessionPhotos` calls `createObjectURL` once per bucket), so
- * skipping one leaks a registration per photo per transition. Candidates are
+ * skipping one leaks a registration per photo. Candidates are
  * minted separately again, hence the fourth walk.
  *
  * Best-effort by construction and never throws: a revoke can fail (already
  * revoked, or a non-`blob:` URL from an older session shape) and a
  * partially-written session can be missing `sets` / `photos` entirely, which is
- * why the runtime guards are wider than the types suggest. Freeing what we can
- * beats aborting a competition switch.
- *
- * Extracted from three byte-identical copies inlined in `createNewCompetition`,
- * `switchToCompetition` and `deleteCompetition`.
+ * why the runtime guards are wider than the types suggest.
  */
 function revokeSessionBlobUrls(session: ApiPhotoSession): void {
   const revokePhotos = (photos: ApiPhoto[] | undefined): void => {
@@ -219,13 +216,6 @@ export interface UseCompetitionSystemResult {
    */
   saveStatus: ShellSaveStatus;
 
-  // Competition management. The editor has no controls for these since
-  // 2026-12-28 (the start page owns them); the hook keeps them because they
-  // carry the rules about unsaved work when one competition replaces another.
-  createNewCompetition: (name?: string) => Promise<void>;
-  switchToCompetition: (id: string) => Promise<void>;
-  deleteCompetition: (id: string) => Promise<void>;
-
   // Session operations (proxied to current competition)
   session: ApiPhotoSession | null;
   sessionId: string | null;
@@ -345,7 +335,7 @@ export interface UseCompetitionSystemResult {
    * not on disk, or null when everything is: a caller that is about to discard
    * the page or the session must look at it (LPH-02).
    * Fired on pagehide / visibility-hidden / leaving the editor, and before
-   * competition create / switch / delete.
+   * another tab takes the competition over.
    */
   flushPersistence: () => Promise<SaveProblem | null>;
   getSessionStats: () => SessionStats;
@@ -560,8 +550,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       );
       return;
     }
-    const target = index.competitions.find(c => c.id === index.activeCompetitionId) ?? index.competitions[0];
-    const competition = await migrateLoadedCompetition(await competitionService.getCompetition(target.id));
+    const target = defaultCompetition(index)!; // there is one, see above
+    const competition = await migrateLoadedCompetition(await getCompetitionWithLayout(target.id));
     if (!competition) throw new StartupError('unreadable');
     publishCompetition(competition);
   }, [getDefaultCompetitionName, isPrecisionDiscipline, migrateLoadedCompetition, publishCompetition]);
@@ -578,7 +568,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   const openRequestedCompetition = useCallback(async (id: string) => {
     const index = await competitionService.getCompetitionsIndex();
     if (!index.competitions.some(c => c.id === id)) throw new StartupError('not-found');
-    const competition = await migrateLoadedCompetition(await competitionService.getCompetition(id));
+    const competition = await migrateLoadedCompetition(await getCompetitionWithLayout(id));
     if (!competition) throw new StartupError('unreadable');
     await competitionService.setActiveCompetition(id);
     publishCompetition(competition);
@@ -718,146 +708,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     await settleRunningSaves();
     return saveProblemRef.current;
   }, [retrySave, settleRunningSaves]);
-
-  /**
-   * Flush before the open competition is replaced by another one. Resolves to
-   * false, with a message on screen, when something still could not be saved:
-   * the unsaved photos exist only in memory and replacing the session would
-   * destroy them.
-   */
-  const flushBeforeReplacing = useCallback(async (): Promise<boolean> => {
-    if (!await flushPersistence()) return true;
-    setError(t('errors.saveBeforeSwitching'));
-    return false;
-  }, [flushPersistence, t]);
-
-  /**
-   * Put `next` in place of the open competition. Resolves to false, with the
-   * open one kept and a message on screen, when it has unsaved work.
-   *
-   * WHY check again: the open competition stays editable while the next one
-   * loads, so photos pasted or sent from the map in that window may have failed
-   * to save after the first flush. Nothing is awaited between this check and
-   * the replacement.
-   */
-  const replaceCompetition = useCallback(async (next: Competition): Promise<boolean> => {
-    const owesWork = runningSavesRef.current.size > 0 || saveProblemRef.current !== null;
-    if (owesWork && !await flushBeforeReplacing()) {
-      revokeSessionBlobUrls(next.session);
-      return false;
-    }
-    // Read now, so that pictures added during the wait are released as well.
-    const previous = currentCompetitionRef.current;
-    publishCompetition(next);
-    if (previous) revokeSessionBlobUrls(previous.session);
-    return true;
-  }, [flushBeforeReplacing, publishCompetition]);
-
-  // Competition Management Functions
-  const createNewCompetition = useCallback(async (name?: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-      if (!await flushBeforeReplacing()) return;
-
-      const competitionName = name || getDefaultCompetitionName();
-      const previous = currentCompetitionRef.current;
-      const newCompetition = await competitionService.createCompetition(
-        competitionName, makeEmptySession(competitionName, isPrecisionDiscipline),
-      );
-      if (await replaceCompetition(newCompetition)) {
-        track('competition_created', { total: countBucket(competitions.length + 1) });
-      } else {
-        // Refused: take the new, empty competition back. Best-effort, because
-        // the disk that just refused photos may refuse this too, and the
-        // message about the unsaved work matters more than an empty entry.
-        try {
-          await competitionService.deleteCompetition(newCompetition.id);
-          if (previous) await competitionService.setActiveCompetition(previous.id);
-        } catch (err) {
-          console.warn('[useCompetitionSystem] removing the unused new competition failed:', err);
-        }
-      }
-      await refreshCompetitions();
-    } catch (err) {
-      console.error('Failed to create competition:', err);
-      setError(t('errors.competitionCreateFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitions.length, getDefaultCompetitionName, refreshCompetitions, flushBeforeReplacing, replaceCompetition, isPrecisionDiscipline, t]);
-
-  const switchToCompetition = useCallback(async (id: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-      if (!await flushBeforeReplacing()) return;
-
-      const previous = currentCompetitionRef.current;
-      await competitionService.setActiveCompetition(id);
-      const competition = await migrateLoadedCompetition(
-        await competitionService.getCompetition(id),
-      );
-      if (!competition) {
-        // Stay where we are, and make that true for the next start as well.
-        if (previous) await competitionService.setActiveCompetition(previous.id);
-        throw new StartupError('unreadable');
-      }
-      if (await replaceCompetition(competition)) {
-        track('competition_selected');
-      } else if (previous) {
-        // Refused: the next start must open the competition that stayed open.
-        await competitionService.setActiveCompetition(previous.id);
-      }
-      await refreshCompetitions();
-    } catch (err) {
-      console.error('Failed to switch competition:', err);
-      setError(t('errors.competitionLoadFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshCompetitions, flushBeforeReplacing, replaceCompetition, migrateLoadedCompetition, t]);
-
-  const deleteCompetition = useCallback(async (id: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      // Drain first: any payload still owed for OTHER competitions must land
-      // before the delete's tombstone runs, and one owed for THIS competition
-      // is dropped by that tombstone rather than resurrecting the directory.
-      await flushPersistence();
-
-      await competitionService.deleteCompetition(id);
-      track('competition_deleted');
-
-      // If we deleted the current competition, open the new active one
-      const previous = currentCompetitionRef.current;
-      if (previous?.id === id) {
-        try {
-          await openDefaultCompetition();
-        } catch (err) {
-          // Nothing left to show: hand over to the start-up error screen, which
-          // offers a retry and the way back.
-          console.error('Failed to open a competition after a delete:', err);
-          publishCompetition(null);
-          setStartupFailure(startupFailureFrom(err));
-        }
-        revokeSessionBlobUrls(previous.session);
-      }
-
-      await refreshCompetitions();
-    } catch (err) {
-      console.error('Failed to delete competition:', err);
-      // The service error is English and carries only the technical id, so it
-      // goes to the console; the user gets the name they clicked on. The id is
-      // a last resort for a competition missing from the loaded list.
-      const name = competitions.find(c => c.id === id)?.name ?? id;
-      setError(t('errors.competitionDeleteFailed', { name }));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitions, refreshCompetitions, flushPersistence, openDefaultCompetition, publishCompetition, t]);
 
   // Session Operations (proxied to current competition)
 
@@ -1848,9 +1698,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     saveStatus,
 
     // Competition management
-    createNewCompetition,
-    switchToCompetition,
-    deleteCompetition,
 
     // Session operations
     session: currentCompetition?.session || null,

@@ -8,7 +8,7 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { DirectoryHandle } from '@airq/shared-storage';
+import { competitionTab, type DirectoryHandle } from '@airq/shared-storage';
 import AppApi from '../AppApi';
 import { AspectRatioProvider } from '../contexts/AspectRatioContext';
 import { I18nProvider } from '../contexts/I18nContext';
@@ -19,7 +19,8 @@ import { markTourSeen } from '../onboarding/photoHelperTour';
 import { competitionService } from '../services/competitionService';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
-import { OpfsLikeStorage, installBlobUrls, makeImageFile } from './support/opfsLikeStorage';
+import { InMemoryStorage } from './support/inMemoryStorage';
+import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, openAllGates } from './support/opfsLikeStorage';
 
 let storage: OpfsLikeStorage;
 
@@ -58,6 +59,7 @@ beforeEach(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 });
 afterEach(() => {
+  openAllGates();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -76,7 +78,7 @@ async function open(set1: string[], set2: string[], picks: Record<string, string
   const sets = { set1: { title: '', photos: set1.map(photo) }, set2: { title: '', photos: set2.map(photo) } };
   const session: ApiPhotoSession = {
     id: 's', version: 1, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
-    mode: 'track', competition_name: 'Cup', sets, setsTrack: sets,
+    mode: 'track', competition_name: 'Cup', sets, setsTrack: sets, layoutMode: 'landscape',
   };
   const { id } = await competitionService.createCompetition('Cup', session);
   const dir: DirectoryHandle = { path: `/competitions/${id}` };
@@ -356,5 +358,62 @@ describe('a placed photo re-categorised on the map (2026-12-29)', () => {
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
     expect(printed()).toEqual(['pm-1=A', 'pm-2=B']);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('together with one tab per competition and saving to a file (2026-12-30)', () => {
+  /** Hold every reading of the map until the gate is opened. */
+  const holdMap = () => {
+    const gate = makeGate();
+    const held = { count: 0, open: gate.open };
+    storage.beforeRead = read => {
+      if (read.kind !== 'json' || read.name !== 'map-picks.json') return;
+      held.count++;
+      return gate.opened;
+    };
+    return held;
+  };
+
+  it('a tab that lost the competition while the map was being read prints nothing', async () => {
+    const { dir } = await open(['pm-1:A'], [], { 'pm-1': 'A' });
+    const map = holdMap();
+    await clickExport();
+    await waitFor(() => expect(map.count).toBe(1));
+
+    // What the gate around the app does: the app goes away, its click is still running.
+    vi.spyOn(competitionTab, 'getState').mockReturnValue({ phase: 'moved', reason: 'take-over', saved: true });
+    cleanup();
+    await writePicks(dir, { 'pm-1': 'C' });
+    // The sync gives up only after five seconds; then the export used to go on.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    try {
+      map.open();
+      await vi.advanceTimersByTimeAsync(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('the file is made from what the last look at the map brought', async () => {
+    const { dir } = await open(['pm-1:A'], [], { 'pm-1': 'A' });
+    await writePicks(dir, { 'pm-1': 'C' });
+    const map = holdMap();
+    fireEvent.click(screen.getByTestId('competition-menu'));
+    fireEvent.click(await screen.findByText('Uložit soutěž do souboru'));
+    await waitFor(() => expect(map.count).toBe(1));
+
+    /** The letter in the stored session, whenever somebody reads it for the file. */
+    const readForFile: string[] = [];
+    const holdRead = storage.beforeRead!;
+    storage.beforeRead = async read => {
+      await holdRead(read);
+      if (read.kind !== 'json' || read.name !== 'session.json' || read.path !== dir.path) return;
+      const stored = await InMemoryStorage.prototype.readJSON.call(storage, dir, 'session.json') as ApiPhotoSession;
+      readForFile.push(stored.sets.set1.photos[0].label);
+    };
+    map.open();
+    await screen.findByText(/^Soubor je připravený/);
+    expect(new Set(readForFile)).toEqual(new Set(['C']));
   });
 });

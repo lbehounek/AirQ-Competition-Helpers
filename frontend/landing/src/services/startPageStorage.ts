@@ -5,6 +5,7 @@ import type {
   Discipline,
   IndexRecovery,
 } from '@airq/competitions'
+import type { TabApp } from '@airq/shared-storage'
 import type { CompetitionProgress } from './readProgress'
 
 /** The settings file of the Windows app (map keys, language) had to be repaired. */
@@ -33,11 +34,17 @@ export type CreatedCompetition = CompetitionMetadata & {
  * the page only asks it (`desktopStorage.ts`). `platform.ts` chooses.
  */
 export interface StartPageStorage {
+  /**
+   * Remove what is left of a competition whose opening from a file was interrupted, by a
+   * closed window for example. Call it before the first `getIndex()`. Never rejects.
+   */
+  removeInterruptedOpenings(): Promise<void>
   /** The list. Rejects when it cannot be read, and has changed nothing then. */
   getIndex(): Promise<CompetitionsIndex>
   /**
    * The list with the real last change and number of photos of each competition, which
-   * the list itself does not know. The very same object when they could not be read.
+   * the list itself does not know. Every competition then has `photosRead`: false when
+   * its photos could not be counted.
    */
   withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex>
   /** Repairs not shown yet. Ask after `getIndex()`, which is what repairs. Never rejects. */
@@ -51,6 +58,11 @@ export interface StartPageStorage {
   setActive(id: string): Promise<void>
   /** Delete a competition with its photos. The entry stays if files remain. */
   deleteCompetition(id: string): Promise<unknown>
+  /**
+   * The apps that have the competition open in another tab now, to be named before it
+   * is deleted. Always empty in the Windows app, which has one window.
+   */
+  openElsewhere(id: string): Promise<TabApp[]>
   /** What to suggest for deletion; never the open competition. */
   getCleanupCandidates(index: CompetitionsIndex): Promise<CleanupCandidate[]>
   /**

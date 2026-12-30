@@ -1,6 +1,7 @@
 import { CandidateSparedError, lastChangeMs } from '@airq/competitions'
-import type { CleanupCandidate, CompetitionsIndex, Discipline } from '@airq/competitions'
-import { initStorage } from '@airq/shared-storage'
+import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex, Discipline } from '@airq/competitions'
+import { cleanUpInterruptedOpenings, windowsBridge, windowsList } from '@airq/shared-project-file'
+import { electronStorage, initStorage } from '@airq/shared-storage'
 import type { StartPageBridge } from '../types/electronApi'
 import { readProgress, type CompetitionProgress } from './readProgress'
 import type { CreatedCompetition, RecoveryNotices, StartPageStorage } from './startPageStorage'
@@ -15,6 +16,12 @@ export class DesktopStorage implements StartPageStorage {
 
   constructor(api: StartPageBridge) {
     this.api = api
+  }
+
+  /** The main process changes the list for it, see `windowsList`. */
+  async removeInterruptedOpenings(): Promise<void> {
+    const bridge = windowsBridge()
+    if (bridge) await cleanUpInterruptedOpenings(electronStorage, { list: windowsList(bridge) })
   }
 
   /**
@@ -38,21 +45,22 @@ export class DesktopStorage implements StartPageStorage {
    * The same list with the real last change and number of photos of each competition,
    * which the map never writes into it. Apart from `getIndex`, because the main
    * process reads every route for it: with many big ones the page would stay empty
-   * for that long. Never rejects: the list is usable without it.
+   * for that long. Never rejects: the list is usable without it, and `photosRead`
+   * then says of each competition that its photos were not counted.
    */
   async withRealDates(index: CompetitionsIndex): Promise<CompetitionsIndex> {
+    let facts = new Map<string, CompetitionMetadata>()
     try {
-      const facts = new Map((await this.api.competitions.library()).competitions.map((c) => [c.id, c]))
-      return {
-        ...index,
-        competitions: index.competitions.map((c) => {
-          const { lastModified, photoCount } = facts.get(c.id) ?? c
-          return { ...c, lastModified, photoCount }
-        }),
-      }
+      facts = new Map((await this.api.competitions.library()).competitions.map((c) => [c.id, c]))
     } catch (e) {
       console.error('Failed to read the last changes:', e)
-      return index
+    }
+    return {
+      ...index,
+      competitions: index.competitions.map((c) => {
+        const { lastModified, photoCount, photosRead = false } = facts.get(c.id) ?? c
+        return { ...c, lastModified, photoCount, photosRead }
+      }),
     }
   }
 
@@ -86,7 +94,12 @@ export class DesktopStorage implements StartPageStorage {
     await this.api.competitions.setActive(id)
   }
 
-  /** One already deleted, by a second running copy of the app, counts as deleted. */
+  /** Nothing is ever open elsewhere: the app runs once and has one window. */
+  async openElsewhere(): Promise<[]> {
+    return []
+  }
+
+  /** One that is already gone, by a repeated click for example, counts as deleted. */
   async deleteCompetition(id: string): Promise<void> {
     try {
       await this.api.competitions.delete(id)
@@ -116,8 +129,8 @@ export class DesktopStorage implements StartPageStorage {
 
   /**
    * Asked again right before each deletion: the user confirmed what the dialog
-   * showed, and a second running copy of the app may have opened, edited or deleted
-   * the competition since. The condition is that of `isStillCandidate` in
+   * showed, and that may be old. The app runs only once since 2026-12-29, but the
+   * files can change without it (a restored backup, another program). The condition is that of `isStillCandidate` in
    * `@airq/competitions`; the main process has already read the disk for it.
    */
   async cleanUpCompetition(candidate: CleanupCandidate): Promise<void> {
@@ -140,7 +153,7 @@ export class DesktopStorage implements StartPageStorage {
       return await readProgress(storage, await storage.getDirectoryHandle(root, 'competitions', { create: true }), id)
     } catch (e) {
       console.error('Failed to read the progress:', e)
-      return { map: null, editor: null, thumbs: [] }
+      return { map: null, editor: null, thumbs: [], isEmpty: false }
     }
   }
 }

@@ -1094,13 +1094,22 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     return saved ? 'saved' : 'not-saved'
   }, [persistSession])
 
-  const loadOriginalKmlText = useCallback(async (): Promise<string | null> => {
+  /**
+   * The original KML of the current route. `expected` tells whether there should
+   * be one: `text: null` with it means that the file is lost or damaged, without
+   * it that the route never had a KML (a GPX, or no route at all).
+   */
+  const loadOriginalKml = useCallback(async (): Promise<{ text: string | null; expected: boolean }> => {
     const storage = storageRef.current
     const dir = sessionDirRef.current
-    const file = sessionRef.current?.originalKmlFile
-    if (!storage || !dir || file === null) return null
-    const read = await storage.readJSONResult<{ text?: string } | null>(dir, file ?? ORIGINAL_KML_FILES[0])
-    return (read.status === 'ok' && read.data?.text) || null
+    const current = sessionRef.current
+    const file = current?.originalKmlFile
+    if (!storage || !dir || !current?.geojson || file === null) return { text: null, expected: false }
+    const read = await storage.readJSONResult<{ text?: unknown } | null>(dir, file ?? ORIGINAL_KML_FILES[0])
+    const text = read.status === 'ok' ? read.data?.text : undefined
+    // Versions before the `originalKmlFile` field stored an empty text for a GPX.
+    if (file === undefined && text === '') return { text: null, expected: false }
+    return { text: typeof text === 'string' && text !== '' ? text : null, expected: true }
   }, [])
 
   const setComputedData = useCallback(async (payload: ComputedRoute) => {
@@ -1143,7 +1152,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     renamePhoto,
     setComputedData,
     commitRoute,
-    loadOriginalKmlText,
+    loadOriginalKml,
     // loading and saving
     retryLoad,
     flushSession,

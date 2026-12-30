@@ -5,6 +5,8 @@ export { ShellBar } from './ShellBar';
 export type { ShellBarProps, ShellSaveStatus, ShellStep } from './ShellBar';
 export { watchPageReturn } from './pageReturn';
 export { StepIcon } from './StepIcon';
+export { TabGate } from './TabGate';
+export type { TabGateSource } from './TabGate';
 export { TourOffer } from './TourOffer';
 export { shellText, tourProgressText } from './texts';
 export type { ShellLocale } from './texts';

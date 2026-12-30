@@ -16,7 +16,7 @@ připojení k internetu); viz [Data a ukládání](#5-data-a-ukládání).
 V obou nástrojích je nahoře stejná modrá lišta: **soutěž › Umístění fotek ›
 Foto editor**. Kliknutím se mezi nimi přechází; aplikace předtím uloží poslední změny.
 Vpravo vidíte, jestli je uloženo, přepnete jazyk a otazníkem spustíte prohlídku. Sama
-se nespouští, při první návštěvě se jen nabídne.
+se nespouští, při první návštěvě se jen nabídne. Pod třemi tečkami je uložení soutěže do souboru.
 
 > 🇬🇧 English version: [USER_MANUAL.md](./USER_MANUAL.md).
 > Technické pozadí a interní detaily najdete v
@@ -66,15 +66,18 @@ Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v n�
   mapě, fotky bez polohy, fotky na listech), a zvýrazní krok, kterým pokračovat.
   **Začít novou soutěž** tu dosavadní nesmaže: najdete ji dole pod **Starší soutěže**.
 - **V aplikaci pro Windows** je úvodní stránka stejná a ostatní soutěže máte na očích pod
-  ní, v seznamu **Další soutěže**, s datem poslední změny a počtem fotek. Tlačítkem
+  ní, v seznamu **Další soutěže**, s datem poslední změny a počtem fotek. Hláška *„Počet
+  fotek se nepodařilo zjistit"* znamená, že složku soutěže nejde otevřít, ne že je
+  soutěž prázdná. Tlačítkem
   **Otevřít** na soutěž přepnete; když jich je víc než 8, přibude hledání. Každá soutěž je
   samostatná a má své fotky, trať a nastavení.
   Nové soutěži můžete určit i **složku soutěže**: každé ukládání pak začne v ní. Složka
   je nepovinná a síťové složky použít nejde.
 - Když některé soutěže nikdo neměnil déle než 30 dní nebo jich máte víc než 10,
   nabídne úvodní obrazovka **Vyčistit**. Vypíše každou soutěž s datem poslední
-  změny, počtem fotek a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
+  změny, počtem fotek (nebo s tím, že se ho nepodařilo zjistit) a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
   není. Smazání je trvalé.
+- Celou soutěž můžete mít v jednom souboru, viz [5.1](#51-soutěž-v-jednom-souboru).
 - Zvolte **disciplínu**: **Rally** (dva odpovědní listy, Sada 1 / Sada 2) nebo
   **Přesné létání** (jeden list). Disciplína mění, které ovládací prvky se
   zobrazí — např. výběr rozdělení sad je pouze pro rally.
@@ -206,12 +209,28 @@ ovládací prvek nezobrazují.
 
 Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdání:
 
-- **Tisk mapy** uloží aktuální pohled jako obrázek A4 v rozlišení 300 DPI.
-  Výsledek je vždy přesně A4 bez ohledu na nastavené měřítko zobrazení
-  ve Windows. Drobný text v pravém dolním rohu uvádí zdroj vytištěné mapy
-  (ESRI, Mapy.com, Mapbox).
-- **Exportovat KML** zapíše trať, koridory, pozemní značky a špendlíky fotek do
-  souboru `.kml`, který otevřete v Google Earth.
+- **Tisk mapy** uloží celou trať s otočnými body, fotkami a pozemními značkami jako
+  obrázek A4 v rozlišení 300 DPI. Nezáleží na tom, kterou část mapy máte zrovna
+  zobrazenou, fotka nebo značka daleko od trati ale může být mimo list. Výsledek je
+  vždy přesně A4 bez ohledu na nastavené měřítko zobrazení ve Windows. Drobný text
+  v pravém dolním rohu uvádí zdroj vytištěné mapy (ESRI, Mapy.com, Mapbox).
+- **Exportovat KML** zapíše trať, pozemní značky a špendlíky fotek do souboru `.kml`,
+  který otevřete v Google Earth. Tlačítko se objeví, jakmile je na mapě trať, fotka
+  nebo pozemní značka.
+
+Co je v KML kromě fotek a pozemních značek, záleží na souboru trati:
+
+| Trať načtená z | Co je v exportovaném KML |
+|----------------|--------------------------|
+| KML | Váš soubor s vlastními barvami, složkami a poznámkami. Změní se jen název dokumentu na název soutěže. Koridory se nepřidávají. |
+| GPX | Nový soubor s tratí, názvy jejích bodů a koridory tak, jak jsou na mapě. Zůstanou v něm, i když ho načtete a znovu exportujete. |
+| Bez trati | Jen fotky a pozemní značky. |
+
+**Exportované KML můžete znovu načíst jako trať.** Start, otočné body, cíl i koridory
+vyjdou stejně. Fotky a pozemní značky z něj se na mapu nenačtou a fotka s názvem `TP1`
+se nikdy nepovažuje za otočný bod; aplikace napíše, kolik jich vynechala. Další export
+zapíše fotky a pozemní značky, které jsou v tu chvíli na mapě, a ty dřívější v souboru
+nahradí. K předání soutěže i s fotkami proto KML nepoužívejte.
 
 **Obojí nese název každé fotky**, takže na pojmenování fotek záleží. Do mapy se
 vždy tiskne ten nejvýstižnější údaj, který fotka má:
@@ -375,7 +394,43 @@ naposledy. Upozornění pak řekne, co máte zkontrolovat.
   (jednosměrně, Map Corridors → Photo Helper). **Zrušení výběru** fotky v
   Map Corridors ji při dalším synchronizování odebere z Kandidátů. Fotka, která už je
   na listu nebo jste ji z něj do Kandidátů odložili, tam zůstane.
+- **Více karet prohlížeče:** mapu můžete mít na jedné kartě a editor na druhé. Stejný
+  nástroj se stejnou soutěží jde používat jen na jedné, aby si karty nepřepisovaly
+  změny. Druhá karta to oznámí a tlačítko **Pokračovat zde** soutěž převezme: první
+  karta nejdřív uloží rozdělanou práci a pak už nic neukládá.
+- **Aplikace pro Windows** běží jen jednou. Když ji spustíte znovu, ukáže se okno, které
+  už máte otevřené.
 - Není potřeba žádný server, účet ani internet (kromě mapových podkladů).
+
+### 5.1 Soutěž v jednom souboru
+
+Celá soutěž (trať, fotky, archy i nastavení) jde uložit do jednoho souboru ZIP. Hodí se
+jako záloha, pro kolegu nebo pro přechod na jiný počítač. Soubor z webu otevřete ve
+Windows a naopak.
+
+**Uložení:** na úvodní stránce **Uložit do souboru** u kterékoli soutěže, v mapě a editoru
+nabídka se třemi tečkami vpravo nahoře → **Uložit soutěž do souboru**. Aplikace soubor
+připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Uložit soubor** se zeptá na místo.
+
+- **Soubor obsahuje řešení** (polohy fotek a odpovědní list). Nedávejte ho posádkám.
+- V Chrome a Edge aplikace pozná, že je soubor zapsaný. Firefox a Safari ho stáhnou jako
+  každý jiný soubor a aplikaci neřeknou, jestli se to povedlo. Počkejte, až prohlížeč ukáže
+  stažení jako dokončené, a dřív soutěž nemažte.
+- Safari na Macu může ZIP po stažení sám rozbalit. Složku stačí znovu zabalit.
+
+**Otevření:** na úvodní stránce **Otevřít ze souboru**, nebo soubor na stránku přetáhněte.
+
+- **Ve Windows** přibude do seznamu jako další soutěž.
+- **Na webu** nahradí současnou soutěž. Aplikace se nejdřív zeptá a nabídne její uložení;
+  smaže ji, až když je nová celá otevřená. Do té doby musí být místo pro obě. Když se současná
+  soutěž mezitím změní nebo otevře na jiné kartě, aplikace se zeptá znovu. Když ji uložíte
+  stažením (Firefox, Safari), zůstane mezi staršími soutěžemi; smažte ji tam, až bude stažení
+  dokončené.
+- Když v souboru chybí fotky, aplikace je vypíše a vy rozhodnete, jestli ho otevřít bez nich.
+- Otevírání můžete zrušit, uložené soutěže zůstanou beze změny.
+
+Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč může svoje data
+časem smazat, soubor vám zůstane.
 
 ---
 
@@ -389,6 +444,16 @@ naposledy. Upozornění pak řekne, co máte zkontrolovat.
 | „Uložená data mapy jsou poškozená“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**. Pokud to nepomůže, volba **Začít s prázdnou mapou** uloží poškozený soubor jako kopii vedle nového, trať a umístění fotek ale budete muset zadat znovu. |
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
+| „Tohle není uložená soutěž“ | Vyberte ZIP, který vznikl tlačítkem **Uložit do souboru**. Trať (KML, GPX) a fotky se nahrávají v umístění fotek. |
+| „Soubor je poškozený“ při otevírání soutěže | Nestáhl nebo nezkopíroval se celý. Zkopírujte ho znovu z původního místa. |
+| „Soubor je z novější verze aplikace“ | Ve Windows nainstalujte novou verzi, na webu načtěte stránku znovu. |
+| „Pro soutěž není dost místa“ | Uvolněte místo na disku. Na webu musí být chvíli místo pro starou i novou soutěž: starou případně uložte do souboru, smažte ji a otevřete soubor znovu. |
+| Soutěž nejde uložit do souboru, protože se nepodařilo uložit poslední změny | Soubor by je neobsahoval, proto nevznikl. Uvolněte místo na disku a stiskněte **Zkusit znovu**. |
+| „Soutěž už máte otevřenou na jiné kartě“ | Stiskněte **Pokračovat zde**, nebo se vraťte na druhou kartu. Když ji zavřete, soutěž se za pár sekund otevře sama. |
+| „Druhá karta neodpovídá“ | Přepněte se na druhou kartu, tím se probudí. Když stisknete **Pokračovat bez čekání**, změny, které neuložila, se ztratí. |
+| „Na druhé kartě se nepodařilo uložit všechny změny“ | Soutěž zůstala na druhé kartě a nic se neztratilo. Přepněte se na ni, uložte změny a zkuste to znovu. |
+| KML exportované ve starší verzi nemá start (SP) nebo koridory | Verze 2.1 až 2.31 přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. Soubory z verzí před 2.1 můžete načíst tak, jak jsou; aplikace jen upozorní na bod s neznámým názvem (`corridors_export`). |
+| Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
 | Mapový podklad je prázdný | Zkontrolujte připojení k internetu; mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
 | „Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla“ | Soubor se neuložil, protože by byl prázdný. Zavřete ostatní náročné programy a vytiskněte mapu znovu. |

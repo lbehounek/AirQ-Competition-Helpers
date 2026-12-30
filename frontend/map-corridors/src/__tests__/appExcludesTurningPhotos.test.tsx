@@ -64,7 +64,7 @@ const sessionApi = vi.hoisted(() => ({
   flushSession: vi.fn(async () => true),
   flushSessionOnUnload: vi.fn(),
   hasUnsavedSession: () => false,
-  loadOriginalKmlText: vi.fn(),
+  loadOriginalKml: vi.fn(),
 }))
 
 vi.mock('../hooks/useCorridorSessionOPFS', () => ({

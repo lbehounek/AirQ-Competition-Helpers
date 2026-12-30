@@ -34,6 +34,17 @@ new desktop release.
   page only; the Photo Editor no longer has its own second set of these controls.
 
 ### Added
+- **A competition in one file:** save the route, photos, sheets and settings to one ZIP
+  file, as a backup or for another computer, and open it again. Files from the web open
+  in the Windows app and the other way round. Saving is on the start page next to every
+  competition and in the menu of both tools, opening is on the start page, also by dropping
+  the file there. Photos missing in the file are listed before it is saved or opened.
+  Photos from the map that you removed in the Photo Editor are in the file too, so they stay
+  removed and you can still return them.
+  In the Windows app an opened file is added to your competitions; on the web it replaces the
+  current one, after offering to save it. The current one stays when it was changed in
+  another tab meanwhile, or when it was saved as a download.
+- **Web version:** starting a new competition offers to save the current one to a file first.
 - **Web version only:** anonymous usage statistics on our own server: which
   tools, imports and exports are used, and how often saving or exporting fails.
   Names of competitions and files, photos, positions and exact counts are never
@@ -190,13 +201,54 @@ new desktop release.
 
 *Everything else*
 
+- **Photo Editor:** the page layout of a competition where it was never chosen was known
+  only to the browser it was open in. It is stored with the competition now.
+- **Web version:** the same competition open in the same tool in two tabs overwrote
+  its own changes. Now one tab has it; the other one says so and can take it over, after
+  the first one has saved its work. The map in one tab and the editor in another work
+  together as before.
+- **Windows app:** it could be started twice, and the two windows overwrote each other's
+  changes. A second start now shows the window that is already open.
+- **Both versions:** a change of the list of competitions could be lost when the start
+  page and the Photo Editor changed it at the same moment.
+- **Web version:** deleting a competition that is open in another tab closes it there; the
+  question before the delete says where it is open.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.
+- **Start page:** a competition whose photos could not be counted no longer claims
+  "Photos: 0", neither in the list nor in the questions before a delete. It says that the
+  number could not be read, and while the photos are still being counted it says that.
+- **Start page:** the other competitions keep their numbers and order while the list is
+  read again after a delete or a rename; for a moment they used to jump.
+- **Start page:** a competition whose progress could not be read offers "Open" instead of
+  "Start", which said that nothing was there yet.
+- **Start page:** working by keyboard, the focus stays where the work goes on after a
+  rename, a change of discipline, a delete, a cancelled new competition or opening
+  another one. It used to be lost.
+- **Start page:** the two buttons of the clean-up offer have icons like all the others.
+- **Start page (web version):** an older competition with an unreadable date showed
+  "Changed Invalid Date"; it shows the date it was created. "Open" shows that it is working.
 - **Photo Placement (web version):** the name of the competition was missing in the
   header, in the exported KML and on the printed map.
 - **Both tools (web version):** the browser tab has an icon and a name in the chosen
   language; the icon used to be a missing file.
+- **Photo Placement:** a route loaded from a GPX can be exported to KML, with the names of
+  its points and the corridors. The button used to answer that the original KML is not
+  available. It is now there for every route, also without corridors, and for a map with
+  photos or ground markers only.
+- **Photo Placement:** the KML export no longer writes the name of the competition over the
+  start point. The exported file had no SP, and no corridors when it was loaded again.
+  Files exported by versions 2.1 to 2.31 have this fault: export them again from the
+  original. Files from versions before 2.1 contain the start point twice, so they still
+  load with all corridors.
+- **Photo Placement:** an exported KML loaded as a route gives the same course. A photo
+  named like a turning point was read as one and a real corridor disappeared. Photos,
+  ground markers and corridors of an earlier export are left out, the app says how many
+  photos and markers that was, and the next export replaces them instead of adding a
+  second copy.
+- **Photo Placement:** Czech letters in the names of a route file saved as windows-1250 are
+  read correctly.
 - **Czech texts:** "answer sheet", "Editor fotek" and the "1 of 11" of the tours were
   English or named differently from the rest.
 - **Photo Placement:** the warnings about a loaded route (a leg without a corridor, a

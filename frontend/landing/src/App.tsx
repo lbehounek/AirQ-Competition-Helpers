@@ -8,13 +8,17 @@ import type {
   CompetitionsIndex,
   Discipline,
 } from '@airq/competitions'
+import type { PickedFile } from '@airq/shared-project-file'
+import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, type OldStayed, type OpenedProject } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
+import { forgetPhotos, keepFacts } from './services/keepFacts'
 import { platform, type AppName } from './services/platform'
 import { nextStep, type EditorProgress, type MapProgress } from './services/progress'
 import type { CompetitionProgress } from './services/readProgress'
 import type { RecoveryNotices } from './services/startPageStorage'
+import { useNextFocus } from './useNextFocus'
 import { alertWithButtonsSx } from './components/alertStyles'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
 import { CleanupBanner } from './components/CleanupBanner'
@@ -22,9 +26,11 @@ import { CleanupDialog } from './components/CleanupDialog'
 import { CompetitionHeader } from './components/CompetitionHeader'
 import { CompetitionLibrary } from './components/CompetitionLibrary'
 import { DeleteDialog } from './components/DeleteDialog'
+import { FileDrop } from './components/FileDrop'
 import { LandingBar } from './components/LandingBar'
 import { MeasuringFooter } from './components/MeasuringFooter'
 import { NewCompetitionForm } from './components/NewCompetitionForm'
+import { OpenFileButton } from './components/OpenFileButton'
 import { OlderCompetitions } from './components/OlderCompetitions'
 import { ConfigNotice, RecoveryNotice } from './components/RecoveryNotice'
 import { StepCard, type Fact } from './components/StepCard'
@@ -70,6 +76,19 @@ function editorFacts(t: Translate, editor: EditorProgress | null): Fact[] {
   ]
 }
 
+/** Outside the component, so that the dialog asks once and not at every render. */
+const openElsewhere = (id: string) => storage.openElsewhere(id)
+
+/** Where the page starts again after a change: the open competition, or the form when there is none. */
+const start = () => document.querySelector<HTMLElement>('main form input') ?? document.querySelector<HTMLElement>('main h1')
+
+/** The Delete button next to that of `id`, for deleting several one after another. */
+function neighbourDelete(id: string): HTMLElement | null | undefined {
+  const row = document.querySelector(`[data-competition="${id}"]`)
+  const beside = row?.nextElementSibling ?? row?.previousElementSibling
+  return beside?.querySelector<HTMLElement>('[data-action="delete"]')
+}
+
 function LandingMain() {
   const { t, locale } = useI18n()
   const [loading, setLoading] = useState(true)
@@ -81,11 +100,15 @@ function LandingMain() {
   /** The new competition had to be created without the chosen folder (Windows). */
   const [folderDropped, setFolderDropped] = useState(false)
   const [index, setIndex] = useState<CompetitionsIndex | null>(null)
-  /** `index` has the facts from disk, see `StartPageStorage.withRealDates`. */
-  const [factsRead, setFactsRead] = useState(false)
   /** Tied to its competition, so that it is never shown under another one. */
   const [progress, setProgress] = useState<{ id: string; data: CompetitionProgress } | null>(null)
   const [creating, setCreating] = useState(false)
+  /** The user is asked whether to save the open competition before a new one is started. */
+  const [askingToSave, setAskingToSave] = useState(false)
+  const [toSave, setToSave] = useState<CompetitionMetadata | null>(null)
+  const [toOpen, setToOpen] = useState<PickedFile | null>(null)
+  /** What was opened from a file just now, and the competition that could not be deleted for it. */
+  const [opened, setOpened] = useState<{ name: string; old?: { name: string; stayed: OldStayed } } | null>(null)
   const [toDelete, setToDelete] = useState<CompetitionMetadata | null>(null)
   const [leavingTo, setLeavingTo] = useState<AppStep | null>(null)
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
@@ -98,6 +121,7 @@ function LandingMain() {
   // into every folder. The last one started wins; an older one would bring back
   // the competition just deleted, or a spinner that never ends (2026-12-28).
   const latestLoad = useRef(0)
+  const focusNext = useNextFocus()
 
   const reload = useCallback(async () => {
     const run = ++latestLoad.current
@@ -106,8 +130,7 @@ function LandingMain() {
     try {
       const next = await storage.getIndex()
       if (outdated()) return
-      setIndex(next)
-      setFactsRead(false)
+      setIndex((shown) => keepFacts(next, shown))
       setLoadFailed(false)
       const openId = next.activeCompetitionId
       if (openId) {
@@ -119,7 +142,6 @@ function LandingMain() {
       const dated = await storage.withRealDates(next)
       if (outdated()) return
       setIndex(dated)
-      setFactsRead(dated !== next)
       const candidates = await storage.getCleanupCandidates(dated)
       if (outdated()) return
       setCleanupCandidates(candidates)
@@ -153,16 +175,18 @@ function LandingMain() {
   }
 
   useEffect(() => {
-    reload()
+    // First of all: an empty list is made anew from the folders, half-written ones too.
+    void storage.removeInterruptedOpenings().then(reload)
   }, [reload])
 
   // The browser's Back button may bring this page back exactly as it was left:
-  // with the spinner of the opened step and with the counts from before.
+  // with the spinner of the opened step and with the numbers from before the visit.
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted) return
       setLeavingTo(null)
       setCreating(false)
+      setIndex((shown) => shown && forgetPhotos(shown))
       reload()
     }
     window.addEventListener('pageshow', onShow)
@@ -263,7 +287,7 @@ function LandingMain() {
   }
 
   /** A step card; both are built the same way. */
-  const card = (step: AppStep, position: number, facts: Fact[], picture: ReactNode, started: boolean) => {
+  const card = (step: AppStep, position: number, facts: Fact[], picture: ReactNode, started: boolean | null) => {
     if (!active || !shown) return null
     const isNext = nextStep(shown.map, shown.editor) === step
     return (
@@ -274,7 +298,8 @@ function LandingMain() {
         facts={facts}
         picture={picture}
         isNext={isNext}
-        action={t(!isNext ? 'progress.open' : started ? 'progress.continue' : 'progress.begin')}
+        // Null: could not be read. "Start" would say that nothing is there yet.
+        action={t(!isNext || started === null ? 'progress.open' : started ? 'progress.continue' : 'progress.begin')}
         opening={leavingTo === step}
         disabled={leavingTo !== null}
         onOpen={() => open(step, active.id, discipline)}
@@ -282,10 +307,48 @@ function LandingMain() {
     )
   }
 
+  /** Show the form. The web first offers to keep the open competition in a file. */
+  const startNew = async () => {
+    if (platform.isDesktop || !active || !shown) return setCreating(true)
+    // Empty when this page was loaded; another tab may have filled it since (2026-12-29).
+    const isEmpty = shown.isEmpty && (await storage.getProgress(active.id).then((now) => now.isEmpty, () => false))
+    if (isEmpty) setCreating(true)
+    else setAskingToSave(true)
+  }
+
+  /** A file was chosen or dropped; the dialog takes over. */
+  const openFile = (file: PickedFile) => {
+    setError(null)
+    setOpened(null)
+    setToOpen(file)
+  }
+
+  /** The dialog stays until the page shows the competition, so that nothing jumps. */
+  const showOpened = async ({ competition, oldStayed }: OpenedProject) => {
+    setCreating(false)
+    await reload()
+    setOpened({ name: competition.name, old: oldStayed && active ? { name: active.name, stayed: oldStayed } : undefined })
+    setToOpen(null)
+    document.documentElement.scrollTop = 0
+    focusNext(start)
+  }
+
+  const openFileButton = (
+    <OpenFileButton
+      competitionId={activeId}
+      disabled={leavingTo !== null}
+      onPicked={openFile}
+      onFailed={() => setError(t('competition.openFileFailed'))}
+    />
+  )
+
   const others = competitions.filter((c) => c.id !== activeId)
   /** Open another competition here, on the start page. */
-  const select = (id: string) =>
-    change('select', id, () => storage.setActive(id), () => { track('competition_selected'); setCreating(false) })
+  const select = async (id: string) => {
+    const selected = await change('select', id, () => storage.setActive(id), () => { track('competition_selected'); setCreating(false) })
+    if (selected) focusNext(start)
+    return selected
+  }
   const olderList = platform.isDesktop ? (
     <CompetitionLibrary
       // Mounted anew like the list below, which here empties the search field.
@@ -296,6 +359,7 @@ function LandingMain() {
         // The opened competition is at the top, which a long list has pushed away.
         if (await select(id)) document.documentElement.scrollTop = 0
       }}
+      onSaveFile={setToSave}
       onDelete={setToDelete}
     />
   ) : (
@@ -308,6 +372,7 @@ function LandingMain() {
       busy={loading || leavingTo !== null}
       defaultExpanded={!active}
       onOpen={select}
+      onSaveFile={setToSave}
       onDelete={setToDelete}
     />
   )
@@ -335,6 +400,13 @@ function LandingMain() {
           {folderDropped && (
             <Alert severity="warning" onClose={() => setFolderDropped(false)} closeText={t('app.close')}>
               {t('folder.dropped')}
+            </Alert>
+          )}
+
+          {opened && (
+            <Alert severity={opened.old ? 'warning' : 'success'} onClose={() => setOpened(null)} closeText={t('app.close')} sx={{ '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
+              {t('competition.openedFromFile', { name: opened.name })}
+              {opened.old && ` ${t(`competition.openedOldStayed.${opened.old.stayed}`, { name: opened.old.name })}`}
             </Alert>
           )}
 
@@ -376,8 +448,15 @@ function LandingMain() {
               <NewCompetitionForm
                 replaces={active?.name ?? null}
                 onCreate={create}
-                onCancel={active ? () => setCreating(false) : undefined}
+                onCancel={active ? () => {
+                  setCreating(false)
+                  focusNext(() => document.querySelector<HTMLElement>('[data-action="new"]'))
+                } : undefined}
               />
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5 }}>
+                <Typography>{t('competition.openFileHint')}</Typography>
+                {openFileButton}
+              </Box>
               {olderList}
             </>
           ) : (
@@ -390,18 +469,20 @@ function LandingMain() {
                 onDiscipline={async (next) => {
                   await change('discipline', active.id, () => storage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
                 }}
+                onSaveFile={() => setToSave(active)}
                 onDelete={() => setToDelete(active)}
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ alignItems: 'stretch' }}>
                 {card('map', 1, mapFacts(t, shown!.map), <RoutePicture sketch={shown!.map?.sketch ?? null} />,
-                  Boolean(shown!.map && (shown!.map.hasRoute || shown!.map.placed + shown!.map.withoutPosition > 0)))}
+                  shown!.map && (shown!.map.hasRoute || shown!.map.placed + shown!.map.withoutPosition > 0))}
                 {card('editor', 2, editorFacts(t, shown!.editor), <PhotosPicture thumbs={shown!.thumbs} />,
-                  Boolean(shown!.editor && shown!.editor.track + shown!.editor.turning + shown!.editor.waiting > 0))}
+                  shown!.editor && shown!.editor.track + shown!.editor.turning + shown!.editor.waiting > 0)}
               </Stack>
-              <Box>
-                <Button data-action="new" variant="outlined" startIcon={<AddIcon />} disabled={leavingTo !== null} onClick={() => setCreating(true)}>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
+                <Button data-action="new" variant="outlined" startIcon={<AddIcon />} disabled={leavingTo !== null} onClick={startNew}>
                   {t('competition.new')}
                 </Button>
+                {openFileButton}
               </Box>
               {olderList}
             </>
@@ -424,7 +505,47 @@ function LandingMain() {
               candidates={cleanupCandidates}
               onDelete={(candidate) => storage.cleanUpCompetition(candidate)}
               onDeleted={reload}
-              onClose={() => setCleanupOpen(false)}
+              onClose={() => {
+                setCleanupOpen(false)
+                // The banner with the button is gone once nothing is left to clean up.
+                focusNext(() => document.querySelector<HTMLElement>('[data-action="cleanup"]') ?? start())
+              }}
+            />
+          )}
+
+          <FileDrop
+            // Not over a dialog, and not while there is no list a competition could go into.
+            disabled={loadFailed || index === null || leavingTo !== null || askingToSave || cleanupOpen || Boolean(toOpen || toSave || toDelete)}
+            onDropped={openFile}
+            onTooMany={() => setError(t('competition.dropOne'))}
+          />
+
+          {askingToSave && active && (
+            <StartNewDialog
+              locale={locale}
+              storage={platform.files}
+              competition={active}
+              onContinue={() => {
+                setAskingToSave(false)
+                setCreating(true)
+                focusNext(start)
+              }}
+              onClose={() => setAskingToSave(false)}
+            />
+          )}
+
+          {toSave && (
+            <SaveProjectDialog locale={locale} storage={platform.files} competitionId={toSave.id} onClose={() => setToSave(null)} />
+          )}
+
+          {toOpen && (
+            <OpenProjectDialog
+              locale={locale}
+              storage={platform.files}
+              file={toOpen}
+              replaces={(active && platform.replacement?.(active)) ?? null}
+              onOpened={showOpened}
+              onClose={() => setToOpen(null)}
             />
           )}
 
@@ -432,9 +553,13 @@ function LandingMain() {
             <DeleteDialog
               // Its entry of now: the real last change may have been read meanwhile.
               competition={competitions.find((c) => c.id === toDelete.id) ?? toDelete}
-              photosRead={factsRead}
+              openElsewhere={openElsewhere}
               onConfirm={async () => {
-                await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))
+                // Looked up while the row is still there; none when the open one is deleted.
+                const beside = neighbourDelete(toDelete.id)
+                if (await change('delete', toDelete.id, () => storage.deleteCompetition(toDelete.id), () => track('competition_deleted'))) {
+                  focusNext(() => (beside?.isConnected ? beside : start()))
+                }
               }}
               onClose={() => setToDelete(null)}
             />

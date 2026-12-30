@@ -36,11 +36,12 @@ import { useDropAnywhere } from './hooks/useDropAnywhere';
 import { useImportMessage } from './hooks/useImportMessage';
 import type { OnPhotoFiles } from './hooks/usePhotoDropZone';
 import type { RefusedFile } from './photoImport/checkPhotoFiles';
+import { SaveProjectDialog } from '@airq/shared-project-file/screens';
 import { ShellBar, TourOffer, type ShellLocale, type ShellSaveStatus, type ShellStep } from '@airq/shared-shell';
 import { countBucket, saveFailureReporter, track, type TourStart, type UsageEvents } from '@airq/shared-usage';
 import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
-import { getStorage, type DirectoryHandle } from '@airq/shared-storage';
+import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { getLabelingMode } from '@airq/shared-discipline';
 import { GridSizedDropZone } from './components/GridSizedDropZone';
 import { PhotoGridApi } from './components/PhotoGridApi';
@@ -354,6 +355,29 @@ function AppApi() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [flushPersistence]);
+
+  /** Store everything this page still has in memory. False when something could not be. */
+  const storeEverything = useCallback(
+    async () => (await flushPersistence()) === null,
+    [flushPersistence],
+  );
+
+  // Another tab takes this competition over: see competitionTab.ts (2026-12-29).
+  useEffect(() => competitionTab.onHandOver(storeEverything), [storeEverything]);
+  /** The dialog for saving the competition to a file is open. */
+  const [savingToFile, setSavingToFile] = useState(false);
+  /**
+   * What has to happen before the competition is read for that file. The map first, as
+   * before the PDF: a sync still running would be stored half done, a photo with its new
+   * letter but not yet on its sheet (2026-12-30). A map that cannot be read does not stop
+   * the file, which has the map's own data in it anyway.
+   *
+   * Not for the hand-over above: there the other tab waits, and reads the map itself.
+   */
+  const storeForFile = useCallback(async () => {
+    await syncWithMap();
+    return storeEverything();
+  }, [syncWithMap, storeEverything]);
 
   // Where the user is leaving for, from the click until the page goes away or
   // they have to decide; saving a batch of photos can take seconds.
@@ -932,6 +956,9 @@ function AppApi() {
       mapWaitOver();
       setReadingMap(false);
     }
+    // Another tab took the competition over during the wait. This page is locked by then
+    // and could not read the map, so it would print what the other tab may have changed.
+    if (competitionTab.getState().phase === 'moved') return;
     // From here on only `live`: `session` and everything derived from it in this
     // closure are from before the sync.
     const live = getLiveCompetition();
@@ -1027,7 +1054,7 @@ function AppApi() {
 
       // Post-export prompt: offer to clean up unused candidate photos so the
       // user doesn't accumulate them across competitions. ~3 MB per photo
-      // matches the heuristic in `competitionService.estimateCompetitionSize`.
+      // is a rough estimate.
       // Snapshot the specific candidate ids so adding more candidates between
       // dialog open and confirm doesn't sweep them away (PR #62 review IMP-4).
       const leftovers = session.candidates?.photos ?? [];
@@ -1158,6 +1185,7 @@ function AppApi() {
         locale={locale}
         onLocaleChange={handleLocaleChange}
         onHelp={() => startTour('manual')}
+        onSaveToFile={currentCompetition ? () => setSavingToFile(true) : undefined}
       />
       {/* The bar shows where the user is; a screen reader still needs a page
           heading, so it stays here, only out of sight. */}
@@ -1814,6 +1842,18 @@ function AppApi() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={pasteError ?? ''}
       />
+
+      {savingToFile && currentCompetition && (
+        <SaveProjectDialog
+          locale={locale}
+          storage={getStorage()}
+          competitionId={currentCompetition.id}
+          app="editor"
+          layoutMode={pickEffectiveLayout(layoutMode, session.layoutMode)}
+          savePending={storeForFile}
+          onClose={() => setSavingToFile(false)}
+        />
+      )}
 
       {heldExit && (
         <LeaveUnsavedDialog

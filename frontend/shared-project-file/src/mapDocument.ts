@@ -1,0 +1,62 @@
+/** Between `corridors/session.json` of Photo Placement and `map.json`. */
+import { storedMapPicks, storedMapSession, type MapDocument } from './documents';
+import type { ReadNotes } from './shapes';
+
+/** The file the original KML is written to on opening; the first of the two the map uses. */
+export const ORIGINAL_KML_FILE = 'original-kml.json';
+/** Both names the map uses in turns. */
+export const ORIGINAL_KML_FILES: readonly string[] = [ORIGINAL_KML_FILE, 'original-kml-2.json'];
+
+/** What older sessions called the two maps there were (`resolveMapStyleIdFromPersisted`). */
+const OLD_BASE_STYLES = new Map([['streets', 'mapbox-streets'], ['satellite', 'mapbox-satellite']]);
+
+/** The same map, named the way sessions name it today; undefined when it says nothing. */
+const oldMapStyle = (session: unknown): string | undefined =>
+  OLD_BASE_STYLES.get(String((session as { baseStyle?: unknown } | null)?.baseStyle));
+
+/**
+ * The session of the map as the document. `picks` is the content of `map-picks.json`,
+ * undefined when there is none. Throws `ShapeError` when the session is damaged.
+ */
+export function mapDocumentFromSession(
+  session: unknown,
+  { picks, originalRoute }: { picks: unknown; originalRoute: MapDocument['originalRoute'] },
+  notes: ReadNotes,
+): MapDocument {
+  const map = storedMapSession.read(session, '', notes);
+  const sheets = new Map(picks === undefined
+    ? []
+    : storedMapPicks.read(picks, 'map-picks', notes).picks.map((pick) => [pick.photoId, pick.set]));
+  const mapStyleId = map.mapStyleId || oldMapStyle(session);
+  return {
+    ...map,
+    ...(mapStyleId ? { mapStyleId } : {}),
+    markers: map.markers.map((marker) => {
+      const sheet = marker.photoId ? sheets.get(marker.photoId) : undefined;
+      return sheet ? { ...marker, sheet } : marker;
+    }),
+    originalRoute,
+    handedOver: picks !== undefined,
+  };
+}
+
+/** The document as the session of the new competition `competitionId`. */
+export function mapSessionFromDocument(document: MapDocument, { competitionId, now }: { competitionId: string; now: string }) {
+  const { originalRoute, handedOver: _handedOver, markers, ...rest } = document;
+  return {
+    createdAt: now,
+    updatedAt: now,
+    ...rest,
+    id: competitionId,
+    version: 1,
+    markers: markers.map(({ sheet: _sheet, ...marker }) => marker),
+    // A lost text stays announced by the map, exactly as in the saved competition.
+    originalKmlFile: originalRoute === 'none' ? null : ORIGINAL_KML_FILE,
+  };
+}
+
+/** Every photo of the map, with the name a person knows it by. */
+export const mapPhotos = (document: MapDocument): Array<{ id: string; filename: string }> => [
+  ...document.markers.flatMap((m) => (m.photoId ? [{ id: m.photoId, filename: m.displayName || m.name }] : [])),
+  ...document.noGpsPhotos.map((p) => ({ id: p.photoId, filename: p.displayName || p.filename })),
+];

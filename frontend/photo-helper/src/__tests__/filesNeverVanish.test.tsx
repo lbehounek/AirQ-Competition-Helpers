@@ -329,7 +329,7 @@ describe('LPH-N10 (2026-12-29): the Windows app', () => {
     ['Ctrl+V', {}, 'tray', () => fireEvent.paste(document.body, { clipboardData: { items: [] } })],
   ] as const)('%s names every file it does not take', async (_name, state, place, add) => {
     const filePaths = await onDisk(mixedFiles());
-    main.user.pickFolder = async () => ({ canceled: false, filePaths });
+    main.user.pickFile = async () => ({ canceled: false, filePaths });
     main.copyFiles(filePaths);
     await openEditor(state);
     add();
@@ -339,7 +339,7 @@ describe('LPH-N10 (2026-12-29): the Windows app', () => {
 
   it('the native window does not cut the selection to the free places', async () => {
     const filePaths = await onDisk(makeImageFiles('a', 12));
-    main.user.pickFolder = async () => ({ canceled: false, filePaths });
+    main.user.pickFile = async () => ({ canceled: false, filePaths });
     await openEditor({ onSheet: 2 });
     fireEvent.click(emptyPlace());
     await waitFor(async () => {

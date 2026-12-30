@@ -15,13 +15,13 @@ import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep 
 import { findCompetition } from '@airq/competitions'
 import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './onboarding/mapCorridorsTour'
 import { downloadKML } from './utils/exportKML'
-import { appendFeaturesToKML } from './utils/kmlMerge'
-import { rasterizeGroundMarkerSet } from './utils/groundMarkerPng'
 import { PrintContextLostError } from './utils/mapCapture'
+import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
 import { countBucket, saveFailureReporter, track, type TourStart } from '@airq/shared-usage'
-import { initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
+import { SaveProjectDialog } from '@airq/shared-project-file/screens'
+import { competitionTab, initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
 import { MapStyleSelector } from './components/MapStyleSelector'
 import { TOOL_BUTTON, toolButtonSx } from './components/toolButton'
 import { GROUND_MARKER_ICON } from './components/GroundMarkerIcons'
@@ -41,7 +41,7 @@ import { matchPointsIncremental } from './corridors/markerMatchCache'
 import { useI18n } from './contexts/I18nContext'
 import { useCorridorSessionOPFS, type SaveStatus } from './hooks/useCorridorSessionOPFS'
 import type { PhotoFlag, PhotoLabel, GroundMarker, GroundMarkerType, GroundMarkerCallbacks } from './types/markers'
-import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, buildPhotoMarkerKmlName, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
+import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
 import { importPhotosInChunks } from './photoImport/importPhotosInChunks'
 import { createImportQueue } from './photoImport/importQueue'
 import type { ImportedPhoto } from './photoImport/types'
@@ -60,7 +60,6 @@ import { resolveVariantFlags } from './photoVariants/resolveVariantFlags'
 import { applyPhotoFlag, assignLabel, labelHolders } from './photoLabels/photoLabels'
 import { resolveActivePhotoId } from './activePhoto/activePhoto'
 import { isProvisionalValid, type ProvisionalPlacement } from './provisionalPlacement/provisionalPlacement'
-import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
 import type { NoGpsPhoto, PhotoMarker } from './types/markers'
 import {
   buildMapPicks,
@@ -189,7 +188,7 @@ function App() {
     setUse1NmAfterSp,
     setComputedData,
     commitRoute,
-    loadOriginalKmlText,
+    loadOriginalKml,
     isLoading,
     loadError,
     retryLoad,
@@ -455,7 +454,7 @@ function App() {
   // one. The notice is a banner for the same reason as the course warnings: the
   // snackbar is shared with the photo import, whose summary could replace it.
   const [routeLoading, setRouteLoading] = useState<string | null>(null)
-  const [routeNotice, setRouteNotice] = useState<{ severity: 'warning' | 'error'; text: string } | null>(null)
+  const [routeNotice, setRouteNotice] = useState<{ severity: 'info' | 'warning' | 'error'; text: string } | null>(null)
   // `commitRoute` must not overlap, and the last dropped route must win.
   const enqueueRouteImport = useSerialQueue()
   // One serialized import queue per mounted App. Lazy `useState` initializer
@@ -549,8 +548,12 @@ function App() {
       rememberSourceDir(file)
       // `not-saved` needs no notice of its own: the route is on the map and the
       // "not saved" banner, with its retry, covers it like any other edit.
-      if (ignoredNames) {
-        setRouteNotice({ severity: 'warning', text: t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames }) })
+      const notices = [
+        ...(ignoredNames ? [t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames })] : []),
+        ...(prepared.ignoredPins > 0 ? [t('route.ignoredPins', { name: file.name, count: prepared.ignoredPins })] : []),
+      ]
+      if (notices.length > 0) {
+        setRouteNotice({ severity: ignoredNames ? 'warning' : 'info', text: notices.join(' ') })
       }
       return outcome === 'saved'
     } finally {
@@ -790,6 +793,17 @@ function App() {
       if (getLiveSession() === live && !hasUnsavedSession()) return true
     }
   }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
+
+  // Another tab takes this competition over (competitionTab.ts, 2026-12-29). Running
+  // imports are waited for as well: what they bring is in no file yet.
+  const finishAndSave = useCallback(async () => {
+    await enqueueRouteImport(async () => {})
+    await importQueue.whenIdle()
+    return saveEverything()
+  }, [enqueueRouteImport, importQueue, saveEverything])
+  useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
+  /** The dialog for saving the competition to a file is open. */
+  const [savingToFile, setSavingToFile] = useState(false)
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
@@ -1296,106 +1310,70 @@ function App() {
     })()
   }, [competitionId, storage, competitionDir, loadSample])
 
+  // Reading the original, drawing the ground marker icons and the save window all
+  // take time, and a second click would open a second window.
+  const [exportingKml, setExportingKml] = useState(false)
   const handleExportKML = useCallback(async () => {
-    const originalKmlText = await loadOriginalKmlText()
-    if (!originalKmlText) {
-      reportExport('kml', 'failed')
-      alert(t('errors.noOriginalKml'))
-      return
-    }
-    // Export photo markers and ground markers — no corridors, gates, or exact point labels
-    const features: any[] = []
-    // Rejected photos are hidden on the live map — keep the KML export
-    // consistent so a rejected co-located variant doesn't ship a stray pin at
-    // its original EXIF spot. Non-photo (KML / click-placed) markers always
-    // export. (isMarkerVisibleOnMap — same gate the PNG print uses.)
-    const exportableMarkers = markers.filter(isMarkerVisibleOnMap)
-    if (exportableMarkers.length) {
-      const markerFeatures = exportableMarkers.map(m => {
-        // KML <name>: custom name (with original filename in parens) prefixed by
-        // the competition label when present — e.g. "A - TP1 (DSC_0123.JPG)".
-        // See buildPhotoMarkerKmlName for the exact branches (unit-tested).
-        return {
-          type: 'Feature',
-          properties: {
-            name: buildPhotoMarkerKmlName(m),
-            role: 'track_photos',
-            label: m.label || undefined
-          },
-          geometry: { type: 'Point', coordinates: [m.lng, m.lat] }
-        }
+    setExportingKml(true)
+    try {
+      const original = await loadOriginalKml()
+      // Another tab took the competition over meanwhile: the file just read may already
+      // belong to its new route, while the photos here are the old ones (2026-12-30).
+      if (competitionTab.getState().phase === 'moved') return
+      const { kml, fromOriginal, failedIcons } = await createKmlExport({
+        originalKml: original.text,
+        route: session?.geojson ?? null,
+        // As on the map: precision has a corridor on the left only.
+        corridorLines: [
+          session?.leftSegments,
+          effectiveDiscipline === 'precision' ? null : session?.rightSegments,
+          session?.gates,
+        ],
+        markers,
+        groundMarkers,
+        docName: competitionName || 'corridors_export',
       })
-      features.push(...markerFeatures as any)
-    }
-    if (groundMarkers.length) {
-      const gmFeatures = groundMarkers.map(gm => ({
-        type: 'Feature',
-        properties: {
-          // Feedback 2026-04-18: ground-marker labels cluttered the KML view.
-          // Keep the type in ExtendedData (markerType) so round-tripping works,
-          // but hide it from the visible <name>.
-          name: '',
-          role: 'ground_markers',
-          markerType: gm.type,
-        },
-        geometry: { type: 'Point', coordinates: [gm.lng, gm.lat] }
-      }))
-      features.push(...gmFeatures as any)
-    }
-    const combinedGeoJSON = {
-      type: 'FeatureCollection' as const,
-      features
-    }
-    // Rasterize each used ground-marker shape to a PNG data URI so the exported
-    // KML renders the same icons as the app and print output (feedback 2026-04-18).
-    // Missing types fall back to the default yellow-dot style inside kmlMerge;
-    // we surface the list of failures so the user knows the KML is partial.
-    const uniqueTypes = Array.from(new Set(groundMarkers.map(gm => gm.type)))
-    let groundMarkerIcons: Record<string, string> | undefined
-    if (uniqueTypes.length) {
-      const { icons, failed } = await rasterizeGroundMarkerSet(uniqueTypes, 128)
-      groundMarkerIcons = icons
-      if (failed.length) {
-        console.warn('[kmlExport] Ground-marker rasterization failed for:', failed)
-        alert(t('errors.someGroundMarkersFailed', { types: failed.join(', ') }))
+      if (failedIcons.length) {
+        console.warn('[kmlExport] Ground-marker rasterization failed for:', failedIcons)
+        alert(t('errors.someGroundMarkersFailed', { types: failedIcons.join(', ') }))
       }
-    }
-    // Filename uses a slug of the competition name so a folder of exports
-    // stays sortable and self-identifying (e.g. corridors-plzen-2026.kml).
-    // The inner KML <Document><name> keeps the human-readable name so
-    // Google Earth's tree view shows "Plzeň 2026" rather than the slug.
-    // Both fall back to the legacy 'corridors_export' when the name is not
-    // known (no competitionId in the URL, or not in the list).
-    const slug = competitionName ? slugifyForFilename(competitionName) : ''
-    const kmlFilename = slug ? `corridors-${slug}.kml` : 'corridors_export.kml'
-    const kmlDocName = competitionName || 'corridors_export'
-    const mergedKml = appendFeaturesToKML(originalKmlText, combinedGeoJSON, kmlDocName, { groundMarkerIcons })
-    // Prefer the Electron save dialog when running in the desktop app so the
-    // dialog defaults to the folder the source KML was imported from
-    // (feedback 2026-04-23 — users don't care about our internal storage).
-    const api = (window as any)?.electronAPI
-    if (api && typeof api.saveKml === 'function') {
-      try {
-        // `null` means user cancelled the native save dialog; no duplicate
-        // browser download in that case. Any thrown error is a real failure
-        // (disk full, 50 MB cap, bad IPC) — surface it to the user instead
-        // of silently falling through to a browser download, which would
-        // land in the default Downloads folder behind the user's back.
+      // The route is complete either way, but the look and the extra content of
+      // the source file are missing, so it must not pass in silence.
+      if (!fromOriginal && original.expected) {
+        setRouteNotice({ severity: 'warning', text: t('errors.originalKmlUnavailable') })
+      }
+      // Filename uses a slug of the competition name so a folder of exports
+      // stays sortable and self-identifying (e.g. corridors-plzen-2026.kml).
+      // The inner KML <Document><name> keeps the human-readable name so
+      // Google Earth's tree view shows "Plzeň 2026" rather than the slug.
+      // Both fall back to the legacy 'corridors_export' when the name is not
+      // known (no competitionId in the URL, or not in the list).
+      const slug = competitionName ? slugifyForFilename(competitionName) : ''
+      const kmlFilename = slug ? `corridors-${slug}.kml` : 'corridors_export.kml'
+      // Prefer the Electron save dialog when running in the desktop app so the
+      // dialog defaults to the folder the source KML was imported from
+      // (feedback 2026-04-23 — users don't care about our internal storage).
+      const api = (window as any)?.electronAPI
+      if (api && typeof api.saveKml === 'function') {
+        // `null` means the user cancelled the save dialog: nothing to do. An error
+        // is a real failure (full disk, 50 MB cap) and must not fall through to a
+        // browser download, which would land in Downloads behind the user's back.
         // Round-5: we no longer promote the chosen save folder to the
         // competition's working dir (see comment near top of this file).
-        // The return value is intentionally unused here; null vs path
-        // only matters for diagnostics.
-        await api.saveKml(mergedKml, kmlFilename, importedKmlDir || undefined, competitionId || undefined)
-      } catch (err) {
-        console.error('electronAPI.saveKml failed:', err)
-        alert(err instanceof Error ? err.message : t('errors.exportFailed'))
+        await api.saveKml(kml, kmlFilename, importedKmlDir || undefined, competitionId || undefined)
+        return
       }
-      return
+      // Reported on this path only: the desktop app above sends nothing.
+      downloadKML(kml, kmlFilename)
+      reportExport('kml', 'ok')
+    } catch (err) {
+      console.error('KML export failed:', err)
+      reportExport('kml', 'failed')
+      alert(t('errors.exportFailed'))
+    } finally {
+      setExportingKml(false)
     }
-    // Reported on this path only: the desktop app above sends nothing.
-    downloadKML(mergedKml, kmlFilename)
-    reportExport('kml', 'ok')
-  }, [markers, groundMarkers, loadOriginalKmlText, t, competitionId, competitionName, importedKmlDir])
+  }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKml, t, competitionId, competitionName, importedKmlDir])
 
   const handlePrintMap = useCallback(async () => {
     if (!mapRef.current) return
@@ -1616,6 +1594,7 @@ function App() {
           locale={locale}
           onLocaleChange={handleLocaleChange}
           onHelp={() => startTour('manual')}
+          onSaveToFile={competitionId && storage ? () => setSavingToFile(true) : undefined}
         />
         {/* Tools of this step: import first, exports at the right end. On a phone it
             is one row that scrolls sideways: wrapped, the nine tools of a rally took
@@ -1670,8 +1649,10 @@ function App() {
           {effectiveDiscipline !== 'precision' && (
             <Button {...TOOL_BUTTON} onClick={() => setAnswerSheetOpen(true)} startIcon={<Assignment />}>{t('app.answerSheet')}</Button>
           )}
-          {(session?.leftSegments || session?.rightSegments || session?.gates) && (
-            <Button {...TOOL_BUTTON} onClick={handleExportKML} startIcon={<Download />}>{t('app.exportKml')}</Button>
+          {canExportKml({ route: session?.geojson ?? null, markers, groundMarkers }) && (
+            <Button {...TOOL_BUTTON} onClick={handleExportKML} disabled={exportingKml} startIcon={exportingKml ? <CircularProgress size={18} color="inherit" /> : <Download />}>
+              {t(exportingKml ? 'app.exportingKml' : 'app.exportKml')}
+            </Button>
           )}
           {session?.geojson && (
             <Button {...TOOL_BUTTON} onClick={handlePrintMap} startIcon={<Print />}>{t('app.printMap')}</Button>
@@ -1854,6 +1835,16 @@ function App() {
           }}
           // Nothing to save on the way out: there is no open session.
           onHome={competitionId ? () => navigateTo('home') : undefined}
+        />
+      )}
+      {savingToFile && competitionId && storage && (
+        <SaveProjectDialog
+          locale={locale}
+          storage={storage}
+          competitionId={competitionId}
+          app="map"
+          savePending={finishAndSave}
+          onClose={() => setSavingToFile(false)}
         />
       )}
       {leaveTarget && (

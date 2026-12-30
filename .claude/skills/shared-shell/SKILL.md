@@ -13,7 +13,8 @@ and approved this: one bar, a start page that shows progress, tours only on requ
 
 | Need | Where |
 |---|---|
-| Bar: competition › placement › editor, save state, language, help | `ShellBar` |
+| Bar: competition › placement › editor, save state, language, help, menu | `ShellBar` |
+| Save a competition to a file, open one, ask before a new one | `@airq/shared-project-file/screens`; pages only mount the dialogs |
 | Colours, buttons, fonts | `theme`, `SHELL_BLUE`; no app has its own theme |
 | Names of the steps, both languages | `shellText(locale, 'map')`, `'editor'`; never type them again |
 | Icon of a step | `StepIcon` |
@@ -33,10 +34,23 @@ Rules:
    `wasCompetitionDeleted` (shared-storage) says whether to close. Never write into
    the folder of a deleted competition: one file brings it back into the list.
 6. A page may come back from the browser's memory (Back button). State such as
-   `leavingTo` has to be reset on `pageshow` with `persisted`.
+   `leavingTo` has to be reset on `pageshow` with `persisted`, and numbers the visit may
+   have changed must not be shown as counted (`forgetPhotos` in `landing`).
 7. New usage events need an entry in the relay's allow list (`relay/a.php`) and its
    upload, otherwise they are thrown away: see `docs/analytics.md`.
-8. Check 320, 375, 440 px and landscape after every change of the bar.
+8. When the focused button leaves the page (deleted row, closed form, disabled while
+   saving), say where the focus goes: `useNextFocus` in `landing`. It never takes the
+   focus from where the user has put it meanwhile.
+9. **The menu of the bar is for the competition as a whole** (now: save to a file). It appears
+   only when the page passes `onSaveToFile`. The page also passes `savePending`, the routine
+   it hands a competition over to another tab with; when that says no, no file is made.
+10. **Icons:** `ArchiveOutlined` saves to a file, `UnarchiveOutlined` opens one. `Download` is
+   an export of the map and `UploadFile` a route; do not mix them.
+11. **On the web nothing is deleted on the strength of a download.** The page cannot know how
+   it ended, and deleting the photos breaks one that still runs. And nothing is deleted on
+   the strength of what the page read when it was loaded: read it again right before
+   (`readState` and `deleteUnchanged` in `landingStorage.ts`). See "One competition in one file" in `docs/PERSISTENCE.md`.
+12. Check 320, 375, 440 px and landscape after every change of the bar.
 
 The start page of the Windows app is `frontend/landing` too. A difference between the web and
 Windows belongs into `landing/src/services/platform.ts` or, for a text, under `desktop` in

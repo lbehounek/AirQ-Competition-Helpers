@@ -1,4 +1,7 @@
 import type { Discipline } from '@airq/competitions'
+import { pickOnWindows, windowsBridge, type PickedFile } from '@airq/shared-project-file'
+import type { ReplacedCompetition } from '@airq/shared-project-file/screens'
+import { electronStorage, opfsStorage, type SafeReadStorage } from '@airq/shared-storage'
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from '../locales'
 import type { StartPageBridge } from '../types/electronApi'
 import { DesktopStorage } from './desktopStorage'
@@ -21,6 +24,8 @@ export type FolderPick =
 export interface Platform {
   isDesktop: boolean
   storage: StartPageStorage
+  /** The files of the competitions, for saving one to a file and opening it. */
+  files: SafeReadStorage
   /** Leave for an app with the competition it should open. */
   openApp(app: AppName, competitionId: string, discipline: Discipline): Promise<void>
   /** The chosen language. The web knows it at once, the Windows app has to ask. */
@@ -28,6 +33,17 @@ export interface Platform {
   storeLocale(locale: Locale): Promise<void>
   /** Follow the language outside the page: the menu of the Windows app. */
   announceLocale?(locale: Locale): void
+  /**
+   * Ask for a saved competition with the native window, which starts in the folder of
+   * `competitionId`. Null when the user closed it. Missing on the web, where a file input
+   * has to be clicked.
+   */
+  pickProjectFile?(competitionId: string | null): Promise<PickedFile | null>
+  /**
+   * The open competition, whose place one opened from a file takes. Missing in the
+   * Windows app: it keeps a library, so nothing is replaced there.
+   */
+  replacement?(competition: { id: string; name: string }): ReplacedCompetition
   /** Ask for the project folder; missing on the web, where folders have no path. */
   pickFolder?(startIn: string | null, title: string): Promise<FolderPick>
 }
@@ -41,9 +57,16 @@ const parseLocale = (stored: unknown): Locale =>
 const web: Platform = {
   isDesktop: false,
   storage: landingStorage,
+  files: opfsStorage,
   async openApp(app, competitionId, discipline) {
     window.location.href = `/${app}/?${new URLSearchParams({ competitionId, discipline })}`
   },
+  replacement: ({ id, name }) => ({
+    id,
+    name,
+    readState: () => landingStorage.readState(id),
+    remove: (agreed) => landingStorage.deleteUnchanged(id, agreed),
+  }),
   readLocale() {
     try {
       return parseLocale(window.localStorage.getItem(LOCALE_KEY))
@@ -64,6 +87,8 @@ const web: Platform = {
 const desktop = (api: StartPageBridge): Platform => ({
   isDesktop: true,
   storage: new DesktopStorage(api),
+  files: electronStorage,
+  pickProjectFile: async (competitionId) => pickOnWindows(windowsBridge()!, competitionId),
   // The main process adds the discipline to the address, from its own list.
   openApp: (app, competitionId) => api.navigateToApp(app, competitionId),
   // Settings and not localStorage, which every `app://` page has for itself.

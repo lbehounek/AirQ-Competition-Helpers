@@ -514,7 +514,8 @@ Everything after step 1 looks at the session as it is AFTER the sync, never at t
 one on screen when the button was clicked. Turning-point sheets get at most one question,
 track sheets at most two, one after the other.
 
-1. Read `map-picks.json` once more (`useMapPicksSync`).
+1. Read `map-picks.json` once more (`useMapPicksSync`). If another tab took the competition
+   over meanwhile, stop: this page shows only that (`docs/PERSISTENCE.md`).
 2. A set holds more photos than its page has cells: refuse.
 3. Changes made by the map wait for a confirmation: show them and stop, see "Nothing
    unseen is printed". Clicking the PDF button again confirms nothing. The same step
@@ -545,8 +546,7 @@ Body:   "You have N candidate photos that aren't in the final set.
 Buttons: [Keep candidates]  [Delete N candidates]
 ```
 
-Estimate ~3 MB per photo (matches the existing `estimateCompetitionSize`
-heuristic). Dialog dismisses if the user closes the PDF preview without
+Estimate ~3 MB per photo. Dialog dismisses if the user closes the PDF preview without
 acting.
 
 ---

@@ -35,15 +35,20 @@ function loadWithElectron(file, electron) {
  * which calls a handler as the start page would, plus what the app opened outside,
  * the windows it created, its menu, and `request(url)` for its `app://` files.
  * `bridge()` is `window.electronAPI` as the real preload script makes it, and
- * `pickFolder` is what the user does in the native folder window, also in the one
- * for choosing photos. `clipboard` is empty until a test puts something on it.
+ * `pickFolder`, `pickFile` and `saveFile` are what the user does in the native windows;
+ * `pickFile` is also the one for choosing photos. `clipboard` is empty until a test puts
+ * something on it.
+ *
+ * `alreadyRunning` starts it as a second copy of the app. `emit(name)` fires an event of
+ * `app`, and `calls` lists what was done to the app and its windows, in order.
  */
-export async function startMainProcess({ userData, resourcesPath }) {
+export async function startMainProcess({ userData, resourcesPath, alreadyRunning = false }) {
   const handlers = new Map();
   const appEvents = new Map();
   const external = [];
   const windows = [];
   const listeners = new Map();
+  const calls = [];
   let menuTemplate = null;
   let serve = null;
   const clipboard = {
@@ -51,7 +56,11 @@ export async function startMainProcess({ userData, resourcesPath }) {
     availableFormats: () => [],
     readImage: () => ({ isEmpty: () => true }),
   };
-  const user = { pickFolder: async () => ({ canceled: true, filePaths: [] }) };
+  const user = {
+    pickFolder: async () => ({ canceled: true, filePaths: [] }),
+    pickFile: async () => ({ canceled: true, filePaths: [] }),
+    saveFile: async () => ({ canceled: true }),
+  };
 
   class BrowserWindow {
     constructor(options) {
@@ -59,7 +68,8 @@ export async function startMainProcess({ userData, resourcesPath }) {
       this.loaded = [];
       this.webContents = {
         id: windows.length + 1,
-        on: () => {},
+        events: new Map(),
+        on(name, handler) { this.events.set(name, handler); },
         session: { clearCache: async () => {} },
         setWindowOpenHandler: (handler) => { this.openHandler = handler; },
         openDevTools: () => {},
@@ -70,9 +80,23 @@ export async function startMainProcess({ userData, resourcesPath }) {
     }
     static getAllWindows() { return windows; }
     once() {}
-    on() {}
+    on(name, handler) { if (name === 'closed') this.close = handler; }
     setMenu() {}
-    loadURL(url) { this.loaded.push(url); }
+    minimized = false;
+    visible = true;
+    isMinimized() { return this.minimized; }
+    isVisible() { return this.visible; }
+    restore() { calls.push('restore'); this.minimized = false; }
+    focus() { calls.push('focus'); }
+    loadURL(url) {
+      this.loaded.push(url);
+      this.navigate();
+    }
+    reload() { this.navigate(); }
+    /** What Electron reports before a page goes away; also for frames and for `#anchors`. */
+    navigate(details = {}) {
+      this.webContents.events.get('did-start-navigation')?.({ isMainFrame: true, isSameDocument: false, ...details });
+    }
   }
 
   const electron = {
@@ -82,7 +106,10 @@ export async function startMainProcess({ userData, resourcesPath }) {
       getPath: (name) => (name === 'userData' ? userData : path.join(userData, name)),
       getVersion: () => '0.0.0',
       on: (name, handler) => { appEvents.set(name, handler); },
-      quit: () => {},
+      quit: () => { calls.push('quit'); },
+      isReady: () => true,
+      requestSingleInstanceLock: () => !alreadyRunning,
+      releaseSingleInstanceLock: () => { calls.push('release'); },
     },
     BrowserWindow,
     protocol: { registerSchemesAsPrivileged: () => {}, handle: (_scheme, handler) => { serve = handler; } },
@@ -93,7 +120,12 @@ export async function startMainProcess({ userData, resourcesPath }) {
       buildFromTemplate: (template) => { menuTemplate = template; return template; },
       setApplicationMenu: () => {},
     },
-    dialog: { showOpenDialog: (_window, options) => user.pickFolder(options) },
+    dialog: {
+      showOpenDialog: (_window, options) => (
+        options.properties.includes('openFile') ? user.pickFile(options) : user.pickFolder(options)
+      ),
+      showSaveDialog: (_window, options) => user.saveFile(options),
+    },
     // The path itself is the answer: the tests ask which file would be sent.
     net: { fetch: async (url) => new Response(fileURLToPath(url)) },
     clipboard,
@@ -144,6 +176,8 @@ export async function startMainProcess({ userData, resourcesPath }) {
     },
     external,
     windows,
+    calls,
+    emit: (name) => appEvents.get(name)({}),
     /** Click a menu item, found by a predicate over its template. */
     clickMenu: (matches) =>
       menuTemplate.flatMap((m) => m.submenu ?? []).find(matches).click(),

@@ -31,7 +31,7 @@ function put(name, bytes, size) {
 }
 /** The user chooses these files; returns what the page gets. */
 function choose(filePaths) {
-  main.user.pickFolder = async (options) => { choose.options = options; return { canceled: false, filePaths }; };
+  main.user.pickFile = async (options) => { choose.options = options; return { canceled: false, filePaths }; };
   return bridge.openPhotos();
 }
 
@@ -46,7 +46,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('choosing photos in the native window (LPH-N10, 2026-12-29)', () => {
   it('returns every chosen file, whatever the page asks for', async () => {
     const files = Array.from({ length: 12 }, (_, i) => put(`a${i}.jpg`, JPEG));
-    main.user.pickFolder = async () => ({ canceled: false, filePaths: files });
+    main.user.pickFile = async () => ({ canceled: false, filePaths: files });
     // The second argument is what the page used to send: the number of free places.
     await expect(main.invoke('open-photos', undefined, 9)).resolves.toEqual({ paths: files, omitted: [] });
   });

@@ -1,8 +1,10 @@
 import { Accordion, AccordionDetails, AccordionSummary, Box } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import HistoryIcon from '@mui/icons-material/History'
-import type { CompetitionMetadata } from '@airq/competitions'
+import { lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
+import { changedText } from '../competitionDetail'
 import { useI18n } from '../contexts/I18nContext'
+import { useOpening } from '../useOpening'
 import { CompetitionRow } from './CompetitionRow'
 
 interface Props {
@@ -12,7 +14,9 @@ interface Props {
   busy: boolean
   /** True while there is no open competition: the list is then the way on. */
   defaultExpanded: boolean
-  onOpen: (id: string) => void
+  /** Settles once the competition is open, or could not be. */
+  onOpen: (id: string) => Promise<unknown>
+  onSaveFile: (competition: CompetitionMetadata) => void
   onDelete: (competition: CompetitionMetadata) => void
 }
 
@@ -22,11 +26,11 @@ interface Props {
  * stored must stay reachable: nothing is deleted without being asked for. The
  * Windows app keeps a library instead, see `CompetitionLibrary`.
  */
-export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen, onDelete }: Props) {
+export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen, onSaveFile, onDelete }: Props) {
   const { t, locale } = useI18n()
+  const { openingId, open } = useOpening(onOpen)
   if (competitions.length === 0) return null
-  const date = (iso: string) => new Date(iso).toLocaleDateString(locale === 'cz' ? 'cs-CZ' : 'en-GB')
-  const sorted = [...competitions].sort((a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified))
+  const sorted = [...competitions].sort((a, b) => (lastChangeMs(b) ?? 0) - (lastChangeMs(a) ?? 0))
 
   return (
     <Accordion variant="outlined" disableGutters defaultExpanded={defaultExpanded} sx={{ '&::before': { display: 'none' } }}>
@@ -41,9 +45,11 @@ export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen,
           <CompetitionRow
             key={c.id}
             competition={c}
-            detail={t('competition.changed', { date: date(c.lastModified) })}
-            busy={busy}
-            onOpen={() => onOpen(c.id)}
+            detail={changedText(t, locale, c)}
+            busy={busy || openingId !== null}
+            opening={openingId === c.id}
+            onOpen={() => open(c.id)}
+            onSaveFile={() => onSaveFile(c)}
             onDelete={() => onDelete(c)}
           />
         ))}

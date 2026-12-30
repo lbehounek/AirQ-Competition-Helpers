@@ -291,13 +291,77 @@ describe('a competition deleted on the start page while the editor is open', () 
   it('is saved under the lock the start page takes for renaming and deleting', async () => {
     const created = await storeCompetition('Otevřená');
     const loaded = (await competitionService.getCompetition(created.id))!;
-    const request = vi.fn(async (_name: string, run: () => Promise<unknown>) => run());
+    const request = vi.fn(async (_name: string, _options: LockOptions, run: () => Promise<unknown>) => run());
     vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: { request } } }));
     try {
       await competitionService.updateCompetition(loaded);
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(request).toHaveBeenCalledWith(`airq-session-${created.id}`, expect.any(Function));
+    expect(request).toHaveBeenCalledWith(`airq-session-${created.id}`, expect.anything(), expect.any(Function));
+  });
+});
+
+describe('saving the whole competition to a file (2026-12-29)', () => {
+  const openMenu = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Nabídka soutěže' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Uložit soutěž do souboru' }));
+  };
+  const dialogText = () => document.querySelector('[data-project-dialog="save"]')?.textContent ?? '';
+
+  it('stores the last changes first; what cannot be stored is never left out in silence', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await storeCompetition('Plzeň');
+    await openEditor();
+    storage.beforeWrite = (w) => { if (w.kind === 'json' && w.name === 'session.json') throw new Error('disk full'); };
+    chooseLayout('portrait');
+    await openMenu();
+    await waitFor(() => expect(dialogText()).toContain('Poslední změny se nepodařilo uložit'));
+    expect(document.querySelector('[data-action="write"]')).toBeNull();
+
+    storage.beforeWrite = null;
+    fireEvent.click(document.querySelector('[data-action="retry"]')!);
+    // The stored photo is missing here, which only means that saving was reached.
+    await waitFor(() => expect(dialogText()).toContain('p0.jpg – soubor fotky chybí'));
+    const [{ id }] = (await storage.readJSON<CompetitionsIndex>(ROOT, INDEX_FILE))!.competitions;
+    expect(await storage.readJSON({ path: `/competitions/${id}` } as DirectoryHandle, 'session.json')).toMatchObject({ layoutMode: 'portrait' });
+  });
+});
+
+describe('the layout of a competition that does not say it (2026-12-29)', () => {
+  const session = (id: string) => storage.readJSON<Record<string, unknown>>({ path: `/competitions/${id}` } as DirectoryHandle, 'session.json');
+  const index = () => storage.readJSON<CompetitionsIndex>(ROOT, INDEX_FILE);
+
+  it('is stored when the editor opens it, and is no edit of the user', async () => {
+    const { id } = await storeCompetition('Plzeň');
+    window.localStorage.setItem('photo-layout-mode', 'portrait');
+    const before = (await session(id))!;
+    const listed = await index();
+    expect(before.layoutMode).toBeUndefined();
+
+    await openEditor();
+    await waitFor(async () => expect(await session(id)).toEqual({ ...before, layoutMode: 'portrait' }));
+    expect(await index()).toEqual(listed);
+    expect(statusText()).toBeNull();
+  });
+
+  it('is left alone when the competition has one', async () => {
+    const { id } = await storeCompetition('Plzeň');
+    const path = { path: `/competitions/${id}` } as DirectoryHandle;
+    await storage.writeJSON(path, 'session.json', { ...(await session(id)), layoutMode: 'landscape' });
+    window.localStorage.setItem('photo-layout-mode', 'portrait');
+    const written = vi.fn();
+    storage.beforeWrite = (w) => { if (w.kind === 'json') written(w.name); };
+    await openEditor();
+    expect(await session(id)).toMatchObject({ layoutMode: 'landscape' });
+    expect(written).not.toHaveBeenCalledWith('session.json');
+  });
+
+  it('does not stop the editor when it cannot be stored', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await storeCompetition('Plzeň');
+    storage.beforeWrite = () => { throw new Error('disk full'); };
+    await openEditor();
+    expect(homeStep().getAttribute('aria-label')).toBe('Plzeň');
   });
 });

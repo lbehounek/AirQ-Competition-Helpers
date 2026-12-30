@@ -283,22 +283,21 @@ surface in code review / release notes.
   `competitions/src/cleanup.ts` is used by landing and photo-helper, and the
   desktop main process carries `desktop/lib/cleanupCandidates.js`, pinned to it
   by a shared decision table (`competitions/__tests__/fixtures/cleanupCases.mjs`).
-  Still duplicated: index CRUD and `COMPETITIONS_INDEX_FILE` in
-  `photo-helper/src/services/competitionService.ts` and `desktop/main.js`, neither
-  of which runs `validateIndex` on the file it reads.
+  The editor's own index CRUD is gone (2026-12-29): on the web it uses
+  `@airq/competitions`, on Windows it asks the main process. Still duplicated: index
+  CRUD in `desktop/main.js`.
 - **Also:** photo-helper imports the package by relative path (and lists it in
   `tsconfig.app.json`), because declaring the workspace dependency changes
   `pnpm-lock.yaml`. Declare `"@airq/competitions": "workspace:*"` and switch the
   import when the lockfile is next touched.
 - **Note 2026-12-23:** the rule for reading and rebuilding the index is shared
-  since then (`competitions/src/indexStore.ts`). Two places do not use it yet:
-  - `photo-helper`'s `rebuildIndexFromDirs` has its own version, which loses the
-    discipline and treats an unreadable index as a missing one. It should call
-    `loadCompetitionsIndex`.
-  - `desktop/lib/competitionsIndex.js` is a deliberate CommonJS copy: the main
-    process needs it synchronous and does not bundle TypeScript.
-    `desktop/__tests__/competitionsIndexParity.test.js` fails when the two differ.
-- **Risk if left:** a malformed index is caught on the start page only.
+  since then (`competitions/src/indexStore.ts`). One place has a deliberate CommonJS copy, `desktop/lib/competitionsIndex.js`:
+  the main process needs it synchronous and does not bundle TypeScript.
+  `desktop/__tests__/competitionsIndexParity.test.js` fails when the two differ.
+- **Open (web):** when the *editor* is the first page that finds the list damaged, the
+  list is repaired and the damaged copy kept, but the repair is only logged. The start
+  page then has nothing to announce, so a discipline that could not be restored is not
+  pointed out.
 - **Action:** the rest of Phase 1.7 and 1.8 of `docs/FIREBASE_WEB_DEPLOYMENT.md`.
 - **Effort:** ~2 hours including desktop regression testing.
 - **Tags:** `dry`, `correctness`

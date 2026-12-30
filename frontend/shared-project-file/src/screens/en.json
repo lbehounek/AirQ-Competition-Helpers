@@ -1,0 +1,173 @@
+{
+  "action": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "retry": "Try again",
+    "cancelling": "Cancelling…",
+    "back": "Back"
+  },
+  "save": {
+    "title": "Save the competition to a file",
+    "intro": "You get one ZIP file with the route, the photos and the sheets. It opens on the web and in Windows, also on another computer.",
+    "solution": "The file contains the solution: photo positions and the answer sheet. Do not give it to the crews.",
+    "flushing": "Finishing the last changes…",
+    "starting": "Preparing the file…",
+    "reading": "Preparing the file: photo {{done}} of {{total}}",
+    "ready": "The file is ready. Photos: {{count}}, size: {{size}}.",
+    "submit": "Save the file",
+    "submitAnyway": "Save anyway",
+    "choosing": "Waiting for you to choose a place…",
+    "writing": "Writing the file: {{percent}} %",
+    "written": "The competition is saved in the file “{{file}}”.",
+    "handedOver": "Your browser is downloading the file “{{file}}”.",
+    "handedOverCheck": "The browser does not tell us whether the download worked. Please wait until it shows the download as finished. Do not delete the competition before that, it would stop the download.",
+    "handedOverStays": "That is why we do not delete it yet either. It stays among the older competitions.",
+    "notOver": "Do not save it over the file “{{file}}”, which you want to open. Its content would be lost.",
+    "again": "Download again",
+    "continue": "Continue"
+  },
+  "saveWarning": {
+    "photos": "These photos will not be in the file:",
+    "edits": "Some edits of these photos are damaged (crop, letter or label) and will not be in the file. Check the photos after opening it:",
+    "values": "Some values are damaged and will not be in the file. After opening it, check: {{parts}}.",
+    "layout": "We do not know whether you print the sheets in landscape or portrait. After opening the file, check it in the Photo Editor.",
+    "route": "The route will be in the file, but its original file is lost. Anything extra that was in it is missing from the exported route.",
+    "elsewhere": "The competition is also open in another tab ({{apps}}). Changes that are not saved there yet will not be in the file."
+  },
+  "part": {
+    "editor": "Photo Editor",
+    "map": "Photo Placement",
+    "list": "the name and discipline of the competition"
+  },
+  "photo": {
+    "missing": "the photo file is missing",
+    "unreadable": "cannot be read",
+    "damaged": "is damaged",
+    "not-a-photo": "is neither JPG nor PNG",
+    "too-large": "is larger than 200 MB",
+    "unusable": "damaged record on the map",
+    "item": "{{name}} – {{reason}}",
+    "unnamed": "photo without a name"
+  },
+  "saveFailed": {
+    "unsaved": {
+      "title": "The last changes could not be saved",
+      "body": "They would be missing from the file, so we did not make it. Try again. If that does not help, free some space on the disk."
+    },
+    "unreadable-io": {
+      "title": "The competition could not be read",
+      "body": "We could not read: {{part}}. The file would not be complete, so we did not make it. Try again."
+    },
+    "unreadable-damaged": {
+      "title": "Part of the competition is damaged",
+      "body": "Damaged part: {{part}}. The file would not be complete, so we did not make it."
+    },
+    "part": {
+      "editor": "Photo Editor data",
+      "map": "map data",
+      "route": "the original route file",
+      "map-picks": "photos handed over from the map to the editor"
+    },
+    "nothing-to-save": {
+      "title": "There is nothing to save",
+      "body": "The competition is empty or no longer exists."
+    },
+    "too-large": {
+      "title": "The competition is too large for one file",
+      "body": "A file can have 4 GB at most. Remove photos you do not need and try again."
+    },
+    "failed": {
+      "title": "The file could not be prepared",
+      "body": "The saved competition has not changed. Try again."
+    },
+    "not-enough-space": {
+      "title": "There is not enough space on the chosen disk",
+      "body": "Free some space or choose another disk, a USB stick for example. We removed the unfinished file."
+    },
+    "write-failed": {
+      "title": "The file could not be written",
+      "body": "The saved competition has not changed. Check that the disk has space and that the file is not open elsewhere, then try again."
+    }
+  },
+  "space": {
+    "both": "{{needed}} are needed, {{free}} are free.",
+    "needed": "{{needed}} are needed."
+  },
+  "open": {
+    "title": "Open a competition from a file",
+    "checking": "Checking the file…",
+    "checkingPhotos": "Checking the file: photo {{done}} of {{total}}",
+    "writing": "Opening the competition: photo {{done}} of {{total}}",
+    "writingStart": "Opening the competition…",
+    "summary": "Saved {{date}}. Photos: {{count}}.",
+    "noDiscipline": "The file does not say the discipline, so the competition opens as Rally. Check it before you print.",
+    "missing": "These photos are missing from the file or cannot be used:",
+    "missingHint": "You can open the competition without them and add them again later.",
+    "replaces": "On the web one competition is open at a time. Once this one is opened completely, the competition “{{name}}” is deleted with its photos.",
+    "replacesEmpty": "The empty competition “{{name}}” is deleted.",
+    "replacesElsewhere": "The competition “{{name}}” is also open in another tab ({{apps}}). Deleting it closes it there, and changes that are not saved yet are lost.",
+    "saveFirst": "Save the current one first",
+    "withoutSaving": "Open without saving",
+    "submit": "Open",
+    "submitWithout": "Open without these photos",
+    "changed": "The competition “{{name}}” has changed meanwhile, or was opened in another tab. Please decide again.",
+    "finishing": "Finishing…",
+    "removingOld": "Removing the previous competition…"
+  },
+  "openFailed": {
+    "nothingChanged": "Your saved competitions have not changed.",
+    "leftovers": "Some unfinished data could not be deleted. We will try again when the start page opens next time.",
+    "not-a-project": {
+      "title": "This is not a saved competition",
+      "body": "Choose a ZIP file made with the button Save to a file. The route and photos are added later, in Photo Placement."
+    },
+    "newer-format": {
+      "title": "The file is from a newer version of the app",
+      "body": "Reload the page to get the new version and open the file again.",
+      "bodyWindows": "Install the new version of the app and open the file again."
+    },
+    "damaged": {
+      "title": "The file is damaged",
+      "body": "It was probably not downloaded or copied completely. Copy it again from where it came from."
+    },
+    "too-large": {
+      "title": "The file is too large",
+      "body": "It has more data than any competition saved by this app, so we did not open it."
+    },
+    "unreadable": {
+      "title": "The file could not be read",
+      "body": "It may have been moved, or it is not downloaded from OneDrive or iCloud yet. Choose it again.",
+      "bodyOpening": "It was changed, moved or deleted while it was being opened. Choose it again, or use another copy."
+    },
+    "unsupported-browser": {
+      "title": "This browser cannot open the file",
+      "body": "Update the browser, or use a recent Chrome, Edge, Firefox or Safari."
+    },
+    "not-enough-space": {
+      "title": "There is not enough space for the competition",
+      "body": "Free some space on the disk and try again.",
+      "bodyReplaces": "Until it is opened, there must be space for the competition “{{name}}” too. Save that one to a file, delete it and open this file again."
+    },
+    "cancelled": {
+      "title": "Opening was cancelled",
+      "body": ""
+    },
+    "list-unavailable": {
+      "title": "The list of competitions could not be read",
+      "body": "A competition cannot be opened without it. Try again. If that does not help, close the other tabs with this app and restart the browser.",
+      "bodyWindows": "A competition cannot be opened without it. Try again. If that does not help, restart the app."
+    },
+    "write-failed": {
+      "title": "The competition could not be opened",
+      "body": "Something went wrong while writing it. Try again."
+    }
+  },
+  "startNew": {
+    "title": "Save the competition to a file?",
+    "body": "Before you start a new one, you can save the competition “{{name}}” to a file. The browser may delete its data some day, the file stays with you.",
+    "stays": "The competition also stays here, among the older ones.",
+    "save": "Save and continue",
+    "skip": "Continue without saving"
+  },
+  "fallbackName": "Competition"
+}

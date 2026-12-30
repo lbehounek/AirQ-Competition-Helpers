@@ -14,7 +14,7 @@
  * `desktop/__tests__/competitionsIndexParity.test.js` runs both over the same
  * directories, so change the two together.
  */
-import { COMPETITIONS_INDEX_FILE } from './constants';
+import { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE } from './constants';
 import { isUntouchedCorridorsSession } from './corridorsContent';
 import { isCompetitionMetadata, isValidDiscipline, validateIndex } from './ops';
 import type { CompetitionMetadata, CompetitionsIndex } from './types';
@@ -213,6 +213,30 @@ async function describeCompetition<TDir>(
 }
 
 /**
+ * Ids of competitions that are only half written: a file is being opened right now, maybe
+ * in another tab, or the opening was interrupted. Listed, one would look finished with
+ * photos missing (2026-12-29).
+ *
+ * Noted AND without the editor's session, which is written last. A note alone is not
+ * enough: when removing it has failed, the user may have worked in that competition for
+ * hours, and a rebuilt list must not hide it. A note that cannot be read hides nothing.
+ */
+async function halfOpenedIds<TDir>(storage: IndexStorage<TDir>, location: IndexLocation<TDir>, ids: string[]): Promise<Set<string>> {
+  const note = await storage.readJSONResult<unknown>(location.root, OPENING_PROJECTS_FILE);
+  const noted = note.status === 'ok' ? asRecord(note.data)?.ids : undefined;
+  const half = new Set<string>();
+  if (!Array.isArray(noted)) return half;
+  for (const id of ids.filter((candidate) => noted.includes(candidate))) {
+    const dir = await storage.getDirectoryHandle(location.competitionsDir, id, { create: false });
+    const session = await storage.readJSONResult<unknown>(dir, 'session.json');
+    // An empty file is what a browser leaves when it dies while creating one.
+    const empty = session.status === 'unreadable' && session.reason === 'parse' && session.text === '';
+    if (session.status === 'missing' || empty) half.add(id);
+  }
+  return half;
+}
+
+/**
  * Rebuild the index from the competition directories.
  *
  * `damaged` is the parsed content of an index with some unusable entries (or
@@ -242,8 +266,9 @@ async function rebuildIndex<TDir>(
     // A known id is accepted whatever it is called (the desktop sample).
     .filter((name) => name.startsWith(COMPETITION_DIR_PREFIX) || hints.has(name));
 
+  const halfOpened = await halfOpenedIds(storage, location, ids);
   const recovered: CompetitionMetadata[] = [];
-  for (const id of ids) {
+  for (const id of ids.filter((candidate) => !halfOpened.has(candidate))) {
     const entry = await describeCompetition(
       storage,
       location.competitionsDir,

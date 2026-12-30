@@ -1,0 +1,173 @@
+{
+  "action": {
+    "cancel": "Zrušit",
+    "close": "Zavřít",
+    "retry": "Zkusit znovu",
+    "cancelling": "Ruším…",
+    "back": "Zpět"
+  },
+  "save": {
+    "title": "Uložit soutěž do souboru",
+    "intro": "Vznikne jeden soubor ZIP s tratí, fotkami a archy. Otevřete ho na webu i ve Windows, i na jiném počítači.",
+    "solution": "Soubor obsahuje řešení: polohy fotek a odpovědní list. Nedávejte ho posádkám.",
+    "flushing": "Dokončuji ukládání posledních změn…",
+    "starting": "Připravuji soubor…",
+    "reading": "Připravuji soubor: fotka {{done}} z {{total}}",
+    "ready": "Soubor je připravený. Fotek: {{count}}, velikost: {{size}}.",
+    "submit": "Uložit soubor",
+    "submitAnyway": "Uložit i tak",
+    "choosing": "Čekám, než vyberete místo…",
+    "writing": "Zapisuji soubor: {{percent}} %",
+    "written": "Soutěž je uložená v souboru „{{file}}“.",
+    "handedOver": "Prohlížeč stahuje soubor „{{file}}“.",
+    "handedOverCheck": "Jestli se stažení povedlo, nám prohlížeč neřekne. Počkejte prosím, až ho ukáže jako dokončené. Dřív soutěž nemažte, stahování by se přerušilo.",
+    "handedOverStays": "Proto ji ani my zatím nesmažeme, zůstane mezi staršími soutěžemi.",
+    "notOver": "Nepřepište přitom soubor „{{file}}“, který chcete otevřít. Jeho obsah by se ztratil.",
+    "again": "Stáhnout znovu",
+    "continue": "Pokračovat"
+  },
+  "saveWarning": {
+    "photos": "Tyto fotky v souboru nebudou:",
+    "edits": "U těchto fotek je část úprav poškozená (ořez, písmeno nebo popisek) a v souboru nebude. Po otevření je zkontrolujte:",
+    "values": "Některé údaje jsou poškozené a v souboru nebudou. Po otevření zkontrolujte: {{parts}}.",
+    "layout": "Nevíme, jestli archy tisknete na šířku, nebo na výšku. Po otevření souboru to zkontrolujte ve Foto editoru.",
+    "route": "Trať v souboru bude, ale její původní soubor se ztratil. Údaje, které v něm byly navíc, v exportu trati chybí.",
+    "elsewhere": "Soutěž máte otevřenou i na jiné kartě ({{apps}}). Změny, které tam ještě nejsou uložené, v souboru nebudou."
+  },
+  "part": {
+    "editor": "Foto editor",
+    "map": "Umístění fotek",
+    "list": "název a disciplína soutěže"
+  },
+  "photo": {
+    "missing": "soubor fotky chybí",
+    "unreadable": "nejde přečíst",
+    "damaged": "je poškozená",
+    "not-a-photo": "není to JPG ani PNG",
+    "too-large": "je větší než 200 MB",
+    "unusable": "poškozený záznam na mapě",
+    "item": "{{name}} – {{reason}}",
+    "unnamed": "fotka bez názvu"
+  },
+  "saveFailed": {
+    "unsaved": {
+      "title": "Poslední změny se nepodařilo uložit",
+      "body": "V souboru by chyběly, proto jsme ho nevytvořili. Zkuste to znovu. Pokud to nepomůže, uvolněte místo na disku."
+    },
+    "unreadable-io": {
+      "title": "Soutěž se nepodařilo přečíst",
+      "body": "Nepřečetli jsme: {{part}}. Soubor by nebyl celý, proto jsme ho nevytvořili. Zkuste to znovu."
+    },
+    "unreadable-damaged": {
+      "title": "Část soutěže je poškozená",
+      "body": "Poškozená část: {{part}}. Soubor by nebyl celý, proto jsme ho nevytvořili."
+    },
+    "part": {
+      "editor": "data Foto editoru",
+      "map": "data mapy",
+      "route": "původní soubor trati",
+      "map-picks": "fotky předané z mapy do editoru"
+    },
+    "nothing-to-save": {
+      "title": "Není co uložit",
+      "body": "Soutěž je prázdná, nebo už neexistuje."
+    },
+    "too-large": {
+      "title": "Soutěž je na jeden soubor příliš velká",
+      "body": "Soubor může mít nejvýš 4 GB. Odeberte fotky, které nepotřebujete, a zkuste to znovu."
+    },
+    "failed": {
+      "title": "Soubor se nepodařilo připravit",
+      "body": "Uložená soutěž zůstala beze změny. Zkuste to znovu."
+    },
+    "not-enough-space": {
+      "title": "Na zvoleném disku není dost místa",
+      "body": "Uvolněte místo nebo vyberte jiný disk, třeba flash disk. Nedokončený soubor jsme odstranili."
+    },
+    "write-failed": {
+      "title": "Soubor se nepodařilo zapsat",
+      "body": "Uložená soutěž zůstala beze změny. Zkontrolujte, že je na disku místo a že soubor nemáte otevřený jinde, a zkuste to znovu."
+    }
+  },
+  "space": {
+    "both": "Potřeba je {{needed}}, volných je {{free}}.",
+    "needed": "Potřeba je {{needed}}."
+  },
+  "open": {
+    "title": "Otevřít soutěž ze souboru",
+    "checking": "Kontroluji soubor…",
+    "checkingPhotos": "Kontroluji soubor: fotka {{done}} z {{total}}",
+    "writing": "Otevírám soutěž: fotka {{done}} z {{total}}",
+    "writingStart": "Otevírám soutěž…",
+    "summary": "Uložena {{date}}. Fotek: {{count}}.",
+    "noDiscipline": "V souboru není disciplína, soutěž se otevře jako Rally. Než budete tisknout, zkontrolujte ji.",
+    "missing": "Tyto fotky v souboru chybí nebo nejdou použít:",
+    "missingHint": "Můžete otevřít soutěž bez nich a nahrát je pak znovu.",
+    "replaces": "Na webu je otevřená vždy jedna soutěž. Až se tahle otevře celá, soutěž „{{name}}“ se i s fotkami smaže.",
+    "replacesEmpty": "Prázdná soutěž „{{name}}“ se přitom smaže.",
+    "replacesElsewhere": "Soutěž „{{name}}“ máte otevřenou i na jiné kartě ({{apps}}). Smazáním se tam zavře a změny, které ještě nejsou uložené, se ztratí.",
+    "saveFirst": "Nejdřív uložit současnou",
+    "withoutSaving": "Otevřít bez uložení",
+    "submit": "Otevřít",
+    "submitWithout": "Otevřít bez těchto fotek",
+    "changed": "Soutěž „{{name}}“ se mezitím změnila nebo se otevřela na jiné kartě. Rozhodněte se prosím znovu.",
+    "finishing": "Dokončuji otevření…",
+    "removingOld": "Odstraňuji předchozí soutěž…"
+  },
+  "openFailed": {
+    "nothingChanged": "Vaše uložené soutěže zůstaly beze změny.",
+    "leftovers": "Část nedokončených dat se nepodařilo smazat. Zkusíme to znovu při příštím otevření úvodní stránky.",
+    "not-a-project": {
+      "title": "Tohle není uložená soutěž",
+      "body": "Vyberte soubor ZIP, který vznikl tlačítkem Uložit do souboru. Trať a fotky se nahrávají až v Umístění fotek."
+    },
+    "newer-format": {
+      "title": "Soubor je z novější verze aplikace",
+      "body": "Načtěte stránku znovu, tím získáte novou verzi, a otevřete soubor ještě jednou.",
+      "bodyWindows": "Nainstalujte novou verzi aplikace a otevřete soubor znovu."
+    },
+    "damaged": {
+      "title": "Soubor je poškozený",
+      "body": "Nejspíš se nestáhl nebo nezkopíroval celý. Zkopírujte ho znovu z původního místa."
+    },
+    "too-large": {
+      "title": "Soubor je příliš velký",
+      "body": "Má víc dat než kterákoli soutěž uložená touto aplikací, proto jsme ho neotevřeli."
+    },
+    "unreadable": {
+      "title": "Soubor se nepodařilo přečíst",
+      "body": "Možná byl přesunutý, nebo ještě není stažený z OneDrivu či iCloudu. Vyberte ho znovu.",
+      "bodyOpening": "Během otevírání se změnil, přesunul nebo smazal. Vyberte ho znovu, nebo použijte jinou kopii."
+    },
+    "unsupported-browser": {
+      "title": "Tento prohlížeč soubor neotevře",
+      "body": "Aktualizujte prohlížeč, nebo použijte nový Chrome, Edge, Firefox či Safari."
+    },
+    "not-enough-space": {
+      "title": "Pro soutěž není dost místa",
+      "body": "Uvolněte místo na disku a zkuste to znovu.",
+      "bodyReplaces": "Do otevření musí být místo i pro soutěž „{{name}}“. Uložte ji do souboru, smažte ji a otevřete soubor znovu."
+    },
+    "cancelled": {
+      "title": "Otevírání je zrušené",
+      "body": ""
+    },
+    "list-unavailable": {
+      "title": "Seznam soutěží se nepodařilo načíst",
+      "body": "Bez něj soutěž otevřít nejde. Zkuste to znovu. Pokud to nepomůže, zavřete ostatní karty s touto aplikací a restartujte prohlížeč.",
+      "bodyWindows": "Bez něj soutěž otevřít nejde. Zkuste to znovu. Pokud to nepomůže, restartujte aplikaci."
+    },
+    "write-failed": {
+      "title": "Soutěž se nepodařilo otevřít",
+      "body": "Při zápisu nastala chyba. Zkuste to znovu."
+    }
+  },
+  "startNew": {
+    "title": "Uložit soutěž do souboru?",
+    "body": "Než začnete novou, můžete si soutěž „{{name}}“ uložit do souboru. Prohlížeč může svoje data časem smazat, soubor vám zůstane.",
+    "stays": "Soutěž zůstane i tady, mezi staršími soutěžemi.",
+    "save": "Uložit a pokračovat",
+    "skip": "Pokračovat bez uložení"
+  },
+  "fallbackName": "Soutěž"
+}

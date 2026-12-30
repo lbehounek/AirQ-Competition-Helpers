@@ -80,7 +80,9 @@ function lastWorkedOnMs(competition, competitionsDir) {
 /**
  * Correct one index entry from its folder: Map Corridors saves the route
  * without touching the index, and the index counts only the photos placed in
- * the editor grid. Whatever cannot be read keeps the index value.
+ * the editor grid. Whatever cannot be read keeps the index value; `photosRead`
+ * says whether that happened to the number of photos, so that nobody is shown a
+ * "0" that was never counted (2026-12-29).
  *
  * @returns a corrected copy of `competition`.
  */
@@ -93,17 +95,18 @@ async function withFactsFromDisk(competition, competitionsDir) {
     .then(routeChangedMs)
     .catch(() => NaN); // never opened in Map Corridors, or unreadable
   // `photos/` also holds the `thumbs/` directory, which is not a photo.
-  const photoCount = await fs.promises
+  const counted = await fs.promises
     .readdir(path.join(dir, 'photos'), { withFileTypes: true })
     .then((entries) => entries.filter((e) => !e.isDirectory()).length)
-    .catch(() => competition.photoCount);
+    .catch(() => null);
 
   const indexChangedAt = lastChangeMs(competition);
   const routeIsNewer =
     !Number.isNaN(routeChangedAt) && (indexChangedAt === null || routeChangedAt > indexChangedAt);
   return {
     ...competition,
-    photoCount,
+    photoCount: counted ?? competition.photoCount,
+    photosRead: counted !== null,
     lastModified: routeIsNewer ? new Date(routeChangedAt).toISOString() : competition.lastModified,
   };
 }

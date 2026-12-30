@@ -16,7 +16,7 @@ Both tools have the same blue bar on top: **competition › Photo Placement › 
 Editor**. Click to move between them; the app saves your latest changes first. On the
 right you see whether everything is saved, switch the language, and start a guided tour
 with the question mark. The tour never starts by itself, it is only offered on the first
-visit.
+visit. The three dots hold the command that saves the competition to a file.
 
 > 🇨🇿 Česká verze: [USER_MANUAL.cs.md](./USER_MANUAL.cs.md).
 
@@ -71,15 +71,19 @@ A competition is created, renamed and deleted on the start page only, not in the
   current one: it stays below under **Older competitions**.
 - **In the Windows app** the start page is the same, and your other competitions stay in
   sight below, under **Other competitions**, with the last change and the number of photos.
+  *"The number of photos could not be read"* means that the folder of that competition
+  cannot be opened; it does not mean that the competition is empty.
   **Open** switches to one; with more than 8 there is a search field. Each competition is
   separate, with its own photos, route and settings.
   A new competition can also get a **Competition folder**: every save then starts in it.
   It is optional, and network folders cannot be used.
 - When some competitions have not been changed for over 30 days, or you have more
   than 10, the start screen offers to **Clean up**. It lists each one with its
-  last change, photo count and the reason it is offered, and deletes only after
+  last change, photo count (or that it could not be read) and the reason it is offered,
+  and deletes only after
   you confirm. The selected
   competition is never on the list. Deleting is permanent.
+- A whole competition can be kept in one file, see [5.1](#51-a-competition-in-one-file).
 - Choose the **discipline**: **Rally** (two answer sheets, set 1 / set 2) or
   **Precision** (a single sheet). The discipline changes which controls appear —
   e.g. the set-split selector is Rally-only.
@@ -211,11 +215,30 @@ show this control.
 
 Two toolbar actions turn what's on screen into something you can hand out:
 
-- **Print Map** saves the current view as an A4 image at 300 DPI. It always
-  comes out exactly A4 regardless of your Windows display scaling. The small text in the
-  bottom right corner names the source of the map you printed (ESRI, Mapy.com, Mapbox).
-- **Export KML** writes the route, corridors, ground markers and photo pins to a
-  `.kml` you can open in Google Earth.
+- **Print Map** saves the whole route, with its turning points, photos and ground
+  markers, as an A4 image at 300 DPI. It does not matter what part of the map you are
+  looking at, but a photo or marker far from the route can be outside the sheet. It
+  always comes out exactly A4 regardless of your Windows display scaling. The small text
+  in the bottom right corner names the source of the map you printed (ESRI, Mapy.com,
+  Mapbox).
+- **Export KML** writes the route, ground markers and photo pins to a `.kml` you can
+  open in Google Earth. The button is there as soon as the map shows a route, a photo
+  or a ground marker.
+
+What the KML contains besides the photos and ground markers depends on the route file:
+
+| Route loaded from | What is in the exported KML |
+|-------------------|------------------------------|
+| KML | Your file with its own colours, folders and notes. Only the name of the document changes to the name of the competition. Corridors are not added. |
+| GPX | A new file with the route, the names of its points and the corridors as shown on the map. They stay in it when you load this file and export it again. |
+| No route | Only the photos and ground markers. |
+
+**You can load the exported KML again as a route.** The start point, turning points,
+finish point and corridors come out the same. The photos and ground markers in it are not
+loaded onto the map, and a photo named `TP1` is never taken for a turning point; the app
+tells you how many it left out. The next export writes the photos and ground markers that
+are on the map at that moment and replaces the earlier ones in the file. To pass on a
+competition with its photos, do not use the KML.
 
 **Both carry each photo's name**, so what you call a photo decides how readable
 the export is. The printed map always shows the most useful identifier a photo
@@ -381,7 +404,46 @@ then says what to check.
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
   removes it from Candidates on the next sync. A photo already on a sheet, or put aside
   from one into Candidates, stays there.
+- **Several browser tabs:** you can have the map in one tab and the editor in another. The
+  same tool with the same competition works in one tab only, so that the tabs do not
+  overwrite each other's changes. The second tab says so, and **Continue here** takes the
+  competition over: the first tab saves its work and then saves nothing more.
+- **The Windows app** runs only once. Starting it again shows the window you already have
+  open.
 - No backend, no account, no internet (beyond map tiles) is required.
+
+### 5.1 A competition in one file
+
+A whole competition (route, photos, sheets and settings) can be saved to one ZIP file: as
+a backup, for a colleague, or to move to another computer. A file from the web opens in
+the Windows app and the other way round.
+
+**Saving:** on the start page **Save to a file** next to any competition; in the map and the
+editor the menu with three dots at the top right → **Save the competition to a file**. The app
+prepares the file, names the photos that will be missing in it, and asks for the place after
+you click **Save the file**.
+
+- **The file contains the solution** (photo positions and the answer sheet). Do not give it to
+  the crews.
+- In Chrome and Edge the app knows that the file has been written. Firefox and Safari download
+  it like any other file and do not tell the app how it ended. Wait until the browser shows the
+  download as finished, and do not delete the competition before that.
+- Safari on a Mac may unpack a downloaded ZIP by itself. Just compress the folder again.
+
+**Opening:** on the start page **Open from a file**, or drop the file on the page.
+
+- **In the Windows app** it is added to the list as another competition.
+- **On the web** it replaces the current competition. The app asks first and offers to save that
+  one; it is deleted only after the new one is completely open. Until then there must be room
+  for both. If the current one was changed or opened in another tab meanwhile, the app asks
+  again. If you save it as a download (Firefox, Safari), it stays among the older competitions;
+  delete it there once the download has finished.
+- When photos are missing in the file, the app lists them and you decide whether to open it
+  without them.
+- Opening can be cancelled; your stored competitions stay as they were.
+
+On the web, **Start a new competition** offers to save the current one to a file as well. A
+browser may delete its data after some time, the file stays with you.
 
 ---
 
@@ -395,6 +457,16 @@ then says what to check.
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
+| "This is not a saved competition" | Choose the ZIP made by **Save to a file**. Routes (KML, GPX) and photos are loaded in Photo Placement. |
+| "The file is damaged" when opening a competition | It was not downloaded or copied completely. Copy it again from where it came from. |
+| "The file is from a newer version of the app" | Install the new version of the Windows app; on the web, reload the page. |
+| "There is not enough space for the competition" | Free some disk space. On the web there must be room for the old and the new competition for a moment: save the old one to a file, delete it and open the file again. |
+| A competition cannot be saved to a file because the latest changes were not saved | The file would miss them, so none was made. Free some disk space and press **Try again**. |
+| "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself after a few seconds. |
+| "The other tab does not answer" | Switch to the other tab, which wakes it up. **Continue without waiting** loses the changes it has not saved. |
+| "The other tab could not save all changes" | The competition stayed in the other tab and nothing was lost. Switch to it, save the changes and try again. |
+| A KML exported by an older version has no start point (SP) or corridors | Versions 2.1 to 2.31 wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. Files from versions before 2.1 can be loaded as they are; the app only reports a point with an unknown name (`corridors_export`). |
+| "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
 | Map background is blank | Check the internet connection; the ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
 | "The map could not be printed: the graphics card did not keep up" | No file was saved, because it would be blank. Close other demanding programs and print the map again. |
