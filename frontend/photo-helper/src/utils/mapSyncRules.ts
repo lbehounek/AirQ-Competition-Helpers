@@ -10,6 +10,8 @@
  *    full: then the photo stays where it is and is reported.
  *  - A PHOTO THAT FOUND NO ROOM GETS IT when the map itself makes some, and not when
  *    the user does: he may want the place for another one.
+ *  - PUT ASIDE STAYS ASIDE until the photo is un-picked and picked again on the map.
+ *    That is a newer decision than the one made here.
  *
  * Before, a sync compared only "what the map wants" with "what is here", so each
  * decision made in the editor looked like an error and was undone.
@@ -118,7 +120,37 @@ const concernsSheetsOnScreen = (session: ApiPhotoSession, photoId: string): bool
   sheetKindOnMap(session, photoId) === session.mode;
 
 /** Photos one sheet on screen takes. */
-const capacityOf = (session: ApiPhotoSession): number => getGridCapacity(session, false);
+const capacityOf = (session: ApiPhotoSession, isPrecision = false): number => getGridCapacity(session, isPrecision);
+
+/**
+ * End the user's decision to put a photo aside when the map has stopped sending it and
+ * sends it again. Returns the session without `keptOff` on those photos, and their ids.
+ *
+ * WHY: the decision outlived the un-pick, so the photo picked again stayed in Candidates
+ * as one the user does not want: on no sheet, unannounced, and on the answer sheet
+ * (2026-12-30). It must not end at the un-pick already: `keptOff` is what keeps the
+ * photo, and its picture, here while the map does not send it (`wasOnSheet`).
+ *
+ * A damaged row counts as well. The next sync no longer knows that the photo was away.
+ */
+function endPutAside(
+  session: ApiPhotoSession, before: ReadonlyMap<string, MapPickMemory>, sent: ReadonlySet<string>,
+): { session: ApiPhotoSession; pickedAgain: ReadonlySet<string> } {
+  const photos = session.candidates?.photos ?? [];
+  const pickedAgain = new Set(photos
+    .filter(p => p.keptOff !== undefined && before.get(p.id)?.sent === false && sent.has(p.id))
+    .map(p => p.id));
+  if (pickedAgain.size === 0) return { session, pickedAgain };
+  const wantedAgain = (photo: ApiPhoto): ApiPhoto => {
+    const next = { ...photo };
+    delete next.keptOff;
+    return next;
+  };
+  return {
+    session: edited(session, { candidates: { photos: photos.map(p => (pickedAgain.has(p.id) ? wantedAgain(p) : p)) } }),
+    pickedAgain,
+  };
+}
 
 /** Map photos on any sheet of either mode, or in Candidates. */
 function heldMapPhotos(session: ApiPhotoSession): { all: Set<string>; candidates: Set<string> } {
@@ -156,24 +188,27 @@ export interface MapPicksResult {
  * - A photo waiting in Candidates gets one chance per change on the map: when moves make
  *   room, or when its own wish has changed. The room of a sheet that is not on screen
  *   appears only when it is shown, so its chance waits as well.
+ * - One put aside by the user has none, until it is picked on the map again
+ *   (`endPutAside`). Then it gets one like the others, and without room it is reported.
  * - The sheets of the mode that is not on screen are left alone. The change stays noted,
  *   and is carried out when they are shown, where the user can see it.
  * - Precision has one sheet. The wish is only noted, for the case that the competition
- *   becomes a rally.
+ *   becomes a rally. Only a photo picked again is placed there.
  */
 export function applyMapPicks(
-  session: ApiPhotoSession,
+  current: ApiPhotoSession,
   wishes: readonly MapPickWish[],
   sent: ReadonlySet<string>,
   isPrecision: boolean,
 ): MapPicksResult {
+  const before = new Map((current.mapPicks ?? []).map(m => [m.photoId, m]));
+  const { session, pickedAgain } = endPutAside(current, before, sent);
   const held = heldMapPhotos(session);
-  const before = new Map((session.mapPicks ?? []).map(m => [m.photoId, m]));
   const wishOf = new Map(wishes.map(w => [w.photoId, w]));
 
   // Of this sync: a photo renamed on the map belongs elsewhere from now on.
   const points = new Map(wishes.flatMap(w => (w.point !== undefined ? [[w.photoId, w.point] as const] : [])));
-  const waitingHere = isPrecision ? [] : waitingForSheetsOnScreen(session);
+  const waitingHere = waitingForSheetsOnScreen(session).filter(p => !isPrecision || pickedAgain.has(p.id));
   /** Whether the map wants a waiting photo elsewhere than when it last found no room. */
   const wishChanged = ({ id }: ApiPhoto): boolean => {
     const known = before.get(id);
@@ -229,8 +264,10 @@ export function applyMapPicks(
     }
   }
 
-  const chosen = waitingHere.filter(p => wishOf.has(p.id) && (moved > 0 || wishChanged(p)));
-  const result = placeWaiting(sets, chosen.map(photo => ({ photo, wanted: wishOf.get(photo.id)?.set })), capacityOf(session), session.mode, points);
+  const chosen = waitingHere.filter(p => wishOf.has(p.id) && (moved > 0 || pickedAgain.has(p.id) || wishChanged(p)));
+  // Precision never shows nor prints set 2, whatever split the map still has.
+  const wantedOf = (photo: ApiPhoto) => (isPrecision ? 'set1' as const : wishOf.get(photo.id)?.set);
+  const result = placeWaiting(sets, chosen.map(photo => ({ photo, wanted: wantedOf(photo) })), capacityOf(session, isPrecision), session.mode, points);
   sets = result.sets;
   moved += result.placed.size;
 

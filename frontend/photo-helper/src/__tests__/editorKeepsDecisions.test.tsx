@@ -1485,3 +1485,139 @@ describe('14. a turning point printed as another point than its name says is ask
     expect((await onSheets(id))[0].slice().sort()).toEqual(['pm-fp', 'pm-sp', 'pm-tp1']);
   });
 });
+
+/**
+ * Un-picked on the map and picked there again, a photo put aside here stayed in
+ * Candidates: on no sheet, with no message and no question before the PDF, while the
+ * answer sheet had it. The newer decision is the one on the map (2026-12-30).
+ */
+describe('15. a photo put aside comes back when it is picked on the map again (2026-12-30)', () => {
+  const edits = makeCanvasState({ brightness: 25, scale: 1.7 });
+  const without = (sent: Pick[], photoId: string) => sent.filter(p => p.photoId !== photoId);
+
+  it.each(everySheet)('to the sheet, with its edits (%s, %s)', async (mode, discipline) => {
+    const placed = sheets([photo('pm-0'), photo('pm-1', { canvasState: edits }), photo('pm-2')]);
+    const id = await store({ mode, discipline, ...(mode === 'track' ? { track: placed } : { turning: placed }) });
+    const all = picks(mode, 3);
+    await sendFromMap(id, all);
+    await openEditor();
+    await dragToTray('pm-1', 'set1');
+    await sendFromMap(id, without(all, 'pm-1'));
+    await focusWindow();
+    await focusWindow();
+    expect(await inTray(id)).toEqual(['pm-1']); // Not picked: put aside, and not lost.
+    expect(hasFile(id, 'pm-1')).toBe(true);
+
+    await sendFromMap(id, all);
+    await focusWindow();
+    expect(await inTray(id)).toEqual([]);
+    expect(await onSheets(id)).toEqual([['pm-0', 'pm-2', 'pm-1'], []]);
+    const back = (await onDisk(id)).sets.set1.photos[2];
+    expect(back.canvasState).toMatchObject(edits);
+    expect(back).not.toHaveProperty('keptOff');
+    expect(await notice()).toHaveTextContent('pm-1.jpg');
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed().flat().map(p => p.split(':')[0])).toEqual(['pm-0', 'pm-2', 'pm-1']);
+  });
+
+  it.each(everySheet)('its sheet is full by then: it is asked about before the PDF (%s, %s)', async (mode, discipline) => {
+    const full = mode === 'turningpoint' && discipline === 'rally' ? 10 : 9;
+    const id = await store({ mode, discipline });
+    // The map of a precision competition may still have a split from when it was a rally.
+    const all = range(mode, 0, full + 1, 'set1').map(({ point: _point, ...pick }) => pick);
+    await sendFromMap(id, all.slice(0, full));
+    await openEditor();
+    await dragToTray('pm-1', 'set1');
+    await sendFromMap(id, without(all, 'pm-1')); // The last one takes the free place.
+    await focusWindow();
+    await confirmChanges();
+    await sendFromMap(id, all);
+    await focusWindow();
+    expect(await inTray(id)).toEqual(['pm-1']);
+    expect((await onSheets(id)).map(set => set.length)).toEqual([full, 0]);
+    clickPdf();
+    const dialog = await screen.findByRole('dialog', { name: mode === 'track' ? cs.trackWaiting.title : cs.turningWaiting.title });
+    if (mode === 'track') {
+      expect(dialog).toHaveTextContent('pm-1.jpg');
+      expect(screen.getByTestId('waiting-track')).toHaveTextContent('pm-1.jpg');
+    }
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('picked again with another split: to the set the map wants now', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, range('track', 0, 3, 'set1'));
+    await openEditor();
+    await dragToTray('pm-2', 'set1');
+    await sendFromMap(id, range('track', 0, 2, 'set1'));
+    await focusWindow();
+    await sendFromMap(id, [...range('track', 0, 2, 'set1'), ...range('track', 2, 1, 'set2')]);
+    await focusWindow();
+    expect(await onSheets(id)).toEqual([['pm-0', 'pm-1'], ['pm-2']]);
+  });
+
+  it('in precision never to the set 2 that is not printed', async () => {
+    const id = await store({ mode: 'track', discipline: 'precision' });
+    await sendFromMap(id, range('track', 0, 3, 'set2'));
+    await openEditor();
+    await dragToTray('pm-2', 'set1');
+    await sendFromMap(id, range('track', 0, 2, 'set2'));
+    await focusWindow();
+    await sendFromMap(id, range('track', 0, 3, 'set2'));
+    await focusWindow();
+    expect(await onSheets(id)).toEqual([['pm-0', 'pm-1', 'pm-2'], []]);
+  });
+
+  it('a damaged row at first does not hide it for good', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, picks('track', 2));
+    await openEditor();
+    await dragToTray('pm-1', 'set1');
+    await sendFromMap(id, picks('track', 1));
+    await focusWindow();
+    await sendFromMap(id, [...picks('track', 1), { photoId: 'pm-1', flag: 'nonsense' as 'pick-track' }]);
+    await focusWindow();
+    await sendFromMap(id, picks('track', 2));
+    await focusWindow();
+    expect(screen.getByTestId('waiting-track')).toHaveTextContent('pm-1.jpg');
+  });
+
+  it('while the other kind of sheets is on screen: it is reported once its own are', async () => {
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, picks('track', 3));
+    await openEditor();
+    await dragToTray('pm-1', 'set1');
+    fireEvent.click(screen.getByRole('button', { name: cs.mode.turningpoint.name }));
+    await wait(200);
+    await sendFromMap(id, without(picks('track', 3), 'pm-1'));
+    await focusWindow();
+    await sendFromMap(id, picks('track', 3));
+    await focusWindow();
+    fireEvent.click(screen.getByRole('button', { name: cs.mode.track.name }));
+    expect(await screen.findByTestId('waiting-track')).toHaveTextContent('pm-1.jpg');
+  });
+
+  it.each(everySheet)('one that stays picked all the time stays aside, unasked (%s, %s)', async (mode, discipline) => {
+    const id = await store({ mode, discipline });
+    await sendFromMap(id, picks(mode, 4));
+    await openEditor();
+    await dragToTray('pm-1', 'set1');
+    await focusWindow();
+    // Another photo is un-picked and picked again; that says nothing about this one.
+    await sendFromMap(id, without(picks(mode, 4), 'pm-3'));
+    await focusWindow();
+    await sendFromMap(id, picks(mode, 4));
+    await focusWindow();
+    expect(await inTray(id)).toEqual(['pm-1']);
+    expect(await onSheets(id)).toEqual([['pm-0', 'pm-2', 'pm-3'], []]);
+    expect((await onDisk(id)).candidates!.photos[0].keptOff).toBe(mode);
+    if (mode === 'track') {
+      expect(screen.queryByTestId('waiting-track')).toBeNull();
+      clickPdf();
+      await pdfMade();
+      expect(printed()[0].map(p => p.split(':')[0])).toEqual(['pm-0', 'pm-2', 'pm-3']);
+    }
+  });
+});
