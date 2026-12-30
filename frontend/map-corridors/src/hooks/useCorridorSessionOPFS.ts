@@ -416,13 +416,13 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // the FILE rolls backwards while `sessionRef` stays correct — a divergence
   // that only surfaces on the next reload, i.e. the worst kind to debug. It is
   // reachable today with no exotic timing: the marker-name field persists the
-  // whole session on EVERY keystroke (MapProviderView.tsx:733 ->
-  // App.tsx:1390-1392), so typing "TP1" issues three overlapping writes and
-  // the file can settle on "TP".
+  // whole session on EVERY keystroke (`onMarkerNameChange` of MapProviderView,
+  // handled in markers/useMarkerEdits.ts), so typing "TP1" issues three
+  // overlapping writes and the file can settle on "TP".
   //
   // Scope is per hook INSTANCE — not per file, not per directory — because
   // this hook is the only writer of `corridors/session.json`: the desktop main
-  // process deliberately never pre-creates it (desktop/main.js:846-849) and no
+  // process deliberately never pre-creates it (desktop/lib/competitionLibrary.js) and no
   // other renderer module writes that name. Both of the hook's write sites
   // (the first-run `fresh` write during init and every `persistSession`) share
   // the chain, so a competition switch also drains the old competition's
