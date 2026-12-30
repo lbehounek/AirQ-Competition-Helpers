@@ -104,15 +104,15 @@ interface ExportConsent {
 }
 
 /** Ids of all photos the question about turning points lists. */
-const questionedTurning = ({ ids, onTrackSheets, removed, unmarked }: WaitingTurningPhotos): string[] =>
-  [...ids, ...onTrackSheets, ...removed, ...unmarked];
+const questionedTurning = ({ ids, onTrackSheets, removed, unreadable, unmarked }: WaitingTurningPhotos): string[] =>
+  [...ids, ...onTrackSheets, ...removed, ...unreadable.map(p => p.id), ...unmarked];
 
 function AppApi() {
   // Desktop launcher passes `?discipline=precision|rally` when opening this app
   // (desktop/main.js:205). Default to rally for web / legacy sessions.
-  // Resolved once at mount, and stable for the page's lifetime: the URL param
-  // if present, else the discipline map-corridors persisted for this
-  // competition (settled by the boot gate in main.tsx), else rally.
+  // Resolved once at mount, and stable for the page's lifetime: what the boot gate
+  // (Boot.tsx) settled from the list of competitions, the URL param and the
+  // map's session, else rally.
   const discipline: Discipline = useMemo(() => resolveDiscipline(window.location.search), []);
   const isPrecision = discipline === 'precision';
 
@@ -1904,6 +1904,7 @@ function AppApi() {
           waiting={waitingTurningIds.length}
           onTrackSheets={waitingTurning?.onTrackSheets.length ?? 0}
           removed={waitingTurning?.removed.length ?? 0}
+          unreadable={waitingTurning?.unreadable.map(p => p.filename) ?? []}
           unmarked={unmarkedTurning}
           onBack={() => setExportQuestion(null)}
           onExport={() => {

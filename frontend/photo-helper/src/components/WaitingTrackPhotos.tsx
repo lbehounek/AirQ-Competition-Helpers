@@ -51,7 +51,7 @@ export function WaitingTrackDialog({ waiting, onBack, onExport }: {
       <DialogContent>
         <DialogContentText id="waiting-track-body" component="div">
           <p>{t('trackWaiting.consequence')}</p>
-          {(['inTray', 'onTurningSheets', 'removed'] as const).map(where => waiting[where].length > 0 && (
+          {(['inTray', 'onTurningSheets', 'removed', 'unreadable'] as const).map(where => waiting[where].length > 0 && (
             <div key={where}>
               <p>{t(`trackWaiting.${where}`)}</p>
               <Box component="ul" sx={{ pl: 2.5, listStyle: 'disc', overflowWrap: 'anywhere' }}>

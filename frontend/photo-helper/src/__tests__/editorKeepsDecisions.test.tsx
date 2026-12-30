@@ -81,7 +81,7 @@ afterEach(() => {
 type Mode = ApiPhotoSession['mode'];
 type Discipline = 'rally' | 'precision';
 type SetKey = 'set1' | 'set2';
-interface Pick { photoId: string; flag?: 'pick-track' | 'pick-turning'; set?: SetKey; label?: string; point?: number; pointLabel?: string }
+interface Pick { photoId: string; filename?: string; flag?: 'pick-track' | 'pick-turning'; set?: SetKey; label?: string; point?: number; pointLabel?: string }
 
 const ROOT = { path: '/' } as DirectoryHandle;
 const dirOf = (id: string) => ({ path: `/competitions/${id}` }) as DirectoryHandle;
@@ -1619,5 +1619,71 @@ describe('15. a photo put aside comes back when it is picked on the map again (2
       await pdfMade();
       expect(printed()[0].map(p => p.split(':')[0])).toEqual(['pm-0', 'pm-2', 'pm-3']);
     }
+  });
+});
+
+/**
+ * A photo picked on the map whose picture could not be read was only a line in the
+ * console: it was nowhere in the editor, the PDF was made without it, and with turning
+ * points the one before it could be printed as FP (2026-12-30).
+ */
+describe('16. a photo of the map whose picture cannot be read is asked about (2026-12-30)', () => {
+  /** Let reading the pictures of these photos fail as given, until `mockRestore`. */
+  const failToRead = (error: () => Error, ...photoIds: string[]) => {
+    const read = storage.getPhotoBlob.bind(storage);
+    return vi.spyOn(storage, 'getPhotoBlob').mockImplementation(async (dir, photoId) => {
+      if (photoIds.includes(photoId)) throw error();
+      return read(dir, photoId);
+    });
+  };
+  const locked = () => new Error('locked');
+  const missing = () => Object.assign(new Error('gone'), { name: 'NotFoundError' });
+  const texts = (mode: Mode) => (mode === 'track' ? cs.trackWaiting : cs.turningWaiting);
+
+  it.each(everySheet.flatMap(sheet => [[...sheet, 'locked', locked], [...sheet, 'missing', missing]] as const))(
+    'the PDF names it, and can be made all the same (%s, %s, %s)', async (mode, discipline, _what, error) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const id = await store({ mode, discipline });
+      await sendFromMap(id, picks(mode, 3).map(p => (p.photoId === 'pm-2' ? { ...p, filename: 'Kostel.JPG' } : p)));
+      failToRead(error, 'pm-2');
+      await openEditor();
+      expect(await onSheets(id)).toEqual([['pm-0', 'pm-1'], []]);
+      clickPdf();
+      const dialog = await screen.findByRole('dialog', { name: texts(mode).title });
+      expect(dialog).toHaveTextContent(texts(mode).unreadable);
+      expect(dialog).toHaveTextContent('Kostel.JPG');
+      expect(dialog).not.toHaveTextContent('pm-1.jpg');
+      expect(generatePDF).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: texts(mode).exportAnyway }));
+      await pdfMade();
+      expect(printed()[0].map(p => p.split(':')[0])).toEqual(['pm-0', 'pm-1']);
+    });
+
+  it.each<Mode>(['track', 'turningpoint'])('an error that passes heals at the next sync, and nothing is asked (%s)', async (mode) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const id = await store({ mode, discipline: 'rally' });
+    await sendFromMap(id, picks(mode, 3));
+    const failing = failToRead(locked, 'pm-2');
+    await openEditor();
+    clickPdf();
+    const dialog = await screen.findByRole('dialog', { name: texts(mode).title });
+    failing.mockRestore();
+    await focusWindow();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument()); // No longer true, so it closes by itself.
+    expect(await onSheets(id)).toEqual([['pm-0', 'pm-1', 'pm-2'], []]);
+    await confirmChanges();
+    clickPdf();
+    await pdfMade();
+    expect(printed()[0]).toHaveLength(3);
+  });
+
+  it('one of the other kind of sheets is not asked about here', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const id = await store({ mode: 'track', discipline: 'rally' });
+    await sendFromMap(id, [...picks('track', 2), { photoId: 'pm-tp', flag: 'pick-turning' }]);
+    failToRead(missing, 'pm-tp');
+    await openEditor();
+    clickPdf();
+    await pdfMade();
   });
 });

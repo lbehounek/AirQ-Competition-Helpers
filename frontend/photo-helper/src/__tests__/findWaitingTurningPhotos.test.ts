@@ -27,7 +27,7 @@ describe('findWaitingTurningPhotos', () => {
   });
 
   it('nothing waits in a session without a tray', () => {
-    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(9) }, true)).toEqual({ ids: [], onTrackSheets: [], removed: [], unmarked: [], pageFull: false, limit: 9 });
+    expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(9) }, true)).toEqual({ ids: [], onTrackSheets: [], removed: [], unmarked: [], unreadable: [], pageFull: false, limit: 9 });
   });
 
   it.each(['track', 'turningpoint'] as const)('2026-12-29: finds those on a track sheet, %s mode', (mode) => {
@@ -51,6 +51,17 @@ describe('findWaitingTurningPhotos', () => {
     expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets }, false).unmarked).toEqual([]);
   });
 
+  it.each(['track', 'turningpoint'] as const)('2026-12-30: finds those the map sends whose picture could not be read, %s mode', (mode) => {
+    const session = {
+      mode, sets: sheets(2), setsTrack: sheets(0), setsTurning: sheets(1), candidates: waiting,
+      removedMapPhotos: [{ ...photo('pm-removed'), keptOff: 'turningpoint' as const }],
+      mapNotMeasured: ['a0', 'pm-1', 'pm-lost', 'pm-removed'],
+      mapPicks: ['a0', 'pm-1', 'pm-lost', 'pm-removed', 'pm-track'].map(photoId => ({ photoId, sent: true, filename: `${photoId}.JPG` })),
+    };
+    expect(findWaitingTurningPhotos(session, false).unreadable).toEqual([{ id: 'pm-lost', filename: 'pm-lost.JPG' }]);
+    expect(findWaitingTurningPhotos({ ...session, mapPicks: undefined }, false).unreadable).toEqual([]);
+  });
+
   it('2026-12-29: finds those the user removed as TRACK photos, not those he removed as turning points', () => {
     const removedMapPhotos = [
       { ...photo('pm-1'), keptOff: 'track' as const }, { ...photo('pm-2'), keptOff: 'turningpoint' as const }, { ...photo('pm-3'), keptOff: 'track' as const },
@@ -65,7 +76,7 @@ describe('findWaitingTurningPhotos', () => {
     ['rally, 9', false, sheets(9), false],
     ['rally, one page of two full', false, sheets(3, 10), true],
   ])('%s: is a page full?', (_name, isPrecision, sets, pageFull) => {
-    const result = { ids: ['pm-1'], onTrackSheets: [], removed: [], unmarked: [], pageFull, limit: isPrecision ? 9 : 10 };
+    const result = { ids: ['pm-1'], onTrackSheets: [], removed: [], unmarked: [], unreadable: [], pageFull, limit: isPrecision ? 9 : 10 };
     expect(findWaitingTurningPhotos({ mode: 'turningpoint', sets, candidates: waiting }, isPrecision)).toEqual(result);
     // The same while the user looks at track photos, whose sheets do not count.
     expect(findWaitingTurningPhotos({ mode: 'track', sets: sheets(10, 10), setsTurning: sets, candidates: waiting }, isPrecision)).toEqual(result);

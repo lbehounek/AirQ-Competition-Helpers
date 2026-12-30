@@ -117,6 +117,11 @@ export interface MapPickMemory {
   point?: number;
   /** The label its name asks for: `SP`, `TP4`, `FP` (`MapPickEntry.pointLabel`). */
   pointLabel?: string;
+  /**
+   * Its name on the map, to tell the user which photo could not be read: such a photo is
+   * nowhere else in the session. Absent in sessions from before 2026-12-30.
+   */
+  filename?: string;
 }
 
 export interface ApiPhotoSession {

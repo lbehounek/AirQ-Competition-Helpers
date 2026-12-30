@@ -32,6 +32,8 @@ export interface MapPickWish extends PointOfName {
   photoId: string;
   /** The sheet the split on the map puts it on; absent when there is no split. */
   set?: SetKey;
+  /** Only remembered, see `MapPickMemory.filename`. */
+  filename?: string;
 }
 
 const isFromMap = (photoId: string): boolean => photoId.startsWith(PM_PHOTO_ID_PREFIX);
@@ -98,14 +100,15 @@ export function returnRemovedPhotos(session: ApiPhotoSession, urls: ReadonlyMap<
 }
 
 /** The record without keys that would hold `undefined`, which JSON would not store. */
-const memoryOf = (photoId: string, sent: boolean, wanted?: SetKey, applied?: SetKey, { point, pointLabel }: PointOfName = {}): MapPickMemory =>
+const memoryOf = (photoId: string, sent: boolean, wanted?: SetKey, applied?: SetKey, { point, pointLabel, filename }: PointOfName & { filename?: string } = {}): MapPickMemory =>
   ({ photoId, sent, ...(wanted ? { wanted } : {}), ...(applied ? { applied } : {}),
-    ...(point !== undefined ? { point } : {}), ...(pointLabel ? { pointLabel } : {}) });
+    ...(point !== undefined ? { point } : {}), ...(pointLabel ? { pointLabel } : {}),
+    ...(filename ? { filename } : {}) });
 
 const sameMemory = (a: readonly MapPickMemory[], b: readonly MapPickMemory[]): boolean =>
   a.length === b.length && a.every((m, i) =>
     m.photoId === b[i].photoId && m.sent === b[i].sent && m.wanted === b[i].wanted && m.applied === b[i].applied
-    && m.point === b[i].point && m.pointLabel === b[i].pointLabel);
+    && m.point === b[i].point && m.pointLabel === b[i].pointLabel && m.filename === b[i].filename);
 
 /** The sheet on screen that has the photo, or null. */
 const sheetOf = (sets: ApiPhotoSession['sets'], photoId: string): SetKey | null =>

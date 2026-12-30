@@ -198,7 +198,7 @@ const editorFieldsFor = <T>(photo: Shape<T>) => ({
    * next look at the map would undo what the user moved by hand.
    */
   mapPicks: mayBeAbsent(list(
-    record({ photoId, sent: flag, wanted: optional(oneOf('set1', 'set2')), applied: optional(oneOf('set1', 'set2')), point: optional(number), pointLabel: optional(text) }),
+    record({ photoId, sent: flag, wanted: optional(oneOf('set1', 'set2')), applied: optional(oneOf('set1', 'set2')), point: optional(number), pointLabel: optional(text), filename: optional(text) }),
     { dropInvalid: true },
   )),
 });
