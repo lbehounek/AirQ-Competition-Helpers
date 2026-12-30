@@ -8,6 +8,9 @@ import { resolveDiscipline, setBootDiscipline } from '../utils/parseDiscipline';
 vi.mock('../AppApi', () => ({ default: () => <i data-testid="editor">{resolveDiscipline(window.location.search)}</i> }));
 
 import { Boot } from '../Boot';
+import { I18nProvider } from '../contexts/I18nContext';
+
+const start = () => render(<I18nProvider><Boot /></I18nProvider>);
 
 const list = JSON.stringify({
   version: 1, activeCompetitionId: 'c1',
@@ -35,7 +38,16 @@ describe('the discipline at the start of the editor (2026-12-30)', () => {
     await opfs.putText('competitions-index.json', list);
     uninstall = installOpfs(async () => opfs);
     window.history.replaceState(null, '', '/?competitionId=c1&discipline=rally');
-    render(<Boot />);
+    start();
+    expect(await screen.findByTestId('editor')).toHaveTextContent('precision');
+  });
+
+  it.each(['/', '/?discipline=rally'])('is the one of the active competition when the address (%s) names none', async (address) => {
+    const opfs = new MemoryDirectory();
+    await opfs.putText('competitions-index.json', list);
+    uninstall = installOpfs(async () => opfs);
+    window.history.replaceState(null, '', address);
+    start();
     expect(await screen.findByTestId('editor')).toHaveTextContent('precision');
   });
 
@@ -43,9 +55,10 @@ describe('the discipline at the start of the editor (2026-12-30)', () => {
     vi.useFakeTimers();
     uninstall = installOpfs(() => new Promise<never>(() => {}));
     window.history.replaceState(null, '', '/?competitionId=c1&discipline=precision');
-    render(<Boot />);
+    start();
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(screen.queryByTestId('editor')).toBeNull();
+    expect(screen.getByRole('status')).not.toBeEmptyDOMElement(); // not an empty page
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(screen.getByTestId('editor')).toHaveTextContent('precision');
   });

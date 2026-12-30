@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Box, CircularProgress, Typography } from '@mui/material';
 import AppApi from './AppApi';
+import { useI18n } from './contexts/I18nContext';
 import { AspectRatioProvider } from './contexts/AspectRatioContext';
 import { LabelingProvider } from './contexts/LabelingContext';
 import { LayoutModeProvider } from './contexts/LayoutModeContext';
@@ -27,6 +29,17 @@ async function settleDiscipline(): Promise<void> {
   }
 }
 
+/** Shown while the discipline is read, up to the limit above; an empty page looks broken. */
+function Reading() {
+  const { t } = useI18n();
+  return (
+    <Box role="status" sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+      <CircularProgress />
+      <Typography variant="h6">{t('startup.loading')}</Typography>
+    </Box>
+  );
+}
+
 /**
  * The editor with everything it needs around it, once the discipline is known.
  *
@@ -45,7 +58,7 @@ async function settleDiscipline(): Promise<void> {
 export function Boot() {
   const [ready, setReady] = useState(false);
   useEffect(() => { void settleDiscipline().then(() => setReady(true)); }, []);
-  if (!ready) return null;
+  if (!ready) return <Reading />;
   return (
     <AspectRatioProvider>
       <LabelingProvider>

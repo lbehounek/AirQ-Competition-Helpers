@@ -226,8 +226,10 @@ new desktop release.
 
 - **Web version:** after the discipline was changed on the start page, a tool started from an
   older address, for example a bookmark, still worked by the old one: other labels, sheets and
-  corridors. It now starts with the discipline set on the start page.
-- **Photo Placement:** a competition whose corridors contain a damaged point opens again.
+  corridors. It now starts with the discipline set on the start page. The same goes for the
+  Photo Editor opened from an address without a competition, which opens the active one.
+- **Photo Placement:** a competition whose route or corridors contain a damaged point opens
+  again.
 - **Photo Editor:** the page layout of a competition where it was never chosen was known
   only to the browser it was open in. It is stored with the competition now.
 - **Web version:** the same competition open in the same tool in two tabs overwrote

@@ -113,6 +113,15 @@ describe('resolveBootDiscipline', () => {
     expect(storage.createFlags.every((f) => f === false)).toBe(true);
   });
 
+  // 2026-12-30: a shortened bookmark opened the active precision competition as a rally.
+  it.each(['', '?discipline=rally'])('an address without a competition (%s) has the discipline of the one it opens', async (search) => {
+    await expect(resolveBootDiscipline(search, withList('precision') as never)).resolves.toBe('precision');
+  });
+
+  it('an address without a competition falls back to the map of the one it opens', async () => {
+    await expect(resolveBootDiscipline('', withList(undefined, 'precision') as never)).resolves.toBe('precision');
+  });
+
   it('a list that cannot be read leaves it to the address', async () => {
     const broken = { init: async () => { throw new Error('no storage'); } };
     await expect(resolveBootDiscipline('?competitionId=c1&discipline=precision', broken as never)).resolves.toBe('precision');
@@ -146,7 +155,7 @@ describe('resolveBootDiscipline', () => {
     spy.mockRestore();
   });
 
-  it('returns null with no competitionId (web standalone — nothing to get wrong)', async () => {
+  it('returns null when there is no competition yet (nothing to get wrong)', async () => {
     const storage = withSession('c1', { discipline: 'precision' });
     await expect(resolveBootDiscipline('', storage as never)).resolves.toBeNull();
     expect(storage.createFlags).toEqual([]);

@@ -37,6 +37,7 @@ import { initStorage, isElectron, type SafeReadStorage, type StorageInterface } 
 import { isDiscipline, parseDisciplineFromSearch, type Discipline } from '@airq/shared-discipline';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
 import { findCompetition } from '../../../competitions/src/indexStore';
+import { competitionToOpen, NEW_COMPETITION } from './competitionToOpen';
 
 /** Where map-corridors keeps its per-competition session, relative to `competitions/{id}/`. */
 const CORRIDORS_DIR = 'corridors';
@@ -108,12 +109,20 @@ async function readRecordedDiscipline(competitionId: string, storage?: SafeReadS
  * `console.error`s a bad `?discipline=Precision` (that QA signal is
  * preserved) and returns null, after which we consult the persisted session
  * — strictly better than the previous silent rally.
+ *
+ * An address without a competition (a shortened bookmark) opens the active one, so its
+ * discipline is looked up too. It used to open a precision competition by the rules of
+ * rally (2026-12-30).
  */
 export async function resolveBootDiscipline(
   search: string,
   storage?: SafeReadStorage,
 ): Promise<Discipline | null> {
-  const competitionId = new URLSearchParams(search).get('competitionId');
+  // On Windows the main process always names the competition, so nothing is read for it here.
+  const opened = isElectron()
+    ? new URLSearchParams(search).get('competitionId')
+    : await competitionToOpen(search, storage);
+  const competitionId = opened === NEW_COMPETITION ? null : opened;
   const recorded = competitionId && !isElectron() ? await readRecordedDiscipline(competitionId, storage) : null;
   if (recorded) return recorded;
 
@@ -121,7 +130,7 @@ export async function resolveBootDiscipline(
   const fromUrl = parseDisciplineFromSearch(search);
   if (fromUrl) return fromUrl;
 
-  // Web standalone / no competition selected: nothing to look up, and no
+  // The editor is about to create its first competition: nothing to look up, and no
   // competition whose discipline we could get wrong.
   if (!competitionId) return null;
 
