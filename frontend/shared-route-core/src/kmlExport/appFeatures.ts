@@ -76,7 +76,7 @@ const appWrittenFeatures = (features: readonly Feature[]): boolean[] =>
  * The course without anything our export added, and how many photos and ground
  * markers that was (corridors are not counted: they are built again anyway).
  * Returns the very same object when there is nothing to remove, because the
- * recompute effect in App.tsx compares routes by identity.
+ * recompute effect of the map (useRouteImport.ts) compares routes by identity.
  */
 export function withoutAppFeatures(geojson: GeoJSON): { route: GeoJSON; pins: number } {
   if (geojson.type !== 'FeatureCollection') return { route: geojson, pins: 0 }

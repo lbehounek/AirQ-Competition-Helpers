@@ -24,6 +24,7 @@ export {
 } from './corridors/matchPoints'
 export { matchPointsIncremental } from './corridors/markerMatchCache'
 export { isMeasurablePhoto, measurableMarkers } from './corridors/measurableMarkers'
+export { distancesNm, fromPointNames } from './answerSheet/answerSheet'
 export { filedWaypointIndex, waypointLabels } from './setSplit/filedWaypoint'
 export {
   countTurningPicksToSort,

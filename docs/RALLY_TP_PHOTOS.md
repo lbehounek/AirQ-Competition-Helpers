@@ -96,7 +96,8 @@ a split, and the label to be printed there as `pointLabel`. Guarded by `filedWay
 `photoListPanelSets.test.tsx`.
 
 `frontend/shared-route-core/src/corridors/measurableMarkers.ts` holds the rule.
-`App.tsx` filters through it before all three photo-marker seams — the corridor
+The map (`frontend/map-corridors/src/courseMatches/useCourseMatches.ts`) filters
+through it before all three photo-marker seams — the corridor
 match, the distance, and the "from TP" derivation — so a `pick-turning` marker
 gets no entry in any of them, and the answer sheet renders blank cells rather
 than a number.

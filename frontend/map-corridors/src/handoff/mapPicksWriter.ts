@@ -115,7 +115,7 @@ export type SetSplit = {
  * order of the route, and the alphabet is not it: `fp` comes before `sp`. `pointLabel` is
  * the label that point should get; the editor asks before a PDF that prints another one.
  *
- * Used by both App.tsx (scheduling writes) and tests.
+ * Written through `scheduleWriteMarkers`.
  */
 export function buildMapPicks(
   markers: readonly PhotoMarker[],
@@ -360,6 +360,16 @@ export function scheduleWriteMapPicks(
     })
   }
   publishSaveState()
+}
+
+/** Schedule the whole file for the given photos: the picks, and the letters outside them. */
+export function scheduleWriteMarkers(
+  storage: StorageInterface,
+  dir: DirectoryHandle,
+  markers: readonly PhotoMarker[],
+  split: SetSplit,
+): void {
+  scheduleWriteMapPicks(storage, dir, buildMapPicks(markers, split), buildLabelsOutsidePicks(markers))
 }
 
 /**

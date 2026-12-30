@@ -29,7 +29,7 @@ export type SetKey = 'set1' | 'set2'
  * ONE place: precision is single-sheet, so it never has a break (→ `null`, i.e.
  * default fill on the wire and no divider in the panel). Both `buildMapPicks`
  * write sites and the `PhotoListPanel` prop go through this so the "no break
- * under precision" rule can't drift between the call sites in App.tsx.
+ * under precision" rule can't drift between its call sites in the map.
  */
 export function resolveSetBreakName(
   effectiveDiscipline: string | null | undefined,

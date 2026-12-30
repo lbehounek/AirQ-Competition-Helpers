@@ -2,6 +2,8 @@
 // not, by name and reason. The wording follows the editor's message
 // (photo-helper/src/components/PhotoImportMessage.tsx), so that the same photo is
 // refused with the same words in both apps.
+import type { AppMessage } from '../components/MessageSnackbar'
+import type { ChunkedImportResult } from './importPhotosInChunks'
 import type { ImportFailure, ImportFailureReason } from './types'
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -31,4 +33,39 @@ export function describeFailures(failed: readonly ImportFailure[], t: Translate)
       + (reason === 'heic' ? ` ${t('photo.import.heicHint')}` : '')
   })
   return [t('photo.import.notAdded', { count: failed.length }), ...parts].join(' ')
+}
+
+/** The message after a whole batch. `total` is the number of files the user gave. */
+export function importMessage(result: ChunkedImportResult, total: number, t: Translate): AppMessage {
+  const dupCount = result.duplicates?.length ?? 0
+  const dupSuffix = dupCount > 0 ? ` ${t('photo.import.duplicatesSkipped', { count: dupCount })}` : ''
+  if (result.notSaved > 0) {
+    // These photos are on the map, but only in memory. Success would be a lie
+    // the user finds out about after a reload (PAR-MC-N11, UX-N04).
+    const failText = result.failed.length > 0 ? ` ${describeFailures(result.failed, t)}` : ''
+    return { severity: 'error', text: t('photo.import.notSaved', { count: result.notSaved }) + failText + dupSuffix }
+  }
+  if (result.ok.length === 0 && result.failed.length === 0 && dupCount > 0) {
+    // Every selected file was already imported — nothing new, nothing failed.
+    return { severity: 'info', text: t('photo.import.allDuplicates', { count: dupCount }) }
+  }
+  if (result.failed.length === 0) {
+    return {
+      severity: 'success',
+      text: (result.ok.length === 1
+        ? t('photo.import.successOne')
+        : t('photo.import.success', { count: result.ok.length })) + dupSuffix,
+    }
+  }
+  if (result.ok.length === 0) {
+    // Nothing imported — failures (and possibly some skipped duplicates).
+    return { severity: 'error', text: describeFailures(result.failed, t) + dupSuffix }
+  }
+  return {
+    severity: 'warning',
+    text: `${t('photo.import.partial', { ok: result.ok.length, total })} `
+      + describeFailures(result.failed, t) + dupSuffix,
+    // Names to act on; they must not go away before they are read.
+    sticky: true,
+  }
 }

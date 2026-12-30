@@ -49,7 +49,7 @@ export async function prepareRoute(file: File, config: DisciplineConfig): Promis
   }
 
   let geojson: GeoJSON
-  // Photos and ground markers of an earlier export, for the notice in App.tsx.
+  // Photos and ground markers of an earlier export, for the notice in useRouteImport.ts.
   let ignoredPins: number
   try {
     ({ route: geojson, pins: ignoredPins } = withoutAppFeatures(parse(text, file.name)))

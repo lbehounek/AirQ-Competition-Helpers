@@ -1,0 +1,112 @@
+import { useCallback, useRef } from 'react'
+import { Box, Dialog, DialogContent, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material'
+import { Print } from '@mui/icons-material'
+import type { GroundMarker, PhotoMarker } from '@airq/shared-route-core'
+import type { PhotoLabel } from '@airq/shared-discipline'
+import { GROUND_MARKER_ICON } from '../components/GroundMarkerIcons'
+import { useI18n } from '../contexts/I18nContext'
+import { printAnswerSheet } from './printAnswerSheet'
+
+/** Numbers by the id of the photo or sign; missing or null prints an empty cell. */
+type ById<T> = Readonly<Record<string, T | null>>
+
+interface AnswerSheetDialogProps {
+  open: boolean
+  onClose: () => void
+  /** Every letter or number of the discipline, the unused ones as well. */
+  labels: readonly PhotoLabel[]
+  labelToMarker: ReadonlyMap<PhotoLabel, PhotoMarker>
+  markerDistanceNmById: ById<number>
+  markerFromTpById: ById<string>
+  groundMarkers: readonly GroundMarker[]
+  groundMarkerDistanceNmById: ById<number>
+  groundMarkerFromTpById: ById<string>
+}
+
+/** The answer sheet: each photo letter and sign with its distance and the point before it. */
+export function AnswerSheetDialog({
+  open, onClose, labels, labelToMarker, markerDistanceNmById, markerFromTpById,
+  groundMarkers, groundMarkerDistanceNmById, groundMarkerFromTpById,
+}: AnswerSheetDialogProps) {
+  const { t } = useI18n()
+  const sheetRef = useRef<HTMLDivElement | null>(null)
+
+  const handlePrint = useCallback(() => {
+    const container = sheetRef.current
+    if (!container) return
+    printAnswerSheet({
+      html: container.innerHTML,
+      title: `${t('app.title')} - ${t('sheet.print')}`,
+      fallbackError: t('errors.printFailed'),
+    })
+  }, [t])
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogContent dividers sx={{ p: 1 }}>
+        <Box sx={{ position: 'relative' }}>
+          <Tooltip title={t('sheet.print')}>
+            <IconButton onClick={handlePrint} size="small" sx={{ position: 'absolute', top: 4, right: 4 }} aria-label={t('sheet.print')}>
+              <Print fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <div ref={sheetRef}>
+            <Table size="small" sx={{ '& .MuiTableCell-root': { py: 0.75, px: 1.25, fontSize: 15 } }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t('sheet.photoLabel')}</TableCell>
+                  <TableCell>{t('sheet.distance')}</TableCell>
+                  <TableCell>{t('sheet.fromTp')}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {labels.map((L) => {
+                  const m = labelToMarker.get(L)
+                  const dist = m ? markerDistanceNmById[m.id] : null
+                  const from = m ? (markerFromTpById[m.id] || '') : ''
+                  return (
+                    <TableRow key={L} hover>
+                      <TableCell>{L}</TableCell>
+                      <TableCell>{dist != null ? dist.toFixed(2) : ''}</TableCell>
+                      <TableCell>{from}</TableCell>
+                    </TableRow>
+                  )
+                })}
+                {/* Ground markers (FAI signs) in order of placement. User asked
+                    for signs in the answer sheet, not only photo letters
+                    (feedback 2026-04-23). */}
+                {groundMarkers.length > 0 && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={3}
+                      sx={{ bgcolor: 'grey.100', fontWeight: 600, fontSize: 13, py: 0.5 }}
+                    >
+                      {t('sheet.signs')}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {groundMarkers.map((gm, idx) => {
+                  const Icon = GROUND_MARKER_ICON[gm.type]
+                  const dist = groundMarkerDistanceNmById[gm.id]
+                  const from = groundMarkerFromTpById[gm.id] || ''
+                  return (
+                    <TableRow key={gm.id} hover>
+                      <TableCell sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography component="span" sx={{ fontSize: 13, color: 'text.secondary', minWidth: 18 }}>
+                          {idx + 1}.
+                        </Typography>
+                        {Icon ? <Icon size={20} /> : <Typography component="span">{gm.type}</Typography>}
+                      </TableCell>
+                      <TableCell>{dist != null ? dist.toFixed(2) : ''}</TableCell>
+                      <TableCell>{from}</TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </Box>
+      </DialogContent>
+    </Dialog>
+  )
+}

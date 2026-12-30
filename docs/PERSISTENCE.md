@@ -289,7 +289,7 @@ without it, of two changes made at once one was lost (STO-10).
   publishes `getMapPicksSaveState`.
 - **One status for both files.** The header indicator and the banner with "Save again"
   combine the session's `saveStatus` / `saveFailed` with that state. "Save again"
-  (`saveEverything` in `App.tsx`) reports success only when both files are stored.
+  (`map-corridors/src/session/useSaveEverything.ts`) reports success only when both files are stored.
 - **A route is replaced in one step.** The file is parsed and built first
   (`routeImport/prepareRoute.ts`). Then its KML text goes to whichever of
   `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and

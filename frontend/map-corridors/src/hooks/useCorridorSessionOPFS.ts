@@ -878,7 +878,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * from the LIVE session (`sessionRef`) at CALL time.
    *
    * Exists so callers physically cannot build the ADR-020 dedup set from a React
-   * render closure. `App.handlePhotoFiles` used to do exactly that, and the set
+   * render closure. The photo import used to do exactly that, and the set
    * it captured belonged to the render that created the callback — so a second
    * drop arriving while the first import was still hashing files saw the
    * PRE-import lists, found no duplicates, and re-imported every file under a
@@ -886,7 +886,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * are `pm-${crypto.randomUUID()}`, so nothing downstream can recover from it.
    *
    * Stable identity (empty deps), matching every setter above: a getter that
-   * changed on each session write would drag `handlePhotoFiles` — and every drop
+   * changed on each session write would drag `importPhotos` — and every drop
    * handler closing over it — into being re-created on every marker edit.
    */
   const getExistingContentHashes = useCallback((): ReadonlySet<string> => {
@@ -1054,7 +1054,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * not KML, which leaves the route without an export base.
    *
    * Call it only with a route that has already been parsed and built; calls must
-   * not overlap (App.tsx queues route imports).
+   * not overlap (`useRouteImport` queues them).
    */
   const commitRoute = useCallback(async (
     computed: ComputedRoute,
@@ -1160,3 +1160,6 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     closeIfDeleted,
   }
 }
+
+/** The open competition with everything that edits, stores and loads it. */
+export type CorridorSessionStore = ReturnType<typeof useCorridorSessionOPFS>

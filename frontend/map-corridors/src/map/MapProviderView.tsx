@@ -171,9 +171,9 @@ export type MapProviderViewProps = {
  *
  * Memoized because App re-renders on state this view does not read — snack,
  * import progress, dialog/preview flags, the drop-hint overlay — and each of
- * those used to rebuild the whole map tree. App keeps every object, array and
- * callback prop referentially stable (see the memo block in App.tsx) so the
- * shallow comparison here actually hits. `forwardRef` is preserved inside the
+ * those used to rebuild the whole map tree. App and its hooks (markers/,
+ * provisionalPlacement/, courseMatches/) keep every object, array and callback prop
+ * referentially stable so the shallow comparison here actually hits. `forwardRef` is preserved inside the
  * memo so `useImperativeHandle` still exposes the print/fly/getCenter handle.
  */
 export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProviderViewProps>(function MapProviderView(props, ref) {
