@@ -8,6 +8,7 @@
  * The children are replaced with recorders of their props. The session is a small
  * working one: a setter changes it and App renders again, like with the real hook.
  */
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { MapProviderViewHandle } from '../map/MapProviderView'
@@ -306,6 +307,33 @@ describe('the picks for the editor', () => {
     await waitFor(() => expect(rename).toHaveBeenCalledOnce())
     expect(markers()[0].flag).toBe('pick-track')
     expect(writtenSets().at(-1)).toEqual([['a', 'set2']])
+  })
+
+  // 2026-12-30: the sets were those of the route the sample had just replaced.
+  it('of a sample with a route of its own are written with the sets of that route', async () => {
+    const rename = vi.fn(async () => {})
+    const { route } = buildCourse(crossing([line(...ROUTE)]))
+    await openCompetition({ ...route, setBreakWaypointName: 'TP 1', markers: [photo('a')] }, {
+      competitions: { list: async () => ({ competitions: [{ id: 'c1', name: 'Plzeň 2026' }] }), getWorkingDir: async () => null, rename },
+      sample: {
+        manifest: async () => ({ available: true, files: [{ name: 'RED.kml', type: '' }, { name: 'a.jpg', type: 'image/jpeg' }] }),
+        readFile: async (name: string) => (name === 'RED.kml' ? readFileSync(fixture('RED.kml'), 'base64') : btoa('x')),
+        isPending: async () => false,
+      },
+    })
+    imported.photos.mockResolvedValue({ ok: [], failed: [], duplicates: [], notSaved: 0 })
+    api.commitRoute.mockImplementationOnce(async (...[next]: unknown[]) => {
+      store.change(next as Record<string, unknown>)
+      return 'saved'
+    })
+    await screen.findByRole('button', { name: 'app.loadSample' })
+    await waitFor(() => expect(writtenSets()).toEqual([[]]))
+    api.storage.writeJSON.mockClear()
+    await click('app.loadSample')
+    await waitFor(() => expect(rename).toHaveBeenCalledOnce())
+    // The photo lies on TP 1 of the new route, which the answer sheet counts to the leg from SP.
+    expect(course.match([photo('a')]).a!.startName).toBe('SP')
+    expect(writtenSets().at(-1)).toEqual([['a', 'set1']])
   })
 })
 

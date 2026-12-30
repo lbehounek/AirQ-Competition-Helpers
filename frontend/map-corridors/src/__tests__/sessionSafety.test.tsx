@@ -638,6 +638,35 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     expect((await readJson(SESSION)).markers).toHaveLength(2)
   })
 
+  // 2026-12-30: the rest of a running import was lost without a question.
+  it.each(destinations)('waits for a photo import still running before opening %s', async (_where, name, opened) => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    await click(name)
+    await settle(50)
+    expect(opened).not.toHaveBeenCalled()
+    expect(button(name).querySelector('[role="progressbar"]')).not.toBeNull()
+
+    await act(async () => { decoded() })
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+  })
+
+  it.each(destinations)('waits for a route import still running before opening %s (2026-12-30)', async (_where, name, opened) => {
+    await openMap()
+    const release = await startRouteImport()
+    await click(name)
+    await settle(50)
+    expect(opened).not.toHaveBeenCalled()
+
+    await release()
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+  })
+
   it.each(destinations)('asks when the last save failed before opening %s, and does not trap the user', async (_where, name, opened) => {
     await openMap()
     refuseWrite = (name) => name === 'session.json'
@@ -680,6 +709,16 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
     await settle()
     expect(closing()).toBe(true)
+
+    // Not in the Windows app: it shows no question there and refuses to close the window.
+    cleanup()
+    window.electronAPI = { ...window.electronAPI, isElectron: true } as unknown as typeof window.electronAPI
+    refuseWrite = () => false
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(16, 49) })
+    await saveFailedIsShown()
+    expect(closing()).toBe(false)
   })
 })
 

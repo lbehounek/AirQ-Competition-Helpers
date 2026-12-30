@@ -5,7 +5,7 @@ import type { MapProviderViewHandle } from './map/MapProviderView'
 import { courseOverlays } from './map/courseOverlays'
 // DropZone removed; map area acts as drop target
 import {
-  corridorConfig, type GroundMarker, labelHolders, measurableMarkers, type NoGpsPhoto, type PhotoMarker,
+  corridorConfig, type GroundMarker, labelHolders, type NoGpsPhoto, type PhotoMarker,
   resolveSetBreakName,
 } from '@airq/shared-route-core'
 import { type Discipline, getLabelsForDiscipline } from '@airq/shared-discipline'
@@ -390,13 +390,13 @@ function App({ recordedDiscipline = null }: AppProps) {
       return
     }
     if (!competitionId) return
-    // `effectiveDiscipline` (URL -> persisted session -> rally) is the exact value this
+    // `effectiveDiscipline` (list of competitions -> URL -> persisted session -> rally) is the exact value this
     // app is rendering with, so the two apps can never disagree.
     openTool('photo-helper', { competitionId, discipline: effectiveDiscipline })
       .catch((err: unknown) => console.error('Failed to open the editor:', err))
   }, [competitionId, effectiveDiscipline, getLiveSession])
 
-  const { leavingTo, leaveFor, unsavedChoices, leavesUnsaved } = useLeaving({ saveEverything, navigateTo })
+  const { leavingTo, leaveFor, unsavedChoices, leavesUnsaved } = useLeaving({ save: finishAndSave, navigateTo })
   const isLeaving = leavingTo !== null
 
   // Phase 9 — Send-to-editor button of the photo panel.
@@ -609,27 +609,17 @@ function App({ recordedDiscipline = null }: AppProps) {
       // shows them (otherwise the editor stays empty — feedback). Only flags
       // un-categorised GPS markers (the freshly-imported sample); operates on the
       // latest markers via the updater, not the closure snapshot.
-      let flaggedMarkers: typeof markers = []
-      const sessionSaved = await persistMarkers((prev) => {
-        const next = prev.map(m => (m.photoId && !m.flag) ? { ...m, flag: 'pick-track' as const } : m)
-        flaggedMarkers = next
-        return next
-      })
+      const sessionSaved = await persistMarkers(prev =>
+        prev.map(m => (m.photoId && !m.flag) ? { ...m, flag: 'pick-track' as const } : m))
       // The imports report their own failures instead of throwing. Without this
       // check the sample would count as loaded and never be retried.
       if (!routeLoaded || !sessionSaved) throw new Error('The sample was not stored')
-      // Write ALL picks to the handoff file synchronously and flush, rather than
-      // waiting for the debounced [markers] effect. Without this, opening the
-      // editor right after import races the 300ms debounce and lands on a
-      // partial/empty map-picks.json — the "editor shows only one photo" bug.
-      if (storage && competitionDir) {
-        scheduleWriteMarkers(storage, competitionDir, flaggedMarkers, {
-          waypoints: course.waypoints,
-          breakWaypointName: resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName),
-          trackMatchById: course.match(measurableMarkers(flaggedMarkers)),
-        })
-        await flushPendingMapPicks()
-      }
+      // Write ALL picks to the handoff file now, rather than waiting for the debounced
+      // [markers] effect. Without this, opening the editor right after import races the
+      // 300ms debounce and lands on a partial/empty map-picks.json — the "editor shows
+      // only one photo" bug. It builds the course from the live session: `course` of this
+      // render is the one from before the import, with other sets (review, 2026-12-30).
+      if (!await saveEverything()) throw new Error('The photo selection of the sample was not stored')
       // Mark the competition as a sample/VZOR so it's clearly a demo, not a real
       // competition. Renames the competition + refreshes the header chip.
       const sampleName = t('app.sampleName', { label: manifest.label || 'Plasy Blue' })
@@ -643,7 +633,7 @@ function App({ recordedDiscipline = null }: AppProps) {
       setSnack({ severity: 'error', text: t('app.loadSampleFailed') })
       return false
     }
-  }, [importRoute, importPhotos, persistMarkers, t, competitionId, storage, competitionDir, course, effectiveDiscipline, session?.setBreakWaypointName])
+  }, [importRoute, importPhotos, persistMarkers, saveEverything, t, competitionId])
 
   // Auto-import the bundled sample into the preloaded "VZOR – Plasy Blue"
   // competition the first time it's opened (main.js marks it `.sample-pending`).

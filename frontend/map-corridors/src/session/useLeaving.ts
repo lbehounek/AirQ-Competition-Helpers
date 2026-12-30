@@ -6,10 +6,11 @@ export type LeaveTarget = 'home' | 'editor'
 
 /**
  * Leaving for the menu or the editor: save first, and when that fails, stay and let the
- * user decide. `navigateTo` opens the page without any further saving.
+ * user decide. `save` has to wait for running imports too: opening another page stops them,
+ * and the photos not recorded yet would be lost without a word (review, 2026-12-30). `navigateTo` opens the page without any further saving.
  */
-export function useLeaving({ saveEverything, navigateTo }: {
-  saveEverything: () => Promise<boolean>
+export function useLeaving({ save, navigateTo }: {
+  save: () => Promise<boolean>
   navigateTo: (target: LeaveTarget) => void
 }) {
   // `leavingTo` covers the wait for the last save; `leaveTarget` is set when that
@@ -27,13 +28,13 @@ export function useLeaving({ saveEverything, navigateTo }: {
    */
   const leaveFor = useCallback(async (target: LeaveTarget) => {
     setLeavingTo(target)
-    const saved = await saveEverything()
+    const saved = await save()
     // Reset even when navigating: the browser may restore this very page from its
     // back/forward cache, and the buttons must work then.
     setLeavingTo(null)
     setLeaveTarget(saved ? null : target)
     if (saved) navigateTo(target)
-  }, [saveEverything, navigateTo])
+  }, [save, navigateTo])
 
   /** The answers to the question after a failed save; null while there is none. */
   const unsavedChoices = leaveTarget && {

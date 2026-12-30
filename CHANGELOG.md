@@ -56,6 +56,8 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Leaving Photo Placement while photos or a route were still being imported** opened the next
+  page at once and the rest of the import was lost without a word. The page now waits for it.
 - **After the update,** open each competition you still work on once in Photo Placement and
   then in the Photo Editor. The labels and the split into sets are then passed on by the new
   rules. If its course has curved or dashed legs, crosses itself or uses the split into sets,
