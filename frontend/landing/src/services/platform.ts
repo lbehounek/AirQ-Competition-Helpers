@@ -1,6 +1,5 @@
 import type { Discipline } from '@airq/competitions'
 import { pickOnWindows, windowsBridge, type PickedFile } from '@airq/shared-project-file'
-import type { ReplacedCompetition } from '@airq/shared-project-file/screens'
 import { electronStorage, opfsStorage, type SafeReadStorage } from '@airq/shared-storage'
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from '../locales'
 import type { StartPageBridge } from '../types/electronApi'
@@ -39,11 +38,6 @@ export interface Platform {
    * has to be clicked.
    */
   pickProjectFile?(competitionId: string | null): Promise<PickedFile | null>
-  /**
-   * The open competition, whose place one opened from a file takes. Missing in the
-   * Windows app: it keeps a library, so nothing is replaced there.
-   */
-  replacement?(competition: { id: string; name: string }): ReplacedCompetition
   /** Ask for the project folder; missing on the web, where folders have no path. */
   pickFolder?(startIn: string | null, title: string): Promise<FolderPick>
 }
@@ -61,12 +55,6 @@ const web: Platform = {
   async openApp(app, competitionId, discipline) {
     window.location.href = `/${app}/?${new URLSearchParams({ competitionId, discipline })}`
   },
-  replacement: ({ id, name }) => ({
-    id,
-    name,
-    readState: () => landingStorage.readState(id),
-    remove: (agreed) => landingStorage.deleteUnchanged(id, agreed),
-  }),
   readLocale() {
     try {
       return parseLocale(window.localStorage.getItem(LOCALE_KEY))

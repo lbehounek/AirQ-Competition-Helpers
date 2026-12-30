@@ -21,7 +21,7 @@ import type {
   IndexRecovery,
   StorageStats,
 } from '@airq/competitions'
-import { cleanUpInterruptedOpenings, competitionStamp, mayDelete, type CompetitionState } from '@airq/shared-project-file'
+import { cleanUpInterruptedOpenings } from '@airq/shared-project-file'
 import {
   appsWithOpenCompetition,
   closeCompetitionTabs,
@@ -263,49 +263,16 @@ export class LandingStorage implements StartPageStorage {
    * that is gone and could put files back into the folder (STO-11, 2026-12-29).
    */
   async deleteCompetition(id: string): Promise<{ activeCompetitionId: string | null }> {
-    return this.withCompetitionClosed(id, () => this.deleteClosedCompetition(id))
-  }
-
-  /** Run `change` while no tab has the competition open and nobody else can write to it. */
-  private async withCompetitionClosed<T>(id: string, change: () => Promise<T>): Promise<T> {
     await this.initialize()
     const reopenTabs = await closeCompetitionTabs(id)
     try {
       // Held until the list is written: a save of an editor in a browser that has no
       // tab locks would otherwise find the competition still listed.
-      return await withSessionLock(id, change)
+      return await withSessionLock(id, () => this.deleteClosedCompetition(id))
     } finally {
       // A tab that was waiting for the competition now opens, and says it is gone.
       reopenTabs()
     }
-  }
-
-  /** How a competition is now, for a decision about deleting it. Never rejects. */
-  async readState(id: string): Promise<CompetitionState> {
-    // The stamp first: a change in between then counts as news at the next look, and
-    // cannot hide behind an older answer to "is it empty".
-    const stamp = await competitionStamp(opfsStorage, id)
-    return {
-      stamp,
-      isEmpty: await this.getProgress(id).then((progress) => progress.isEmpty, () => false),
-      openIn: await this.openElsewhere(id).catch(() => []),
-    }
-  }
-
-  /**
-   * Delete a competition only if it is still as the user knew it when they agreed.
-   *
-   * Looked at twice. Before the other tabs are closed, so that nobody is thrown out of
-   * their work for nothing; and again when nobody can change it any more, because a tab
-   * may have been saving until then.
-   */
-  async deleteUnchanged(id: string, agreed: CompetitionState): Promise<'deleted' | 'changed'> {
-    if (!mayDelete(agreed, await this.readState(id))) return 'changed'
-    return this.withCompetitionClosed(id, async () => {
-      if ((await competitionStamp(opfsStorage, id)) !== agreed.stamp) return 'changed'
-      await this.deleteClosedCompetition(id)
-      return 'deleted'
-    })
   }
 
   /** The deletion itself; the caller holds every lock of the competition. */

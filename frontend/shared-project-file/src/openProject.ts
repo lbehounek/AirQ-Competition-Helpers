@@ -34,11 +34,6 @@ export interface OpenProjectOptions {
   fallbackName: string;
   /** The user has seen `photoProblems` and wants to go on without those photos. */
   acceptMissingPhotos?: boolean;
-  /**
-   * Web: the competition the caller deletes afterwards. Its name counts as free, so
-   * that opening one's own backup does not make "(2)" of it. It is not touched here.
-   */
-  replaces?: string;
   signal?: AbortSignal;
   onProgress?: (progress: ProjectProgress) => void;
   /**
@@ -161,7 +156,7 @@ async function wasAdded(storage: SafeReadStorage, root: DirectoryHandle, { id, n
  * rejects; every outcome is a result, and all but `opened` leave the list as it was.
  */
 export async function openProject(storage: SafeReadStorage, project: CheckedProject, options: OpenProjectOptions): Promise<OpenProjectResult> {
-  const { fallbackName, acceptMissingPhotos = false, replaces, signal, now = new Date(), locks = defaultLocks } = options;
+  const { fallbackName, acceptMissingPhotos = false, signal, now = new Date(), locks = defaultLocks } = options;
   const { photoProblems } = project;
   if (photoProblems.length > 0 && !acceptMissingPhotos) return { status: 'photos-missing', photoProblems };
   if (signal?.aborted) return { status: 'cancelled', cleanedUp: true };
@@ -172,7 +167,7 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
   try {
     ({ root } = await storage.init());
     // Before anything is written: files nobody could list would only take up space.
-    taken = (await list.load()).filter((c) => c.id !== replaces).map((c) => c.name);
+    taken = (await list.load()).map((c) => c.name);
   } catch (error) {
     return { status: 'list-unavailable', message: messageOf(error) };
   }

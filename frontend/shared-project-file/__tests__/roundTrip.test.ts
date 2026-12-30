@@ -91,12 +91,13 @@ describe.each(BACKENDS)('$name', ({ create }) => {
     const { storage } = backend;
     const original = precision();
     await store(storage, original);
-    const { competition } = await open(storage, (await save(storage, original.entry.id)).file, { replaces: original.entry.id });
-    expect(competition).toMatchObject({ name: 'Přesné létání', discipline: 'precision', photoCount: 1 });
+    const { competition } = await open(storage, (await save(storage, original.entry.id)).file);
+    expect(competition).toMatchObject({ name: 'Přesné létání (2)', discipline: 'precision', photoCount: 1 });
     const files = await competitionFiles(storage, competition.id);
     // Its session does not say how the sheets are printed; the file does (`layout.ts`).
     expect(files['session.json']).toEqual({
       ...(expectedEditor(original.editor!, (files['session.json'] as { id: string }).id) as object),
+      competition_name: 'Přesné létání (2)', // beside the one it was saved from
       ...(storage instanceof ElectronStorage ? {} : { layoutMode: 'landscape' }),
     });
     expect(files['corridors/session.json']).toEqual(expectedMap(original, competition.id));
@@ -123,7 +124,7 @@ describe.each(BACKENDS)('$name', ({ create }) => {
 
     const saved = await save(storage, original.entry.id);
     expect(saved).toMatchObject({ photoCount: 8, photoProblems: [], leftBehind: [] });
-    const { competition } = await open(storage, saved.file, { replaces: original.entry.id });
+    const { competition } = await open(storage, saved.file);
     const files = await competitionFiles(storage, competition.id);
     const session = files['session.json'] as { id: string };
     expect(session).toMatchObject({ mapPicks, removedMapPhotos: [{ ...removedMapPhotos[0], sessionId: session.id, url: '' }] });
@@ -134,7 +135,7 @@ describe.each(BACKENDS)('$name', ({ create }) => {
     const { storage } = backend;
     await store(storage, rally());
     const first = await save(storage, rally().entry.id);
-    const opened = await open(storage, first.file, { replaces: rally().entry.id });
+    const opened = await open(storage, first.file);
     const second = await save(storage, opened.competition.id);
     const contents = async (file: Blob) =>
       (await listZip(file)).filter((entry) => entry.name !== 'manifest.json').map(({ name, crc32, size }) => ({ name, crc32, size }));

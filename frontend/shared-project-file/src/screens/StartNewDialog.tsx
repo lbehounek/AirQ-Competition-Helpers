@@ -27,7 +27,7 @@ export function StartNewDialog({ locale, storage, competition, onContinue, onClo
   const [saving, setSaving] = useState(false);
   if (saving) {
     return (
-      <SaveProjectDialog locale={locale} storage={storage} competitionId={competition.id} onContinue={() => onContinue()} onClose={() => setSaving(false)} />
+      <SaveProjectDialog locale={locale} storage={storage} competitionId={competition.id} onContinue={onContinue} onClose={() => setSaving(false)} />
     );
   }
   return (

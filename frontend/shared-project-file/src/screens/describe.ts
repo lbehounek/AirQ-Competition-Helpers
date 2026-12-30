@@ -87,8 +87,6 @@ export function describeWriteFailure(locale: ShellLocale, failure: WriteFailure)
 
 export interface OpeningContext {
   isWindows: boolean;
-  /** Name of the competition that would be deleted afterwards; only on the web. */
-  replaces?: string;
 }
 
 /** Why the chosen file cannot be opened. Nothing has been written at this point. */
@@ -100,15 +98,14 @@ export function describeCheckFailure(locale: ShellLocale, failure: CheckFailure,
 }
 
 /** Why the competition is not open, and whether anything is left of the attempt. */
-export function describeOpenFailure(locale: ShellLocale, failure: OpenFailure, { isWindows, replaces }: OpeningContext): Notice {
+export function describeOpenFailure(locale: ShellLocale, failure: OpenFailure, { isWindows }: OpeningContext): Notice {
   const t = projectTexts(locale);
   const { status } = failure;
   const key = (field: 'title' | 'body') => `openFailed.${status}.${field}` as ProjectTextKey;
   const isSpace = status === 'not-enough-space';
   const body = status === 'list-unavailable' && isWindows ? t('openFailed.list-unavailable.bodyWindows')
     : status === 'unreadable' ? t('openFailed.unreadable.bodyOpening')
-    : isSpace && replaces ? t('openFailed.not-enough-space.bodyReplaces', { name: replaces })
-      : t(key('body'));
+    : t(key('body'));
   return {
     severity: status === 'cancelled' ? 'info' : 'error',
     title: t(key('title')),

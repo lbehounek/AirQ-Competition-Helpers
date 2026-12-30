@@ -48,10 +48,10 @@ Rules:
    tab. Any new long write to a file outside the storage has to call it too.
 10. **Icons:** `ArchiveOutlined` saves to a file, `UnarchiveOutlined` opens one. `Download` is
    an export of the map and `UploadFile` a route; do not mix them.
-11. **On the web nothing is deleted on the strength of a download.** The page cannot know how
-   it ended, and deleting the photos breaks one that still runs. And nothing is deleted on
-   the strength of what the page read when it was loaded: read it again right before
-   (`readState` and `deleteUnchanged` in `landingStorage.ts`). See "One competition in one file" in `docs/PERSISTENCE.md`.
+11. **Opening a file deletes nothing**, on the web neither (owner, 2026-12-30): the competition
+   open until then stays among the older ones. And nothing may be deleted on the strength of
+   a download: the page cannot know how it ended, and deleting the photos breaks one that
+   still runs. See "One competition in one file" in `docs/PERSISTENCE.md`.
 12. Check 320, 375, 440 px and landscape after every change of the bar.
 
 The start page of the Windows app is `frontend/landing` too. A difference between the web and

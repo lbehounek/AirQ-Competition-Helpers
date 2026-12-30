@@ -73,11 +73,7 @@
     "dropFile": "Drop the competition file here",
     "dropOne": "Please drop only one file here.",
     "openedFromFile": "The competition “{{name}}” is open from the file.",
-    "openedOldStayed": {
-      "failed": "The previous competition “{{name}}” could not be deleted. You will find it among the older ones.",
-      "changed": "The previous competition “{{name}}” has changed meanwhile, so we did not delete it. You will find it among the older ones.",
-      "download": "The previous competition “{{name}}” stayed among the older ones. You can delete it once the download of its file has finished."
-    },
+    "openedKeepsOld": "You will find the previous competition “{{name}}” among the older ones.",
     "photosReading": "Counting photos…",
     "configRestored": "The settings file was damaged. We restored the last saved settings, including the map keys.",
     "configLost": "The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {{file}}."

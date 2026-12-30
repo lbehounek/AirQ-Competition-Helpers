@@ -95,55 +95,6 @@ describe('deleting a competition that is open in another tab (STO-11, 2026-12-29
     expect(await opfs.text(`competitions/${A}/session.json`)).toBeNull()
   })
 
-  // Review of 2026-12-29: opening a file deleted work done in another tab after the user
-  // had agreed to lose what was there before.
-  describe('only as the user knew it when they agreed', () => {
-    const edit = (version: number) => opfs.putText(`competitions/${A}/session.json`, JSON.stringify({ version, updatedAt: 'x' }))
-
-    it('deletes it when nothing has happened, the tab they knew of included', async () => {
-      const editor = await openInApp('editor', A)
-      const storage = new LandingStorage()
-      const agreed = await storage.readState(A)
-      expect(agreed.openIn).toEqual(['editor'])
-      expect(await storage.deleteUnchanged(A, agreed)).toBe('deleted')
-      expect(editor.getState()).toMatchObject({ phase: 'moved', reason: 'delete' })
-      expect(await names()).toEqual(['Brno'])
-      expect(browser.held).toEqual([])
-    })
-
-    it('keeps it after an edit, and leaves the tab open that made it', async () => {
-      const editor = await openInApp('editor', A)
-      const storage = new LandingStorage()
-      const agreed = await storage.readState(A)
-      await edit(2)
-      expect(await storage.deleteUnchanged(A, agreed)).toBe('changed')
-      expect(editor.getState()).toEqual({ phase: 'open' })
-      expect(await names()).toEqual(['Brno', 'Plzeň'])
-    })
-
-    it('keeps it when it was opened in a tab they did not know of', async () => {
-      const storage = new LandingStorage()
-      const agreed = await storage.readState(A)
-      const map = await openInApp('map', A)
-      expect(await storage.deleteUnchanged(A, agreed)).toBe('changed')
-      expect(map.getState()).toEqual({ phase: 'open' })
-    })
-
-    it('looks once more when nobody can write any more', async () => {
-      const storage = new LandingStorage()
-      const agreed = await storage.readState(A)
-      const request = startPage.locks.request.bind(startPage.locks)
-      // A save that was waiting for the same lock and got it just before us.
-      vi.spyOn(startPage.locks, 'request').mockImplementation((async (name: string, ...rest: unknown[]) => {
-        if (name === `airq-session-${A}`) await edit(2)
-        return (request as (...args: unknown[]) => Promise<unknown>)(name, ...rest)
-      }) as typeof startPage.locks.request)
-      expect(await storage.deleteUnchanged(A, agreed)).toBe('changed')
-      expect(await names()).toEqual(['Brno', 'Plzeň'])
-      expect(browser.held).toEqual([])
-    })
-  })
-
   it('leaves a tab with another competition alone', async () => {
     const map = await openInApp('map', B)
     await new LandingStorage().deleteCompetition(A)

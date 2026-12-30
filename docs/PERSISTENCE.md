@@ -377,22 +377,16 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   download ended: `handed-over`. The dialog then says so, and **nothing is deleted after
   a download**: the browser reads the photos from the storage until the download ends, so
   deleting them broke it and neither copy was left (tried with 858 MB in Chromium,
-  2026-12-29). The replaced competition stays among the older ones.
+  2026-12-29).
 - **The file is prepared before the user chooses a place.** The browser shows its window
   only right after a click and empties the chosen file at once, so an older backup would
-  be gone before the warnings about the new one could be read. For the same reason the
-  current competition, saved before an older backup is opened, gets a name with the time
-  (`fileNameBeside`): with the name alone the browser offered the very file being opened.
-- **On the web an opened file replaces the current competition.** The order: check the
-  file, ask, write the new competition, delete the old one. Until the last step both are
-  stored, so there has to be room for both.
-- **The old one is deleted only as the user knew it** (`src/competitionState.ts`). What the
-  start page read when it was loaded may be hours old. So the competition is read again
-  before the question, after the click, and once more in
-  `LandingStorage.deleteUnchanged` when no tab can write to it any more. The stamp is
-  `version` and `updatedAt` of both sessions, plus the apps that have it open. With news
-  before the writing the dialog asks again; with news at the end the old one stays in the
-  list and the page says so. "Is it empty" follows the same rule.
+  be gone before the warnings about the new one could be read.
+- **An opened file is one more competition, on the web as in the Windows app**, and it
+  becomes the open one. The competition open until then stays among the older ones, also
+  when it is empty, and a tab that has it open goes on (decision of the owner, 2026-12-30).
+  The first design deleted it after asking. That needed a second look at it before every
+  step, because another tab could have worked in it meanwhile. The price is space: it is
+  taken until the user deletes the older competition, and the clean-up offers that.
 - **Opening writes a new competition, the list last.** `checkProjectFile` reads the
   whole file and writes nothing; `openProject` then writes under a new id. A failure or
   a cancel removes what was written and leaves everything else as it was. It can be

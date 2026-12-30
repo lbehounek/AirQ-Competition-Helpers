@@ -41,9 +41,8 @@ new desktop release.
   the file there. Photos missing in the file are listed before it is saved or opened.
   Photos from the map that you removed in the Photo Editor are in the file too, so they stay
   removed and you can still return them.
-  In the Windows app an opened file is added to your competitions; on the web it replaces the
-  current one, after offering to save it. The current one stays when it was changed in
-  another tab meanwhile, or when it was saved as a download.
+  An opened file is added to your competitions and nothing else is deleted; on the web the
+  previous competition stays among the older ones.
 - **Web version:** starting a new competition offers to save the current one to a file first.
 - **Web version only:** anonymous usage statistics on our own server: which
   tools, imports and exports are used, and how often saving or exporting fails.

@@ -437,12 +437,10 @@ you click **Save the file**.
 
 **Opening:** on the start page **Open from a file**, or drop the file on the page.
 
-- **In the Windows app** it is added to the list as another competition.
-- **On the web** it replaces the current competition. The app asks first and offers to save that
-  one; it is deleted only after the new one is completely open. Until then there must be room
-  for both. If the current one was changed or opened in another tab meanwhile, the app asks
-  again. If you save it as a download (Firefox, Safari), it stays among the older competitions;
-  delete it there once the download has finished.
+- The competition is added to the others and opened. No other one is deleted or overwritten;
+  if there already is a competition of the same name, the new one gets “(2)” after its name.
+- **On the web** you will find the previous competition below under **Older competitions**. It
+  takes up space until you delete it there.
 - When photos are missing in the file, the app lists them and you decide whether to open it
   without them.
 - Opening can be cancelled; your stored competitions stay as they were.

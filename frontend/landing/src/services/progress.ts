@@ -120,8 +120,8 @@ export function editorProgress(session: unknown): EditorProgress | null {
 }
 
 /**
- * Is there nothing in the competition anybody could miss? Then it may be replaced without
- * offering to save it. Rejected photos and points on the ground count as content, although
+ * Is there nothing in the competition anybody could miss? Then a new one is started
+ * without offering to save it. Rejected photos and points on the ground count as content, although
  * the cards do not show them, and so does anything that could not be read.
  */
 export function isEmptyCompetition(mapSession: unknown, editorSession: unknown): boolean {

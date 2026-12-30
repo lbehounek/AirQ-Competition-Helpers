@@ -133,9 +133,10 @@ describe('opening', () => {
     const isWhole = !('cleanedUp' in failure) || failure.cleanedUp;
     expect(words.includes('nedokončených dat')).toBe(!isWhole);
   });
-  it('knows that the replaced competition takes the space', () => {
+  // Decision of 2026-12-30: opening deletes nothing, so the way to more space is named.
+  it('says that a competition may be deleted to make space', () => {
     const failure: OpenFailure = { status: 'not-enough-space', neededBytes: MB, freeBytes: 0, cleanedUp: true };
-    expect(say((locale) => describeOpenFailure(locale, failure, { ...web, replaces: 'Plzeň' }))).toContain('i pro soutěž „Plzeň“');
+    expect(say((locale) => describeOpenFailure(locale, failure, web))).toContain('Smažte soutěž, kterou už nepotřebujete');
   });
   it('does not mention tabs and a browser on Windows', () => {
     const failure: OpenFailure = { status: 'list-unavailable', message: 'internal' };

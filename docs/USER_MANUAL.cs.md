@@ -425,12 +425,10 @@ připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Ulož
 
 **Otevření:** na úvodní stránce **Otevřít ze souboru**, nebo soubor na stránku přetáhněte.
 
-- **Ve Windows** přibude do seznamu jako další soutěž.
-- **Na webu** nahradí současnou soutěž. Aplikace se nejdřív zeptá a nabídne její uložení;
-  smaže ji, až když je nová celá otevřená. Do té doby musí být místo pro obě. Když se současná
-  soutěž mezitím změní nebo otevře na jiné kartě, aplikace se zeptá znovu. Když ji uložíte
-  stažením (Firefox, Safari), zůstane mezi staršími soutěžemi; smažte ji tam, až bude stažení
-  dokončené.
+- Soutěž přibude k ostatním a otevře se. Žádná jiná se nesmaže ani nepřepíše; když už
+  existuje soutěž se stejným názvem, dostane nová dovětek „(2)“.
+- **Na webu** najdete předchozí soutěž dole pod **Starší soutěže**. Zabírá místo, dokud ji tam
+  nesmažete.
 - Když v souboru chybí fotky, aplikace je vypíše a vy rozhodnete, jestli ho otevřít bez nich.
 - Otevírání můžete zrušit, uložené soutěže zůstanou beze změny.
 
