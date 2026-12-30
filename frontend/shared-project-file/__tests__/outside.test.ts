@@ -30,7 +30,7 @@ function picker(on: { choose?: Error; write?: Error; before?: string } = {}) {
 /** A page that can only download; records what was clicked. */
 function downloads() {
   const clicked: string[] = [];
-  const createElement = () => { const link = { click: () => clicked.push((link as { download?: string }).download!), remove: () => {} }; return link; };
+  const createElement = () => { const link = { click: () => clicked.push((link as { download?: string }).download!), addEventListener: () => {}, remove: () => {} }; return link; };
   vi.stubGlobal('document', { createElement, body: { append: () => {} } });
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:a');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
