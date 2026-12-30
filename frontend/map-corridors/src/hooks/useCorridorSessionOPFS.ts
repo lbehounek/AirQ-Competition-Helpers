@@ -438,7 +438,9 @@ const defaultSession = (id: string): CorridorsSession => ({
   version: 1,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
-  mapStyleId: 'mapbox-streets',
+  // The map with the most Czech names. Without its key another one is drawn, and this
+  // stays stored (`useMapStyle`).
+  mapStyleId: 'mapy-basic',
   discipline: 'rally',
   use1NmAfterSp: false,
   geojson: null,

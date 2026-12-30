@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol, ipcMain, shell, globalShortcut, Menu, dialog, net, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, shell, globalShortcut, Menu, dialog, net, clipboard, nativeImage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -157,7 +157,6 @@ const MAP_TILES_USER_AGENT = 'AirQ-Competition-Helpers';
  */
 function nameAppToMapTiles() {
   try {
-    const { session } = require('electron');
     session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://api.mapy.com/*'] }, ({ requestHeaders }, send) => {
       // The header may be there in another case, and two of them would be sent.
       const others = Object.entries(requestHeaders).filter(([name]) => name.toLowerCase() !== 'user-agent');
@@ -1519,7 +1518,6 @@ app.whenReady().then(async () => {
   if (!isOnlyInstance) return;
   // Clear disk cache in dev so rebuilt files are always loaded fresh
   if (isDev) {
-    const { session } = require('electron');
     await session.defaultSession.clearCache();
   }
   setupProtocol();

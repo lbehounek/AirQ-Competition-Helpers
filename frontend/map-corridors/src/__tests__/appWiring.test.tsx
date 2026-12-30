@@ -235,6 +235,15 @@ describe('the printed map', () => {
     ])
   })
 
+  it('says that its base map is another one than on the screen (2026-12-30)', async () => {
+    rec.handle.captureForPrint.mockResolvedValue({ blob: new Blob(['png']), warnings: [], isOtherMap: true })
+    Object.assign(URL, { createObjectURL: () => 'blob:map', revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    open()
+    await click('app.printMap')
+    expect(await screen.findByText('app.printOtherMap')).toBeVisible()
+  })
+
   it('says why it could not be made', async () => {
     rec.handle.captureForPrint.mockRejectedValue(new Error('No tiles'))
     open()

@@ -381,7 +381,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
         position: 'absolute',
         top: 12,
         right: 12,
-        bottom: 12,
+        // Above the credits of the map.
+        bottom: 36,
         zIndex: 25,
         width: collapsedPanel ? 40 : 280,
         // A quarter of a phone is too narrow to read anything in.

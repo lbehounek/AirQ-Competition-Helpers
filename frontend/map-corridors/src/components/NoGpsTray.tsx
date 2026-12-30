@@ -111,7 +111,8 @@ export function NoGpsTray(props: NoGpsTrayProps) {
       elevation={4}
       sx={{
         position: 'absolute',
-        bottom: 12,
+        // Above the logo of the map, which must not be covered (components/MapCredits.tsx).
+        bottom: 44,
         left: 12,
         zIndex: 25,
         // On a phone 20 % would be narrower than one thumbnail.

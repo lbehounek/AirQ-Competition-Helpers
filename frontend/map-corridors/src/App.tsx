@@ -112,21 +112,6 @@ function App({ recordedDiscipline = null }: AppProps) {
   // the user can actually render. The Mapbox token is already there: it decides
   // the map library, so it is read before the first render (config/prepareMap.ts).
   useEffect(() => {
-    // Vite replaces `import.meta.env.VITE_*` statically at build time — only
-    // when the access is plain dot-form. Optional chaining / `(… as any)`
-    // casts defeat that static analysis and leave literal `VITE_MAPY_TOKEN`
-    // string lookups in the bundle, which of course return undefined at
-    // runtime. Keep this direct.
-    const envMapbox = import.meta.env.VITE_MAPBOX_TOKEN || null
-    const envMapy = import.meta.env.VITE_MAPYCZ_TOKEN || null
-    // Dev-only diagnostic: did Vite actually inline the env vars? (Log-free
-    // in production to avoid leaking even 4-char token prefixes to DevTools.)
-    if (import.meta.env.DEV) {
-      const mask = (v: unknown) => typeof v === 'string' && v.length > 4 ? `${v.slice(0, 4)}…(${v.length})` : (v ? 'set' : 'missing')
-      const env = import.meta.env as Record<string, unknown>
-      const detected = Object.keys(env).filter(k => k.startsWith('VITE_MAP'))
-      console.info('[map tokens] VITE_MAPBOX_TOKEN:', mask(envMapbox), 'VITE_MAPYCZ_TOKEN:', mask(envMapy), 'detected keys:', detected)
-    }
     void readMapToken('mapy').then(token => setProviderToken('mapy', token))
   }, [])
   const {
@@ -725,7 +710,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   const handlePrintMap = useCallback(async () => {
     if (!mapRef.current) return
     try {
-      const { blob, warnings } = await mapRef.current.captureForPrint()
+      const { blob, warnings, isOtherMap } = await mapRef.current.captureForPrint()
       const electronAPI = window.electronAPI
 
       const printFileName = mapPrintFileName(competitionName, new Date())
@@ -743,6 +728,7 @@ function App({ recordedDiscipline = null }: AppProps) {
       }
 
       reportExport('map_print', 'ok')
+      if (isOtherMap) setSnack({ severity: 'info', text: t('app.printOtherMap') })
       // Surface non-fatal warnings (e.g. ground markers rendered as fallback diamonds
       // because their SVG failed to load). On a competition map this matters.
       if (warnings.length) {
@@ -854,6 +840,7 @@ function App({ recordedDiscipline = null }: AppProps) {
             <MapProviderView
               ref={mapRef as any}
               mapStyle={resolvedStyle}
+              mapStyleId={mapStyleId}
               // Pull the Mapbox token from the same module-scoped store the
               // style resolver reads, not from React state — otherwise the
               // token prop can lag one render behind `resolvedStyle` when a

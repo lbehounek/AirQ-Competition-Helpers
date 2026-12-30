@@ -54,6 +54,7 @@
     "exportKml": "Exportovat KML",
     "exportingKml": "Exportuji KML…",
     "printMap": "Tisk mapy",
+    "printOtherMap": "Vytištěná mapa má jiný podklad než mapa na obrazovce.",
     "toggleBase": {
       "streets": "Mapa",
       "satellite": "Satelit",
@@ -108,7 +109,9 @@
       "resetNorth": "Otočit mapu na sever",
       "resetNorthTooltip": "Otočit mapu na sever (N)",
       "comparePill": "Srovnat tyto fotky vedle sebe",
-      "compareAction": "Srovnat"
+      "compareAction": "Srovnat",
+      "replaced": "Vybraná mapa se teď nedá načíst. Vidíte náhradní mapu.",
+      "blank": "Mapový podklad se nenačetl, nejspíš jste bez internetu. Trať i fotky jsou v pořádku."
     },
     "preview": {
       "title": "Fotka",

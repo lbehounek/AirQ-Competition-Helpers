@@ -7,7 +7,10 @@ import { isWindowsApp } from '@airq/shared-platform'
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
-import { getStyleAttribution } from '../config/mapProviders'
+import { getStyleAttribution, labelOptions } from '../config/mapProviders'
+import { useBaseMapWatch } from '../hooks/useMapStyle'
+import { MapCredits } from '../components/MapCredits'
+import { MapNotice, MapNotices } from '../drawing/MapNotice'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
@@ -97,6 +100,8 @@ export type MapProviderViewProps = {
    * provider registry.
    */
   mapStyle: string | StyleSpecification
+  /** Id of the map that is drawn, for its logo. */
+  mapStyleId?: string
   /** Mapbox access token — required for `mapbox://` styles, optional otherwise. */
   mapboxAccessToken?: string
   geojsonOverlays?: Overlay[]
@@ -183,6 +188,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   const { t } = useI18n()
 
   const mapRef = useRef<MapRef | null>(null)
+  const { events: tileEvents, trouble, dismiss: dismissTrouble } = useBaseMapWatch()
   const [isMapLoaded, setIsMapLoaded] = useState(false)
   // Live map bearing (degrees). Kept in sync via onMove so the reset-to-north
   // compass can rotate its needle and hide itself once the map is north-up.
@@ -623,10 +629,15 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   }
 
   return (
+    <>
     <MapGL
       mapStyle={mapStyle}
       mapboxAccessToken={mapboxAccessToken}
       {...preserveDrawingBufferProps}
+      // Mapbox GL reads this one, and only its own type knows it.
+      {...labelOptions(mapStyle) as object}
+      onError={tileEvents.onError}
+      onSourceData={tileEvents.onSourceData}
       // Built-in keyboard handler off: it only works while the canvas has
       // focus and would double-handle keys next to our window-level
       // Google-Earth-style handler above (see keyboardNav.ts).
@@ -1309,5 +1320,12 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
         )
       })()}
     </MapGL>
+    {props.mapStyleId && <MapCredits mapStyleId={props.mapStyleId} />}
+    {/* At the top: the photos without GPS and the compare bar are at the bottom. */}
+    <MapNotices place="top">
+      {trouble === 'replaced' && <MapNotice severity="info" onClose={dismissTrouble}>{t('photo.map.replaced')}</MapNotice>}
+      {trouble === 'blank' && <MapNotice severity="warning">{t('photo.map.blank')}</MapNotice>}
+    </MapNotices>
+    </>
   )
 }))

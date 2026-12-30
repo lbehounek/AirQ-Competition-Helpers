@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
 import { Alert, Box } from '@mui/material'
 
-/** Notices lie over the bottom of a map, above its credits, one above another. */
-export function MapNotices({ children }: { children: ReactNode }) {
+/**
+ * Notices lie over a map, one above another: at its bottom above the credits, or at its top,
+ * where the bottom belongs to something else.
+ */
+export function MapNotices({ place = 'bottom', children }: { place?: 'bottom' | 'top'; children: ReactNode }) {
   return (
     <Box sx={{
-      position: 'absolute', left: 8, right: 8, bottom: 44, zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75,
+      position: 'absolute', left: 8, right: 8, [place]: place === 'top' ? 8 : 44, zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75,
       // Only the notices themselves catch clicks; between them it is still the map.
       pointerEvents: 'none', '& > *': { pointerEvents: 'auto' },
     }}>

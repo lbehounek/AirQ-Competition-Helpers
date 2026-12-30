@@ -54,6 +54,7 @@
     "exportKml": "Export KML",
     "exportingKml": "Exporting KML…",
     "printMap": "Print Map",
+    "printOtherMap": "The printed map has another base map than the screen.",
     "toggleBase": {
       "streets": "Streets",
       "satellite": "Satellite",
@@ -108,7 +109,9 @@
       "resetNorth": "Reset map to north",
       "resetNorthTooltip": "Reset map to north (N)",
       "comparePill": "Compare these photos side-by-side",
-      "compareAction": "Compare"
+      "compareAction": "Compare",
+      "replaced": "The chosen map cannot be loaded now. You see another one instead.",
+      "blank": "The base map did not load, you are probably offline. The course and the photos are fine."
     },
     "preview": {
       "title": "Photo",

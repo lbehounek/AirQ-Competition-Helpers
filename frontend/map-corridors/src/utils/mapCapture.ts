@@ -56,6 +56,8 @@ type PrintOptions = {
 export type PrintCaptureResult = {
   blob: Blob
   warnings: string[]
+  /** The sheet has another base map than the screen (`printStyle`), which the user has to know. */
+  isOtherMap: boolean
 }
 
 /**
@@ -490,7 +492,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // Making the PNG waits for the drawing, so a reset during it is known by its end.
     // `contextLost` comes first in the race: a loss wins over a finished (blank) PNG.
     const blob = await Promise.race([contextLost, encoded])
-    return { blob, warnings }
+    return { blob, warnings, isOtherMap: style !== options.style }
   } finally {
     map.remove()
     document.body.removeChild(container)

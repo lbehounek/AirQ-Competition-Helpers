@@ -471,3 +471,13 @@ describe('the app started a second time', () => {
     expect(main.calls).toEqual(['release']);
   });
 });
+
+describe('requests for map tiles (2026-12-30)', () => {
+  it('name the app to Mapy.com only, in one header', async () => {
+    const main = await start();
+    const sent = { 'user-agent': 'Mozilla/5.0 Electron/1', Accept: 'image/png' };
+    expect(await main.sentHeaders('https://api.mapy.com/v1/maptiles/basic/256/1/1/1', sent))
+      .toEqual({ Accept: 'image/png', 'User-Agent': 'AirQ-Competition-Helpers' });
+    expect(await main.sentHeaders('https://server.arcgisonline.com/x', sent)).toBe(sent);
+  });
+});
