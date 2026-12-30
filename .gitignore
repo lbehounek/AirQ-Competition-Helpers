@@ -102,6 +102,10 @@ backend/photo-helper/storage/
 # Vite
 .vite
 
+# Map data of course drawing, unpacked by scripts/fetch-course-data.mjs. Git holds only
+# the manifest, frontend/map-corridors/course-data.json.
+/frontend/map-corridors/.course-data/
+
 # Project specific
 .gitignore
 ukazky/
