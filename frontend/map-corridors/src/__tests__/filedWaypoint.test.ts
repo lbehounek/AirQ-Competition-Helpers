@@ -58,7 +58,9 @@ describe('waypointLabels (the label each point should be printed with, 2026-12-3
     ['a CP route without its start does not shift', ['CP 1', 'CP 2', 'FP'], ['TP1', 'TP2', 'FP']],
     ['nor one with a gap', ['SP', 'CP 1', 'CP 2', 'CP 4', 'FP'], ['SP', 'TP1', 'TP2', 'TP4', 'FP']],
     ['other names say nothing', ['Start', 'Bridge', 'End'], [undefined, undefined, undefined]],
-    ['neither do two points of one number', ['SP', 'CP 1 A', 'CP 1 B', 'CP 2'], ['SP', undefined, undefined, 'TP2']],
+    // The right sheet prints CP 3 as TP4 here; asking about it was the bug (review of 2026-12-30).
+    ['two CP points of one number end the numbering', ['SP', 'CP 1', 'CP 2 A', 'CP 2 B', 'CP 3', 'FP'], ['SP', 'TP1', undefined, undefined, undefined, 'FP']],
+    ['two TP points of one number do not', ['SP', 'TP 1 A', 'TP 1 B', 'TP 2', 'FP'], ['SP', undefined, undefined, 'TP2', 'FP']],
     ['a point of another kind does not shift those behind it', ['SP', 'TP 1', 'CP 1', 'TP 2', 'FP'], ['SP', 'TP1', undefined, 'TP2', 'FP']],
     ['no route', [], []],
   ])('%s', (_name, route, labels) => {

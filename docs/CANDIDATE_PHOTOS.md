@@ -574,10 +574,12 @@ wrong order shift everything behind them, and nothing on the sheet looks wrong. 
 sends the expected label (`MapPickEntry.pointLabel`, `waypointLabels` in
 `filedWaypoint.ts`), always by the number in the waypoint's own name (`TP 4`, or `CP 4` on a
 route without any TP) and never by counting: the import leaves out a point it does not know.
-A list sent by an older version says no labels, so its photos are checked only once the
-competition has been opened in Photo Placement again. A point without a photo keeps its place with a "no photo" cell; then nothing is asked. A photo
-whose name says no point, and one added in the editor, is not checked. Only the name
-counts, never where the photo was taken (`docs/RALLY_TP_PHOTOS.md`).
+On a CP route with two points of one number (`CP 1 A`, `CP 1 B`) the numbers from there on
+say nothing about the label, so those photos are not checked. A list sent by an older version
+says no labels, so its photos are checked only once the competition has been opened in Photo
+Placement again. A point without a photo keeps its place with a "no photo" cell; then nothing
+is asked. A photo whose name says no point, and one added in the editor, is not checked. Only
+the name counts, never where the photo was taken (`docs/RALLY_TP_PHOTOS.md`).
 
 The dialog shows the name from the map, so a rename there also reaches photos already on a
 sheet (`applyMapLabels`).

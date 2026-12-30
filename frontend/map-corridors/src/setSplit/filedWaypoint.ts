@@ -44,6 +44,10 @@ function splitPoint(name: string): { point: string; rest: string } | null {
  * at all, and counting then shifted every label behind it, so the question before the PDF
  * called a right sheet wrong (review of 2026-12-30). Two points of one number ("CP 1 A",
  * "CP 1 B") have no label either.
+ *
+ * On a CP route that also ends the numbering: behind CP 1 A and CP 1 B the right sheet
+ * prints CP 2 as TP3, so its number says nothing about the label. On a TP route the numbers
+ * behind keep their label, because a photo of TP 3 printed as TP4 is worth the question.
  */
 export function waypointLabels(waypointNames: readonly string[]): (string | undefined)[] {
   const points = waypointNames.map(name => splitPoint(name)?.point ?? '')
@@ -53,7 +57,13 @@ export function waypointLabels(waypointNames: readonly string[]): (string | unde
     const number = point.startsWith(numbered) ? point.slice(numbered.length) : ''
     return /^\d+$/.test(number) ? `TP${number}` : undefined
   })
-  return labels.map(label => (labels.filter(other => other === label).length === 1 ? label : undefined))
+  const isShared = (label: string | undefined) => labels.filter(other => other === label).length > 1
+  const numberOf = (label: string | undefined) => (label?.startsWith('TP') ? Number(label.slice(2)) : 0)
+  // The lowest shared number of a CP route; Infinity when there is none, and on a TP route.
+  const numbersEnd = numbered === 'cp '
+    ? Math.min(...labels.filter(label => numberOf(label) > 0 && isShared(label)).map(numberOf))
+    : Infinity
+  return labels.map(label => (isShared(label) || numberOf(label) > numbersEnd ? undefined : label))
 }
 
 /**
