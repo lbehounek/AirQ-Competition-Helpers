@@ -250,7 +250,7 @@ describe('the exported KML', () => {
   // The border on the right is in the stored route of precision too, on the track itself.
   it.each([['rally', true], ['precision', false]] as const)('has the corridor lines that %s has on the map', async (discipline, onTheRight) => {
     const { route } = loadCourse(fixture('RED.kml'), discipline)
-    const saveKml = vi.fn(async (_kml: string) => 'C:/course.kml')
+    const saveKml = vi.fn<(kml: string) => Promise<string>>(async () => 'C:/course.kml')
     api.loadOriginalKml.mockResolvedValue({ text: null, expected: false })
     await openCompetition({ discipline, ...route }, { saveKml })
     await click('app.exportKml')
