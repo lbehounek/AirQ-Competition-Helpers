@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { shouldClearActivePhoto, resolveActivePhotoId } from '../activePhoto/activePhoto'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 // Phase 13 (active-photo highlight). Two load-bearing rules:
 //  - the active photo is dropped ONLY when its marker is deleted — NOT on

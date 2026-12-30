@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  getLabelsForDiscipline,
-  PHOTO_LABELS_LETTERS,
-  PHOTO_LABELS_NUMBERS,
-} from '../types/markers'
+import { getLabelsForDiscipline, PHOTO_LABELS_LETTERS, PHOTO_LABELS_NUMBERS } from '@airq/shared-discipline'
 
 // Precision flying rules require photos to be labelled with numbers
 // (1, 2, 3...). Rally / web / legacy stays on letters (A, B, C...).

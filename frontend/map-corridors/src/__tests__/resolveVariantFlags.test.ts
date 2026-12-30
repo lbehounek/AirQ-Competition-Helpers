@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { resolveVariantFlags } from '../photoVariants/resolveVariantFlags'
-import { labelHolders } from '../photoLabels/photoLabels'
-import type { PhotoMarker } from '../types/markers'
+import { labelHolders, type PhotoMarker } from '@airq/shared-route-core'
 
 // Phase 12 (photo variants) — the compare modal's "pick a winner" reducer.
 // This is the feature's headline correctness property: exactly the winner

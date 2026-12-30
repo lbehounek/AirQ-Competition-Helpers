@@ -10,7 +10,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DirectoryHandle, StorageInterface } from '@airq/shared-storage'
-import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
+import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
 
 /** Signature of the mocked hook — declared as a type so the spy's `mock.calls`
  *  stay typed without unused parameter bindings in the implementation. */

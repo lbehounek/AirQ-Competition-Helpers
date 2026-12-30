@@ -3,7 +3,7 @@ import {
   rasterizeGroundMarker,
   rasterizeGroundMarkerSet,
 } from '../utils/groundMarkerPng'
-import type { GroundMarkerType } from '../types/markers'
+import type { GroundMarkerType } from '@airq/shared-route-core'
 
 // JSDOM doesn't fire `img.onload` / `img.onerror` for data-URI sources,
 // which would hang the Promise inside `rasterizeGroundMarker` forever.

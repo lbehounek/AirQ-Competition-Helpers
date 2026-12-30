@@ -22,11 +22,10 @@ import {
   type MapPickEntry,
   type MapPicksFile,
 } from '@airq/shared-handoff'
-import { comparePhotoMarkers, photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
-import { heldLabel } from '../photoLabels/photoLabels'
-import { filedWaypointIndex, waypointLabels } from '../setSplit/filedWaypoint'
-import { partitionPicksByRouteTP, type SetKey } from '../setSplit/partitionPicksBySet'
-import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
+import {
+  comparePhotoMarkers, type CorridorMatch, filedWaypointIndex, heldLabel, partitionPicksByRouteTP,
+  type PhotoMarker, photoMarkerDisplayName, type RouteWaypoint, type SetKey, waypointLabels,
+} from '@airq/shared-route-core'
 import { createSerialQueue } from '../utils/serialQueue'
 
 const FILENAME = MAP_PICKS_FILENAME
@@ -116,7 +115,7 @@ export type SetSplit = {
  * order of the route, and the alphabet is not it: `fp` comes before `sp`. `pointLabel` is
  * the label that point should get; the editor asks before a PDF that prints another one.
  *
- * Used by both App.tsx (scheduling writes) and tests.
+ * Written through `scheduleWriteMarkers`.
  */
 export function buildMapPicks(
   markers: readonly PhotoMarker[],
@@ -361,6 +360,16 @@ export function scheduleWriteMapPicks(
     })
   }
   publishSaveState()
+}
+
+/** Schedule the whole file for the given photos: the picks, and the letters outside them. */
+export function scheduleWriteMarkers(
+  storage: StorageInterface,
+  dir: DirectoryHandle,
+  markers: readonly PhotoMarker[],
+  split: SetSplit,
+): void {
+  scheduleWriteMapPicks(storage, dir, buildMapPicks(markers, split), buildLabelsOutsidePicks(markers))
 }
 
 /**

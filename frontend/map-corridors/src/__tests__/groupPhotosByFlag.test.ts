@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { groupPhotosByFlag } from '../components/groupPhotosByFlag'
-import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
+import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
 
 function pm(over: Partial<PhotoMarker>): PhotoMarker {
   return { id: 'pm', lng: 14, lat: 50, name: 'x.jpg', ...over } as PhotoMarker

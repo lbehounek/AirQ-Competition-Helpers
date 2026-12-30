@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, waitFor } from '@testing-library/react'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 const rec = vi.hoisted(() => ({ map: [] as Record<string, unknown>[] }))
 

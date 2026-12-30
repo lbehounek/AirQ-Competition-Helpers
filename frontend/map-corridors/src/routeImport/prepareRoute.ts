@@ -4,13 +4,10 @@
 // building used to happen after the stored original had already been overwritten
 // (LMC-08, PAR-MC-N02, UX-08, SEC-N04).
 
-import type { Feature, GeoJSON } from 'geojson'
-import { buildPreciseCorridorsAndGates, type DisciplineConfig } from '../corridors/preciseCorridor'
-import { tooManyLinesIn } from '../corridors/buildRouteWaypoints'
-import type { CourseWarning } from '../corridors/courseWarnings'
-import { buildContinuousTrack } from '../corridors/segments'
-import type { ComputedRoute } from '../hooks/useCorridorSessionOPFS'
-import { withoutAppFeatures } from '../kmlExport/appFeatures'
+import type { GeoJSON } from 'geojson'
+import {
+  buildContinuousTrack, computeRoute, type ComputedRoute, type CourseWarning, type DisciplineConfig, withoutAppFeatures,
+} from '@airq/shared-route-core'
 import { parseKml } from '../kmlExport/kmlDom'
 import { readXmlText } from '../parsers/readXmlText'
 
@@ -28,42 +25,6 @@ export type RouteFailureReason = 'read' | 'app' | 'damaged' | 'noTrack' | 'build
 export type PreparedRoute =
   | { ok: true; route: ComputedRoute; warnings: CourseWarning[]; originalKml: string | null; ignoredPins: number }
   | { ok: false; reason: RouteFailureReason; error: unknown }
-
-/** Wrap features for the session, `null` when there are none. */
-const collectionOrNull = (features: Feature[]): GeoJSON | null =>
-  features.length > 0 ? { type: 'FeatureCollection', features } : null
-
-/**
- * Compute everything the session stores for a route. Throws when the geometry
- * cannot be processed. Shared by the import and by the recompute after a change
- * of discipline or of the 1 NM option.
- * What our own export added is left out of the stored route as well, not only of
- * the building: the map would draw the exported corridors as a second track. A
- * session stored before 2026-12-29 is cleaned by its next recompute.
- */
-export function computeRoute(
-  source: GeoJSON,
-  config: DisciplineConfig,
-): { route: ComputedRoute; warnings: CourseWarning[] } {
-  const { route: geojson } = withoutAppFeatures(source)
-  const built = buildPreciseCorridorsAndGates(geojson, config)
-  const exactPoints = collectionOrNull(built.exactPoints)
-  const tooManyLines = tooManyLinesIn(exactPoints, geojson)
-  return {
-    route: {
-      geojson,
-      gates: collectionOrNull(built.gates),
-      points: collectionOrNull(built.points),
-      exactPoints,
-      leftSegments: collectionOrNull(built.leftSegments),
-      rightSegments: collectionOrNull(built.rightSegments),
-    },
-    // First, because it concerns every leg.
-    warnings: tooManyLines === null
-      ? built.warnings
-      : [{ key: 'tooManyLines', count: tooManyLines }, ...built.warnings],
-  }
-}
 
 /**
  * Read, parse, check and build a route file. Never rejects: every failure is a
@@ -88,7 +49,7 @@ export async function prepareRoute(file: File, config: DisciplineConfig): Promis
   }
 
   let geojson: GeoJSON
-  // Photos and ground markers of an earlier export, for the notice in App.tsx.
+  // Photos and ground markers of an earlier export, for the notice in useRouteImport.ts.
   let ignoredPins: number
   try {
     ({ route: geojson, pins: ignoredPins } = withoutAppFeatures(parse(text, file.name)))

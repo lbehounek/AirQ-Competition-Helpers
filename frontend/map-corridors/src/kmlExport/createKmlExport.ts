@@ -2,12 +2,12 @@
 // and what the map shows on top of it. Saving the text is up to the caller.
 
 import type { Feature, GeoJSON } from 'geojson'
-import type { GroundMarker, GroundMarkerType, PhotoMarker } from '../types/markers'
-import { buildPhotoMarkerKmlName } from '../types/markers'
+import {
+  APP_ROLE, buildPhotoMarkerKmlName, type GroundMarker, type GroundMarkerType, type PhotoMarker,
+} from '@airq/shared-route-core'
 import { isMarkerVisibleOnMap } from '../map/photoLayers/markerVisibility'
 import { rasterizeGroundMarkerSet } from '../utils/groundMarkerPng'
 import { appendFeaturesToKML, appPlacemarks } from '../utils/kmlMerge'
-import { APP_ROLE } from './appFeatures'
 import { parseKml } from './kmlDom'
 import { routeToKml } from './routeKml'
 

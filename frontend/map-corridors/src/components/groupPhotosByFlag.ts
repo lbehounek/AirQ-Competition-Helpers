@@ -3,8 +3,7 @@
 // is testable without mounting React.
 
 import { isPickFlag } from '@airq/shared-handoff'
-import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
-import { compareFilenames, compareNoGpsPhotos } from '../types/markers'
+import { compareFilenames, compareNoGpsPhotos, type NoGpsPhoto, type PhotoMarker } from '@airq/shared-route-core'
 
 export interface GroupedPhotos {
   /** Photo markers picked as a TURNING-POINT (`flag === 'pick-turning'`). */

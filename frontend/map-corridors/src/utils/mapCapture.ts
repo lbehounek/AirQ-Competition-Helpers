@@ -3,7 +3,7 @@ import type { LngLatBoundsLike, StyleSpecification } from 'mapbox-gl'
 import type { GeoJSON } from 'geojson'
 import { PRESERVE_DRAWING_BUFFER_OPTIONS } from '../config/drawingBuffer'
 import { groundMarkerSvgString } from '../components/GroundMarkerIcons'
-import type { GroundMarkerType } from '../types/markers'
+import type { GroundMarkerType } from '@airq/shared-route-core'
 import { PRINT_GROUND_ICON_SIZE, PRINT_MARKER_DOT_RADIUS } from './markerSizes'
 
 type OverlayConfig = {

@@ -8,8 +8,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Box, IconButton, Paper, Tooltip, Typography } from '@mui/material'
 import { Close, ExpandLess, ExpandMore } from '@mui/icons-material'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
-import type { NoGpsPhoto } from '../types/markers'
-import { compareNoGpsPhotos, noGpsPhotoDisplayName } from '../types/markers'
+import { compareNoGpsPhotos, type NoGpsPhoto, noGpsPhotoDisplayName } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
 import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 // Reuse the marker edge-pan's eased velocity ramp so the tray's drag-scroll
@@ -18,11 +17,6 @@ import { edgeVelocity } from '../map/useEdgePanDrag'
 
 /** Drag type the map drop handler watches for. Public — MapProviderView imports this. */
 export const NO_GPS_PHOTO_DRAG_TYPE = 'application/x-airq-no-gps-photo'
-
-// The tray sort comparator now lives in `types/markers.ts` so the right-side
-// list (`groupPhotosByFlag`) shares the exact same tie-break order. Re-exported
-// here to keep existing importers (and `componentLogic.test.ts`) stable.
-export { compareNoGpsPhotos } from '../types/markers'
 
 const TRAY_HEIGHT_PX = 116        // 80px thumb + chrome, under the 120px ADR-012 cap
 const THUMB_WIDTH_PX = 96         // 4:3 thumbs in horizontal scroll

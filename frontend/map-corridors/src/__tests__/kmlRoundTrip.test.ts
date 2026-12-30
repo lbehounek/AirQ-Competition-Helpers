@@ -11,12 +11,13 @@ import { existsSync, readdirSync, readFileSync } from 'fs'
 import { basename, join } from 'path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Feature, FeatureCollection, LineString } from 'geojson'
-import { buildCourseMatcher } from '../corridors/courseMatcher'
-import { DISCIPLINE_CONFIGS, findNamedPoints, type Discipline } from '../corridors/preciseCorridor'
-import { buildContinuousTrackWithSources } from '../corridors/segments'
+import { buildCourseMatcher, DISCIPLINE_CONFIGS, type GroundMarker, type PhotoMarker } from '@airq/shared-route-core'
+import { findNamedPoints } from '../../../shared-route-core/src/corridors/preciseCorridor'
+import type { Discipline } from '@airq/shared-discipline'
+import { buildContinuousTrackWithSources } from '../../../shared-route-core/src/corridors/segments'
 import { createKmlExport } from '../kmlExport/createKmlExport'
-import { computeRoute, prepareRoute, type PreparedRoute } from '../routeImport/prepareRoute'
-import type { GroundMarker, PhotoMarker } from '../types/markers'
+import { computeRoute } from '@airq/shared-route-core'
+import { prepareRoute, type PreparedRoute } from '../routeImport/prepareRoute'
 
 // jsdom draws no images; the icons are a matter of groundMarkerPng.test.ts.
 vi.mock('../utils/groundMarkerPng', () => ({
@@ -26,7 +27,7 @@ vi.mock('../utils/groundMarkerPng', () => ({
 }))
 
 const REPO = join(__dirname, '../../../..')
-const COURSES = ['.', 'doc', 'frontend/desktop/e2e/fixtures', 'frontend/map-corridors/src/__tests__/fixtures', 'frontend/map-corridors/src/__tests__/fixtures/gpx']
+const COURSES = ['.', 'doc', 'frontend/desktop/e2e/fixtures', 'frontend/shared-route-core/__tests__/fixtures', 'frontend/shared-route-core/__tests__/fixtures/gpx']
   .map(dir => join(REPO, dir))
   .filter(existsSync)
   .flatMap(dir => readdirSync(dir).filter(f => /\.(kml|gpx)$/i.test(f)).map(f => join(dir, f)))
@@ -146,7 +147,7 @@ describe('KML round trip (2026-12-29)', () => {
     ['drawn and stored at random', (lines) => [...lines]
       .sort((a, b) => shuffleKey(a) - shuffleKey(b)).map((line, i) => (i % 2 ? turned(line) : line))],
   ])('keeps dashed legs %s', async (_how, rearrange) => {
-    const { route } = await load(readFileSync(join(__dirname, 'fixtures/MZB_2026_RED.kml'), 'utf-8'), 'MZB.kml', 'rally')
+    const { route } = await load(readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/MZB_2026_RED.kml'), 'utf-8'), 'MZB.kml', 'rally')
     const { features } = route.geojson as FeatureCollection
     const isLine = (f: Feature) => f.geometry?.type === 'LineString'
     const source: Loaded = {
@@ -184,7 +185,7 @@ describe('KML round trip (2026-12-29)', () => {
   })
 
   it('keeps the names, notes and heights of a GPX', async () => {
-    const source = await load(readFileSync(join(__dirname, 'fixtures/gpx/course.gpx'), 'utf-8'), 'course.gpx', 'rally')
+    const source = await load(readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/gpx/course.gpx'), 'utf-8'), 'course.gpx', 'rally')
     expect(source.originalKml).toBeNull()
     const { kml } = await exported(source, false, 'rally')
     const again = await load(kml, 'export.kml', 'rally')
@@ -198,7 +199,7 @@ describe('KML round trip (2026-12-29)', () => {
   })
 
   it('has the corridors of the map in a file built from the route, and adds none to a foreign file', async () => {
-    const source = await load(readFileSync(join(__dirname, 'fixtures/RED.kml'), 'utf-8'), 'RED.kml', 'rally')
+    const source = await load(readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/RED.kml'), 'utf-8'), 'RED.kml', 'rally')
     const built = names((await exported(source, false, 'rally')).kml)
     expect(built.filter(n => n === '5NM-after-SP→TP 1')).toHaveLength(2)
     expect(built.filter(n => n === 'gate')).toHaveLength(count(source.route.gates))
@@ -215,16 +216,16 @@ describe('KML round trip (2026-12-29)', () => {
 
   it.each([
     ['damaged', '<kml><Document>'],
-    ['a GPX saved as .kml', readFileSync(join(__dirname, 'fixtures/gpx/course.gpx'), 'utf-8')],
+    ['a GPX saved as .kml', readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/gpx/course.gpx'), 'utf-8')],
   ])('builds the file from the route when the original is %s', async (_what, originalKml) => {
-    const source = await load(readFileSync(join(__dirname, 'fixtures/RED.kml'), 'utf-8'), 'RED.kml', 'rally')
+    const source = await load(readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/RED.kml'), 'utf-8'), 'RED.kml', 'rally')
     const result = await exported({ ...source, originalKml }, true, 'rally')
     expect(result.fromOriginal).toBe(false)
     expect(course(await load(result.kml, 'x.kml', 'rally'), 'rally')).toEqual(course(source, 'rally'))
   })
 
   it('does not take a GPX saved as .kml for a KML original', async () => {
-    const gpx = readFileSync(join(__dirname, 'fixtures/gpx/course.gpx'), 'utf-8')
+    const gpx = readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/gpx/course.gpx'), 'utf-8')
     expect((await load(gpx, 'course.kml', 'rally')).originalKml).toBeNull()
   })
 
@@ -235,7 +236,7 @@ describe('KML round trip (2026-12-29)', () => {
     ['UTF-8 without a declaration', null, [...new TextEncoder().encode('Žďár')]],
   ])('keeps Czech letters of a file in %s', async (_what, encoding, name) => {
     const ascii = (text: string) => new TextEncoder().encode(text)
-    const [head, tail] = readFileSync(join(__dirname, 'fixtures/RED.kml'), 'utf-8')
+    const [head, tail] = readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/RED.kml'), 'utf-8')
       .replace(/<\?xml[^>]*\?>\s*/, '').split('<name>TP 1</name>')
     const file = new File([
       ascii(encoding ? `<?xml version="1.0" encoding="${encoding}"?>\n` : ''), ascii(head),
@@ -250,7 +251,7 @@ describe('KML round trip (2026-12-29)', () => {
   })
 
   it('leaves out rejected photos', async () => {
-    const source = await load(readFileSync(join(__dirname, 'fixtures/RED.kml'), 'utf-8'), 'RED.kml', 'rally')
+    const source = await load(readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures/RED.kml'), 'utf-8'), 'RED.kml', 'rally')
     const { kml } = await createKmlExport({
       originalKml: null, route: source.route.geojson, corridorLines: [], groundMarkers: [], docName: 'x',
       markers: [photo('r', 'zamitnuta.jpg', 14, 50, { photoId: 'r.jpg', flag: 'reject' }), photo('k', 'nechana.jpg', 14, 50, { photoId: 'k.jpg' })],

@@ -1,5 +1,5 @@
 import { groundMarkerSvgInner } from '../components/GroundMarkerIcons'
-import type { GroundMarkerType } from '../types/markers'
+import type { GroundMarkerType } from '@airq/shared-route-core'
 
 /**
  * Rasterize a ground-marker SVG to a PNG data URI.

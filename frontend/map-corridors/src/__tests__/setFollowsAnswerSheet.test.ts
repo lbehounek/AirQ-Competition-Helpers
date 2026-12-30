@@ -6,10 +6,9 @@
 import { describe, expect, it } from 'vitest'
 import { basename } from 'path'
 import { buildMapPicks } from '../handoff/mapPicksWriter'
-import { listRouteTpOptions } from '../setSplit/partitionPicksBySet'
-import type { PhotoMarker } from '../types/markers'
-import { buildCourse, courseFiles, readCourseFile } from './helpers/courseMatcher'
-import { samplesAlongCourse } from './helpers/courseSamples'
+import { listRouteTpOptions, type PhotoMarker } from '@airq/shared-route-core'
+import { buildCourse, courseFiles, readCourseFile } from '../../../shared-route-core/__tests__/support/courseMatcher'
+import { samplesAlongCourse } from '../../../shared-route-core/__tests__/support/courseSamples'
 
 /** Points beside the track, in metres to the east and north: on it, inside a corridor, and outside. */
 const OFFSETS_M = [-450, -250, -100, 0, 100, 250, 450]

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { decideCompareOrSelect } from '../map/compareSelection'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 // The ≤cap / >cap / too-few branching behind the cluster pill and the floating
 // Compare bar. These boundaries (especially "exactly the cap opens the modal,

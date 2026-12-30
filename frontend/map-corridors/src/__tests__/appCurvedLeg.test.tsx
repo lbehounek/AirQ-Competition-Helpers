@@ -9,10 +9,10 @@ import type { MapPicksFile } from '@airq/shared-handoff'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
 import { polygon } from '@turf/helpers'
 import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon'
-import { distanceToPolylineM } from '../corridors/polylineDistance'
-import { calculateDistance } from '../corridors/segments'
+import { distanceToPolylineM } from '../../../shared-route-core/src/corridors/polylineDistance'
+import { calculateDistance } from '@airq/shared-route-core'
+import { fixture, loadCourse } from '../../../shared-route-core/__tests__/support/courseMatcher'
 import { _resetMapPicksWriterForTests } from '../handoff/mapPicksWriter'
-import { fixture, loadCourse } from './helpers/courseMatcher'
 
 const rec = vi.hoisted(() => ({ map: [] as Record<string, unknown>[], panel: [] as Record<string, unknown>[] }))
 vi.mock('../map/MapProviderView', () => ({

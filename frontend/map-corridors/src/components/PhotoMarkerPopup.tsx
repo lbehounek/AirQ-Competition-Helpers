@@ -9,8 +9,8 @@ import FlagIcon from '@mui/icons-material/Flag'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
 import { useI18n } from '../contexts/I18nContext'
 import { usePhotoThumbUrl } from './usePhotoThumbUrl'
-import type { PhotoFlag, PhotoLabel } from '../types/markers'
-import { ALL_PHOTO_LABELS } from '../types/markers'
+import type { PhotoFlag } from '@airq/shared-route-core'
+import { ALL_PHOTO_LABELS, type PhotoLabel } from '@airq/shared-discipline'
 
 export interface PhotoMarkerPopupProps {
   photoId: string

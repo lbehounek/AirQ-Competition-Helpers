@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { computeRenamedPhoto } from '../hooks/useCorridorSessionOPFS'
-import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
+import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
 
 const marker = (photoId: string, name: string, displayName?: string): PhotoMarker => ({
   id: `m-${photoId}`,

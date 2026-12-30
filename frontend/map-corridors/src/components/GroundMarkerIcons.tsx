@@ -1,5 +1,5 @@
 import React from 'react'
-import type { GroundMarkerType } from '../types/markers'
+import type { GroundMarkerType } from '@airq/shared-route-core'
 
 // FAI precision flying canvas shapes — inline SVG components from official rules
 // Each SVG uses viewBox="0 0 100 100", black strokes, no fill

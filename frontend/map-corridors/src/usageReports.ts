@@ -6,7 +6,7 @@ import { countBucket, track, trackOnce, type GroundSign, type UsageEvents } from
 import type { MapStyleId } from './config/mapProviders'
 import type { ImportFailure } from './photoImport/types'
 import type { RouteFailureReason } from './routeImport/prepareRoute'
-import type { GroundMarker, GroundMarkerType, NoGpsPhoto, PhotoFlag, PhotoMarker } from './types/markers'
+import type { GroundMarker, GroundMarkerType, NoGpsPhoto, PhotoFlag, PhotoMarker } from '@airq/shared-route-core'
 
 type RouteFormat = UsageEvents['route_imported']['format']
 type RouteRefusal = UsageEvents['route_refused']['reason']

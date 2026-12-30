@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { groupKeyForPhotoId } from '../components/PhotoListPanel'
 import { groupPhotosByFlag } from '../components/groupPhotosByFlag'
-import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
+import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
 
 // Phase 13 (active-photo highlight). `groupKeyForPhotoId` drives the
 // auto-expand of the active photo's group when its marker is clicked on the

@@ -12,7 +12,7 @@
 
 import { useMemo } from 'react'
 import { Layer, Source } from '../../mapEngine'
-import type { PhotoMarker } from '../../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 import { buildDashedLineFeatures, buildGhostFeatures } from './captureFeatures'
 
 const GHOST_SOURCE_ID = 'photo-ghost-dots'

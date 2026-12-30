@@ -1,0 +1,60 @@
+import { useCallback, useRef, useState } from 'react'
+import { reportLeaveChoice } from '../usageReports'
+
+/** Where the map can be left for. */
+export type LeaveTarget = 'home' | 'editor'
+
+/**
+ * Leaving for the menu or the editor: save first, and when that fails, stay and let the
+ * user decide. `navigateTo` opens the page without any further saving.
+ */
+export function useLeaving({ saveEverything, navigateTo }: {
+  saveEverything: () => Promise<boolean>
+  navigateTo: (target: LeaveTarget) => void
+}) {
+  // `leavingTo` covers the wait for the last save; `leaveTarget` is set when that
+  // save failed and the user has to decide.
+  const [leavingTo, setLeavingTo] = useState<LeaveTarget | null>(null)
+  const [leaveTarget, setLeaveTarget] = useState<LeaveTarget | null>(null)
+  // Set once the user has chosen to leave without saving, so the browser does
+  // not ask the same question again (see the `beforeunload` effect in App.tsx).
+  const leavingUnsavedRef = useRef(false)
+
+  /**
+   * Save, then leave. When saving fails, stay and ask: the editor would open
+   * against stale picks, and edits made since the last good save would be lost
+   * (STO-20, UX-N11).
+   */
+  const leaveFor = useCallback(async (target: LeaveTarget) => {
+    setLeavingTo(target)
+    const saved = await saveEverything()
+    // Reset even when navigating: the browser may restore this very page from its
+    // back/forward cache, and the buttons must work then.
+    setLeavingTo(null)
+    setLeaveTarget(saved ? null : target)
+    if (saved) navigateTo(target)
+  }, [saveEverything, navigateTo])
+
+  /** The answers to the question after a failed save; null while there is none. */
+  const unsavedChoices = leaveTarget && {
+    onStay: () => {
+      reportLeaveChoice('stay')
+      setLeaveTarget(null)
+    },
+    onRetry: () => {
+      reportLeaveChoice('retry')
+      void leaveFor(leaveTarget)
+    },
+    onLeave: () => {
+      reportLeaveChoice('leave')
+      leavingUnsavedRef.current = true
+      setLeaveTarget(null)
+      navigateTo(leaveTarget)
+    },
+  }
+
+  /** Whether the user has chosen to leave without saving. */
+  const leavesUnsaved = useCallback(() => leavingUnsavedRef.current, [])
+
+  return { leavingTo, leaveFor, unsavedChoices, leavesUnsaved }
+}

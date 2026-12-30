@@ -4,9 +4,10 @@
 //
 // Extracted from App.tsx so this can be pinned by a unit test without OPFS.
 
-import type { PhotoFlag, PhotoLabel, PhotoMarker } from '../types/markers'
-import { isMeasurablePhoto } from '../corridors/measurableMarkers'
-import { applyPhotoFlag, assignLabel, heldLabel } from '../photoLabels/photoLabels'
+import {
+  applyPhotoFlag, assignLabel, heldLabel, isMeasurablePhoto, type PhotoFlag, type PhotoMarker,
+} from '@airq/shared-route-core'
+import type { PhotoLabel } from '@airq/shared-discipline'
 
 /**
  * Markers after the comparison.

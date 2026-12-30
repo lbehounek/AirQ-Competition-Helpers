@@ -43,7 +43,8 @@ Will be used to generate relay instructions for construction, which is feasible 
 │   ├── landing/                # Start page of the web and of the Windows app (competitions)
 │   ├── desktop/                # Windows app (Electron)
 │   ├── competitions/           # Competition list logic shared with the start page
-│   └── shared-*/               # Code shared by the apps
+│   ├── shared-route-core/      # Course calculations: corridors, gates, answer sheet (no browser)
+│   └── shared-*/               # Other code shared by the apps
 ├── relay/                      # Usage statistics of the web: one PHP file and its tests
 ├── scripts/                    # Web build, deployment and repository checks
 ├── deployment/                 # Superseded rsync scripts (do not use)

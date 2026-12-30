@@ -2,11 +2,11 @@
 // dedup; see docs/photo-map-culling/ for the pipeline as a whole.
 //
 // WHY THIS EXISTS
-// The dropzone (App.tsx `onDrop`) and the hidden file input both stay live for
+// The dropzone (`useFileDrop`) and the hidden file input both stay live for
 // the whole duration of an import — nothing is disabled, only a progress bar
 // appears. Organizers re-drop, because a 200-photo batch spends seconds on EXIF
 // + thumbnail + SHA-1 work before a single marker shows up. Two overlapping
-// `handlePhotoFiles` runs each built their ADR-020 dedup set before the other
+// `importPhotos` runs each built their ADR-020 dedup set before the other
 // committed, so the same file was imported twice under two random `pm-` ids:
 // two blobs, two thumbs, two markers, two rows in the editor handoff.
 //

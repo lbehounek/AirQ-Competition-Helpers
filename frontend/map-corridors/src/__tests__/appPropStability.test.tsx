@@ -86,7 +86,7 @@ vi.mock('../hooks/useCorridorSessionOPFS', () => ({
 }))
 
 import App from '../App'
-import { DEFAULT_GROUND_MARKER_TYPE } from '../types/markers'
+import { DEFAULT_GROUND_MARKER_TYPE } from '@airq/shared-route-core'
 
 const POPULATED = {
   id: 's', version: 1, createdAt: '', updatedAt: '', mapStyleId: 'mapbox-streets',
