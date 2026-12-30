@@ -155,8 +155,8 @@ selected**, **Neutral**, **Rejected**, **No GPS**. You can:
   follows it into the editor without touching the original filename.
 - **Delete** a photo from the competition (✕). If the Photo Editor has it on a sheet, it
   stays there with its picture, but it has no label from the map any more. If it only
-  waits in Candidates, it disappears from there too. The question before deleting says
-  which of these applies.
+  waits in Candidates, it disappears from there too; a photo you put there yourself from
+  a sheet stays. The question before deleting says which of these applies.
 
 ### 3.5 Map keyboard controls
 
@@ -278,10 +278,15 @@ says how many and stays until you close it or solve it. Take off the photo that 
 not belong there and drag the waiting one to its place, or remove the turning-point
 mark of the extra photo on the map.
 
+A message above the sheets also lists **track photos from the map** that are on no sheet.
+Drag them from Candidates onto a sheet, or delete them in Candidates if you do not want to
+print them. Photos you put into Candidates yourself are not listed.
+
 If you **change the split** back in Map Corridors and return, the photos whose set has
 changed move to the other sheet, **with their crop and label**. A photo you placed by
 hand stays where you put it until its set changes on the map. When the other sheet is
-full, the photo stays where it is and a message names it.
+full, the photo stays where it is and a message names it. When the changed split makes room
+on a sheet, a photo from the map that waited for it in Candidates is added there.
 
 **When the map changes something on the sheets**, a message above them lists it: photos
 added, moved or taken off, and labels that have shifted. Look at the sheets and click
@@ -323,7 +328,10 @@ Use **Add photos** to import directly into the editor (duplicates are skipped).
 A photo from the map that you remove from a sheet or from Candidates does not come back
 by itself. A line under Candidates says which photos you have removed; **Return to
 Candidates** brings them back with their edits. When you stop sending such a photo from
-the map and choose it there again later, it comes back as well.
+the map and choose it there again later, it comes back as well. A removal is about the kind
+of sheet you removed the photo from: if a track photo is marked as a turning point on the
+map, it moves to the turning-point sheet by itself, with its edits. It works the other way
+round too.
 
 ### 4.5 Export the PDF
 
@@ -337,7 +345,9 @@ sheets, the PDF is not made yet: compare the listed changes with the sheets, cli
 **Checked** and export again. The PDF also waits while photos you have just added are being
 checked and saved.
 
-**Track photos:** the editor checks the labels. A list of photos appears when:
+**Track photos:** the editor asks when a track photo chosen on the map is missing on the
+sheets, because it waits in **Candidates** or lies on a turning-point sheet. Then it checks
+the labels. A list of photos appears when:
 
 - a label is on more than one photo, or a photo has none,
 - a label from the map is not in the answer sheet of this discipline,
@@ -369,7 +379,8 @@ then says what to check.
   the menu or to photo placement, the editor asks first.
 - The two tools hand off through a single `map-picks.json` file per competition
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
-  removes it from Candidates on the next sync. A photo already on a sheet stays there.
+  removes it from Candidates on the next sync. A photo already on a sheet, or put aside
+  from one into Candidates, stays there.
 - No backend, no account, no internet (beyond map tiles) is required.
 
 ---
@@ -398,6 +409,7 @@ then says what to check.
 | A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until as many are left as the warning says (10, or 9 for turning points in Precision); PDF export is blocked until then so that no photo goes missing. |
 | *"The photos from set 2 were returned to Candidates"* | Precision has only one set, and photos in set 2 were neither visible nor printed. They are now in **Candidates** with their edits; drag onto the sheet those that belong there. |
 | *"A turning-point page takes at most 9 photos …"* (10 in Rally), or the question *"Photos from the map are missing on the sheet"* before the PDF | More photos are marked as turning points on the map than fit on the sheet, and the last photo on the sheet would be printed as FP. Swap the photos, or remove the turning-point mark of the extra ones on the map and return to the editor. The question also comes when a turning-point photo lies on a track sheet: drag it to Candidates and then onto the turning-point sheet. |
+| *"Track photos from the map are missing on the sheets"* before the PDF | Some photos chosen on the map as track photos are on no track sheet, mostly because they did not fit. The question says where they are. Drag them onto a sheet, or delete in Candidates those you do not want to print. |
 | *"The photos on the sheets have changed to match the map"* and the PDF is not created | Something was changed on the map in the meantime. Compare the listed changes with the sheets and click **Checked**, then export again. |
 | *"The PDF was not created yet: the photos on the sheets have changed meanwhile"* | The sheets changed while the PDF was being prepared, for example because photos you had added got on them. Check them and export again. |
 | A photo chosen on the map is missing in the editor | You may have removed it there. Look at the line with removed photos under **Candidates** and click **Return to Candidates**. |

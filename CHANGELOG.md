@@ -116,6 +116,13 @@ new desktop release.
 - **Photo Editor:** a photo from the map that you removed came back at the next visit or
   right before the PDF. It now stays removed. A line under Candidates says which photos
   you removed and can return them with their edits.
+- **Photo Editor:** a photo removed from the track sheet that is a turning point on the map
+  comes to the turning-point sheet by itself, with its edits, and the other way round.
+- **Photo Editor:** a photo picked on the map at the same time as the split was changed could
+  stay in Candidates, although its sheet had free places. It is now placed after the others
+  have moved.
+- **Photo Editor:** a photo put aside from a sheet into Candidates stays there when it is
+  deleted or no longer picked on the map. It used to disappear with its picture.
 - **Photo Editor:** a photo you moved to the other set by hand was moved back, or put into
   Candidates, when the map had a split. It now moves only when its set changes on the map,
   and never leaves its sheet because the other one is full.
@@ -157,6 +164,9 @@ new desktop release.
   from the answer sheet are listed, and you decide whether to go back or to export anyway.
   The list also has photos that were changed to turning-point photos on the map, and photos
   added in the editor that would print the label of a marker on the map.
+- **Photo Editor, track photos:** when a track photo picked on the map is on no sheet, a
+  message says so and the editor asks before the PDF. It used to be left out without a word.
+  Photos you put aside or removed yourself are not asked about.
 - **Photo Editor, turning points:** the editor asks when a photo marked on the map as a
   turning point is not on the sheet, because the last photo there is always printed as FP.
   It also asks about photos on the sheet that are no longer turning points on the map.

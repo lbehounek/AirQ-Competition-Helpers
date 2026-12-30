@@ -185,7 +185,7 @@ text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
 |---|---|---|
 | Tray thumb | Empty slot | Promote: insert at slot index, shift others; clear flag |
 | Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as a pick; tray photo takes the slot, flag cleared |
-| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos) |
+| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos, and `keptOff`) |
 | Slot photo | Slot (same set) | Existing reorder behavior, unchanged |
 | Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
 | Tray thumb | Tray | No-op in v1 (manual sort deferred) |
@@ -266,8 +266,24 @@ in the tray.
 - It also lists the opposite: map photos **on the turning-point sheet that the map does
   not mark as turning points** any more, because they are track photos now, not picked or
   deleted (2026-12-29). They would be printed as TPn. Only once a sync has read the map.
+- And it counts photos **taken off a track sheet** that are turning points on the map
+  now, should the sync fail to bring them over (their picture cannot be read).
 - Photos the user added themselves are not counted: nobody said that they belong
-  on the sheet. The track PDF is not held back.
+  on the sheet.
+
+**Track photos that are on no sheet are announced too** (2026-12-29,
+`findWaitingTrackPhotos`, `WaitingTrackPhotos.tsx`). Their letters do not shift, but the
+answer sheet has a line for a photo the crews never got, and the clean-up after the PDF
+offered to delete it as unused.
+
+- **Message** above the track sheets with the file names, until closed or solved.
+- **Question before a track PDF**: photos in Candidates, photos still lying on a
+  turning-point sheet although the map has made them track photos, and photos taken off
+  such a sheet that the sync could not bring over. It comes before the question about
+  labels, and its answer holds while that one is asked.
+- **Not a photo the user put aside himself** from a track sheet. A candidate of a
+  session from before 2026-12-29 does not say who put it there, so it is asked about;
+  deleting it in Candidates ends that.
 
 **Designated sheet — `MapPickEntry.set`.** When the user marks a *set-break
 turning point* in map-corridors, each pick crosses the handoff with an explicit
@@ -283,7 +299,12 @@ a later change of the split, see the next section. Full design:
 Until 2026-12-29 every sync compared "what the map wants" with "what is here" and
 corrected the difference, so decisions made in the editor were undone, mostly by the
 sync right before the PDF. The rules now live in `utils/mapSyncRules.ts`; the session
-remembers what they need in two optional fields.
+remembers what they need in two optional fields and one mark on a photo.
+
+**`keptOff`: whose decision it is that a photo is on no sheet** (`utils/mapWaiting.ts`).
+A photo from the map that the user moves to Candidates or removes carries the kind of
+sheet it was about, `track` or `turningpoint`. In Candidates no mark means that the photo
+only found no room. Placing the photo clears it.
 
 **Removed stays removed** (`session.removedMapPhotos`). A map photo the user removes
 from a sheet or from Candidates, the clean-up after the PDF included, is not imported
@@ -297,8 +318,19 @@ Candidates can return it with its crop and adjustments.
   the map does not send it any more. That removal is final.
 - A row of `map-picks.json` that is damaged but names its photo counts as sent. It
   neither ends the memory nor takes the photo out of Candidates.
+- **It is about one kind of sheet.** When the map makes a turning point of a photo removed
+  as a track photo, or the other way round, before or after the removal, the memory ends
+  and the photo is imported to the other sheets with its edits. It used to be missing
+  there without a word, and the photo before it was printed as FP. A photo deleted in
+  Candidates was removed as what the map says it is, except when it had been taken off a
+  sheet of the kind on screen: that is the same decision in two steps.
 - The sync itself takes photos out of Candidates by `dropUnsentCandidate`, which is not
   a removal by the user.
+
+**Put aside stays in Candidates.** The sync takes a photo out of Candidates when the map
+stops sending it, and its picture is deleted with it. Not one that has been on a sheet
+(`wasOnSheet`): there it would have stayed, as the question before deleting on the map
+says. It loses its category and is kept until the user deletes it.
 
 **Placed by hand stays** (`session.mapPicks`: per photo `sent`, `wanted`, `applied`).
 The split on the map moves a placed photo only when its wish has changed since it was
@@ -310,6 +342,12 @@ last carried out.
 - A photo never leaves its sheet because the wanted one is full. It stays, and a message
   names it; "Leave them here" settles it. When room appears first, the next sync moves it.
   "No photo" cells count as occupied.
+- **The photos that are here move first, new ones are imported after them.** The other way
+  round a photo picked together with a changed split found its sheet still full, went to
+  Candidates and stayed there next to free places (2026-12-29).
+- A photo that waits in Candidates for want of room gets on its sheet when the *map* makes
+  some, by moving others away or by wanting another sheet for it: one chance per change.
+  Room the user makes is his, he may want it for another photo.
 - Only the sheets on screen follow. The change of the others stays noted and is carried
   out when they are shown (the sync runs again on `session.mode`). Precision moves nothing.
 
@@ -362,7 +400,7 @@ many. They do not go to set 1: only the user knows their place on the sheet.
 - **"No photo" cells stay** in set 2: they cannot live in the tray.
 - **`returnedFromSet2`** marks the moved photos until they are placed again. The map
   sync removes `pm-` tray photos that the map no longer sends; without the mark it
-  would delete a photo that had been safe on its sheet. When the map no longer sends
+  would delete a photo that had been safe on its sheet, as with `keptOff`. When the map no longer sends
   such a photo, only its category is dropped (it becomes a plain `pick`), so that it is
   not announced as a turning point of the map any more.
 
@@ -386,7 +424,8 @@ without the photo, then asks the session of the other one (`photoHolders.ts` in
 `@airq/shared-handoff`):
 
 - The map keeps the file while the editor has the photo on a sheet of any mode, in
-  Candidates or among the removed ones. Its question before deleting says which.
+  Candidates or among the removed ones. Its question before deleting says which, and
+  whether the photo stays in Candidates because it was put aside from a sheet.
 - The editor keeps it while the map has the photo, picked or not.
 - A session that is missing or unreadable proves nothing: the file stays. So does it when
   the map was started over after a damaged session, because the copy of that one may
@@ -472,8 +511,8 @@ photo; the grid, the edit dialog and the PDF only show its result.
 
 **What the export button does, in this order** (`handleGeneratePDF` in `AppApi.tsx`).
 Everything after step 1 looks at the session as it is AFTER the sync, never at the
-one on screen when the button was clicked. At most one question is asked, because
-steps 4 and 5 concern different sheets.
+one on screen when the button was clicked. Turning-point sheets get at most one question,
+track sheets at most two, one after the other.
 
 1. Read `map-picks.json` once more (`useMapPicksSync`).
 2. A set holds more photos than its page has cells: refuse.
@@ -484,7 +523,9 @@ steps 4 and 5 concern different sheets.
    photos is free; the letters of photos added in the editor are compared.
 4. Turning-point sheets: ask when a photo that the map marks as a turning point is
    not on them, or one it does not mark is, see "Turning points that do not fit are announced".
-5. Track sheets: ask about the labels (`utils/findLabelProblems.ts`), see below.
+5. Track sheets: ask when a track photo of the map is on no track sheet, see "Track photos
+   that are on no sheet are announced too".
+6. Track sheets: ask about the labels (`utils/findLabelProblems.ts`), see below.
 
 "Export anyway" starts again from step 1 and passes only if the list the user agreed
 to is still the same. If the file cannot be read, the PDF is made and a warning says so.
