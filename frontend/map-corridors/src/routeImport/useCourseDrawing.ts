@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { GeoJSON } from 'geojson'
 import type { DisciplineConfig } from '@airq/shared-route-core'
 import { drawingToGeojson, isSameCourse, type CourseDrawing, type SettledDrawing } from '@airq/shared-route-network'
@@ -43,7 +43,8 @@ export function useCourseDrawing({
   // The drawing was used, or a file dropped on it has replaced the course. A draft nobody
   // agreed to lose is still there, so this never throws work away.
   const isStale = opened !== null && opened.geojson !== geojson
-  useEffect(() => { if (isStale) closeDrawing() }, [isStale, closeDrawing])
+  // Not only hidden: going back brings the same course, and it would open again by itself.
+  if (isStale) setOpened(null)
 
   const onDraft = useCallback(async (drawing: CourseDrawing): Promise<boolean> => {
     // The last search may end just after the course was replaced; its draft is no longer wanted.

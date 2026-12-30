@@ -48,6 +48,11 @@ test('a correct bundle passes', () => {
   assert.deepEqual(check(bundle()), []);
 });
 
+// 2026-12-31: the build stopped by chance, whenever a hash happened to end in t.
+test('a script whose hash ends in t is not the page script', () => {
+  assert.deepEqual(check(bundle({ 'index.html': PAGE(TAG, '<script src="/assets/index-DPmfbPWt.js"></script>') })), []);
+});
+
 describe('one broken thing is reported', () => {
   const cases = {
     'a page without the tag': [{ 'photo-helper/index.html': PAGE('') }, /photo-helper\/index\.html: has 0/],

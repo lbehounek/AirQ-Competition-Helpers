@@ -56,7 +56,8 @@ function pageProblems(html) {
   const problems = [];
   const count = html.split(PAGE_TAG).length - 1;
   if (count !== 1) problems.push(`has ${count} page tags, expected 1`);
-  if ((html.match(/t\.js/g) ?? []).length !== 1) problems.push('refers to t.js outside the exact tag');
+  // Not `index-DPmfbPWt.js`: the hash of a script may end in t as well.
+  if ((html.match(/(?<![\w-])t\.js/g) ?? []).length !== 1) problems.push('refers to t.js outside the exact tag');
   const appScript = html.indexOf('type="module"');
   if (appScript >= 0 && html.indexOf(PAGE_TAG) > appScript) problems.push('loads the app before the page tag');
   if (html.includes('<!--')) problems.push('contains an HTML comment');
