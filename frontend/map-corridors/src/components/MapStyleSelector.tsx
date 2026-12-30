@@ -6,6 +6,7 @@ import {
   Paper,
   MenuList,
   MenuItem,
+  ListItemIcon,
   ClickAwayListener,
   Grow,
   Box,
@@ -109,6 +110,7 @@ export const MapStyleSelector: React.FC<Props> = ({
                     onClick={() => handleMenuSelect(s.id)}
                     sx={{ fontSize: '0.8125rem', minWidth: 140 }}
                   >
+                    <ListItemIcon>{category === 'Streets' ? <Signpost fontSize="small" /> : <SatelliteAlt fontSize="small" />}</ListItemIcon>
                     {s.label}
                   </MenuItem>
                 ))}
