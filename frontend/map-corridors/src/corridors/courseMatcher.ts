@@ -39,12 +39,15 @@ export type CourseMatcher = {
 
 /** The lines of a stored collection by the name of their corridor, as plain [lng, lat] pairs. */
 function sidesByCorridor(collection: GeoJSON | null | undefined): Map<string, LonLat[]> {
-  type Side = { properties?: { segment?: string } | null; geometry?: { coordinates?: unknown[][] } | null }
+  type Side = { properties?: { segment?: string } | null; geometry?: { coordinates?: unknown[] } | null }
   const sides = new Map<string, LonLat[]>()
   for (const side of (collection as unknown as { features?: Side[] } | null)?.features ?? []) {
     const name = side.properties?.segment
     if (!name) continue
-    sides.set(name, (side.geometry?.coordinates ?? []).map((c): LonLat => [Number(c[0]), Number(c[1])]))
+    // Runs while the page renders, so one point that is none (`null` in an opened file)
+    // must not throw: the competition could never be shown again (2026-12-30).
+    const points = (side.geometry?.coordinates ?? []).filter((c): c is unknown[] => Array.isArray(c))
+    sides.set(name, points.map((c): LonLat => [Number(c[0]), Number(c[1])]))
   }
   return sides
 }
