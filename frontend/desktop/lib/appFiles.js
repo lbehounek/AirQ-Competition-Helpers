@@ -18,14 +18,22 @@ const APP_FOLDERS = {
 };
 
 /**
+ * Folders of an app that hold only files, so an address in them is never a route.
+ * - `assets`: Vite's content-hashed bundles. A missing one means a stale cached
+ *   index.html asks for a file a later build renamed. Handing it index.html would
+ *   answer a <script src> with HTML and a 200, and the page would die on
+ *   "Unexpected token '<'", far from the cause.
+ * - `course-data`: map data of course drawing. The app has to tell "not there" from
+ *   data, and says so to the user (2026-12-30).
+ */
+const FILE_FOLDERS = ['assets', 'course-data'];
+
+/**
  * Resolve an `app://` address to an absolute path on disk.
  *
  * Returns null, which the caller answers with a 404, for an unknown app and for a
- * missing file under `<app>/assets/`. That is where Vite's content-hashed bundles
- * live: a missing one means a stale cached index.html asks for a file a later
- * build renamed. Handing it index.html would answer a <script src> with HTML and
- * a 200, and the page would die on "Unexpected token '<'", far from the cause.
- * Every other miss gets that app's index.html, so client-side routes keep working.
+ * missing file in one of the FILE_FOLDERS. Every other miss gets that app's
+ * index.html, so client-side routes keep working.
  *
  * @param {string} requestUrl the full `app://…` address
  * @param {{ resourcePath: string, isDev: boolean }} where
@@ -46,7 +54,7 @@ function resolveAppUrl(requestUrl, { resourcePath, isDev }) {
   if (!filePath.startsWith(baseDir + path.sep)) return indexHtml;
 
   if (fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) return filePath;
-  return url.startsWith(`${appName}/assets/`) ? null : indexHtml;
+  return FILE_FOLDERS.some((folder) => url.startsWith(`${appName}/${folder}/`)) ? null : indexHtml;
 }
 
 module.exports = { APP_FOLDERS, resolveAppUrl };

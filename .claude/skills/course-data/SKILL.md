@@ -1,0 +1,122 @@
+---
+name: course-data
+description: Make, publish and refresh the map data of course drawing (roads, field roads, rivers, railways, power lines and airspace as static files). Use when the airspace or the map data should be newer, when a build of map-corridors says that the map data are not published, not on GitHub or not the ones the manifest names, or when working on scripts/route-network or scripts/fetch-course-data.mjs.
+---
+
+# Map data of course drawing
+
+Too large for git, so git holds only a manifest and every build downloads one archive.
+
+```
+scripts/route-network/   filter_osm.py -> build_network.py ->\
+                         build_airspace.py ------------------> pack_archive.mjs
+   -> course-data-<version>.tar      asset of the GitHub Release course-data-<version>
+   -> course-data.json               the manifest, frontend/map-corridors/course-data.json
+
+pnpm --filter @airq/map-corridors build
+   -> scripts/fetch-course-data.mjs  downloads, checks the sha256, unpacks into
+                                     frontend/map-corridors/.course-data/<version>/ (not in git)
+   -> courseDataPlugin.ts            copies that one version into dist/course-data/<version>/
+```
+
+The version is the day of the newer source and the start of the archive's sha256, for example
+`2026-12-30-96be62cc`. The files are cached for a year under it, so other content always
+has another name. Never edit the manifest or an unpacked file by hand; both are noticed.
+
+## Refresh
+
+Airspace: before each season and after a known change. Roads and rivers: about once a year.
+The app warns when the airspace is older than 6 months. **The order of steps 3 to 6 matters.**
+
+1. Make the data, in a directory outside the repository. Python with `osmium==4.1.1`. The
+   source is the extract of the whole country with its date, from
+   https://download.geofabrik.de/europe/czech-republic.html
+
+   ```bash
+   python scripts/route-network/filter_osm.py czech-republic.osm.pbf filtered.osm.pbf
+   python scripts/route-network/build_network.py filtered.osm.pbf network "Česko" czech-republic.osm.pbf
+   python scripts/route-network/build_airspace.py CZ airspace.json     # needs OPENAIP_API_KEY in the environment
+   ```
+
+   For new airspace only, use the network of the last archive (`tar -xf`) and run just the
+   last line. `network` must be a new directory: tiles left from an older build are refused.
+   Read the end of `build_airspace.py`'s output: types it does not know are listed there and
+   are NOT in the file.
+
+2. Pack. The same input gives the same bytes on every machine.
+
+   ```bash
+   node scripts/route-network/pack_archive.mjs network airspace.json out
+   ```
+
+   It refuses missing or unreadable tiles, a layer the app does not know, and empty airspace.
+   Read the area, the number of files and the size it prints: a single region has the same
+   shape as the country.
+
+3. Upload the archive. This publishes; ask the owner first. `--latest=false` is needed,
+   because "Latest" has to stay the Windows app.
+
+   ```bash
+   V=$(node -p 'JSON.parse(require("fs").readFileSync("out/course-data.json")).version')
+   gh release create "course-data-$V" "out/course-data-$V.tar" --target main --latest=false \
+     --title "Map data $V" --notes "Data for the builds of the app, not a program. Sources and licences are in LICENCES.txt inside."
+   ```
+
+4. Take the manifest over and check the upload by a real download:
+
+   ```bash
+   cp out/course-data.json frontend/map-corridors/course-data.json
+   node scripts/fetch-course-data.mjs
+   ```
+
+   If this version is already unpacked here, nothing is downloaded and the upload is not
+   checked. Compare it then:
+   `gh release download "course-data-$V" -O - | sha256sum` with `sha256` of the manifest.
+
+5. Only now open the pull request with the manifest. Before the upload its checks fail.
+
+6. After the merge **deploy the web by hand** (skill `web-deploy`); nothing does it for you.
+   Windows gets the data with the release that the merge starts.
+
+Keep the releases that a published version of the app was built from: without its archive an
+old commit can no longer be built.
+
+## Before the upload
+
+`node scripts/fetch-course-data.mjs --archive out/course-data-$V.tar` unpacks a local archive
+with the same checks, for a build or a dev server on this machine only.
+
+## Messages
+
+| Message | What it means |
+|---|---|
+| `have not been published yet` | the manifest names no version (`"version": null`); steps 1 to 4 |
+| `is not on GitHub` | the manifest was committed before the upload, or the release was deleted |
+| `not the one the manifest names` | the asset was replaced or damaged. Do not change the checksum to make it pass; find out why |
+| `could not be downloaded` | the network; run the build again |
+| `is damaged` | the manifest was edited by hand |
+
+A half download or two builds at once cannot leave broken data: the directory gets its name
+only when everything in it has been checked. A damaged one is replaced by the next build. Old
+versions in `.course-data/` are never shipped and may be deleted, like leftovers named
+`.unpacking-…` of a killed build.
+
+## In the app
+
+- `import.meta.env.COURSE_DATA_URL` is the address of the shipped version, without a slash at
+  its end, and `import.meta.env.COURSE_DATA_VERSION` its name. The plugin sets both; under
+  Vitest, which has its own configuration, they are undefined. To move the data to another
+  host change `courseDataUrl` in `courseDataPlugin.ts`.
+- A file that is not there is a real 404 on the web, in the Windows app, on the dev server
+  and in `vite preview`. The web rules name each shipped file
+  (`scripts/hosting-config.mjs`), so a 404 is never cached.
+- `pnpm dev` does not download. Without the data everything but drawing works and the
+  terminal says what to run.
+- Names of layers must not contain words that `scripts/check-web-bundle.mjs` refuses; hence
+  `lane` and not `track`.
+
+## Licences
+
+`LICENCES.txt` travels with the data. OpenStreetMap: ODbL, credit visible in the app.
+openAIP: CC BY-NC 4.0, credit visible, **no commercial use**, so the app has to stay free. The
+airspace is a help for preparing a course, never a replacement of the AIP and NOTAM.

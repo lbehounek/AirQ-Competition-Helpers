@@ -97,10 +97,14 @@ jobs:
           VITE_DESKTOP_BUILD: 'true'
         run: pnpm --filter @airq/photo-helper build
 
+      # The key of Mapy.com for the Windows app, restricted to it. Empty while the secret
+      # does not exist: the app then draws the maps of Esri, or uses the user's own key.
+      # This step also downloads the map data of course drawing and fails without them.
       - name: Build Map Corridors
         working-directory: frontend
         env:
           VITE_DESKTOP_BUILD: 'true'
+          VITE_MAPYCZ_TOKEN: ${{ secrets.MAPYCZ_TOKEN_WINDOWS }}
         run: pnpm --filter @airq/map-corridors build
 
       - name: Get version
@@ -161,6 +165,13 @@ jobs:
           $landing = 'dist/win-unpacked/resources/landing'
           if (-not (Test-Path "$landing/index.html") -or (Test-Path "$landing/t.js")) {
             Write-Error "expected the Windows build of the start page in $landing"
+            exit 1
+          }
+          # The map data of course drawing, whole and in one version. The app would start
+          # without them and only offer nothing for a drawn leg.
+          node ../../scripts/fetch-course-data.mjs --check dist/win-unpacked/resources/map-corridors/course-data
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error 'the map data in the Windows package are missing or damaged'
             exit 1
           }
           Get-ChildItem dist/*.exe | Format-Table Name, Length

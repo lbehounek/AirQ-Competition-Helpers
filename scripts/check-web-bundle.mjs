@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Check the page tag in a built web bundle.
+ * Check the page tag and the map data in a built web bundle.
  *
  *   node scripts/check-web-bundle.mjs <public-dir>
  *
@@ -12,7 +12,10 @@
  *    app's own script;
  *  - /t.js is exactly the script the build plugin makes, and only at the root;
  *  - nothing a visitor downloads explains the tag. Filter lists look for such
- *    words, see docs/architecture/web-statistics-design.md.
+ *    words, see docs/architecture/web-statistics-design.md;
+ *  - the map data of course drawing are there, exactly the published ones and in one
+ *    version (scripts/fetch-course-data.mjs). Without them the app starts and only the
+ *    offers for a leg are missing.
  *
  * Exit codes: 0 all pass, 1 any problem, 2 usage error. Standard library only.
  */
@@ -22,7 +25,8 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { PAGE_TAG, pageScript } from '../frontend/shared-usage/vitePlugin.ts';
-import { appPrefixes } from './hosting-config.mjs';
+import { CourseDataProblem, publishedManifest, shippedProblems } from './fetch-course-data.mjs';
+import { COURSE_DATA, appPrefixes } from './hosting-config.mjs';
 
 /**
  * The apps a complete bundle holds. Written down, because a list read from the
@@ -61,8 +65,11 @@ function pageProblems(html) {
   return problems;
 }
 
-/** Every problem of a bundle, as `path: problem` lines (empty = pass). */
-export function checkWebBundle(publicDir) {
+/**
+ * Every problem of a bundle, as `path: problem` lines (empty = pass). `manifest` says
+ * which map data belong to it.
+ */
+export function checkWebBundle(publicDir, manifest) {
   const files = filesBelow(publicDir);
   const name = (file) => relative(publicDir, file).replaceAll('\\', '/');
   // An app this script has never heard of is checked as well.
@@ -83,7 +90,8 @@ export function checkWebBundle(publicDir) {
     const word = CODE_WORDS.exec(readFileSync(f, 'utf8'))?.[0];
     return word ? [`${name(f)}: contains "${word}"`] : [];
   });
-  return [...pages, ...scriptProblems, ...names, ...code];
+  const data = shippedProblems(join(publicDir, COURSE_DATA), manifest).map((p) => `${COURSE_DATA.slice(1)}${p}`);
+  return [...pages, ...scriptProblems, ...names, ...code, ...data];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -92,8 +100,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.error('usage: check-web-bundle.mjs <public-dir> (public-dir must hold the built bundle)');
     process.exit(2);
   }
-  const problems = checkWebBundle(resolve(publicDir));
+  let problems;
+  try {
+    problems = checkWebBundle(resolve(publicDir), publishedManifest());
+  } catch (error) {
+    if (!(error instanceof CourseDataProblem)) throw error;
+    problems = [error.message]; // no usable manifest, so nothing to compare the data with
+  }
   problems.forEach((p) => console.error(`FAIL ${p}`));
-  if (problems.length === 0) console.log('PASS page tag and script in every app of the bundle');
+  if (problems.length === 0) console.log('PASS page tag and script in every app of the bundle, map data complete');
   process.exit(problems.length ? 1 : 0);
 }

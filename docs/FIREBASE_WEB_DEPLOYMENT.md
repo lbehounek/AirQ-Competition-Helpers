@@ -15,11 +15,17 @@
 >   all of it, photo-helper only the clean-up rule, and desktop has a tested copy
 >   of that rule. The rest of Phase 1.7 (photo-helper) and 1.8 (desktop IPC) did
 >   not ship. Tracked in `docs/TECH_DEBT.md`.
-> - **Map tokens:** the public web build ships with none at all, rather than the
->   per-provider web tokens §4.5 anticipated.
+> - **Map tokens:** the web build never has a Mapbox token. Since 2026-12-30 it may
+>   have a key of Mapy.com restricted to the web's addresses, from the variable
+>   `MAPYCZ_TOKEN_WEB`; the Windows release has its own from the secret
+>   `MAPYCZ_TOKEN_WINDOWS`. Both builds work without one. The names in §4.5 and §7
+>   were never used.
 > - **Hosting rewrites and cache headers** differ from §4.2 (2026-12-23): `assets/`
 >   is excluded from the rewrites, and the immutable cache rules are generated per
->   build by `scripts/hosting-config.mjs`.
+>   build by `scripts/hosting-config.mjs`. The same holds for the map data of course
+>   drawing in `map-corridors/course-data/` (2026-12-30).
+> - **The free transfer is 10 GB a month,** not 360 MB a day (corrected 2026-12-30 in
+>   §4.1 and §8, https://firebase.google.com/docs/hosting/usage-quotas-pricing).
 
 
 **Status:** Approved — Phase 1 can begin
@@ -84,13 +90,14 @@ cheap, easy, and good for testing via preview channels.
 |---|---|---|
 | Static SPA with nested base paths | First-class, rewrite rules simple | Netlify/Vercel/Cloudflare all equivalent |
 | Preview channels per PR | Built-in `hosting:channel:deploy`, unique URLs, TTL, auto-commented on PR | Netlify has Deploy Previews; Vercel similar |
-| Free-tier limits | 10 GB storage / 360 MB egress/day | Comparable |
+| Free-tier limits | 10 GB storage / 10 GB transfer a month. Above the transfer the whole site is switched off until the next month, above the storage nothing more can be deployed | Comparable |
 | CLI + CI | `firebase-tools` + `FirebaseExtended/action-hosting-deploy` | Each alt has their own |
 | **Tiebreaker** | Already have `firebase` skill + existing GCP account | — |
 
 **Decision:** Firebase Hosting. Move to Blaze (pay-as-you-go) only if we
-exceed the free tier — current bundle size (~4.7 MB total) = ~77
-cold-downloads/day cap, comfortable for the target audience.
+exceed the free tier. The bundle of ~4.7 MB gave about 2,100 first visits a
+month. Drawing a course adds the map data around it, a few MB for each drawn
+course, so look at the usage page now and then (`.claude/skills/web-deploy`).
 
 ### 4.2 Site layout: single Firebase site, rewrites for nested SPAs
 
@@ -823,7 +830,7 @@ To be added by user before Phase 5:
 | OPFS quota exhaustion on web | Low | Medium | Landing shows `storageStats`; `detectCleanupCandidates` already flags excess |
 | Tokens leaked via bundle inspection | High (by design) | Low — scope-restricted | URL restriction on web tokens; rotate if abuse detected |
 | GH Actions workflow compromised (Trivy-style tag hijack) | Low | High | All actions **SHA-pinned**; Dependabot monitors SHA versions |
-| Free-tier bandwidth exceeded | Low (77 cold downloads/day) | Low (auto-upgrade to Blaze at ~$0.15/GB) | Monitor Firebase console weekly for the first month |
+| Free transfer used up (10 GB a month) | Low | **High: the whole site, photo editor included, is off until the next month.** Nothing is upgraded or billed by itself | Usage page in the Firebase console, weekly in the first month after course drawing is out |
 | User browser lacks OPFS | Low (modern browsers only) | Medium — app fails silently | `BrowserSupportGate` component detects + shows fallback page |
 | Deep links break between sub-apps on web | Medium | Medium | Each sub-app's `electronAPI`-guarded buttons silently hide; landing provides nav instead |
 | Empty-session shape duplicated in main.js and landing | Low | Low (shape is stable) | Both shapes covered by sub-app load tests; if it drifts, loaders fail loudly. Resolution path: extract `createEmptySession(mode)` to `@airq/competitions` if we need to evolve it. |
