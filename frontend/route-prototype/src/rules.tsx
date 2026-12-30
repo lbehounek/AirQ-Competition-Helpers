@@ -76,7 +76,7 @@ export function RulesButton({ choice, onChange }: { choice: RuleChoice; onChange
                   {icon}<Typography variant="body2" sx={{ flex: 1 }}>{name}</Typography>
                   {keys.map((key, i) => (key ? (
                     <TextField key={key} size="small" type="number" label={i ? 'max' : 'min'} value={rules[key] ?? ''} onChange={(event) => edit(key, event.target.value)}
-                      sx={{ width: 84, flexShrink: 0 }} slotProps={{ htmlInput: { min: 0, step: 'any', 'aria-label': `${name} ${i ? 'nejvýš' : 'nejméně'}` }, inputLabel: { shrink: true } }} />
+                      sx={{ width: { xs: 62, sm: 84 }, flexShrink: 0, '& input': { px: 1 } }} slotProps={{ htmlInput: { min: 0, step: 'any', 'aria-label': `${name} ${i ? 'nejvýš' : 'nejméně'}` }, inputLabel: { shrink: true } }} />
                   ) : null))}
                 </Stack>
               ))}
