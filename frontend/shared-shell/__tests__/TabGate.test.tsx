@@ -75,6 +75,14 @@ describe('TabGate', () => {
       expect(calls.takeOverByForce).toHaveBeenCalledOnce();
     });
 
+  it.each([['take-over', true], ['take-over', false], ['delete', false]] as const)(
+    'names a file that was not finished (%s, saved: %s, 2026-12-30)', async (reason, saved) => {
+      const { become } = await show({ phase: 'moved', reason, saved, fileLost: true });
+      expect(text()).toContain(cz('tabFileLost'));
+      await become({ phase: 'moved', reason, saved });
+      expect(text()).not.toContain(cz('tabFileLost'));
+    });
+
   it('does not claim that everything is saved after the use of force', async () => {
     const { calls } = await show({ phase: 'moved', reason: 'take-over', saved: false });
     expect(text()).toContain(cz('tabMovedUnsaved'));

@@ -44,6 +44,8 @@ Rules:
 9. **The menu of the bar is for the competition as a whole** (now: save to a file). It appears
    only when the page passes `onSaveToFile`. The page also passes `savePending`, the routine
    it hands a competition over to another tab with; when that says no, no file is made.
+   While the file is written, `competitionTab.waitForFile` holds back the hand-over to another
+   tab. Any new long write to a file outside the storage has to call it too.
 10. **Icons:** `ArchiveOutlined` saves to a file, `UnarchiveOutlined` opens one. `Download` is
    an export of the map and `UploadFile` a route; do not mix them.
 11. **On the web nothing is deleted on the strength of a download.** The page cannot know how

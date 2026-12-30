@@ -39,8 +39,10 @@ export type TabState =
   /**
    * Given up for good. Nothing this page still does can be saved. `saved` is false
    * when the competition was taken by force, so its last changes may be missing.
+   * `fileLost` is there when a file outside the storage was being written and is not
+   * whole (`waitForFile`); its dialog has gone with the app and cannot say so.
    */
-  | { phase: 'moved'; reason: GiveUpReason; saved: boolean };
+  | { phase: 'moved'; reason: GiveUpReason; saved: boolean; fileLost?: true };
 
 export interface CompetitionTab {
   getState: () => TabState;
@@ -62,6 +64,13 @@ export interface CompetitionTab {
    * Returns a function that removes it.
    */
   onHandOver: (save: () => Promise<boolean>) => () => void;
+  /**
+   * The competition is being written into a file outside the storage. Keep it until
+   * `written` ends, which says whether the file is whole: giving it up closes the app,
+   * and that stopped the writing without a word (2026-12-30). Must be called when the
+   * writing starts.
+   */
+  waitForFile: (written: Promise<boolean>) => void;
 }
 
 /** Thrown by every write of a tab that does not have the competition. */
@@ -147,6 +156,15 @@ export function createCompetitionTab(
   /** Writes running now, and who waits for the last one to end. */
   let running = 0;
   let onIdle: Array<() => void> = [];
+  /** One of them has ended. */
+  const oneEnded = () => {
+    running -= 1;
+    if (running === 0) onIdle.splice(0).forEach((done) => done());
+  };
+  /** Files outside the storage being written now; each counts in `running` as well. */
+  let filesRunning = 0;
+  /** One of them failed while the competition was being handed over. */
+  let fileFailed = false;
 
   /** Requests the running hand-over has to answer. */
   const requests = new Set<string>();
@@ -170,7 +188,8 @@ export function createCompetitionTab(
   function giveUp(saved: boolean) {
     const locks = [...held.values()];
     held.clear();
-    show({ phase: 'moved', reason: handOverReason, saved });
+    const fileLost = filesRunning > 0 || fileFailed;
+    show({ phase: 'moved', reason: handOverReason, saved, ...(fileLost ? { fileLost } : {}) });
     // After the state, so that no write can slip in once the lock is free.
     locks.forEach((lock) => lock.release());
   }
@@ -251,10 +270,21 @@ export function createCompetitionTab(
       };
       return await run(check);
     } finally {
-      running -= 1;
-      if (running === 0) onIdle.splice(0).forEach((done) => done());
+      oneEnded();
     }
   };
+
+  /** See `CompetitionTab.waitForFile`. */
+  function waitForFile(written: Promise<boolean>) {
+    running += 1;
+    filesRunning += 1;
+    void written.catch(() => false).then((isWhole) => {
+      filesRunning -= 1;
+      // Otherwise the dialog is still in sight and says it itself.
+      if (!isWhole && state.phase === 'handing-over') fileFailed = true;
+      oneEnded();
+    });
+  }
 
   /** The page that holds the lock now, as the browser calls it. */
   const holderOf = async (name: string) =>
@@ -288,6 +318,7 @@ export function createCompetitionTab(
   /** Save, then give the competition up; or keep it when it could not be saved. */
   async function handOver(lockName: string) {
     const stillHere = () => state.phase === 'handing-over';
+    fileFailed = false;
     show({ phase: 'handing-over' });
     // The screen is locked by now, which also ends the typing in a text field, and
     // the app has put its last change into the work to be saved.
@@ -439,6 +470,7 @@ export function createCompetitionTab(
     start,
     takeOver,
     takeOverByForce,
+    waitForFile,
     reopenHere: () => {
       leaveNote(REOPEN_KEY, wanted);
       reload();

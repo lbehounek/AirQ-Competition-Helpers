@@ -186,6 +186,13 @@ The map and the editor have different locks: one in each tab is a normal way of 
   running imports and saves (`onHandOver`), stops writing for good and frees the lock.
   If something cannot be saved it refuses, keeps the competition and the second tab
   says so.
+- **A file being written is finished first** (2026-12-30). While the competition is saved to
+  a file, `SaveProjectDialog` tells the tab by `waitForFile`, and the hand-over waits as for
+  imports, also before a delete on the start page. Giving up unmounts the app, which stopped
+  the writing: the chosen file kept its old content and the tab said that everything was
+  saved. When the file still does not get whole (an error, or taken by force), the state
+  `moved` has `fileLost` and the screen says that the file has to be saved again. The window
+  for choosing the place counts too: left open, the other tab offers force after 20 s.
 - **By force** only after the user confirms it, when the first tab has been silent for
   4 s or saving for 20 s. It finds out when it wakes up; its writes are refused by then.
   The short locks it may hang with (2 and 3 below) are taken from it as well
@@ -360,6 +367,8 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   map keep the last changes in memory for a moment (see Flush points). The dialog waits
   for `savePending`, the same routine that hands a competition over to another tab. When
   it says no, no file is made: it would miss the changes without a word.
+- **Another tab waits until the file is written** (`waitForFile`), see "One tab per
+  competition".
 - **Saving copies no photo.** The finished file refers to the stored ones. Do not
   change or delete the competition until it has been written.
 - **"Saved" is said only when it is known** (`src/outside.ts`). Chrome and Edge let the

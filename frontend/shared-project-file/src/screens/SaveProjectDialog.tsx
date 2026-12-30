@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { appsWithOpenCompetition, type SafeReadStorage, type TabApp } from '@airq/shared-storage';
+import { appsWithOpenCompetition, competitionTab, type SafeReadStorage, type TabApp } from '@airq/shared-storage';
 import type { ShellLocale } from '@airq/shared-shell/texts';
 import { Alert, Button, CircularProgress } from '@mui/material';
 import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined';
@@ -125,9 +125,13 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
       onProgress: (fraction: number) => { if (!controller.signal.aborted) setPhase({ at: 'writing', saved, openIn, fraction }); },
     };
     const bridge = windowsBridge();
-    const result = bridge
-      ? await writeOnWindows(bridge, saved.file, saved.fileName, { ...options, competitionId })
-      : await writeInBrowser(await toBlob(saved.file), saved.fileName, options);
+    const writing = bridge
+      ? writeOnWindows(bridge, saved.file, saved.fileName, { ...options, competitionId })
+      : toBlob(saved.file).then((file) => writeInBrowser(file, saved.fileName, options));
+    // Another tab gets the competition only then: it would close this dialog, and with it
+    // the file. One the user has cancelled is no loss.
+    competitionTab.waitForFile(writing.then(({ status }) => status !== 'failed' && status !== 'not-enough-space'));
+    const result = await writing;
     if (running.current !== controller) return; // the dialog is gone
     setCancelling(false);
     if (result.status === 'cancelled') setPhase({ at: 'ready', saved, openIn });

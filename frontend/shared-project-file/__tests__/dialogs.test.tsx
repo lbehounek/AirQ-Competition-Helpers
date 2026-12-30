@@ -8,7 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompetitionMetadata } from '@airq/competitions';
-import type { SafeReadStorage } from '@airq/shared-storage';
+import { competitionTab, type SafeReadStorage } from '@airq/shared-storage';
 import { checkProjectFile, type CheckedProject, type CheckProjectResult } from '../src/checkProject';
 import { openProject, type OpenProjectOptions, type OpenProjectResult } from '../src/openProject';
 import { writeInBrowser, type PickedFile, type WriteResult } from '../src/outside';
@@ -169,6 +169,25 @@ describe('saving', () => {
     expect(button('write')!.disabled).toBe(false);
     expect(button('continue')).toBeNull();
     expect(calls).toEqual([]);
+  });
+
+  // 2026-12-30: another tab took the competition over meanwhile and the file stayed old.
+  it.each<[WriteResult, boolean]>([
+    [{ status: 'written', fileName: 'a.zip' }, true],
+    [{ status: 'cancelled' }, true],
+    [{ status: 'failed', message: 'disk' }, false],
+    [{ status: 'not-enough-space', neededBytes: 9, freeBytes: 1 }, false],
+  ])('holds the competition in this tab until the writing has ended: %o', async (result, isWhole) => {
+    const held = vi.spyOn(competitionTab, 'waitForFile');
+    const written = later<WriteResult>();
+    vi.mocked(writeInBrowser).mockReturnValue(written.promise);
+    await showSave();
+    expect(held).not.toHaveBeenCalled(); // The preparation leaves no file behind.
+    await press('write');
+    expect(held).toHaveBeenCalledOnce();
+    await written.end(result);
+    await expect(held.mock.calls[0][0]).resolves.toBe(isWhole);
+    held.mockRestore();
   });
 
   it('says why the file is not there and does not go on', async () => {

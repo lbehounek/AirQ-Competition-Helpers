@@ -16,7 +16,7 @@ export interface TabGateSource {
   getState: () =>
     | { phase: 'opening' | 'open' | 'handing-over' }
     | { phase: 'elsewhere'; asking: 'waiting' | 'saving' | 'slow' | 'silent' | null; refused: boolean }
-    | { phase: 'moved'; reason: 'take-over' | 'delete'; saved: boolean };
+    | { phase: 'moved'; reason: 'take-over' | 'delete'; saved: boolean; fileLost?: boolean };
   subscribe: (onChange: () => void) => () => void;
   takeOver: () => Promise<void>;
   takeOverByForce: () => Promise<void>;
@@ -94,15 +94,18 @@ export function TabGate({ tab, locale, onGoHome, children }: TabGateProps) {
   }
 
   if (state.phase === 'moved') {
+    const lostFile = state.fileLost && <Alert severity="warning" sx={{ textAlign: 'left' }}>{t('tabFileLost')}</Alert>;
     if (state.reason === 'delete') {
       return (
         <Message id="deleted" icon={<DeleteOutlined color="action" sx={{ fontSize: 56 }} />} title={t('tabDeletedTitle')} body={t('tabDeletedBody')}>
+          {lostFile}
           <Actions>{home('contained')}</Actions>
         </Message>
       );
     }
     return (
       <Message id="moved" icon={<TabIcon color="primary" sx={{ fontSize: 56 }} />} title={t('tabMovedTitle')} body={t(state.saved ? 'tabMovedBody' : 'tabMovedUnsaved')}>
+        {lostFile}
         <Actions>
           <Button variant="contained" startIcon={<Refresh />} onClick={tab.reopenHere}>{t('tabReopen')}</Button>
           {home('text')}

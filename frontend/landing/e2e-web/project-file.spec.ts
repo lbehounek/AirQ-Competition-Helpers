@@ -558,3 +558,103 @@ test('both apps save what was changed just now', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Nabídka soutěže' }).click()
   await measure(page, 'map-menu')
 })
+
+// 2026-12-30: the first tab said that everything was saved, but the writing had been
+// stopped and the chosen file still had yesterday's content.
+test('a tab taken over while it writes the file finishes it first', async ({ page: start, context }) => {
+  await withPicker(context)
+  await context.addInitScript(() => {
+    // Every part of the file waits while the test says so. Only files written as a
+    // stream of bytes: the stored competition goes on as usual.
+    const real = FileSystemWritableFileStream.prototype.write
+    const test = window as unknown as { hold?: Promise<void>; release?: () => void; waiting?: boolean; pause: () => void }
+    test.pause = () => { test.hold = new Promise((done) => { test.release = done }) }
+    FileSystemWritableFileStream.prototype.write = async function (data) {
+      if (data instanceof Uint8Array && test.hold) {
+        test.waiting = true
+        await test.hold
+      }
+      return real.call(this, data)
+    }
+  })
+  await openSample(start)
+  const [id] = (await stored(start)).ids
+  const address = `/photo-helper/?competitionId=${id}&discipline=rally`
+  const openEditor = async (page: Page) => {
+    await page.goto(address)
+    await expect(page.locator('[data-tour="layout"]')).toBeVisible()
+  }
+  const first = await context.newPage()
+  await openEditor(first)
+  /** Save from the menu of the editor over the same file. */
+  const save = async () => {
+    await first.getByRole('button', { name: 'Nabídka soutěže' }).click()
+    await first.getByRole('menuitem', { name: 'Uložit soutěž do souboru' }).click()
+    await act(first, 'write')
+  }
+  /** Without the browser's own temporary file, which lies next to it until it is whole. */
+  const file = async () => Object.entries(await writtenFiles(first)).filter(([name]) => name.endsWith('.zip')).map(([, content]) => content)
+  await save()
+  await expect(dialog(first)).toContainText('Soutěž je uložená v souboru')
+  await act(first, 'cancel')
+  await expect(dialog(first)).toHaveCount(0)
+  const [yesterday] = await file()
+
+  await first.getByRole('heading', { level: 4 }).first().click()
+  await first.getByRole('textbox').first().fill('SP - TP9')
+  await first.keyboard.press('Enter')
+  await first.evaluate(() => (window as unknown as { pause: () => void }).pause())
+  await save()
+  await first.waitForFunction(() => (window as unknown as { waiting?: boolean }).waiting)
+
+  const second = await context.newPage()
+  await second.goto(address)
+  await second.getByRole('button', { name: 'Pokračovat zde' }).click()
+  await expect(second.locator('[data-tab-gate="elsewhere"]')).toContainText('Druhá karta ukládá rozdělanou práci')
+  await second.waitForTimeout(1000)
+  await expect(first.locator('[data-tab-gate="moved"]')).toHaveCount(0)
+  expect(await file()).toEqual([yesterday])
+
+  await first.evaluate(() => (window as unknown as { release: () => void }).release())
+  await expect(second.locator('[data-tour="layout"]')).toBeVisible()
+  await expect(first.locator('[data-tab-gate="moved"]')).toContainText('Vše z této karty je uložené')
+  await expect(first.locator('[data-tab-gate="moved"]')).not.toContainText('se nedokončilo')
+  const written = await file()
+  expect(written).toHaveLength(1)
+  const { editor } = await readArchive(Buffer.from(written[0]))
+  expect(Object.values(editor.sets).map((set) => set.title)).toContain('SP - TP9')
+})
+
+test('a tab that was not waited for says that the file is not finished', async ({ page: start, context }) => {
+  await withPicker(context)
+  await context.addInitScript(() => {
+    const real = FileSystemWritableFileStream.prototype.write
+    FileSystemWritableFileStream.prototype.write = function (data) {
+      const test = window as unknown as { stuck?: boolean }
+      if (!(data instanceof Uint8Array) || !location.pathname.startsWith('/photo-helper')) return real.call(this, data)
+      test.stuck = true
+      return new Promise(() => {}) // A disk that never answers.
+    }
+  })
+  await openSample(start)
+  const [id] = (await stored(start)).ids
+  const address = `/photo-helper/?competitionId=${id}&discipline=rally`
+  const first = await context.newPage()
+  await first.goto(address)
+  await first.getByRole('button', { name: 'Nabídka soutěže' }).click()
+  await first.getByRole('menuitem', { name: 'Uložit soutěž do souboru' }).click()
+  await act(first, 'write')
+  await first.waitForFunction(() => (window as unknown as { stuck?: boolean }).stuck)
+
+  const second = await context.newPage()
+  await second.goto(address)
+  await second.getByRole('button', { name: 'Pokračovat zde' }).click()
+  const force = second.getByRole('button', { name: 'Pokračovat bez čekání' })
+  await expect(force).toBeVisible({ timeout: 40_000 })
+  await expect(second.locator('[data-tab-gate="elsewhere"]')).toContainText('soubor nebude hotový')
+  await measure(second, 'slow-file')
+  await force.click()
+  await expect(second.locator('[data-tour="layout"]')).toBeVisible()
+  await expect(first.locator('[data-tab-gate="moved"]')).toContainText('Ukládání soutěže do souboru se nedokončilo')
+  await measure(first, 'moved-file-lost')
+})

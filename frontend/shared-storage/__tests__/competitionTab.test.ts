@@ -396,6 +396,81 @@ describe('deleting on the start page while it is open elsewhere', () => {
   });
 });
 
+/**
+ * 2026-12-30: while one tab was writing the competition into a file, another one took it
+ * over. The writing stopped without a word and the first tab said that all was saved,
+ * although the file still had yesterday's content.
+ */
+describe('a competition that is just being written into a file (2026-12-30)', () => {
+  /** A file whose writing ends when the test says so. */
+  const file = () => {
+    let end!: (isWhole: boolean) => void;
+    return { written: new Promise<boolean>((done) => { end = done; }), end: (isWhole: boolean) => end(isWhole) };
+  };
+  const pause = () => new Promise((done) => setTimeout(done, 40));
+
+  it('is handed over only when the file is whole', async () => {
+    const first = await openTab('A');
+    const second = await openTab('B');
+    const backup = file();
+    first.tab.waitForFile(backup.written);
+    const taking = second.tab.takeOver();
+    await phaseOf(first, 'handing-over');
+    await pause();
+    expect(second.phase()).toBe('elsewhere');
+    backup.end(true);
+    await taking;
+    expect(second.phase()).toBe('open');
+    expect(first.tab.getState()).toEqual({ phase: 'moved', reason: 'take-over', saved: true });
+  });
+
+  it.each<[string, Promise<boolean>]>([
+    ['could not be written', Promise.resolve(false)],
+    ['ended with an error', Promise.reject(new Error('disk'))],
+  ])('says so when it %s meanwhile', async (_what, result) => {
+    result.catch(() => {});
+    const first = await openTab('A');
+    const second = await openTab('B');
+    const backup = file();
+    first.tab.waitForFile(backup.written.then(() => result));
+    const taking = second.tab.takeOver();
+    await phaseOf(first, 'handing-over');
+    backup.end(true);
+    await taking;
+    expect(first.tab.getState()).toEqual({ phase: 'moved', reason: 'take-over', saved: true, fileLost: true });
+  });
+
+  it('says so when the other tab did not want to wait', async () => {
+    const first = await openTab('A');
+    const second = await openTab('B');
+    first.tab.waitForFile(file().written);
+    void second.tab.takeOver();
+    await vi.waitFor(() => expect(second.tab.getState()).toMatchObject({ asking: 'slow' }), { timeout: 5000 });
+    await second.tab.takeOverByForce();
+    await vi.waitFor(() => expect(first.tab.getState()).toEqual({ phase: 'moved', reason: 'take-over', saved: false, fileLost: true }));
+  });
+
+  it('is deleted on the start page only after the file is whole', async () => {
+    const editor = await openTab('A');
+    const backup = file();
+    editor.tab.waitForFile(backup.written);
+    const closing = closeCompetitionTabs(ID, browser.open('S').environment());
+    await phaseOf(editor, 'handing-over');
+    backup.end(true);
+    (await closing)();
+    expect(editor.tab.getState()).toEqual({ phase: 'moved', reason: 'delete', saved: true });
+  });
+
+  it('a file that failed before, which its dialog has said, is not brought up again', async () => {
+    const first = await openTab('A');
+    const second = await openTab('B');
+    first.tab.waitForFile(Promise.resolve(false));
+    await pause();
+    await second.tab.takeOver();
+    expect(first.tab.getState()).toEqual({ phase: 'moved', reason: 'take-over', saved: true });
+  });
+});
+
 describe('a browser without Web Locks', () => {
   it('works as before', async () => {
     const tab = createCompetitionTab(() => ({ ...browser.open('X').environment(), locks: null }), vi.fn(), vi.fn());

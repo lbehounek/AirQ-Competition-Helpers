@@ -194,9 +194,10 @@ trati (TP1, TP2, …):
   pod výběrem a v seznamu jsou pod nadpisem **„Zařadit v editoru“**. Když je
   přejmenujete tužkou, půjdou do správné sady; jinak je editor doplní do sad
   popořadě a přesunete je tam sami.
-- **Název určí jen sadu, ne místo v ní.** Editor tiskne popisky (SP, TP1 … FP) podle
-  pořadí a fotku, kterou přejmenujete později, přidá na konec sady. Pořadí fotek
-  otočných bodů v editoru vždy zkontrolujte a přetáhněte je do pořadí trati.
+- **Popisky (SP, TP1 … FP) se tisknou podle pořadí fotek, ne podle názvu.** Fotku, která
+  do sady přijde později, zařadí editor podle názvů souborů, a pokud jste si fotky už
+  přerovnali, přidá ji na konec. Pořadí fotek otočných bodů v editoru vždy zkontrolujte
+  a přetáhněte je do pořadí trati.
 - Zvolený TP dostane na mapě odznak nůžek a ve skupinách vybraných se objeví
   oddělovač **„Sada 2"** v místě řezu.
 - Volba **„Bez rozdělení (jedna sada)"** rozdělení zruší.
@@ -278,7 +279,8 @@ bodů a FP). Fotky odeslané z Map Corridors přijdou už rozřazené:
 - **V každé sadě zkontrolujte pořadí fotek otočných bodů.** Jejich popisky (SP,
   TP1 … FP) se tisknou podle pořadí, ne podle názvu fotky.
 - Co se nevejde na plnou stránku, čeká v **zásobníku kandidátů** dole —
-  přetáhněte to do libovolného volného místa.
+  přetáhněte to do libovolného volného místa, nebo použijte tlačítko pod fotkou. Na plném
+  listu tlačítko nic nevymění a řekne to; fotku přetáhněte na tu, kterou má nahradit.
 
 Fotky můžete přidat i z počítače: přetáhněte je na arch, do **Kandidátů** nebo kamkoli do
 okna, nebo použijte **Načíst fotky**. Na arch se dá tolik, kolik se vejde, zbytek do
@@ -376,6 +378,9 @@ Zeptá se i tehdy, když fotka na listu už na mapě otočný bod není nebo tam
 takové fotky vypíše.
 Zvolte **Zpět**, nebo **Exportovat i tak**, když jste ji vynechali záměrně.
 
+**Po exportu** editor nabídne smazání kandidátů, které jste nepoužili. Fotky z mapy, které
+patří na druhý druh listů, do nabídky nepočítá: čekají na své PDF.
+
 Když se mapu načíst nepodaří, PDF se přesto vytvoří podle toho, co editor načetl
 naposledy. Upozornění pak řekne, co máte zkontrolovat.
 
@@ -451,6 +456,8 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | Soutěž nejde uložit do souboru, protože se nepodařilo uložit poslední změny | Soubor by je neobsahoval, proto nevznikl. Uvolněte místo na disku a stiskněte **Zkusit znovu**. |
 | „Soutěž už máte otevřenou na jiné kartě“ | Stiskněte **Pokračovat zde**, nebo se vraťte na druhou kartu. Když ji zavřete, soutěž se za pár sekund otevře sama. |
 | „Druhá karta neodpovídá“ | Přepněte se na druhou kartu, tím se probudí. Když stisknete **Pokračovat bez čekání**, změny, které neuložila, se ztratí. |
+| „Druhá karta ještě ukládá“ | Počkejte. Druhá karta dokončuje import fotek nebo ukládá soutěž do souboru; může v ní být i otevřené okno, ve kterém se vybírá místo pro soubor. Když stisknete **Pokračovat bez čekání**, neuložené změny se ztratí a soubor nebude hotový. |
+| „Ukládání soutěže do souboru se nedokončilo“ | Soutěž převzala jiná karta dřív, než byl soubor hotový. Uložte ji do souboru znovu, ten původní může chybět nebo mít starý obsah. |
 | „Na druhé kartě se nepodařilo uložit všechny změny“ | Soutěž zůstala na druhé kartě a nic se neztratilo. Přepněte se na ni, uložte změny a zkuste to znovu. |
 | KML exportované ve starší verzi nemá start (SP) nebo koridory | Verze 2.1 až 2.31 přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. Soubory z verzí před 2.1 můžete načíst tak, jak jsou; aplikace jen upozorní na bod s neznámým názvem (`corridors_export`). |
 | Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |

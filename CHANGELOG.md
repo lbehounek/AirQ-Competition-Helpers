@@ -109,8 +109,12 @@ new desktop release.
 - **Photo Placement:** with "Set 2 starts at", turning-point photos were split by where they
   were taken, so a photo could land on the wrong sheet. They are now split by their name
   (`tp4`, `TP 4`, `SP`). The map says how many photos have a name that does not tell the
-  point; these you sort in the Photo Editor or rename. The name chooses only the set: check
-  the order inside it in the editor, because labels go by position.
+  point; these you sort in the Photo Editor or rename. Check the order inside each set in
+  the editor, because labels go by position.
+- **Photo Editor:** turning-point photos that the map moved to the other page, or that were
+  picked later, were put at the end of the page and the last one was printed as FP. They now
+  come at their place by the order of the file names. If you have sorted the page yourself,
+  they still go to the end; the message about changes tells you to check the order.
 - **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
   to a set 2 any more. Photos sent there disappeared from the screen and from the printed
   sheet. When you open a competition that still has some, they return to
@@ -132,6 +136,13 @@ new desktop release.
 - **Photo Editor:** a photo picked on the map at the same time as the split was changed could
   stay in Candidates, although its sheet had free places. It is now placed after the others
   have moved.
+- **Photo Editor:** the buttons under a candidate no longer push the last photo off a full
+  sheet. A message says that the sheet is full; drop the photo on the one it should replace.
+- **Photo Editor:** the offer to delete unused candidates after a PDF no longer includes
+  photos from the map that belong to the other kind of sheets. After the track PDF it offered
+  to delete a turning point that was still waiting for its own.
+- **Photo Editor:** a photo open for editing kept its old place when the map moved it to
+  another sheet, and edits made after that were lost.
 - **Photo Editor:** a photo put aside from a sheet into Candidates stays there when it is
   deleted or no longer picked on the map. It used to disappear with its picture.
 - **Photo Editor:** a photo you moved to the other set by hand was moved back, or put into
@@ -205,8 +216,8 @@ new desktop release.
   only to the browser it was open in. It is stored with the competition now.
 - **Web version:** the same competition open in the same tool in two tabs overwrote
   its own changes. Now one tab has it; the other one says so and can take it over, after
-  the first one has saved its work. The map in one tab and the editor in another work
-  together as before.
+  the first one has saved its work and finished writing the competition to a file. The map
+  in one tab and the editor in another work together as before.
 - **Windows app:** it could be started twice, and the two windows overwrote each other's
   changes. A second start now shows the window that is already open.
 - **Both versions:** a change of the list of competitions could be lost when the start

@@ -199,9 +199,9 @@ turning point (TP1, TP2, …):
   tells how many such photos there are, and the list shows them under **"Sort in
   the editor"**. Rename them with the pencil and they go to the right set; otherwise
   the editor fills them into the sheets in order and you move them there yourself.
-- **The name chooses only the set, not the place in it.** The editor prints the
-  labels (SP, TP1 … FP) by position, and a photo you rename later is added at the
-  end of its set. Always check the order of the turning-point photos in the editor
+- **The labels (SP, TP1 … FP) are printed by position, not by the name.** A photo that
+  comes to a set later is placed by the order of the file names, or at the end once you have
+  sorted the photos yourself. Always check the order of the turning-point photos in the editor
   and drag them into the order of the route.
 - The chosen TP gets a **scissors badge** on the map, and a **"Set 2"** divider
   appears in the pick groups so you can see the cut.
@@ -286,7 +286,8 @@ Photos sent from Map Corridors arrive already routed:
 - **Check the order of the turning-point photos in every set.** Their labels (SP,
   TP1 … FP) are printed by position, not by the name of the photo.
 - Anything that doesn't fit a full sheet waits in the **candidate tray** below —
-  drag it into any open slot.
+  drag it into any open slot, or use the button under the photo. On a full sheet the button
+  replaces nothing and says so; drop the photo on the one it should replace.
 
 You can also add photos from the computer: drop them on a sheet, on **Candidates** or
 anywhere in the window, or use **Add photos**. As many as fit go to the sheet and the rest
@@ -386,6 +387,10 @@ It also asks when a photo on the sheet is no longer a turning point on the map, 
 chosen there any more, and lists such photos.
 Choose **Go back**, or **Export anyway** when you left it out on purpose.
 
+**After the export** the editor offers to delete the candidates you have not used. Photos
+from the map that belong to the other kind of sheets are not counted: they wait for their
+own PDF.
+
 If the map cannot be read, the PDF is still made from what the editor read last. A warning
 then says what to check.
 
@@ -464,6 +469,8 @@ browser may delete its data after some time, the file stays with you.
 | A competition cannot be saved to a file because the latest changes were not saved | The file would miss them, so none was made. Free some disk space and press **Try again**. |
 | "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself after a few seconds. |
 | "The other tab does not answer" | Switch to the other tab, which wakes it up. **Continue without waiting** loses the changes it has not saved. |
+| "The other tab is still saving" | Wait. The other tab is finishing an import of photos or saving the competition to a file; the window for choosing the place of the file may also still be open there. **Continue without waiting** loses its unsaved changes, and the file is not finished. |
+| "Saving the competition to a file was not finished" | Another tab took the competition over before the file was ready. Save it to a file again; the first one may be missing or have its old content. |
 | "The other tab could not save all changes" | The competition stayed in the other tab and nothing was lost. Switch to it, save the changes and try again. |
 | A KML exported by an older version has no start point (SP) or corridors | Versions 2.1 to 2.31 wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. Files from versions before 2.1 can be loaded as they are; the app only reports a point with an unknown name (`corridors_export`). |
 | "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |
