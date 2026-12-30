@@ -1,6 +1,6 @@
 /** The summary on the start page: what is done and which step comes next (2026-12-28). */
 import { describe, expect, it } from 'vitest'
-import { editorProgress, mapProgress, nextStep } from '../services/progress'
+import { editorProgress, isEmptyCompetition, mapProgress, nextStep } from '../services/progress'
 
 const marker = (lng: number, lat: number, flag?: string) => ({ id: `m${lng}`, lng, lat, flag })
 const line = (coordinates: unknown) => ({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates } }] })
@@ -48,6 +48,17 @@ describe('editorProgress', () => {
   it('reads a session without the newer fields', () => {
     expect(editorProgress({ sets: { set1: photos(2) } })).toEqual({ track: 2, turning: 0, waiting: 0, photoIds: ['p0', 'p1'] })
     expect(editorProgress('x')).toBeNull()
+  })
+})
+
+describe('isEmptyCompetition', () => {
+  // 2026-12-30: the start page did not know the list of removed photos of the editor, so
+  // the last place that held them was replaced without offering to save it.
+  it('is not empty while the editor can still return a removed photo', () => {
+    const editor = { mode: 'track', sets: { set1: { photos: [] }, set2: { photos: [] } } }
+    expect(isEmptyCompetition({ markers: [] }, editor)).toBe(true)
+    expect(isEmptyCompetition({ markers: [] }, { ...editor, removedMapPhotos: [] })).toBe(true)
+    expect(isEmptyCompetition({ markers: [] }, { ...editor, removedMapPhotos: [{ id: 'p1' }] })).toBe(false)
   })
 })
 

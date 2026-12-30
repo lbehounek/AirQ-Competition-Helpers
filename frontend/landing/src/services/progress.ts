@@ -126,10 +126,12 @@ export function editorProgress(session: unknown): EditorProgress | null {
  */
 export function isEmptyCompetition(mapSession: unknown, editorSession: unknown): boolean {
   if (!isObject(editorSession)) return false
-  const { sets, setsTrack, setsTurning, candidates } = editorSession
+  const { sets, setsTrack, setsTurning, candidates, removedMapPhotos } = editorSession
   return isUntouchedCorridorsSession(mapSession)
     && [sets, setsTrack, setsTurning].every((kind) => photosOf(kind).length === 0)
     && !(isObject(candidates) && list(candidates.photos).length > 0)
+    // The editor can still return these, and nothing else may hold their pictures.
+    && list(removedMapPhotos).length === 0
 }
 
 /**
