@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
   Alert, Box, Button, Chip, CircularProgress, IconButton, Paper, Stack, Tooltip, Typography,
 } from '@mui/material'
@@ -17,7 +17,7 @@ import { areasOnTheWay, breaches, type Airspace, type LegOption, type LngLat } f
 import { AirspacePicker } from './AirspacePicker.tsx'
 import { FIRST_GROUPS, GROUPS, groupOf, limitsOf, useAirspace, type AirspaceGroup } from './airspace.tsx'
 import { BaseMapPicker } from './BaseMapPicker.tsx'
-import { drawnMap, readKey, readMap, storeKey, storeMap } from './baseMaps.ts'
+import { drawnMap, readKey, readMap, serverKey, storeKey, storeMap } from './baseMaps.ts'
 import { readPoints, writeKml } from './courseFile.ts'
 import { LOOK, pointName, type Along } from './layers.tsx'
 import { MapView } from './MapView.tsx'
@@ -45,6 +45,8 @@ export function App() {
   const [problem, setProblem] = useState('')
   const [base, setBase] = useState(readMap)
   const [mapKey, setMapKey] = useState(readKey)
+  // The key of the server is never stored here: when it goes away, the page asks for one again.
+  useEffect(() => { if (!readKey()) void serverKey().then((key) => { if (key) setMapKey((typed) => typed || key) }) }, [])
   const [groups, setGroups] = useState(FIRST_GROUPS)
   const { file: airspaceFile, failed: noAirspace } = useAirspace(attempt)
   const airspace = useMemo(() => (airspaceFile?.areas ?? []).filter((area) => groups.includes(groupOf(area))), [airspaceFile, groups])

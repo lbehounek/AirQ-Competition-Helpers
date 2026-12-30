@@ -7,11 +7,18 @@ export const BASE_MAPS = {
 } as const
 export type BaseMap = keyof typeof BASE_MAPS
 
+/** In place of a key: the server the page comes from has one and adds it to the tiles by itself. */
+const SERVER_KEY = 'server'
+/** Whether the server of the page has a key, so that nobody has to type one in. */
+export const serverKey = () => fetch('mapy/ready').then((response) => (response.status === 204 ? SERVER_KEY : ''), () => '')
+
 /** Tiles of a map as a MapLibre source. */
 export const tilesOf = (map: BaseMap, key: string) => (map === 'esri'
   ? { tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'], attribution: 'Podklad © Esri', maxzoom: 19 }
   : {
-      tiles: [`https://api.mapy.com/v1/maptiles/${map}/256/{z}/{x}/{y}?apikey=${encodeURIComponent(key)}`],
+      tiles: [key === SERVER_KEY
+        ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}mapy/${map}/{z}/{x}/{y}`
+        : `https://api.mapy.com/v1/maptiles/${map}/256/{z}/{x}/{y}?apikey=${encodeURIComponent(key)}`],
       attribution: '<a href="https://api.mapy.com/copyright" target="_blank" rel="noopener noreferrer">© Seznam.cz a.s. a další</a>',
       maxzoom: 19,
     })
