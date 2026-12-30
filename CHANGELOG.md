@@ -227,7 +227,8 @@ new desktop release.
 - **Web version:** deleting a competition that is open in another tab closes it there; the
   question before the delete says where it is open. While that tab is still saving, for
   example to a file on a slow disk, the delete waits and says so. You can cancel it, or
-  delete without waiting.
+  delete without waiting. Until the delete is certain, no tab closes the competition, so
+  after a cancel you go on in each of them.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

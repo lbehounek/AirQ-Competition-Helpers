@@ -14,7 +14,8 @@ import { shellText, type ShellLocale, type ShellTextKey } from './texts';
  */
 export interface TabGateSource {
   getState: () =>
-    | { phase: 'opening' | 'open' | 'handing-over' }
+    | { phase: 'opening' | 'open' }
+    | { phase: 'handing-over'; deleting?: boolean }
     | { phase: 'elsewhere'; asking: 'waiting' | 'saving' | 'slow' | 'silent' | null; refused: boolean }
     | { phase: 'moved'; reason: 'take-over' | 'delete'; saved: boolean; fileLost?: boolean };
   subscribe: (onChange: () => void) => () => void;
@@ -124,8 +125,8 @@ export function TabGate({ tab, locale, onGoHome, children }: TabGateProps) {
           edit made now would come after the last save. */}
       <Dialog open={state.phase === 'handing-over'} aria-labelledby="handing-over" sx={{ zIndex: 'tooltip' }} data-print-hide="true">
         <Box role="status" sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
-          <CircularProgress size={28} />
-          <Typography id="handing-over">{t('tabHandingOver')}</Typography>
+          <CircularProgress size={28} sx={{ flexShrink: 0 }} />
+          <Typography id="handing-over">{t(state.phase === 'handing-over' && state.deleting ? 'tabDeletionWaits' : 'tabHandingOver')}</Typography>
         </Box>
       </Dialog>
     </>

@@ -227,10 +227,19 @@ The map and the editor have different locks: one in each tab is a normal way of 
   for 4 s is still closed without asking: the user has confirmed the delete, and nothing
   says that work goes on there. One that answered and then fell silent is waited for.
   The clean-up has nobody to ask, so it leaves such a competition alone.
-- **A delete can be cancelled while it waits**, so a tab saves before it is closed for a
-  delete too: the map may be closed already while the editor is waited for. Work that cannot
-  be saved does not stop the delete. A tab that nobody waits for any more unlocks within
-  about a second, also in the middle of writing a file.
+- **No tab gives anything up before the delete is certain** (`closeCompetitionTabs`,
+  2026-12-30). The start page holds only `airq-delete-<id>` while it waits. Every tool
+  that has the competition open finishes, saves, locks its screen and answers `ready`, but
+  keeps its lock and its work, also work it could not save. The start page looks every
+  second who has the competition, so a tool opened or taken over meanwhile is asked too.
+  When all are ready and it is too late to cancel, it takes both tab locks at once and
+  checks that it still has them; if not, it begins again.
+- **After a cancel, or when the start page is gone**, `airq-delete-<id>` is free and each
+  tool unlocks within about a second. It does not wait for its save, an import or a file
+  that is being written; those go on. (The browser may slow a hidden tab down; it
+  unlocks at the latest when it is shown.)
+- **Two start pages that delete the same competition:** the second one waits for the
+  first, with the same dialog.
 - **A browser without Web Locks** behaves as before: every tab opens and writes.
 - **Windows app:** there is one window, so no tab locks. The app runs only once per
   data folder (`app.requestSingleInstanceLock` in `main.js`); a second start shows the
@@ -241,7 +250,8 @@ The map and the editor have different locks: one in each tab is a normal way of 
 Always in this order, never the other way round. A later one is never held while an
 earlier one is being asked for, so two tabs cannot wait for each other.
 
-1. `airq-tab-<app>-<id>` — for as long as the tool is open
+1. `airq-delete-<id>` — from the confirmed delete until it is done or cancelled; only the
+   start page. Then `airq-tab-<app>-<id>` — for as long as the tool is open
 2. `airq-session-<id>` (`withSessionLock`) — one save or one delete
 3. `airq-competitions-index` (`withIndexLock`) — one read-change-write of the list
 

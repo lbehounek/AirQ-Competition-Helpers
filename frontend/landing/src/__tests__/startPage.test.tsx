@@ -522,6 +522,7 @@ describe('the message after a competition was opened from a file (2026-12-30)', 
  * file for more than 20 s. The file was not finished and the competition was gone.
  */
 describe('deleting a competition that another tab is saving to a file (2026-12-30)', { timeout: 60_000 }, () => {
+  let browser: FakeBrowser
   let editor: ReturnType<typeof createCompetitionTab>
   let endFile: (isWhole: boolean) => void
   let undo: () => void
@@ -530,7 +531,7 @@ describe('deleting a competition that another tab is saving to a file (2026-12-3
   beforeEach(async () => {
     await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
     for (const id of [OLD, NOW]) await opfs.putText(`competitions/${id}/session.json`, '{}')
-    const browser = new FakeBrowser()
+    browser = new FakeBrowser()
     undo = installLocks(browser.open('start page'))
     editor = createCompetitionTab(browser.open('editor').environment, vi.fn(), vi.fn())
     await editor.start('editor', NOW)
@@ -583,6 +584,19 @@ describe('deleting a competition that another tab is saving to a file (2026-12-3
     expect(await isStored()).toBe(true)
     expect(container.querySelector('[role="alert"]')).toBeNull()
     expect(editor.getState()).toEqual({ phase: 'open' })
+  })
+
+  // Second review: the map was closed at once and said that the competition was deleted.
+  it('a cancel gives the other tool back too, with work it could not save', async () => {
+    const map = createCompetitionTab(browser.open('map').environment, vi.fn(), vi.fn())
+    void map.start('map', NOW)
+    map.onHandOver(async () => false)
+    await pass(30_000)
+    expect(map.getState()).toEqual({ phase: 'handing-over', deleting: true })
+    await click(button('Zrušit'))
+    await pass(3_000)
+    expect(await isStored()).toBe(true)
+    expect(map.getState()).toEqual({ phase: 'open' })
   })
 
   it('deletes without waiting only when the user says so', async () => {
