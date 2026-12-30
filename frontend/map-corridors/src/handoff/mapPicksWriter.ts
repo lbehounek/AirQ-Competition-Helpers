@@ -22,11 +22,10 @@ import {
   type MapPickEntry,
   type MapPicksFile,
 } from '@airq/shared-handoff'
-import { comparePhotoMarkers, photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
-import { heldLabel } from '../photoLabels/photoLabels'
-import { filedWaypointIndex, waypointLabels } from '../setSplit/filedWaypoint'
-import { partitionPicksByRouteTP, type SetKey } from '../setSplit/partitionPicksBySet'
-import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
+import {
+  comparePhotoMarkers, type CorridorMatch, filedWaypointIndex, heldLabel, partitionPicksByRouteTP,
+  type PhotoMarker, photoMarkerDisplayName, type RouteWaypoint, type SetKey, waypointLabels,
+} from '@airq/shared-route-core'
 import { createSerialQueue } from '../utils/serialQueue'
 
 const FILENAME = MAP_PICKS_FILENAME

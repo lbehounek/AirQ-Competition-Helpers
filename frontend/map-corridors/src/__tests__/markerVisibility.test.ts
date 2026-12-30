@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from '../map/photoLayers/markerVisibility'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 // The live-pin filter for the map. Rejecting a photo must remove its pin (it
 // then lives only in the side panel's "Odmítnuté" group); picks and neutrals

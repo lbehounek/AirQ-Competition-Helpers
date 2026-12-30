@@ -10,8 +10,11 @@ import { getStyleAttribution } from '../config/mapProviders'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
-import type { PhotoFlag, PhotoLabel, PhotoMarker, GroundMarkerCallbacks } from '../types/markers'
-import { ALL_PHOTO_LABELS, GROUND_MARKER_TYPES, buildPhotoMarkerPrintLabel } from '../types/markers'
+import {
+  buildPhotoMarkerPrintLabel, GROUND_MARKER_TYPES, type GroundMarker, type GroundMarkerType, type PhotoFlag,
+  type PhotoMarker,
+} from '@airq/shared-route-core'
+import { ALL_PHOTO_LABELS, type PhotoLabel } from '@airq/shared-discipline'
 import { CaptureDotsLayer } from './photoLayers/CaptureDotsLayer'
 import { useMarkerFan } from './photoLayers/useMarkerFan'
 import { resolveFanOffset } from './photoLayers/markerOffset'
@@ -66,6 +69,17 @@ export type MapProviderViewHandle = {
    * Used to drop a provisional no-GPS placement pin at the view center.
    */
   getCenter: () => { lng: number; lat: number } | null
+}
+
+/** Ground markers and the edits of them. One object, so that the memo compares one prop. */
+export type GroundMarkerCallbacks = {
+  groundMarkers: readonly GroundMarker[]
+  activeGroundMarkerId: string | null
+  onGroundMarkerAdd: (lng: number, lat: number) => void
+  onGroundMarkerDragEnd: (id: string, lng: number, lat: number) => void
+  onGroundMarkerClick: (id: string | null) => void
+  onGroundMarkerTypeChange: (id: string, type: GroundMarkerType) => void
+  onGroundMarkerDelete: (id: string) => void
 }
 
 /**

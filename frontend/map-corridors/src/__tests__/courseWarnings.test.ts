@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import cs from '../locales/cs.json'
 import en from '../locales/en.json'
-import { courseWarningText } from '../corridors/courseWarnings'
+import { courseWarningText } from '@airq/shared-route-core'
 
 const placeholders = (text: string) => [...new Set(text.match(/{{\w+}}/g) ?? [])].sort()
 

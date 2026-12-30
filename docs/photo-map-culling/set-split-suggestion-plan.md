@@ -245,7 +245,7 @@ Implementation sketch (map-corridors only — editor unchanged):
 
 #### Implemented (2026-06-22)
 
-- New `src/setSplit/partitionPicksBySet.ts` — single source of truth:
+- New `frontend/shared-route-core/src/setSplit/partitionPicksBySet.ts` — single source of truth:
   `partitionPicksBySet(markers, breakPhotoId)` (route-order cut + break
   convention) and `setBreakDividerIndex(orderedIds, setByPhotoId)` (the
   "before the first set2 row preceded by a set1 row" boundary rule). Both pure +

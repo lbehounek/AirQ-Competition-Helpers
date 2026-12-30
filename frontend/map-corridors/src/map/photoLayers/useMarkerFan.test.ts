@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterAll } from 'vitest'
 import { buildMarkerFan, type ProjectionMap } from './useMarkerFan'
-import type { PhotoMarker } from '../../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 // Regression coverage for the tilt white-screen crash (PR #92). When the map is
 // pitched, photo markers above the horizon (or behind the camera) project to

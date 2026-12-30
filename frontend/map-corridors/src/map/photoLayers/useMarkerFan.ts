@@ -29,7 +29,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/mapbox'
 import type { FeatureCollection, LineString } from 'geojson'
-import type { PhotoMarker } from '../../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 import { isPhotoMarkerVisible } from './markerVisibility'
 import { computeMarkerFan, type ScreenPoint } from './markerFan'
 

@@ -53,7 +53,7 @@ change.
 
 **Files touched.**
 
-- `frontend/map-corridors/src/types/markers.ts` — extend `PhotoMarker`,
+- `frontend/shared-route-core/src/types/markers.ts` — extend `PhotoMarker`,
   preserving the existing `Readonly<...>` immutability wrapper used
   throughout the codebase:
   ```ts
@@ -77,7 +77,7 @@ change.
     flag lives only in `map-picks.json`).
   - No `needsPlacement` field (per [ADR-012](./decisions.md#adr-012-no-gps-photo-placement-off-map-tray-pinned-to-map-corner);
     no-GPS photos exist as candidate-pool entries until placed).
-- `frontend/map-corridors/src/types/markers.ts` — extend
+- `frontend/shared-route-core/src/types/markers.ts` — extend
   `isPhotoMarker` to validate optional `capturedAt` (nested
   `isFinite` lng/lat) and `photoId` (string, non-empty). The existing
   `sanitizePhotoMarkers` array filter then handles upgrade-from-pre-feature
@@ -143,7 +143,7 @@ change.
   PhotoMarker array reads fine, `capturedAt` is undefined.
 - Unit test: a `PhotoMarker` with malformed `capturedAt: { lng: 'foo' }`
   is rejected by the extended `sanitizePhotoMarkers` validator
-  (`frontend/map-corridors/src/types/markers.ts`).
+  (`frontend/shared-route-core/src/types/markers.ts`).
 
 ---
 

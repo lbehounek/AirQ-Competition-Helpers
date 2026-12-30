@@ -24,16 +24,16 @@ import {
 import { alpha } from '@mui/material/styles'
 import { Check, ChevronLeft, ChevronRight, Close, CompareArrows, ContentCut, EditOutlined, ExpandLess, ExpandMore, PanToolAlt, SendOutlined } from '@mui/icons-material'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
-import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
-import { noGpsPhotoDisplayName, photoMarkerDisplayName } from '../types/markers'
+import {
+  type CorridorMatch, countTurningPicksToSort, listRouteTpOptions, type NoGpsPhoto, noGpsPhotoDisplayName,
+  orderBySet, partitionPicksByRouteTP, type PhotoFlag, type PhotoMarker, photoMarkerDisplayName,
+  type RouteWaypoint, setBreakDividerIndex, type SetKey,
+} from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
 import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 import { NO_GPS_PHOTO_DRAG_TYPE } from './NoGpsTray'
 import { groupPhotosByFlag } from './groupPhotosByFlag'
 import { flagForGroup, canRecategorize } from '../recategorize/recategorize'
-import { countTurningPicksToSort, listRouteTpOptions, orderBySet, partitionPicksByRouteTP, setBreakDividerIndex, type SetKey } from '../setSplit/partitionPicksBySet'
-import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
-import type { PhotoFlag } from '../types/markers'
 
 /** Drag MIME for recategorizing a photo row by dropping it on another group. */
 const RECAT_MIME = 'application/x-airq-photo-recat'

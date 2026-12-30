@@ -10,7 +10,7 @@ on:
     # Everything that ends up in the Windows bundle. electron-builder packs
     # desktop/ and the built landing (the start page), photo-helper and
     # map-corridors, and those compile in competitions (photo-helper imports it
-    # by path) and the six shared-* packages. A fix made only in
+    # by path) and the seven shared-* packages. A fix made only in
     # shared-storage used to merge without ever reaching Windows users (SEC-16).
     # scripts/ci-workflows.test.mjs derives this list from the package manifests
     # and the imports by path, and fails when one is missing.
@@ -23,6 +23,7 @@ on:
       - 'frontend/shared-discipline/**'
       - 'frontend/shared-handoff/**'
       - 'frontend/shared-project-file/**'
+      - 'frontend/shared-route-core/**'
       - 'frontend/shared-storage/**'
       - 'frontend/shared-shell/**'
       - 'frontend/shared-usage/**'

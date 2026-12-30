@@ -29,13 +29,13 @@ vi.mock('../hooks/useMapStyle', () => ({ useMapStyle: () => ['mapbox-streets', (
 import { competitionTab } from '@airq/shared-storage'
 import App from '../App'
 import { I18nProvider } from '../contexts/I18nContext'
-import { DISCIPLINE_CONFIGS } from '../corridors/preciseCorridor'
+import { DISCIPLINE_CONFIGS } from '@airq/shared-route-core'
 import { markTourSeen } from '../onboarding/mapCorridorsTour'
 import { parseTextToGeoJSON } from '../parsers/detect'
 import { prepareRoute } from '../routeImport/prepareRoute'
 
 const DIR = 'competitions/comp-1/corridors'
-const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf-8')
+const fixture = (name: string) => readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures', name), 'utf-8')
 const session = (more: object) => JSON.stringify({
   id: 'corridors-comp-1', version: 1, createdAt: '', updatedAt: '', mapStyleId: 'mapbox-streets', discipline: 'rally', ...more,
 })

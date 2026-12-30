@@ -7,7 +7,7 @@
 import { createElement, forwardRef, useImperativeHandle, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { PhotoFlag } from '../types/markers'
+import type { PhotoFlag } from '@airq/shared-route-core'
 
 // The map and the list are reduced to the callbacks this test needs.
 vi.mock('../map/MapProviderView', () => ({

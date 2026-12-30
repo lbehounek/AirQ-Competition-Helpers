@@ -12,8 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { MapProviderViewHandle } from '../map/MapProviderView'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
-import type { NoGpsPhoto, PhotoMarker } from '../types/markers'
-import { fixture, loadCourse } from './helpers/courseMatcher'
+import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
+import { fixture, loadCourse } from '../../../shared-route-core/__tests__/support/courseMatcher'
 
 type Props = Record<string, any>
 const rec = vi.hoisted(() => ({

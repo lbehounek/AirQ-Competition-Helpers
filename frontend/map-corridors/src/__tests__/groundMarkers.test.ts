@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { GROUND_MARKER_TYPES } from '../types/markers'
-import type { GroundMarkerType } from '../types/markers'
+import { GROUND_MARKER_TYPES, type GroundMarkerType } from '@airq/shared-route-core'
 import { GROUND_MARKER_ICON, groundMarkerSvgString } from '../components/GroundMarkerIcons'
 
 // ---------------------------------------------------------------------------

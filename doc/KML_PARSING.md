@@ -1,11 +1,12 @@
-## KML parsing and exact turnpoint detection (frontend/map-corridors)
+## KML parsing and exact turnpoint detection (frontend/shared-route-core, used by frontend/map-corridors)
 
 ### Overview
 - We load KML/GPX, build a continuous main track, detect waypoints (SP/TP/FP), derive exact turnpoints by intersecting the main track with short gate lines, and generate corridors and gates.
 - Implementation entry points:
-  - `frontend/map-corridors/src/parsers/detect.ts` (KML→GeoJSON)
-  - `frontend/map-corridors/src/corridors/segments.ts` (track build, dashed detection)
-  - `frontend/map-corridors/src/corridors/preciseCorridor.ts` (exact points, gates, corridors)
+  - `frontend/map-corridors/src/parsers/detect.ts` (text→XML, needs a browser) and `frontend/shared-route-core/src/parsers/xmlToGeoJSON.ts` (XML→GeoJSON)
+  - `frontend/shared-route-core/src/routeImport/computeRoute.ts` (everything stored for a route)
+  - `frontend/shared-route-core/src/corridors/segments.ts` (track build, dashed detection)
+  - `frontend/shared-route-core/src/corridors/preciseCorridor.ts` (exact points, gates, corridors)
 
 ### KML structure we rely on
 - Styles: original track is styled yellow in KML (ABGR color format).
@@ -56,7 +57,7 @@
 ### Parsing pipeline (step‑by‑step)
 1) Load and convert
    - We parse uploaded KML with `@tmcw/togeojson` into GeoJSON.
-   - File: `parsers/detect.ts`
+   - Files: `parsers/detect.ts`, `parsers/xmlToGeoJSON.ts`
 
 2) Extract segments and build continuous main track
    - `extractAllSegments` collects all `LineString`s except 3‑coordinate ones (reserved for gates).
@@ -93,7 +94,7 @@
 - Label `Point` positions are intentionally offset for readability; exact turnpoints are intersections of the main track and the nearest 3‑coordinate gate line. If missing, we snap labels to the track.
 - Dashed connectors: any 2‑point segment shorter than 500 m. Corridors are skipped whenever the span crosses these. Gates are NOT — a gate marks 1 NM after a turning point regardless of whether the following leg carries a corridor, so a course can show more gates than corridors. Since 2.31.5 a dashed *leg* (a run of such segments with real gaps between them) is reconstructed for measurement but deliberately uncovered — see docs/DASHED_LEGS.md.
 - Export (`frontend/map-corridors/src/kmlExport/`): an original KML is preserved and only gets the photos and ground markers; its `<Document>` alone is renamed. Without an original (GPX) the file is built from the parsed route and gets the corridors and gates (green) as well.
-- Everything the export adds carries `role` in `ExtendedData`: `track_photos`, `ground_markers` (points), `corridor`, `gate` (lines). `computeRoute` drops such placemarks (`kmlExport/appFeatures.ts`), so they are never a turning point or a part of the track, and a repeated export replaces them. They are not imported back as markers. A new kind of exported placemark needs a role there. `kmlRoundTrip.test.ts` checks every course file in the repository, new ones included.
+- Everything the export adds carries `role` in `ExtendedData`: `track_photos`, `ground_markers` (points), `corridor`, `gate` (lines). `computeRoute` drops such placemarks (`frontend/shared-route-core/src/kmlExport/appFeatures.ts`), so they are never a turning point or a part of the track, and a repeated export replaces them. They are not imported back as markers. A new kind of exported placemark needs a role there. `kmlRoundTrip.test.ts` checks every course file in the repository, new ones included.
 - Versions before 2.1.0 also wrote every turning point again with the role `exact`, and the document name over the author's SP. An `exact` point is therefore dropped only when the course has another point of that name; otherwise it is the only one left and stays, on import and in a further export (`findAppWritten`, `kmlOldExport.test.ts`).
 
 ### Reuse

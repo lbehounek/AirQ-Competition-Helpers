@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { MapProviderView } from './map/MapProviderView'
-import type { MapProviderViewHandle, Overlay } from './map/MapProviderView'
+import type { GroundMarkerCallbacks, MapProviderViewHandle, Overlay } from './map/MapProviderView'
 // DropZone removed; map area acts as drop target
 import type { GeoJSON } from 'geojson'
-// import { buildBufferedCorridor } from './corridors/bufferCorridor'
-import { corridorConfig } from './corridors/preciseCorridor'
-import type { Discipline } from './corridors/preciseCorridor'
-import { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
+import {
+  applyPhotoFlag, assignLabel, buildCourseMatcher, calculateDistance, computeRoute, corridorConfig, type CourseWarning,
+  courseWarningText, DEFAULT_GROUND_MARKER_TYPE, type GroundMarker, type GroundMarkerType,
+  labelHolders, matchPointsIncremental, measurableMarkers, type NoGpsPhoto,
+  noGpsPhotoDisplayName, type PhotoFlag, type PhotoMarker, photoMarkerDisplayName, resolveSetBreakName,
+} from '@airq/shared-route-core'
+import { type Discipline, getLabelsForDiscipline, type PhotoLabel } from '@airq/shared-discipline'
 
 import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogContent, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
 import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
@@ -34,19 +37,13 @@ import {
   getMapboxAccessToken,
   type MapStyleId,
 } from './config/mapProviders'
-import { calculateDistance } from './corridors/segments'
-import { buildCourseMatcher } from './corridors/courseMatcher'
-import { measurableMarkers } from './corridors/measurableMarkers'
-import { matchPointsIncremental } from './corridors/markerMatchCache'
 import { useI18n } from './contexts/I18nContext'
 import { useCorridorSessionOPFS, type SaveStatus } from './hooks/useCorridorSessionOPFS'
-import type { PhotoFlag, PhotoLabel, GroundMarker, GroundMarkerType, GroundMarkerCallbacks } from './types/markers'
-import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
 import { importPhotosInChunks } from './photoImport/importPhotosInChunks'
 import { createImportQueue } from './photoImport/importQueue'
 import type { ImportedPhoto } from './photoImport/types'
 import { describeFailures } from './photoImport/importMessage'
-import { computeRoute, prepareRoute, type RouteFailureReason } from './routeImport/prepareRoute'
+import { prepareRoute, type RouteFailureReason } from './routeImport/prepareRoute'
 import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
 import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
@@ -57,10 +54,8 @@ import { PhotoListPanel } from './components/PhotoListPanel'
 import { PhotoCompareModal } from './components/PhotoCompareModal'
 import { PhotoPreviewModal } from './components/PhotoPreviewModal'
 import { resolveVariantFlags } from './photoVariants/resolveVariantFlags'
-import { applyPhotoFlag, assignLabel, labelHolders } from './photoLabels/photoLabels'
 import { resolveActivePhotoId } from './activePhoto/activePhoto'
 import { isProvisionalValid, type ProvisionalPlacement } from './provisionalPlacement/provisionalPlacement'
-import type { NoGpsPhoto, PhotoMarker } from './types/markers'
 import {
   buildMapPicks,
   flushPendingMapPicks,
@@ -69,7 +64,6 @@ import {
   scheduleWriteMapPicks,
   subscribeMapPicksSaveState,
 } from './handoff/mapPicksWriter'
-import { resolveSetBreakName } from './setSplit/partitionPicksBySet'
 import { useSerialQueue } from './hooks/useSerialQueue'
 import {
   reportExport,

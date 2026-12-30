@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildMarkerFan, type ProjectionMap } from '../map/photoLayers/useMarkerFan'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 // Tests the projection boundary `buildMarkerFan` — specifically the cluster
 // surface (centroid → lng/lat) and its off-horizon guard. The pure clustering

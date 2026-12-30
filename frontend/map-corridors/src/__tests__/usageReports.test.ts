@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GROUND_MARKER_TYPES, type PhotoMarker } from '../types/markers'
+import { GROUND_MARKER_TYPES, type PhotoMarker } from '@airq/shared-route-core'
 import {
   reportGroundSign, reportMapLeft, reportMapStyle, reportPhotoFlagged, reportPhotoImport, reportRouteImported, reportRouteRefused,
 } from '../usageReports'

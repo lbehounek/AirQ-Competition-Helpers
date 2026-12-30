@@ -5,7 +5,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DirectoryHandle, StorageInterface } from '@airq/shared-storage'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 import cs from '../locales/cs.json'
 import en from '../locales/en.json'
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isProvisionalValid, type ProvisionalPlacement } from '../provisionalPlacement/provisionalPlacement'
-import type { NoGpsPhoto } from '../types/markers'
+import type { NoGpsPhoto } from '@airq/shared-route-core'
 
 // Phase 14 — the provisional no-GPS placement must be cancelled when its photo
 // leaves the "Bez GPS" list (placed via the tray, or deleted) while the pin is

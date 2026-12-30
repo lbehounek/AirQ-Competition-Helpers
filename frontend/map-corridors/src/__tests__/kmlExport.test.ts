@@ -3,12 +3,13 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { appendFeaturesToKML } from '../utils/kmlMerge'
 import { parseTextToGeoJSON } from '../parsers/detect'
-import { computeRoute } from '../routeImport/prepareRoute'
-import { DISCIPLINE_CONFIGS, findNamedPoints } from '../corridors/preciseCorridor'
+import { computeRoute } from '@airq/shared-route-core'
+import { DISCIPLINE_CONFIGS } from '@airq/shared-route-core'
+import { findNamedPoints } from '../../../shared-route-core/src/corridors/preciseCorridor'
 import type { Feature, FeatureCollection } from 'geojson'
 
 function loadFixtureText(name: string): string {
-  return readFileSync(join(__dirname, 'fixtures', name), 'utf-8')
+  return readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures', name), 'utf-8')
 }
 
 describe('appendFeaturesToKML', () => {

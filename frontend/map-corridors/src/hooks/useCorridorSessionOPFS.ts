@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GeoJSON } from 'geojson'
-import type { Discipline } from '../corridors/preciseCorridor'
-import type { NoGpsPhoto, PhotoMarker, GroundMarker, PhotoFlag } from '../types/markers'
-import { dropNoGpsPhotosWithMarkers, sanitizeGroundMarkers, sanitizeNoGpsPhotos, sanitizePhotoMarkers } from '../types/markers'
+import type { Discipline } from '@airq/shared-discipline'
+import {
+  type ComputedRoute, dropNoGpsPhotosWithMarkers, type GroundMarker, type NoGpsPhoto, type PhotoFlag,
+  type PhotoMarker, sanitizeGroundMarkers, sanitizeNoGpsPhotos, sanitizePhotoMarkers,
+} from '@airq/shared-route-core'
 import {
   deletePhotoThumb,
   initStorage,
@@ -119,10 +121,6 @@ export function resolveOriginalKmlFile(record: Record<string, unknown>): Origina
   return raw === null ? null : ORIGINAL_KML_FILES.find(name => name === raw)
 }
 
-/** Everything derived from one route file; always replaced as a whole. */
-export type ComputedRoute = Pick<CorridorsSession,
-  'geojson' | 'leftSegments' | 'rightSegments' | 'gates' | 'points' | 'exactPoints'>
-
 /**
  * Outcome of storing a new route:
  * - `saved`     route and original text are stored
@@ -163,7 +161,7 @@ export type CorridorsSession = {
   mapStyleId: string
   discipline: Discipline
   use1NmAfterSp: boolean
-  // Persisted artifacts
+  // Persisted artifacts: the fields of `ComputedRoute`
   geojson: GeoJSON | null
   leftSegments: GeoJSON | null
   rightSegments: GeoJSON | null

@@ -3,7 +3,7 @@
 // the rules (which group maps to which flag, and which drops are valid) can't
 // drift from the drop handler.
 
-import type { PhotoFlag } from '../types/markers'
+import type { PhotoFlag } from '@airq/shared-route-core'
 
 export type PanelGroupKey = 'picksTurning' | 'picksTrack' | 'neutral' | 'rejects' | 'noGps'
 
