@@ -252,6 +252,13 @@ test.describe('with a competition open', () => {
     await expect(dialog(page, 'open')).toContainText('Tyto fotky v souboru chybí nebo nejdou použít')
     await expect(dialog(page).locator('[data-action="cancel"]')).toBeFocused()
     await measure(page, 'open-question')
+    // Back since 2026-12-30: it went away with the question about replacing a competition.
+    await test.step('on a low screen the way to the buttons leads over the warning', async () => {
+      const warning = dialog(page).getByText('Můžete otevřít soutěž bez nich')
+      await expectWarningBefore(page, warning, dialog(page).locator('[data-action="open"]'))
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/open-question-low.png` })
+      await page.setViewportSize({ width: 1280, height: 800 })
+    })
     await act(page, 'cancel')
     expect(await stored(page)).toEqual(before)
   })
