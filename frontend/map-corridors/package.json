@@ -19,6 +19,7 @@
     "@airq/shared-platform": "workspace:*",
     "@airq/shared-project-file": "workspace:*",
     "@airq/shared-route-core": "workspace:*",
+    "@airq/shared-route-network": "workspace:*",
     "@airq/shared-shell": "workspace:*",
     "@airq/shared-storage": "workspace:*",
     "@airq/shared-usage": "workspace:*",

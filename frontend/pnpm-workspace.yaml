@@ -4,6 +4,7 @@ packages:
   - shared-handoff
   - shared-project-file
   - shared-route-core
+  - shared-route-network
   - shared-usage
   - shared-shell
   - shared-platform

@@ -44,6 +44,7 @@ Will be used to generate relay instructions for construction, which is feasible 
 │   ├── desktop/                # Windows app (Electron)
 │   ├── competitions/           # Competition list logic shared with the start page
 │   ├── shared-route-core/      # Course calculations: corridors, gates, answer sheet (no browser)
+│   ├── shared-route-network/   # Drawing a course: points and legs, ways along roads and rivers
 │   └── shared-*/               # Other code shared by the apps
 ├── relay/                      # Usage statistics of the web: one PHP file and its tests
 ├── scripts/                    # Web build, deployment and repository checks
