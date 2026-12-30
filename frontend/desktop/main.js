@@ -146,6 +146,28 @@ function setupProtocol() {
   });
 }
 
+// What the app calls itself towards the server of the Mapy.com tiles: the same name in
+// every version. The one Electron sends by itself changes with each. Do not change it.
+const MAP_TILES_USER_AGENT = 'AirQ-Competition-Helpers';
+
+/**
+ * Send that name with every request for the tiles, and with no other request. A page
+ * cannot do it: the browser does not let a map library set this header. Never throws,
+ * because without the name there may be another map, but without a window there is no app.
+ */
+function nameAppToMapTiles() {
+  try {
+    const { session } = require('electron');
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://api.mapy.com/*'] }, ({ requestHeaders }, send) => {
+      // The header may be there in another case, and two of them would be sent.
+      const others = Object.entries(requestHeaders).filter(([name]) => name.toLowerCase() !== 'user-agent');
+      send({ requestHeaders: { ...Object.fromEntries(others), 'User-Agent': MAP_TILES_USER_AGENT } });
+    });
+  } catch (err) {
+    console.warn('The map tiles will be asked for under the default name:', err);
+  }
+}
+
 function createWindow() {
   // Create the browser window
   mainWindow = new BrowserWindow({
@@ -1501,6 +1523,7 @@ app.whenReady().then(async () => {
     await session.defaultSession.clearCache();
   }
   setupProtocol();
+  nameAppToMapTiles();
   createMenu();
   createWindow();
 
