@@ -35,16 +35,29 @@ exported KML name OpenStreetMap contributors.
 Decided by the owner on 2026-12-30 ("mapy chci vizualizovat na mapy.cz", rules "zatím spíš
 optional" because competitions differ):
 
-- The base map is Mapy.cz with the user's own key, kept in the browser and checked before it is
-  used. Without a key, or when it is refused, the map is the one of Esri. The logo and the
-  copyright link are a condition of Mapy.com.
+- The base map is always the one of Mapy.cz at first. The key is typed in once, kept in the
+  browser and checked before it is used; until then the map of Esri is drawn. The logo and the
+  copyright link are a condition of Mapy.com. The owner wants the key of AirQ for now
+  (2026-12-30); the accounts on this machine may not read it from the Secret Manager.
 - The rules (`shared-route-network/src/courseRules.ts`) are off until the user chooses rally,
   precision or own numbers. The two sets are the FAI rules of 2025; a changed number makes them
   the user's own. They only warn, nothing is forbidden.
 
+- Ultralight flying is to be another set of rules, later.
+
+## Airspace
+
+Asked for by the owner on 2026-12-30. `build_airspace.py CZ airspace.json` reads openAIP with
+the key AirQ uses (`OPENAIP_API_KEY`) and keeps what begins under 5,000 ft or FL 60: 304 areas,
+156 kB gzipped. The app draws them in five groups and names under each leg those it goes
+through, with their vertical limits. It does not judge the height: the terrain is not known.
+
+The data are **CC BY-NC 4.0**: openAIP has to be named and the app must stay free. They are
+entered by volunteers and know nothing of NOTAM, and the app says so in the menu.
+
 ## Not solved yet
 
-- The rules do not know airspace, and in rally not the whole flight of 80 to 120 NM: that is
-  measured from take-off to landing, which a course does not have.
+- The rules do not know the whole flight of 80 to 120 NM in rally: it is measured from
+  take-off to landing, which a course does not have.
 - The weights in `classes.ts` and `suggest.ts` are a first guess, to be tuned on real courses.
 - Only the Czech Republic; a course across the border needs the neighbour's extract merged in.

@@ -6,3 +6,4 @@ export { createTileSource, tilesAround, type NetworkIndex, type TileSource } fro
 export { combine } from './combine.ts'
 export { legOptions, distanceM, type LegOption } from './legOptions.ts'
 export { breaches, FAI_RULES, METRES_PER_NM, turnBetween, type Breach, type CourseRules } from './courseRules.ts'
+export { areasOnTheWay, isInside, type Airspace, type AirspaceFile, type AirspaceKind } from './airspace.ts'

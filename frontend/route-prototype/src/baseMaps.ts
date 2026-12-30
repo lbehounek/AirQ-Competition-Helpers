@@ -24,12 +24,13 @@ const store = (name: string, value: string) => { try { localStorage.setItem(name
 export const readKey = () => stored(KEY)
 export const storeKey = (key: string) => store(KEY, key)
 export const storeMap = (map: BaseMap) => store(MAP, map)
-/** The map used the last time; at first the one of Mapy.com when there is a key for it. */
+/** The map chosen the last time, at first always the one of Mapy.com. Without a key see `drawnMap`. */
 export function readMap(): BaseMap {
   const last = stored(MAP) as BaseMap
-  const map = last in BASE_MAPS ? last : 'basic'
-  return BASE_MAPS[map].needsKey && !readKey() ? 'esri' : map
+  return last in BASE_MAPS ? last : 'basic'
 }
+/** What can really be drawn: until there is a key, the map that needs none. */
+export const drawnMap = (map: BaseMap, key: string): BaseMap => (BASE_MAPS[map].needsKey && !key ? 'esri' : map)
 
 /** Ask Mapy.com whether a key works. Throws when it cannot be asked. */
 export async function keyWorks(key: string): Promise<boolean> {

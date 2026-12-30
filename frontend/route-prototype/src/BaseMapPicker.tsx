@@ -40,9 +40,8 @@ export function BaseMapPicker({ map, mapKey, onMap, onKey }: Props) {
 
   return (
     <>
-      <Button variant="contained" color="inherit" size="small" startIcon={<LayersIcon />} onClick={(event) => setAnchor(event.currentTarget)}
-        sx={{ position: 'absolute', top: 10, right: 10, zIndex: 2, bgcolor: '#fff', textTransform: 'none' }}>
-        {BASE_MAPS[map].name}
+      <Button variant="contained" color="inherit" size="small" startIcon={<LayersIcon />} onClick={(event) => { if (BASE_MAPS[map].needsKey && !mapKey) askKey(map); else setAnchor(event.currentTarget) }} sx={{ bgcolor: '#fff', textTransform: 'none' }}>
+        {BASE_MAPS[map].needsKey && !mapKey ? 'Mapy.cz: zadat klíč' : BASE_MAPS[map].name}
       </Button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
         {(Object.keys(BASE_MAPS) as BaseMap[]).map((id) => (

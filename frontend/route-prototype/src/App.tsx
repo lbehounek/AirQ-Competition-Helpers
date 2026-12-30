@@ -13,9 +13,11 @@ import RouteIcon from '@mui/icons-material/Route'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import TouchAppIcon from '@mui/icons-material/TouchApp'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
-import { breaches, type LegOption, type LngLat } from '@airq/shared-route-network'
+import { areasOnTheWay, breaches, type Airspace, type LegOption, type LngLat } from '@airq/shared-route-network'
+import { AirspacePicker } from './AirspacePicker.tsx'
+import { FIRST_GROUPS, GROUPS, groupOf, limitsOf, useAirspace, type AirspaceGroup } from './airspace.tsx'
 import { BaseMapPicker } from './BaseMapPicker.tsx'
-import { readKey, readMap, storeKey, storeMap } from './baseMaps.ts'
+import { drawnMap, readKey, readMap, storeKey, storeMap } from './baseMaps.ts'
 import { readPoints, writeKml } from './courseFile.ts'
 import { LOOK, pointName, type Along } from './layers.tsx'
 import { MapView } from './MapView.tsx'
@@ -43,6 +45,9 @@ export function App() {
   const [problem, setProblem] = useState('')
   const [base, setBase] = useState(readMap)
   const [mapKey, setMapKey] = useState(readKey)
+  const [groups, setGroups] = useState(FIRST_GROUPS)
+  const { file: airspaceFile, failed: noAirspace } = useAirspace(attempt)
+  const airspace = useMemo(() => (airspaceFile?.areas ?? []).filter((area) => groups.includes(groupOf(area))), [airspaceFile, groups])
   const [rules, setRules] = useState(NO_RULES)
   const input = useRef<HTMLInputElement>(null)
 
@@ -55,6 +60,7 @@ export function App() {
   const ready = chosen.length > 0 && chosen.every((option) => option !== null)
   const total = chosen.reduce((sum, option) => sum + (option?.lengthM ?? 0), 0)
 
+  const crossed = chosen.map((leg) => (leg ? inOrder(areasOnTheWay(leg.points, airspace)) : []))
   const broken = ready ? breaches(chosen as LegOption[], rulesOf(rules)) : []
   const brokenWhole = broken.filter((breach) => !('at' in breach))
 
@@ -88,13 +94,16 @@ export function App() {
     <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', [BESIDE]: { flexDirection: 'row' } }}>
       <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
         <MapView
-          base={base} mapKey={mapKey} points={points} chosen={chosen} offered={legs[active] ?? []} fit={fit}
+          base={drawnMap(base, mapKey)} mapKey={mapKey} airspace={airspace} points={points} chosen={chosen} offered={legs[active] ?? []} fit={fit}
           onAdd={(at) => setStops((before) => [...before, { at, along: 'road' }])}
           onMove={(index, at) => setStops((before) => before.map((stop, i) => (i === index ? { ...stop, at } : stop)))}
           onPickLeg={setActive}
-          onRefused={() => { setBase('esri'); setProblem('Mapy.cz odmítly uložený klíč. Zadejte ho znovu v nabídce nad mapou.') }}
+          onRefused={() => { setMapKey(''); storeKey(''); setProblem('Mapy.cz odmítly uložený klíč. Zadejte ho znovu v nabídce nad mapou.') }}
         />
-        <BaseMapPicker map={base} mapKey={mapKey} onMap={(map) => { setBase(map); storeMap(map) }} onKey={(key) => { setMapKey(key); storeKey(key) }} />
+        <Stack direction="row" spacing={1} useFlexGap sx={{ position: 'absolute', top: 10, right: 10, left: 50, zIndex: 2, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <AirspacePicker shown={groups} day={airspaceFile?.data ?? ''} onChange={setGroups} />
+          <BaseMapPicker map={base} mapKey={mapKey} onMap={(map) => { setBase(map); storeMap(map) }} onKey={(key) => { setMapKey(key); storeKey(key) }} />
+        </Stack>
       </Box>
       <Paper square elevation={4} sx={{ width: '100%', height: '55%', overflowY: 'auto', zIndex: 1, [BESIDE]: { width: 'min(400px, 46%)', height: 'auto' }, [ROOMY]: { display: 'flex', flexDirection: 'column' } }}>
         <Box sx={{ p: 2, pb: 1 }}>
@@ -115,6 +124,11 @@ export function App() {
         {failed && (
           <Alert severity="error" sx={{ mx: 2 }} action={<Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={() => setAttempt((count) => count + 1)}>Znovu</Button>}>
             Mapová data se nenačetla.
+          </Alert>
+        )}
+        {noAirspace && (
+          <Alert severity="error" sx={{ mx: 2, mb: 1 }} action={<Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={() => setAttempt((count) => count + 1)}>Znovu</Button>}>
+            Letecké prostory se nenačetly, mapa je neukazuje.
           </Alert>
         )}
         <Box sx={{ px: 2, pb: 1, [ROOMY]: { flex: 1, minHeight: 0, overflowY: 'auto' } }}>
@@ -147,6 +161,14 @@ export function App() {
                 }) : <Chip icon={<CircularProgress size={16} />} label="Hledám cesty…" variant="outlined" />}
               </Stack>
               {broken.filter((breach) => 'at' in breach && breach.at === i).map((breach) => <Broken key={breach.rule} text={tell(breach)} />)}
+              {crossed[i].map((area) => {
+                const look = GROUPS[groupOf(area)]
+                return (
+                  <Stack key={area.name + area.from} direction="row" spacing={0.75} sx={{ alignItems: 'center', color: look.color, my: 0.5, '& svg': { fontSize: 20 } }}>
+                    {look.icon}<Typography variant="body2"><b>{area.name}</b> {limitsOf(area)}</Typography>
+                  </Stack>
+                )
+              })}
             </Box>
           ))}
         </Box>
@@ -171,6 +193,12 @@ export function App() {
       </Paper>
     </Box>
   )
+}
+
+/** Areas with the ones that matter most first. */
+const inOrder = (areas: Airspace[]) => {
+  const rank = (area: Airspace) => (Object.keys(GROUPS) as AirspaceGroup[]).indexOf(groupOf(area)) + (area.ground ? 0 : 0.5)
+  return areas.sort((a, b) => rank(a) - rank(b))
 }
 
 /** One thing in which the course does not keep the chosen rules. */

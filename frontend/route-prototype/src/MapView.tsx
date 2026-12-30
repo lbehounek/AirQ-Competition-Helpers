@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, ScaleControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import type { LegOption, LngLat } from '@airq/shared-route-network'
+import type { Airspace, LegOption, LngLat } from '@airq/shared-route-network'
+import { GROUPS, groupOf, limitsOf } from './airspace.tsx'
 import { tilesOf, type BaseMap } from './baseMaps.ts'
 import { LOOK, pointName } from './layers.tsx'
 
@@ -10,6 +11,8 @@ setWorkerUrl(workerUrl) // the bundled file; the same as in map-corridors/src/ma
 interface Props {
   base: BaseMap
   mapKey: string
+  /** The areas to draw. */
+  airspace: readonly Airspace[]
   points: readonly LngLat[]
   /** The chosen way of each leg, null while it is being worked out. */
   chosen: ReadonlyArray<LegOption | null>
@@ -33,7 +36,7 @@ const collection = (features: ReturnType<typeof line>[]) => ({ type: 'FeatureCol
 
 /** The map: click adds a point, points can be dragged, a click on a leg opens its ways. */
 export function MapView(props: Props) {
-  const { points, chosen, offered, fit, base, mapKey } = props
+  const { points, chosen, offered, fit, base, mapKey, airspace } = props
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibre | null>(null)
   const markers = useRef<Marker[]>([])
@@ -50,8 +53,16 @@ export function MapView(props: Props) {
         sources: {
           offered: { type: 'geojson', data: collection([]), attribution: 'Trať © OpenStreetMap contributors' },
           chosen: { type: 'geojson', data: collection([]) },
+          airspace: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Prostory © openAIP (CC BY-NC)' },
         },
         layers: [
+          { id: 'airspace-fill', type: 'fill', source: 'airspace', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.1 } },
+          { id: 'airspace-line', type: 'line', source: 'airspace', paint: { 'line-color': ['get', 'color'], 'line-width': 1.6, 'line-opacity': 0.85 } },
+          { // no fonts are loaded for it: without `glyphs` MapLibre draws the text by itself
+            id: 'airspace-name', type: 'symbol', source: 'airspace', minzoom: 8,
+            layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'symbol-placement': 'point', 'text-max-width': 9 },
+            paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 1.6 },
+          },
           { id: 'offered', type: 'line', source: 'offered', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.45, 'line-dasharray': [1, 1.6] } },
           { id: 'casing', type: 'line', source: 'chosen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8 } },
           { id: 'chosen', type: 'line', source: 'chosen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 } },
@@ -92,12 +103,29 @@ export function MapView(props: Props) {
       if (made.getSource('base')) made.removeSource('base')
       made.addSource('base', { type: 'raster', tileSize: 256, ...tilesOf(base, mapKey) })
       // Paler, so that the course stands out of it.
-      made.addLayer({ id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -0.2, 'raster-opacity': 0.88 } }, 'offered')
+      made.addLayer({ id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -0.2, 'raster-opacity': 0.88 } }, 'airspace-fill')
     }
     if (made.getSource('chosen')) show()
     else made.once('load', show)
     return () => { made.off('load', show) }
   }, [base, mapKey])
+
+  useEffect(() => {
+    const made = map.current
+    if (!made) return
+    const show = () => {
+      (made.getSource('airspace') as GeoJSONSource).setData({
+        type: 'FeatureCollection',
+        features: airspace.map((area) => ({
+          type: 'Feature', properties: { color: GROUPS[groupOf(area)].color, label: `${area.name}\n${limitsOf(area)}` },
+          geometry: { type: 'Polygon', coordinates: [area.ring.map((point) => [...point])] },
+        })),
+      })
+    }
+    if (made.getSource('airspace')) show()
+    else made.once('load', show)
+    return () => { made.off('load', show) }
+  }, [airspace])
 
   useEffect(() => {
     markers.current.forEach((marker) => marker.remove())
