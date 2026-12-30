@@ -7,7 +7,6 @@ import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel'
 import { crc32, crcText, digestBytes } from './crc32';
 import {
   EDITOR_PATH,
-  FORMAT_VERSION,
   MANIFEST_PATH,
   MAP_PATH,
   PROJECT_FORMAT,
@@ -23,7 +22,7 @@ import {
 import { editorDocumentFromSession } from './editorDocument';
 import { layoutOfThisComputer } from './layout';
 import { MAX_MANIFEST_BYTES, MAX_PHOTO_BYTES, MAX_TEXT_BYTES } from './limits';
-import { mapDocumentFromSession, ORIGINAL_KML_FILE, ORIGINAL_KML_FILES } from './mapDocument';
+import { formatVersionFor, mapDocumentFromSession, ORIGINAL_KML_FILE, ORIGINAL_KML_FILES } from './mapDocument';
 import { projectFileName } from './names';
 import { photoType, wantedPhotos, type PhotoProblem } from './photos';
 import {
@@ -288,7 +287,7 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
 
     const manifest: Manifest = {
       format: PROJECT_FORMAT,
-      formatVersion: FORMAT_VERSION,
+      formatVersion: formatVersionFor(stored.map),
       savedAt: now.toISOString(),
       savedBy,
       name: entry.name,

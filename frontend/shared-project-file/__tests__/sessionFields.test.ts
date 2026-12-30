@@ -19,7 +19,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { storedEditorSession, storedListEntry, storedMapPicks, storedMapSession } from '../src/documents';
 import type { KnownField, Shape } from '../src/shapes';
-import { precision, rally } from './support/competitions';
+import { drawn, precision, rally } from './support/competitions';
 
 /** `frontend/` with the apps. Another checkout can be compared through the variable. */
 const FRONTEND = process.env.AIRQ_COMPARE_WITH ?? fileURLToPath(new URL('../../', import.meta.url));
@@ -55,7 +55,7 @@ const COMPARED: Compared[] = [
     file: 'map-corridors/src/hooks/useCorridorSessionOPFS.ts',
     type: 'CorridorsSession',
     shape: storedMapSession,
-    sample: [rally().map, precision().map],
+    sample: [rally().map, precision().map, drawn().map],
     notInType: { baseStyle: 'only in sessions of older versions' },
   },
   {
@@ -159,8 +159,11 @@ describe.each(COMPARED)('$what', ({ file, type, shape, sample, notInType }) => {
 
   it('is fully covered by the competitions of the tests', () => {
     const covered = new Set(sample.flatMap((value) => pathsIn(value)));
-    // The photos have one shape everywhere, so a field is enough in any of the places.
-    const general = (at: string) => at.replace(/^(?:sets|setsTrack|setsTurning)\.set[12]\.photos|^candidates\.photos|^removedMapPhotos/, 'PHOTOS');
+    // The photos have one shape everywhere, and so have the two drawings, so a field is
+    // enough in any of the places.
+    const general = (at: string) => at
+      .replace(/^(?:sets|setsTrack|setsTurning)\.set[12]\.photos|^candidates\.photos|^removedMapPhotos/, 'PHOTOS')
+      .replace(/^drawing(?:Draft)?(?=\.)/, 'DRAWING');
     const generalCovered = new Set([...covered].map(general));
     const missing = [...known.values()].filter((field) => !field.leftOut && !generalCovered.has(general(field.path)));
     expect(missing.map((field) => field.path)).toEqual([]);

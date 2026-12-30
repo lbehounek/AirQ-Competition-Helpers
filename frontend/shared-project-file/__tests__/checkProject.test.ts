@@ -94,9 +94,9 @@ describe('not a saved competition', () => {
 
 describe('saved by a newer version', () => {
   it('is said before anything else is judged', async () => {
-    const manifest = { format: 'airq-project', formatVersion: 2, savedBy: { appVersion: '9.0.0' }, everything: 'else is different' };
+    const manifest = { format: 'airq-project', formatVersion: 3, savedBy: { appVersion: '9.0.0' }, everything: 'else is different' };
     expect(await checkProjectFile(changed({ 'manifest.json': manifest, 'editor.json': null }))).toEqual({
-      status: 'newer-format', formatVersion: 2, savedBy: '9.0.0',
+      status: 'newer-format', formatVersion: 3, savedBy: '9.0.0',
     });
   });
 

@@ -4,6 +4,10 @@
  */
 import { saveCompetitionsIndex, type CompetitionMetadata } from '@airq/competitions';
 import type { SafeReadStorage } from '@airq/shared-storage';
+import {
+  answerSearch, appendPoint, chooseWay, courseChecksum, drawingToGeojson, EMPTY_DRAWING, movePoint, openSearches, setScenic, settled,
+  type CourseDrawing,
+} from '../../../shared-route-network/src/index.ts';
 
 /** A picture with recognisable content; only its first bytes are real. */
 export function picture(type: 'jpg' | 'png', seed: number, size = 3000): Uint8Array<ArrayBuffer> {
@@ -241,6 +245,40 @@ export function precision(id = 'comp-1768000000000-presne'): StoredCompetition {
       noGpsPhotos: [],
     },
     photos: { 'photo-1768000000001-a': picture('jpg', 21), 'pm-old': picture('jpg', 22) },
+  };
+}
+
+/** Four points, along a river, straight and along the track of a file. */
+function drawing(): CourseDrawing {
+  const places = [[14.1, 49.9], [14.2, 49.95], [14.3, 49.9], [14.4, 49.95]] as const;
+  const points = places.reduce((made, at, i) => appendPoint(made, { id: `p${i}`, at }), EMPTY_DRAWING);
+  const river = chooseWay(points, 0, { along: 'water', points: [[14.1, 49.9], [14.15, 49.94], [14.2, 49.95]] }, '2026-12');
+  const own = chooseWay(river, 2, { along: 'own', points: [[14.35, 49.91]], source: 'Mapa „Žďár“' });
+  return { ...own, rules: { kind: 'fai', discipline: 'rally' } };
+}
+
+/**
+ * The rally with a drawn course, so without a KML, and an unfinished change of it: one
+ * point elsewhere, a leg nobody has searched yet, and one that found no map data.
+ */
+export function drawn(id = 'comp-1769000000000-kreslena'): StoredCompetition {
+  const { routes: _routes, ...competition } = rally(id);
+  const applied = drawing();
+  const { geojson } = drawingToGeojson(settled(applied)!, null);
+  const course = courseChecksum(geojson);
+  const moved = movePoint(chooseWay({ ...applied, course }, 1, { along: 'road', points: [] }), 'p1', [14.21, 49.96]);
+  const unanswered = answerSearch(moved, openSearches(moved)[1], 'noData');
+  const drawingDraft: CourseDrawing = {
+    ...setScenic(unanswered, 2, true),
+    points: unanswered.points.map((point, i) => ({ ...point, name: ['SP', 'CP 1 A', 'CP 3', 'FP'][i] })),
+    rules: {
+      kind: 'own',
+      limits: { legMinNm: 5, legMaxNm: null, legsMin: 2, legsMax: 16, totalMinNm: null, totalMaxNm: 99.5, turnMax: 135, straightOnly: false },
+    },
+  };
+  return {
+    ...competition,
+    map: { ...competition.map!, geojson, originalKmlFile: null, drawing: { ...applied, course }, drawingDraft },
   };
 }
 
