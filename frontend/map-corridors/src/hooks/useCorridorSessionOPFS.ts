@@ -3,10 +3,10 @@ import type { GeoJSON } from 'geojson'
 import type { Discipline } from '../corridors/preciseCorridor'
 import type { NoGpsPhoto, PhotoMarker, GroundMarker, PhotoFlag } from '../types/markers'
 import { dropNoGpsPhotosWithMarkers, sanitizeGroundMarkers, sanitizeNoGpsPhotos, sanitizePhotoMarkers } from '../types/markers'
+import { isWindowsApp } from '@airq/shared-platform'
 import {
   deletePhotoThumb,
   initStorage,
-  isElectron,
   isStorageAvailable,
   loadOrCreateSessionId,
   type SafeReadStorage,
@@ -353,7 +353,7 @@ const damagedCopyName = (now: Date): string =>
  * (retry) from "this browser has no writable storage" (work in memory only).
  */
 const canStoreHere = (): boolean =>
-  isElectron() ||
+  isWindowsApp() ||
   (typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype)
 
 const defaultSession = (id: string): CorridorsSession => ({

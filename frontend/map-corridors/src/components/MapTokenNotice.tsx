@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, CircularProgress } from '@mui/material'
 import { Refresh } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
-import { readMapboxToken } from '../config/mapboxToken'
+import { readMapToken } from '../config/mapToken'
 import { getMapboxAccessToken } from '../config/mapProviders'
 
 interface Props {
@@ -28,7 +28,7 @@ export function MapTokenNotice({ onSave, busy }: Props) {
   useEffect(() => {
     let cancelled = false
     const stop = window.electronAPI?.onMapboxTokenSaved?.(() => {
-      void readMapboxToken().then((token) => {
+      void readMapToken('mapbox').then((token) => {
         // Compared with the token in use: putting the old one back ends the message.
         if (!cancelled) setChanged(token !== (getMapboxAccessToken() ?? null))
       })

@@ -58,5 +58,6 @@ Rules:
 12. Check 320, 375, 440 px and landscape after every change of the bar.
 
 The start page of the Windows app is `frontend/landing` too. A difference between the web and
-Windows belongs into `landing/src/services/platform.ts` or, for a text, under `desktop` in
+Windows belongs into `landing/src/services/platform.ts`, or into `shared-platform` when the
+other apps need the same (`isWindowsApp`, `goToStart`, `openTool`, `downloadBlob`), or, for a text, under `desktop` in
 `landing/src/locales/*.json`; never into a second page. See the `windows-app` skill.

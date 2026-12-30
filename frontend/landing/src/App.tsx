@@ -8,7 +8,7 @@ import type {
   CompetitionsIndex,
   Discipline,
 } from '@airq/competitions'
-import type { RecoveryNotices, ToolName } from '@airq/shared-platform'
+import { openTool, type RecoveryNotices, type ToolName } from '@airq/shared-platform'
 import type { PickedFile } from '@airq/shared-project-file'
 import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
@@ -211,7 +211,7 @@ function LandingMain() {
     setLeavingTo(step)
     track('app_opened', { app: APPS[step].event, discipline: kind })
     try {
-      await platform.openApp(APPS[step].path, id, kind)
+      await openTool(APPS[step].path, { competitionId: id, discipline: kind })
       return true
     } catch (e) {
       console.error('Failed to open an app:', e)

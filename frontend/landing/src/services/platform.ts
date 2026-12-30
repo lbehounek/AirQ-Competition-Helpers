@@ -1,6 +1,5 @@
-import type { Discipline } from '@airq/competitions'
 import { pickOnWindows, windowsBridge, type PickedFile } from '@airq/shared-project-file'
-import type { ElectronBridge, ToolName } from '@airq/shared-platform'
+import type { ElectronBridge } from '@airq/shared-platform'
 import { electronStorage, opfsStorage, type SafeReadStorage } from '@airq/shared-storage'
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from '../locales'
 import { DesktopStorage } from './desktopStorage'
@@ -22,8 +21,6 @@ export interface Platform {
   storage: StartPageStorage
   /** The files of the competitions, for saving one to a file and opening it. */
   files: SafeReadStorage
-  /** Leave for an app with the competition it should open. */
-  openApp(app: ToolName, competitionId: string, discipline: Discipline): Promise<void>
   /** The chosen language. The web knows it at once, the Windows app has to ask. */
   readLocale(): Locale | Promise<Locale>
   storeLocale(locale: Locale): Promise<void>
@@ -49,9 +46,6 @@ const web: Platform = {
   isDesktop: false,
   storage: landingStorage,
   files: opfsStorage,
-  async openApp(app, competitionId, discipline) {
-    window.location.href = `/${app}/?${new URLSearchParams({ competitionId, discipline })}`
-  },
   readLocale() {
     try {
       return parseLocale(window.localStorage.getItem(LOCALE_KEY))
@@ -74,8 +68,6 @@ const desktop = (api: ElectronBridge): Platform => ({
   storage: new DesktopStorage(api),
   files: electronStorage,
   pickProjectFile: async (competitionId) => pickOnWindows(windowsBridge()!, competitionId),
-  // The main process adds the discipline to the address, from its own list.
-  openApp: (app, competitionId) => api.navigateToApp(app, competitionId),
   // Settings and not localStorage, which every `app://` page has for itself.
   async readLocale() {
     try {

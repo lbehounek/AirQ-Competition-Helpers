@@ -15,7 +15,7 @@ import {
   type DirectoryHandle,
   type SafeReadStorage,
 } from '@airq/shared-storage';
-import type { ElectronBridge } from '@airq/shared-platform';
+import { isWindowsApp, type ElectronBridge } from '@airq/shared-platform';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
 import { loadCompetitionsIndex, saveCompetitionsIndex, type IndexLocation } from '../../../competitions/src/indexStore';
 import { addCompetition, createMetadata, setActive } from '../../../competitions/src/ops';
@@ -143,4 +143,4 @@ const web = createWebList();
 const desktop = createDesktopList(() => window.electronAPI?.competitions);
 
 /** The list of the platform this page runs on. Asked at each use: tests change it. */
-export const competitionsList = (): CompetitionsList => (window.electronAPI?.isElectron ? desktop : web);
+export const competitionsList = (): CompetitionsList => (isWindowsApp() ? desktop : web);

@@ -13,3 +13,4 @@ export type {
   ToolName,
   WrittenPart,
 } from './bridge';
+export { downloadBlob, goToStart, isWindowsApp, openTool } from './platform';

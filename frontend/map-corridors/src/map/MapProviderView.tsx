@@ -3,6 +3,7 @@ import { MapGL, Layer, Source, Marker, Popup } from '../mapEngine'
 import type { MapRef } from 'react-map-gl/mapbox'
 import type { GeoJSON, Geometry, Position } from 'geojson'
 import type { LngLatBoundsLike, LngLatLike, StyleSpecification } from 'mapbox-gl'
+import { isWindowsApp } from '@airq/shared-platform'
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
@@ -470,7 +471,6 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     ref.fitBounds(bounds as LngLatBoundsLike, { padding: 40, maxZoom: 19, duration: 600 })
   }, [isMapLoaded, uploadedGeojson])
 
-  const isElectron = !!(typeof window !== 'undefined' && window.electronAPI?.isElectron)
   // Only block the map when the currently selected style *needs* a Mapbox
   // token we don't have. Non-mapbox styles (OSM, Mapy.cz, ESRI) work with
   // no token, so we must not show the "configure token" wall for them.
@@ -572,7 +572,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           <div style={{ fontSize: 14, color: '#4A5568', lineHeight: 1.6, marginBottom: 20 }}>
             {t('errors.mapboxTokenDescription')}
           </div>
-          {isElectron ? (
+          {isWindowsApp() ? (
             <button
               onClick={() => window.electronAPI?.openMapboxSettings?.()}
               style={{

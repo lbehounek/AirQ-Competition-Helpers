@@ -2,6 +2,7 @@
 // its lock. Used by a tab of an app (competitionTab.ts) and by the start page
 // before it deletes a competition (closeCompetitionTabs).
 
+import { isWindowsApp } from '@airq/shared-platform';
 import { INDEX_LOCK, sessionLockName } from './lockRequest';
 
 /** The two apps that keep a competition open. One tab of EACH is a normal way of work. */
@@ -64,7 +65,7 @@ export interface TabEnvironment {
  * desktop/main.js).
  */
 export function browserTabEnvironment(): TabEnvironment {
-  const isWeb = typeof window !== 'undefined' && !window.electronAPI?.isElectron;
+  const isWeb = typeof window !== 'undefined' && !isWindowsApp();
   return {
     locks: isWeb ? navigator.locks ?? null : null,
     openChannel: () => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('airq-tabs')),

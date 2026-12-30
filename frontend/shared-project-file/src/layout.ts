@@ -6,6 +6,7 @@
  * switch in that very competition. A saved competition without it would be printed in
  * another layout on the next computer, and nobody could tell afterwards.
  */
+import { isWindowsApp } from '@airq/shared-platform';
 import { LAYOUT_MODES, type LayoutMode } from './documents';
 
 /** Where the editor keeps it (`LayoutModeContext.tsx`); a test compares the two. */
@@ -17,7 +18,7 @@ export const LAYOUT_SETTING = 'photo-layout-mode';
  * its own, so only the editor itself can tell, through `SaveProjectOptions.layoutMode`.
  */
 export function layoutOfThisComputer(): LayoutMode | undefined {
-  if ((globalThis as { electronAPI?: unknown }).electronAPI) return undefined;
+  if (isWindowsApp()) return undefined;
   try {
     const stored = globalThis.localStorage?.getItem(LAYOUT_SETTING);
     return LAYOUT_MODES.find((mode) => mode === stored) ?? 'landscape';

@@ -9,6 +9,7 @@ import type {
   StorageStats
 } from '../types/competition';
 import type { ApiPhotoSession, ApiPhoto, ApiPhotoSet, CandidateFlag, AddPhotosResult } from '../types/api';
+import { isWindowsApp } from '@airq/shared-platform';
 import type { ShellSaveStatus } from '@airq/shared-shell';
 import { reportMode } from '../usageReports';
 import { competitionService, type UnsavedPhoto } from '../services/competitionService';
@@ -154,7 +155,7 @@ function startupFailureFrom(err: unknown): StartupFailure {
   const canStoreInBrowser = typeof navigator.storage?.getDirectory === 'function'
     && typeof FileSystemFileHandle !== 'undefined'
     && 'createWritable' in FileSystemFileHandle.prototype;
-  const hasStorageApi = Boolean(window.electronAPI) || canStoreInBrowser;
+  const hasStorageApi = isWindowsApp() || canStoreInBrowser;
   return hasStorageApi ? 'storage' : 'unsupported';
 }
 

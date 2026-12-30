@@ -14,11 +14,12 @@ import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } 
 import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { findCompetition } from '@airq/competitions'
 import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './onboarding/mapCorridorsTour'
+import { readMapToken } from './config/mapToken'
 import { downloadKML } from './utils/exportKML'
 import { PrintContextLostError } from './utils/mapCapture'
 import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
-import { buildEditorHref } from './utils/buildEditorHref'
+import { downloadBlob, goToStart, isWindowsApp, openTool } from '@airq/shared-platform'
 import { countBucket, saveFailureReporter, track, type TourStart } from '@airq/shared-usage'
 import { SaveProjectDialog } from '@airq/shared-project-file/screens'
 import { competitionTab, initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
@@ -156,17 +157,7 @@ function App() {
       const detected = Object.keys(env).filter(k => k.startsWith('VITE_MAP'))
       console.info('[map tokens] VITE_MAPBOX_TOKEN:', mask(envMapbox), 'VITE_MAPYCZ_TOKEN:', mask(envMapy), 'detected keys:', detected)
     }
-    const electronAPI = window.electronAPI
-    if (electronAPI?.getConfig) {
-      electronAPI.getConfig('mapyToken').then((token: string | undefined) => {
-        setProviderToken('mapy', token || envMapy)
-      }).catch((err: unknown) => {
-        console.warn('[map tokens] getConfig("mapyToken") failed, falling back to env:', err)
-        setProviderToken('mapy', envMapy)
-      })
-    } else {
-      setProviderToken('mapy', envMapy)
-    }
+    void readMapToken('mapy').then(token => setProviderToken('mapy', token))
   }, [])
   const {
     session,
@@ -810,26 +801,15 @@ function App() {
     const live = getLiveSession()
     // Null when the stored map could not be opened: then there is nothing to count.
     if (live) reportMapLeft(target, live)
-    const api = window.electronAPI
     if (target === 'home') {
-      if (api?.goHome) api.goHome()
-      else window.location.href = '/'
+      void goToStart()
       return
     }
     if (!competitionId) return
-    if (api?.navigateToApp) {
-      api.navigateToApp('photo-helper', competitionId)
-    } else {
-      // Browser fallback (no Electron shell). We must stamp `discipline`
-      // ourselves: the desktop path gets it from main.js' 'navigate-to-app',
-      // which reads it out of the competitions index, but the web build has no
-      // launcher in between. Without it the editor booted with no ?discipline=
-      // and silently defaulted to rally, so a precision competition printed
-      // letter labels and a spurious second answer sheet. `effectiveDiscipline`
-      // (URL -> persisted session -> rally) is the exact value this app is
-      // rendering with, so the two apps can never disagree.
-      window.location.href = buildEditorHref(competitionId, effectiveDiscipline)
-    }
+    // `effectiveDiscipline` (URL -> persisted session -> rally) is the exact value this
+    // app is rendering with, so the two apps can never disagree.
+    openTool('photo-helper', { competitionId, discipline: effectiveDiscipline })
+      .catch((err: unknown) => console.error('Failed to open the editor:', err))
   }, [competitionId, effectiveDiscipline, getLiveSession])
 
   /**
@@ -912,7 +892,7 @@ function App() {
   // to close the window. Registered only while something may be unsaved, because a
   // permanent listener keeps some browsers from caching the page.
   useEffect(() => {
-    if (window.electronAPI?.isElectron || (saveStatus !== 'saving' && saveStatus !== 'failed')) return
+    if (isWindowsApp() || (saveStatus !== 'saving' && saveStatus !== 'failed')) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       // A selection that is merely debounced does not ask: `pagehide` writes it.
       const picksFailed = ['failed', 'retrying'].includes(getMapPicksSaveState())
@@ -1389,15 +1369,7 @@ function App() {
         // Round-5: chosen folder is no longer auto-promoted to workingDir.
         await electronAPI.saveMapImage(imageData, importedKmlDir || undefined, printFileName)
       } else {
-        // Browser: download via anchor
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = printFileName
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-        URL.revokeObjectURL(url)
+        downloadBlob(blob, printFileName)
       }
 
       reportExport('map_print', 'ok')
