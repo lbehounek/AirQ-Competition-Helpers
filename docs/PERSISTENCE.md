@@ -193,8 +193,11 @@ The map and the editor have different locks: one in each tab is a normal way of 
   saved. When the file still does not get whole (an error, or taken by force), the state
   `moved` has `fileLost` and the screen says that the file has to be saved again. The window
   for choosing the place counts too: left open, the other tab offers force after 20 s.
+  **Not for a download:** a browser without that window (Firefox, Safari) gets the file as an
+  ordinary download, and no page learns when that ends. The hand-over does not wait for it.
 - **By force** only after the user confirms it, when the first tab has been silent for
   4 s or saving for 20 s. It finds out when it wakes up; its writes are refused by then.
+  The one exception is a delete, see below.
   The short locks it may hang with (2 and 3 below) are taken from it as well
   (`takeByForce`), otherwise the new tab could never save. They are not taken from the
   start page, whose writes nothing refuses.
@@ -214,8 +217,20 @@ The map and the editor have different locks: one in each tab is a normal way of 
   (`airq-tab-left-<lock>` in `sessionStorage`), unless it is shown again meanwhile
   (lock `airq-tab-back-<client>`).
 - **Deleting on the start page** first closes the competition in the other tabs. They
-  save nothing more and say that it was deleted. The question before the delete names
-  the tools that have it open. The clean-up offer skips competitions that are open.
+  say that it was deleted. The question before the delete names the tools that have it
+  open. The clean-up offer skips competitions that are open.
+- **A delete waits for a tab that is still saving** (2026-12-30). It used force by itself
+  after 20 s, and with a file on a slow disk neither the file nor the competition was left.
+  Now `DeleteDialog` says what it waits for, and only the user ends the wait
+  (`DeletionWait`): cancel at any time, delete without waiting after 20 s. When the other
+  tab finishes or is closed, the delete goes on. Only a tab that has not answered at all
+  for 4 s is still closed without asking: the user has confirmed the delete, and nothing
+  says that work goes on there. One that answered and then fell silent is waited for.
+  The clean-up has nobody to ask, so it leaves such a competition alone.
+- **A delete can be cancelled while it waits**, so a tab saves before it is closed for a
+  delete too: the map may be closed already while the editor is waited for. Work that cannot
+  be saved does not stop the delete. A tab that nobody waits for any more unlocks within
+  about a second, also in the middle of writing a file.
 - **A browser without Web Locks** behaves as before: every tab opens and writes.
 - **Windows app:** there is one window, so no tab locks. The app runs only once per
   data folder (`app.requestSingleInstanceLock` in `main.js`); a second start shows the
@@ -367,8 +382,8 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   map keep the last changes in memory for a moment (see Flush points). The dialog waits
   for `savePending`, the same routine that hands a competition over to another tab. When
   it says no, no file is made: it would miss the changes without a word.
-- **Another tab waits until the file is written** (`waitForFile`), see "One tab per
-  competition".
+- **Another tab waits until the file is written** (`waitForFile`), and so does a delete.
+  A download is not waited for. See "One tab per competition".
 - **Saving copies no photo.** The finished file refers to the stored ones. Do not
   change or delete the competition until it has been written.
 - **"Saved" is said only when it is known** (`src/outside.ts`). Chrome and Edge let the
@@ -393,6 +408,10 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   cancelled until the list is about to be written, also while that waits for its lock;
   `onLastStep` then switches the cancel button off. A file that can no longer be read by
   then is `unreadable`, not a failure to write, and is not offered for a second try.
+- **The free name is looked for twice** (2026-12-30): before the photos are written, and
+  again under the lock of the list, because another tab may have opened the same file
+  meanwhile. When it is taken by then, the session is written again with the new name, and
+  the list after it. The lock of the competition is held all the time, as before.
 - **Being in the list does not mean finished.** An empty list is rebuilt from the folders
   by whichever page loads it, so a second page takes in a competition that is still being
   written. Only the editor's `session.json`, written last, says that it is whole. After a

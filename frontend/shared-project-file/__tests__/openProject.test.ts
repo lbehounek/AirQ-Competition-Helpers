@@ -259,6 +259,60 @@ describe.each(BACKENDS)('opening on $name', ({ create }) => {
     expect(held).toEqual([]);
   });
 
+  /**
+   * 2026-12-30: the free name was looked for before the photos were written and not again
+   * when the list was, so two tabs opening one file at once got two competitions of the
+   * same name, although the manual promises "(2)".
+   */
+  describe('while another tab opens the same file', () => {
+    /** The other tab is done just before the entry of this one is added: the third use of the list. */
+    const withRival = (): ProjectLocks => {
+      let lists = 0;
+      return {
+        ...noLocks,
+        withList: async (run) => {
+          if (++lists === 3) as(await openProject(storage, project, options), 'opened');
+          return run();
+        },
+      };
+    };
+    /** Names in the list. Every one is in the session as well, and no other competition has files. */
+    const consistentNames = async () => {
+      const { files } = await stored();
+      const { competitions } = files['competitions-index.json'] as { competitions: Array<{ id: string; name: string }> };
+      for (const { id, name } of competitions) expect(files[`competitions/${id}/session.json`]).toMatchObject({ competition_name: name });
+      const withFiles = new Set(Object.keys(files).filter((path) => path.startsWith('competitions/')).map((path) => path.split('/')[1]));
+      expect([...withFiles].sort()).toEqual(competitions.map((c) => c.id).sort());
+      return competitions.map((c) => c.name);
+    };
+    const both = [rally().entry.name, precision().entry.name];
+
+    it('each gets a name of its own, in the list and in its session', async () => {
+      const { competition } = as(await openProject(storage, project, { ...options, locks: withRival() }), 'opened');
+      expect(competition.name).toBe(`${rally().entry.name} (3)`);
+      expect(await consistentNames()).toEqual([...both, `${rally().entry.name} (2)`, `${rally().entry.name} (3)`]);
+    });
+
+    it.each(['a failure', 'a crash', 'a cancel'])('%s at any step leaves only whole competitions', async (what) => {
+      let steps = 0;
+      as(await openProject(watched(storage, (step) => { steps = step; }), project, { ...options, locks: withRival() }), 'opened');
+      const outcomes = new Set<string>();
+      for (let at = 1; at <= steps; at++) {
+        await reset();
+        const controller = new AbortController();
+        const result = await openProject(watched(storage, (step) => {
+          if (what === 'a cancel') { if (step === at) controller.abort(); }
+          else if (what === 'a crash' ? step >= at : step === at) throw new Error('EIO');
+        }), project, { ...options, locks: withRival(), signal: controller.signal });
+        await cleanUpInterruptedOpenings(storage);
+        const names = await consistentNames();
+        expect(new Set(names).size, `step ${at}: ${names.join()}`).toBe(names.length);
+        outcomes.add(result.status);
+      }
+      expect(outcomes).toContain(what === 'a cancel' ? 'cancelled' : 'write-failed');
+    });
+  });
+
   it('counts progress up to the end', async () => {
     const seen: string[] = [];
     as(await openProject(storage, project, { ...options, onProgress: ({ phase, done, total }) => seen.push(`${phase} ${done}/${total}`) }), 'opened');

@@ -89,14 +89,26 @@ async function freeSpace(storage: SafeReadStorage): Promise<number | null> {
   }
 }
 
+/** Write the session of the editor. It holds the name as well, for a list that gets lost. */
+async function writeEditorSession(
+  storage: SafeReadStorage,
+  dir: DirectoryHandle,
+  { content }: CheckedProject,
+  { name, now }: { name: string; now: string },
+): Promise<void> {
+  const sessionId = `session-${Date.parse(now)}-${Math.random().toString(36).slice(2, 8)}`;
+  await storage.writeJSON(dir, SESSION_FILE, editorSessionFromDocument(content.editor ?? emptyEditorDocument(), { sessionId, name, now }));
+}
+
 /** Write every file of the competition; the editor's session, which makes it one, last. */
 async function writeFiles(
   storage: SafeReadStorage,
   dir: DirectoryHandle,
-  { content }: CheckedProject,
+  project: CheckedProject,
   { competitionId, name, now }: { competitionId: string; name: string; now: string },
   { signal, onProgress }: Pick<OpenProjectOptions, 'signal' | 'onProgress'>,
 ): Promise<void> {
+  const { content } = project;
   const photosDir = await storage.getDirectoryHandle(dir, PHOTOS_DIR, { create: true });
   const total = content.photos.length;
   let done = 0;
@@ -120,8 +132,7 @@ async function writeFiles(
     await storage.writeJSON(mapDir, SESSION_FILE, mapSessionFromDocument(content.map, { competitionId, now }));
     if (content.map.handedOver) await storage.writeJSON(dir, MAP_PICKS_FILENAME, mapPicksFromDocument(content.map, now));
   }
-  const sessionId = `session-${Date.parse(now)}-${Math.random().toString(36).slice(2, 8)}`;
-  await storage.writeJSON(dir, SESSION_FILE, editorSessionFromDocument(content.editor ?? emptyEditorDocument(), { sessionId, name, now }));
+  await writeEditorSession(storage, dir, project, { name, now });
   stopIfCancelled(signal);
 }
 
@@ -180,7 +191,7 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
 
   const savedNow = now.toISOString();
   const name = uniqueName(project.name, taken, fallbackName);
-  const competition = listEntry(project, name, savedNow);
+  let competition = listEntry(project, name, savedNow);
   const { id } = competition;
   let cleanedUp = true; // as long as nothing has been written
   try {
@@ -194,9 +205,18 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
         const dir = await storage.getDirectoryHandle(all, id, { create: true });
         await writeFiles(storage, dir, project, { competitionId: id, name, now: savedNow }, options);
         complete = true;
-        await list.add(competition, () => {
+        await list.add(competition, async (takenNow) => {
+          // Another tab may have opened the same file while the photos were being written,
+          // and both would have the same name (2026-12-30). The session first: with the
+          // list written last, a crash in between leaves what it always has.
+          const freeName = uniqueName(project.name, takenNow, fallbackName);
+          if (freeName !== competition.name) {
+            await writeEditorSession(storage, dir, project, { name: freeName, now: savedNow });
+            competition = { ...competition, name: freeName };
+          }
           stopIfCancelled(signal);
           options.onLastStep?.();
+          return competition;
         });
       } catch (error) {
         // Being in the list proves something only once all is written: before that it was

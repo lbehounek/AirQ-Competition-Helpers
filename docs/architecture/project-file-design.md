@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-  W["Web<br/>jedna soutěž v prohlížeči"] -- Uložit soutěž do souboru --> F[["Zavod.zip"]]
+  W["Web<br/>soutěže v prohlížeči"] -- Uložit soutěž do souboru --> F[["Zavod.zip"]]
   F -- Otevřít soutěž ze souboru --> D["Windows<br/>knihovna soutěží"]
   D -- Uložit --> F
   F -- Otevřít --> W

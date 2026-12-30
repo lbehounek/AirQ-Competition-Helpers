@@ -94,7 +94,10 @@ export function TabGate({ tab, locale, onGoHome, children }: TabGateProps) {
   }
 
   if (state.phase === 'moved') {
-    const lostFile = state.fileLost && <Alert severity="warning" sx={{ textAlign: 'left' }}>{t('tabFileLost')}</Alert>;
+    // After a deletion there is nothing left to save again (2026-12-30).
+    const lostFile = state.fileLost && (
+      <Alert severity="warning" sx={{ textAlign: 'left' }}>{t(state.reason === 'delete' ? 'tabFileLostDeleted' : 'tabFileLost')}</Alert>
+    );
     if (state.reason === 'delete') {
       return (
         <Message id="deleted" icon={<DeleteOutlined color="action" sx={{ fontSize: 56 }} />} title={t('tabDeletedTitle')} body={t('tabDeletedBody')}>

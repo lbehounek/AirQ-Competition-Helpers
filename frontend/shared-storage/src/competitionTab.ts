@@ -324,25 +324,29 @@ export function createCompetitionTab(
     // the app has put its last change into the work to be saved.
     await nextTask();
     while (stillHere()) {
-      // Before a deletion there is nothing to protect: the user has confirmed it.
-      if (handOverReason === 'take-over') {
-        const saved = await save().catch((err: unknown) => {
-          console.error('Saving before another tab takes over failed:', err);
-          return false;
-        });
-        if (!stillHere()) return;
-        if (!saved && handOverReason === 'take-over') {
-          requests.forEach((request) => { lastRefused = request; answer(request, 'refused'); });
-          break;
-        }
+      // Before a deletion as well: the user may still cancel it while it waits for the
+      // other tool to finish, and this one is closed by then (2026-12-30).
+      const saved = await save().catch((err: unknown) => {
+        console.error('Saving before another tab takes over failed:', err);
+        return false;
+      });
+      if (!stillHere()) return;
+      // A confirmed deletion is not stopped by work that cannot be stored.
+      if (!saved && handOverReason === 'take-over') {
+        requests.forEach((request) => { lastRefused = request; answer(request, 'refused'); });
+        break;
       }
       if (!await isWaitedFor(lockName)) break;
       if (running === 0) {
         if (stillHere()) giveUp(true);
         break;
       }
-      // Something else is being written. Let it finish and look again.
-      await new Promise<void>((done) => { onIdle.push(done); });
+      // Something else is being written. Let it finish and look again. Not for longer
+      // than somebody waits for it: when the user cancels a deletion, this tab goes on.
+      let isIdle = false;
+      const idle = new Promise<void>((done) => { onIdle.push(() => { isIdle = true; done(); }); });
+      while (!isIdle && stillHere() && await isWaitedFor(lockName)) await Promise.race([idle, pause(env.timing.repeat)]);
+      if (!isIdle) break;
     }
     requests.clear();
     if (stillHere()) show({ phase: 'open' });
@@ -362,7 +366,8 @@ export function createCompetitionTab(
     if (data.request === lastRefused) return answer(data.request, 'refused');
     answer(data.request, 'saving');
     requests.add(data.request);
-    if (data.reason === 'delete') handOverReason = 'delete';
+    // The last one who asked: a deletion that was cancelled asks no more.
+    handOverReason = data.reason;
     if (state.phase === 'open') void handOver(data.lock);
   }
 

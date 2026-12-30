@@ -217,14 +217,17 @@ new desktop release.
   only to the browser it was open in. It is stored with the competition now.
 - **Web version:** the same competition open in the same tool in two tabs overwrote
   its own changes. Now one tab has it; the other one says so and can take it over, after
-  the first one has saved its work and finished writing the competition to a file. The map
-  in one tab and the editor in another work together as before.
+  the first one has saved its work and finished writing the competition to a file. (Firefox
+  and Safari download the file and do not say when they are done, so nothing waits for that.)
+  The map in one tab and the editor in another work together as before.
 - **Windows app:** it could be started twice, and the two windows overwrote each other's
   changes. A second start now shows the window that is already open.
 - **Both versions:** a change of the list of competitions could be lost when the start
   page and the Photo Editor changed it at the same moment.
 - **Web version:** deleting a competition that is open in another tab closes it there; the
-  question before the delete says where it is open.
+  question before the delete says where it is open. While that tab is still saving, for
+  example to a file on a slow disk, the delete waits and says so. You can cancel it, or
+  delete without waiting.
 - **Both tools:** a competition deleted on the start page while a tool still had it
   open came back into the list. The tool now says that it no longer exists.
 - After deleting the open competition, the one worked on last opens, not the oldest one.

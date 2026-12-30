@@ -74,7 +74,13 @@ export {
   type CompetitionTab,
   type TabState,
 } from './competitionTab';
-export { appsWithOpenCompetition, closeCompetitionTabs, type TabApp } from './tabLocks';
+export {
+  appsWithOpenCompetition,
+  closeCompetitionTabs,
+  DeletionCancelledError,
+  type DeletionWait,
+  type TabApp,
+} from './tabLocks';
 
 import type { SafeReadStorage, StorageType } from './types';
 import { OPFSStorage, opfsStorage } from './opfsStorage';

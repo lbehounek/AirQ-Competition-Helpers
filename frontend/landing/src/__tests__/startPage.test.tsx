@@ -3,9 +3,12 @@
  * separate menu that said nothing about the work done and offered every stored
  * competition as equal. The real page runs on the real storage code.
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createCompetitionTab } from '@airq/shared-storage'
 import { FakeBrowser, installLocks } from '../../../shared-storage/__tests__/support/fakeBrowser'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
 
@@ -447,5 +450,147 @@ describe('start page', { timeout: 60_000 }, () => {
     await click(button('Začít novou soutěž'))
     await until(() => expect(container.querySelector('form')).not.toBeNull())
     expect(document.querySelector('[data-project-dialog]')).toBeNull()
+  })
+})
+
+/**
+ * 2026-12-30: the message after opening a file kept the name of the previous competition
+ * from the moment of opening, and went on saying where to find one that was not there.
+ */
+describe('the message after a competition was opened from a file (2026-12-30)', { timeout: 60_000 }, () => {
+  const SAMPLE = path.resolve(import.meta.dirname, '../../../shared-project-file/__tests__/fixtures/format-1.zip')
+  const NAME = 'Rallye „Žďár“ 1/2 "finále"'
+  const OPENED = `Soutěž „${NAME}“ je otevřená ze souboru.`
+  const KEPT = 'Předchozí soutěž „Letos“ najdete mezi staršími soutěžemi.'
+  const message = () => container.querySelector('.MuiAlert-colorSuccess')?.textContent ?? null
+  /** Choose the sample as a user does, and wait until it is the open one. */
+  const openSample = async () => {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File([fs.readFileSync(SAMPLE)], 'zavod.zip')] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    await until(() => expect(document.querySelector('[data-project-dialog]')).toBeNull())
+    expect(find('h1').textContent).toBe(NAME)
+  }
+  const rowReady = (id: string) => until(() => expect(find(`[data-competition="${id}"] button`).hasAttribute('disabled')).toBe(false))
+  beforeEach(async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    // The stand-in has no room for photos.
+    navigator.storage.estimate = async () => ({ usage: 0, quota: 1e9 })
+    for (const id of [OLD, NOW]) await opfs.putText(`competitions/${id}/session.json`, '{}')
+    await openPage()
+  })
+
+  it('says where the previous one is, by its name of now', async () => {
+    await openSample()
+    expect(message()).toContain(`${OPENED} ${KEPT}`)
+    // Another tab renames it, and this page reads the list again.
+    const index = await stored()
+    index.competitions.find((c: { id: string }) => c.id === NOW).name = 'Letos 2'
+    await opfs.putText('competitions-index.json', JSON.stringify(index))
+    await act(async () => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })) })
+    await until(() => expect(message()).toContain('Předchozí soutěž „Letos 2“ najdete'))
+  })
+
+  it('does not point to the previous one after it was deleted', async () => {
+    await openSample()
+    await rowReady(NOW)
+    await click(find(`[data-competition="${NOW}"] [data-action="delete"]`))
+    await click(document.querySelector<HTMLElement>('[role="dialog"] .MuiButton-contained')!)
+    await until(() => expect(container.querySelector(`[data-competition="${NOW}"]`)).toBeNull())
+    expect(message()).toContain(OPENED)
+    expect(message()).not.toContain('Předchozí')
+  })
+
+  it('goes away when the previous one is opened again', async () => {
+    await openSample()
+    await rowReady(NOW)
+    await click(find(`[data-competition="${NOW}"] button`))
+    await until(() => expect(find('h1').textContent).toBe('Letos'))
+    expect(message()).toBeNull()
+  })
+
+  it('does not point to a previous one that another tab had deleted before', async () => {
+    await putIndex([competition(OLD, 'Loni')], OLD)
+    await openSample()
+    expect(message()).toContain(OPENED)
+    expect(message()).not.toContain('Předchozí')
+  })
+})
+
+/**
+ * 2026-12-30: a confirmed deletion cut off a tab that was writing the competition into a
+ * file for more than 20 s. The file was not finished and the competition was gone.
+ */
+describe('deleting a competition that another tab is saving to a file (2026-12-30)', { timeout: 60_000 }, () => {
+  let editor: ReturnType<typeof createCompetitionTab>
+  let endFile: (isWhole: boolean) => void
+  let undo: () => void
+
+  /** The page with one competition, an editor writing it into a file, and the deletion confirmed. */
+  beforeEach(async () => {
+    await putIndex([competition(OLD, 'Loni'), competition(NOW, 'Letos')], NOW)
+    for (const id of [OLD, NOW]) await opfs.putText(`competitions/${id}/session.json`, '{}')
+    const browser = new FakeBrowser()
+    undo = installLocks(browser.open('start page'))
+    editor = createCompetitionTab(browser.open('editor').environment, vi.fn(), vi.fn())
+    await editor.start('editor', NOW)
+    editor.waitForFile(new Promise((done) => { endFile = done }))
+    await openPage()
+    await click(button('Smazat'))
+    vi.useFakeTimers()
+    await click(document.querySelector<HTMLElement>('[role="dialog"] .MuiButton-contained')!)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    undo()
+  })
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+  const says = () => dialog()!.querySelector('[role="status"]')?.textContent
+  const isStored = async () => (await stored()).competitions.some((c: { id: string }) => c.id === NOW)
+    && (await opfs.text(`competitions/${NOW}/session.json`)) !== null
+
+  it('waits in sight from the click on, however long it takes, then deletes', async () => {
+    // Right after the click.
+    expect(button('Mažu…').disabled).toBe(true)
+    expect(button('Mažu…').querySelector('[role="progressbar"]')).not.toBeNull()
+    await pass(3_000)
+    expect(says()).toBe('Čekám, až se na jiné kartě dokončí ukládání.')
+    expect(button('Čekám…').disabled).toBe(true)
+    expect(button('Zrušit').disabled).toBe(false)
+    expect(document.activeElement).toBe(button('Zrušit'))
+
+    await pass(120_000)
+    expect(says()).toContain('zatím se nesmazalo nic')
+    expect(dialog()!.querySelector('[role="status"] [role="progressbar"]')).not.toBeNull()
+    for (const b of dialog()!.querySelectorAll('button')) expect(b.querySelector('svg')).not.toBeNull()
+    expect(document.activeElement).toBe(button('Zrušit'))
+    expect(await isStored()).toBe(true)
+    expect(editor.getState().phase).toBe('handing-over')
+
+    endFile(true)
+    await pass(1_000)
+    expect(editor.getState()).toEqual({ phase: 'moved', reason: 'delete', saved: true })
+    expect(await isStored()).toBe(false)
+    expect(dialog()).toBeNull()
+  })
+
+  it.each([['at once', 3_000], ['after a long time', 60_000]])('a cancel %s keeps everything and is no error', async (_when, ms) => {
+    await pass(ms)
+    await click(button('Zrušit'))
+    await pass(3_000)
+    expect(dialog()).toBeNull()
+    expect(await isStored()).toBe(true)
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(editor.getState()).toEqual({ phase: 'open' })
+  })
+
+  it('deletes without waiting only when the user says so', async () => {
+    await pass(60_000)
+    await click(button('Smazat bez čekání'))
+    await pass(3_000)
+    expect(dialog()).toBeNull()
+    expect(await isStored()).toBe(false)
+    expect(editor.getState()).toEqual({ phase: 'moved', reason: 'delete', saved: false, fileLost: true })
   })
 })
