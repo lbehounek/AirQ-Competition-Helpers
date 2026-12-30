@@ -11,7 +11,7 @@ export function courseOverlays(route: Partial<ComputedRoute>, discipline: Discip
   // Annotated so the nulls widen to `Overlay | null` rather than to a union of
   // six literal shapes, which the type guard below could not narrow.
   const all: (Overlay | null)[] = [
-    route.geojson ? { id: 'uploaded-geojson', data: route.geojson, type: 'line' as const, paint: { 'line-color': '#d32f2f', 'line-width': 3 }, dashedWhen: IS_SCENIC, credit: creditsOf(route.geojson).join(', ') } : null,
+    route.geojson ? { id: 'uploaded-geojson', data: route.geojson, type: 'line' as const, paint: { 'line-color': '#d32f2f', 'line-width': 3 }, dashedWhen: IS_SCENIC, credit: creditsOf(route.geojson).join(', ') || undefined } : null,
     // Segmented corridor borders in green
     route.leftSegments ? { id: 'left-segments', data: route.leftSegments, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,
     route.rightSegments && discipline !== 'precision' ? { id: 'right-segments', data: route.rightSegments, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,

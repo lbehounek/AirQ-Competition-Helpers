@@ -728,7 +728,8 @@ describe('texts', () => {
       typeof value === 'object' && value !== null
         ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}.${k}`))
         : [prefix]
-    expect(keys(cs).sort()).toEqual(keys(en).sort())
+    // Czech has one more form of a word after a number (2 fotky, 5 fotek).
+    expect(keys(cs).filter(key => !key.endsWith('.few')).sort()).toEqual(keys(en).sort())
   })
 })
 

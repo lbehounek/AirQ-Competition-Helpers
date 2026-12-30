@@ -18,7 +18,7 @@ export { calculateDistance } from './corridors/segments'
 // Under its old name: whoever asks about the track of a course must get the declared legs too.
 export { courseTrack as buildContinuousTrack, type Declaration } from './corridors/declaredCourse'
 export { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
-export { buildCourseMatcher } from './corridors/courseMatcher'
+export { buildCourseMatcher, type StoredCourse } from './corridors/courseMatcher'
 export {
   matchPointsToCorridors,
   type CorridorMatch,
@@ -32,6 +32,7 @@ export {
   hasCourseChanges,
   type ComparedCourse,
   type CourseChanges,
+  type Placed,
   type CourseComparison,
   type DrawnCourse,
   type LegName,

@@ -1,4 +1,4 @@
-import type { FeatureCollection, LineString, Point } from 'geojson'
+import type { FeatureCollection, GeoJSON, Geometry, LineString, Point } from 'geojson'
 import { distanceM, type CourseDrawing, type LegOption, type Line, type LngLat } from '@airq/shared-route-network'
 import { LOOK } from './look'
 
@@ -58,4 +58,19 @@ export function boundsOf(all: readonly LngLat[]): [LngLat, LngLat] | null {
   if (!all.length) return null
   const lng = all.map((place) => place[0]), lat = all.map((place) => place[1])
   return [[Math.min(...lng), Math.min(...lat)], [Math.max(...lng), Math.max(...lat)]]
+}
+
+/** The lines of a stored course, whatever they are inside of; no altitudes, no properties. */
+export function linesOf(course: GeoJSON | null | undefined): FeatureCollection<LineString> {
+  const inside = (geometry: Geometry | null): LngLat[][] => {
+    if (!geometry) return []
+    if (geometry.type === 'GeometryCollection') return geometry.geometries.flatMap(inside)
+    const lines = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : []
+    return lines.map((line) => line.map(([lng, lat]): LngLat => [lng, lat]))
+  }
+  const geometries = !course ? [] : course.type === 'FeatureCollection' ? course.features.map(({ geometry }) => geometry) : [course.type === 'Feature' ? course.geometry : course]
+  return {
+    type: 'FeatureCollection',
+    features: geometries.flatMap(inside).map((line) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: places(line) } })),
+  }
 }

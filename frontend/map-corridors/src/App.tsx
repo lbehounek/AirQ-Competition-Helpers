@@ -11,8 +11,7 @@ import {
 import { type Discipline, getLabelsForDiscipline } from '@airq/shared-discipline'
 
 import { Alert, Box, CircularProgress, Container, Typography } from '@mui/material'
-import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep } from '@airq/shared-shell'
-import { findCompetition } from '@airq/competitions'
+import { ShellBar, TourOffer, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { useTour } from './onboarding/useTour'
 import { readMapToken } from './config/mapToken'
 import { downloadKML } from './utils/exportKML'
@@ -23,7 +22,7 @@ import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { downloadBlob, goToStart, isWindowsApp, openTool } from '@airq/shared-platform'
 import { saveFailureReporter, track } from '@airq/shared-usage'
 import { SaveProjectDialog } from '@airq/shared-project-file/screens'
-import { competitionTab, initStorage } from '@airq/shared-storage'
+import { competitionTab } from '@airq/shared-storage'
 import { useMapStyle } from './hooks/useMapStyle'
 import {
   getStyleForId,
@@ -42,11 +41,20 @@ import { useFileDrop } from './fileDrop/useFileDrop'
 import { useGroundMarkerProps } from './markers/useGroundMarkerProps'
 import { useMarkerEdits } from './markers/useMarkerEdits'
 import { usePhotoImport } from './photoImport/usePhotoImport'
+import { useCourseChange } from './routeImport/useCourseChange'
+import { useCourseDrawing } from './routeImport/useCourseDrawing'
 import { useRouteImport } from './routeImport/useRouteImport'
+import { useSample } from './sample/useSample'
+import { useCompetitionName } from './session/useCompetitionName'
 import { useLeaving, type LeaveTarget } from './session/useLeaving'
 import { useSaveEverything } from './session/useSaveEverything'
 import { useSaveStatus } from './session/useSaveStatus'
+import { DrawingMode } from './drawing'
+import { isPhotoMarkerVisible } from './map/photoLayers/markerVisibility'
 import { MapTools } from './components/MapTools'
+import { CourseChangeDialog } from './components/CourseChangeDialog'
+import { CourseUndoNotice, DraftNotice } from './components/CourseNotices'
+import { EmptyMap } from './components/EmptyMap'
 import { ImportProgressBar } from './components/ImportProgressBar'
 import { MessageSnackbar, type AppMessage } from './components/MessageSnackbar'
 import { RouteMessages } from './components/RouteMessages'
@@ -102,10 +110,6 @@ function App({ recordedDiscipline = null }: AppProps) {
 
   const urlDiscipline = useMemo(() => parseDisciplineFromSearch(window.location.search), [])
 
-  // Shown in the bar and used in the names of exported files; see the effect
-  // below the session hook that reads it.
-  const [competitionName, setCompetitionName] = useState<string | null>(null)
-
   // Fetch the Mapy.cz token from Electron config if running in desktop app,
   // falling back to the Vite env var in the browser build. It is pushed into
   // the shared mapProviders module so the MapStyleSelector only offers styles
@@ -134,6 +138,9 @@ function App({ recordedDiscipline = null }: AppProps) {
     setUse1NmAfterSp,
     setComputedData,
     commitRoute,
+    getRouteSnapshot,
+    saveDrawingDraft,
+    draftIsOutdated,
     loadOriginalKml,
     isLoading,
     loadError,
@@ -147,38 +154,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     closeIfDeleted,
   } = useCorridorSessionOPFS(competitionId)
 
-  // Read the competition's name from the list. It used to be read through Electron
-  // only, so on the web it was missing in the header, in the exported KML and in
-  // the names of printed files (2026-12-28).
-  useEffect(() => {
-    if (!competitionId) return
-    let cancelled = false
-    const readName = async (): Promise<string | undefined> => {
-      const desktop = window.electronAPI?.competitions
-      if (desktop) return (await desktop.list())?.competitions?.find((c) => c.id === competitionId)?.name
-      // Read only: repairing a damaged list is up to the start page.
-      const opened = await initStorage()
-      const { root } = await opened.init()
-      return (await findCompetition(opened, root, competitionId))?.name
-    }
-    // Reads can overlap when the user switches windows quickly; the last one started wins.
-    let latest = 0
-    const refresh = () => {
-      const run = ++latest
-      readName()
-        .then((name) => { if (name && !cancelled && run === latest) setCompetitionName(name) })
-        .catch((err: unknown) => console.warn('[competition] name not available:', err))
-    }
-    refresh()
-    // It can be renamed or deleted on the start page while the map stays open.
-    const stopWatching = watchPageReturn(() => {
-      refresh()
-      void closeIfDeleted()
-    })
-    return () => { cancelled = true; stopWatching() }
-    // `storage` is not used here, only waited for: when the storage did not open at
-    // first and a retry has opened it, the name can be read as well.
-  }, [competitionId, storage, closeIfDeleted])
+  const [competitionName, setCompetitionName] = useCompetitionName(competitionId, { storage, closeIfDeleted })
 
   const { saveStatus, saveFailed } = useSaveStatus({ saveStatus: sessionSaveStatus, saveFailed: sessionSaveFailed })
   // Map-style selector — the hook resolves the user's persisted preference
@@ -213,14 +189,6 @@ function App({ recordedDiscipline = null }: AppProps) {
   // map before the token propagates throws "API access token required".
   const tokenVersion = useSyncExternalStore(subscribeToProvider, getProviderSnapshot, getProviderSnapshot)
   const resolvedStyle = useMemo(() => getStyleForId(mapStyleId), [mapStyleId, tokenVersion])
-  // Whether a sample competition is bundled (local demo builds only).
-  const [sampleAvailable, setSampleAvailable] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    const api = window.electronAPI?.sample
-    api?.manifest?.().then(m => { if (!cancelled) setSampleAvailable(!!m?.available) }).catch(() => {})
-    return () => { cancelled = true }
-  }, [])
   const mapRef = useRef<MapProviderViewHandle | null>(null)
   const markers = session?.markers ?? EMPTY_MARKERS
   // One reference for every no-GPS consumer below (preview lookup, provisional
@@ -336,13 +304,25 @@ function App({ recordedDiscipline = null }: AppProps) {
   }, [competitionId])
 
   const {
-    importRoute, whenRouteImported, routeLoading, routeNotice, setRouteNotice, courseWarnings, dismissWarnings,
+    changeCourse, whenCourseChanged, question, answerQuestion, undo, takeBack, dismissUndo,
+  } = useCourseChange({
+    discipline: effectiveDiscipline, config: effectiveConfig, storage, competitionDir, commitRoute, getRouteSnapshot, getLiveSession,
+  })
+  const { drawing, openDrawing } = useCourseDrawing({
+    session, config: effectiveConfig, changeCourse, commitRoute, getRouteSnapshot, getLiveSession, saveDrawingDraft,
+  })
+  const placedPhotos = useMemo(
+    () => markers.filter(isPhotoMarkerVisible).map(({ id, lng, lat, label }) => ({ id, lng, lat, label })),
+    [markers],
+  )
+  const {
+    importRoute, routeLoading, routeNotice, setRouteNotice, courseWarnings, dismissWarnings,
   } = useRouteImport({
     geojson: session?.geojson,
     discipline: effectiveDiscipline,
     use1NmAfterSp,
     config: effectiveConfig,
-    commitRoute,
+    changeCourse,
     setComputedData,
     rememberSourceDir,
   })
@@ -355,12 +335,13 @@ function App({ recordedDiscipline = null }: AppProps) {
   })
 
   // Another tab takes this competition over (competitionTab.ts, 2026-12-29). Running
-  // imports are waited for as well: what they bring is in no file yet.
+  // imports are waited for as well: what they bring is in no file yet. A question about a
+  // new course is closed, because the other tab covers it and nobody could answer.
   const finishAndSave = useCallback(async () => {
-    await whenRouteImported()
+    await whenCourseChanged()
     await whenPhotosImported()
     return saveEverything()
-  }, [whenRouteImported, whenPhotosImported, saveEverything])
+  }, [whenCourseChanged, whenPhotosImported, saveEverything])
   useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
   /** The dialog for saving the competition to a file is open. */
   const [savingToFile, setSavingToFile] = useState(false)
@@ -564,87 +545,10 @@ function App({ recordedDiscipline = null }: AppProps) {
   }, [isLoading, importRoute, importPhotos])
   const { isDragOver, dropHandlers } = useFileDrop({ disabled: isLoading, onFiles: importFiles })
 
-  // Load the bundled sample competition (local demo builds) through the normal
-  // import pipeline: read each bundled file via Electron, rebuild File objects,
-  // and route KML → importRoute, images → importPhotos (same as a manual drop).
-  // Returns true only if the sample actually imported — the auto-import effect
-  // uses this to decide whether to consume the `.sample-pending` marker, so a
-  // failed/early-returned import is retried on the next open instead of being
-  // permanently cleared.
-  const loadSample = useCallback(async (): Promise<boolean> => {
-    const electronAPI = window.electronAPI
-    const api = electronAPI?.sample
-    if (!api?.manifest || !api?.readFile) return false
-    try {
-      const manifest = await api.manifest()
-      if (!manifest?.available || !manifest.files?.length) return false
-      const files: File[] = []
-      for (const f of manifest.files) {
-        const b64 = await api.readFile(f.name)
-        const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
-        files.push(new File([bytes], f.name, { type: f.type }))
-      }
-      const { kml, image } = classifyFiles(files)
-      const [routeLoaded] = await Promise.all([
-        kml.length > 0 ? importRoute(kml) : true,
-        importPhotos(image),
-      ])
-      // Auto-pick the imported sample photos as TRACK photos so the demo is
-      // complete end to end: the picks cross the handoff and the Photo Editor
-      // shows them (otherwise the editor stays empty — feedback). Only flags
-      // un-categorised GPS markers (the freshly-imported sample); operates on the
-      // latest markers via the updater, not the closure snapshot.
-      const sessionSaved = await persistMarkers(prev =>
-        prev.map(m => (m.photoId && !m.flag) ? { ...m, flag: 'pick-track' as const } : m))
-      // The imports report their own failures instead of throwing. Without this
-      // check the sample would count as loaded and never be retried.
-      if (!routeLoaded || !sessionSaved) throw new Error('The sample was not stored')
-      // Write ALL picks to the handoff file now, rather than waiting for the debounced
-      // [markers] effect. Without this, opening the editor right after import races the
-      // 300ms debounce and lands on a partial/empty map-picks.json — the "editor shows
-      // only one photo" bug. It builds the course from the live session: `course` of this
-      // render is the one from before the import, with other sets (review, 2026-12-30).
-      if (!await saveEverything()) throw new Error('The photo selection of the sample was not stored')
-      // Mark the competition as a sample/VZOR so it's clearly a demo, not a real
-      // competition. Renames the competition + refreshes the header chip.
-      const sampleName = t('app.sampleName', { label: manifest.label || 'Plasy Blue' })
-      if (electronAPI?.competitions?.rename && competitionId) {
-        await electronAPI.competitions.rename(competitionId, sampleName)
-        setCompetitionName(sampleName)
-      }
-      return true
-    } catch (err) {
-      console.error('[sample] load failed:', err)
-      setSnack({ severity: 'error', text: t('app.loadSampleFailed') })
-      return false
-    }
-  }, [importRoute, importPhotos, persistMarkers, saveEverything, t, competitionId])
-
-  // Auto-import the bundled sample into the preloaded "VZOR – Plasy Blue"
-  // competition the first time it's opened (main.js marks it `.sample-pending`).
-  // Runs once when the competition storage is ready.
-  const sampleAutoImportRef = useRef(false)
-  useEffect(() => {
-    if (sampleAutoImportRef.current) return
-    if (!competitionId || !storage || !competitionDir) return
-    const api = window.electronAPI?.sample
-    if (!api?.isPending) return
-    sampleAutoImportRef.current = true
-    void (async () => {
-      try {
-        if (!(await api.isPending(competitionId))) return
-        // Only consume the pending marker if the import actually succeeded —
-        // otherwise leave it so the next open retries (loadSample swallows its
-        // own errors and resolves either way).
-        // The guard stays set: this effect also runs when the route changes, so
-        // re-arming it here would import again and again while saving fails.
-        if (await loadSample()) await api.clearPending?.(competitionId)
-      } catch (e) {
-        console.warn('[sample] auto-import failed:', e)
-        sampleAutoImportRef.current = false
-      }
-    })()
-  }, [competitionId, storage, competitionDir, loadSample])
+  const { sampleAvailable, loadSample } = useSample({
+    competitionId, storage, competitionDir, setMarkers: persistMarkers, importRoute, importPhotos, saveEverything,
+    onRenamed: setCompetitionName, showMessage: setSnack,
+  })
 
   // Reading the original, drawing the ground marker icons and the save window all
   // take time, and a second click would open a second window.
@@ -742,6 +646,18 @@ function App({ recordedDiscipline = null }: AppProps) {
     }
   }, [t, importedKmlDir, competitionName])
 
+  const handleTakeBack = useCallback(async () => {
+    try {
+      if (await takeBack() !== 'rejected') return
+    } catch (err) {
+      console.error('The previous course was not restored:', err)
+    }
+    setSnack({ severity: 'error', text: t('course.undo.failed') })
+  }, [takeBack, t])
+  // Nothing anybody has begun with yet: then the map says how to begin.
+  const isEmpty = session !== null && !isLoading && !loadError && !drawing && routeLoading === null && importProgress === null
+    && !session.geojson && !session.drawingDraft && markers.length + noGpsPhotos.length + groundMarkers.length === 0
+
   // Compared shallowly by the memo boundary of MapProviderView, so it must keep its
   // identity until the course changes.
   const geojsonOverlays = useMemo(
@@ -774,9 +690,12 @@ function App({ recordedDiscipline = null }: AppProps) {
           onHelp={() => startTour('manual')}
           onSaveToFile={competitionId && storage ? () => setSavingToFile(true) : undefined}
         />
-        <MapTools
+        {/* The drawing has tools of its own. */}
+        {!drawing && <MapTools
           loading={isLoading}
           onFiles={importFiles}
+          onDraw={openDrawing}
+          drawWhat={session?.drawingDraft ? 'continue' : session?.geojson ? 'edit' : 'draw'}
           onLoadSample={sampleAvailable ? loadSample : undefined}
           mapStyleId={mapStyleId}
           onMapStyleChange={handleMapStyleChange}
@@ -791,18 +710,30 @@ function App({ recordedDiscipline = null }: AppProps) {
           onExportKml={canExportKml({ route: session?.geojson ?? null, markers, groundMarkers }) ? handleExportKML : undefined}
           exportingKml={exportingKml}
           onPrintMap={session?.geojson ? handlePrintMap : undefined}
-        />
+        />}
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
         )}
         <MapTokenNotice onSave={saveEverything} busy={importProgress !== null || routeLoading !== null} />
         <RouteMessages
-          loading={routeLoading}
+          loading={question ? null : routeLoading}
           notice={routeNotice}
           onCloseNotice={() => setRouteNotice(null)}
-          warnings={courseWarnings}
+          // About the stored course, which the drawing is just changing.
+          warnings={drawing ? [] : courseWarnings}
           onCloseWarnings={dismissWarnings}
         />
+        {undo && !drawing && (
+          <CourseUndoNotice kind={undo.kind} onTakeBack={handleTakeBack} onClose={dismissUndo} />
+        )}
+        {session?.drawingDraft && !drawing && (
+          <DraftNotice
+            kind={draftIsOutdated ? 'outdated' : session.geojson ? 'change' : 'new'}
+            disabled={isLoading}
+            onContinue={openDrawing}
+            onDiscard={() => { void saveDrawingDraft(null) }}
+          />
+        )}
         <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw', position: 'relative' }}>
           {importProgress && importProgress.total > 0 && <ImportProgressBar progress={importProgress} />}
           <Box
@@ -837,6 +768,18 @@ function App({ recordedDiscipline = null }: AppProps) {
                 }}>{t('app.dropHint')}</Typography>
               </Box>
             )}
+            {isEmpty && !isDragOver && <EmptyMap onDraw={openDrawing} onFiles={importFiles} />}
+            {/* One map at a time: a second one would take the memory and the graphics
+                context a phone hardly has for the first. */}
+            {drawing ? (
+              <DrawingMode
+                {...drawing}
+                photos={placedPhotos}
+                discipline={effectiveDiscipline}
+                mapStyleId={mapStyleId}
+                onMapStyleChange={handleMapStyleChange}
+              />
+            ) : (<>
             <MapProviderView
               ref={mapRef as any}
               mapStyle={resolvedStyle}
@@ -916,6 +859,7 @@ function App({ recordedDiscipline = null }: AppProps) {
               // Omitted for precision so the selector is hidden.
               onSetBreakChange={effectiveDiscipline === 'precision' ? undefined : handleSetBreakChange}
             />
+            </>)}
           </Box>
         </Container>
       </Box>
@@ -945,6 +889,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           onClose={() => setSavingToFile(false)}
         />
       )}
+      {question && <CourseChangeDialog key={JSON.stringify(question)} question={question} photos={markers} onAnswer={answerQuestion} />}
       {unsavedChoices && <LeaveUnsavedDialog saving={isLeaving} {...unsavedChoices} />}
       <PhotoCompareModal
         open={compareVariants !== null}
@@ -978,7 +923,7 @@ function App({ recordedDiscipline = null }: AppProps) {
       <TourOffer
         // It sits where the messages and the photos without GPS appear, and on a
         // phone it would cover them. Whoever has those has already started.
-        open={tourOffered && snack === null && noGpsPhotos.length === 0}
+        open={tourOffered && !drawing && snack === null && noGpsPhotos.length === 0}
         locale={locale}
         onStart={() => startTour('auto')}
         onClose={dismissTourOffer}

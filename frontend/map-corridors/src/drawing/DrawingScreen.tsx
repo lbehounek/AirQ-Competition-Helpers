@@ -37,12 +37,12 @@ const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: poi
 
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
-  initial, photos, discipline, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
+  initial, photos, discipline, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km } = texts
   const { store, worker, drawing, canUndo, canRedo } = useDrawing(initial, readData, onDraft)
   // A click must not add a point to a course somebody has just opened to look at.
-  const [adding, setAdding] = useState(initial.course === null)
+  const [adding, setAdding] = useState(initial.course === null || !initial.points.length)
   const [selected, setSelected] = useState<Selected | null>(null)
   const [aiming, setAiming] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -300,7 +300,7 @@ export default function DrawingScreen({
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? []} airspace={areas} photos={photos} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              offered={found?.options ?? []} airspace={areas} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
               onPlace={(at) => { if (adding) addPoint(at); else setSelected(null) }}
               onAddAtCentre={() => { const at = map.current?.centre(); if (at) addPoint(at) }}
               onPickLeg={(index, at) => { setNote(null); setSelected({ kind: 'leg', id: drawing.points[index].id, at }) }}

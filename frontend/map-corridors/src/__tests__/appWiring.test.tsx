@@ -87,6 +87,10 @@ const api = vi.hoisted(() => {
     getExistingContentHashes: () => new Set<string>(),
     commitImportedPhotos: vi.fn(async () => true), placeNoGpsPhoto: vi.fn(), removePhoto: vi.fn(), findInEditor: vi.fn(),
     renamePhoto: vi.fn(), commitRoute: vi.fn(async () => 'saved'), loadOriginalKml: vi.fn(),
+    getRouteSnapshot: async () => store.session && {
+      route: { ...store.session }, originalKml: null, originalKmlLost: false, drawing: null, draft: null,
+      setBreakWaypointName: store.session.setBreakWaypointName ?? null,
+    },
     isLoading: false, loadError: null, saveStatus: 'idle', saveFailed: false, retryLoad: vi.fn(),
     flushSession: vi.fn(async () => true), flushSessionOnUnload: vi.fn(), hasUnsavedSession: () => false,
     getLiveSession: () => store.session, closeIfDeleted: vi.fn(async () => {}),
@@ -339,6 +343,8 @@ describe('the picks for the editor', () => {
     await waitFor(() => expect(writtenSets()).toEqual([[]]))
     api.storage.writeJSON.mockClear()
     await click('app.loadSample')
+    // There is a course already, and a photo that would go to another leg.
+    fireEvent.click(await screen.findByRole('button', { name: 'course.question.file.confirm' }))
     await waitFor(() => expect(rename).toHaveBeenCalledOnce())
     // The photo lies on TP 1 of the new route, which the answer sheet counts to the leg from SP.
     expect(course.match([photo('a')]).a!.startName).toBe('SP')

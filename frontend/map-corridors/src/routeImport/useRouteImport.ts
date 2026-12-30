@@ -5,9 +5,9 @@ import type { Discipline } from '@airq/shared-discipline'
 import type { AppMessage } from '../components/MessageSnackbar'
 import { useI18n } from '../contexts/I18nContext'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
-import { useSerialQueue } from '../hooks/useSerialQueue'
 import { reportRouteImported, reportRouteRefused } from '../usageReports'
-import { prepareRoute, type RouteFailureReason } from './prepareRoute'
+import { prepareRoute, type PreparedRoute, type RouteFailureReason } from './prepareRoute'
+import type { useCourseChange } from './useCourseChange'
 
 /** What the user has to know about the route itself, shown until it is closed. */
 export type RouteNotice = Pick<AppMessage, 'severity' | 'text'>
@@ -18,8 +18,8 @@ export type RouteNotice = Pick<AppMessage, 'severity' | 'text'>
  * `rememberSourceDir` is called with the file of every route that was loaded.
  */
 export function useRouteImport({
-  geojson, discipline, use1NmAfterSp, config, commitRoute, setComputedData, rememberSourceDir,
-}: Pick<CorridorSessionStore, 'commitRoute' | 'setComputedData'> & {
+  geojson, discipline, use1NmAfterSp, config, changeCourse, setComputedData, rememberSourceDir,
+}: Pick<CorridorSessionStore, 'setComputedData'> & Pick<ReturnType<typeof useCourseChange>, 'changeCourse'> & {
   /** The stored route, as it came from the file. */
   geojson: GeoJSON | null | undefined
   discipline: Discipline
@@ -42,21 +42,18 @@ export function useRouteImport({
   // Route import: the file being processed, and what went wrong with the last
   // one. The notice is a banner for the same reason as the course warnings: the
   // snackbar is shared with the photo import, whose summary could replace it.
-  const [routeLoading, setRouteLoading] = useState<string | null>(null)
+  const [routeLoading, setRouteLoading] = useState<File | null>(null)
   const [routeNotice, setRouteNotice] = useState<RouteNotice | null>(null)
-  // `commitRoute` must not overlap, and the last dropped route must win.
-  const enqueueRouteImport = useSerialQueue()
 
   /**
    * Load the first of the given route files. Nothing about the current route
-   * changes until the new one has been parsed and built, and every failure is
-   * shown. Resolves with whether the route is loaded AND stored.
+   * changes until the new one has been parsed and built and the user has agreed to
+   * what it takes with it, and every failure is shown. Resolves with whether the
+   * route is loaded AND stored.
    */
-  const importRoute = useCallback((files: File[]): Promise<boolean> => enqueueRouteImport(async () => {
+  const importRoute = useCallback(async (files: File[]): Promise<boolean> => {
     const [file, ...ignored] = files
     if (!file) return false
-    setRouteNotice(null)
-    setRouteLoading(file.name)
     // The map shows one route. Said together with whatever happened to the first
     // file, so that a dropped RED + BLUE pair is never half-loaded in silence.
     const ignoredNames = ignored.map(f => f.name).join(', ')
@@ -68,41 +65,60 @@ export function useRouteImport({
           + (ignoredNames ? ` ${t('route.ignored', { ignored: ignoredNames })}` : ''),
       })
     }
+    let prepared: PreparedRoute | null = null
     try {
-      // Rally honors the `use1NmAfterSp` flag; see `effectiveConfig` in App.tsx.
-      const prepared = await prepareRoute(file, config)
-      if (!prepared.ok) {
-        console.error(`Route import failed (${prepared.reason}):`, prepared.error)
-        fail(prepared.reason)
+      const outcome = await changeCourse(async () => {
+        // Said here and not before, because another file may still be loading.
+        setRouteNotice(null)
+        setRouteLoading(file)
+        // Rally honors the `use1NmAfterSp` flag; see `effectiveConfig` in App.tsx.
+        prepared ??= await prepareRoute(file, config)
+        return prepared.ok ? { source: 'file', route: prepared.route, originalKml: prepared.originalKml, drawing: null } : null
+      })
+      // Assigned only inside the callback, so TypeScript still believes it is null here.
+      const read = prepared as PreparedRoute | null
+      if (!read) return false
+      if (!read.ok) {
+        console.error(`Route import failed (${read.reason}):`, read.error)
+        fail(read.reason)
         return false
       }
-      const outcome = await commitRoute(prepared.route, prepared.originalKml)
+      if (outcome === 'cancelled') return false
       if (outcome === 'rejected') {
         fail('storage')
         return false
       }
-      reportRouteImported(file, prepared.warnings.length)
-      setCourseWarnings(prepared.warnings)
+      reportRouteImported(file, read.warnings.length)
+      setCourseWarnings(read.warnings)
       setWarningsDismissed(false)
       rememberSourceDir(file)
       // `not-saved` needs no notice of its own: the route is on the map and the
       // "not saved" banner, with its retry, covers it like any other edit.
       const notices = [
         ...(ignoredNames ? [t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames })] : []),
-        ...(prepared.ignoredPins > 0 ? [t('route.ignoredPins', { name: file.name, count: prepared.ignoredPins })] : []),
+        ...(read.ignoredPins > 0 ? [t('route.ignoredPins', { name: file.name, count: read.ignoredPins })] : []),
       ]
       if (notices.length > 0) {
         setRouteNotice({ severity: ignoredNames ? 'warning' : 'info', text: notices.join(' ') })
       }
       return outcome === 'saved'
+    } catch (err) {
+      console.error('Route import failed:', err)
+      fail('storage')
+      return false
     } finally {
-      setRouteLoading(null)
+      // The next file may be loading already; its name stays.
+      setRouteLoading(loading => (loading === file ? null : loading))
     }
-  }), [enqueueRouteImport, commitRoute, config, rememberSourceDir, t])
+  }, [changeCourse, config, rememberSourceDir, t])
 
   // Recompute when discipline or the rally 1NM toggle changes
   useEffect(() => {
-    if (!geojson) return
+    if (!geojson) {
+      // The course was taken back to none; what was said about it goes with it.
+      setCourseWarnings(before => (before.length > 0 ? [] : before))
+      return
+    }
     const last = lastComputeSigRef.current
     // Only recompute when input, discipline, or the 1NM flag changed
     if (last && last.geojson === geojson && last.discipline === discipline && last.use1NmAfterSp === use1NmAfterSp) return
@@ -121,14 +137,12 @@ export function useRouteImport({
     }
   }, [geojson, discipline, use1NmAfterSp, config])
 
-  /** Resolves once every route import started so far has finished. */
-  const whenRouteImported = useCallback(() => enqueueRouteImport(async () => {}), [enqueueRouteImport])
   const dismissWarnings = useCallback(() => setWarningsDismissed(true), [])
 
   return {
     importRoute,
-    whenRouteImported,
-    routeLoading,
+    /** The name of the file being loaded. Also while the user is being asked about it. */
+    routeLoading: routeLoading?.name ?? null,
     routeNotice,
     setRouteNotice,
     /** The warnings to show; empty once the user has closed them. */

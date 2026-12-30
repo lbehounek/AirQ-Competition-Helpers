@@ -1,3 +1,4 @@
+import type { GeoJSON } from 'geojson'
 import type { Discipline } from '@airq/shared-discipline'
 import type { CourseDrawing, ReadCourseData, SettledDrawing } from '@airq/shared-route-network'
 import type { MapStyleId } from '../config/mapProviders'
@@ -10,6 +11,8 @@ export interface DrawingModeProps {
   /** Photos that are already placed, shown as grey dots. */
   photos: readonly PlacedPhoto[]
   discipline: Discipline
+  /** A course nothing can be taken over from, a file without a start: shown in grey, to be drawn over. */
+  behind?: GeoJSON | null
   /**
    * Gets every changed drawing to store it, and never one the user did not change. May say
    * how it went: `false` or a rejected promise means it is not stored, and then the page is

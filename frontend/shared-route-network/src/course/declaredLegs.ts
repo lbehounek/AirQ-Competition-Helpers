@@ -23,9 +23,12 @@ export interface DeclaredLeg {
   readonly line: readonly LngLat[]
 }
 
-/** The features of any GeoJSON; a bare geometry has none. */
+/**
+ * The features of any GeoJSON; a bare geometry has none. Neither has a damaged stored course,
+ * whose map must open all the same.
+ */
 export const featuresOf = (geojson: GeoJSON): readonly Feature[] =>
-  geojson.type === 'FeatureCollection' ? geojson.features : geojson.type === 'Feature' ? [geojson] : []
+  geojson.type === 'FeatureCollection' ? (Array.isArray(geojson.features) ? geojson.features : []) : geojson.type === 'Feature' ? [geojson] : []
 
 /** Whether a feature says it is a leg, rightly or not. */
 export const isDeclared = (properties: GeoJsonProperties): boolean => properties?.[LEG_PROPERTY.order] !== undefined

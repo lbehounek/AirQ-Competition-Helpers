@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import type { GeoJSON } from 'geojson'
 import type { MapRef, MapMouseEvent } from 'react-map-gl/mapbox'
 import { Box, Button, IconButton, Paper } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
@@ -15,7 +16,7 @@ import { MarkerDragHandle } from '../map/MarkerDragHandle'
 import { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
 import { AirspaceLayers } from './airspace/AirspaceLayers'
-import { boundsOf, legFeatures, offerFeatures, photoFeatures, type PlacedPhoto } from './courseFeatures'
+import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type PlacedPhoto } from './courseFeatures'
 import { MapNotice, MapNotices } from './MapNotice'
 import { MAP_ROOM, SMALL_MAP, SMALL_MAP_PX, TINY_MAP } from './layout'
 import { useTexts } from './texts'
@@ -54,6 +55,8 @@ interface Props {
   insertAt: LngLat | null
   airspace: readonly Airspace[]
   photos: readonly PlacedPhoto[]
+  /** Another course to be drawn over, in grey. */
+  behind?: GeoJSON | null
   mapStyleId: MapStyleId
   /** A click adds a point. */
   adding: boolean
@@ -80,7 +83,7 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, insertAt, airspace, photos, mapStyleId, adding, aiming, onAiming,
+  ref, drawing, selectedLeg, selectedPoint, offered, insertAt, airspace, photos, behind, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
 }: Props) {
   const { t } = useTexts()
@@ -102,6 +105,7 @@ export function CourseMap({
   const lines = useMemo(() => legFeatures(shown, selectedLeg), [shown, selectedLeg])
   const offers = useMemo(() => offerFeatures(activeDrag ? [] : offered), [activeDrag, offered])
   const dots = useMemo(() => photoFeatures(photos), [photos])
+  const oldLines = useMemo(() => linesOf(behind), [behind])
 
   const show = useCallback((places: readonly LngLat[], always = false) => {
     const bounds = boundsOf(places), view = mapRef.current?.getBounds()
@@ -159,7 +163,7 @@ export function CourseMap({
 
   const zoom = (delta: number) => { if (map) applyMapKeyAction(map.getMap(), { type: 'zoom', delta }) }
   /** With the lines, because a way often goes around farther than its points. */
-  const everything = (): LngLat[] => [...drawing.points.map(({ at }) => at), ...drawing.legs.flatMap(({ line }) => line), ...photos.map(({ lng, lat }): LngLat => [lng, lat])]
+  const everything = (): LngLat[] => [...drawing.points.map(({ at }) => at), ...drawing.legs.flatMap(({ line }) => line), ...photos.map(({ lng, lat }): LngLat => [lng, lat]), ...oldLines.features.flatMap(({ geometry }) => geometry.coordinates.map(([lng, lat]): LngLat => [lng, lat]))]
   const [startBounds] = useState(() => boundsOf(everything()))
   const isMapy = mapStyleId === 'mapy-basic' || mapStyleId === 'mapy-aerial'
   /** The handle goes to the side of the point where the map has more room. */
@@ -196,6 +200,11 @@ export function CourseMap({
       >
         {/* A thin veil over the base map, so that the course stands out of it. */}
         <Layer id="course-veil" type="background" paint={{ 'background-color': '#fff', 'background-opacity': 0.14 }} />
+        {behind && (
+          <Source id="course-behind" type="geojson" data={oldLines}>
+            <Layer id="course-behind-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#757575', 'line-width': 5, 'line-opacity': 0.55 }} />
+          </Source>
+        )}
         <Source id="course-photos" type="geojson" data={dots}>
           <Layer id="course-photos-dot" type="circle" paint={{ 'circle-radius': 5, 'circle-color': '#757575', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 }} />
           <Layer
@@ -256,7 +265,7 @@ export function CourseMap({
       <Paper elevation={2} sx={{ position: 'absolute', top: 8, left: 8, zIndex: 1, display: 'flex', flexDirection: 'column', '& .MuiIconButton-root': { width: 34, height: 34, borderRadius: 1, [TOUCH]: { width: 40, height: 40 } }, [SMALL_MAP]: { flexDirection: 'row', '& .MuiIconButton-root': { width: 36, height: 36 } }, [TINY_MAP]: { left: 4, '& .MuiIconButton-root': { width: 28, height: 36 } } }}>
         <IconButton aria-label={t('map.zoomIn')} title={t('map.zoomIn')} onClick={() => zoom(1)}><AddIcon fontSize="small" /></IconButton>
         <IconButton aria-label={t('map.zoomOut')} title={t('map.zoomOut')} onClick={() => zoom(-1)}><RemoveIcon fontSize="small" /></IconButton>
-        {drawing.points.length + photos.length > 1 && (
+        {drawing.points.length + photos.length + oldLines.features.length > 1 && (
           <IconButton aria-label={t('map.fit')} title={t('map.fit')} onClick={() => show(everything(), true)}><ZoomOutMapIcon fontSize="small" /></IconButton>
         )}
       </Paper>

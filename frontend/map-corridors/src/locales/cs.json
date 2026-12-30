@@ -311,5 +311,129 @@
     "gaps": "Trať je přerušená (počet mezer: {{count}}). Přes mezeru se koridor nekreslí.",
     "tooManyLines": "V souboru je příliš mnoho čar ({{count}}), proto se podél nich nehledají jednotlivé úseky trati a každý se bere jako přímá spojnice dvou bodů. Fotka u zakřiveného úseku tak může být změřená od nesprávného bodu. Zkontrolujte odpovědní list, nebo nahrajte soubor, ve kterém je jen trať.",
     "failed": "Z tohoto souboru se nepodařilo sestavit koridory: {{error}}"
+  },
+  "course": {
+    "draw": "Nakreslit trať",
+    "edit": "Upravit trať",
+    "continue": "Pokračovat v kreslení",
+    "empty": {
+      "title": "Začněte tratí",
+      "text": "Nakreslete ji do mapy, nebo nahrajte hotový soubor KML či GPX.",
+      "file": "Nahrát trať ze souboru"
+    },
+    "draft": {
+      "new": "Máte rozkreslenou trať.",
+      "change": "Máte rozkreslenou změnu trati.",
+      "outdated": "Máte rozkreslenou změnu, ale trať se od té doby změnila.",
+      "discard": "Zahodit"
+    },
+    "discard": {
+      "title": "Zahodit rozkreslenou trať?",
+      "body": "Smaže se, co jste nakreslili a ještě nepoužili. Nejde to vrátit.",
+      "cancel": "Nechat",
+      "confirm": "Zahodit"
+    },
+    "undo": {
+      "course": "Trať je změněná. Už vytištěné listy a PDF neplatí.",
+      "draft": "Rozkreslenou trať nahradil soubor.",
+      "back": "Předchozí trať je zpátky.",
+      "takeCourse": "Vrátit předchozí trať",
+      "takeDraft": "Vrátit rozkreslenou trať",
+      "takeBack": "Vrátit změnu",
+      "failed": "Trať se nepodařilo vrátit.",
+      "close": "Zavřít"
+    },
+    "question": {
+      "drawing": {
+        "title": "Použít změnu trati?",
+        "cancel": "Zpět ke kreslení",
+        "confirm": "Použít změnu"
+      },
+      "file": {
+        "title": "Nahradit trať souborem?",
+        "titleDraft": "Nahradit rozkreslenou trať souborem?",
+        "cancel": "Nechat, jak je",
+        "confirm": "Nahradit trať"
+      },
+      "undo": {
+        "title": "Vrátit předchozí trať?",
+        "cancel": "Nechat, jak je",
+        "confirm": "Vrátit trať"
+      },
+      "photosStay": "Fotky zůstanou, kde jsou.",
+      "canUndo": "Změnu půjde vrátit, dokud stránku nezavřete.",
+      "split": "Sada 2 začíná od",
+      "splitLater": "Vybrat později",
+      "renames": "Přejmenovat fotky: {{list}}",
+      "more": "a další ({{count}})"
+    },
+    "change": {
+      "drawingLost": "Trať nakreslenou v aplikaci nahradí jiná.",
+      "draftLost": "Zahodí se trať, kterou máte rozkreslenou.",
+      "fileStyles": "V exportu KML už nebudou styly a poznámky z původního souboru.",
+      "fileLines": {
+        "one": "1 další čára z původního souboru z mapy zmizí.",
+        "few": "{{count}} další čáry z původního souboru z mapy zmizí.",
+        "other": "{{count}} dalších čar z původního souboru z mapy zmizí."
+      },
+      "corridorGained": "Úsek {{leg}} má nově koridor",
+      "corridorLost": "Úsek {{leg}} nově nemá koridor",
+      "corridorMoved": "Koridor úseku {{leg}} se posunul",
+      "corridorsGained": "Nově mají koridor úseky {{legs}}",
+      "corridorsLost": "Koridor už nemají úseky {{legs}}",
+      "corridorsMoved": "Posunul se koridor úseků {{legs}}",
+      "renamedPoint": "{{from}} je teď {{to}}",
+      "renamedPoints": "{{from}} až {{last}} jsou teď {{to}} až {{lastTo}}",
+      "otherLegPhotos": {
+        "one": "1 fotka patří k jinému úseku: {{list}}",
+        "few": "{{count}} fotky patří k jinému úseku: {{list}}",
+        "other": "{{count}} fotek patří k jinému úseku: {{list}}"
+      },
+      "otherLegSigns": {
+        "one": "1 znak patří k jinému úseku",
+        "few": "{{count}} znaky patří k jinému úseku",
+        "other": "{{count}} znaků patří k jinému úseku"
+      },
+      "outsidePhotos": {
+        "one": "1 fotka je teď mimo koridor: {{list}}",
+        "few": "{{count}} fotky jsou teď mimo koridor: {{list}}",
+        "other": "{{count}} fotek je teď mimo koridor: {{list}}"
+      },
+      "outsideSigns": {
+        "one": "1 znak je teď mimo koridor",
+        "few": "{{count}} znaky jsou teď mimo koridor",
+        "other": "{{count}} znaků je teď mimo koridor"
+      },
+      "distancePhotos": {
+        "one": "1 fotce se změní vzdálenost v odpovědním listu",
+        "few": "{{count}} fotkám se změní vzdálenost v odpovědním listu",
+        "other": "{{count}} fotkám se změní vzdálenost v odpovědním listu"
+      },
+      "distanceSigns": {
+        "one": "1 znaku se změní vzdálenost v odpovědním listu",
+        "few": "{{count}} znakům se změní vzdálenost v odpovědním listu",
+        "other": "{{count}} znakům se změní vzdálenost v odpovědním listu"
+      },
+      "toSet1": {
+        "one": "1 fotka přejde do první sady; v editoru se přesune na první list",
+        "few": "{{count}} fotky přejdou do první sady; v editoru se přesunou na první list",
+        "other": "{{count}} fotek přejde do první sady; v editoru se přesunou na první list"
+      },
+      "toSet2": {
+        "one": "1 fotka přejde do druhé sady; v editoru se přesune na druhý list",
+        "few": "{{count}} fotky přejdou do druhé sady; v editoru se přesunou na druhý list",
+        "other": "{{count}} fotek přejde do druhé sady; v editoru se přesunou na druhý list"
+      },
+      "toNoSet": {
+        "one": "1 fotka nebude patřit do žádné sady; zařadíte ji v editoru",
+        "few": "{{count}} fotky nebudou patřit do žádné sady; zařadíte je v editoru",
+        "other": "{{count}} fotek nebude patřit do žádné sady; zařadíte je v editoru"
+      },
+      "nameOther": "Název {{name}} teď znamená jiný bod",
+      "nameNone": "Název {{name}} už neodpovídá žádnému bodu",
+      "title": "V editoru je v nadpisu listu {{mention}}, teď je to {{now}}.",
+      "titleGone": "V editoru je v nadpisu listu {{mention}}, ten už v trati není.",
+      "splitLost": "Druhá sada začínala v {{name}}, který už není. Vyberte začátek znovu."
+    }
   }
 }

@@ -311,5 +311,119 @@
     "gaps": "The track has {{count}} gap(s); no corridor is drawn across a gap.",
     "tooManyLines": "The file has too many lines ({{count}}), so the legs are not looked for along them and each one is taken as a straight line between two points. A photo beside a curved leg may be measured from the wrong point. Check the answer sheet, or load a file with only the course in it.",
     "failed": "Corridors could not be built from this file: {{error}}"
+  },
+  "course": {
+    "draw": "Draw course",
+    "edit": "Edit course",
+    "continue": "Continue drawing",
+    "empty": {
+      "title": "Start with the course",
+      "text": "Draw it on the map, or upload a finished KML or GPX file.",
+      "file": "Upload course from a file"
+    },
+    "draft": {
+      "new": "You have an unfinished course.",
+      "change": "You have an unfinished change of the course.",
+      "outdated": "You have an unfinished change, but the course has changed since then.",
+      "discard": "Discard"
+    },
+    "discard": {
+      "title": "Discard the unfinished course?",
+      "body": "What you have drawn and not used yet will be deleted. This cannot be undone.",
+      "cancel": "Keep it",
+      "confirm": "Discard"
+    },
+    "undo": {
+      "course": "The course has changed. Sheets and PDFs already printed are no longer valid.",
+      "draft": "The file has replaced your unfinished course.",
+      "back": "The previous course is back.",
+      "takeCourse": "Restore previous course",
+      "takeDraft": "Restore unfinished course",
+      "takeBack": "Restore the change",
+      "failed": "The course could not be restored.",
+      "close": "Close"
+    },
+    "question": {
+      "drawing": {
+        "title": "Use the changed course?",
+        "cancel": "Back to drawing",
+        "confirm": "Use the change"
+      },
+      "file": {
+        "title": "Replace the course with the file?",
+        "titleDraft": "Replace the unfinished course with the file?",
+        "cancel": "Leave as it is",
+        "confirm": "Replace course"
+      },
+      "undo": {
+        "title": "Restore the previous course?",
+        "cancel": "Leave as it is",
+        "confirm": "Restore course"
+      },
+      "photosStay": "Photos stay where they are.",
+      "canUndo": "You can undo this until you close the page.",
+      "split": "Set 2 starts at",
+      "splitLater": "Choose later",
+      "renames": "Rename photos: {{list}}",
+      "more": "and more ({{count}})"
+    },
+    "change": {
+      "drawingLost": "The course drawn in the app will be replaced.",
+      "draftLost": "Your unfinished course will be discarded.",
+      "fileStyles": "The KML export will no longer have the styles and notes of the original file.",
+      "fileLines": {
+        "one": "1 other line of the original file will disappear from the map.",
+        "other": "{{count}} other lines of the original file will disappear from the map."
+      },
+      "corridorGained": "Leg {{leg}} now has a corridor",
+      "corridorLost": "Leg {{leg}} no longer has a corridor",
+      "corridorMoved": "The corridor of leg {{leg}} has moved",
+      "corridorsGained": "Legs with a new corridor: {{legs}}",
+      "corridorsLost": "Legs without a corridor now: {{legs}}",
+      "corridorsMoved": "Legs with a moved corridor: {{legs}}",
+      "renamedPoint": "{{from}} is now {{to}}",
+      "renamedPoints": "{{from}} to {{last}} are now {{to}} to {{lastTo}}",
+      "otherLegPhotos": {
+        "one": "1 photo belongs to another leg: {{list}}",
+        "other": "{{count}} photos belong to another leg: {{list}}"
+      },
+      "otherLegSigns": {
+        "one": "1 sign belongs to another leg",
+        "other": "{{count}} signs belong to another leg"
+      },
+      "outsidePhotos": {
+        "one": "1 photo is now outside the corridor: {{list}}",
+        "other": "{{count}} photos are now outside the corridor: {{list}}"
+      },
+      "outsideSigns": {
+        "one": "1 sign is now outside the corridor",
+        "other": "{{count}} signs are now outside the corridor"
+      },
+      "distancePhotos": {
+        "one": "1 photo gets another distance in the answer sheet",
+        "other": "{{count}} photos get another distance in the answer sheet"
+      },
+      "distanceSigns": {
+        "one": "1 sign gets another distance in the answer sheet",
+        "other": "{{count}} signs get another distance in the answer sheet"
+      },
+      "toSet1": {
+        "one": "1 photo goes to set 1; the editor moves it to the first sheet",
+        "other": "{{count}} photos go to set 1; the editor moves them to the first sheet"
+      },
+      "toSet2": {
+        "one": "1 photo goes to set 2; the editor moves it to the second sheet",
+        "other": "{{count}} photos go to set 2; the editor moves them to the second sheet"
+      },
+      "toNoSet": {
+        "one": "1 photo will belong to no set; you place it in the editor",
+        "other": "{{count}} photos will belong to no set; you place them in the editor"
+      },
+      "nameOther": "The name {{name}} now means another point",
+      "nameNone": "The name {{name}} no longer matches any point",
+      "title": "A sheet title in the editor says {{mention}}, which is now {{now}}.",
+      "titleGone": "A sheet title in the editor says {{mention}}, which is no longer in the course.",
+      "splitLost": "Set 2 started at {{name}}, which is gone. Choose the start again."
+    }
   }
 }

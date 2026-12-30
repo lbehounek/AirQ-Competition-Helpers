@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { Box, Button, Checkbox, CircularProgress, FormControlLabel } from '@mui/material'
-import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
+import { Assignment, Category, Download, Draw, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
 import type { Discipline } from '@airq/shared-discipline'
 import type { MapStyleDef, MapStyleId } from '../config/mapProviders'
 import { useI18n } from '../contexts/I18nContext'
@@ -11,6 +11,10 @@ interface MapToolsProps {
   /** The stored session is still being opened: nothing can be imported yet. */
   loading: boolean
   onFiles: (files: File[]) => Promise<void>
+  /** Opens the drawing of the course. */
+  onDraw: () => void
+  /** What there is to draw: the first course, the current one, or a drawing begun before. */
+  drawWhat: 'draw' | 'edit' | 'continue'
   /** Left out when no sample competition is bundled. */
   onLoadSample?: () => void
   mapStyleId: MapStyleId
@@ -45,7 +49,7 @@ const onDragStartGroundMarker = (e: React.DragEvent) => {
  * half of the screen and left little of the map.
  */
 export function MapTools({
-  loading, onFiles, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
+  loading, onFiles, onDraw, drawWhat, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
   use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap,
 }: MapToolsProps) {
   const { t } = useI18n()
@@ -78,6 +82,7 @@ export function MapTools({
     >
       <input type="file" multiple ref={fileInputRef} disabled={loading} onChange={onFileInputChange} accept=".kml,.gpx,.jpg,.jpeg,.png,application/vnd.google-earth.kml+xml,application/gpx+xml,image/jpeg,image/png" style={{ display: 'none' }} />
       <Button variant="contained" size="small" sx={toolButtonSx} onClick={() => fileInputRef.current?.click()} disabled={loading} startIcon={<UploadFile />} data-tour="import">{t('app.selectKml')}</Button>
+      <Button {...TOOL_BUTTON} onClick={onDraw} disabled={loading} startIcon={<Draw />} data-tour="draw">{t(`course.${drawWhat}`)}</Button>
       {onLoadSample && (
         <Button {...TOOL_BUTTON} onClick={onLoadSample} disabled={loading} startIcon={<FolderOpen />}>{t('app.loadSample')}</Button>
       )}
