@@ -50,8 +50,9 @@ export function windowsBridge(): WindowsBridge | null {
 export const windowsList = ({ competitions }: WindowsBridge): ProjectList => ({
   load: async () => (await competitions.list()).competitions,
   add: async (entry, beforeWrite) => {
-    beforeWrite?.();
-    await competitions.addOpened(entry);
+    const { competitions: listed } = await competitions.list();
+    const taken = listed.filter((c) => c.id !== entry.id).map((c) => c.name);
+    await competitions.addOpened((await beforeWrite?.(taken)) ?? entry);
   },
   remove: async (id) => { await competitions.removeUnfinished(id); },
 });

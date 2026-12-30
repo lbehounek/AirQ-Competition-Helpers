@@ -393,6 +393,10 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   cancelled until the list is about to be written, also while that waits for its lock;
   `onLastStep` then switches the cancel button off. A file that can no longer be read by
   then is `unreadable`, not a failure to write, and is not offered for a second try.
+- **The free name is looked for twice** (2026-12-30): before the photos are written, and
+  again under the lock of the list, because another tab may have opened the same file
+  meanwhile. When it is taken by then, the session is written again with the new name, and
+  the list after it. The lock of the competition is held all the time, as before.
 - **Being in the list does not mean finished.** An empty list is rebuilt from the folders
   by whichever page loads it, so a second page takes in a competition that is still being
   written. Only the editor's `session.json`, written last, says that it is whole. After a
