@@ -270,6 +270,8 @@ in the tray.
   deleted (2026-12-29). They would be printed as TPn. Only once a sync has read the map.
 - And it counts photos **taken off a track sheet** that are turning points on the map
   now, should the sync fail to bring them over (their picture cannot be read).
+- Last, it names photos the map sends that are **nowhere in the editor**, see "A picture that
+  cannot be read" below.
 - Photos the user added themselves are not counted: nobody said that they belong
   on the sheet.
 
@@ -286,6 +288,14 @@ offered to delete it as unused.
 - **Not a photo the user put aside himself** from a track sheet. A candidate of a
   session from before 2026-12-29 does not say who put it there, so it is asked about;
   deleting it in Candidates ends that.
+
+**A picture that cannot be read** (2026-12-30, `unreadablePicks` in `utils/mapWaiting.ts`).
+The sync cannot import such a photo, and only the console said so. A photo the map sends that
+is on no sheet of either mode, not in Candidates and not among the removed ones is now named
+in the question before the PDF of its kind, with its name on the map
+(`mapPicks[].filename`; a session from before does not have it until the next sync). There is
+no message above the sheets. Every sync tries again, the one right before the PDF too, so an
+error that passes is never asked about. The PDF can be made without the photo.
 
 **The buttons under a candidate replace nothing** (2026-12-30,
 `useCompetitionSystem.sendCandidateToSet`). They name a sheet, not a cell. On a full sheet
@@ -312,7 +322,8 @@ remembers what they need in two optional fields and one mark on a photo.
 **`keptOff`: whose decision it is that a photo is on no sheet** (`utils/mapWaiting.ts`).
 A photo from the map that the user moves to Candidates or removes carries the kind of
 sheet it was about, `track` or `turningpoint`. In Candidates no mark means that the photo
-only found no room. Placing the photo clears it.
+only found no room. Placing the photo clears it, and so does picking it on the map again,
+see "Put aside stays in Candidates".
 
 **Removed stays removed** (`session.removedMapPhotos`). A map photo the user removes
 from a sheet or from Candidates, the clean-up after the PDF included, is not imported
@@ -346,6 +357,13 @@ Candidates can return it with its crop and adjustments.
 stops sending it, and its picture is deleted with it. Not one that has been on a sheet
 (`wasOnSheet`): there it would have stayed, as the question before deleting on the map
 says. It loses its category and is kept until the user deletes it.
+
+It stays aside only while the map keeps sending it, or no longer does. **Picked again after a
+sync saw it un-picked, it comes back** (`endPutAside`, 2026-12-30), as a removed photo does:
+to its sheet, or it waits and is announced like any other photo without room. Until then it
+stayed in Candidates without a message or a question before the PDF, and the clean-up
+offered to delete it. `keptOff` is not cleared at the un-pick, because it is what keeps the
+photo from being deleted with its picture.
 
 **Placed by hand stays** (`session.mapPicks`: per photo `sent`, `wanted`, `applied`).
 The split on the map moves a placed photo only when its wish has changed since it was
@@ -419,7 +437,8 @@ many. They do not go to set 1: only the user knows their place on the sheet.
   1. The competitions list. What it records decides, both ways: a stale precision
      address of a rally competition moves nothing.
   2. When it records nothing, the discipline in the address, if the address also
-     names this competition.
+     names this competition. (Since 2026-12-30 the whole editor starts by the same order,
+     see [`PERSISTENCE.md`](./PERSISTENCE.md).)
   3. When the address names the competition but no discipline, the discipline in
      the competition's map session (`corridors/session.json`), read at start by
      `resolveBootDiscipline`. The user chose it in Photo Placement. The desktop app

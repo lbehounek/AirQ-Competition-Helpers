@@ -273,6 +273,20 @@ without it, of two changes made at once one was lost (STO-10).
 
 ---
 
+### Which discipline a tool starts with (2026-12-30)
+
+The first of these that is known: the list of competitions, `?discipline=` in the address,
+the session of the map, rally.
+
+- **The list comes first** because the start page changes it, and an address may be older:
+  a bookmark, or the page behind the Back button. The tool used to believe the address. The
+  map then computed and saved the corridors of the other discipline.
+- **Nothing is mounted until it is known** (`Boot.tsx` in both tools): the map computes and
+  saves as soon as it has a route. Reading may take 1.5 s, then the address decides.
+- **Windows** does not read the list here. The main process puts the discipline from the same
+  list into the address each time it opens a tool.
+- **A tool that is already open keeps its discipline** until it is loaded again.
+
 ## Map Corridors
 
 `useCorridorSessionOPFS` is the only writer of `corridors/session.json`.

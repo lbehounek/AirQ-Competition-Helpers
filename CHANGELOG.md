@@ -152,7 +152,8 @@ new desktop release.
 - **Photo Editor:** a photo open for editing kept its old place when the map moved it to
   another sheet, and edits made after that were lost.
 - **Photo Editor:** a photo put aside from a sheet into Candidates stays there when it is
-  deleted or no longer picked on the map. It used to disappear with its picture.
+  deleted or no longer picked on the map. It used to disappear with its picture. Picked on
+  the map again, it comes back to its sheet, or a message says that there is no room for it.
 - **Photo Editor:** a photo you moved to the other set by hand was moved back, or put into
   Candidates, when the map had a split. It now moves only when its set changes on the map,
   and never leaves its sheet because the other one is full.
@@ -200,6 +201,9 @@ new desktop release.
 - **Photo Editor, turning points:** the editor asks when a photo marked on the map as a
   turning point is not on the sheet, because the last photo there is always printed as FP.
   It also asks about photos on the sheet that are no longer turning points on the map.
+- **Photo Editor:** a photo picked on the map whose picture could not be read was missing in
+  the PDF without a word. The editor now names it before the PDF, for track photos and for
+  turning points, and you decide whether to go back or to export anyway.
 
 *Map*
 
@@ -220,6 +224,10 @@ new desktop release.
 
 *Everything else*
 
+- **Web version:** after the discipline was changed on the start page, a tool started from an
+  older address, for example a bookmark, still worked by the old one: other labels, sheets and
+  corridors. It now starts with the discipline set on the start page.
+- **Photo Placement:** a competition whose corridors contain a damaged point opens again.
 - **Photo Editor:** the page layout of a competition where it was never chosen was known
   only to the browser it was open in. It is stored with the competition now.
 - **Web version:** the same competition open in the same tool in two tabs overwrote
