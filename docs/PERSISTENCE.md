@@ -316,6 +316,23 @@ the session of the map, rally.
   the source, never the export. `loadOriginalKml` tells a lost base from a route that never
   had one (`null`, or an empty text in a session from an older version), and the export
   warns about the former.
+- **A drawn course has two fields of its own.** `drawing` is what the current course was drawn
+  from: points, legs with what each goes along, and the rules it is checked against.
+  `drawingDraft` is a drawing that was not used yet; it is stored with every change, and also
+  while there is no course at all. Both name the course they belong to by a checksum of
+  `geojson` (`course`; null for the first course). A `drawing` of another course is ignored, so
+  an older version of the app that replaces the course leaves nothing misleading behind. A
+  damaged field is dropped and the course stays (`shared-project-file/src/drawing.ts`).
+- **A course changes in one place,** `routeImport/useCourseChange.ts`, whether it comes from a
+  file, from the drawing or back. Preparing and storing run in a queue; the question to the
+  user does not, because another tab taking the competition over waits for that queue. After
+  the answer the change is prepared and compared again, and asked about again when it would
+  say something else. `commitRoute` stores the course, the KML it is exported from, both
+  drawings, the start of set 2 and the new photo names in one write of the session.
+- **Going back is held in memory** until the page closes. It restores the same fields and
+  leaves alone what the user has changed since: photos, renamed photos, a new start of set 2.
+- **The editor's files are only read.** Its sheet titles are compared with the changed course
+  (`session/editorTitles.ts`) and reported, never rewritten.
 - **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
   interrupted import leaves at most one chunk of unreferenced photo files.
 - **Leaving** through Home or the editor button also runs `saveEverything`, and asks

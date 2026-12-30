@@ -4,16 +4,16 @@ Praktický návod pro **organizátory soutěží**, kteří připravují fotogra
 materiál pro letecké soutěže FAI (letecká rally a přesné létání). Pokrývá oba
 nástroje od začátku do konce:
 
-- **Umístění fotek** (Map Corridors) — načtěte trať, najděte a vytřiďte fotky na mapě,
-  kategorizujte je a zvolte, kde se odpovědní list rozdělí na stránky.
+- **Trať a fotky** (Map Corridors) — nakreslete trať nebo ji nahrajte ze souboru, najděte
+  a vytřiďte fotky na mapě, kategorizujte je a zvolte, kde se odpovědní list rozdělí na stránky.
 - **Foto editor** (Photo Helper) — rozmístěte vybrané fotky do tiskových sad, dolaďte každý
   snímek a vyexportujte tisknutelné PDF.
 
 Oba nástroje si data předávají automaticky, takže přirozený postup je
-**Umístění fotek → Foto editor**. Vše se ukládá ve vašem počítači (bez účtu, bez
+**Trať a fotky → Foto editor**. Vše se ukládá ve vašem počítači (bez účtu, bez
 připojení k internetu); viz [Data a ukládání](#5-data-a-ukládání).
 
-V obou nástrojích je nahoře stejná modrá lišta: **soutěž › Umístění fotek ›
+V obou nástrojích je nahoře stejná modrá lišta: **soutěž › Trať a fotky ›
 Foto editor**. Kliknutím se mezi nimi přechází; aplikace předtím uloží poslední změny.
 Vpravo vidíte, jestli je uloženo, přepnete jazyk a otazníkem spustíte prohlídku. Sama
 se nespouští, při první návštěvě se jen nabídne. Pod třemi tečkami je uložení soutěže do souboru.
@@ -45,12 +45,13 @@ se nespouští, při první návštěvě se jen nabídne. Pod třemi tečkami je
 
 ### Další mapy (Mapbox token, nepovinné)
 
-Umístění fotek funguje hned s mapami **ESRI Streets** a **ESRI Satellite**; nepotřebují
-žádný token, jen připojení k internetu. Pokud chcete v aplikaci pro Windows i mapy Mapbox,
+Trať a fotky fungují hned, stačí připojení k internetu. Nová soutěž začíná na mapě
+**Mapy.com**; když ji aplikace nemá k dispozici, ukáže se místo ní **ESRI Streets**. Pokud
+chcete v aplikaci pro Windows i mapy Mapbox,
 vložte jednou v menu **Nastavení → Mapbox Token** svůj přístupový token Mapbox; uloží se
 lokálně a používá se opakovaně.
 
-Pokud máte Umístění fotek zrovna otevřené, zpráva nad mapou nabídne **Načíst znovu**.
+Pokud máte Trať a fotky zrovna otevřené, zpráva nad mapou nabídne **Načíst znovu**.
 Rozdělaná práce se nejdřív uloží a mapa potom použije nový token. K mapám bez tokenu se
 vrátíte tak, že pole vymažete, uložíte a mapu načtete znovu. Soutěž uložená s mapou Mapbox
 se pak zobrazí na mapě ESRI.
@@ -62,7 +63,7 @@ se pak zobrazí na mapě ESRI.
 Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v nástrojích.
 
 - **Na webu** pracujete s jednou soutěží. Při první návštěvě zadáte název a disciplínu
-  a rovnou začnete umístěním fotek. Příště úvodní stránka ukáže, co je hotové (fotky na
+  a rovnou začnete tratí. Příště úvodní stránka ukáže, co je hotové (trať, fotky na
   mapě, fotky bez polohy, fotky na listech), a zvýrazní krok, kterým pokračovat.
   **Začít novou soutěž** tu dosavadní nesmaže: najdete ji dole pod **Starší soutěže**.
 - **V aplikaci pro Windows** je úvodní stránka stejná a ostatní soutěže máte na očích pod
@@ -86,7 +87,47 @@ Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v n�
 
 ## 3. Map Corridors — hledání a třídění na mapě
 
-### 3.1 Načtení trati
+### 3.1 Trať
+
+Trať můžete **nakreslit** přímo do mapy, nebo **nahrát ze souboru**. Obojí nabídne prázdná
+mapa a později tlačítka v liště nad ní.
+
+#### Kreslení trati
+
+1. Stiskněte **Nakreslit trať** a klikejte do mapy: SP, otočné body, FP. Názvy bodů
+   doplňuje aplikace sama.
+2. Klikněte na úsek a vyberte, kudy vede: **Rovně**, **Silnice**, **Polní cesta**,
+   **Železnice**, **Řeka**, **Vysoké napětí** nebo **Kombinace**. Všechny možnosti vidíte
+   najednou v mapě a u každé hned délku. Data máme jen pro Česko, jinde vede úsek rovně.
+3. Úsek podél silnice nebo řeky je na začátku **bez koridoru**. Koridor mu zapnete
+   přepínačem u úseku; u hodně klikaté řeky vyjde koridor s roztřepenými okraji.
+4. Bod posunete tažením. Na telefonu nebo klávesnicí posuňte mapu a použijte **Přidat bod
+   doprostřed mapy** a **Posunout na střed mapy**. Každý krok vrátí **Zpět** (Ctrl+Z).
+5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
+
+- **Navrhnout** najde pro vaše body zajímavější trať a respektuje úseky, které jste vybrali
+  sami. Návrh vrátíte tlačítkem **Zpět**.
+- **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
+  přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
+  nikdy nezakážou.
+- **Letecké prostory** jsou v mapě od začátku, u úseku stojí, kterými prochází. Slouží jen
+  pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
+- Kreslení se ukládá samo. Když ho zavřete, mapa i úvodní stránka připomenou **rozkreslenou
+  trať** a můžete pokračovat jindy.
+
+#### Změna trati
+
+**Upravit trať** otevře i trať z KML nebo GPX. Při první změně trati ze souboru aplikace
+řekne, že v exportu už nebudou jeho barvy a poznámky. Než změnu použije, vypíše, co se s ní
+stane: které fotky jsou teď mimo koridor nebo u jiného bodu, kde začíná druhá sada, které
+názvy fotek a nadpisy listů už nesedí. Nabídne také přejmenování fotek podle nových bodů.
+
+- **Fotky zůstanou, kde jsou.** Nic se nemaže ani neposouvá.
+- Nadpisy listů v editoru aplikace jen oznámí, opravte je tam sami.
+- Listy a PDF vytištěné před změnou neplatí, vytiskněte je znovu.
+- **Vrátit předchozí trať** funguje, dokud stránku nezavřete.
+
+#### Trať ze souboru
 
 Přetáhněte soubor trati **KML/GPX** na mapu. Map Corridors sestaví trať
 (SP → TP1 … TPn → FP) a její navigační koridory. Otočné body, které z trati
@@ -94,7 +135,8 @@ načte, později řídí výběr rozdělení sad.
 
 Mapa zobrazuje vždy jen jednu trať. Když přetáhnete několik souborů trati, použije se
 první a aplikace ostatní vyjmenuje. Soubor, který je poškozený nebo neobsahuje trať,
-nic nezmění: dosavadní trať zůstane.
+nic nezmění: dosavadní trať zůstane. Pokud by soubor nahradil trať, kterou jste nakreslili
+nebo máte rozkreslenou, aplikace se nejdřív zeptá.
 
 Nahrávejte soubor, ve kterém je jen trať. Když jsou přes ni nakreslené tisíce dalších
 čar, aplikace nedokáže sledovat nakreslené úseky a každý bere jako přímou spojnici dvou
@@ -219,7 +261,8 @@ Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdán�
   obrázek A4 v rozlišení 300 DPI. Nezáleží na tom, kterou část mapy máte zrovna
   zobrazenou, fotka nebo značka daleko od trati ale může být mimo list. Výsledek je
   vždy přesně A4 bez ohledu na nastavené měřítko zobrazení ve Windows. Drobný text
-  v pravém dolním rohu uvádí zdroj vytištěné mapy (ESRI, Mapy.com, Mapbox).
+  v pravém dolním rohu uvádí zdroj vytištěné mapy (ESRI, Mapbox) a u tratě podél silnic či
+  řek i OpenStreetMap. Mapa Mapy.com se netiskne, místo ní je v tisku mapa ESRI.
 - **Exportovat KML** zapíše trať, pozemní značky a špendlíky fotek do souboru `.kml`,
   který otevřete v Google Earth. Tlačítko se objeví, jakmile je na mapě trať, fotka
   nebo pozemní značka.
@@ -230,6 +273,7 @@ Co je v KML kromě fotek a pozemních značek, záleží na souboru trati:
 |----------------|--------------------------|
 | KML | Váš soubor s vlastními barvami, složkami a poznámkami. Změní se jen název dokumentu na název soutěže. Koridory se nepřidávají. |
 | GPX | Nový soubor s tratí, názvy jejích bodů a koridory tak, jak jsou na mapě. Zůstanou v něm, i když ho načtete a znovu exportujete. |
+| Nakreslená nebo upravená v aplikaci | Nový soubor s tratí, názvy bodů a koridory. Úseky bez koridoru jsou čárkované a po načtení bez koridoru zůstanou. |
 | Bez trati | Jen fotky a pozemní značky. |
 
 **Exportované KML můžete znovu načíst jako trať.** Start, otočné body, cíl i koridory
@@ -375,7 +419,7 @@ chybí, protože čeká v **Kandidátech** nebo leží na listu otočných bodů
   odpovědní list nemá vzdálenost,
 - by se na fotku přidanou v editoru vytiskl štítek bodu z mapy.
 
-Tlačítkem **Zpět** se vrátíte a štítky opravíte v aplikaci Umístění fotek, nebo zvolte
+Tlačítkem **Zpět** se vrátíte a štítky opravíte v kroku Trať a fotky, nebo zvolte
 **Exportovat i tak**.
 
 **Fotky otočných bodů:** editor se zeptá, když některá fotka označená na mapě jako otočný
@@ -411,7 +455,9 @@ naposledy. Upozornění pak řekne, co máte zkontrolovat.
   karta nejdřív uloží rozdělanou práci a pak už nic neukládá.
 - **Aplikace pro Windows** běží jen jednou. Když ji spustíte znovu, ukáže se okno, které
   už máte otevřené.
-- Není potřeba žádný server, účet ani internet (kromě mapových podkladů).
+- Není potřeba žádný server, účet ani internet (kromě mapových podkladů). Data pro kreslení
+  podél silnic a řek a letecké prostory jsou součástí aplikace pro Windows; web si stahuje
+  jen část kolem trati.
 
 ### 5.1 Soutěž v jednom souboru
 
@@ -454,7 +500,7 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | „Uložená data mapy jsou poškozená“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**. Pokud to nepomůže, volba **Začít s prázdnou mapou** uloží poškozený soubor jako kopii vedle nového, trať a umístění fotek ale budete muset zadat znovu. |
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
-| „Tohle není uložená soutěž“ | Vyberte ZIP, který vznikl tlačítkem **Uložit do souboru**. Trať (KML, GPX) a fotky se nahrávají v umístění fotek. |
+| „Tohle není uložená soutěž“ | Vyberte ZIP, který vznikl tlačítkem **Uložit do souboru**. Trať (KML, GPX) a fotky se nahrávají v kroku Trať a fotky. |
 | „Soubor je poškozený“ při otevírání soutěže | Nestáhl nebo nezkopíroval se celý. Zkopírujte ho znovu z původního místa. |
 | „Soubor je z novější verze aplikace“ | Ve Windows nainstalujte novou verzi, na webu načtěte stránku znovu. |
 | „Pro soutěž není dost místa“ | Uvolněte místo na disku. Na webu musí být chvíli místo pro starou i novou soutěž: starou případně uložte do souboru, smažte ji a otevřete soubor znovu. |
@@ -468,6 +514,10 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | KML exportované ve starší verzi nemá start (SP) nebo koridory | Verze 2.1 až 2.31 přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. Soubory z verzí před 2.1 můžete načíst tak, jak jsou; aplikace jen upozorní na bod s neznámým názvem (`corridors_export`). |
 | Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
+| „Aplikace byla mezitím aktualizována“ při kreslení | Stiskněte **Uložit a načíst znovu**. Trať zůstane, jak je; do té doby můžete kreslit rovné úseky. |
+| „Mapová data se nenačetla“ při kreslení | Zkontrolujte připojení a stiskněte **Zkusit znovu**, nebo nechte úsek rovně. |
+| „Vybraná mapa se teď nedá načíst“ | Vidíte náhradní mapu ESRI a můžete pracovat dál. Vaše volba mapy zůstává uložená. |
+| Místo **Použít trať** se ukáže „Než trať použijete“ | Pod nadpisem je, co chybí: další bod, nebo úsek, kterému se nenašla cesta. U něj vyberte jinou cestu, nebo **Nechat rovně**. |
 | Mapový podklad je prázdný | Zkontrolujte připojení k internetu; mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
 | „Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla“ | Soubor se neuložil, protože by byl prázdný. Zavřete ostatní náročné programy a vytiskněte mapu znovu. |
 | „Formát HEIC z iPhonu“ | HEIC nástroje neumějí otevřít. V iPhonu nastavte **Nastavení › Fotoaparát › Formáty › Nejkompatibilnější**, nové fotky pak budou JPG. Fotky, které už máte, vyexportujte jako JPG a přidejte znovu. |
@@ -492,6 +542,7 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 ## 7. Slovníček
 
 - **SP / TP / FP** — Start Point / Turning Point (otočný bod) / Finish Point trati.
+- **Koridor** — pás podél úseku, ve kterém se hledají fotky.
 - **Traťová fotka** — fotka na trati (mezi otočnými body).
 - **Fotka otočného bodu** — fotka otočného bodu.
 - **Sada 1 / Sada 2** — dvě stránky odpovědního listu (rally).

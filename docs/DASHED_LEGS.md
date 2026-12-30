@@ -53,6 +53,23 @@ drawn (2026-12-29, `linkDashes`); longer pieces only when they follow one anothe
 `MIN_GAP_TO_DASH_RATIO` (0.25) is the discriminator: MZB's real gaps measure
 gap/dash = 1.00, touching pieces 0, slop far below 0.25.
 
+## A course drawn in the app says so itself (2026-12-30)
+
+Everything above is a guess from the shape, needed for files somebody else has made. A course
+drawn in the app, and a KML it has exported, declares its legs instead: each line of the
+course carries `airqLeg` (its order), `airqScenic` (no corridor) and, where it follows mapped
+lines, `airqSource` (the credit to print). For such a course:
+
+- the legs are read, not guessed, so a leg of 300 m or one drawn as three short lines keeps
+  its corridor (`declaredLegs` in `shared-route-network`);
+- a scenic leg is **one** line, drawn dashed on the map, on the print and in the KML. The
+  dashes are only its look;
+- changing another program's file in the app turns the guess into a declaration.
+
+A leg along a road, railway or river starts scenic, like the ones drawn by hand; the switch
+at the leg gives it a corridor. A declaration that is incomplete is not used at all, and the
+file is read by its shape like any other.
+
 ## Consequences
 
 - A dashed leg is **measured** (it counts toward course length) but **uncovered**.

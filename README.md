@@ -25,6 +25,8 @@ Features:
 Location: `frontend/photo-helper`
 
 ### 🗺️ MapCorridors (Rally Flying, frontend-only)
+Draws the course on a map, leg by leg straight or along roads, railways and rivers of Czechia, with airspace in view, or loads it from a file.
+
 Determines whether a photo location is inside the allowed photo corridor per rules, places a marker at that position, and automatically generates an answer sheet based on input data.
 
 Current input support: KML used in Czech competitions. If support for other KML variants or GPX inputs is feasible for you, feel free to open a pull request. We can also discuss privately developing such support.
@@ -51,6 +53,11 @@ Will be used to generate relay instructions for construction, which is feasible 
 ├── deployment/                 # Superseded rsync scripts (do not use)
 └── README.md
 ```
+
+The data for drawing a course (18 MB: roads, railways, rivers and airspace of Czechia) are not
+in git. The build of `map-corridors` downloads them from a release of this repository and
+checks them against `frontend/map-corridors/course-data.json`; by hand it is
+`node scripts/fetch-course-data.mjs`. Sources and licences: [NOTICE.md](./NOTICE.md).
 
 ## Quick Start (frontend tools)
 
@@ -98,7 +105,7 @@ merged commit; see [frontend/desktop](./frontend/desktop/README.md#cicd--release
 
 ## Documentation
 
-- **User Manual** — end-to-end guide for competition organizers (load route →
+- **User Manual** — end-to-end guide for competition organizers (draw or load the course →
   cull on the map → categorize → split sets → export PDF):
   [🇬🇧 English](./docs/USER_MANUAL.md) · [🇨🇿 Česky](./docs/USER_MANUAL.cs.md).
 - [Photo Map Culling — guide](./docs/photo-map-culling/guide.md) — as-built
@@ -111,6 +118,9 @@ merged commit; see [frontend/desktop](./frontend/desktop/README.md#cicd--release
 - [Usage statistics: design](./docs/architecture/web-statistics-design.md) ·
   [event catalogue](./docs/analytics.md) — what the web version reports and what
   it never does.
+- [Dashed legs](./docs/DASHED_LEGS.md) — which legs have no corridor, guessed from a file or
+  declared by a drawn course.
+- [NOTICE](./NOTICE.md) — map data used by the apps and their licences.
 - [CHANGELOG](./CHANGELOG.md) — what shipped in each desktop release.
 
 ## Notes on authorship

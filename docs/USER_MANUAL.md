@@ -3,16 +3,16 @@
 A task-oriented guide for **competition organizers** preparing FAI Rally Flying
 (and Precision) photo material. It covers the two tools end-to-end:
 
-- **Photo Placement** (Map Corridors) — load the route, locate and cull your photos on the map,
-  categorize them, and choose where the answer-sheet pages split.
+- **Course and photos** (Map Corridors) — draw the course or load it from a file, locate and
+  cull your photos on the map, categorize them, and choose where the answer-sheet pages split.
 - **Photo Editor** (Photo Helper) — lay the selected photos into print sets, fine-tune each
   image, and export the printable PDF.
 
-The two tools share data automatically, so the natural flow is **Photo Placement →
+The two tools share data automatically, so the natural flow is **Course and photos →
 Photo Editor**. Everything is stored on your computer (no account, no internet
 required); see [Data & persistence](#data--persistence).
 
-Both tools have the same blue bar on top: **competition › Photo Placement › Photo
+Both tools have the same blue bar on top: **competition › Course and photos › Photo
 Editor**. Click to move between them; the app saves your latest changes first. On the
 right you see whether everything is saved, switch the language, and start a guided tour
 with the question mark. The tour never starts by itself, it is only offered on the first
@@ -48,12 +48,13 @@ visit. The three dots hold the command that saves the competition to a file.
 
 ### More maps (Mapbox token, optional)
 
-Photo Placement works right away with the **ESRI Streets** and **ESRI Satellite** maps;
-they need no token, only an internet connection. To add the Mapbox maps in the Windows
+Course and photos works right away, it only needs an internet connection. A new
+competition starts on the **Mapy.com** map; when the app does not have it, **ESRI Streets**
+is shown instead. To add the Mapbox maps in the Windows
 app, open **Mapbox Token** in the **Settings** menu and paste your Mapbox access token
 once; it is stored locally and reused.
 
-If Photo Placement is open at that moment, a message above the map offers **Load
+If Course and photos is open at that moment, a message above the map offers **Load
 again**. It saves your work first, and the map uses the new token after that. To go back
 to the maps without a token, clear the field, save it and load the map again. A
 competition saved with a Mapbox map is then shown on the ESRI one.
@@ -65,8 +66,8 @@ competition saved with a Mapbox map is then shown on the ESRI one.
 A competition is created, renamed and deleted on the start page only, not in the tools.
 
 - **On the web** you work with one competition. On the first visit you enter its name
-  and discipline and go straight to photo placement. Next time the start page shows what
-  is done (photos on the map, photos without a position, photos on the sheets) and
+  and discipline and go straight to the course. Next time the start page shows what
+  is done (the course, photos on the map, photos without a position, photos on the sheets) and
   highlights the step to go on with. **Start a new competition** does not delete the
   current one: it stays below under **Older competitions**.
 - **In the Windows app** the start page is the same, and your other competitions stay in
@@ -92,7 +93,52 @@ A competition is created, renamed and deleted on the start page only, not in the
 
 ## 3. Map Corridors — locate & cull on the map
 
-### 3.1 Load the route
+### 3.1 The course
+
+You can **draw** the course on the map or **load it from a file**. An empty map offers both,
+and so do the buttons above it later.
+
+#### Drawing a course
+
+1. Press **Draw course** and click the map: SP, the turning points, FP. The app names the
+   points itself.
+2. Click a leg and choose what it goes along: **Straight**, **Road**, **Farm track**,
+   **Railway**, **River**, **Power line** or **Combination**. All the choices are drawn on the
+   map together, each with its length. There is data for Czechia only; elsewhere a leg is
+   straight.
+3. A leg along a road or a river starts with **no corridor**. The switch at the leg turns the
+   corridor on; along a very winding river its edges come out jagged.
+4. Drag a point to move it. On a phone or with the keyboard, move the map and use **Add a
+   point at the map centre** and **Move to the map centre**. **Undo** (Ctrl+Z) takes back
+   every step.
+5. Press **Use this course**. The app computes the corridors and gates and opens the map with
+   the photos.
+
+- **Suggest** finds a more interesting course through your points and respects the legs you
+  have chosen yourself. Take it back with **Undo**.
+- **Rules** watch the length and number of legs, the total length and the turns, for rally,
+  precision flying or your own values. They are off at first, and they only comment on the
+  course, they never forbid it.
+- **Airspace** is on the map from the start, and each leg says which airspace it crosses. It is
+  for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
+  the map with the photos.
+- The drawing is saved by itself. When you close it, the map and the start page remind you of
+  the **unfinished course**, and you can go on another day.
+
+#### Changing the course
+
+**Edit course** also opens a course from a KML or GPX. With the first change of a course from
+a file the app says that the export will no longer have its colours and notes. Before a change
+is used, the app lists what it does: which photos are now outside the corridor or at another
+point, where set 2 starts, which photo names and sheet titles no longer fit. It also offers to
+rename photos after the new points.
+
+- **Photos stay where they are.** Nothing is deleted or moved.
+- Titles of the sheets in the editor are only reported; correct them there yourself.
+- Sheets and PDFs printed before the change are no longer valid, print them again.
+- **Restore previous course** works until you close the page.
+
+#### A course from a file
 
 Drag a **KML/GPX** route file onto the map. Map Corridors builds the route
 (SP → TP1 … TPn → FP) and its navigation corridors. The turning points it reads
@@ -100,7 +146,8 @@ from the route drive the set-split selector later.
 
 The map shows one route at a time. If you drop several route files, the first one is
 used and the app names the others. A file that is damaged or contains no route changes
-nothing: the current route stays.
+nothing: the current route stays. If the file would replace a course you have drawn, or an
+unfinished drawing, the app asks first.
 
 Load a file with only the course in it. With thousands of other lines drawn over the
 course the app cannot follow the drawn legs and takes each one as a straight line. It
@@ -224,8 +271,9 @@ Two toolbar actions turn what's on screen into something you can hand out:
   markers, as an A4 image at 300 DPI. It does not matter what part of the map you are
   looking at, but a photo or marker far from the route can be outside the sheet. It
   always comes out exactly A4 regardless of your Windows display scaling. The small text
-  in the bottom right corner names the source of the map you printed (ESRI, Mapy.com,
-  Mapbox).
+  in the bottom right corner names the source of the map you printed (ESRI, Mapbox), and
+  OpenStreetMap for a course along roads or rivers. The Mapy.com map is not printed, the
+  ESRI one takes its place.
 - **Export KML** writes the route, ground markers and photo pins to a `.kml` you can
   open in Google Earth. The button is there as soon as the map shows a route, a photo
   or a ground marker.
@@ -236,6 +284,7 @@ What the KML contains besides the photos and ground markers depends on the route
 |-------------------|------------------------------|
 | KML | Your file with its own colours, folders and notes. Only the name of the document changes to the name of the competition. Corridors are not added. |
 | GPX | A new file with the route, the names of its points and the corridors as shown on the map. They stay in it when you load this file and export it again. |
+| Drawn or changed in the app | A new file with the course, the names of its points and the corridors. Legs without a corridor are dashed, and they stay without one when the file is loaded. |
 | No route | Only the photos and ground markers. |
 
 **You can load the exported KML again as a route.** The start point, turning points,
@@ -385,7 +434,7 @@ the labels. A list of photos appears when:
   no distance for it,
 - a photo added in the editor would print the label of a marker on the map.
 
-**Go back** and fix the labels in Photo Placement, or choose **Export anyway**.
+**Go back** and fix the labels in Course and photos, or choose **Export anyway**.
 
 **Turning-point photos:** the editor asks when a photo marked on the map as a turning point
 is missing on the sheet, because it still waits in **Candidates** or lies on a track sheet.
@@ -410,7 +459,7 @@ then says what to check.
 - If a photo or a change **cannot be saved** (for example, the disk is full), it
   stays on screen and a red message lists the photos concerned. Free up some space
   and click **Retry**; closing the page before that loses them. When you go back to
-  the menu or to photo placement, the editor asks first.
+  the menu or to the map, the editor asks first.
 - The two tools hand off through a single `map-picks.json` file per competition
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
   removes it from Candidates on the next sync. A photo already on a sheet, or put aside
@@ -421,7 +470,9 @@ then says what to check.
   competition over: the first tab saves its work and then saves nothing more.
 - **The Windows app** runs only once. Starting it again shows the window you already have
   open.
-- No backend, no account, no internet (beyond map tiles) is required.
+- No backend, no account, no internet (beyond map tiles) is required. The data for drawing
+  along roads and rivers and the airspace are part of the Windows app; the web version
+  downloads only the part around the course.
 
 ### 5.1 A competition in one file
 
@@ -467,7 +518,7 @@ browser may delete its data after some time, the file stays with you.
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
-| "This is not a saved competition" | Choose the ZIP made by **Save to a file**. Routes (KML, GPX) and photos are loaded in Photo Placement. |
+| "This is not a saved competition" | Choose the ZIP made by **Save to a file**. Routes (KML, GPX) and photos are loaded in Course and photos. |
 | "The file is damaged" when opening a competition | It was not downloaded or copied completely. Copy it again from where it came from. |
 | "The file is from a newer version of the app" | Install the new version of the Windows app; on the web, reload the page. |
 | "There is not enough space for the competition" | Free some disk space. On the web there must be room for the old and the new competition for a moment: save the old one to a file, delete it and open the file again. |
@@ -481,6 +532,10 @@ browser may delete its data after some time, the file stays with you.
 | A KML exported by an older version has no start point (SP) or corridors | Versions 2.1 to 2.31 wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. Files from versions before 2.1 can be loaded as they are; the app only reports a point with an unknown name (`corridors_export`). |
 | "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
+| "The app has been updated in the meantime" while drawing | Press **Save and reload**. The course stays as it is; until then you can draw straight legs. |
+| "Map data did not load" while drawing | Check the connection and press **Try again**, or keep the leg straight. |
+| "The chosen map cannot be loaded now" | You see the ESRI map instead and can go on. Your choice of the map stays saved. |
+| "Before you use the course" appears instead of using it | Below it is what is missing: another point, or a leg for which no way was found. Choose another way for it, or **Keep straight**. |
 | Map background is blank | Check the internet connection; the ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
 | "The map could not be printed: the graphics card did not keep up" | No file was saved, because it would be blank. Close other demanding programs and print the map again. |
 | "HEIC format from an iPhone" | The tools cannot open HEIC. On the iPhone set **Settings › Camera › Formats › Most Compatible**, then new photos are JPG. For photos you already have, export them as JPG and add them again. |
@@ -505,6 +560,7 @@ browser may delete its data after some time, the file stays with you.
 ## 7. Glossary
 
 - **SP / TP / FP** — Start Point / Turning Point / Finish Point of the route.
+- **Corridor** — the strip along a leg in which photos are looked for.
 - **Track photo** — an en-route photo (between turning points).
 - **Turning-point photo** — a photo of a turning point.
 - **Set 1 / Set 2** — the two answer-sheet pages (Rally).
