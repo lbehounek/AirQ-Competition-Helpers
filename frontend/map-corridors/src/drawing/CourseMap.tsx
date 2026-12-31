@@ -14,6 +14,7 @@ import type { Notice } from '../components/notices'
 import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
+import { foldCredits } from '../map/foldCredits'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
 import { OVER_MAP } from '../map/points/overMap'
 import { PointMarkers } from '../map/points/PointMarkers'
@@ -25,7 +26,7 @@ import { CorridorLayers, LOWEST_CORRIDOR_LAYER } from './corridors/CorridorLayer
 import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type OfferedLine, type PlacedPhoto } from './courseFeatures'
 import { baseMapNotices } from './baseMapNotices'
 import { InsertPlus } from './InsertPlus'
-import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, SMALL_MAP, SMALL_MAP_PX, TINY_MAP, TOUCH } from './layout'
+import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, SMALL_MAP, TINY_MAP, TOUCH } from './layout'
 import { legUnder } from './legUnder'
 import { MapNotices } from './MapNotice'
 import { MouseHints } from './MouseHints'
@@ -35,8 +36,6 @@ import { keepView, lastView } from './places/lastView'
 import { useTexts } from './texts'
 
 const OSM_LINK = creditHtml(OSM_CREDIT)
-/** On a small map the credits fold into their button after this time; until then they are read. */
-const CREDITS_MS = 6000
 const LINE_LAYOUT = { 'line-join': 'round', 'line-cap': 'round' } as const
 
 /** What the screen can ask of the map. */
@@ -174,15 +173,8 @@ export function CourseMap({
     const scale = new gl.ScaleControl({ unit: 'nautical' }), made = map.getMap()
     made.addControl(scale, 'bottom-left')
     made.touchZoomRotate.disableRotation()
-    // Both libraries fold the credits only when the map is dragged, and a course is drawn by taps.
-    const fold = () => {
-      const box = made.getContainer()
-      if (box.clientWidth > SMALL_MAP_PX) return
-      for (const library of ['maplibregl', 'mapboxgl']) box.querySelector(`.${library}-compact-show`)?.classList.remove(`${library}-compact-show`)
-    }
-    const folding = setTimeout(fold, CREDITS_MS)
-    made.on('click', fold)
-    return () => { clearTimeout(folding); made.off('click', fold); made.removeControl(scale) }
+    const stopFolding = foldCredits(made as unknown as Parameters<typeof foldCredits>[0])
+    return () => { stopFolding(); made.removeControl(scale) }
   }, [map])
 
   const onClick = (event: MapMouseEvent) => {
