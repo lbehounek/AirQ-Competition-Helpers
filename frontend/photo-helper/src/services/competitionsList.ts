@@ -78,7 +78,8 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
   const read = async ({ storage, location }: Awaited<ReturnType<typeof open>>): Promise<CompetitionsIndex> =>
     indexOf(await loadCompetitionsIndex(storage, location));
 
-  const load = async () => {
+  /** The list as it is in its file, without what is open in this tab only. */
+  const loadStored = async () => {
     const { storage, location } = await open();
     return indexOf(await loadCompetitionsIndexToShow(storage, location, withIndexLock));
   };
@@ -98,14 +99,15 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
   };
 
   return {
-    load,
+    // The start page shows the same one as open, and `competitionToOpen` locks the tab for it.
+    load: async () => withOpenedHere(await loadStored()),
     // The competition is read by now and the user waits for it, so not for long; see
     // `ACTIVE_WAIT_MS`. Any other failure, an unknown id above all, rejects.
     setActive: (id) => change((index) => setActive(index, id), ACTIVE_WAIT_MS).catch(async (err: unknown) => {
       if (!isLockBusy(err)) throw err;
       console.warn('Another tab holds the list; the competition is open in this tab only:', err);
       // For the start page, which would show another one when the user goes back to it.
-      await load().then((stored) => rememberOpenedHere(stored, id), (e: unknown) => console.warn('Not noted either:', e));
+      await loadStored().then((stored) => rememberOpenedHere(stored, id), (e: unknown) => console.warn('Not noted either:', e));
     }),
     reportSaved: (id, photoCount) => change((index) => (
       index.competitions.some((c) => c.id === id)
