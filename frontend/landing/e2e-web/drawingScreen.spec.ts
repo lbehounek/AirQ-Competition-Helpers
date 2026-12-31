@@ -22,9 +22,13 @@ const openDrawing = async (page: Page, context: BrowserContext, baseURL: string)
 test('Escape during a drag leaves the course as it was', async ({ page, context, baseURL }) => {
   await openDrawing(page, context, baseURL!)
   await drawFourPoints(page)
+  // The map ignores a click far from the last press it knows of, and that of a drag it never
+  // sees. So right after a click the stray point stayed away. Moving the map makes it forget.
+  await map(page).getByRole('button', { name: 'Ukázat celou trať' }).click()
+  await page.waitForTimeout(1500)
   const labels = map(page).getByText('TP 1', { exact: true })
   const before = (await labels.boundingBox())!
-  await page.mouse.move(...await placeOn(page, 0.45, 0.55))
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
   await page.mouse.down()
   await page.mouse.move(...await placeOn(page, 0.5, 0.75), { steps: 6 })
   await page.keyboard.press('Escape')
