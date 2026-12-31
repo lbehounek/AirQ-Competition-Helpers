@@ -48,6 +48,7 @@ import { useSample } from './sample/useSample'
 import { useCompetitionName } from './session/useCompetitionName'
 import { useLeaving, type LeaveTarget } from './session/useLeaving'
 import { useFinishWork } from './session/useFinishWork'
+import { useImportCounts } from './session/useImportCounts'
 import { useGoingAway } from './session/useGoingAway'
 import { useReload } from './session/useReload'
 import { useSaveEverything } from './session/useSaveEverything'
@@ -306,6 +307,9 @@ function App({ recordedDiscipline = null }: AppProps) {
     } catch { /* non-fatal */ }
   }, [competitionId])
 
+  // Started imports and their messages, which leaving the map has to know about.
+  const importCounts = useImportCounts()
+
   const {
     changeCourse, whenCourseChanged, isChangingCourse, question, answerQuestion, undo, takeBack, dismissUndo,
   } = useCourseChange({
@@ -329,9 +333,11 @@ function App({ recordedDiscipline = null }: AppProps) {
     changeCourse,
     setComputedData,
     rememberSourceDir,
+    onTrouble: importCounts.noteTrouble,
   })
   const { importProgress, importPhotos, isImportingPhotos, whenPhotosImported } = usePhotoImport({
     storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage: setSnack,
+    onTrouble: importCounts.noteTrouble,
   })
 
   const saveEverything = useSaveEverything({
@@ -340,6 +346,7 @@ function App({ recordedDiscipline = null }: AppProps) {
 
   const { finishAndSave, finishUnseen } = useFinishWork({
     whenCourseChanged, isChangingCourse, whenPhotosImported, isImportingPhotos, saveEverything,
+    importsStarted: importCounts.started,
   })
   // Another tab takes this competition over (competitionTab.ts, 2026-12-29).
   useEffect(() => competitionTab.onHandOver(finishUnseen), [finishUnseen])
@@ -379,7 +386,9 @@ function App({ recordedDiscipline = null }: AppProps) {
       })
   }, [competitionId, effectiveDiscipline, getLiveSession, markGoingAway, markStaying])
 
-  const { leavingTo, leaveFor, unsavedChoices, leavesUnsaved } = useLeaving({ save: finishAndSave, navigateTo })
+  const { leavingTo, leaveFor, unsavedChoices, leavesUnsaved } = useLeaving({
+    save: finishAndSave, navigateTo, troubles: importCounts.troubles,
+  })
   const isLeaving = leavingTo !== null
 
   // Phase 9 — Send-to-editor button of the photo panel.
@@ -559,14 +568,16 @@ function App({ recordedDiscipline = null }: AppProps) {
     // Mixed batches: parse the KML and import photos in parallel. Neither
     // path blocks the other (ADR-021 implicit routing).
     const tasks: Promise<unknown>[] = []
+    importCounts.noteStarted()
     if (kml.length) tasks.push(importRoute(kml))
     if (image.length) tasks.push(importPhotos(image))
     await Promise.all(tasks)
-  }, [isLoading, isGoingAway, importRoute, importPhotos, t])
+  }, [isLoading, isGoingAway, importCounts, importRoute, importPhotos, t])
   const { isDragOver, dropHandlers } = useFileDrop({ disabled: isLoading, onFiles: importFiles })
 
   const { sampleAvailable, loadSample } = useSample({
     competitionId, storage, competitionDir, setMarkers: persistMarkers, importRoute, importPhotos, saveEverything,
+    onImportStarted: importCounts.noteStarted,
     onRenamed: setCompetitionName, showMessage: setSnack,
   })
 

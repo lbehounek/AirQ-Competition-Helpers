@@ -9,12 +9,14 @@ import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
  * and loading it by itself into the competition made for it.
  */
 export function useSample({
-  competitionId, storage, competitionDir, setMarkers: persistMarkers, importRoute, importPhotos, saveEverything, onRenamed, showMessage,
+  competitionId, storage, competitionDir, setMarkers: persistMarkers, importRoute, importPhotos, saveEverything, onImportStarted, onRenamed, showMessage,
 }: Pick<CorridorSessionStore, 'storage' | 'competitionDir' | 'setMarkers'> & {
   competitionId: string | null
   importRoute: (files: File[]) => Promise<boolean>
   importPhotos: (files: File[]) => Promise<unknown>
   saveEverything: () => Promise<boolean>
+  /** Called before the files are taken in, for a page that is being left (useFinishWork.ts). */
+  onImportStarted: () => void
   /** The competition got the name of the sample. */
   onRenamed: (name: string) => void
   showMessage: (message: AppMessage) => void
@@ -50,6 +52,7 @@ export function useSample({
         files.push(new File([bytes], f.name, { type: f.type }))
       }
       const { kml, image } = classifyFiles(files)
+      onImportStarted()
       const [routeLoaded] = await Promise.all([
         kml.length > 0 ? importRoute(kml) : true,
         importPhotos(image),
@@ -83,7 +86,7 @@ export function useSample({
       showMessage({ severity: 'error', text: t('app.loadSampleFailed') })
       return false
     }
-  }, [importRoute, importPhotos, persistMarkers, saveEverything, t, competitionId, onRenamed, showMessage])
+  }, [importRoute, importPhotos, persistMarkers, saveEverything, t, competitionId, onImportStarted, onRenamed, showMessage])
 
   // Auto-import the bundled sample into the preloaded "VZOR – Plasy Blue"
   // competition the first time it's opened (main.js marks it `.sample-pending`).
