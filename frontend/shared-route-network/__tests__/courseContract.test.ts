@@ -171,6 +171,16 @@ describe('declared legs', () => {
     expect(declaredLegs(course(leg({ airqLeg: 'x' }))).map(({ order }) => order)).toEqual([null])
     expect(declaredCourse(course(), 0)).toBeNull()
   })
+  // Found by a review on 2026-12-31: `null` in place of a point passed every check of a project
+  // file, and reading it for the credits ended the page while the map was drawn.
+  it.each([
+    ['null', [[14, 50], null, [15, 50]]], ['text', [[14, 50], ['a', 'b'], [15, 50]]], ['nothing', null], ['an object', { 0: [14, 50] }],
+  ])('a leg with %s in place of its points is no leg, but keeps its credit', (_what, coordinates) => {
+    const damaged = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { airqLeg: 0, airqSource: OSM_CREDIT }, geometry: { type: 'LineString', coordinates } }] } as unknown as GeoJSON
+    expect(declaredLegs(damaged)).toMatchObject([{ order: null, source: OSM_CREDIT }])
+    expect(declaredLegs(damaged)[0].line.flat().every(Number.isFinite)).toBe(true)
+    expect(declaredCourse(damaged, 1)).toBeNull()
+  })
 })
 
 it('names of course points are read as the computation reads them', () => {
