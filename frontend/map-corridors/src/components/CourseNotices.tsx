@@ -3,6 +3,7 @@ import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogCont
 import { Close, DeleteOutlined, Draw, InfoOutlined, Restore, Undo, WarningAmber } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
 import type { CourseUndo } from '../routeImport/useCourseChange'
+import { UNDO_TEXTS } from './undoTexts'
 
 /** A banner over the map whose buttons go under the text when there is no room beside it. */
 function Banner({ severity, icon, actions, testId, children }: {
@@ -17,12 +18,6 @@ function Banner({ severity, icon, actions, testId, children }: {
     </Alert>
   )
 }
-
-const UNDO_TEXTS = {
-  course: { text: 'course.undo.course', action: 'course.undo.takeCourse' },
-  draft: { text: 'course.undo.draft', action: 'course.undo.takeDraft' },
-  back: { text: 'course.undo.back', action: 'course.undo.takeBack' },
-} as const satisfies Record<CourseUndo['kind'], { text: string; action: string }>
 
 /** After a change of the course: what no longer holds, and the way back. */
 export function CourseUndoNotice({ kind, onTakeBack, onClose }: { kind: CourseUndo['kind']; onTakeBack: () => Promise<unknown>; onClose: () => void }) {

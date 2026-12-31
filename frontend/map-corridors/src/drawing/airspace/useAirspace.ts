@@ -10,6 +10,8 @@ export interface AirspaceState {
   /** Why there is no file. The user must know: a map without areas looks like a sky without them. */
   failure: CourseDataFailure | null
   retry: () => void
+  /** The licences of the map data, as they came with them. */
+  readLicences: () => Promise<string>
 }
 
 /** Whether airspace of this day is too old to be shown without a warning. */
@@ -34,8 +36,13 @@ async function readAirspace(read: ReadCourseData): Promise<AirspaceFile> {
 /** The areas of the country. Read once when the component appears, and again by `retry` or when the network is back. */
 export function useAirspace(read: ReadCourseData = readCourseData): AirspaceState {
   const [attempt, setAttempt] = useState(0)
-  const [state, setState] = useState<Omit<AirspaceState, 'retry'>>({ file: null, failure: null })
-  const retry = useCallback(() => setAttempt((count) => count + 1), [])
+  const [state, setState] = useState<Pick<AirspaceState, 'file' | 'failure'>>({ file: null, failure: null })
+  const retry = useCallback(() => {
+    // The failure is over, so that the wait is seen again.
+    setState(({ file }) => ({ file, failure: null }))
+    setAttempt((count) => count + 1)
+  }, [])
+  const readLicences = useCallback(async () => new TextDecoder().decode(await read('LICENCES.txt')), [read])
   useEffect(() => {
     let isCurrent = true
     readAirspace(read).then(
@@ -52,5 +59,5 @@ export function useAirspace(read: ReadCourseData = readCourseData): AirspaceStat
     window.addEventListener('online', retry)
     return () => window.removeEventListener('online', retry)
   }, [failure, retry])
-  return { ...state, retry }
+  return { ...state, retry, readLicences }
 }

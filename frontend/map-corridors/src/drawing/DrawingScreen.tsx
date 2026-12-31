@@ -15,7 +15,7 @@ import {
 } from '@airq/shared-route-network'
 import { MapStyleSelector } from '../components/MapStyleSelector'
 import { useMapStyle } from '../hooks/useMapStyle'
-import { AirspaceButton, AirspaceWarning, FIRST_GROUPS, groupOf, inOrder, useAirspace, type AirspaceGroup } from './airspace'
+import { AirspaceButton, FIRST_GROUPS, groupOf, inOrder, useAirspace, useAirspaceNotice, type AirspaceGroup } from './airspace'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
@@ -261,6 +261,7 @@ export default function DrawingScreen({
     tellUser('error', t('data.saveFailed'))
   }
 
+  const airspaceNotice = useAirspaceNotice(airspace, () => void saveAndReload())
   const failure = worker.failure()
   const isOutdated = failure === 'missing' || airspace.failure === 'missing'
   const messages = (
@@ -302,7 +303,7 @@ export default function DrawingScreen({
           <Tool icon={<UndoIcon />} label={t('bar.undo')} title="Ctrl+Z" disabled={!canUndo} onClick={() => step('undo')} />
           <Tool icon={<RedoIcon />} label={t('bar.redo')} title="Ctrl+Shift+Z" disabled={!canRedo} onClick={() => step('redo')} />
           <Tool icon={<AutoAwesomeIcon />} label={t('bar.suggest')} disabled={!drawing.legs.length || suggesting !== null} onClick={() => void suggestCourse()} />
-          <AirspaceButton airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} button={(props) => <Tool {...props} />} />
+          <AirspaceButton airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} button={(props) => <Tool {...props} />} />
           <Tool
             icon={<GavelIcon />} label={t('bar.rules')} detail={drawing.rules ? `: ${rulesName(drawing.rules, t)}` : undefined}
             isOn={drawing.rules !== null} aria-haspopup="dialog" onClick={() => setRulesOpen(true)}
@@ -320,13 +321,13 @@ export default function DrawingScreen({
               onPickLeg={(index, at) => { setNote(null); setSelected({ kind: 'leg', id: drawing.points[index].id, at }) }}
               onPickPoint={(id) => { setNote(null); setSelected({ kind: 'point', id }) }}
               onMove={move} onInsert={(at) => insertInto(selectedLeg, at, false)}
-              notices={<AirspaceWarning airspace={airspace} onReload={() => void saveAndReload()} />}
+              notices={airspaceNotice ? [airspaceNotice] : []}
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
             />
           </Box>
           <Paper ref={panel} square elevation={3} sx={{ position: 'relative', flex: '43 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', zIndex: 2, borderRadius: 0, [BESIDE]: { flex: '0 0 min(400px, 46%)' } }}>
             <CoursePanel
-              drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages}
+              drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? 'known' : airspace.failure ? 'missing' : 'loading'}
               totalM={measured.reduce((sum, { lengthM }) => sum + lengthM, 0)} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
               onSelect={(kind, id) => {
                 setNote(null)

@@ -4,10 +4,12 @@ import FlightIcon from '@mui/icons-material/Flight'
 import CloseIcon from '@mui/icons-material/Close'
 import CopyrightIcon from '@mui/icons-material/Copyright'
 import EventIcon from '@mui/icons-material/Event'
+import MapIcon from '@mui/icons-material/Map'
 import MenuBookIcon from '@mui/icons-material/MenuBook'
 import { useTexts, type TextKey } from '../texts'
-import { AirspaceWarning } from './AirspaceWarning'
+import { useAirspaceNotice } from './AirspaceWarning'
 import { ALL_GROUPS, GROUPS, type AirspaceGroup } from './groups'
+import { Licences } from './Licences'
 import { swatchOf } from './patterns'
 import type { AirspaceState } from './useAirspace'
 
@@ -15,8 +17,10 @@ interface Props {
   airspace: AirspaceState
   shown: readonly AirspaceGroup[]
   onChange: (shown: AirspaceGroup[]) => void
-  /** What to do when only loading the page anew can help, see `AirspaceWarning`. */
+  /** What to do when only loading the page anew can help, see `useAirspaceNotice`. */
   onReload?: () => void
+  /** What else is good to know about the choice. */
+  note?: string
   /** The button that opens it, in the look of the tools around it. */
   button: (props: { icon: ReactElement; label: string; onClick: (event: { currentTarget: HTMLElement }) => void; 'aria-haspopup': 'dialog'; 'aria-expanded': boolean }) => ReactElement
 }
@@ -29,15 +33,15 @@ const Fact = ({ icon, text }: { icon: ReactElement; text: string }) => (
 )
 
 /** The button and the window in which the user chooses what airspace is drawn. It is the legend of the map, too. */
-export function AirspaceButton({ airspace, shown, onChange, onReload, button }: Props) {
+export function AirspaceButton({ airspace, shown, onChange, onReload, note, button }: Props) {
   const { t, day } = useTexts()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const title = useId()
-  const { file, failure } = airspace
+  const { file, failure, readLicences } = airspace, notice = useAirspaceNotice(airspace, onReload)
   const toggle = (group: AirspaceGroup) => onChange(ALL_GROUPS.filter((other) => shown.includes(other) !== (other === group)))
   return (
     <>
-      {button({ icon: <FlightIcon />, label: t('bar.airspace'), onClick: (event) => setAnchor(event.currentTarget), 'aria-haspopup': 'dialog', 'aria-expanded': Boolean(anchor) })}
+      {button({ icon: file || failure ? <FlightIcon /> : <CircularProgress size={18} color="inherit" />, label: t('bar.airspace'), onClick: (event) => setAnchor(event.currentTarget), 'aria-haspopup': 'dialog', 'aria-expanded': Boolean(anchor) })}
       <Popover
         open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
@@ -63,11 +67,12 @@ export function AirspaceButton({ airspace, shown, onChange, onReload, button }: 
           ))}
         </FormGroup>
         <Stack spacing={0.75}>
-          <AirspaceWarning airspace={airspace} onReload={onReload} />
+          {notice?.node}
           {file && <Fact icon={<EventIcon />} text={t('airspace.day', { day: day(file.data) })} />}
-          {!file && !failure && <Fact icon={<CircularProgress size={16} />} text={t('airspace.loading')} />}
+          {note && <Fact icon={<MapIcon />} text={note} />}
           <Fact icon={<MenuBookIcon />} text={t('airspace.onlyPlanning')} />
           <Fact icon={<CopyrightIcon />} text={t('airspace.source')} />
+          <Licences read={readLicences} />
         </Stack>
       </Popover>
     </>

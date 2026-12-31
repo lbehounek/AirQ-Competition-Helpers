@@ -30,6 +30,53 @@ describe('airspace', () => {
     expect(screen.queryByText(/Letecké prostory jsou staré/)).toBeNull()
   })
 
+  // 2026-12-31: groups switched off on the map vanished from the legs, too.
+  it('is named at the legs whatever the map shows', async () => {
+    openDrawing({ initial: through([A, B, C]) })
+    const leg = row('SP → TP 1').parentElement!
+    // Parachuting is not on the map at first, but the leg crosses it all the same.
+    await waitFor(() => expect(leg).toHaveTextContent('DROP TEST GND – FL 95'))
+    press('Letecké prostory')
+    const picker = screen.getByRole('dialog', { name: 'Letecké prostory' })
+    for (const box of within(picker).getAllByRole('checkbox', { checked: true })) fireEvent.click(box)
+    expect(areasOnMap()).toEqual([])
+    expect(leg).toHaveTextContent(/LKR99 TEST GND – 4000 ft.*DROP TEST GND – FL 95/)
+    expect(within(picker).getByText(/Úseky se kontrolují proti všem prostorům/)).toBeInTheDocument()
+  })
+
+  // 2026-12-31: LKPN ATZ consists of two parts; the panel gave both the same key and kept
+  // the area at the leg after its point had moved away.
+  it('of two parts with one name is named once, and leaves the leg with it', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const network = smallNetwork(), [area] = airspaceOf('2026-12-01').areas
+    const files = { ...airspaceOf(new Date().toISOString().slice(0, 10)), areas: [area, { ...area }, { ...area, to: 'FL 60' }] }
+    network.files['airspace.json'] = JSON.stringify(files)
+    openDrawing({ initial: through([A, B, C]) }, network)
+    const leg = () => row('SP → TP 1').parentElement!
+    await waitFor(() => expect(leg()).toHaveTextContent('LKR99 TEST'))
+    expect(leg().textContent!.match(/LKR99 TEST GND – 4000 ft/g)).toHaveLength(1)
+    expect(leg()).toHaveTextContent('LKR99 TEST GND – FL 60')
+    // The point goes to the other side of the area, so the leg no longer touches it.
+    fireEvent.click(row('SP'))
+    fakeMap.centre = C
+    press('Posunout na střed mapy')
+    expect(leg()).not.toHaveTextContent('LKR99')
+    expect(errors.mock.calls.filter(([text]) => String(text).includes('same key'))).toEqual([])
+  })
+
+  it('of many areas is shortened at a leg until it is selected, but never what is forbidden', async () => {
+    const network = smallNetwork(), [area] = airspaceOf('2026-12-01').areas
+    const many = (kind: string) => [1, 2, 3, 4, 5].map((i) => ({ ...area, kind, name: `${kind} ${i}` }))
+    network.files['airspace.json'] = JSON.stringify({ ...airspaceOf('2026-12-01'), areas: [...many('P'), ...many('glide')] })
+    openDrawing({ initial: through([A, B, C]) }, network)
+    const leg = () => row('SP → TP 1').parentElement!
+    await waitFor(() => expect(leg()).toHaveTextContent(/P 5.*glide 1.*glide 2 GND – 4000 ft a další \(3\)/))
+    expect(leg()).not.toHaveTextContent('glide 3')
+    fireEvent.click(row('SP → TP 1'))
+    expect(leg()).toHaveTextContent('glide 5')
+    expect(leg()).not.toHaveTextContent('a další')
+  })
+
   it.each([
     ['cannot be read', (network: ReturnType<typeof smallNetwork>) => network.breakFiles('airspace', 'unreachable')],
     ['is damaged', (network: ReturnType<typeof smallNetwork>) => { network.files['airspace.json'] = '{"format":1' }],
@@ -45,6 +92,40 @@ describe('airspace', () => {
     press('Zkusit znovu')
     await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull())
     expect(areasOnMap()).toHaveLength(1)
+  })
+
+  // 2026-12-31: while the data were on their way, nothing said that the legs were not checked yet.
+  it('is said to be loading, on the map, in its button and above the legs, until it is there', async () => {
+    const network = smallNetwork()
+    network.hold({ airspace: true })
+    openDrawing({ initial: through([A, B, C]) }, network)
+    expect(screen.getByText('Načítám letecké prostory…')).toBeVisible()
+    expect(screen.getByText(/Letecké prostory se načítají, u úseků zatím chybí/)).toBeVisible()
+    expect(within(screen.getByRole('button', { name: 'Letecké prostory' })).getByRole('progressbar')).toBeInTheDocument()
+    network.release()
+    await waitFor(() => expect(screen.queryByText('Načítám letecké prostory…')).toBeNull())
+    expect(screen.queryByText(/u úseků zatím chybí/)).toBeNull()
+    expect(within(screen.getByRole('button', { name: 'Letecké prostory' })).queryByRole('progressbar')).toBeNull()
+  })
+
+  it('that failed is not taken for none at the legs', async () => {
+    const network = smallNetwork()
+    network.breakFiles('airspace', 'unreachable')
+    openDrawing({ initial: through([A, B, C]) }, network)
+    expect(await screen.findByText(/teď neznamená, že jím neprochází/)).toBeVisible()
+  })
+
+  // 2026-12-31: the licence of the data was only named, and its text could not be reached.
+  it('has the licences of the data in the picker, also after a failure', async () => {
+    const network = smallNetwork()
+    openDrawing({}, network)
+    press('Letecké prostory')
+    press('Licence mapových dat')
+    // The small network has no such file.
+    expect(await screen.findByText('Licence se nepodařilo načíst.')).toBeVisible()
+    network.files['LICENCES.txt'] = 'OpenStreetMap\n  https://www.openstreetmap.org/copyright\n'
+    press('Zkusit znovu')
+    expect(await screen.findByRole('link', { name: 'https://www.openstreetmap.org/copyright' })).toHaveAttribute('target', '_blank')
   })
 
   it('comes by itself when the network is back', async () => {

@@ -42,9 +42,9 @@ export function smallNetwork() {
     ...Object.fromEntries(Object.entries(LINES).map(([layer, line]) => [`${layer}/75_250.bin`, tileOf(line)])),
   }
   const broken = new Map<string, CourseDataFailure>()
-  let gate: Promise<void> | null = null, open = () => {}
+  let gate: Promise<void> | null = null, open = () => {}, holdsAirspace = false
   const read = vi.fn(async (path: string) => {
-    if (gate && path !== 'airspace.json') await gate
+    if (gate && (holdsAirspace || path !== 'airspace.json')) await gate
     const failure = [...broken].find(([part]) => path.includes(part))?.[1]
     if (failure) throw new CourseDataError(failure, path)
     if (!(path in files)) throw new CourseDataError('missing', path)
@@ -55,8 +55,8 @@ export function smallNetwork() {
     /** Every file whose name contains `part` fails from now on, until `mend`. */
     breakFiles: (part: string, failure: CourseDataFailure) => { broken.set(part, failure) },
     mend: () => broken.clear(),
-    /** The map data do not come until `release`. */
-    hold: () => { gate = new Promise((resolve) => { open = () => { gate = null; resolve() } }) },
+    /** The map data do not come until `release`, and with `airspace` neither does the airspace. */
+    hold: ({ airspace = false } = {}) => { holdsAirspace = airspace; gate = new Promise((resolve) => { open = () => { gate = null; resolve() } }) },
     release: () => open(),
   }
 }

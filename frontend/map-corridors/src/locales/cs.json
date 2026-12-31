@@ -118,7 +118,9 @@
       "comparePill": "Srovnat tyto fotky vedle sebe",
       "compareAction": "Srovnat",
       "replaced": "Vybraná mapa se teď nedá načíst. Vidíte náhradní mapu.",
-      "blank": "Mapový podklad se nenačetl, nejspíš jste bez internetu. Trať i fotky jsou v pořádku."
+      "blank": "Mapový podklad se nenačetl, nejspíš jste bez internetu. Trať i fotky jsou v pořádku.",
+      "retry": "Zkusit znovu",
+      "retrying": "Zkouším…"
     },
     "preview": {
       "title": "Fotka",
@@ -239,6 +241,11 @@
     "exportFailed": "KML se nepodařilo uložit. Zkontrolujte volné místo na disku a zkuste to znovu.",
     "printFailed": "Tisk mapy selhal",
     "someGroundMarkersFailed": "Některé tvary pozemních značek nešlo exportovat do KML a zobrazí se jako výchozí žluté body: {{types}}"
+  },
+  "notices": {
+    "title": "Zprávy",
+    "show": "Zobrazit",
+    "hide": "Skrýt"
   },
   "opfs": {
     "warning": "Váš prohlížeč nepodporuje plně lokální úložiště (OPFS). Změny se po obnovení ztratí. Zvažte použití Chrome nebo Edge."

@@ -19,6 +19,8 @@ export const fakeMap = {
   legUnderClick: null as number | null,
   handlers: null as Handlers | null,
   style: null as unknown,
+  /** The font for the letters the map draws itself. */
+  font: undefined as unknown,
   sources: {} as Record<string, unknown>,
   /** What the map was told to show at first. */
   start: null as unknown,
@@ -60,9 +62,9 @@ const made = {
   touchZoomRotate: { disableRotation: vi.fn() },
 }
 
-function MapGL({ ref, children, mapStyle, initialViewState, ...handlers }: Handlers & { ref: Ref<unknown>; children: ReactNode; mapStyle: unknown; initialViewState: unknown }) {
+function MapGL({ ref, children, mapStyle, initialViewState, localFontFamily, ...handlers }: Handlers & { ref: Ref<unknown>; children: ReactNode; mapStyle: unknown; initialViewState: unknown; localFontFamily?: unknown }) {
   useImperativeHandle(ref, () => made, [])
-  Object.assign(fakeMap, { handlers, style: mapStyle, start: initialViewState })
+  Object.assign(fakeMap, { handlers, style: mapStyle, start: initialViewState, font: localFontFamily })
   return <div data-testid="map">{children}</div>
 }
 

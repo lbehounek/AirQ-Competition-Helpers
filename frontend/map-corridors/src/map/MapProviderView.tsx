@@ -8,10 +8,13 @@ import { isWindowsApp } from '@airq/shared-platform'
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
-import { getStyleAttribution, labelOptions } from '../config/mapProviders'
+import { getStyleAttribution, LABEL_OPTIONS } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { MapCredits } from '../components/MapCredits'
-import { MapNotice, MapNotices } from '../drawing/MapNotice'
+import { createNoticeBoard } from '../components/notices'
+import { baseMapNotices } from '../drawing/baseMapNotices'
+import { MapNotices } from '../drawing/MapNotice'
+import { creditHtml } from './creditHtml'
 import { PhotoMapAirspace } from './PhotoMapAirspace'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
@@ -89,7 +92,7 @@ const NO_DATA = { type: 'FeatureCollection' as const, features: [] }
  * source of its own with nothing in it.
  */
 const Credit = ({ text }: { text: string }) => (
-  <Source id="course-credit" type="geojson" data={NO_DATA} attribution={text}>
+  <Source id="course-credit" type="geojson" data={NO_DATA} attribution={creditHtml(text)}>
     <Layer id="course-credit" type="line" />
   </Source>
 )
@@ -209,7 +212,8 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   const { t } = useI18n()
 
   const mapRef = useRef<MapRef | null>(null)
-  const { events: tileEvents, trouble, dismiss: dismissTrouble } = useBaseMapWatch()
+  const baseMap = useBaseMapWatch(mapRef, mapStyle), { events: tileEvents } = baseMap
+  const [noticeBoard] = useState(createNoticeBoard)
   const [isMapLoaded, setIsMapLoaded] = useState(false)
   // Live map bearing (degrees). Kept in sync via onMove so the reset-to-north
   // compass can rotate its needle and hide itself once the map is north-up.
@@ -658,7 +662,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       mapboxAccessToken={mapboxAccessToken}
       {...preserveDrawingBufferProps}
       // Mapbox GL reads this one, and only its own type knows it.
-      {...labelOptions(mapStyle) as object}
+      {...LABEL_OPTIONS as object}
       onError={tileEvents.onError}
       onSourceData={tileEvents.onSourceData}
       // Built-in keyboard handler off: it only works while the canvas has
@@ -1246,7 +1250,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
         map={isMapLoaded ? mapRef.current?.getMap() as unknown as React.ComponentProps<typeof PhotoMapAirspace>['map'] ?? null : null}
         // The course is the lowest of what is drawn here, so the areas lie under all of it.
         beforeId={geojsonOverlays?.some(({ id }) => id === 'uploaded-geojson') ? 'uploaded-geojson-line' : undefined}
-        onReload={props.onReload}
+        onReload={props.onReload} board={noticeBoard}
       />
       {/* Reset-to-north compass — appears only when the map is rotated. The
           needle rotates by -bearing so "N" keeps pointing at true north as the
@@ -1350,10 +1354,10 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     </MapGL>
     {props.mapStyleId && <MapCredits mapStyleId={props.mapStyleId} />}
     {/* At the top: the photos without GPS and the compare bar are at the bottom. */}
-    <MapNotices place="top">
-      {trouble === 'replaced' && <MapNotice severity="info" onClose={dismissTrouble}>{t('photo.map.replaced')}</MapNotice>}
-      {trouble === 'blank' && <MapNotice severity="warning">{t('photo.map.blank')}</MapNotice>}
-    </MapNotices>
+    <MapNotices
+      place="top" board={noticeBoard}
+      notices={baseMapNotices(baseMap, { replaced: t('photo.map.replaced'), blank: t('photo.map.blank'), retry: t('photo.map.retry'), retrying: t('photo.map.retrying') })}
+    />
     </>
   )
 }))

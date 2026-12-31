@@ -18,6 +18,7 @@ import WrongLocationIcon from '@mui/icons-material/WrongLocation'
 import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breach, type CourseDrawing, type LegOption, type LngLat, type OpenLeg } from '@airq/shared-route-network'
 import { LegAreas } from './airspace/LegAreas'
 import { Line } from './Line'
+import { BESIDE } from './layout'
 import { LOOK } from './look'
 import { TOUCH } from './CourseMap'
 import { useTexts } from './texts'
@@ -51,6 +52,8 @@ interface Props {
   totalM: number
   /** Breaches of the course as a whole; null while it cannot be checked. */
   courseBreaches: readonly Breach[] | null
+  /** Until the airspace is known, a leg without any must not look like a leg that crosses none. */
+  airspaceIs: 'known' | 'loading' | 'missing'
   /** Messages about the whole drawing, above the list. */
   messages: ReactNode
   onSelect: (kind: 'point' | 'leg', id: string) => void
@@ -76,14 +79,14 @@ const REASON_ICON: Record<OpenLeg['state'], ReactElement> = {
  */
 export function CoursePanel(props: Props) {
   const texts = useTexts(), { t, km, nm } = texts
-  const { drawing, adding, selected, legs, totalM, courseBreaches, messages } = props
+  const { drawing, adding, selected, legs, totalM, courseBreaches, messages, airspaceIs } = props
   const names = pointNames(drawing), problems = applyProblems(drawing)
   const { rules } = drawing
   const isEmpty = drawing.points.length === 0
   return (
     <Box sx={{ px: 1.5, py: 1 }}>
-      {/* Stays in view: the list is often scrolled down to the leg that was just edited. */}
-      <Box data-messages sx={{ position: 'sticky', top: 0, zIndex: 1, mx: -1.5, px: 1.5, bgcolor: '#fff' }}>{messages}</Box>
+      {/* Stays in view: the list is often scrolled down to the leg that was just edited. Several of them scroll, or they would leave nothing of the list on a phone. */}
+      <Box data-messages sx={{ position: 'sticky', top: 0, zIndex: 1, mx: -1.5, px: 1.5, bgcolor: '#fff', maxHeight: 'max(96px, 22cqh)', overflowY: 'auto', [BESIDE]: { maxHeight: '50cqh' } }}>{messages}</Box>
       {drawing.legs.length > 0 && (
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.primary', mb: 0.5 }}>
           <StraightenIcon fontSize="small" /><Typography sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
@@ -95,6 +98,8 @@ export function CoursePanel(props: Props) {
       {rules && courseBreaches?.length === 0 && drawing.legs.length > 0 && legs.every(({ breaches }) => !breaches.length) && (
         <Line icon={<TaskAltIcon />} color="success.dark">{t('rules.kept', { name: rulesName(rules, t) })}</Line>
       )}
+      {drawing.legs.length > 0 && airspaceIs === 'loading' && <Line icon={<CircularProgress size={18} />} color="text.secondary">{t('list.airspaceLoading')}</Line>}
+      {drawing.legs.length > 0 && airspaceIs === 'missing' && <Line icon={<WarningAmberIcon />} color="warning.dark">{t('list.airspaceMissing')}</Line>}
       {!isEmpty && problems.length > 0 && <OpenBox {...props} problems={problems} />}
 
       {isEmpty && (

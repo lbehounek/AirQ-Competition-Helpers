@@ -3,19 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StyleSpecification } from 'mapbox-gl'
 import { useBaseMapWatch, useMapStyle } from '../../hooks/useMapStyle'
 import {
-  drawnStyleId, getBaseMapTrouble, getStyleAttribution, getStyleForId, labelOptions, MAP_STYLES, printStyle, reportBaseMapTile, retryBaseMap, setProviderToken,
+  drawnStyleId, getBaseMapTrouble, getStyleAttribution, getStyleForId, MAP_STYLES, printStyle, reportBaseMapTile, retryBaseMap, setProviderToken,
 } from '../mapProviders'
+import * as mapEngine from '../../mapEngine'
 import { readMapToken } from '../mapToken'
 
 // What is drawn under the course when Mapy.com has no key, refuses it, runs out of credits
 // or cannot be reached. The key here is made up; nothing in this file asks a server.
 
 const KEY = 'made-up'
+/** The map the hook asks to load its tiles again. */
+let mapOnScreen: unknown = null
 const failing = (source: string, status: number, times: number) => { for (let i = 0; i < times; i += 1) reportBaseMapTile(source, status) }
 const tilesOf = (style: string | StyleSpecification) => JSON.stringify((style as StyleSpecification).sources)
 const watch = (preferredId: string) => {
   const onChange = vi.fn()
-  return { onChange, ...renderHook(() => ({ style: useMapStyle({ preferredId, onChange }), map: useBaseMapWatch() })) }
+  return { onChange, ...renderHook(() => ({ style: useMapStyle({ preferredId, onChange }), map: useBaseMapWatch({ current: mapOnScreen as never }, 'mapbox://styles/a/b') })) }
 }
 
 beforeEach(() => {
@@ -23,7 +26,7 @@ beforeEach(() => {
   retryBaseMap()
   reportBaseMapTile('esri-streets', 'loaded')
 })
-afterEach(() => { setProviderToken('mapy', null); vi.restoreAllMocks() })
+afterEach(() => { setProviderToken('mapy', null); vi.restoreAllMocks(); mapOnScreen = null })
 
 describe('the base map', () => {
   it('is Esri without a key, and nobody is told', () => {
@@ -107,6 +110,87 @@ describe('the base map', () => {
   })
 })
 
+// 2026-12-31: a map opened without the internet stayed empty after it came back.
+describe('a map without its tiles', () => {
+  const sources = { 'esri-streets': { type: 'raster' }, course: { type: 'geojson' } }
+  it('asks for them again when the network is back, and leaves a whole map alone', () => {
+    const refreshTiles = vi.fn(), online = () => act(() => { window.dispatchEvent(new Event('online')) })
+    mapOnScreen = { getMap: () => ({ getStyle: () => ({ sources }), refreshTiles }) }
+    const { result } = watch('esri-streets')
+    act(() => reportBaseMapTile('esri-streets', 'loaded'))
+    online()
+    refreshTiles.mockClear() // whatever an earlier test left behind
+    online()
+    expect(refreshTiles).not.toHaveBeenCalled()
+    act(() => failing('esri-streets', 0, 4))
+    expect(result.current.map.trouble).toBe('blank')
+    online()
+    expect(refreshTiles.mock.calls).toEqual([['esri-streets']])
+    // Also a single hole, too few for a message.
+    act(() => reportBaseMapTile('esri-streets', 'loaded'))
+    act(() => failing('esri-streets', 0, 1))
+    online()
+    expect(refreshTiles).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows that it is trying when the user asks for them', () => {
+    mapOnScreen = { getMap: () => ({ getStyle: () => ({ sources }), refreshTiles: vi.fn() }) }
+    const { result } = watch('esri-streets')
+    act(() => failing('esri-streets', 0, 4))
+    act(() => result.current.map.retry())
+    expect([result.current.map.trouble, result.current.map.isRetrying]).toEqual(['blank', true])
+    act(() => reportBaseMapTile('esri-streets', 0))
+    expect([result.current.map.trouble, result.current.map.isRetrying]).toEqual(['blank', false])
+    act(() => result.current.map.retry())
+    act(() => reportBaseMapTile('esri-streets', 'loaded'))
+    expect([result.current.map.trouble, result.current.map.isRetrying]).toEqual([null, false])
+  })
+})
+
+// 2026-12-31: only the sources of the other maps were watched, so nobody was told.
+describe('a map of Mapbox without the internet', () => {
+  beforeEach(() => { vi.spyOn(mapEngine, 'getMapEngineName').mockReturnValue('mapbox'); vi.spyOn(console, 'warn').mockImplementation(() => {}) })
+  const tile = (type: string) => ({ sourceId: 'composite', source: { type }, tile: {} })
+
+  it('is said to be missing when its style does not come, and the style is asked for again', () => {
+    const setStyle = vi.fn(), getStyle = () => { throw new Error('Style is not done loading') }
+    mapOnScreen = { getMap: () => ({ getStyle, setStyle }) }
+    const { result } = watch('mapbox-streets')
+    act(() => result.current.map.events.onError({ error: { message: 'Failed to fetch https://api.mapbox.com/styles/v1/a/b?access_token=secret' } }))
+    expect(result.current.map.trouble).toBe('blank')
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain('secret')
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(setStyle).toHaveBeenCalledExactlyOnceWith('mapbox://styles/a/b')
+    act(() => result.current.map.events.onSourceData(tile('vector')))
+    expect(result.current.map.trouble).toBeNull()
+  })
+
+  it('is said to be missing when its tiles do not come; our own lines are no tiles of it', () => {
+    const reload = vi.fn()
+    mapOnScreen = { getMap: () => ({ getStyle: () => ({ sources: { composite: { type: 'vector' }, course: { type: 'geojson' } } }), getSource: () => ({ reload }) }) }
+    const { result } = watch('mapbox-streets')
+    const fails = (type: string) => act(() => { for (let i = 0; i < 4; i += 1) result.current.map.events.onError({ ...tile(type), error: { message: 'Failed to fetch' } }) })
+    fails('geojson')
+    expect(result.current.map.trouble).toBeNull()
+    fails('vector')
+    expect(result.current.map.trouble).toBe('blank')
+    act(() => result.current.map.events.onSourceData(tile('geojson')))
+    expect(result.current.map.trouble).toBe('blank')
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(reload).toHaveBeenCalledTimes(1)
+    act(() => result.current.map.events.onSourceData(tile('vector')))
+    expect(result.current.map.trouble).toBeNull()
+  })
+
+  it('is not said to be missing for a wrong token or a missing picture', () => {
+    const { result } = watch('mapbox-streets')
+    for (const error of [{ status: 401, message: 'Unauthorized', url: 'https://api.mapbox.com/styles/v1/a/b?x' }, { message: 'Failed to fetch https://api.mapbox.com/styles/v1/a/b/sprite@2x.json?x' }, { message: 'layers.x: unknown' }]) {
+      act(() => result.current.map.events.onError({ error }))
+    }
+    expect(result.current.map.trouble).toBeNull()
+  })
+})
+
 describe('the key saved in the Windows app', () => {
   afterEach(() => { vi.unstubAllEnvs(); delete (window as { electronAPI?: unknown }).electronAPI })
   it('goes before the one of the build', async () => {
@@ -136,8 +220,6 @@ describe('the labels of a map', () => {
   it('need no fonts from a server', () => {
     // MapLibre draws the letters itself exactly when the style names no fonts.
     for (const { id, requiredToken } of MAP_STYLES) if (requiredToken !== 'mapbox') expect(getStyleForId(id)).not.toHaveProperty('glyphs')
-    expect(labelOptions(getStyleForId('mapy-basic')).localFontFamily).toBeTruthy()
-    expect(labelOptions('mapbox://styles/mapbox/streets-v12')).toEqual({})
   })
   it('credit Mapy.com with a link, and without its code on paper', () => {
     const style = getStyleForId('mapy-basic')

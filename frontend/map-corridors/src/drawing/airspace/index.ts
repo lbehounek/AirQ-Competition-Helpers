@@ -2,6 +2,6 @@
 // takes it from here, too, and no other part of the drawing comes with it.
 export { AirspaceButton } from './AirspaceButton'
 export { AirspaceLayers } from './AirspaceLayers'
-export { AirspaceWarning } from './AirspaceWarning'
+export { useAirspaceNotice } from './AirspaceWarning'
 export { FIRST_GROUPS, GROUPS, groupOf, inOrder, limitsOf, type AirspaceGroup } from './groups'
 export { isOldAirspace, useAirspace, type AirspaceState } from './useAirspace'

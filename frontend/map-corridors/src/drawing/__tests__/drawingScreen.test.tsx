@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setProviderToken } from '../../config/mapProviders'
 import { clickMap, drawn, fakeMap, resetFakeMap } from './support/fakeMap'
 import { button, offered, openDrawing, press, row, rows, said, through } from './support/screen'
 import { A, ABROAD, B, C, D, RIVER_BEND, smallNetwork } from './support/smallNetwork'
@@ -184,6 +185,15 @@ describe('drawing a course', () => {
     expect(fakeMap.start).toMatchObject({ bounds: [A, [C[0], north[1]]] })
     press('Ukázat celou trať')
     expect(fakeMap.fitBounds).toHaveBeenCalledWith([A, [C[0], north[1]]], expect.anything())
+  })
+
+  // 2026-12-31: a map that began with a style of Mapbox had no letters after a change to another.
+  it('draws the letters of its labels itself, also over a style of Mapbox', () => {
+    setProviderToken('mapbox', 'made-up')
+    openDrawing({ mapStyleId: 'mapbox-streets' })
+    expect(fakeMap.style).toBe('mapbox://styles/mapbox/streets-v12')
+    expect(fakeMap.font).toMatch(/Arial/)
+    setProviderToken('mapbox', null)
   })
 
   // 2026-12-31: a change has to keep clear of the photos, and the line hid those beside it.

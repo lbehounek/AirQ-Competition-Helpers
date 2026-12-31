@@ -2,7 +2,7 @@ import { gl, setEngineAccessToken } from '../mapEngine'
 import type { LngLatBoundsLike, StyleSpecification } from 'mapbox-gl'
 import type { GeoJSON } from 'geojson'
 import { PRESERVE_DRAWING_BUFFER_OPTIONS } from '../config/drawingBuffer'
-import { getStyleAttribution, labelOptions, printStyle } from '../config/mapProviders'
+import { getStyleAttribution, LABEL_OPTIONS, printStyle } from '../config/mapProviders'
 import { lineLayers } from '../map/lineLayers'
 import { groundMarkerSvgString } from '../components/GroundMarkerIcons'
 import type { GroundMarkerType } from '@airq/shared-route-core'
@@ -189,7 +189,8 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     container,
     style,
     ...PRESERVE_DRAWING_BUFFER_OPTIONS,
-    ...labelOptions(style),
+    // A style behind an address keeps its own fonts here: this map never changes to another one.
+    ...(typeof style !== 'string' && LABEL_OPTIONS),
     interactive: false,
     fadeDuration: 0,
     attributionControl: false,
