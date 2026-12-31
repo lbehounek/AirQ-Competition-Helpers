@@ -28,6 +28,7 @@
   "map.blank": "Mapový podklad se nenačetl, nejspíš jste bez internetu. Kreslit můžete dál.",
   "list.label": "Body a úseky trati",
   "list.total": "Celkem {{km}} · {{nm}}",
+  "list.corridors": "Koridory v mapě",
   "list.emptyTitle": "Klikněte do mapy na SP, otočné body a FP",
   "list.emptyTitle.touch": "Klepněte do mapy na SP, otočné body a FP",
   "list.emptyText": "Potom u každého úseku vyberete, jestli vede rovně, nebo podél silnice či řeky.",

@@ -28,6 +28,7 @@ import { useTexts } from './texts'
 import { Tool, ToolBar } from './ToolBar'
 import type { DrawingModeProps } from './types'
 import { useDrawing } from './useDrawing'
+import { useRemembered } from './useRemembered'
 import { isSameRules, OPEN_BOX, reasonOf, rowId, rulesName } from './wording'
 
 /** The selected row. A leg is known by the point it starts in, because its number changes. */
@@ -41,7 +42,7 @@ const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: poi
 
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
-  initial, photos, discipline, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
+  initial, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km } = texts
   const { store, worker, drawing, canUndo, canRedo } = useDrawing(initial, readData, onDraft)
@@ -62,6 +63,7 @@ export default function DrawingScreen({
   const [busy, setBusy] = useState<'applying' | 'reloading' | null>(null)
   const airspace = useAirspace(readData)
   const [groups, setGroups] = useState<readonly AirspaceGroup[]>(FIRST_GROUPS)
+  const [showsCorridors, setShowsCorridors] = useRemembered('airq.drawing.corridors', (stored) => stored !== 'false')
   const [styleId, setStyleId, styles] = useMapStyle({ preferredId: mapStyleId, onChange: onMapStyleChange ?? (() => {}) })
   const map = useRef<CourseMapHandle>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -380,7 +382,7 @@ export default function DrawingScreen({
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? NOTHING} hinted={hinted} airspace={drawnAreas} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              offered={found?.options ?? NOTHING} hinted={hinted} airspace={drawnAreas} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
               onPlace={(at) => {
                 if (adding) return addPoint(at)
                 select(null)
@@ -408,6 +410,7 @@ export default function DrawingScreen({
             <Paper ref={panel} inert={isAirspaceOpen} square elevation={0} sx={PANEL}>
               <CoursePanel
                 drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? 'known' : airspace.failure ? 'missing' : 'loading'}
+                showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}
                 totalM={measured.reduce((sum, { lengthM }) => sum + lengthM, 0)} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
                 onSelect={(kind, id) => {
                   setNote(null)

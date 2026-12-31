@@ -6,6 +6,7 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus'
 import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
+import LayersIcon from '@mui/icons-material/Layers'
 import LayersClearIcon from '@mui/icons-material/LayersClear'
 import PlaceIcon from '@mui/icons-material/Place'
 import PublicOffIcon from '@mui/icons-material/PublicOff'
@@ -49,6 +50,9 @@ interface Props {
   /** What the last change did to the selected leg without being asked. */
   note: string | null
   totalM: number
+  /** The corridors the course will have are on the map. */
+  showsCorridors: boolean
+  onShowCorridors: (isShown: boolean) => void
   /** Breaches of the course as a whole; null while it cannot be checked. */
   courseBreaches: readonly Breach[] | null
   /** Until the airspace is known, a leg without any must not look like a leg that crosses none. */
@@ -92,6 +96,12 @@ export function CoursePanel(props: Props) {
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.primary', mb: 0.5 }}>
           <StraightenIcon fontSize="small" /><Typography sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
         </Stack>
+      )}
+      {drawing.legs.length > 0 && (
+        <FormControlLabel
+          sx={switchSx} control={<Switch size="small" checked={props.showsCorridors} onChange={(_event, checked) => props.onShowCorridors(checked)} />}
+          label={<><LayersIcon fontSize="small" />{t('list.corridors')}</>}
+        />
       )}
       {rules && drawing.legs.length > 0 && (courseBreaches
         ? courseBreaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)
@@ -156,6 +166,9 @@ function OpenBox({ drawing, problems, onKeepStraight, onKeepAllStraight }: Props
 /** Buttons under a row; the size of the theme is for dialogs. */
 const smallSx = { minHeight: 34, py: 0.25, px: 1.25, fontSize: 13 }
 
+/** A switch with an icon and a word beside it. */
+const switchSx = { mr: 0, ml: 0, [TOUCH]: { minHeight: FINGER_PX }, '& .MuiFormControlLabel-label': { display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 13, color: 'text.primary' } }
+
 const rowSx = (isSelected: boolean) => ({
   width: '100%', justifyContent: 'flex-start', textAlign: 'left', borderRadius: 1, px: 0.75, gap: 1, '&:hover': { bgcolor: 'rgba(25,118,210,0.06)' },
   '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '-2px' }, ...(isSelected && { bgcolor: '#EBF5FF' }),
@@ -210,7 +223,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
                 ? <Button size="small" startIcon={<HorizontalRuleIcon />} onClick={() => onKeepStraight(index)}>{t('leg.keepStraight')}</Button>
                 : (
                   <FormControlLabel
-                    sx={{ mr: 0, ml: 0, [TOUCH]: { minHeight: FINGER_PX }, '& .MuiFormControlLabel-label': { display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 13, color: 'text.primary' } }}
+                    sx={switchSx}
                     control={<Switch size="small" checked={leg.scenic} onChange={(_event, checked) => onScenic(checked)} />}
                     label={<><LayersClearIcon fontSize="small" />{t('leg.scenic')}</>}
                   />

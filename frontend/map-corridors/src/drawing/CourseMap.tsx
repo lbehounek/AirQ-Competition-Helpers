@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import type { GeoJSON } from 'geojson'
+import type { DisciplineConfig } from '@airq/shared-route-core'
 import type { MapRef, MapMouseEvent } from 'react-map-gl/mapbox'
 import { Box, Button, IconButton, Paper } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
@@ -19,6 +20,7 @@ import { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
 import { AirspaceCard } from './airspace/AirspaceCard'
 import { AirspaceLayers } from './airspace/AirspaceLayers'
+import { CorridorLayers, LOWEST_CORRIDOR_LAYER } from './corridors/CorridorLayers'
 import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type OfferedLine, type PlacedPhoto } from './courseFeatures'
 import { baseMapNotices } from './baseMapNotices'
 import { InsertPlus } from './InsertPlus'
@@ -56,6 +58,8 @@ interface Props {
   /** Where a new point would go into the selected leg. */
   insertAt: LngLat | null
   airspace: readonly Airspace[]
+  /** Show the corridors the course will have, computed with these numbers; null for none. */
+  corridors: DisciplineConfig | null
   /** The place somebody asks about and all the areas there; null for none. */
   asked: { at: LngLat; areas: readonly Airspace[] } | null
   onCloseAsked: () => void
@@ -88,7 +92,7 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, hinted, insertAt, airspace, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
+  ref, drawing, selectedLeg, selectedPoint, offered, hinted, insertAt, airspace, corridors, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
 }: Props) {
   const { t } = useTexts()
@@ -215,6 +219,8 @@ export function CourseMap({
             <Layer id="course-behind-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#757575', 'line-width': 5, 'line-opacity': 0.55 }} />
           </Source>
         )}
+        {/* Also while a point is held: where its corridor will lie is why it is moved. */}
+        <CorridorLayers drawing={corridors && shown} config={corridors} />
         <Source id="course-offers" type="geojson" data={offers}>
           <Layer id="course-offers-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': hinted ? 0.2 : 0.5, 'line-dasharray': [1, 1.6] }} />
         </Source>
@@ -239,7 +245,7 @@ export function CourseMap({
             paint={{ 'text-color': '#424242', 'text-halo-color': '#fff', 'text-halo-width': 1.4 }}
           />
         </Source>
-        {map && <AirspaceLayers areas={airspace} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId="course-offers-line" />}
+        {map && <AirspaceLayers areas={airspace} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} />}
 
         {map && <MouseHints map={map.getMap()} drawing={drawing} adding={adding} insertAt={insertAt} {...drag} onPickLeg={onPickLeg} onInsert={onInsert} />}
         {insertAt && (

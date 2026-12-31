@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { GeoJSON } from 'geojson'
 import type { DisciplineConfig } from '@airq/shared-route-core'
-import { drawingToGeojson, isSameCourse, type CourseDrawing, type SettledDrawing } from '@airq/shared-route-network'
+import { isSameCourse, type CourseDrawing, type SettledDrawing } from '@airq/shared-route-network'
 import type { DrawingModeProps } from '../drawing'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
+import { courseOfDrawing } from './courseOfDrawing'
 import { draftBeside, drawingOfSession, drawingToOpen, isSameDrawing, isSameWork, newDrawingBeside } from './currentCourse'
-import { prepareCourse } from './prepareRoute'
 import type { useCourseChange } from './useCourseChange'
 
 /** What an open drawing started from. */
@@ -72,8 +72,7 @@ export function useCourseDrawing({
         return null
       }
       const replaced = live.geojson ? { geojson: live.geojson, drawing: current ?? newDrawingBeside(live.geojson) } : null
-      const { geojson: drawn, leftOutLines } = drawingToGeojson(drawing, replaced)
-      const prepared = prepareCourse(drawn, config, { isDrawn: true })
+      const { prepared, leftOutLines } = courseOfDrawing(drawing, replaced, config)
       if (!prepared.ok) throw prepared.error
       // Without an original the KML export contains the corridors, like for a GPX.
       return { source: 'drawing', route: prepared.route, drawing, originalKml: null, leftOutLines }
@@ -84,14 +83,15 @@ export function useCourseDrawing({
   }, [changeCourse, getLiveSession, config, saveDrawing, saveDrawingDraft, closeDrawing])
 
   /** What `DrawingMode` needs of all this; null while the photo map is shown. */
-  const drawing = useMemo((): Pick<DrawingModeProps, 'initial' | 'behind' | 'onDraft' | 'onApply' | 'onClose'> | null => (
+  const drawing = useMemo((): Pick<DrawingModeProps, 'initial' | 'behind' | 'corridorConfig' | 'onDraft' | 'onApply' | 'onClose'> | null => (
     opened && !isStale ? {
       initial: opened.initial,
       // A line without a start or turning points: the only way is to draw over it.
       behind: opened.current ? null : opened.geojson,
+      corridorConfig: config,
       onDraft, onApply, onClose: closeDrawing,
     } : null
-  ), [opened, isStale, onDraft, onApply, closeDrawing])
+  ), [opened, isStale, config, onDraft, onApply, closeDrawing])
 
   return { drawing, openDrawing }
 }

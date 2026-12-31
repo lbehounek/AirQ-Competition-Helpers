@@ -28,6 +28,7 @@
   "map.blank": "The base map did not load, you are probably offline. You can go on drawing.",
   "list.label": "Points and legs of the course",
   "list.total": "Total {{km}} · {{nm}}",
+  "list.corridors": "Corridors on the map",
   "list.emptyTitle": "Click the map to place SP, the turning points and FP",
   "list.emptyTitle.touch": "Tap the map to place SP, the turning points and FP",
   "list.emptyText": "Then choose for each leg whether it goes straight or along a road or a river.",

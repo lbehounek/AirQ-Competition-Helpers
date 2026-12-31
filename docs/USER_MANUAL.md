@@ -119,6 +119,10 @@ and so do the buttons above it later.
 5. Press **Use this course**. The app computes the corridors and gates and opens the map with
    the photos.
 
+- **Corridors on the map** shows the corridors and gates in faint green while you draw, exactly
+  as the course will get them once it is used. They change while you drag a point, too. The
+  switch is above the list of legs and the browser remembers it. A leg whose way is still being
+  searched has no corridor yet.
 - **Suggest** finds a more interesting course through your points. Legs you have chosen
   yourself and legs from a file stay as they are, also a leg where you confirmed **Straight**.
   Take the suggestion back with **Take back** in the message, or with **Undo**.

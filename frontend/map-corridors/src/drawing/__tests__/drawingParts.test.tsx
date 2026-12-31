@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DISCIPLINE_CONFIGS } from '@airq/shared-route-core'
 import { appendPoint, distanceM, EMPTY_DRAWING, movePoint, type LngLat } from '@airq/shared-route-network'
 import { I18nProvider } from '../../contexts/I18nContext'
 import { createDrawingStore } from '../drawingStore'
@@ -148,7 +149,7 @@ describe('the dictionaries', () => {
 
 describe('the way in', () => {
   const open = (props = {}) => render(
-    <I18nProvider><DrawingMode initial={EMPTY_DRAWING} photos={[]} discipline="rally" onDraft={() => {}} onApply={() => {}} onClose={() => {}} readData={smallNetwork().read} {...props} /></I18nProvider>,
+    <I18nProvider><DrawingMode initial={EMPTY_DRAWING} photos={[]} discipline="rally" corridorConfig={DISCIPLINE_CONFIGS.rally} onDraft={() => {}} onApply={() => {}} onClose={() => {}} readData={smallNetwork().read} {...props} /></I18nProvider>,
   )
 
   it('says that it is opening, then shows the drawing', async () => {

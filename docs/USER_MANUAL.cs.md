@@ -112,6 +112,9 @@ mapa a později tlačítka v liště nad ní.
    krok vrátí **Zpět** (Ctrl+Z).
 5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
 
+- **Koridory v mapě** ukazují už při kreslení slabě zeleně koridory a brány, přesně takové,
+  jaké trať po použití dostane. Mění se i během tažení bodu. Přepínač je nad seznamem úseků a
+  prohlížeč si ho pamatuje. Úsek, u kterého se cesta teprve hledá, koridor ještě nemá.
 - **Navrhnout** najde pro vaše body zajímavější trať. Úseky, které jste vybrali sami, a
   úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého jste potvrdili **Rovně**.
   Návrh vrátíte tlačítkem **Vrátit** ve zprávě, nebo **Zpět**.
