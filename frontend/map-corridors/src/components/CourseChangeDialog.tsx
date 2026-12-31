@@ -5,7 +5,7 @@ import {
 } from '@mui/material'
 import {
   AltRoute, Assignment, AutoStories, Check, ContentCut, Draw, DriveFileRenameOutline, FormatListNumbered,
-  LayersClear, Place, Restore, Timeline, Title, Undo, UploadFile, WrongLocation,
+  HourglassEmpty, LayersClear, Place, Restore, Timeline, Title, Undo, UploadFile, WrongLocation,
 } from '@mui/icons-material'
 import type { PhotoMarker } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
@@ -27,6 +27,8 @@ const BUTTONS: Record<CourseQuestion['source'], { cancel: ReactElement; confirm:
 interface CourseChangeDialogProps {
   question: CourseQuestion
   photos: readonly PhotoMarker[]
+  /** What the user has asked for and what goes on only after the answer; null for nothing. */
+  waiting: 'leave' | 'reload' | 'file' | null
   /** Null = leave the course as it is. */
   onAnswer: (answer: CourseAnswer | null) => void
 }
@@ -35,7 +37,7 @@ interface CourseChangeDialogProps {
  * What a changed or replaced course does to the work already done, before it is stored.
  * Mount it per question, so that the choices start anew.
  */
-export function CourseChangeDialog({ question, photos, onAnswer }: CourseChangeDialogProps) {
+export function CourseChangeDialog({ question, photos, waiting, onAnswer }: CourseChangeDialogProps) {
   const { t, locale } = useI18n()
   const { source, hasCourse, changes, otherSetIfRenamed, splitChoices } = question
   const renamable = changes?.photoNames.filter(({ to }) => to !== null) ?? []
@@ -81,7 +83,10 @@ export function CourseChangeDialog({ question, photos, onAnswer }: CourseChangeD
         )}
         <Box sx={{ mt: 1.5, display: 'grid', gap: 0.5, color: 'text.secondary', '& svg': { fontSize: 18 } }}>
           {hasCourse && photos.length > 0 && <Fact icon={<Place />} text={t('course.question.photosStay')} />}
-          <Fact icon={<Restore />} text={t('course.question.canUndo')} />
+          {/* The way back is lost with the page, so it must not be promised when the page goes away. */}
+          {(waiting === null || waiting === 'file') && <Fact icon={<Restore />} text={t('course.question.canUndo')} />}
+          {/* Otherwise it would look as if the button pressed before did nothing. */}
+          {waiting && <Fact icon={<HourglassEmpty />} text={t(`course.question.waiting.${waiting}`)} />}
         </Box>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: { xs: 2, sm: 3 }, pb: 2 }}>

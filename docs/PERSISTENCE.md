@@ -358,6 +358,11 @@ the session of the map, rally.
 - **Loading the page anew after an update** (`session/useReload.ts`) stores the same as leaving
   and waits for running imports, from the photo map and from the drawing alike. When
   something cannot be stored, the page stays and says so.
+- **Files that come during such a wait** are taken in, and the wait goes on until no import runs
+  at all (`session/useFinishWork.ts`). A question about the course stays open and says what
+  waits for the answer; only the hand-over to another tab closes it, because that tab covers it.
+  Once everything is stored and the next page is loading, new files are refused with a message
+  (`session/useGoingAway.ts`).
 
 ---
 

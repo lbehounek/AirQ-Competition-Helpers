@@ -300,6 +300,9 @@
     "stay": "Stay",
     "anyway": "Leave without saving"
   },
+  "files": {
+    "goingAway": "The files were not loaded, because this page is just closing. Add them again when the map is open again."
+  },
   "reload": {
     "saving": "Saving your work and reloading the page…",
     "failed": "Your work could not be saved, so the page was not reloaded."
@@ -380,6 +383,11 @@
       },
       "photosStay": "Photos stay where they are.",
       "canUndo": "You can undo this until you close the page.",
+      "waiting": {
+        "leave": "The next page opens once you have answered.",
+        "reload": "The page is loaded again once you have answered.",
+        "file": "The competition file is prepared once you have answered."
+      },
       "split": "Set 2 starts at",
       "splitLater": "Choose later",
       "renames": "Rename photos: {{list}}",

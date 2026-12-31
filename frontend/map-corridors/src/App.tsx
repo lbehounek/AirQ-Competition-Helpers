@@ -47,6 +47,8 @@ import { useRouteImport } from './routeImport/useRouteImport'
 import { useSample } from './sample/useSample'
 import { useCompetitionName } from './session/useCompetitionName'
 import { useLeaving, type LeaveTarget } from './session/useLeaving'
+import { useFinishWork } from './session/useFinishWork'
+import { useGoingAway } from './session/useGoingAway'
 import { useReload } from './session/useReload'
 import { useSaveEverything } from './session/useSaveEverything'
 import { useSaveStatus } from './session/useSaveStatus'
@@ -305,7 +307,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   }, [competitionId])
 
   const {
-    changeCourse, whenCourseChanged, question, answerQuestion, undo, takeBack, dismissUndo,
+    changeCourse, whenCourseChanged, isChangingCourse, question, answerQuestion, undo, takeBack, dismissUndo,
   } = useCourseChange({
     discipline: effectiveDiscipline, config: effectiveConfig, storage, competitionDir, commitRoute, getRouteSnapshot, getLiveSession,
   })
@@ -328,7 +330,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     setComputedData,
     rememberSourceDir,
   })
-  const { importProgress, importPhotos, whenPhotosImported } = usePhotoImport({
+  const { importProgress, importPhotos, isImportingPhotos, whenPhotosImported } = usePhotoImport({
     storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage: setSnack,
   })
 
@@ -336,16 +338,19 @@ function App({ recordedDiscipline = null }: AppProps) {
     storage, competitionDir, closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, discipline: effectiveDiscipline,
   })
 
-  // Another tab takes this competition over (competitionTab.ts, 2026-12-29). Running
-  // imports are waited for as well: what they bring is in no file yet. A question about a
-  // new course is closed, because the other tab covers it and nobody could answer.
-  const finishAndSave = useCallback(async () => {
-    await whenCourseChanged()
-    await whenPhotosImported()
-    return saveEverything()
-  }, [whenCourseChanged, whenPhotosImported, saveEverything])
-  useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
-  const { isReloading, saveAndReload } = useReload({ save: finishAndSave })
+  const { finishAndSave, finishUnseen } = useFinishWork({
+    whenCourseChanged, isChangingCourse, whenPhotosImported, isImportingPhotos, saveEverything,
+  })
+  // Another tab takes this competition over (competitionTab.ts, 2026-12-29).
+  useEffect(() => competitionTab.onHandOver(finishUnseen), [finishUnseen])
+  const { markGoingAway, markStaying, isGoingAway } = useGoingAway()
+  /** Whoever gets true loads the page anew at once. */
+  const finishToReload = useCallback(async () => {
+    const isSaved = await finishAndSave()
+    if (isSaved) markGoingAway()
+    return isSaved
+  }, [finishAndSave, markGoingAway])
+  const { isReloading, saveAndReload } = useReload({ save: finishToReload })
   /** From the photo map. The drawing has a place of its own to say that the page stays. */
   const handleReload = useCallback(() => {
     void saveAndReload().then(isSaved => { if (!isSaved) setSnack({ severity: 'error', text: t('reload.failed') }) })
@@ -359,15 +364,20 @@ function App({ recordedDiscipline = null }: AppProps) {
     // Null when the stored map could not be opened: then there is nothing to count.
     if (live) reportMapLeft(target, live)
     if (target === 'home') {
+      markGoingAway()
       void goToStart()
       return
     }
     if (!competitionId) return
+    markGoingAway()
     // `effectiveDiscipline` (list of competitions -> URL -> persisted session -> rally) is the exact value this
     // app is rendering with, so the two apps can never disagree.
     openTool('photo-helper', { competitionId, discipline: effectiveDiscipline })
-      .catch((err: unknown) => console.error('Failed to open the editor:', err))
-  }, [competitionId, effectiveDiscipline, getLiveSession])
+      .catch((err: unknown) => {
+        markStaying()
+        console.error('Failed to open the editor:', err)
+      })
+  }, [competitionId, effectiveDiscipline, getLiveSession, markGoingAway, markStaying])
 
   const { leavingTo, leaveFor, unsavedChoices, leavesUnsaved } = useLeaving({ save: finishAndSave, navigateTo })
   const isLeaving = leavingTo !== null
@@ -543,6 +553,8 @@ function App({ recordedDiscipline = null }: AppProps) {
     // screen instead. The callers have already kept the browser from opening the
     // dropped file in place of the app.
     if (isLoading) return
+    // Everything is stored and the next page is loading: it would cut the import off.
+    if (isGoingAway()) return setSnack({ severity: 'warning', text: t('files.goingAway') })
     const { kml, image } = classifyFiles(files)
     // Mixed batches: parse the KML and import photos in parallel. Neither
     // path blocks the other (ADR-021 implicit routing).
@@ -550,7 +562,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     if (kml.length) tasks.push(importRoute(kml))
     if (image.length) tasks.push(importPhotos(image))
     await Promise.all(tasks)
-  }, [isLoading, importRoute, importPhotos])
+  }, [isLoading, isGoingAway, importRoute, importPhotos, t])
   const { isDragOver, dropHandlers } = useFileDrop({ disabled: isLoading, onFiles: importFiles })
 
   const { sampleAvailable, loadSample } = useSample({
@@ -691,7 +703,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
         )}
-        <MapTokenNotice onSave={saveEverything} busy={importProgress !== null || routeLoading !== null} />
+        <MapTokenNotice onSave={finishToReload} busy={importProgress !== null || routeLoading !== null} />
         <MapBanners
           loading={question ? null : routeLoading}
           notice={routeNotice}
@@ -870,7 +882,15 @@ function App({ recordedDiscipline = null }: AppProps) {
           onClose={() => setSavingToFile(false)}
         />
       )}
-      {question && <CourseChangeDialog key={JSON.stringify(question)} question={question} photos={markers} onAnswer={answerQuestion} />}
+      {question && (
+        <CourseChangeDialog
+          key={JSON.stringify(question)}
+          question={question}
+          photos={markers}
+          waiting={isLeaving ? 'leave' : isReloading ? 'reload' : savingToFile ? 'file' : null}
+          onAnswer={answerQuestion}
+        />
+      )}
       {unsavedChoices && <LeaveUnsavedDialog saving={isLeaving} {...unsavedChoices} />}
       <PhotoCompareModal
         open={compareVariants !== null}

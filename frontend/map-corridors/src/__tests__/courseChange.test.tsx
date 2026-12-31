@@ -546,6 +546,27 @@ describe('another tab takes the competition over while the question is open (202
     expect(now.geojson).toEqual(course!.geojson)
     expect(await storedPicks()).toEqual(['a'])
   })
+
+  // 2026-12-31: whoever waits for the other work of the page must not wait for an answer nobody can give.
+  it('also when the file comes only during the wait for photos', async () => {
+    let handOver: (() => Promise<boolean>) | null = null
+    vi.spyOn(competitionTab, 'onHandOver').mockImplementation((save) => { handOver = save; return () => {} })
+    const course = await putCompetition(RED, { drawingDraft: DRAFT })
+    await openApp()
+    let release = () => {}
+    importing.held = new Promise<void>((done) => { release = done })
+    await choose(new File(['image'], 'late.jpg', { type: 'image/jpeg' }))
+    let agreed: boolean | null = null
+    await act(async () => { void handOver!().then((saved) => { agreed = saved }) })
+    await choose(kmlFile('RED_SC.kml'))
+    await asked()
+    await act(async () => release())
+    await waitFor(() => expect(agreed).toBe(true))
+    await waitFor(() => expect(isAsking()).toBe(false))
+    const now = await storedSession()
+    expect(now.geojson).toEqual(course!.geojson)
+    expect(now.markers.map(({ photoId }) => photoId)).toEqual(['pm-late.jpg'])
+  })
 })
 
 describe('the first course, drawn', () => {
@@ -683,6 +704,103 @@ describe('loading the page anew after an update', () => {
       expect(screen.queryByTestId('reloading')).toBeNull()
     }
     expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * Found by a review on 2026-12-31: a route import begun while the page waited for photos was not
+ * waited for. The page went away without the course, even with the question about it open.
+ */
+describe.each(['reload', 'editor'] as const)('files that come while the page is about to go away (%s)', (way) => {
+  const reload = vi.fn()
+  const EDITOR_PAGE = '/photo-helper/'
+  beforeEach(() => {
+    reload.mockReset()
+    // jsdom does not let `location` be replaced in part.
+    const { href, search, pathname, origin, hash } = window.location
+    vi.stubGlobal('location', { href, search, pathname, origin, hash, reload })
+  })
+  const isGone = () => (way === 'reload' ? reload.mock.calls.length > 0 : window.location.href.includes(EDITOR_PAGE))
+  const goAway = () => (way === 'reload' ? act(async () => { latest.map!.onReload() }) : click(/^Foto editor$/))
+  /** Begin importing a photo and leave it in the middle. */
+  const holdPhotos = async () => {
+    let release = () => {}
+    importing.held = new Promise<void>((done) => { release = done })
+    await choose(new File(['image'], 'late.jpg', { type: 'image/jpeg' }))
+    return () => act(async () => release())
+  }
+  /** Hold every reading, or every writing, of the original file of a course. */
+  const holdOriginal = (what: 'read' | 'written') => {
+    let release = () => {}
+    const held = new Promise<void>((done) => { release = done })
+    whenFileIsOpened((name, isWriting) => (name.startsWith('original-kml') && isWriting === (what === 'written') ? held : undefined))
+    return () => act(async () => release())
+  }
+
+  it('a course begun during the wait for photos is stored first', async () => {
+    await putCompetition(null)
+    await openApp()
+    const releasePhotos = await holdPhotos()
+    await goAway()
+    const releaseCourse = holdOriginal('written')
+    await choose(kmlFile('RED_SC.kml'))
+    await releasePhotos()
+    await settle(100)
+    expect(isGone()).toBe(false)
+    await releaseCourse()
+    await waitFor(() => expect(isGone()).toBe(true))
+    const now = await storedSession()
+    expect(namesOf(now)).toContain('SC 01')
+    expect(now.markers.map(({ photoId }) => photoId)).toEqual(['pm-late.jpg'])
+  })
+
+  it.each([[/^Nahradit trať$/, true], [/^Nechat, jak je$/, false]] as const)('the question about it stays open and says what waits for it, answer %s', async (answer, isReplaced) => {
+    await putCompetition(RED, { drawingDraft: DRAFT })
+    await openApp()
+    const releasePhotos = await holdPhotos()
+    await goAway()
+    await choose(kmlFile('RED_SC.kml'))
+    await asked()
+    await releasePhotos()
+    await settle(100)
+    expect([isGone(), isAsking()]).toEqual([false, true])
+    expect(screen.getByRole('dialog')).toHaveTextContent(way === 'reload' ? 'Stránka se načte znovu, až odpovíte.' : 'Další stránka se otevře, až odpovíte.')
+    // The way back is lost with the page.
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Změnu půjde vrátit')
+    await click(answer)
+    await waitFor(() => expect(isGone()).toBe(true))
+    expect(namesOf(await storedSession()).includes('SC 01')).toBe(isReplaced)
+  })
+
+  it('a course on its way in before that still gets its question', async () => {
+    await putCompetition(RED, { drawingDraft: DRAFT })
+    await openApp()
+    const release = holdOriginal('read')
+    await choose(kmlFile('RED_SC.kml'))
+    await goAway()
+    await release()
+    await asked()
+    expect(isGone()).toBe(false)
+    await confirm()
+    await waitFor(() => expect(isGone()).toBe(true))
+    expect(namesOf(await storedSession())).toContain('SC 01')
+  })
+
+  it('one that comes when nothing can wait any more is refused aloud, until the page is back', async () => {
+    await putCompetition(null)
+    await openApp()
+    await goAway()
+    await waitFor(() => expect(isGone()).toBe(true))
+    await choose(kmlFile('RED.kml'))
+    expect(await screen.findByText(/^Soubory se nenačetly, protože se tato stránka právě zavírá/)).toBeInTheDocument()
+    await settle(100)
+    expect((await storedSession()).geojson).toBeNull()
+
+    // The Back button may show this very page again.
+    await act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })) })
+    await choose(kmlFile('RED.kml'))
+    await settle(100)
+    expect((await storedSession()).geojson).not.toBeNull()
   })
 })
 

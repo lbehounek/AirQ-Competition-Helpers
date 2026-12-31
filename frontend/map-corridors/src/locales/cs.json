@@ -300,6 +300,9 @@
     "stay": "Zůstat",
     "anyway": "Odejít bez uložení"
   },
+  "files": {
+    "goingAway": "Soubory se nenačetly, protože se tato stránka právě zavírá. Vložte je znovu, až bude mapa zase otevřená."
+  },
   "reload": {
     "saving": "Ukládám práci a načítám stránku znovu…",
     "failed": "Práci se nepodařilo uložit, proto stránku nenačítám znovu."
@@ -380,6 +383,11 @@
       },
       "photosStay": "Fotky zůstanou, kde jsou.",
       "canUndo": "Změnu půjde vrátit, dokud stránku nezavřete.",
+      "waiting": {
+        "leave": "Další stránka se otevře, až odpovíte.",
+        "reload": "Stránka se načte znovu, až odpovíte.",
+        "file": "Soubor se soutěží se připraví, až odpovíte."
+      },
       "split": "Sada 2 začíná od",
       "splitLater": "Vybrat později",
       "renames": "Přejmenovat fotky: {{list}}",

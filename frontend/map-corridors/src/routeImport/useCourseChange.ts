@@ -39,7 +39,7 @@ type Step = { outcome: CourseChangeOutcome } | { ask: CourseQuestion }
  *
  * Everything that reads and writes runs in a queue, but **the question to the user does not**:
  * another tab taking the competition over waits for the queue, and its screen would cover the
- * question, so the save would never come. The question is therefore put together in the queue,
+ * question, so the save would never come. Leaving the page does wait for the answer. The question is therefore put together in the queue,
  * asked outside it, and put together again before the course is stored. When it would say
  * something else than what the user has agreed with, it is asked again.
  */
@@ -58,6 +58,8 @@ export function useCourseChange({
   const answering = useRef<((answer: CourseAnswer | null) => void) | null>(null)
   /** Goes up with whatever takes the question away; a change begun before must not ask any more. */
   const turn = useRef(0)
+  /** The changes that have not ended, those waiting for an answer included. */
+  const running = useRef(new Set<Promise<CourseChangeOutcome>>())
 
   const answer = useCallback((given: CourseAnswer | null) => {
     setQuestion(null)
@@ -119,7 +121,8 @@ export function useCourseChange({
     return { outcome }
   }, [storage, competitionDir, getRouteSnapshot, getLiveSession, commitRoute, discipline, config])
 
-  const run = useCallback(async (
+  /** A whole change: passes in the queue, with the questions between them. */
+  const go = useCallback(async (
     prepare: () => Promise<CourseCandidate | null>, back: CourseUndo | null,
   ): Promise<CourseChangeOutcome> => {
     closeQuestion()
@@ -139,6 +142,14 @@ export function useCourseChange({
     }
   }, [closeQuestion, enqueue, attempt])
 
+  /** `go`, remembered until it ends: between two passes the queue is empty and says nothing of it. */
+  const run = useCallback((prepare: () => Promise<CourseCandidate | null>, back: CourseUndo | null): Promise<CourseChangeOutcome> => {
+    const change = go(prepare, back), forget = () => { running.current.delete(change) }
+    running.current.add(change)
+    change.then(forget, forget)
+    return change
+  }, [go])
+
   /**
    * Put another course in the place of the current one, asking first when the user would
    * lose or should know something. `prepare` runs in the queue, and again after each answer;
@@ -153,17 +164,24 @@ export function useCourseChange({
     return run(async () => ({ source: 'undo', route, originalKml, drawing, knownDraft: undo.draft }), undo)
   }, [run, undo])
 
+  const isChangingCourse = useCallback(() => running.current.size > 0, [])
   /**
-   * Resolves once every change started so far has been stored or refused. An open question is
-   * closed: its course is not stored, and the drawing it came from is saved as a draft.
+   * Resolves once no change is running, those begun meanwhile included. With `wait` a question
+   * stays open for the user, and the change ends by his answer. With `close` it is taken away:
+   * its course is not stored, and the drawing it came from is saved as a draft.
    */
-  const whenCourseChanged = useCallback(() => {
-    closeQuestion()
-    return enqueue(async () => {})
+  const whenCourseChanged = useCallback(async (questions: 'wait' | 'close'): Promise<void> => {
+    while (running.current.size > 0) {
+      if (questions === 'close') {
+        closeQuestion()
+        // Not the changes themselves: a new one could ask meanwhile, and wait for ever.
+        await enqueue(async () => {})
+      } else await Promise.allSettled(running.current)
+    }
   }, [closeQuestion, enqueue])
 
   return {
-    changeCourse, whenCourseChanged,
+    changeCourse, whenCourseChanged, isChangingCourse,
     question, answerQuestion: answer,
     undo, takeBack, dismissUndo: useCallback(() => setUndo(null), []),
   }

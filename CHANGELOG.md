@@ -92,7 +92,8 @@ new desktop release.
   in view.
 - **Leaving Course and photos while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it,
-  also when it is loaded anew after an update of the app.
+  also when it is loaded anew after an update of the app, and also for files added during the
+  wait. A question about replacing the course waits for your answer.
 - **After the update,** open each competition you still work on once in Course and photos and
   then in the Photo Editor. The labels and the split into sets are then passed on by the new
   rules. If its course has curved or dashed legs, crosses itself or uses the split into sets,

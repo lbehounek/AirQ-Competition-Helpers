@@ -124,5 +124,8 @@ export function usePhotoImport({ storage, photosDir, getExistingContentHashes, c
     return importQueue.enqueue(files.length, (report) => runPhotoImport(storage, photosDir, files, report))
   }, [storage, photosDir, t, importQueue, runPhotoImport, showMessage])
 
-  return { importProgress, importPhotos, whenPhotosImported: importQueue.whenIdle }
+  /** Whether a batch is queued or running right now, not only in the last render. */
+  const isImportingPhotos = useCallback(() => importQueue.pending > 0, [importQueue])
+
+  return { importProgress, importPhotos, isImportingPhotos, whenPhotosImported: importQueue.whenIdle }
 }
