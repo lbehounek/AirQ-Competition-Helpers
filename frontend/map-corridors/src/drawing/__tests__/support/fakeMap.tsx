@@ -57,7 +57,7 @@ const made = {
   getContainer: () => document.querySelector('[data-testid="map"]') ?? document.createElement('div'),
   getCanvas: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 1e9, height: 1e9 }) }),
   getCenter: () => ({ lng: fakeMap.centre[0], lat: fakeMap.centre[1] }),
-  getBounds: () => ({ contains: () => true }),
+  getBounds: () => ({ contains: () => true, getWest: () => 14, getSouth: () => 49, getEast: () => 16, getNorth: () => 51 }),
   getZoom: () => 9,
   // Pixels far from every edge, or the drag controller would begin to pan.
   project: ([lng, lat]: LngLat) => ({ x: 5e8 + lng * PX, y: 5e8 - lat * PX }),

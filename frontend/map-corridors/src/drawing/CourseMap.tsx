@@ -60,6 +60,8 @@ interface Props {
   /** Where a new point would go into the selected leg. */
   insertAt: LngLat | null
   airspace: readonly Airspace[]
+  /** Those of them the course goes through; they are filled, the others are only outlined. */
+  crossed: readonly Airspace[]
   /** Show the corridors the course will have, computed with these numbers; null for none. */
   corridors: DisciplineConfig | null
   /** The place somebody asks about and all the areas there; null for none. */
@@ -94,7 +96,7 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, hinted, suggested, insertAt, airspace, corridors, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
+  ref, drawing, selectedLeg, selectedPoint, offered, hinted, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
 }: Props) {
   const { t } = useTexts()
@@ -253,7 +255,7 @@ export function CourseMap({
             paint={{ 'text-color': '#424242', 'text-halo-color': '#fff', 'text-halo-width': 1.4 }}
           />
         </Source>
-        {map && <AirspaceLayers areas={airspace} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} />}
+        {map && <AirspaceLayers areas={airspace} crossed={crossed} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} />}
 
         {map && <MouseHints map={map.getMap()} drawing={drawing} adding={adding} insertAt={insertAt} {...drag} onPickLeg={onPickLeg} onInsert={onInsert} />}
         {insertAt && (

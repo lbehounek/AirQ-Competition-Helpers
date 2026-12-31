@@ -131,8 +131,10 @@ mapa a později tlačítka v liště nad ní.
   nikdy nezakážou.
 - **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže. Když
   zrovna nepřidáváte body, kliknutí na prostor v mapě vypíše všechny, které na tom místě jsou,
-  i s výškami. Úseky se kontrolují vždy proti všem: u úseku stojí, kterými prochází, a když
-  jich je hodně, celý seznam uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
+  i s výškami. Prostor má v mapě obrys se světlým pruhem uvnitř. Vzorkem jsou vyplněné jen ty,
+  kterými trať prochází nebo na které ukážete myší, a **zakázané prostory vždy**. Úseky se
+  kontrolují proti všem: u úseku stojí jejich počet s ikonou nejzávažnějšího a zakázané jménem,
+  celý seznam s výškami uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
   to píše. Slouží jen pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
   Pod výběrem jsou také **Licence mapových dat**.
 - Na malé obrazovce se zprávy složí do jednoho řádku, celé je ukáže **Zobrazit**.

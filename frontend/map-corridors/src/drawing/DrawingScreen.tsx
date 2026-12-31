@@ -95,6 +95,7 @@ export default function DrawingScreen({
   const asked = useMemo(() => (askedAt ? { at: askedAt, areas: areasAt(askedAt, areas) } : null), [askedAt, areas])
   const measured = useMemo(() => drawing.legs.map(({ line }) => measureLeg(line)), [drawing.legs])
   const crossed = useMemo(() => drawing.legs.map(({ line }) => areasOnTheWay(line, areas)), [drawing.legs, areas])
+  const allCrossed = useMemo(() => [...new Set(crossed.flat())], [crossed])
   const isSettled = drawing.legs.every(({ state }) => state === 'done')
   const broken = useMemo(() => {
     const limits = limitsOf(drawing.rules)
@@ -409,7 +410,7 @@ export default function DrawingScreen({
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? NOTHING} hinted={hinted} suggested={suggestedLines} airspace={drawnAreas} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              offered={found?.options ?? NOTHING} hinted={hinted} suggested={suggestedLines} airspace={drawnAreas} crossed={allCrossed} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
               onPlace={(at) => {
                 if (adding) return addPoint(at)
                 select(null)

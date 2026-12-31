@@ -24,6 +24,9 @@ export const FIRST_GROUPS: readonly AirspaceGroup[] = ['forbidden', 'controlled'
 /** The group of an area. A kind nobody knows yet counts as forbidden: better a warning too many. */
 export const groupOf = (area: Airspace): AirspaceGroup => ALL_GROUPS.find((group) => GROUPS[group].kinds.includes(area.kind)) ?? 'forbidden'
 
+/** Whether nobody may fly there at all. An unknown kind counts, as above. */
+export const isProhibited = (area: Airspace): boolean => groupOf(area) === 'forbidden' && area.kind !== 'R' && area.kind !== 'D'
+
 export const limitsOf = ({ from, to }: Airspace) => `${from} – ${to}`
 
 /** An area in words, by which two of them are told apart. */

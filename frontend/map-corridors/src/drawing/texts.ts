@@ -30,6 +30,8 @@ export interface DrawingTexts {
   /** A difference of lengths, always with its sign. */
   addedKm: (metres: number) => string
   nm: (metres: number) => string
+  /** A day of any year: "1. 7.", "1 Jul". */
+  yearDay: (day: { day: number; month: number }) => string
   /** A day of the data ("2026-12-30") as people write it. */
   day: (iso: string) => string
 }
@@ -62,6 +64,8 @@ export function textsFor(locale: ShellLocale, isTouch: boolean): DrawingTexts {
     km: (metres) => `${length(metres / 1000)}\u00A0km`,
     addedKm: (metres) => `${metres < 0 ? '\u2212' : '+'}${length(Math.abs(metres) / 1000)}\u00A0km`,
     nm: (metres) => `${length(metres / METRES_PER_NM)}\u00A0NM`,
+    // In a leap year, or there would be no 29 February.
+    yearDay: ({ day, month }) => new Date(Date.UTC(2024, month - 1, day)).toLocaleDateString(language, { timeZone: 'UTC', day: 'numeric', month: locale === 'cz' ? 'numeric' : 'short' }),
     // As UTC, or a computer west of Greenwich would show the day before.
     day: (iso) => new Date(iso).toLocaleDateString(language, { timeZone: 'UTC' }),
   }

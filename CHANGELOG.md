@@ -59,6 +59,8 @@ new desktop release.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
+  Areas are outlined, and only prohibited ones and those the course crosses are filled, so the
+  map under them can be read; each area has its name on the screen once.
   In the drawing a click on airspace lists all of it at that place, and the choice of kinds
   lies over the list and never over the map.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change

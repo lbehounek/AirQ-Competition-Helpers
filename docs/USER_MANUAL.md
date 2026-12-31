@@ -138,9 +138,11 @@ and so do the buttons above it later.
   precision flying or your own values. They are off at first, and they only comment on the
   course, they never forbid it.
 - **Airspace** is on the map from the start. The button chooses what the map shows. While you
-  are not adding points, a click on airspace lists all of it at that place, with the heights. Legs are
-  always checked against all of it: each leg says which airspace it crosses, and when there is
-  a lot, click the leg to see the whole list. Until airspace has loaded, the app says so. It is
+  are not adding points, a click on airspace lists all of it at that place, with the heights.
+  Airspace is an outline with a light band inside. Only the areas the course crosses or the mouse
+  is over are filled with a pattern, and **prohibited areas always**. Legs are checked against all
+  of it: each leg says how many areas it crosses, with the icon of the most serious kind and with
+  the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so. It is
   for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
   the map with the photos. The **Licences of the map data** are under the choice.
 - On a small screen the messages fold into one line; **Show** opens them.

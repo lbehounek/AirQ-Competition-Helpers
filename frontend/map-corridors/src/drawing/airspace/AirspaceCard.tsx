@@ -6,6 +6,7 @@ import type { Airspace, LngLat } from '@airq/shared-route-network'
 import { FINGER_BUTTONS } from '../layout'
 import { useTexts } from '../texts'
 import { GROUPS, groupOf, limitsOf, textOf } from './groups'
+import { readableName } from './inactive'
 
 /** What the card needs of the map; both libraries have it. */
 interface CardMap {
@@ -26,7 +27,7 @@ const GAP = 10
  * rather than reach over an edge. Goes inside a `<MapGL>`.
  */
 export function AirspaceCard({ map, at, areas, onClose }: { map: CardMap; at: LngLat; areas: readonly Airspace[]; onClose: () => void }) {
-  const { t } = useTexts()
+  const texts = useTexts(), { t } = texts
   const title = useId()
   // Where the place is on the screen is known by the map only, so the card is drawn again when that moves.
   const [, redraw] = useReducer((count: number) => count + 1, 0)
@@ -60,7 +61,7 @@ export function AirspaceCard({ map, at, areas, onClose }: { map: CardMap; at: Ln
             return (
               <Stack component="li" key={textOf(area)} direction="row" spacing={0.75} sx={{ color, alignItems: 'flex-start', mt: 0.75, '& svg': { fontSize: 19, flexShrink: 0 } }}>
                 {icon}
-                <Typography component="span" variant="body2" sx={{ color: 'inherit', lineHeight: 1.3, minWidth: 0, overflowWrap: 'anywhere' }}><b>{area.name}</b><br />{limitsOf(area)}</Typography>
+                <Typography component="span" variant="body2" sx={{ color: 'inherit', lineHeight: 1.3, minWidth: 0, overflowWrap: 'anywhere' }}><b>{readableName(area.name, texts)}</b><br />{limitsOf(area)}</Typography>
               </Stack>
             )
           })}

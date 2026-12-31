@@ -15,7 +15,10 @@ import { MapNotices } from '../drawing/MapNotice'
 import { PhotoMapAirspace } from '../map/PhotoMapAirspace'
 import { I18nProvider } from '../contexts/I18nContext'
 
-const map = { hasImage: () => false, addImage: vi.fn(), setMissingStyleImageResolver: vi.fn(), on: vi.fn(), off: vi.fn() } as never
+const map = {
+  hasImage: () => false, addImage: vi.fn(), setMissingStyleImageResolver: vi.fn(), on: vi.fn(), off: vi.fn(),
+  getContainer: () => document.body, unproject: () => ({ lng: 0, lat: 0 }), getZoom: () => 9, getBounds: () => null,
+} as never
 const onReload = vi.fn()
 const open = (loaded = true) => {
   const board = createNoticeBoard()

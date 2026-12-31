@@ -3,6 +3,7 @@ import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, FormControlLabe
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import CloudOffIcon from '@mui/icons-material/CloudOff'
 import DeleteIcon from '@mui/icons-material/Delete'
+import GavelIcon from '@mui/icons-material/Gavel'
 import ExploreIcon from '@mui/icons-material/Explore'
 import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus'
 import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule'
@@ -118,7 +119,7 @@ export function CoursePanel(props: Props) {
         </Stack>
       )}
       {rules && drawing.legs.length > 0 && (courseBreaches
-        ? courseBreaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)
+        ? <Breaches breaches={courseBreaches} />
         : <Line icon={<InfoOutlinedIcon />} color="text.secondary">{t('rules.unfinished')}</Line>)}
       {rules && courseBreaches?.length === 0 && drawing.legs.length > 0 && legs.every(({ breaches }) => !breaches.length) && (
         <Line icon={<TaskAltIcon />} color="success.dark">{t('rules.kept', { name: rulesName(rules, t) })}</Line>
@@ -145,6 +146,17 @@ export function CoursePanel(props: Props) {
         ))}
       </Box>
       {!isEmpty && adding && <Line icon={<TouchAppIcon />} color="text.secondary">{t('list.nextPoint')}</Line>}
+    </Box>
+  )
+}
+
+/** What breaks the rules somebody chose. In a box with the icon of the rules, or it would look like one more airspace. */
+function Breaches({ breaches }: { breaches: readonly Breach[] }) {
+  const texts = useTexts()
+  if (!breaches.length) return null
+  return (
+    <Box data-testid="breaches" sx={{ my: 0.5, px: 0.75, py: 0.25, borderRadius: 1, border: 1, borderColor: 'warning.main', bgcolor: '#FFF7E8' }}>
+      {breaches.map((breach) => <Line key={breach.rule} icon={<GavelIcon />} color="warning.dark">{tell(breach, texts)}</Line>)}
     </Box>
   )
 }
@@ -257,7 +269,7 @@ function LegRow(props: Props & { speed: number | null; index: number; id: string
             </Stack>
           </>
         )}
-        {breaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)}
+        <Breaches breaches={breaches} />
         <LegAreas areas={areas} isWhole={isSelected} />
       </Box>
     </Box>
