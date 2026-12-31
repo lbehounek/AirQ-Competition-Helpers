@@ -176,7 +176,9 @@ file: builds still accept them, and the list then fails as `missing`.
   `remoteSearcher.ts`): a leg of 300 km takes seconds and the page has to stay usable. The
   worker reads the data by itself, from the full address of the data. When it cannot start, and
   in tests, the same search runs in the page. `scripts/check-web-bundle.mjs` fails when the
-  bundle has no worker.
+  bundle has no worker. The corridors under the drawing have a worker of their own
+  (`src/drawing/corridors/corridors.worker.ts`), with the computation of "Použít trať"
+  (`src/routeImport/courseOfDrawing.ts`) and no other.
 - A request without a single byte for 20 s is given up as if there were no network; one that
   is slow but moving is not (`courseDataReader`).
 - `pnpm dev` does not download. Without the data everything but drawing works and the

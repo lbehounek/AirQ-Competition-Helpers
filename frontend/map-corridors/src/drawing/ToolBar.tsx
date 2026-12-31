@@ -27,7 +27,7 @@ export function Tool({ icon, label, detail, isOn, isMain, ...button }: ToolProps
     <ButtonBase
       aria-label={detail && label + detail} {...button}
       sx={{
-        // As wide as its longest word at least: with equal parts "Navrhnout" would not fit 320 px at a size that can be read.
+        // As wide as its longest word at least: with equal parts "Přidávat" would not fit 320 px at a size that can be read.
         flex: '1 1 auto', width: 'min-content', minWidth: 0, minHeight: 46, px: 0.25, py: 0.5, borderRadius: 1, flexDirection: 'column', gap: '2px', textAlign: 'center',
         fontSize: 12, fontWeight: 600, lineHeight: 1.1, color: 'text.primary', border: 1, borderColor: 'transparent',
         '& svg': { fontSize: 21 }, '&:hover': { bgcolor: 'rgba(25,118,210,0.08)' },

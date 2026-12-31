@@ -36,7 +36,8 @@ function bundle(changes = {}) {
     write(`${app}assets/a.js`, 'export const pixelRatio = 2');
   }
   write('map-corridors/assets/legSearch.worker-Ab_1.js', 'onmessage = null');
-  write('map-corridors/assets/DrawingScreen.js', 'new Worker(new URL("legSearch.worker-Ab_1.js", import.meta.url))');
+  write('map-corridors/assets/corridors.worker-Cd_2.js', 'onmessage = null');
+  write('map-corridors/assets/DrawingScreen.js', 'new Worker(new URL("legSearch.worker-Ab_1.js", import.meta.url));new Worker(new URL("corridors.worker-Cd_2.js", import.meta.url))');
   write('t.js', pageScript());
   writeFiles(join(dir, DATA, manifest.version), files);
   for (const [path, content] of Object.entries(changes)) {
@@ -76,6 +77,7 @@ describe('one broken thing is reported', () => {
     'a second copy in a sub-app': [{ 'photo-helper/t.js': '' }, /t\.js: expected once/],
     // Without the worker the page itself searches and stands still, 2026-12-31.
     'no worker for the search': [{ 'map-corridors/assets/legSearch.worker-Ab_1.js': null }, /legSearch\.worker-\*\.js: expected once.*nowhere/],
+    'no worker for the corridors': [{ 'map-corridors/assets/corridors.worker-Cd_2.js': null }, /corridors\.worker-\*\.js: expected once.*nowhere/],
     'a worker nobody starts': [{ 'map-corridors/assets/DrawingScreen.js': '' }, /legSearch\.worker-\*\.js: expected once and used/],
     // Map data of course drawing, 2026-12-30.
     'a missing tile': [{ [`${DATA}/${manifest.version}/road/75_240.bin`]: null }, /^map-corridors\/course-data\/.*road\/75_240\.bin: missing$/m],

@@ -47,8 +47,8 @@ const CODE_WORDS = /umami|analytics|\/api\/send/i;
 /** Names under which a file would be blocked. */
 const FILE_WORDS = /umami|analytics|track|event|pixel|usage|stats/i;
 
-/** The worker of the way search, as the build names it. */
-const SEARCH_WORKER = /^map-corridors\/assets\/(legSearch\.worker-[\w-]+\.js)$/;
+/** The workers of course drawing: the way search and the corridors. Without them the page would do their work and stand still. */
+const WORKERS = ['legSearch', 'corridors'];
 
 /** All files below a directory, as absolute paths. */
 function filesBelow(dir) {
@@ -96,9 +96,13 @@ export function checkWebBundle(publicDir, manifest) {
     const word = CODE_WORDS.exec(readFileSync(f, 'utf8'))?.[0];
     return word ? [`${name(f)}: contains "${word}"`] : [];
   });
-  const workers = files.map((f) => SEARCH_WORKER.exec(name(f))?.[1]).filter(Boolean);
-  const isUsed = workers.length === 1 && files.some((f) => /\.js$/.test(f) && basename(f) !== workers[0] && readFileSync(f, 'utf8').includes(workers[0]));
-  const worker = isUsed ? [] : [`map-corridors/assets/legSearch.worker-*.js: expected once and used by a script; found ${workers.join(', ') || 'nowhere'}`];
+  const worker = WORKERS.flatMap((kind) => {
+    // As the build names it.
+    const pattern = new RegExp(`^map-corridors/assets/${kind}\\.worker-[\\w-]+\\.js$`);
+    const found = files.filter((f) => pattern.test(name(f))).map((f) => basename(f));
+    const isUsed = found.length === 1 && files.some((f) => /\.js$/.test(f) && basename(f) !== found[0] && readFileSync(f, 'utf8').includes(found[0]));
+    return isUsed ? [] : [`map-corridors/assets/${kind}.worker-*.js: expected once and used by a script; found ${found.join(', ') || 'nowhere'}`];
+  });
   const data = shippedProblems(join(publicDir, COURSE_DATA), manifest).map((p) => `${COURSE_DATA.slice(1)}${p}`);
   return [...pages, ...scriptProblems, ...names, ...code, ...worker, ...data];
 }

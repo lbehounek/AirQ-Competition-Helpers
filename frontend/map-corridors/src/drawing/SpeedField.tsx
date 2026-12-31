@@ -1,0 +1,30 @@
+import { useState } from 'react'
+import { InputAdornment, TextField } from '@mui/material'
+import SpeedIcon from '@mui/icons-material/Speed'
+import { TOUCH } from './layout'
+import { SPEED_KT, speedOf } from './legNumbers'
+import { useTexts } from './texts'
+
+/**
+ * The ground speed the times are computed with. Empty means no times; what makes no sense
+ * says what does, and until then there are no times either, never those of the speed before.
+ */
+export function SpeedField({ speed, onChange }: { speed: number | null; onChange: (speed: number | null) => void }) {
+  const { t, number } = useTexts()
+  // Kept as typed, or "8" on the way to "85" would be taken away under the fingers.
+  const [typed, setTyped] = useState(() => (speed === null ? '' : number(speed)))
+  const isWrong = typed.trim() !== '' && speedOf(typed) === null
+  return (
+    <TextField
+      size="small" label={t('list.speed')} value={typed} error={isWrong} helperText={isWrong ? t('list.speedRange', SPEED_KT) : undefined}
+      onChange={({ target: { value } }) => { setTyped(value); onChange(speedOf(value)) }}
+      slotProps={{
+        htmlInput: { inputMode: 'decimal', autoComplete: 'off', maxLength: 6 },
+        input: { startAdornment: <InputAdornment position="start"><SpeedIcon fontSize="small" /></InputAdornment>, endAdornment: <InputAdornment position="end">kt</InputAdornment> },
+        inputLabel: { shrink: true },
+      }}
+      // At less than 16 px an iPhone zooms the whole page in when the field is tapped.
+      sx={{ width: 132, '& .MuiInputBase-input': { fontSize: 14, py: 0.75, [TOUCH]: { fontSize: 16, py: 1.25 } }, '& .MuiInputBase-root': { px: 1 }, '& .MuiFormHelperText-root': { mx: 0 } }}
+    />
+  )
+}

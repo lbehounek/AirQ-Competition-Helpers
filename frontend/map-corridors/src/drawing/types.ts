@@ -1,5 +1,6 @@
 import type { GeoJSON } from 'geojson'
 import type { Discipline } from '@airq/shared-discipline'
+import type { DisciplineConfig } from '@airq/shared-route-core'
 import type { CourseDrawing, ReadCourseData, SettledDrawing } from '@airq/shared-route-network'
 import type { MapStyleId } from '../config/mapProviders'
 import type { PlacedPhoto } from './courseFeatures'
@@ -11,6 +12,8 @@ export interface DrawingModeProps {
   /** Photos that are already placed, shown as grey dots. */
   photos: readonly PlacedPhoto[]
   discipline: Discipline
+  /** What the corridors of the course will be computed with, so that they can be shown beforehand. */
+  corridorConfig: DisciplineConfig
   /** A course nothing can be taken over from, a file without a start: shown in grey, to be drawn over. */
   behind?: GeoJSON | null
   /**

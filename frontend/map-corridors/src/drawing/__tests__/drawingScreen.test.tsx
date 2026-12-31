@@ -9,7 +9,7 @@ vi.mock('../../mapEngine', async () => (await import('./support/fakeMap')).fakeM
 
 const RIVER = /^Řeka/, ROAD = /^Silnice/, STRAIGHT = /^Rovně \d/
 const WATER_LEG = { along: 'water', state: 'searching', scenic: true } as const
-const APPLY = 'Použít trať'
+const APPLY = 'Použít trať', SUGGEST = 'Vést\u00a0podél mapy'
 
 beforeEach(() => { localStorage.clear(); resetFakeMap() })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
@@ -112,43 +112,69 @@ describe('drawing a course', () => {
     expect(count()).toBe(3)
   })
 
-  it('takes a suggestion back in one step', async () => {
-    const { latest } = openDrawing({ initial: through([A, B, C]) })
-    press('Navrhnout')
-    expect(screen.getByText(/^Hledám zajímavou trať/)).toBeVisible()
-    await screen.findByText(/^Návrh je hotový/)
+  // 2026-12-31: a press on "Navrhnout" changed the whole course before anybody saw what it would do.
+  it('shows a suggestion before it is used, and takes it back in one step', async () => {
+    const { latest, onDraft } = openDrawing({ initial: through([A, B, C]) })
+    expect(button(SUGGEST)).toHaveAttribute('title', expect.stringMatching(/Změní se až po potvrzení/))
+    press(SUGGEST)
+    expect(screen.getByText(/^Hledám cesty podél mapy/)).toBeVisible()
+    expect(await screen.findByText(/^Návrh změní 2 úseky, trať \+\d+,\d\skm, bez koridoru\.$/)).toBeVisible()
+    // On the map, and nothing of it in the course.
+    expect(drawn('course-suggested')).toHaveLength(2)
+    expect(onDraft).not.toHaveBeenCalled()
+    press('Použít návrh')
     expect(latest().legs.map(({ along }) => along)).toEqual(['water', 'road'])
-    press('Zpět')
-    expect(latest().legs.map(({ along }) => along)).toEqual(['straight', 'straight'])
-    expect(button('Zpět')).toBeDisabled()
-  })
-
-  it('says what a suggestion does, and takes it back from its own message', async () => {
-    const { latest } = openDrawing({ initial: through([A, B, C]) })
-    expect(button('Navrhnout')).toHaveAttribute('title', expect.stringMatching(/^Najde pro úseky.*body zůstanou/))
-    press('Navrhnout')
-    await screen.findByText(/^Návrh je hotový/)
+    expect(drawn('course-suggested')).toEqual([])
+    expect(button(SUGGEST)).toHaveFocus()
+    expect(screen.getByText('Návrh je v trati.')).toBeVisible()
     press('Vrátit')
     expect(latest().legs.map(({ along }) => along)).toEqual(['straight', 'straight'])
     // Taken back, it has nothing more to say.
-    expect(screen.queryByText(/^Návrh je hotový/)).toBeNull()
+    expect(screen.queryByText('Návrh je v trati.')).toBeNull()
+    expect(button('Zpět')).toBeDisabled()
   })
 
-  // 2026-12-31: "Navrhnout" replaced legs chosen by hand, although the manual says it does not.
+  it('leaves the course alone when a suggestion is refused, by its button and by Escape', async () => {
+    const { onDraft } = openDrawing({ initial: through([A, B, C]) })
+    press(SUGGEST)
+    await screen.findByText(/^Návrh změní/)
+    press('Zrušit')
+    expect(screen.queryByText(/^Návrh změní/)).toBeNull()
+    press(SUGGEST)
+    await screen.findByText(/^Návrh změní/)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByText(/^Návrh změní/)).toBeNull()
+    expect(drawn('course-suggested')).toEqual([])
+    expect(onDraft).not.toHaveBeenCalled()
+  })
+
+  it('always says what the suggestion would change in the course as it is now', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C]) })
+    press(SUGGEST)
+    await screen.findByText(/^Návrh změní 2 úseky/)
+    fireEvent.click(row('SP → TP 1'))
+    press(/^Rovně/) // his own choice now
+    expect(screen.getByText(/^Návrh změní 1 úsek,/)).toBeVisible()
+    press('Použít návrh')
+    expect(latest().legs.map(({ along }) => along)).toEqual(['straight', 'road'])
+  })
+
+  // 2026-12-31: a suggestion replaced legs chosen by hand, although the manual says it does not.
   it('suggests only for the legs the user has not chosen himself', async () => {
     const { latest } = openDrawing({ initial: through([A, B, C, D]) })
     fireEvent.click(row('SP → TP 1'))
     await offered(RIVER)
     press(/^Rovně/) // straight already, and now by his choice
     expect(button('Zpět')).toBeDisabled()
-    press('Navrhnout')
-    expect(await screen.findByText(/^Návrh je hotový.*Vámi vybrané úseky a úseky ze souboru zůstaly\.$/)).toBeVisible()
+    press(SUGGEST)
+    expect(await screen.findByText(/^Vámi vybrané úseky a úseky ze souboru zůstanou\.$/, { exact: false })).toBeVisible()
+    press('Použít návrh')
     expect(latest().legs.map(({ along, chosen }) => [along, chosen])).toEqual([['straight', true], ['road', undefined], ['straight', undefined]])
   })
   it('does not search at all when every leg is chosen, and says why', () => {
     const { network } = openDrawing({ initial: through([A, B, C], { 0: { along: 'own' }, 1: { chosen: true } }) })
     const before = network.read.mock.calls.length
-    press('Navrhnout')
+    press(SUGGEST)
     expect(screen.getByText(/není co navrhovat/)).toBeVisible()
     expect(network.read.mock.calls.length).toBe(before)
   })
@@ -168,7 +194,7 @@ describe('drawing a course', () => {
     const network = smallNetwork()
     network.hold()
     const { onDraft } = openDrawing({ initial: through([A, B, C]) }, network)
-    press('Navrhnout')
+    press(SUGGEST)
     press('Zrušit')
     fireEvent.click(row('SP → TP 1'))
     network.release()
@@ -177,7 +203,7 @@ describe('drawing a course', () => {
     fireEvent.click(row('TP 1 → FP'))
     await offered(ROAD)
     expect(onDraft).not.toHaveBeenCalled()
-    expect(screen.queryByText(/^Návrh je hotový/)).toBeNull()
+    expect(screen.queryByText(/^Návrh změní/)).toBeNull()
   })
 
   it('does not add a point to a course opened only to look at it', () => {
@@ -243,7 +269,7 @@ describe('drawing a course', () => {
     press(APPLY)
     const map = screen.getByRole('region', { name: /^Mapa pro kreslení/ }), list = screen.getByRole('list')
     expect([map, list].map((one) => one.closest('[inert]') !== null)).toEqual([true, true])
-    for (const name of ['Zpět', 'Znovu', 'Přidávat body', 'Navrhnout', 'Pravidla: vypnuto']) expect(button(name)).toBeDisabled()
+    for (const name of ['Zpět', 'Znovu', 'Přidávat body', SUGGEST, 'Pravidla: vypnuto']) expect(button(name)).toBeDisabled()
     // A point already held, or a key, gets past an inert map.
     clickMap(D)
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
@@ -261,9 +287,9 @@ describe('drawing a course', () => {
     network.hold()
     const onApply = vi.fn(() => new Promise(() => {}))
     const { onDraft } = openDrawing({ initial: through([A, B, C]), onApply }, network)
-    press('Navrhnout')
+    press(SUGGEST)
     press(APPLY)
-    expect(screen.queryByText(/^Hledám zajímavou trať/)).toBeNull()
+    expect(screen.queryByText(/^Hledám cesty podél mapy/)).toBeNull()
     network.release()
     await act(async () => { await new Promise((done) => setTimeout(done, 300)) })
     expect(onDraft).not.toHaveBeenCalled()
@@ -464,6 +490,6 @@ describe('the languages', () => {
     localStorage.setItem('app-locale', 'en')
     openDrawing({ initial: through([A, B, C]) })
     expect(button('Use this course')).toBeVisible()
-    expect(row('SP → TP 1')).toHaveTextContent(/Straight7\.5\s?km/)
+    expect(row('SP → TP 1')).toHaveTextContent(/^SP → TP 1Straightheading \d{3}°7\.5\s?km/)
   })
 })

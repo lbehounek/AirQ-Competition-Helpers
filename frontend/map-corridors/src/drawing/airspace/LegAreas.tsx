@@ -1,28 +1,33 @@
 import type { Airspace } from '@airq/shared-route-network'
 import { Line } from '../Line'
 import { useTexts } from '../texts'
-import { ALL_GROUPS, distinct, GROUPS, groupOf, limitsOf, textOf } from './groups'
-
-/** So many areas of a group are named at a leg that is not selected; a long leg can lie on more than ten. */
-const NAMED = 2
+import { ALL_GROUPS, distinct, GROUPS, groupOf, inOrder, isProhibited, limitsOf, textOf } from './groups'
+import { readableName } from './inactive'
 
 /**
- * The airspace a leg lies on, one line for each group with its icon and colour. The selected
- * leg names all of it (`isWhole`). The others say how many more there are, so that the list
- * can still be read on a phone; only forbidden areas are never shortened.
+ * The airspace a leg lies on. In one line how much of it there is, with the icon of the most
+ * serious kind: a list of names under every leg hid the course itself (2026-12-31). Only the
+ * prohibited areas are always named. The selected leg names all of it (`isWhole`), one line
+ * for each group, with the limits.
  */
 export function LegAreas({ areas, isWhole }: { areas: readonly Airspace[]; isWhole: boolean }) {
-  const { t } = useTexts()
-  return ALL_GROUPS.map((group) => {
-    const all = distinct(areas.filter((area) => groupOf(area) === group))
-    if (!all.length) return null
-    // To hide a single one would take as much room as to name it.
-    const named = isWhole || group === 'forbidden' || all.length <= NAMED + 1 ? all : all.slice(0, NAMED)
-    const { icon, color } = GROUPS[group]
+  const texts = useTexts(), { t, count } = texts
+  const all = inOrder(distinct(areas))
+  if (!all.length) return null
+  const nameOf = ({ name }: Airspace) => readableName(name, texts)
+  if (!isWhole) {
+    const { icon, color } = GROUPS[groupOf(all[0])], prohibited = all.filter(isProhibited)
     return (
+      <Line icon={icon} color={color}>
+        {count('areas', all.length)}{prohibited.length > 0 && <>, {t('airspace.prohibited')}: <b>{prohibited.map(nameOf).join(', ')}</b></>}
+      </Line>
+    )
+  }
+  return ALL_GROUPS.map((group) => {
+    const named = all.filter((area) => groupOf(area) === group), { icon, color } = GROUPS[group]
+    return named.length > 0 && (
       <Line key={group} icon={icon} color={color}>
-        {named.map((area, i) => <span key={textOf(area)}>{i > 0 && ', '}<b>{area.name}</b> {limitsOf(area)}</span>)}
-        {named.length < all.length && ` ${t('airspace.more', { count: all.length - named.length })}`}
+        {named.map((area, i) => <span key={textOf(area)}>{i > 0 && ', '}<b>{nameOf(area)}</b> {limitsOf(area)}</span>)}
       </Line>
     )
   })

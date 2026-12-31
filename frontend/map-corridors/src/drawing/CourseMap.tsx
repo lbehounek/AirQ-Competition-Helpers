@@ -1,35 +1,37 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import type { GeoJSON } from 'geojson'
+import type { DisciplineConfig } from '@airq/shared-route-core'
 import type { MapRef, MapMouseEvent } from 'react-map-gl/mapbox'
 import { Box, Button, IconButton, Paper } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
-import OpenWithIcon from '@mui/icons-material/OpenWith'
+import FlightTakeoffIcon from '@mui/icons-material/FlightTakeoff'
 import RemoveIcon from '@mui/icons-material/Remove'
 import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap'
-import { movePoint, OSM_CREDIT, pointNames, type Airspace, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
+import { movePoint, OSM_CREDIT, type Airfield, type Airspace, type CourseDrawing, type LngLat, type ReadCourseData } from '@airq/shared-route-network'
 import { MapCredits } from '../components/MapCredits'
 import type { Notice } from '../components/notices'
 import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
-import { MarkerDragHandle } from '../map/MarkerDragHandle'
 import { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
 import { AirspaceCard } from './airspace/AirspaceCard'
 import { AirspaceLayers } from './airspace/AirspaceLayers'
+import { CorridorLayers, LOWEST_CORRIDOR_LAYER } from './corridors/CorridorLayers'
 import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type OfferedLine, type PlacedPhoto } from './courseFeatures'
 import { baseMapNotices } from './baseMapNotices'
 import { InsertPlus } from './InsertPlus'
-import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, SMALL_MAP, SMALL_MAP_PX, TINY_MAP, TOUCH } from './layout'
+import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, OVER_MAP, SMALL_MAP, SMALL_MAP_PX, TINY_MAP, TOUCH } from './layout'
 import { legUnder } from './legUnder'
 import { MapNotices } from './MapNotice'
 import { MouseHints } from './MouseHints'
+import { AirfieldSearch, airfieldLabel } from './places/AirfieldSearch'
+import { keepView, lastView } from './places/lastView'
+import { PointMarkers } from './points/PointMarkers'
 import { useTexts } from './texts'
 
-/** The whole of Czechia, for a competition without anything on the map yet. */
-const START = { longitude: 15.4, latitude: 49.85, zoom: 6.6 }
 const OSM_LINK = creditHtml(OSM_CREDIT)
 /** On a small map the credits fold into their button after this time; until then they are read. */
 const CREDITS_MS = 6000
@@ -39,6 +41,8 @@ const LINE_LAYOUT = { 'line-join': 'round', 'line-cap': 'round' } as const
 export interface CourseMapHandle {
   /** The place under the crosshair. */
   centre: () => LngLat | null
+  /** Move the map to a place that is not in view, as near or far as it is. */
+  keep: (place: LngLat) => void
   /** Bring places into view, if any of them is out of it. */
   show: (places: readonly LngLat[]) => void
 }
@@ -53,13 +57,21 @@ interface Props {
   offered: readonly OfferedLine[]
   /** The one of them whose button is pointed at; it stands out and the others step back. */
   hinted: OfferedLine | null
+  /** The ways of the whole course that were suggested and wait for a yes. */
+  suggested: readonly OfferedLine[]
   /** Where a new point would go into the selected leg. */
   insertAt: LngLat | null
   airspace: readonly Airspace[]
+  /** Those of them the course goes through; they are filled, the others are only outlined. */
+  crossed: readonly Airspace[]
+  /** Show the corridors the course will have, computed with these numbers; null for none. */
+  corridors: DisciplineConfig | null
   /** The place somebody asks about and all the areas there; null for none. */
   asked: { at: LngLat; areas: readonly Airspace[] } | null
   onCloseAsked: () => void
   photos: readonly PlacedPhoto[]
+  /** Where the list of airfields comes from. */
+  readData: ReadCourseData
   /** Another course to be drawn over, in grey. */
   behind?: GeoJSON | null
   mapStyleId: MapStyleId
@@ -88,7 +100,7 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, hinted, insertAt, airspace, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
+  ref, drawing, selectedLeg, selectedPoint, offered, hinted, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
 }: Props) {
   const { t } = useTexts()
@@ -110,10 +122,10 @@ export function CourseMap({
     () => (activeDrag ? movePoint(drawing, activeDrag.id, [activeDrag.lng, activeDrag.lat]) : drawing),
     [drawing, activeDrag],
   )
-  const names = pointNames(shown)
   const lines = useMemo(() => legFeatures(shown, selectedLeg), [shown, selectedLeg])
   const offers = useMemo(() => offerFeatures(activeDrag ? [] : offered), [activeDrag, offered])
   const hint = useMemo(() => offerFeatures(hinted && !activeDrag ? [hinted] : []), [activeDrag, hinted])
+  const ways = useMemo(() => offerFeatures(activeDrag ? [] : suggested), [activeDrag, suggested])
   const dots = useMemo(() => photoFeatures(photos), [photos])
   const oldLines = useMemo(() => linesOf(behind), [behind])
 
@@ -127,6 +139,10 @@ export function CourseMap({
     centre: () => {
       const centre = mapRef.current?.getCenter()
       return centre ? [centre.lng, centre.lat] : null
+    },
+    keep: (place) => {
+      const made = mapRef.current
+      if (made && !made.getBounds()?.contains([place[0], place[1]])) made.easeTo({ center: [place[0], place[1]], duration: 300 })
     },
     show,
   }), [show])
@@ -172,13 +188,24 @@ export function CourseMap({
   const zoom = (delta: number) => { if (map) applyMapKeyAction(map.getMap(), { type: 'zoom', delta }) }
   /** With the lines, because a way often goes around farther than its points. */
   const everything = (): LngLat[] => [...drawing.points.map(({ at }) => at), ...drawing.legs.flatMap(({ line }) => line), ...photos.map(({ lng, lat }): LngLat => [lng, lat]), ...oldLines.features.flatMap(({ geometry }) => geometry.coordinates.map(([lng, lat]): LngLat => [lng, lat]))]
-  const [start] = useState(everything), startBounds = boundsOf(start)
+  const [start] = useState(everything), startBounds = boundsOf(start), [startView] = useState(lastView)
+  /** The airfield somebody looked for, marked until the search is closed. */
+  const [airfield, setAirfield] = useState<Airfield | null>(null)
+  const goTo = (found: Airfield | null) => {
+    setAirfield(found)
+    if (found && map) map.easeTo({ center: [found.at[0], found.at[1]], zoom: Math.max(map.getZoom(), 11), duration: 600 })
+  }
+  useEffect(() => {
+    if (!map) return
+    const keep = () => { const { lng, lat } = map.getCenter(); keepView({ longitude: lng, latitude: lat, zoom: map.getZoom() }) }
+    map.on('moveend', keep)
+    return () => { map.off('moveend', keep) }
+  }, [map])
   // Fitted once more as soon as the size of the map is known, and with it how much room its
   // tools take: SP lay under the scale and the logo (2026-12-31). Before any tile is asked for.
   useEffect(() => { if (map) show(start, { always: true, maxZoom: 12, duration: 0 }) }, [map, show, start])
   const isMapy = mapStyleId === 'mapy-basic' || mapStyleId === 'mapy-aerial'
-  /** The handle goes to the side of the point where the map has more room. */
-  const handleSide = (at: LngLat) => (map && map.project([at[0], at[1]]).x > map.getContainer().clientWidth / 2 ? -1 : 1)
+  const avoid = useMemo(() => (insertAt ? [insertAt] : []), [insertAt])
 
   return (
     <Box
@@ -202,7 +229,7 @@ export function CourseMap({
         // Mapbox GL reads this one, and its type is the only thing about it both wrappers do not share.
         {...LABEL_OPTIONS as object}
         initialViewState={startBounds
-          ? { bounds: startBounds as [[number, number], [number, number]], fitBoundsOptions: { padding: 50, maxZoom: 12 } } : START}
+          ? { bounds: startBounds as [[number, number], [number, number]], fitBoundsOptions: { padding: 50, maxZoom: 12 } } : startView}
         style={{ width: '100%', height: '100%' }}
         keyboard={false} dragRotate={false} pitchWithRotate={false} touchPitch={false}
         locale={words}
@@ -215,6 +242,8 @@ export function CourseMap({
             <Layer id="course-behind-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#757575', 'line-width': 5, 'line-opacity': 0.55 }} />
           </Source>
         )}
+        {/* Also while a point is held: where its corridor will lie is why it is moved. */}
+        <CorridorLayers drawing={corridors && shown} config={corridors} />
         <Source id="course-offers" type="geojson" data={offers}>
           <Layer id="course-offers-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': hinted ? 0.2 : 0.5, 'line-dasharray': [1, 1.6] }} />
         </Source>
@@ -224,6 +253,11 @@ export function CourseMap({
           {/* Dashed as in the files of the organisers: a leg without a corridor. */}
           <Layer id="course-line-scenic" type="line" filter={['==', ['get', 'look'], 'scenic']} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5, 'line-dasharray': [2.4, 1] }} />
           <Layer id="course-line-open" type="line" filter={['==', ['get', 'look'], 'open']} layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [0.2, 2] }} />
+        </Source>
+        {/* Wide and dashed over the course, so that both the ways that could be and those that are can be seen. */}
+        <Source id="course-suggested" type="geojson" data={ways}>
+          <Layer id="course-suggested-casing" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#fff', 'line-width': 11, 'line-opacity': 0.9 }} />
+          <Layer id="course-suggested-line" type="line" paint={{ 'line-color': ['get', 'color'], 'line-width': 6, 'line-dasharray': [1.6, 0.7] }} />
         </Source>
         {/* Over the course, or the way the leg has now would hide it. */}
         <Source id="course-hint" type="geojson" data={hint}>
@@ -239,42 +273,27 @@ export function CourseMap({
             paint={{ 'text-color': '#424242', 'text-halo-color': '#fff', 'text-halo-width': 1.4 }}
           />
         </Source>
-        {map && <AirspaceLayers areas={airspace} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId="course-offers-line" />}
+        {map && <AirspaceLayers areas={airspace} crossed={crossed} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} />}
 
         {map && <MouseHints map={map.getMap()} drawing={drawing} adding={adding} insertAt={insertAt} {...drag} onPickLeg={onPickLeg} onInsert={onInsert} />}
         {insertAt && (
           <InsertPlus id="insert" at={insertAt} title={t('map.insertHere')} {...drag} onClick={() => onInsert(selectedLeg, insertAt)} onInsert={(at) => onInsert(selectedLeg, at)} />
         )}
-        {shown.points.map(({ id, at: [lng, lat] }, i) => {
-          const isSelected = id === selectedPoint, held = { controller, id, lng, lat, onCommit: (x: number, y: number) => onMove(id, [x, y]) }
-          return [
-            <Marker key={id} longitude={lng} latitude={lat} style={{ zIndex: isSelected ? 3 : 2 }}>
-              <MarkerDragHandle {...held} onClick={() => onPickPoint(id)}>
-                <Box aria-hidden data-point={id} sx={{
-                  bgcolor: isSelected ? '#1565c0' : '#fff', color: isSelected ? '#fff' : '#0d47a1', border: '3px solid #1565c0', borderRadius: '16px', px: 1, py: '2px',
-                  font: '700 13px Inter, Roboto, Arial, sans-serif', whiteSpace: 'nowrap', cursor: 'grab', boxShadow: '0 1px 4px #0006', touchAction: 'none',
-                }}>
-                  {names[i]}
-                </Box>
-              </MarkerDragHandle>
-            </Marker>,
-            isSelected && (
-              // Beside the point, so that a finger does not hide where the point is going.
-              <Marker key={`${id} handle`} longitude={lng} latitude={lat} offset={[handleSide([lng, lat]) * 62, 0]} style={{ zIndex: 4 }}>
-                <MarkerDragHandle {...held}>
-                  <Box aria-hidden title={t('map.dragHandle', { name: names[i] })} sx={{ display: 'none', [TOUCH]: { display: 'grid' }, placeItems: 'center', width: FINGER_PX, height: FINGER_PX, borderRadius: '50%', bgcolor: '#1565c0', color: '#fff', border: '2px solid #fff', boxShadow: 3, touchAction: 'none' }}>
-                    <OpenWithIcon />
-                  </Box>
-                </MarkerDragHandle>
-              </Marker>
-            ),
-          ]
-        })}
+        {map && <PointMarkers map={map.getMap()} drawing={shown} selected={selectedPoint} avoid={avoid} controller={controller} onPick={onPickPoint} onMove={onMove} />}
+        {airfield && (
+          // Only a mark: a click on it still adds a point there, and that is often why it was looked for.
+          <Marker longitude={airfield.at[0]} latitude={airfield.at[1]} anchor="bottom" style={{ zIndex: 1, pointerEvents: 'none' }}>
+            <Box data-testid="airfield" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 0.75, py: '2px', borderRadius: 1, bgcolor: '#1A202C', color: '#fff', font: '600 12px Inter, Roboto, Arial, sans-serif', whiteSpace: 'nowrap', boxShadow: 2, '& svg': { fontSize: 15 } }}><FlightTakeoffIcon />{airfieldLabel(airfield)}</Box>
+              <Box sx={{ width: 2, height: 14, bgcolor: '#1A202C' }} />
+            </Box>
+          </Marker>
+        )}
         {map && asked && <AirspaceCard map={map.getMap() as unknown as Parameters<typeof AirspaceCard>[0]['map']} at={asked.at} areas={asked.areas} onClose={onCloseAsked} />}
       </MapGL>
 
       <MapCredits mapStyleId={mapStyleId} />
-      <Paper elevation={2} sx={{
+      <Paper elevation={2} {...{ [OVER_MAP]: '' }} sx={{
         position: 'absolute', top: 8, left: 8, zIndex: 1, display: 'flex', flexDirection: 'column', '& .MuiIconButton-root': { width: 34, height: 34, borderRadius: 1 },
         // One under another for a finger: in a row, big enough for it, they leave no room for the choice of the map.
         [SMALL_MAP]: { flexDirection: 'row', '& .MuiIconButton-root': { width: 36, height: 36 }, [TOUCH]: { flexDirection: 'column' } },
@@ -286,7 +305,8 @@ export function CourseMap({
           <IconButton aria-label={t('map.fit')} title={t('map.fit')} onClick={() => show(everything(), { always: true })}><ZoomOutMapIcon fontSize="small" /></IconButton>
         )}
       </Paper>
-      {tools && <Box sx={{
+      <AirfieldSearch readData={readData} onFound={goTo} />
+      {tools && <Box {...{ [OVER_MAP]: '' }} sx={{
         position: 'absolute', top: 8, right: 8, zIndex: 1, '& .MuiButtonGroup-root': { bgcolor: '#fff', boxShadow: 2 },
         [SMALL_MAP]: { '& .map-provider': { display: 'none' } },
         // Beside the buttons of the zoom, with two maps to choose from in each group.

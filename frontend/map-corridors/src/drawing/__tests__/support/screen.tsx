@@ -1,5 +1,6 @@
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { vi } from 'vitest'
+import { DISCIPLINE_CONFIGS } from '@airq/shared-route-core'
 import { EMPTY_DRAWING, type CourseDrawing, type LngLat, type SettledDrawing } from '@airq/shared-route-network'
 import { I18nProvider } from '../../../contexts/I18nContext'
 import DrawingScreen from '../../DrawingScreen'
@@ -15,7 +16,7 @@ export function openDrawing(props: Partial<DrawingModeProps> = {}, network: Smal
     onDraft: vi.fn<(drawing: CourseDrawing) => unknown>(), onApply: vi.fn<(drawing: SettledDrawing) => unknown>(), onClose: vi.fn(), reload: vi.fn(),
   }
   const view = render(
-    <I18nProvider><DrawingScreen initial={EMPTY_DRAWING} photos={[]} discipline="rally" readData={network.read} {...calls} {...props} /></I18nProvider>,
+    <I18nProvider><DrawingScreen initial={EMPTY_DRAWING} photos={[]} discipline="rally" corridorConfig={DISCIPLINE_CONFIGS.rally} readData={network.read} {...calls} {...props} /></I18nProvider>,
   )
   return { ...calls, ...view, network, latest: () => calls.onDraft.mock.lastCall![0] }
 }

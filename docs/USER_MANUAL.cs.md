@@ -105,25 +105,46 @@ mapa a později tlačítka v liště nad ní.
    sekund; mezitím můžete kreslit dál.
 3. Úsek podél silnice nebo řeky je na začátku **bez koridoru**. Koridor mu zapnete
    přepínačem u úseku; u hodně klikaté řeky vyjde koridor s roztřepenými okraji.
-4. Bod posunete tažením, klávesa **Esc** při tažení ho nechá, kde byl. Nový bod vložíte do
+4. Bod je tečka přesně na svém místě a vedle ní název. Kde by se názvy překrývaly, ukáže se název
+   až po přiblížení. Bod posunete tažením, klávesa **Esc** při tažení ho nechá, kde byl. Nový bod vložíte do
    úseku tažením za plus, které se ukáže po najetí myší na čáru; na telefonu na úsek nejdřív
    klepněte. Vybraný bod smaže klávesa **Delete**. Na telefonu nebo klávesnicí můžete také
    posunout mapu a použít **Přidat bod doprostřed mapy** a **Přesunout bod na střed**. Každý
    krok vrátí **Zpět** (Ctrl+Z).
 5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
 
-- **Navrhnout** najde pro vaše body zajímavější trať. Úseky, které jste vybrali sami, a
-  úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého jste potvrdili **Rovně**.
-  Návrh vrátíte tlačítkem **Vrátit** ve zprávě, nebo **Zpět**.
+- **Najít letiště** (lupa v mapě) přesune mapu na letiště podle názvu, obce nebo kódu, třeba LKTB,
+  a označí ho, dokud hledání nezavřete. Kreslení nové soutěže se otevře tam, kde jste kreslili
+  naposledy; pamatuje si to jen tento prohlížeč.
+- **Koridory v mapě** ukazují už při kreslení slabě zeleně koridory a brány, přesně takové,
+  jaké trať po použití dostane. Mění se i během tažení bodu. Přepínač je nad seznamem úseků a
+  prohlížeč si ho pamatuje. Úsek, u kterého se cesta teprve hledá, koridor ještě nemá.
+- **Kurz a čas pro mapu a itinerář.** U rovných úseků je zeměpisný (pravý) kurz ve stupních, bez
+  opravy na vítr a na deklinaci; sever je 360°. U úseků podél silnice, řeky a podobně kurz není.
+  Když nad seznam napíšete traťovou **Rychlost** v uzlech, uvidíte u každého úseku i dohromady
+  čas letu za bezvětří, bez času na zatáčky. Bez rychlosti se časy neukazují. Rychlost si pamatuje
+  prohlížeč, do soutěže ani do souboru se neukládá.
+- **Vést podél mapy** najde pro vaše body zajímavější trať podél silnic, řek, železnic a vedení.
+  Návrh nejdřív jen ukáže: v mapě čárkovaně a ve zprávě, kolik úseků změní, o kolik bude trať
+  delší a které úseky přijdou o koridor. Trať se změní, až stisknete **Použít návrh**. Úseky,
+  které jste vybrali sami, a úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého
+  jste potvrdili **Rovně**. Použitý návrh vrátíte jedním krokem **Zpět** nebo tlačítkem
+  **Vrátit** ve zprávě.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
   nikdy nezakážou.
 - **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže. Když
   zrovna nepřidáváte body, kliknutí na prostor v mapě vypíše všechny, které na tom místě jsou,
-  i s výškami. Úseky se kontrolují vždy proti všem: u úseku stojí, kterými prochází, a když
-  jich je hodně, celý seznam uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
+  i s výškami. Prostor má v mapě obrys se světlým pruhem uvnitř. Vzorkem jsou vyplněné jen ty,
+  kterými trať prochází nebo na které ukážete myší, a **zakázané prostory vždy**. Úseky se
+  kontrolují proti všem: u úseku stojí jejich počet s ikonou nejzávažnějšího a zakázané jménem,
+  celý seznam s výškami uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
   to píše. Slouží jen pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
   Pod výběrem jsou také **Licence mapových dat**.
+- Na telefonu na výšku má mapa skoro celou obrazovku a seznam trati je lišta dole. Táhněte ji
+  nahoru, nebo na ni klepněte: ukáže se do poloviny a pak celý; z klávesnice šipkami. Klepnutí na
+  bod nebo úsek v mapě ho otevře samo. Záložky aplikace jsou při kreslení schované, vrátí se po
+  **Zavřít**.
 - Na malé obrazovce se zprávy složí do jednoho řádku, celé je ukáže **Zobrazit**.
 - Tlačítko **?** v horní liště ukáže při kreslení krátkou prohlídku jen k této obrazovce.
 - Kreslení se ukládá samo. Když ho zavřete, mapa i úvodní stránka připomenou **rozkreslenou

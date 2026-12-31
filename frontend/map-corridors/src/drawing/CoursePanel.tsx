@@ -3,15 +3,19 @@ import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, FormControlLabe
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import CloudOffIcon from '@mui/icons-material/CloudOff'
 import DeleteIcon from '@mui/icons-material/Delete'
+import GavelIcon from '@mui/icons-material/Gavel'
+import ExploreIcon from '@mui/icons-material/Explore'
 import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus'
 import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
+import LayersIcon from '@mui/icons-material/Layers'
 import LayersClearIcon from '@mui/icons-material/LayersClear'
 import PlaceIcon from '@mui/icons-material/Place'
 import PublicOffIcon from '@mui/icons-material/PublicOff'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import StraightenIcon from '@mui/icons-material/Straighten'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
+import TimerIcon from '@mui/icons-material/Timer'
 import TouchAppIcon from '@mui/icons-material/TouchApp'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import WrongLocationIcon from '@mui/icons-material/WrongLocation'
@@ -19,7 +23,9 @@ import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breac
 import { LegAreas } from './airspace/LegAreas'
 import { Line } from './Line'
 import { BESIDE, FINGER_PX, TOUCH } from './layout'
+import { clock, headingOf, secondsFor } from './legNumbers'
 import { LOOK } from './look'
+import { SpeedField } from './SpeedField'
 import { useTexts } from './texts'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
@@ -49,6 +55,14 @@ interface Props {
   /** What the last change did to the selected leg without being asked. */
   note: string | null
   totalM: number
+  /** The ground speed for the times, null for none. */
+  speed: number | null
+  onSpeed: (speed: number | null) => void
+  /** On a phone the list is a sheet whose handle says the length; folded it only has the messages. */
+  sheet: 'open' | 'folded' | null
+  /** The corridors the course will have are on the map. */
+  showsCorridors: boolean
+  onShowCorridors: (isShown: boolean) => void
   /** Breaches of the course as a whole; null while it cannot be checked. */
   courseBreaches: readonly Breach[] | null
   /** Until the airspace is known, a leg without any must not look like a leg that crosses none. */
@@ -79,22 +93,28 @@ const REASON_ICON: Record<OpenLeg['state'], ReactElement> = {
  * keyboard and for screen readers, too.
  */
 export function CoursePanel(props: Props) {
-  const texts = useTexts(), { t, km, nm } = texts
-  const { drawing, adding, selected, legs, totalM, courseBreaches, messages, airspaceIs } = props
+  const texts = useTexts(), { t } = texts
+  const { drawing, adding, selected, legs, totalM, courseBreaches, messages, airspaceIs, speed, sheet } = props
   const names = pointNames(drawing), problems = applyProblems(drawing)
   const { rules } = drawing
   const isEmpty = drawing.points.length === 0
+  if (sheet === 'folded') return <Box sx={{ px: 1.5, '&:not(:empty)': { pb: 0.5 } }}>{messages}</Box>
   return (
     <Box sx={{ px: 1.5, py: 1 }}>
       {/* Stays in view: the list is often scrolled down to the leg that was just edited. Several of them scroll, or they would leave nothing of the list on a phone. */}
       <Box data-messages sx={{ position: 'sticky', top: 0, zIndex: 1, mx: -1.5, px: 1.5, bgcolor: '#fff', maxHeight: 'max(96px, 22cqh)', overflowY: 'auto', [BESIDE]: { maxHeight: '50cqh' } }}>{messages}</Box>
+      {drawing.legs.length > 0 && !sheet && <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />}
       {drawing.legs.length > 0 && (
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.primary', mb: 0.5 }}>
-          <StraightenIcon fontSize="small" /><Typography sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
+        <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1.5, rowGap: 0.75, mt: 1, mb: 0.75 }}>
+          <FormControlLabel
+            sx={switchSx} control={<Switch size="small" checked={props.showsCorridors} onChange={(_event, checked) => props.onShowCorridors(checked)} />}
+            label={<><LayersIcon fontSize="small" />{t('list.corridors')}</>}
+          />
+          <SpeedField speed={speed} onChange={props.onSpeed} />
         </Stack>
       )}
       {rules && drawing.legs.length > 0 && (courseBreaches
-        ? courseBreaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)
+        ? <Breaches breaches={courseBreaches} />
         : <Line icon={<InfoOutlinedIcon />} color="text.secondary">{t('rules.unfinished')}</Line>)}
       {rules && courseBreaches?.length === 0 && drawing.legs.length > 0 && legs.every(({ breaches }) => !breaches.length) && (
         <Line icon={<TaskAltIcon />} color="success.dark">{t('rules.kept', { name: rulesName(rules, t) })}</Line>
@@ -123,6 +143,55 @@ export function CoursePanel(props: Props) {
       {!isEmpty && adding && <Line icon={<TouchAppIcon />} color="text.secondary">{t('list.nextPoint')}</Line>}
     </Box>
   )
+}
+
+/** How long the course is and, with a speed, how long it takes. */
+function CourseTotal({ drawing, totalM, speed }: Pick<Props, 'drawing' | 'totalM' | 'speed'>) {
+  const { t, km, nm } = useTexts()
+  // The length of a leg still being searched is that of a straight line; its time would look like a real one.
+  const isWhole = drawing.legs.every(({ state }) => state === 'done')
+  return (
+    <Stack component="span" direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, color: 'text.primary' }}>
+      <StraightenIcon fontSize="small" /><Typography component="span" sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
+      {speed !== null && isWhole && <Time value={clock(secondsFor(totalM, speed))} />}
+    </Stack>
+  )
+}
+
+/** The line of the sheet on a phone: what to do first, then how long the course is, and whether something is left to decide. */
+export function CourseSummary({ drawing, adding, totalM, speed }: Pick<Props, 'drawing' | 'adding' | 'totalM' | 'speed'>) {
+  const { t } = useTexts()
+  if (!drawing.legs.length) {
+    const next = !adding ? 'list.addingOff' : drawing.points.length ? 'list.nextPoint' : 'list.emptyTitle'
+    return <Line icon={<TouchAppIcon color="primary" />} color="text.primary">{t(next)}</Line>
+  }
+  const open = drawing.legs.find(({ state }) => state !== 'done') as OpenLeg | undefined
+  return (
+    <Stack component="span" direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+      <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />
+      {open && <Box component="span" title={t('open.title')} sx={{ display: 'flex', color: open.state === 'searching' ? 'text.secondary' : 'warning.dark' }}>{REASON_ICON[open.state]}</Box>}
+    </Stack>
+  )
+}
+
+/** What breaks the rules somebody chose. In a box with the icon of the rules, or it would look like one more airspace. */
+function Breaches({ breaches }: { breaches: readonly Breach[] }) {
+  const texts = useTexts()
+  if (!breaches.length) return null
+  return (
+    <Box data-testid="breaches" sx={{ my: 0.5, px: 0.75, py: 0.25, borderRadius: 1, border: 1, borderColor: 'warning.main', bgcolor: '#FFF7E8' }}>
+      {breaches.map((breach) => <Line key={breach.rule} icon={<GavelIcon />} color="warning.dark">{tell(breach, texts)}</Line>)}
+    </Box>
+  )
+}
+
+/** One small fact in a row, which wraps as a whole. */
+const Fact = ({ icon, children }: { icon: ReactElement; children: ReactNode }) => <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '2px', whiteSpace: 'nowrap' }}>{icon}{children}</Box>
+
+/** A time with its icon, which says to a screen reader what the number is. */
+function Time({ value }: { value: string }) {
+  const { t } = useTexts()
+  return <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '2px', whiteSpace: 'nowrap', '& svg': { fontSize: 15 } }}><TimerIcon titleAccess={t('list.time')} />{value}</Box>
 }
 
 /** Everything that is left before the course can be used, with the way out beside it. */
@@ -156,6 +225,9 @@ function OpenBox({ drawing, problems, onKeepStraight, onKeepAllStraight }: Props
 /** Buttons under a row; the size of the theme is for dialogs. */
 const smallSx = { minHeight: 34, py: 0.25, px: 1.25, fontSize: 13 }
 
+/** A switch with an icon and a word beside it. */
+const switchSx = { mr: 0, ml: 0, [TOUCH]: { minHeight: FINGER_PX }, '& .MuiFormControlLabel-label': { display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 13, color: 'text.primary' } }
+
 const rowSx = (isSelected: boolean) => ({
   width: '100%', justifyContent: 'flex-start', textAlign: 'left', borderRadius: 1, px: 0.75, gap: 1, '&:hover': { bgcolor: 'rgba(25,118,210,0.06)' },
   '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '-2px' }, ...(isSelected && { bgcolor: '#EBF5FF' }),
@@ -182,18 +254,21 @@ function PointRow({ id, name, isSelected, onSelect, onMoveToCentre, onDelete, on
 
 /** A leg: what it goes along, its length, what is wrong with it; selected also its ways. */
 function LegRow(props: Props & { index: number; id: string; from: string; to: string; isSelected: boolean }) {
-  const { index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
+  const { speed, index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
   const texts = useTexts(), { t, km, nm } = texts
   const leg = drawing.legs[index], { lengthM, areas, breaches } = legs[index], look = LOOK[leg.along]
-  const isOpen = leg.state !== 'done'
+  const isOpen = leg.state !== 'done', heading = headingOf(leg)
   return (
     <Box sx={{ ml: 2, pl: 0.5, borderLeft: '4px solid', borderColor: isOpen ? 'grey.400' : look.color, bgcolor: isSelected ? '#F5FAFF' : undefined }}>
       <ButtonBase id={rowId('leg', id)} aria-expanded={isSelected} onClick={() => onSelect('leg', id)} sx={{ ...rowSx(isSelected), py: 0.5, minHeight: 44 }}>
         <Box component="span" sx={{ display: 'flex', color: isOpen ? 'grey.600' : look.color }}>{look.icon}</Box>
         <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
           <Typography component="span" variant="body2" sx={{ display: 'block', fontWeight: 700, color: 'text.primary', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{t('leg.name', { from, to })}</Typography>
-          <Typography component="span" variant="caption" sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.5, color: 'text.secondary', '& svg': { fontSize: 15 } }}>
-            {t(`along.${leg.along}`)}{leg.scenic && <><LayersClearIcon />{t('leg.scenic')}</>}
+          <Typography component="span" variant="caption" sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, color: 'text.secondary', '& svg': { fontSize: 15 } }}>
+            {t(`along.${leg.along}`)}
+            {heading !== null && <Fact icon={<ExploreIcon />}>{t('leg.heading', { degrees: String(heading).padStart(3, '0') })}</Fact>}
+            {speed !== null && !isOpen && <Time value={clock(secondsFor(lengthM, speed))} />}
+            {leg.scenic && <Fact icon={<LayersClearIcon />}>{t('leg.scenic')}</Fact>}
           </Typography>
         </Box>
         <Typography component="span" variant="caption" sx={{ flexShrink: 0, textAlign: 'right', color: 'text.primary', whiteSpace: 'nowrap' }}>{km(lengthM)}<br />{nm(lengthM)}</Typography>
@@ -210,7 +285,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
                 ? <Button size="small" startIcon={<HorizontalRuleIcon />} onClick={() => onKeepStraight(index)}>{t('leg.keepStraight')}</Button>
                 : (
                   <FormControlLabel
-                    sx={{ mr: 0, ml: 0, [TOUCH]: { minHeight: FINGER_PX }, '& .MuiFormControlLabel-label': { display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 13, color: 'text.primary' } }}
+                    sx={switchSx}
                     control={<Switch size="small" checked={leg.scenic} onChange={(_event, checked) => onScenic(checked)} />}
                     label={<><LayersClearIcon fontSize="small" />{t('leg.scenic')}</>}
                   />
@@ -218,7 +293,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
             </Stack>
           </>
         )}
-        {breaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)}
+        <Breaches breaches={breaches} />
         <LegAreas areas={areas} isWhole={isSelected} />
       </Box>
     </Box>

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DISCIPLINE_CONFIGS } from '@airq/shared-route-core'
 import { appendPoint, distanceM, EMPTY_DRAWING, movePoint, type LngLat } from '@airq/shared-route-network'
 import { I18nProvider } from '../../contexts/I18nContext'
 import { createDrawingStore } from '../drawingStore'
@@ -139,7 +140,7 @@ describe('the dictionaries', () => {
   it('have no text that nobody uses', () => {
     const code = Object.values(import.meta.glob('../**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true })).join('\n')
     // These are put together from two parts, such as `along.${what}`.
-    const composed = /^(along|breach|tour|airspace\.(forbidden|controlled|temporary|airfield|sport)$|rules\.(off|rally|precision|own|leg|legs|total|turn)$)/
+    const composed = /^(along|breach|count|sheet|tour|airspace\.(forbidden|controlled|temporary|airfield|sport)$|rules\.(off|rally|precision|own|leg|legs|total|turn)$|find\.(airport|airfield|military|ultralight|strip)$)/
     // `list.nextPoint.touch` goes in place of `list.nextPoint` for a finger.
     const used = (key: string) => composed.test(key) || code.includes(`'${key.replace(/\.touch$/, '')}'`)
     expect(Object.keys(drawingLocales.cz).filter((key) => !used(key))).toEqual([])
@@ -148,7 +149,7 @@ describe('the dictionaries', () => {
 
 describe('the way in', () => {
   const open = (props = {}) => render(
-    <I18nProvider><DrawingMode initial={EMPTY_DRAWING} photos={[]} discipline="rally" onDraft={() => {}} onApply={() => {}} onClose={() => {}} readData={smallNetwork().read} {...props} /></I18nProvider>,
+    <I18nProvider><DrawingMode initial={EMPTY_DRAWING} photos={[]} discipline="rally" corridorConfig={DISCIPLINE_CONFIGS.rally} onDraft={() => {}} onApply={() => {}} onClose={() => {}} readData={smallNetwork().read} {...props} /></I18nProvider>,
   )
 
   it('says that it is opening, then shows the drawing', async () => {

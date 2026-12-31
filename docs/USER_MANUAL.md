@@ -111,7 +111,8 @@ and so do the buttons above it later.
    straight. For legs over 100 km the search takes several seconds; you can go on drawing.
 3. A leg along a road or a river starts with **no corridor**. The switch at the leg turns the
    corridor on; along a very winding river its edges come out jagged.
-4. Drag a point to move it; **Esc** during the drag leaves it where it was. To insert a point,
+4. A point is a dot exactly at its place with the name beside it. Where names would cover each
+   other, a name appears when you zoom in. Drag a point to move it; **Esc** during the drag leaves it where it was. To insert a point,
    drag the plus that appears when the mouse is over a leg; on a phone tap the leg first.
    **Delete** removes the selected point. On a phone or with the keyboard you can also move the
    map and use **Add a point at the map centre** and **Move the point to the centre**. **Undo**
@@ -119,18 +120,39 @@ and so do the buttons above it later.
 5. Press **Use this course**. The app computes the corridors and gates and opens the map with
    the photos.
 
-- **Suggest** finds a more interesting course through your points. Legs you have chosen
-  yourself and legs from a file stay as they are, also a leg where you confirmed **Straight**.
-  Take the suggestion back with **Take back** in the message, or with **Undo**.
+- **Find an airfield** (the magnifier on the map) moves the map to an airfield by its name, a
+  village or its code, such as LKTB, and marks it until you close the search. The drawing of a new
+  competition opens where you drew last; only this browser remembers that.
+- **Corridors on the map** shows the corridors and gates in faint green while you draw, exactly
+  as the course will get them once it is used. They change while you drag a point, too. The
+  switch is above the list of legs and the browser remembers it. A leg whose way is still being
+  searched has no corridor yet.
+- **Headings and times for the map and the flight plan.** Straight legs show their true heading in
+  degrees, without wind and without magnetic variation; north is 360°. Legs along a road, a river
+  and the like have none. Type a **Ground speed** in knots above the list and every leg and the
+  whole course show the flight time in still air, turns not counted. Without a speed there are no
+  times. The browser remembers the speed; it is not stored with the competition or in the file.
+- **Follow the map** finds a more interesting course through your points along roads, rivers,
+  railways and power lines. First it only shows it: dashed on the map, and in a message how many
+  legs would change, how much longer the course would be and which legs would lose their corridor.
+  The course changes when you press **Use the suggestion**. Legs you have chosen yourself and legs
+  from a file stay as they are, also a leg where you confirmed **Straight**. Take a used suggestion
+  back in one step with **Undo**, or with **Take back** in the message.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
   precision flying or your own values. They are off at first, and they only comment on the
   course, they never forbid it.
 - **Airspace** is on the map from the start. The button chooses what the map shows. While you
-  are not adding points, a click on airspace lists all of it at that place, with the heights. Legs are
-  always checked against all of it: each leg says which airspace it crosses, and when there is
-  a lot, click the leg to see the whole list. Until airspace has loaded, the app says so. It is
+  are not adding points, a click on airspace lists all of it at that place, with the heights.
+  Airspace is an outline with a light band inside. Only the areas the course crosses or the mouse
+  is over are filled with a pattern, and **prohibited areas always**. Legs are checked against all
+  of it: each leg says how many areas it crosses, with the icon of the most serious kind and with
+  the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so. It is
   for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
   the map with the photos. The **Licences of the map data** are under the choice.
+- On a phone held upright the map has nearly the whole screen and the list of the course is a line
+  at the bottom. Pull it up or tap it: it opens to a half and then fully; with a keyboard use the
+  arrows. Tapping a point or a leg on the map opens it by itself. The tabs of the app are hidden
+  while you draw and come back after **Close**.
 - On a small screen the messages fold into one line; **Show** opens them.
 - The **?** button in the bar shows a short tour of this screen only while you are drawing.
 - The drawing is saved by itself. When you close it, the map and the start page remind you of

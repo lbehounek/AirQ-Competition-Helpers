@@ -67,9 +67,17 @@ new desktop release.
   With a mouse the next leg and its length are shown before the click, a plus on every leg
   inserts a point, and the way you point at stands out. Delete removes the selected point, Esc
   goes one step out and Enter ends adding. The question mark shows a short tour of this screen.
+  The corridors and gates are on the map while you draw, exactly as the course will get them.
+  Straight legs show their true heading, and with a ground speed typed in, all legs their time.
+  A point is a dot exactly at its place with the name beside it, and names do not cover each other.
+  On a phone the map has nearly the whole screen, and the list is a sheet you pull up.
+  "Find an airfield" moves the map there, and a new competition opens the drawing where you drew last.
+  "Follow the map" suggests ways for all legs, shows them first and says what they would change.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
+  Areas are outlined, and only prohibited ones and those the course crosses are filled, so the
+  map under them can be read; each area has its name on the screen once.
   In the drawing a click on airspace lists all of it at that place, and the choice of kinds
   lies over the list and never over the map.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change

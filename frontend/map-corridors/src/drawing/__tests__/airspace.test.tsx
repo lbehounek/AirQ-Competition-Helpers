@@ -4,7 +4,7 @@ import type { Airspace } from '@airq/shared-route-network'
 import { readAirspaceChoice } from '../../airspaceChoice/airspaceChoice'
 import { groupOf, inOrder, isOldAirspace } from '../airspace'
 import { offerPatterns, patternOf } from '../airspace/patterns'
-import { clickMap, fakeMap, resetFakeMap } from './support/fakeMap'
+import { clickMap, fakeMap, hoverMap, resetFakeMap } from './support/fakeMap'
 import { openDrawing, press, row, through } from './support/screen'
 import { A, airspaceOf, B, C, smallNetwork } from './support/smallNetwork'
 
@@ -14,14 +14,22 @@ beforeEach(() => { localStorage.clear(); resetFakeMap() })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); delete (window as { electronAPI?: unknown }).electronAPI })
 
 const FAILED = 'Letecké prostory se nezobrazují, data se nenačetla.'
-const areasOnMap = () => (fakeMap.sources.airspace as { features: { properties: { label: string } }[] }).features.map(({ properties }) => properties.label)
+type Drawn = { features: { properties: { label: string; pattern: string } }[] }
+const areasOnMap = () => (fakeMap.sources['airspace-names'] as Drawn).features.map(({ properties }) => properties.label)
+/** The areas filled with their pattern; the others are only outlined. */
+const filled = () => (fakeMap.sources['airspace-full'] as Drawn).features.map(({ properties }) => properties.pattern)
 
 describe('airspace', () => {
   it('is drawn on the map, named at the legs it lies on, and chosen by kind', async () => {
     openDrawing({ initial: through([A, B, C]) })
     const over = (name: string) => row(name).parentElement!
-    await waitFor(() => expect(over('SP → TP 1')).toHaveTextContent('LKR99 TEST GND – 4000 ft'))
-    expect(over('TP 1 → FP')).not.toHaveTextContent('LKR99')
+    // One line for each leg: how much there is, with the icon of the most serious kind.
+    await waitFor(() => expect(over('SP → TP 1')).toHaveTextContent('2 prostory'))
+    expect(over('SP → TP 1').querySelector('[data-testid="GppBadIcon"]')).not.toBeNull()
+    expect(over('SP → TP 1')).not.toHaveTextContent('LKR99')
+    expect(over('TP 1 → FP')).not.toHaveTextContent('prostor')
+    fireEvent.click(row('SP → TP 1'))
+    expect(over('SP → TP 1')).toHaveTextContent(/LKR99 TEST GND – 4000 ft.*DROP TEST GND – FL 95/)
     expect(areasOnMap()).toEqual(['LKR99 TEST\nGND – 4000 ft'])
     press('Letecké prostory')
     const picker = screen.getByRole('dialog', { name: 'Letecké prostory' })
@@ -83,13 +91,14 @@ describe('airspace', () => {
     openDrawing({ initial: through([A, B, C]) })
     const leg = row('SP → TP 1').parentElement!
     // Parachuting is not on the map at first, but the leg crosses it all the same.
+    fireEvent.click(row('SP → TP 1'))
     await waitFor(() => expect(leg).toHaveTextContent('DROP TEST GND – FL 95'))
     press('Letecké prostory')
     const picker = screen.getByRole('dialog', { name: 'Letecké prostory' })
     for (const box of within(picker).getAllByRole('checkbox', { checked: true })) fireEvent.click(box)
     expect(areasOnMap()).toEqual([])
     expect(leg).toHaveTextContent(/LKR99 TEST GND – 4000 ft.*DROP TEST GND – FL 95/)
-    expect(within(picker).getByText(/Úseky se kontrolují proti všem prostorům/)).toBeInTheDocument()
+    expect(within(picker).getByText(/úseky se kontrolují proti všem prostorům/)).toBeInTheDocument()
   })
 
   // 2026-12-31: LKPN ATZ consists of two parts; the panel gave both the same key and kept
@@ -101,28 +110,51 @@ describe('airspace', () => {
     network.files['airspace.json'] = JSON.stringify(files)
     openDrawing({ initial: through([A, B, C]) }, network)
     const leg = () => row('SP → TP 1').parentElement!
-    await waitFor(() => expect(leg()).toHaveTextContent('LKR99 TEST'))
+    await waitFor(() => expect(leg()).toHaveTextContent('2 prostory'))
+    fireEvent.click(row('SP → TP 1'))
     expect(leg().textContent!.match(/LKR99 TEST GND – 4000 ft/g)).toHaveLength(1)
     expect(leg()).toHaveTextContent('LKR99 TEST GND – FL 60')
     // The point goes to the other side of the area, so the leg no longer touches it.
     fireEvent.click(row('SP'))
     fakeMap.centre = C
     press('Přesunout bod na střed')
-    expect(leg()).not.toHaveTextContent('LKR99')
+    expect(leg()).not.toHaveTextContent(/LKR99|prostor/)
     expect(errors.mock.calls.filter(([text]) => String(text).includes('same key'))).toEqual([])
   })
 
-  it('of many areas is shortened at a leg until it is selected, but never what is forbidden', async () => {
+  it('of many areas is one line at a leg until it is selected, but the prohibited ones have their names', async () => {
     const network = smallNetwork(), [area] = airspaceOf('2026-12-01').areas
     const many = (kind: string) => [1, 2, 3, 4, 5].map((i) => ({ ...area, kind, name: `${kind} ${i}` }))
-    network.files['airspace.json'] = JSON.stringify({ ...airspaceOf('2026-12-01'), areas: [...many('P'), ...many('glide')] })
+    network.files['airspace.json'] = JSON.stringify({ ...airspaceOf('2026-12-01'), areas: [...many('glide'), ...many('P').slice(0, 2)] })
     openDrawing({ initial: through([A, B, C]) }, network)
     const leg = () => row('SP → TP 1').parentElement!
-    await waitFor(() => expect(leg()).toHaveTextContent(/P 5.*glide 1.*glide 2 GND – 4000 ft a další \(3\)/))
-    expect(leg()).not.toHaveTextContent('glide 3')
+    await waitFor(() => expect(leg()).toHaveTextContent(/7 prostorů, zákaz vletu: P 1, P 2$/))
     fireEvent.click(row('SP → TP 1'))
-    expect(leg()).toHaveTextContent('glide 5')
-    expect(leg()).not.toHaveTextContent('a další')
+    expect(leg()).toHaveTextContent(/P 1 GND – 4000 ft, P 2 .*glide 5/)
+  })
+
+  // 2026-12-31: the patterns of all areas together covered the map under them.
+  it('is filled only where the course crosses it, where the mouse is, and always when it is prohibited', async () => {
+    const network = smallNetwork(), [area] = airspaceOf('2026-12-01').areas
+    const at = (kind: string, west: number) => ({ ...area, kind, name: kind, ring: [[west, 50.3], [west + 0.1, 50.3], [west + 0.1, 50.4], [west, 50.4], [west, 50.3]] })
+    network.files['airspace.json'] = JSON.stringify({ ...airspaceOf('2026-12-01'), areas: [area, at('P', 15), at('CTR', 15.2), at('ATZ', 15.4), at('ATZ', 15.5)] })
+    openDrawing({ initial: through([A, B, C]) }, network)
+    // Outlined are all of them.
+    await waitFor(() => expect((fakeMap.sources.airspace as Drawn).features).toHaveLength(5))
+    expect(filled()).toEqual(['airspace-forbidden', 'airspace-forbidden'])
+    await hoverMap([15.25, 50.35])
+    expect(filled()).toEqual(['airspace-forbidden', 'airspace-forbidden', 'airspace-controlled'])
+    await hoverMap([15.25, 50.35], null, 'touch')
+    expect(filled()).toEqual(['airspace-forbidden', 'airspace-forbidden'])
+  })
+
+  // 2026-12-31: a broken rule had the same triangle and colour as airspace that is missing.
+  it('looks different from a broken rule', async () => {
+    openDrawing({ initial: { ...through([A, B, C]), rules: { kind: 'fai', discipline: 'rally' } } })
+    const [breach] = screen.getAllByTestId('breaches')
+    expect(breach.querySelector('[data-testid="GavelIcon"]')).not.toBeNull()
+    await waitFor(() => expect(row('SP → TP 1').parentElement).toHaveTextContent('2 prostory'))
+    expect(breach).not.toHaveTextContent('prostor')
   })
 
   it.each([
@@ -139,7 +171,7 @@ describe('airspace', () => {
     network.files['airspace.json'] = good
     press('Zkusit znovu')
     await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull())
-    expect(areasOnMap()).toHaveLength(1)
+    await waitFor(() => expect(areasOnMap()).toHaveLength(1))
   })
 
   // 2026-12-31: while the data were on their way, nothing said that the legs were not checked yet.
@@ -208,7 +240,7 @@ describe('airspace', () => {
     openDrawing({}, network)
     expect(await screen.findByText('Letecké prostory jsou staré, k 26. 3. 2020.')).toBeVisible()
     expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', address)
-    expect(areasOnMap()).toHaveLength(1)
+    await waitFor(() => expect(areasOnMap()).toHaveLength(1))
   })
 
   it('is old on the day after half a year, and when nobody knows how old it is', () => {
