@@ -106,7 +106,7 @@ describe('drawing a course', () => {
     press('Znovu')
     expect(count()).toBe(3)
     expect(button('Znovu')).toBeDisabled()
-    press('Pravidla')
+    press('Pravidla: vypnuto')
     press('Vlastní')
     fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Počet úseků, nejvýš' }), { key: 'z', ctrlKey: true })
     expect(count()).toBe(3)
@@ -121,6 +121,17 @@ describe('drawing a course', () => {
     press('Zpět')
     expect(latest().legs.map(({ along }) => along)).toEqual(['straight', 'straight'])
     expect(button('Zpět')).toBeDisabled()
+  })
+
+  it('says what a suggestion does, and takes it back from its own message', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C]) })
+    expect(button('Navrhnout')).toHaveAttribute('title', expect.stringMatching(/^Najde pro úseky.*body zůstanou/))
+    press('Navrhnout')
+    await screen.findByText(/^Návrh je hotový/)
+    press('Vrátit')
+    expect(latest().legs.map(({ along }) => along)).toEqual(['straight', 'straight'])
+    // Taken back, it has nothing more to say.
+    expect(screen.queryByText(/^Návrh je hotový/)).toBeNull()
   })
 
   // 2026-12-31: "Navrhnout" replaced legs chosen by hand, although the manual says it does not.
@@ -232,7 +243,7 @@ describe('drawing a course', () => {
     press(APPLY)
     const map = screen.getByRole('region', { name: /^Mapa pro kreslení/ }), list = screen.getByRole('list')
     expect([map, list].map((one) => one.closest('[inert]') !== null)).toEqual([true, true])
-    for (const name of ['Zpět', 'Znovu', 'Přidávat body', 'Navrhnout', 'Pravidla']) expect(button(name)).toBeDisabled()
+    for (const name of ['Zpět', 'Znovu', 'Přidávat body', 'Navrhnout', 'Pravidla: vypnuto']) expect(button(name)).toBeDisabled()
     // A point already held, or a key, gets past an inert map.
     clickMap(D)
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
@@ -274,11 +285,11 @@ describe('the keyboard alone', () => {
     expect(latest().points.map(({ at }) => at.map((degrees) => Number(degrees.toFixed(3))))).toEqual([[15.03, 50.05], [15.13, 50.05], [15.13, 50.15]])
     fireEvent.click(row('TP 1'))
     fakeMap.centre = B
-    press('Posunout na střed mapy')
+    press('Přesunout bod na střed')
     expect(latest().points[1].at).toEqual(B)
     fireEvent.click(row('SP → TP 1'))
     fireEvent.click(await offered(RIVER))
-    expect(said()).toMatch(/^Řeka, 10\s?km\. Úsek je teď bez koridoru/)
+    expect(said()).toMatch(/^Řeka, 10,0\s?km\. Úsek je teď bez koridoru/)
     press(APPLY)
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1))
   })
@@ -292,7 +303,7 @@ describe('a way that is not there', () => {
     fireEvent.click(await offered(RIVER))
     fireEvent.click(row('TP 1'))
     fakeMap.centre = D
-    press('Posunout na střed mapy')
+    press('Přesunout bod na střed')
     await waitFor(() => expect(opened.latest().legs[0].state).toBe('lost'))
     return opened
   }
@@ -344,7 +355,7 @@ describe('the searches', () => {
     const { latest } = openDrawing({ initial: through([A, B, C], { 0: WATER_LEG }) }, network)
     fireEvent.click(row('TP 1'))
     fakeMap.centre = D
-    press('Posunout na střed mapy')
+    press('Přesunout bod na střed')
     network.release()
     await waitFor(() => expect(latest().legs[0].state).toBe('lost'))
     expect(latest().legs[0].line).toEqual([A, D])
@@ -437,12 +448,12 @@ describe('the rules', () => {
   it('are off at first, and warn only when chosen', async () => {
     const { latest } = openDrawing({ initial: through([A, B, C]) })
     expect(screen.queryByText(/^Krátk/)).toBeNull()
-    press('Pravidla')
+    press('Pravidla: vypnuto')
     expect(button('Nehlídat')).toHaveAttribute('aria-pressed', 'true')
     press('Přesné létání')
     press('Hotovo')
     expect(latest().rules).toEqual({ kind: 'fai', discipline: 'precision' })
-    expect(screen.getByText(/^Krátká trať: 9 NM, nejméně 60/)).toBeVisible()
+    expect(screen.getByText(/^Krátká trať: 9,0 NM, nejméně 60/)).toBeVisible()
     // A warning is no obstacle.
     expect(button(APPLY)).toHaveAttribute('aria-disabled', 'false')
   })

@@ -4,7 +4,7 @@ import GppBadIcon from '@mui/icons-material/GppBad'
 import ParaglidingIcon from '@mui/icons-material/Paragliding'
 import RadarIcon from '@mui/icons-material/Radar'
 import ScheduleIcon from '@mui/icons-material/Schedule'
-import type { Airspace, AirspaceKind } from '@airq/shared-route-network'
+import { isInside, type Airspace, type AirspaceKind, type LngLat } from '@airq/shared-route-network'
 
 export type AirspaceGroup = 'forbidden' | 'controlled' | 'temporary' | 'airfield' | 'sport'
 
@@ -25,6 +25,15 @@ export const FIRST_GROUPS: readonly AirspaceGroup[] = ['forbidden', 'controlled'
 export const groupOf = (area: Airspace): AirspaceGroup => ALL_GROUPS.find((group) => GROUPS[group].kinds.includes(area.kind)) ?? 'forbidden'
 
 export const limitsOf = ({ from, to }: Airspace) => `${from} – ${to}`
+
+/** An area in words, by which two of them are told apart. */
+export const textOf = (area: Airspace) => `${area.name} ${limitsOf(area)}`
+
+/** Each area once: one can consist of two parts with the same name and limits, such as LKPN ATZ. */
+export const distinct = (areas: readonly Airspace[]) => [...new Map(areas.map((area) => [textOf(area), area])).values()]
+
+/** The areas at a place, each once and in their given order. */
+export const areasAt = (at: LngLat, areas: readonly Airspace[]): Airspace[] => distinct(areas.filter(({ ring }) => isInside(at, ring)))
 
 /** Areas with the ones that matter most first, and those that reach the ground before those above. */
 export function inOrder(areas: readonly Airspace[]): Airspace[] {

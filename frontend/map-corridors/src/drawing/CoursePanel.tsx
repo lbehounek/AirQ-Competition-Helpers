@@ -18,9 +18,8 @@ import WrongLocationIcon from '@mui/icons-material/WrongLocation'
 import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breach, type CourseDrawing, type LegOption, type LngLat, type OpenLeg } from '@airq/shared-route-network'
 import { LegAreas } from './airspace/LegAreas'
 import { Line } from './Line'
-import { BESIDE } from './layout'
+import { BESIDE, FINGER_PX, TOUCH } from './layout'
 import { LOOK } from './look'
-import { TOUCH } from './CourseMap'
 import { useTexts } from './texts'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
@@ -60,6 +59,8 @@ interface Props {
   onMoveToCentre: (id: string) => void
   onDelete: (id: string) => void
   onChoose: (offer: Offer) => void
+  /** A way is pointed at, so that the map can show which one it is; null when no more. */
+  onHint: (along: Offer['along'] | null) => void
   onInsert: () => void
   onScenic: (scenic: boolean) => void
   onKeepStraight: (leg: number) => void
@@ -153,7 +154,7 @@ function OpenBox({ drawing, problems, onKeepStraight, onKeepAllStraight }: Props
 }
 
 /** Buttons under a row; the size of the theme is for dialogs. */
-const smallSx = { minHeight: 34, py: 0.25, px: 1.25, fontSize: 13, [TOUCH]: { minHeight: 40 } }
+const smallSx = { minHeight: 34, py: 0.25, px: 1.25, fontSize: 13 }
 
 const rowSx = (isSelected: boolean) => ({
   width: '100%', justifyContent: 'flex-start', textAlign: 'left', borderRadius: 1, px: 0.75, gap: 1, '&:hover': { bgcolor: 'rgba(25,118,210,0.06)' },
@@ -166,13 +167,13 @@ function PointRow({ id, name, isSelected, onSelect, onMoveToCentre, onDelete, on
   const aims = { onFocus: () => onAiming(true), onBlur: () => onAiming(false), onMouseEnter: () => onAiming(true), onMouseLeave: () => onAiming(false) }
   return (
     <>
-      <ButtonBase id={rowId('point', id)} aria-expanded={isSelected} onClick={() => onSelect('point', id)} sx={{ ...rowSx(isSelected), minHeight: 32, [TOUCH]: { minHeight: 40 } }}>
+      <ButtonBase id={rowId('point', id)} aria-expanded={isSelected} onClick={() => onSelect('point', id)} sx={{ ...rowSx(isSelected), minHeight: 32, [TOUCH]: { minHeight: FINGER_PX } }}>
         <Box component="span" sx={{ px: 1, py: '1px', borderRadius: '14px', border: '2px solid #1565c0', bgcolor: isSelected ? '#1565c0' : '#fff', color: isSelected ? '#fff' : '#0d47a1', font: '700 12px Inter, Roboto, Arial, sans-serif', maxWidth: '100%', overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center', gap: '3px', '& svg': { fontSize: 14, ml: '-3px' } }}><PlaceIcon />{name}</Box>
       </ButtonBase>
       {isSelected && (
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1, pl: 1, py: 0.5 }}>
           <Button size="small" variant="outlined" sx={smallSx} startIcon={<FilterCenterFocusIcon />} onClick={() => onMoveToCentre(id)} {...aims}>{t('point.move')}</Button>
-          <Button size="small" variant="outlined" color="error" sx={smallSx} startIcon={<DeleteIcon />} onClick={() => onDelete(id)}>{t('point.delete')}</Button>
+          <Button size="small" variant="outlined" color="error" sx={smallSx} startIcon={<DeleteIcon />} title="Delete" onClick={() => onDelete(id)}>{t('point.delete')}</Button>
         </Stack>
       )}
     </>
@@ -201,7 +202,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
         {isOpen && <Line icon={REASON_ICON[leg.state]} color={leg.state === 'searching' ? 'text.secondary' : 'warning.dark'}>{reasonOf(leg, texts)}</Line>}
         {isSelected && (
           <>
-            <Offers {...offers} leg={leg} from={from} to={to} onChoose={props.onChoose} onRetry={props.onRetry} />
+            <Offers {...offers} leg={leg} from={from} to={to} onChoose={props.onChoose} onHint={props.onHint} onRetry={props.onRetry} />
             {note && <Line icon={<InfoOutlinedIcon />} color="info.dark">{note}</Line>}
             <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, py: 0.5 }}>
               <Button size="small" variant="outlined" sx={smallSx} startIcon={<AddLocationAltIcon />} onClick={onInsert}>{t('leg.insert')}</Button>
@@ -209,7 +210,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
                 ? <Button size="small" startIcon={<HorizontalRuleIcon />} onClick={() => onKeepStraight(index)}>{t('leg.keepStraight')}</Button>
                 : (
                   <FormControlLabel
-                    sx={{ mr: 0, ml: 0, '& .MuiFormControlLabel-label': { display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 13, color: 'text.primary' } }}
+                    sx={{ mr: 0, ml: 0, [TOUCH]: { minHeight: FINGER_PX }, '& .MuiFormControlLabel-label': { display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 13, color: 'text.primary' } }}
                     control={<Switch size="small" checked={leg.scenic} onChange={(_event, checked) => onScenic(checked)} />}
                     label={<><LayersClearIcon fontSize="small" />{t('leg.scenic')}</>}
                   />
@@ -224,8 +225,17 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
   )
 }
 
+/** Whether the focus came by the keyboard; a click focuses the button as well, but the mouse says by itself where it is. */
+function isFocusVisible(element: Element): boolean {
+  try {
+    return element.matches(':focus-visible')
+  } catch {
+    return false // a browser that does not know it
+  }
+}
+
 /** The ways a leg can go, each with its length; the chosen one is filled with its colour. */
-function Offers({ offers, state, leg, from, to, onChoose, onRetry }: OffersView & { leg: CourseDrawing['legs'][number]; from: string; to: string; onChoose: (offer: Offer) => void; onRetry?: () => void }) {
+function Offers({ offers, state, leg, from, to, onChoose, onHint, onRetry }: OffersView & { onHint: Props['onHint']; leg: CourseDrawing['legs'][number]; from: string; to: string; onChoose: (offer: Offer) => void; onRetry?: () => void }) {
   const { t, km } = useTexts()
   /** What the length on the button does not say: how much of it follows nothing. Empty when it is next to nothing. */
   const gapOf = ({ lengthM, gapM }: Offer) => (gapM > 200 ? t('leg.gap', { length: km(lengthM), gap: km(gapM) }) : '')
@@ -240,10 +250,14 @@ function Offers({ offers, state, leg, from, to, onChoose, onRetry }: OffersView 
             // chosen way has it written under the buttons.
             <Tooltip key={offer.along} title={isOn ? '' : gapOf(offer)} describeChild>
               <Chip
-                icon={icon} label={`${t(`along.${offer.along}`)} ${km(offer.lengthM)}`} aria-pressed={isOn} onClick={() => onChoose(offer)} variant={isOn ? 'filled' : 'outlined'}
+                icon={icon} label={`${t(`along.${offer.along}`)} ${km(offer.lengthM)}`} aria-pressed={isOn} onClick={() => onChoose(offer)}
+                // Not for a finger, which leaves only when it touches something else.
+                onPointerEnter={(event) => { if (event.pointerType !== 'touch') onHint(offer.along) }} onPointerLeave={() => onHint(null)}
+                onFocus={(event) => { if (isFocusVisible(event.currentTarget)) onHint(offer.along) }} onBlur={() => onHint(null)}
+                variant={isOn ? 'filled' : 'outlined'}
                 sx={{
                   fontWeight: 600, borderColor: color, color: isOn ? '#fff' : color, bgcolor: isOn ? color : '#fff', '& .MuiChip-icon': { color: 'inherit' },
-                  '&&:hover, &&:focus-visible': { bgcolor: isOn ? color : `${color}22` }, '&&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '1px' }, [TOUCH]: { height: 38, borderRadius: '19px', fontSize: 12.5, '& .MuiChip-icon': { fontSize: 19, ml: '6px', mr: '-6px' }, '& .MuiChip-label': { px: 1 } },
+                  '&&:hover, &&:focus-visible': { bgcolor: isOn ? color : `${color}22` }, '&&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '1px' }, [TOUCH]: { height: FINGER_PX, borderRadius: '22px', fontSize: 12.5, '& .MuiChip-icon': { fontSize: 19, ml: '6px', mr: '-6px' }, '& .MuiChip-label': { px: 1 } },
                 }}
               />
             </Tooltip>

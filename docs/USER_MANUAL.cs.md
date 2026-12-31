@@ -95,29 +95,36 @@ mapa a později tlačítka v liště nad ní.
 #### Kreslení trati
 
 1. Stiskněte **Nakreslit trať** a klikejte do mapy: SP, otočné body, FP. Názvy bodů
-   doplňuje aplikace sama.
+   doplňuje aplikace sama. S myší vidíte už před kliknutím, jak dlouhý další úsek bude.
+   Přidávání skončíte klávesou **Enter** nebo **Esc**, nebo tlačítkem **Přidávat body**.
 2. Klikněte na úsek a vyberte, kudy vede: **Rovně**, **Silnice**, **Polní cesta**,
    **Železnice**, **Řeka**, **Vysoké napětí** nebo **Kombinace**. Všechny možnosti vidíte
-   najednou v mapě a u každé hned délku. Data máme jen pro Česko, jinde vede úsek rovně.
-   U úseků nad 100 km trvá hledání několik sekund; mezitím můžete kreslit dál.
+   najednou v mapě a u každé hned délku. Když na některou najedete myší, v mapě se zvýrazní.
+   Data máme jen pro Česko, jinde vede úsek rovně. U úseků nad 100 km trvá hledání několik
+   sekund; mezitím můžete kreslit dál.
 3. Úsek podél silnice nebo řeky je na začátku **bez koridoru**. Koridor mu zapnete
    přepínačem u úseku; u hodně klikaté řeky vyjde koridor s roztřepenými okraji.
-4. Bod posunete tažením. Na telefonu nebo klávesnicí posuňte mapu a použijte **Přidat bod
-   doprostřed mapy** a **Posunout na střed mapy**. Každý krok vrátí **Zpět** (Ctrl+Z).
+4. Bod posunete tažením, klávesa **Esc** při tažení ho nechá, kde byl. Nový bod vložíte do
+   úseku tažením za plus, které se ukáže po najetí myší na čáru; na telefonu na úsek nejdřív
+   klepněte. Vybraný bod smaže klávesa **Delete**. Na telefonu nebo klávesnicí můžete také
+   posunout mapu a použít **Přidat bod doprostřed mapy** a **Přesunout bod na střed**. Každý
+   krok vrátí **Zpět** (Ctrl+Z).
 5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
 
 - **Navrhnout** najde pro vaše body zajímavější trať. Úseky, které jste vybrali sami, a
   úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého jste potvrdili **Rovně**.
-  Návrh vrátíte tlačítkem **Zpět**.
+  Návrh vrátíte tlačítkem **Vrátit** ve zprávě, nebo **Zpět**.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
   nikdy nezakážou.
-- **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže. Úseky se
-  kontrolují vždy proti všem: u úseku stojí, kterými prochází, a když jich je hodně, celý
-  seznam uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace to píše. Slouží jen
-  pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
+- **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže. Když
+  zrovna nepřidáváte body, kliknutí na prostor v mapě vypíše všechny, které na tom místě jsou,
+  i s výškami. Úseky se kontrolují vždy proti všem: u úseku stojí, kterými prochází, a když
+  jich je hodně, celý seznam uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
+  to píše. Slouží jen pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
   Pod výběrem jsou také **Licence mapových dat**.
 - Na malé obrazovce se zprávy složí do jednoho řádku, celé je ukáže **Zobrazit**.
+- Tlačítko **?** v horní liště ukáže při kreslení krátkou prohlídku jen k této obrazovce.
 - Kreslení se ukládá samo. Když ho zavřete, mapa i úvodní stránka připomenou **rozkreslenou
   trať** a můžete pokračovat jindy.
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Link, Stack, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
-import GavelIcon from '@mui/icons-material/Gavel'
+import CopyrightIcon from '@mui/icons-material/Copyright'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { useTexts } from '../texts'
 
@@ -21,7 +21,7 @@ export function Licences({ read }: { read: () => Promise<string> }) {
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
-      <Button size="small" startIcon={<GavelIcon />} aria-haspopup="dialog" onClick={() => setOpen(true)} sx={{ alignSelf: 'flex-start', minHeight: 36 }}>{t('licences.title')}</Button>
+      <Button size="small" startIcon={<CopyrightIcon />} aria-haspopup="dialog" onClick={() => setOpen(true)} sx={{ alignSelf: 'flex-start', minHeight: 36 }}>{t('licences.title')}</Button>
       {isOpen && (
         <Dialog open onClose={close} maxWidth="sm" fullWidth aria-labelledby="licences-title">
           <DialogTitle id="licences-title">{t('licences.title')}</DialogTitle>

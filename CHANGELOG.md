@@ -49,9 +49,14 @@ new desktop release.
   combination of them. Lengths are shown at once. The data cover Czechia, and the Windows app
   has them inside. The drawing is saved with every step and can be finished another day.
   The ways are searched beside the page, so you can go on drawing while a long leg is searched.
+  With a mouse the next leg and its length are shown before the click, a plus on every leg
+  inserts a point, and the way you point at stands out. Delete removes the selected point, Esc
+  goes one step out and Enter ends adding. The question mark shows a short tour of this screen.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
+  In the drawing a click on airspace lists all of it at that place, and the choice of kinds
+  lies over the list and never over the map.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change
   does: photos outside the corridor or at another point, distances on the answer sheet, the
   start of set 2, names of photos and sheet titles that no longer fit. Photos stay where they

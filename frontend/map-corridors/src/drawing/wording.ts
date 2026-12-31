@@ -21,15 +21,15 @@ export type RuleSet = 'off' | Discipline | 'own'
 /** Which of them is chosen. */
 export const setOf = (rules: ChosenRules | null): RuleSet => (!rules ? 'off' : rules.kind === 'own' ? 'own' : rules.discipline)
 
-/** The name of the chosen rules. */
-export const rulesName = (rules: ChosenRules, t: DrawingTexts['t']) => t(`rules.${setOf(rules)}` satisfies TextKey)
+/** The name of the chosen rules, or that there are none. */
+export const rulesName = (rules: ChosenRules | null, t: DrawingTexts['t']) => (rules ? t(`rules.${setOf(rules)}` satisfies TextKey) : t('rules.none'))
 
 /** What is wrong, in words. */
-export function tell(breach: Breach, { t, number }: DrawingTexts): string {
+export function tell(breach: Breach, { t, number, miles }: DrawingTexts): string {
   if (breach.rule === 'straightOnly') return t('breach.straightOnly')
-  // A turn in whole degrees: nobody flies tenths of them.
-  const value = breach.rule === 'turnMax' ? Math.round(breach.value) : breach.value
-  return t(`breach.${breach.rule}`, { value: number(value), limit: number(breach.limit) })
+  // A length as in the list beside it; a turn in whole degrees: nobody flies tenths of them.
+  const value = breach.rule === 'turnMax' ? number(Math.round(breach.value)) : breach.rule.endsWith('Nm') ? miles(breach.value) : number(breach.value)
+  return t(`breach.${breach.rule}`, { value, limit: number(breach.limit) })
 }
 
 /** Whether two choices say the same, so that opening and closing the window is no step. */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, CircularProgress, Paper, Typography } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, Paper, Typography, type SxProps } from '@mui/material'
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import CheckIcon from '@mui/icons-material/Check'
@@ -15,12 +15,13 @@ import {
 } from '@airq/shared-route-network'
 import { MapStyleSelector } from '../components/MapStyleSelector'
 import { useMapStyle } from '../hooks/useMapStyle'
-import { AirspaceButton, FIRST_GROUPS, groupOf, inOrder, useAirspace, useAirspaceNotice, type AirspaceGroup } from './airspace'
+import { AirspaceChoice, AirspaceIcon, areasAt, FIRST_GROUPS, groupOf, inOrder, useAirspace, useAirspaceNotice, type AirspaceGroup } from './airspace'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
 import { CoursePanel, type LegView, type Offer, type OffersView } from './CoursePanel'
-import { BESIDE, ROOM } from './layout'
+import { interpretDrawingKey, type DrawingKey } from './drawingKeys'
+import { BESIDE, FINGER_BUTTONS, ROOM } from './layout'
 import type { LegEnds } from './legSearcher'
 import { RulesDialog } from './RulesDialog'
 import { useTexts } from './texts'
@@ -31,6 +32,9 @@ import { isSameRules, OPEN_BOX, reasonOf, rowId, rulesName } from './wording'
 
 /** The selected row. A leg is known by the point it starts in, because its number changes. */
 type Selected = { kind: 'point'; id: string } | { kind: 'leg'; id: string; at?: LngLat }
+
+/** A button that is pointed at in the list of ways; it belongs to one leg. */
+interface Hint { leg: string; along: Offer['along'] }
 
 const isSamePlace = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1]
 const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: points[leg].at, to: points[leg + 1].at })
@@ -46,9 +50,14 @@ export default function DrawingScreen({
   const [selected, setSelected] = useState<Selected | null>(null)
   const [aiming, setAiming] = useState(false)
   const [note, setNote] = useState<string | null>(null)
-  const [message, setMessage] = useState<{ severity: 'info' | 'error'; text: string } | null>(null)
+  const [message, setMessage] = useState<{ severity: 'info' | 'error'; text: string; canTakeBack?: boolean } | null>(null)
   const [said, setSaid] = useState('')
   const [isRulesOpen, setRulesOpen] = useState(false)
+  /** The choice of airspace lies over the list of the course, never over the map it changes. */
+  const [isAirspaceOpen, setAirspaceOpen] = useState(false)
+  /** The place whose airspace the card on the map lists. */
+  const [askedAt, setAskedAt] = useState<LngLat | null>(null)
+  const [hint, setHint] = useState<Hint | null>(null)
   const [suggesting, setSuggesting] = useState<{ legs: readonly LegEnds[] } | null>(null)
   const [busy, setBusy] = useState<'applying' | 'reloading' | null>(null)
   const airspace = useAirspace(readData)
@@ -56,6 +65,7 @@ export default function DrawingScreen({
   const [styleId, setStyleId, styles] = useMapStyle({ preferredId: mapStyleId, onChange: onMapStyleChange ?? (() => {}) })
   const map = useRef<CourseMapHandle>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const airspaceButton = useRef<HTMLButtonElement>(null)
   /** Where the focus goes after the next render: to what was just edited. */
   const focusNext = useRef<string | null>(null)
 
@@ -65,10 +75,19 @@ export default function DrawingScreen({
   const selectedPoint = selected?.kind === 'point' && indexOf(selected.id) >= 0 ? selected.id : null
   const leg = drawing.legs[selectedLeg] as CourseDrawing['legs'][number] | undefined
 
+  /** Select a row, or nothing. What was open over the list or the map belonged to what was done before. */
+  const select = (next: Selected | null) => {
+    setSelected(next)
+    setAskedAt(null)
+    if (next) setAirspaceOpen(false)
+  }
+
   // ---- What the panel and the map show about the legs
   const areas = useMemo(() => inOrder(airspace.file?.areas ?? []), [airspace.file])
   /** Only the map can leave some out. A leg that hides one it crosses would be read as a leg that crosses none. */
   const drawnAreas = useMemo(() => areas.filter((area) => groups.includes(groupOf(area))), [areas, groups])
+  /** All of them, also of kinds the map does not show: nobody must read the card as "nothing else is here". */
+  const asked = useMemo(() => (askedAt ? { at: askedAt, areas: areasAt(askedAt, areas) } : null), [askedAt, areas])
   const measured = useMemo(() => drawing.legs.map(({ line }) => measureLeg(line)), [drawing.legs])
   const crossed = useMemo(() => drawing.legs.map(({ line }) => areasOnTheWay(line, areas)), [drawing.legs, areas])
   const isSettled = drawing.legs.every(({ state }) => state === 'done')
@@ -84,6 +103,7 @@ export default function DrawingScreen({
   useEffect(() => { worker.want(JSON.parse(wantedKey) as LegEnds[]) }, [worker, wantedKey])
   const found = active ? worker.offers(active) : undefined
   const offers = offersOf(drawing, selectedLeg, initial, found?.options)
+  const hinted = hint && hint.leg === selected?.id ? offers.find(({ along }) => along === hint.along) ?? null : null
   const offersView: OffersView = {
     offers,
     state: found ? (found.hasData ? 'known' : 'abroad') : active && worker.hasFailed(active) ? 'failed' : 'searching',
@@ -91,7 +111,7 @@ export default function DrawingScreen({
 
   // ---- Saying what happened
   /** An alert, so screen readers say it by themselves; the next edit takes it away. */
-  const tellUser = (severity: 'info' | 'error', text: string) => setMessage({ severity, text })
+  const tellUser = (severity: 'info' | 'error', text: string, canTakeBack = false) => setMessage({ severity, text, canTakeBack })
   const latestTexts = useRef(texts)
   useEffect(() => { latestTexts.current = texts })
   useEffect(() => {
@@ -141,25 +161,27 @@ export default function DrawingScreen({
     const id = newPointId(), last = drawing.points.at(-1)
     edit((now) => appendPoint(now, { id, at }), t('say.added', { name: drawing.points.length ? 'FP' : 'SP' }))
     // The ways of the new leg are what the user wants to see next.
-    setSelected(last ? { kind: 'leg', id: last.id } : null)
+    select(last ? { kind: 'leg', id: last.id } : null)
   }
   const move = (id: string, at: LngLat) => {
-    if (edit((now) => movePoint(now, id, at), t('say.moved', { name: names[indexOf(id)] }))) setSelected({ kind: 'point', id })
+    if (edit((now) => movePoint(now, id, at), t('say.moved', { name: names[indexOf(id)] }))) select({ kind: 'point', id })
   }
   const insertInto = (index: number, at: LngLat, withFocus: boolean) => {
     const id = newPointId()
     if (!edit((now) => insertPoint(now, index + 1, { id, at }))) return
     setSaid(t('say.added', { name: pointNames(store.get().present)[index + 1] }))
-    setSelected({ kind: 'point', id })
+    select({ kind: 'point', id })
     if (withFocus) focusNext.current = rowId('point', id)
   }
-  const remove = (id: string) => {
+  /** `withFocus`: the focus was in the list, so it goes on to the neighbour and not to the top of the page. */
+  const remove = (id: string, withFocus: boolean) => {
     const index = indexOf(id), neighbour = drawing.points[index - 1] ?? drawing.points[index + 1]
     if (!edit((now) => removePoint(now, id), t('say.deleted', { name: names[index] }))) return
-    setSelected(null)
-    if (neighbour) focusNext.current = rowId('point', neighbour.id)
+    select(null)
+    if (neighbour && withFocus) focusNext.current = rowId('point', neighbour.id)
   }
   const choose = (offer: Offer) => {
+    setHint(null)
     const { present } = store.get(), wasScenic = leg?.scenic
     const take = (now: CourseDrawing) => chooseWay(now, selectedLeg, offer, found?.dataVersion)
     if (offer.along === leg?.along && isSameCourse(take(present), present)) {
@@ -176,7 +198,7 @@ export default function DrawingScreen({
   const straighten = (index: number) => {
     const { id } = drawing.points[index]
     if (!edit((now) => keepStraight(now, index), `${t('along.straight')}. ${t('leg.corridorNow')}`)) return
-    setSelected({ kind: 'leg', id })
+    select({ kind: 'leg', id })
     setNote(t('leg.corridorNow'))
     focusNext.current = rowId('leg', id)
   }
@@ -189,19 +211,43 @@ export default function DrawingScreen({
     setNote(null)
     setSaid(latestTexts.current.t(direction === 'undo' ? 'say.undone' : 'say.redone'))
   }, [store])
+  const setAddingTo = (isOn: boolean) => {
+    setAdding(isOn)
+    setAskedAt(null)
+    if (!isOn) setSaid(t('say.addingEnded'))
+  }
+  const closeAirspace = () => {
+    setAirspaceOpen(false)
+    airspaceButton.current?.focus()
+  }
+  /** One step out: what is open over the drawing, then the selection, then adding points. */
+  const escape = () => {
+    if (askedAt) setAskedAt(null)
+    else if (isAirspaceOpen) closeAirspace()
+    else if (selected) select(null)
+    else if (adding) setAddingTo(false)
+  }
+  /** Do what a key means; false when it means nothing now, and then the browser may have it. */
+  const press = (key: DrawingKey, target: EventTarget | null): boolean => {
+    if (busy) return false
+    if (key === 'undo' || key === 'redo') step(key)
+    else if (key === 'escape') escape()
+    else if (key === 'finish' && adding) setAddingTo(false)
+    else if (key === 'delete' && selectedPoint) remove(selectedPoint, target instanceof Node && panel.current!.contains(target))
+    else return false
+    return true
+  }
+  const latestPress = useRef(press)
+  useEffect(() => { latestPress.current = press })
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-      const key = event.key.toLowerCase(), target = event.target instanceof HTMLElement ? event.target : null
-      const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
-      // In a field these keys belong to its text, and an open window hides the drawing.
-      if (!direction || target?.closest('input:not([type=checkbox]), textarea, [role="dialog"]')) return
-      event.preventDefault()
-      step(direction)
+      // The tour covers the screen; its keys are its own.
+      const key = document.body.classList.contains('driver-active') ? null : interpretDrawingKey(event)
+      if (key && latestPress.current(key, event.target)) event.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [step])
+  }, [])
 
   // ---- Longer work
   const suggestion = useRef<object | null>(null)
@@ -230,7 +276,7 @@ export default function DrawingScreen({
       return isThere ? suggestWay(made, at, way, known[i]?.dataVersion) : made
     }, now))
     const outcome = t(isChanged ? 'suggest.done' : 'suggest.same')
-    tellUser('info', kept.some(Boolean) ? `${outcome} ${t('suggest.kept')}` : outcome)
+    tellUser('info', kept.some(Boolean) ? `${outcome} ${t('suggest.kept')}` : outcome, isChanged)
   }
   useEffect(() => () => { suggestion.current = null }, [])
 
@@ -291,17 +337,22 @@ export default function DrawingScreen({
           {t('suggest.working', { done: suggesting.legs.filter((ends) => worker.offers(ends) || worker.hasFailed(ends)).length, all: suggesting.legs.length })}
         </Notice>
       )}
-      {message && <Notice severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Notice>}
+      {message && (
+        // The next step takes the message away, so its button always takes back what it talks about.
+        <Notice severity={message.severity} onClose={() => setMessage(null)} action={message.canTakeBack && <Button size="small" color="inherit" startIcon={<UndoIcon />} onClick={() => step('undo')}>{t('suggest.takeBack')}</Button>}>
+          {message.text}
+        </Notice>
+      )}
     </>
   )
 
   return (
-    <Box sx={{ ...ROOM, height: '100%', width: '100%', minHeight: 0, minWidth: 0 }}>
+    <Box sx={{ ...ROOM, ...FINGER_BUTTONS, height: '100%', width: '100%', minHeight: 0, minWidth: 0 }}>
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#fff', color: 'text.primary' }}>
         <ToolBar ends={(
           <>
             <Tool
-              isMain label={t(busy === 'applying' ? 'bar.applying' : initial.course === null ? 'bar.apply' : 'bar.applyChange')}
+              isMain data-tour="draw-use" label={t(busy === 'applying' ? 'bar.applying' : initial.course === null ? 'bar.apply' : 'bar.applyChange')}
               icon={busy === 'applying' ? <CircularProgress size={18} color="inherit" /> : <CheckIcon />}
               // Not `disabled`: pressing it leads to the list of what is left.
               aria-disabled={problems.length > 0 || busy !== null} onClick={() => void apply()}
@@ -309,50 +360,69 @@ export default function DrawingScreen({
             <Tool name="close" icon={<CloseIcon />} label={t('bar.close')} title={t('bar.closeHint')} disabled={busy !== null} onClick={onClose} />
           </>
         )}>
-          <Tool icon={<AddLocationAltIcon />} label={t('bar.add')} isOn={adding} aria-pressed={adding} disabled={busy !== null} onClick={() => setAdding(!adding)} />
+          <Tool icon={<AddLocationAltIcon />} label={t('bar.add')} title={t('bar.addHint')} data-tour="draw-add" isOn={adding} aria-pressed={adding} disabled={busy !== null} onClick={() => setAddingTo(!adding)} />
           <Tool icon={<UndoIcon />} label={t('bar.undo')} title="Ctrl+Z" disabled={!canUndo || busy !== null} onClick={() => step('undo')} />
           <Tool icon={<RedoIcon />} label={t('bar.redo')} title="Ctrl+Shift+Z" disabled={!canRedo || busy !== null} onClick={() => step('redo')} />
-          <Tool icon={<AutoAwesomeIcon />} label={t('bar.suggest')} disabled={!drawing.legs.length || suggesting !== null || busy !== null} onClick={() => void suggestCourse()} />
-          <AirspaceButton airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} button={(props) => <Tool {...props} />} />
+          <Tool icon={<AutoAwesomeIcon />} label={t('bar.suggest')} title={t('bar.suggestHint')} disabled={!drawing.legs.length || suggesting !== null || busy !== null} onClick={() => void suggestCourse()} />
           <Tool
-            icon={<GavelIcon />} label={t('bar.rules')} detail={drawing.rules ? `: ${rulesName(drawing.rules, t)}` : undefined}
+            ref={airspaceButton} icon={<AirspaceIcon airspace={airspace} />} label={t('bar.airspace')} isOn={isAirspaceOpen}
+            aria-haspopup="dialog" aria-expanded={isAirspaceOpen} onClick={() => setAirspaceOpen(!isAirspaceOpen)}
+          />
+          <Tool
+            icon={<GavelIcon />} label={t('bar.rules')} detail={`: ${rulesName(drawing.rules, t)}`}
             isOn={drawing.rules !== null} aria-haspopup="dialog" disabled={busy !== null} onClick={() => setRulesOpen(true)}
           />
         </ToolBar>
         {/* The cursor belongs to an element that is not inert itself. */}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', cursor: busy ? 'progress' : undefined, [BESIDE]: { flexDirection: 'row' } }}>
-          <Box inert={busy !== null} sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' } }}>
+          <Box inert={busy !== null} data-tour="draw-map" sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' } }}>
             <CourseMap
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? []} airspace={drawnAreas} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
-              onPlace={(at) => { if (adding) addPoint(at); else setSelected(null) }}
+              offered={found?.options ?? NOTHING} hinted={hinted} airspace={drawnAreas} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              onPlace={(at) => {
+                if (adding) return addPoint(at)
+                select(null)
+                // Of an area that is not drawn there is nothing to click.
+                if (areasAt(at, drawnAreas).length) setAskedAt(at)
+              }}
               onAddAtCentre={() => { const at = map.current?.centre(); if (at) addPoint(at) }}
-              onPickLeg={(index, at) => { setNote(null); setSelected({ kind: 'leg', id: drawing.points[index].id, at }) }}
-              onPickPoint={(id) => { setNote(null); setSelected({ kind: 'point', id }) }}
-              onMove={move} onInsert={(at) => insertInto(selectedLeg, at, false)}
+              onPickLeg={(index, at) => { setNote(null); select({ kind: 'leg', id: drawing.points[index].id, at }) }}
+              onPickPoint={(id) => { setNote(null); select({ kind: 'point', id }) }}
+              onMove={move} onInsert={(leg, at) => insertInto(leg, at, false)}
               notices={airspaceNotice ? [airspaceNotice] : []}
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
             />
           </Box>
-          <Paper ref={panel} inert={busy !== null} square elevation={3} sx={{ position: 'relative', flex: '43 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', zIndex: 2, borderRadius: 0, [BESIDE]: { flex: '0 0 min(400px, 46%)' } }}>
-            <CoursePanel
-              drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? 'known' : airspace.failure ? 'missing' : 'loading'}
-              totalM={measured.reduce((sum, { lengthM }) => sum + lengthM, 0)} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
-              onSelect={(kind, id) => {
-                setNote(null)
-                setSelected(selected?.kind === kind && selected.id === id ? null : { kind, id })
-                const index = indexOf(id)
-                map.current?.show(kind === 'point' ? [drawing.points[index].at] : drawing.legs[index].line)
-              }}
-              onMoveToCentre={(id) => { const at = map.current?.centre(); if (at) move(id, at) }}
-              onDelete={remove} onChoose={choose} onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
-              onScenic={(scenic) => edit((now) => setScenic(now, selectedLeg, scenic), t(scenic ? 'leg.scenic' : 'leg.corridorNow'))}
-              onKeepStraight={straighten} onKeepAllStraight={() => { edit(keepAllStraight, t('open.keepAll')); focusNext.current = rowId('point', drawing.points[0].id) }}
-              onRetry={isOutdated ? undefined : worker.retry} onAiming={setAiming}
-            />
-          </Paper>
+          <Box inert={busy !== null} data-tour="draw-list" sx={{ position: 'relative', flex: '43 1 0', minHeight: 0, zIndex: 2, boxShadow: 3, [BESIDE]: { flex: '0 0 min(400px, 46%)' } }}>
+            {isAirspaceOpen && (
+              <Paper
+                square elevation={0} sx={{ ...PANEL, zIndex: 2 }}
+                onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeAirspace() } }}
+              >
+                <AirspaceChoice airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} onClose={closeAirspace} />
+              </Paper>
+            )}
+            {/* It stays under the choice, so that it is where it was when that is closed. */}
+            <Paper ref={panel} inert={isAirspaceOpen} square elevation={0} sx={PANEL}>
+              <CoursePanel
+                drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? 'known' : airspace.failure ? 'missing' : 'loading'}
+                totalM={measured.reduce((sum, { lengthM }) => sum + lengthM, 0)} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
+                onSelect={(kind, id) => {
+                  setNote(null)
+                  select(selected?.kind === kind && selected.id === id ? null : { kind, id })
+                  const index = indexOf(id)
+                  map.current?.show(kind === 'point' ? [drawing.points[index].at] : drawing.legs[index].line)
+                }}
+                onMoveToCentre={(id) => { const at = map.current?.centre(); if (at) move(id, at) }}
+                onDelete={(id) => remove(id, true)} onChoose={choose} onHint={(along) => setHint(along && selected ? { leg: selected.id, along } : null)} onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
+                onScenic={(scenic) => edit((now) => setScenic(now, selectedLeg, scenic), t(scenic ? 'leg.scenic' : 'leg.corridorNow'))}
+                onKeepStraight={straighten} onKeepAllStraight={() => { edit(keepAllStraight, t('open.keepAll')); focusNext.current = rowId('point', drawing.points[0].id) }}
+                onRetry={isOutdated ? undefined : worker.retry} onAiming={setAiming}
+              />
+            </Paper>
+          </Box>
         </Box>
         <Typography component="div" role="status" aria-live="polite" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{said}</Typography>
       </Box>
@@ -365,6 +435,11 @@ export default function DrawingScreen({
     </Box>
   )
 }
+
+/** The list of the course and the choice of airspace fill the same room and scroll in it. */
+const PANEL: SxProps = { position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden' }
+/** The same empty list every time, or the map would get new data with every render. */
+const NOTHING: readonly never[] = []
 
 /** A message at the top of the panel, with what can be done about it under the text. */
 function Notice({ severity, icon, action, onClose, children }: { severity: 'info' | 'warning' | 'error'; icon?: ReactNode; action?: ReactNode; onClose?: () => void; children: ReactNode }) {

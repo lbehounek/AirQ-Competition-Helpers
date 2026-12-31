@@ -3,7 +3,7 @@
 // src/__tests__/mocks it takes clicks, has a centre that can be moved, and lets a test see
 // the lines that would be drawn. One degree is 1000 pixels in both directions.
 
-import { act } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { useImperativeHandle, type ReactNode, type Ref } from 'react'
 import { vi } from 'vitest'
 import type { FeatureCollection, LineString } from 'geojson'
@@ -42,9 +42,19 @@ export function clickMap([lng, lat]: LngLat, leg: number | null = null) {
   act(() => fakeMap.handlers!.onClick({ point: { x: lng * PX, y: -lat * PX }, lngLat: { lng, lat }, target: made }))
 }
 
+/** Move a mouse, or whatever else, to a place on the map; `leg` is what lies there. Waits for the frame it is read in. */
+export async function hoverMap([lng, lat]: LngLat, leg: number | null = null, pointerType = 'mouse') {
+  fakeMap.legUnderClick = leg
+  const { x, y } = made.project([lng, lat])
+  await act(async () => {
+    screen.getByTestId('canvas').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, pointerType }))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  })
+}
+
 const made = {
   getMap: () => made,
-  getContainer: () => document.createElement('div'),
+  getContainer: () => document.querySelector('[data-testid="map"]') ?? document.createElement('div'),
   getCanvas: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 1e9, height: 1e9 }) }),
   getCenter: () => ({ lng: fakeMap.centre[0], lat: fakeMap.centre[1] }),
   getBounds: () => ({ contains: () => true }),
@@ -65,7 +75,7 @@ const made = {
 function MapGL({ ref, children, mapStyle, initialViewState, localFontFamily, ...handlers }: Handlers & { ref: Ref<unknown>; children: ReactNode; mapStyle: unknown; initialViewState: unknown; localFontFamily?: unknown }) {
   useImperativeHandle(ref, () => made, [])
   Object.assign(fakeMap, { handlers, style: mapStyle, start: initialViewState, font: localFontFamily })
-  return <div data-testid="map">{children}</div>
+  return <div data-testid="map"><canvas data-testid="canvas" />{children}</div>
 }
 
 /** What `vi.mock('../../mapEngine')` gives. */
