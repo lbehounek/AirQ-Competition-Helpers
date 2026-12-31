@@ -280,12 +280,12 @@ describe('sets and their capacity', () => {
         <TurningPointLayout
           set1={{ title: '', photos: makePhotos(count) }} set2={{ title: '', photos: [] }}
           loading={false} error={null} totalPhotoCount={count} isPrecision={isPrecision}
-          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotoMove={vi.fn()}
+          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotosDropped={vi.fn()}
         />
       </Providers>
     );
     const { rerender } = render(page(8, false));
-    await waitFor(() => expect(screen.getByText(cs.turningpoint.page1)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(cs.sets.set1)).toBeInTheDocument());
     expect(screen.queryByText(cs.turningpoint.roomForTenth)).toBeNull();
     rerender(page(9, false));
     expect(screen.getByText(cs.turningpoint.roomForTenth)).toBeInTheDocument();
@@ -302,7 +302,7 @@ describe('sets and their capacity', () => {
         <TurningPointLayout
           set1={{ title: '', photos: [] }} set2={{ title: '', photos: [] }}
           loading={false} error={null} totalPhotoCount={0} isPrecision={isPrecision}
-          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotoMove={vi.fn()}
+          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotosDropped={vi.fn()}
         />
       </Providers>
     );

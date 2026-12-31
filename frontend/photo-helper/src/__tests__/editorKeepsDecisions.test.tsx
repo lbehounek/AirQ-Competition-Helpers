@@ -360,7 +360,7 @@ describe('2. a photo placed by hand stays where the user put it (2026-12-29)', (
     const id = await store({ mode: 'turningpoint', discipline: 'rally' });
     await sendFromMap(id, picks('turningpoint', 11, 'set1'));
     await openEditor();
-    await trayButton('pm-10', cs.candidates.sendToPage2);
+    await trayButton('pm-10', cs.candidates.sendToSet2);
     clickPdf();
     await pdfMade();
     expect(printed()[0].at(-1)).toBe('pm-9:TP9');
@@ -372,7 +372,7 @@ describe('2. a photo placed by hand stays where the user put it (2026-12-29)', (
     await sendFromMap(id, picks(mode, 3, 'set1'));
     const view = await openEditor();
     await dragToTray('pm-2', 'set1');
-    await trayButton('pm-2', mode === 'track' ? cs.candidates.sendToSet2 : cs.candidates.sendToPage2);
+    await trayButton('pm-2', cs.candidates.sendToSet2);
     await focusWindow();
     clickPdf();
     await pdfMade();
@@ -783,7 +783,7 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
     await openEditor();
     await removeFromSheet('pm-3');
     dropOnSheet(Array.from({ length: 5 }, (_, i) => makeImageFile(`moje${i}.jpg`)));
-    expect(await screen.findByTestId('photo-import-message')).toHaveTextContent('3 na archu, 2 v Kandidátech');
+    expect(await screen.findByTestId('photo-import-message')).toHaveTextContent('3 na listu, 2 mezi nezařazenými');
     await focusWindow();
     const names = async () => {
       const { sets, candidates } = await onDisk(id);
@@ -811,7 +811,7 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
     await focusWindow();
     expect(screen.getByTestId('blocked-map-moves')).toHaveTextContent('pm-1.jpg');
     dropOnSheet(Array.from({ length: 8 }, (_, i) => makeImageFile(`moje${i}.jpg`)));
-    expect(await screen.findByTestId('photo-import-message')).toHaveTextContent('7 na archu, 1 v Kandidátech');
+    expect(await screen.findByTestId('photo-import-message')).toHaveTextContent('7 na listu, 1 mezi nezařazenými');
     await focusWindow();
     expect((await onSheets(id))[0].slice(0, 2)).toEqual(['pm-0', 'pm-1']);
     expect((await onSheets(id)).map(set => set.length)).toEqual([9, 9]);
@@ -1127,7 +1127,7 @@ describe('9. a photo put aside in Candidates stays there (2026-12-29)', () => {
     clickPdf();
     await pdfMade();
     expect(screen.queryByRole('dialog')).toBeNull();
-    await trayButton('pm-1', mode === 'track' ? cs.candidates.sendToSet1 : cs.candidates.sendToPage1);
+    await trayButton('pm-1', cs.candidates.sendToSet1);
     await focusWindow();
     expect((await onSheets(id))[0]).toEqual(['pm-0', 'pm-1']);
     // Deleted here as well, it is gone for good, and its file with it at the next start.
@@ -1215,7 +1215,7 @@ describe('11. the buttons under a candidate push no photo off a full sheet (2026
     await trayButton('pm-9', cs.candidates.sendToSet1);
     expect((await onSheets(id))[0]).toEqual(idsOf(range('track', 0, 9)));
     expect(await inTray(id)).toEqual(['pm-9']);
-    expect(await screen.findByTestId('sheet-full')).toHaveTextContent('Sada 1');
+    expect(await screen.findByTestId('sheet-full')).toHaveTextContent('List 1');
     expect(screen.getByTestId('waiting-track')).toHaveTextContent('pm-9.jpg');
     clickPdf();
     expect(await screen.findByRole('dialog')).toHaveTextContent('pm-9.jpg');
@@ -1227,7 +1227,7 @@ describe('11. the buttons under a candidate push no photo off a full sheet (2026
     await sendFromMap(id, picks('turningpoint', 10));
     await openEditor();
     await trayButton('pm-9', cs.candidates.sendToTP);
-    expect(await screen.findByTestId('sheet-full')).toHaveTextContent(cs.candidates.otherKindFull.turningpoint);
+    expect(await screen.findByTestId('sheet-full')).toHaveTextContent(cs.candidates.otherKindFull.turningpoint.one);
     // The screen stays on the track sheets (2026-12-31), so look at the others on disk.
     expect(ids((await onDisk(id)).setsTurning!.set1.photos)).toEqual(idsOf(picks('turningpoint', 9)));
     expect(await inTray(id)).toEqual(['pm-9']);

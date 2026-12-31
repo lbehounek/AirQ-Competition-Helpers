@@ -22,7 +22,7 @@ import { withPlacedMarked } from './mapWaiting';
 
 /** What was done. Each has a name for the user, `undo.step.<kind>` in the locales. */
 export type StepKind =
-  | 'add' | 'move' | 'place' | 'placeAll' | 'toTurning' | 'toTrack' | 'toTray' | 'delete' | 'deleteUnused'
+  | 'add' | 'move' | 'swap' | 'place' | 'toSheet' | 'placeAll' | 'toTurning' | 'toTrack' | 'toTray' | 'delete' | 'deleteUnused'
   | 'noPhoto' | 'removeNoPhoto' | 'returnRemoved' | 'shuffle' | 'layout' | 'mode' | 'title'
   | 'edit' | 'applyToAll';
 
@@ -32,6 +32,12 @@ export interface HistoryStep {
   count?: number;
   /** The kind of sheets photos were sent to, which may not be the one on screen. */
   mode?: ApiPhotoSession['mode'];
+  /** For the message as well: the sheet it was about, and photos that stayed behind. */
+  sheet?: 'set1' | 'set2';
+  /** There was no free place for them. */
+  left?: number;
+  /** They were on the sheets of the other kind already. */
+  already?: number;
   /** Steps with the same key made right after each other are one, see `MERGE_WITHIN_MS`. */
   mergeKey?: string;
 }

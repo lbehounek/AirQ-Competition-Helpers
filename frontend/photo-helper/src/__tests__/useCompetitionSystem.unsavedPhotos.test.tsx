@@ -81,7 +81,7 @@ describe('photo files are written once (PAR-PH-N01, 2026-12-23)', () => {
     await act(async () => { await result.current.addPhotosToSet([makeImageFile('late.jpg')], 'set1'); });
     // The reported failure: adding one photo broke the pictures already there.
     await expectAllViewable();
-    await act(async () => { await result.current.reorderPhotos('set1', 0, 1); });
+    await act(async () => { await result.current.dropOnSheet('set1', { do: 'swap', photoId: ids[0], withId: ids[1] }); });
     await act(async () => { await result.current.addPhotosToCandidates([makeImageFile('tray.jpg')]); });
     await act(async () => { await result.current.updateSessionMode('turningpoint'); });
     await act(async () => { await result.current.updateSessionMode('track'); });
@@ -141,7 +141,7 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     await act(async () => { await result.current.addPhotosToSet([makeImageFile('big.jpg')], 'set1'); });
     const id = result.current.session!.sets.set1.photos[0].id;
     // The X only moves it to Candidates (2026-12-31), where it is still not saved.
-    await act(async () => { await result.current.takeOffSheet('set1', id); });
+    await act(async () => { await result.current.takeOffSheets([id]); });
     expect(result.current.saveProblem?.photos).toMatchObject([{ id }]);
     await act(async () => { await result.current.removeCandidate(id); });
     expect(result.current.saveProblem).toBeNull();

@@ -12,7 +12,7 @@ const DIALOG_SETTLE_MS = 250;
  * have changed at once. A photo moved by hand is seen by the user, and undo is in the bar.
  */
 const ANNOUNCED: ReadonlySet<StepKind> = new Set([
-  'toTurning', 'toTrack', 'toTray', 'delete', 'deleteUnused', 'removeNoPhoto', 'returnRemoved', 'placeAll',
+  'toTurning', 'toTrack', 'toTray', 'toSheet', 'swap', 'delete', 'deleteUnused', 'removeNoPhoto', 'returnRemoved', 'placeAll',
   'shuffle', 'layout', 'applyToAll',
 ]);
 

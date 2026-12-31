@@ -37,18 +37,22 @@ import {
   AutoAwesomeMosaic,
   Route,
   TurnRight,
-  KeyboardDoubleArrowRight,
   DeleteOutlined,
+  CheckCircleOutlined,
 } from '@mui/icons-material';
 import { useTheme, alpha } from '@mui/material/styles';
 import { CandidateThumbImage } from './CandidateThumbImage';
+import { SelectMark } from './sheets/SelectMark';
+import { SheetNumber } from './sheets/SheetNumber';
 import { DeleteAllCandidates } from './DeleteAllCandidates';
 import { useI18n } from '../contexts/I18nContext';
+import { useSelection } from '../contexts/SelectionContext';
+import { usePhotoKeys } from '../hooks/usePhotoKeys';
 import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { filterCandidates, countByFlag } from '../utils/candidateFilter';
 import { isPickFlag } from '@airq/shared-handoff';
 import { setCurrentDrag, useCurrentDrag } from '../utils/currentDrag';
-import { parseDragPayload, serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
+import { draggedIds, parseDragPayload, serializeDragPayload, type DragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhoto, ApiPhotoSession, CandidateFlag } from '../types/api';
 
@@ -84,11 +88,10 @@ export interface CandidateTrayProps {
   onAskingDeleteAll: (asking: boolean) => void;
   /** Whether there is a photo to place and a free cell for it. */
   canPlaceAll: boolean;
-  /**
-   * Called when a slot photo is dropped into the tray. Receives the parsed
-   * dataTransfer payload. If the payload is a slot drop, AppApi demotes it.
-   */
-  onSlotDroppedIn: (payload: { setKey: 'set1' | 'set2'; photoId: string }) => void;
+  /** Photos of a sheet were dropped into the tray. */
+  onSheetPhotosDropped: (photoIds: readonly string[]) => void;
+  /** Begin selecting photos, here and on the sheets. */
+  onStartSelecting: () => void;
   /** Hide "Send to Set 2" in the context menu (precision has a single set, in both modes). */
   hideSet2?: boolean;
   /**
@@ -124,7 +127,8 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
   onDeleteAll,
   onAskingDeleteAll,
   canPlaceAll,
-  onSlotDroppedIn,
+  onSheetPhotosDropped,
+  onStartSelecting,
   hideSet2,
   photosDir,
 }) => {
@@ -137,6 +141,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
   const [placing, setPlacing] = useState(false);
   // A photo from a sheet can be put back here; the tray says so as soon as it is dragged.
   const isWanted = useCurrentDrag()?.kind === 'slot';
+  const { draggedWith, isPicking } = useSelection();
 
   const handlePlaceAll = async () => {
     setPlacing(true);
@@ -201,12 +206,13 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
     const payload = parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME));
     if (payload?.kind === 'slot') {
       e.preventDefault();
-      onSlotDroppedIn({ setKey: payload.setKey, photoId: payload.photoId });
+      onSheetPhotosDropped(draggedIds(payload));
     }
   };
 
   const handleThumbDragStart = (e: React.DragEvent, photo: ApiPhoto) => {
-    const payload = { kind: 'tray', photoId: photo.id } as const;
+    const together = draggedWith(photo.id);
+    const payload: DragPayload = { kind: 'tray', photoId: photo.id, ...(together.length > 1 && { photoIds: [...together] }) };
     e.dataTransfer.setData(DRAG_PAYLOAD_MIME, serializeDragPayload(payload));
     e.dataTransfer.effectAllowed = 'move';
     setCurrentDrag(payload);
@@ -227,6 +233,14 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
     onDrop: handleDrop,
   });
 
+  // The way to select without a keyboard. It is here and not in the bar on top, which has no
+  // room left on a phone, and it must not go away with the last unplaced photo.
+  const selectButton = !isPicking && (
+    <Button onClick={onStartSelecting} size="small" startIcon={<CheckCircleOutlined />} sx={{ minHeight: 34, px: 1.25, py: 0.25, flexShrink: 0 }}>
+      {t('selection.start')}
+    </Button>
+  );
+
   // Empty-state — shows a wide drop hint. Only reached when slots have photos
   // (AppApi gates the whole tray on `candidates>0 OR slots>0`), so this acts
   // as the "add more to the candidates pool" entry point when slots are full.
@@ -238,11 +252,13 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
     return (
       <>
       {importErrorToast}
+      {/* The background hides the sheets that scroll under it while it stays below the bar. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, borderRadius: 2, bgcolor: 'background.default' }}>
       <Paper
         {...rootProps}
         elevation={0}
         sx={{
-          mb: 2, px: 2, py: 1.25, borderRadius: 2, cursor: 'pointer',
+          flex: 1, minWidth: 0, px: 2, py: 1.25, borderRadius: 2, cursor: 'pointer',
           display: 'flex', alignItems: 'center', gap: 1.5,
           border: '2px dashed', borderColor: active ? 'primary.main' : 'grey.400',
           bgcolor: active ? alpha(theme.palette.primary.main, 0.12) : 'background.paper',
@@ -258,6 +274,9 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
           </Typography>
         </Box>
       </Paper>
+      {/* Beside it, not in it: the whole area opens the window for files. */}
+      {selectButton}
+      </Box>
       </>
     );
   }
@@ -314,6 +333,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
             sx={{ mr: 1 }}
           />
         )}
+        {selectButton}
         <DeleteAllCandidates
           photoIds={photos.map(p => p.id)}
           forOtherKind={{ kind: mode === 'track' ? 'turningpoint' : 'track', count: waitingForOtherKind }}
@@ -443,13 +463,6 @@ interface CandidateThumbProps {
   mode: ApiPhotoSession['mode'];
   onSendToOtherKind: () => void;
 }
-/** Icon of a button that sends the photo to sheet 1 or 2. */
-const SheetNumber = ({ children }: { children: string }) => (
-  <Box component="span" aria-hidden sx={{ display: 'flex', alignItems: 'center', fontSize: 13, fontWeight: 700 }}>
-    <KeyboardDoubleArrowRight sx={{ fontSize: 16 }} />{children}
-  </Box>
-);
-
 /**
  * One candidate thumbnail. Memoized so a tray-level re-render (a flag filter
  * change, a new candidate arriving) doesn't re-render every existing thumb.
@@ -472,6 +485,9 @@ const CandidateThumb = React.memo(function CandidateThumb({
 }: CandidateThumbProps) {
   const theme = useTheme();
   const { t } = useI18n();
+  const { ids, isPicking } = useSelection();
+  const name = t('photo.trayTile', { name: photo.filename });
+  const actions = usePhotoKeys({ id: photo.id, onOpen: onClick, onRemove: onDelete });
   const flag: CandidateFlag = (photo.flag as CandidateFlag | undefined) ?? 'neutral';
   // Any pick category counts as picked for the status border/toggle. A
   // map-originated candidate now carries `pick-track`/`pick-turning`, not bare
@@ -539,6 +555,8 @@ const CandidateThumb = React.memo(function CandidateThumb({
         boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
         transition: 'transform 0.12s, box-shadow 0.12s, border-color 0.15s',
         cursor: 'grab',
+        position: 'relative',
+        '&:hover .select-mark': { opacity: 1 },
         '&:hover': {
           transform: 'translateY(-1px)',
           boxShadow: '0 2px 8px rgba(33,150,243,0.35)',
@@ -550,21 +568,13 @@ const CandidateThumb = React.memo(function CandidateThumb({
           image wrapper are disabled so the parent's drag/click handlers
           receive the events instead of the <img>. */}
       <Box
+        data-tray-photo={photo.id}
         role="button"
+        aria-pressed={isPicking ? ids.has(photo.id) : undefined}
         tabIndex={0}
-        aria-label={t('photo.trayTile', { name: photo.filename })}
-        aria-keyshortcuts="Enter Delete"
-        onClick={onClick}
-        onKeyDown={(e) => {
-          if (e.ctrlKey || e.metaKey || e.altKey) return;
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault(); // Space would scroll the page.
-            onClick();
-          } else if (e.key === 'Delete') {
-            e.preventDefault();
-            onDelete();
-          }
-        }}
+        aria-label={name}
+        aria-keyshortcuts="Enter Control+Space Delete"
+        {...actions}
         sx={{
           width: '100%',
           height: THUMB_IMAGE_HEIGHT,
@@ -577,6 +587,7 @@ const CandidateThumb = React.memo(function CandidateThumb({
           <CandidateThumbImage photo={photo} photosDir={photosDir} />
         </Box>
       </Box>
+      <SelectMark id={photo.id} name={name} />
 
       {/* Filename caption — screen-only orientation aid shown above the move/
           delete controls (feedback 2026-06-19). Mirrors the print-set slot tiles
@@ -617,6 +628,9 @@ const CandidateThumb = React.memo(function CandidateThumb({
           py: 0.25,
           borderTop: `1px solid ${theme.palette.divider}`,
           bgcolor: alpha(theme.palette.background.default, 0.6),
+          // While selecting, the tools at the bottom do this for all; one of these hit by
+          // mistake would delete a photo. They keep their place, so nothing jumps.
+          visibility: isPicking ? 'hidden' : 'visible',
         }}
       >
         {/* Flag toggles — hidden (see SHOW_CANDIDATE_FLAG_UI). Empty span keeps
@@ -642,9 +656,9 @@ const CandidateThumb = React.memo(function CandidateThumb({
 
         {/* The same buttons in the same places for both kinds of sheets. */}
         <Box sx={{ display: 'flex' }}>
-          {tbBtn(t(mode === 'track' ? 'candidates.sendToSet1' : 'candidates.sendToPage1'), false, 'primary',
+          {tbBtn(t('candidates.sendToSet1'), false, 'primary',
             <SheetNumber>1</SheetNumber>, () => onSendToSet('set1'))}
-          {!hideSet2 && tbBtn(t(mode === 'track' ? 'candidates.sendToSet2' : 'candidates.sendToPage2'), false, 'primary',
+          {!hideSet2 && tbBtn(t('candidates.sendToSet2'), false, 'primary',
             <SheetNumber>2</SheetNumber>, () => onSendToSet('set2'))}
           {tbBtn(t(mode === 'track' ? 'candidates.sendToTP' : 'candidates.sendToTrack'), false, 'primary',
             mode === 'track' ? <TurnRight sx={{ fontSize: 19 }} /> : <Route sx={{ fontSize: 18 }} />, onSendToOtherKind)}

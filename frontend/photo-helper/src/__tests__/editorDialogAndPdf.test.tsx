@@ -235,13 +235,13 @@ const clickPdf = () => fireEvent.click(pdfButton());
 const pdfMade = (times = 1) => waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(times));
 
 describe('4. one question before the PDF, one message after it (2026-12-31)', () => {
-  it('says together what waits in Candidates, which cells are free and that a title says TPX', async () => {
+  it('says together what is unplaced, which cells are free and that a title says TPX', async () => {
     await open({ track: sheets(photos('a', 5), photos('b', 9), ['SP - TPX', 'TPX - FP']), tray: photos('t', 2) });
     clickPdf();
     const dialog = await pdfQuestion(
-      'V Kandidátech zůstaly 2 fotky, v PDF nebudou', 't0.jpg', 't1.jpg',
-      'Sada 1 má 4 prázdná místa, i když Sada 2 už má fotky',
-      cs.pdfCheck.titles, 'Sada 1: SP - TPX', 'Sada 2: TPX - FP',
+      'Mezi nezařazenými zůstaly 2 fotky, v PDF nebudou', 't0.jpg', 't1.jpg',
+      'List 1 má 4 prázdná místa, i když List 2 už má fotky',
+      cs.pdfCheck.titles, 'List 1: SP - TPX', 'List 2: TPX - FP',
     );
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(generatePDF).not.toHaveBeenCalled();
@@ -450,7 +450,7 @@ describe('"Smazat všechny" in Candidates (2026-12-31)', () => {
   it('asks once with the count, deletes, and can be undone', async () => {
     const dir = await open({ track: sheets(photos('a', 1)), tray: photos('t', 3) });
     fireEvent.click(button()!);
-    const question = await screen.findByRole('dialog', { name: 'Smazat 3 fotky z Kandidátů?' });
+    const question = await screen.findByRole('dialog', { name: 'Smazat 3 nezařazené fotky?' });
     // Enter must not delete.
     expect(within(question).getByRole('button', { name: cs.common.cancel })).toHaveFocus();
     fireEvent.click(within(question).getByRole('button', { name: cs.common.cancel }));

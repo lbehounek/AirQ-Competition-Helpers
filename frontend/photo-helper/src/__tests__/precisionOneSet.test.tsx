@@ -163,25 +163,23 @@ async function openEditor() {
   await screen.findByTestId('tools-row');
 }
 
-/** Names of the buttons to the two sheets, called as the sheets on screen are. */
-const sendTo = (mode: Mode) => (mode === 'track'
-  ? [cs.candidates.sendToSet1, cs.candidates.sendToSet2]
-  : [cs.candidates.sendToPage1, cs.candidates.sendToPage2]);
+/** Names of the buttons to the two sheets, the same for both kinds of photos (2026-12-31). */
+const SEND_TO = [cs.candidates.sendToSet1, cs.candidates.sendToSet2];
 
 describe.each<Mode>(['track', 'turningpoint'])('LPH-14 (2026-12-29): no way into set 2 of precision, %s', (mode) => {
   it('the tray does not offer it', async () => {
     address('precision', await store({ mode, tray: photos('t', 1), discipline: 'precision' }));
     await openEditor();
     await screen.findByTestId('candidate-thumb-t0');
-    expect(screen.queryAllByLabelText(sendTo(mode)[0]).length).toBeGreaterThan(0);
-    expect(screen.queryAllByLabelText(sendTo(mode)[1])).toHaveLength(0);
+    expect(screen.queryAllByLabelText(SEND_TO[0]).length).toBeGreaterThan(0);
+    expect(screen.queryAllByLabelText(SEND_TO[1])).toHaveLength(0);
   });
 
   it('rally still offers it', async () => {
     address('rally', await store({ mode, tray: photos('t', 1), discipline: 'rally' }));
     await openEditor();
     await screen.findByTestId('candidate-thumb-t0');
-    expect(screen.queryAllByLabelText(sendTo(mode)[1]).length).toBeGreaterThan(0);
+    expect(screen.queryAllByLabelText(SEND_TO[1]).length).toBeGreaterThan(0);
   });
 
   it('the session refuses it and every photo stays visible', async () => {
@@ -189,7 +187,7 @@ describe.each<Mode>(['track', 'turningpoint'])('LPH-14 (2026-12-29): no way into
     address('precision', id);
     const { result } = await openHook();
 
-    await act(async () => { await result.current.promoteCandidateToSlot('t0', 'set2', 0); });
+    await act(async () => { await result.current.moveToSheet(['t0'], 'set2'); });
     expect(ids(result.current.session!.candidates?.photos)).toEqual(['t0']);
 
     let added: unknown;
@@ -235,8 +233,8 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
     await act(async () => { await result.current.addPlaceholderToSet('set1', 9); });
     expect(result.current.session!.sets.set1.photos).toHaveLength(9);
 
-    // On a full sheet the last photo changes places with the one from the tray.
-    await act(async () => { await result.current.promoteCandidateToSlot('t0', 'set1', 9); });
+    // On a full sheet it can only change places with a photo that is there.
+    await act(async () => { await result.current.swapTwo('t0', 'p8'); });
     expect(ids(result.current.session!.sets.set1.photos)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 't0']);
     expect(ids(result.current.session!.candidates!.photos)).toEqual(['pm-0', 'p8']);
     expect(result.current.session!.sets.set2.photos).toEqual([]);
@@ -248,7 +246,7 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
     await openEditor();
 
     const warning = cs.sets.overfilled
-      .replace('{{setName}}', cs.turningpoint.page1).replace('{{count}}', '10')
+      .replace('{{setName}}', cs.sets.set1).replace('{{count}}', '10')
       .replaceAll('{{limit}}', '9').replace('{{hidden}}', '1');
     expect(await screen.findByText(warning)).toBeInTheDocument();
     fireEvent.click(pdfButton());
@@ -631,7 +629,7 @@ describe('LPH-14 (2026-12-29): photos stranded in set 2 come back when the compe
     address('rally', id);
     const { result } = await openHook();
     expect(ids(result.current.session!.candidates!.photos)).toEqual(['d0', 'd1']);
-    await act(async () => { await result.current.promoteCandidateToSlot('d0', 'set2', 0); });
+    await act(async () => { await result.current.moveToSheet(['d0'], 'set2'); });
     const [placed] = result.current.session!.sets.set2.photos;
     expect(placed).toMatchObject({ id: 'd0', ...edited });
     expect(placed).not.toHaveProperty('flag');

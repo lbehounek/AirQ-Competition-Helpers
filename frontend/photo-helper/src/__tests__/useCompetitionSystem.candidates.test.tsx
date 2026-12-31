@@ -300,7 +300,7 @@ describe('useCompetitionSystem — smart-drop integration (PR #62 review G1)', (
   });
 });
 
-describe('useCompetitionSystem — promoteCandidateToSlot capacity clamp (PR #62 review G5 / C1)', () => {
+describe('useCompetitionSystem — an unplaced photo and a full sheet (PR #62 review G5 / C1)', () => {
   it('clamps slotIndex >= capacity to capacity - 1 so swap-on-full fires instead of append', async () => {
     const result = await setup();
     // Fill set1 with 9 slot photos.
@@ -318,30 +318,19 @@ describe('useCompetitionSystem — promoteCandidateToSlot capacity clamp (PR #62
     const slotIdsBefore = result.current.session!.sets.set1.photos.map(p => p.id);
     const candidateId = result.current.session!.candidates!.photos[0].id;
 
-    // Pass slotIndex = 9 (== capacity) — pre-clamp this APPENDED past
-    // capacity (PR #62 review C1). The clamp must redirect to index 8 so
-    // the swap branch fires instead.
+    // Behind the last photo there is no place: it must not end past the capacity (C1).
     await act(async () => {
-      await result.current.promoteCandidateToSlot(candidateId, 'set1', 9);
+      await result.current.dropOnSheet('set1', { do: 'insert', photoIds: [candidateId], at: 9 });
     });
+    expect(result.current.session!.sets.set1.photos.map(p => p.id)).toEqual(slotIdsBefore);
+
+    await act(async () => { await result.current.swapTwo(candidateId, slotIdsBefore[8]); });
 
     expect(result.current.session!.sets.set1.photos.length).toBe(9);
     expect(result.current.session!.sets.set1.photos[8].id).toBe(candidateId);
     // The displaced photo (formerly at index 8) is now back in the tray.
     expect(result.current.session!.candidates!.photos.map(p => p.id))
       .toContain(slotIdsBefore[8]);
-  });
-
-  it('clamps negative slotIndex to 0', async () => {
-    const result = await setup();
-    await act(async () => {
-      await result.current.addPhotosToCandidates([makeFile('cand.jpg')]);
-    });
-    const candidateId = result.current.session!.candidates!.photos[0].id;
-    await act(async () => {
-      await result.current.promoteCandidateToSlot(candidateId, 'set1', -5);
-    });
-    expect(result.current.session!.sets.set1.photos.map(p => p.id)).toEqual([candidateId]);
   });
 
   it('mirrors slot mutation into active mode bucket so mode-switch round-trip preserves it', async () => {
@@ -351,7 +340,7 @@ describe('useCompetitionSystem — promoteCandidateToSlot capacity clamp (PR #62
     });
     const candidateId = result.current.session!.candidates!.photos[0].id;
     await act(async () => {
-      await result.current.promoteCandidateToSlot(candidateId, 'set1', 0);
+      await result.current.moveToSheet([candidateId], 'set1');
     });
     // After promote: setsTrack (active mode bucket) MUST mirror sets.
     const session = result.current.session!;
@@ -546,10 +535,10 @@ describe('useCompetitionSystem — deleteCandidates snapshot-drift result (PR #6
     // the post-first-promote state — chaining them in one act leaves the
     // closure-captured `result.current.session` stale.
     await act(async () => {
-      await result.current.promoteCandidateToSlot(snapshotIds[0], 'set1', 0);
+      await result.current.moveToSheet([snapshotIds[0]], 'set1');
     });
     await act(async () => {
-      await result.current.promoteCandidateToSlot(snapshotIds[1], 'set1', 1);
+      await result.current.moveToSheet([snapshotIds[1]], 'set1');
     });
     expect(result.current.session!.candidates!.photos.length).toBe(0);
 
@@ -588,7 +577,7 @@ describe('useCompetitionSystem — deleteCandidates snapshot-drift result (PR #6
 
     // Promote one between snapshot and delete.
     await act(async () => {
-      await result.current.promoteCandidateToSlot(ids[0], 'set1', 0);
+      await result.current.moveToSheet([ids[0]], 'set1');
     });
 
     let returnValue: { deleted: number; skipped: number } | undefined;
@@ -730,7 +719,7 @@ describe('useCompetitionSystem — addExistingCandidate sequential race (handoff
   // editor, re-sent 9 from corridors, and only 7 returned because `removePhoto`
   // lacked the pm- guard its sibling delete paths already had, so it stranded the
   // shared bytes for the deleted photos.
-  it('takeOffSheet KEEPS the OPFS file for a pm-prefixed photo placed in a set', async () => {
+  it('takeOffSheets KEEPS the OPFS file for a pm-prefixed photo placed in a set', async () => {
     const result = await setup();
     const compId = result.current.currentCompetition!.id;
     const photosDir = { path: `/competitions/${compId}/photos` } as DirectoryHandle;
@@ -752,12 +741,12 @@ describe('useCompetitionSystem — addExistingCandidate sequential race (handoff
         label: '',
         flag: 'pick',
       });
-      await result.current.promoteCandidateToSlot(pmId, 'set1', 0);
+      await result.current.moveToSheet([pmId], 'set1');
     });
     expect(result.current.session!.sets.set1.photos.map(p => p.id)).toContain(pmId);
 
     await act(async () => {
-      await result.current.takeOffSheet('set1', pmId);
+      await result.current.takeOffSheets([pmId]);
     });
 
     // Removed from the set (what the user wanted)...

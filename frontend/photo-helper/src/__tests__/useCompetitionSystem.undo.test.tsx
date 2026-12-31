@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import type { DirectoryHandle } from '@airq/shared-storage';
+import { competitionTab, type DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import { HISTORY_LIMIT, MERGE_WITHIN_MS } from '../utils/sessionHistory';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
@@ -85,7 +85,7 @@ describe('removing a photo (2026-12-31)', () => {
     const { result } = await withPhotos(2);
     const [first, second] = ids(onSheet(result));
     await act(async () => { await result.current.updatePhotoState(first, { brightness: 40 }); });
-    await act(async () => { await result.current.takeOffSheet('set1', first); });
+    await act(async () => { await result.current.takeOffSheets([first]); });
     expect(ids(onSheet(result))).toEqual([second]);
     expect(inTray(result)).toMatchObject([{ id: first, canvasState: { brightness: 40 } }]);
     expect(hasFile(result, first)).toBe(true);
@@ -118,12 +118,23 @@ describe('removing a photo (2026-12-31)', () => {
     const { result } = await setup();
     await act(async () => { await result.current.updateSessionMode('turningpoint'); });
     await act(async () => { await result.current.addPlaceholderToSet('set1', 0); });
-    await act(async () => { await result.current.takeOffSheet('set1', onSheet(result)[0].id); });
+    await act(async () => { await result.current.takeOffSheets([onSheet(result)[0].id]); });
     expect(onSheet(result)).toEqual([]);
     expect(inTray(result)).toEqual([]);
     expect(result.current.session!.unusedPhotoFiles).toBeUndefined();
     await press(result, 'undo');
     expect(onSheet(result)).toMatchObject([{ isPlaceholder: true }]);
+  });
+
+  it('a "no photo" cell is not counted as a photo in the list of competitions (2026-12-31)', async () => {
+    const { result } = await withPhotos(2);
+    await act(async () => { await result.current.updateSessionMode('turningpoint'); });
+    await act(async () => { await result.current.addPhotosToSet([makeImageFile('sp.jpg')], 'set1'); });
+    await act(async () => { await result.current.addPlaceholderToSet('set1', 1); });
+    expect(onSheet(result)).toHaveLength(2);
+    expect(result.current.currentCompetition!.photoCount).toBe(1);
+    const index = await storage.readJSON<{ competitions: { photoCount: number }[] }>({ path: '/' } as DirectoryHandle, 'competitions-index.json');
+    expect(index!.competitions.map(c => c.photoCount)).toEqual([1]);
   });
 });
 
@@ -136,12 +147,14 @@ describe('every change of the sheets and Candidates can be undone and made again
 
   it.each<[string, (h: Hook['current']) => Promise<unknown>]>([
     ['add', h => h.addPhotosToSet([makeImageFile('new.jpg')], 'set1')],
-    ['move', h => h.reorderPhotos('set1', 0, 2)],
-    ['place', h => h.promoteCandidateToSlot(h.session!.candidates!.photos[0].id, 'set1', 1)],
-    ['place', h => h.sendCandidateToSet(h.session!.candidates!.photos[0].id, 'set2')],
+    ['move', h => h.dropOnSheet('set1', { do: 'insert', photoIds: [h.session!.sets.set1.photos[0].id], at: 3 })],
+    ['swap', h => h.swapTwo(h.session!.sets.set1.photos[0].id, h.session!.sets.set1.photos[3].id)],
+    ['place', h => h.dropOnSheet('set1', { do: 'swap', photoId: h.session!.candidates!.photos[0].id, withId: h.session!.sets.set1.photos[1].id })],
+    ['place', h => h.moveToSheet([h.session!.candidates!.photos[0].id], 'set2')],
+    ['toSheet', h => h.moveToSheet([h.session!.sets.set1.photos[1].id, ...h.session!.candidates!.photos.map(p => p.id)], 'set2')],
     ['placeAll', h => h.placeAllCandidates()],
-    ['toTurning', h => h.sendCandidateToOtherKind(h.session!.candidates!.photos[0].id)],
-    ['toTray', h => h.demoteSlotToCandidate('set1', h.session!.sets.set1.photos[1].id)],
+    ['toTurning', h => h.moveToOtherKind([h.session!.sets.set1.photos[0].id, h.session!.candidates!.photos[0].id])],
+    ['toTray', h => h.takeOffSheets(h.session!.sets.set1.photos.slice(1, 3).map(p => p.id))],
     ['deleteUnused', h => h.deleteCandidates(h.session!.candidates!.photos.map(p => p.id))],
     ['shuffle', h => h.shufflePhotos('both')],
     ['layout', h => h.updateLayoutMode('portrait')],
@@ -175,8 +188,8 @@ describe('every change of the sheets and Candidates can be undone and made again
   it('several steps go back one by one, and a new edit ends what could be made again', async () => {
     const { result } = await withPhotos(3);
     const start = ids(onSheet(result));
-    await act(async () => { await result.current.reorderPhotos('set1', 0, 2); });
-    await act(async () => { await result.current.takeOffSheet('set1', start[1]); });
+    await act(async () => { await result.current.dropOnSheet('set1', { do: 'insert', photoIds: [start[0]], at: 3 }); });
+    await act(async () => { await result.current.takeOffSheets([start[1]]); });
     await press(result, 'undo');
     expect(ids(onSheet(result))).toEqual([start[1], start[2], start[0]]);
     await press(result, 'undo');
@@ -261,6 +274,55 @@ describe('"Place on sheets" while the kind of sheets is switched (2026-12-31)', 
     expect(result.current.history.undo).toMatchObject({ kind: 'placeAll', count: 3, mode: 'track' });
     await press(result, 'undo');
     expect(ids(inTray(result))).toEqual(waiting);
+  });
+});
+
+describe('moving photos by the buttons (2026-12-31)', () => {
+  it('says what fitted, what did not and what is there already', async () => {
+    const { result } = await withPhotos(8, 3);
+    const tray = ids(inTray(result));
+    let outcomes: unknown[] = [];
+    await act(async () => {
+      outcomes = [
+        // Two quick clicks: the second one must see that the last place is taken.
+        await result.current.moveToSheet(tray.slice(0, 2), 'set1'),
+        await result.current.moveToSheet([tray[1]], 'set1'),
+        await result.current.moveToOtherKind([tray[1]]),
+      ];
+    });
+    expect(outcomes).toEqual([
+      { moved: 1, left: 1, already: 0 }, { moved: 0, left: 1, already: 0 }, { moved: 1, left: 0, already: 0 },
+    ]);
+    expect(onSheet(result)).toHaveLength(9);
+    expect(result.current.history.undo).toMatchObject({ kind: 'toTurning', count: 1 });
+    // The refused click is no step: one back is the move to the turning points, two the sheet.
+    await press(result, 'undo');
+    expect(result.current.history.undo).toMatchObject({ kind: 'toSheet', count: 1, left: 1, sheet: 'set1' });
+    await press(result, 'undo');
+    expect(ids(inTray(result))).toEqual(tray);
+  });
+});
+
+describe('a tab whose competition was taken over by another one (2026-12-31)', () => {
+  it.each(['moved', 'handing-over'] as const)('undo and redo do nothing there: no change, no write, no deleted file (%s)', async (phase) => {
+    const { result } = await withPhotos(2, 1);
+    const [removed] = ids(inTray(result));
+    await act(async () => { await result.current.removeCandidate(removed); });
+    await act(async () => { await result.current.updateSetTitles({ set1: 'x' }); });
+    await press(result, 'undo');
+    const before = { session: result.current.session, stored: await onDisk(result), history: result.current.history };
+
+    vi.spyOn(competitionTab, 'getState').mockReturnValue(
+      (phase === 'moved' ? { phase, reason: 'take-over', saved: true } : { phase }) as ReturnType<typeof competitionTab.getState>);
+    expect(before.history).toMatchObject({ undo: { kind: 'delete' }, redo: { kind: 'title' } });
+    expect(await press(result, 'undo')).toBe(false);
+    expect(await press(result, 'redo')).toBe(false);
+    // The other tab may have changed the competition meanwhile; an older state written over
+    // it, or a deleted file of a photo it uses, would be lost work.
+    expect(result.current.session).toBe(before.session);
+    expect(await onDisk(result)).toEqual(before.stored);
+    expect(result.current.history).toEqual(before.history);
+    expect(storage.photoDeletes).toEqual([]);
   });
 });
 
@@ -422,7 +484,7 @@ describe('changes that came from the map (2026-12-31)', () => {
     await act(async () => { await result.current.importPickToSets(mapPhoto('pm-1'), 'track'); });
     const wish = [{ photoId: 'pm-1', set: 'set1' as const }];
     await act(async () => { await result.current.applyMapPicks(wish, new Set(['pm-1'])); });
-    await act(async () => { await result.current.takeOffSheet('set1', 'pm-1'); });
+    await act(async () => { await result.current.takeOffSheets(['pm-1']); });
     expect(inTray(result)).toMatchObject([{ id: 'pm-1', keptOff: 'track' }]);
     await act(async () => { await result.current.removeCandidate('pm-1'); });
     expect(result.current.session!.removedMapPhotos).toMatchObject([{ id: 'pm-1' }]);

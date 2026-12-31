@@ -1,7 +1,7 @@
 /**
- * Photos going from Candidates to the sheets without the user naming a cell: all of them
- * at once in the order they were taken, or one to the sheets of the OTHER kind, which are
- * not on screen (2026-12-31).
+ * Photos going to the sheets without the user naming a cell: all from Candidates at once in
+ * the order they were taken, or chosen ones to the sheets of the OTHER kind, which are not
+ * on screen (2026-12-31).
  *
  * Pure. What does not fit stays in Candidates; nothing is ever replaced.
  */
@@ -10,6 +10,7 @@ import { mirrored } from './candidateTransitions';
 import { getGridCapacity } from './getGridCapacity';
 import { settlePlacement } from './mapSyncRules';
 import { placeWaiting, pointsOnRoute } from './mapWaiting';
+import { sheetsOnScreen, takeOffSheets, type MovedPhotos } from './movePhotos';
 
 type Mode = ApiPhotoSession['mode'];
 type Sheets = ApiPhotoSession['sets'];
@@ -98,16 +99,28 @@ export function placeAllFromTray(
   };
 }
 
-/** Put one tray photo on the sheets of the other kind; the same session when they are full. */
-export function placeOnOtherKind(session: ApiPhotoSession, photoId: string, isPrecision: boolean): ApiPhotoSession {
-  const photo = session.candidates?.photos.find(p => p.id === photoId);
-  if (!photo) return session;
+export interface MovedToOtherKind extends MovedPhotos {
+  /** Photos that are on the sheets of the other kind already; they stay where they were. */
+  already: number;
+}
+
+/**
+ * Put photos from the sheets on screen and the unplaced ones on the sheets of the other
+ * kind. "No photo" cells stay. What does not fit, or is there already, stays too: one photo
+ * can be on the sheets of both kinds, but never twice on the same.
+ */
+export function movePhotosToOtherKind(session: ApiPhotoSession, photoIds: readonly string[], isPrecision: boolean): MovedToOtherKind {
   const mode = otherMode(session.mode);
-  const target = session[bucketOf(mode)] ?? emptySheets();
-  // One photo can be on the sheets of both kinds. It must not get on one of them twice.
-  if ([...target.set1.photos, ...target.set2.photos].some(p => p.id === photoId)) return session;
-  const { sheets, placed } = fill(session, mode, [photo], isPrecision);
-  return placed.size === 0 ? session : withPlaced(session, mode, sheets, placed);
+  const there = session[bucketOf(mode)] ?? emptySheets();
+  const thereIds = new Set([...there.set1.photos, ...there.set2.photos].map(p => p.id));
+  const here = [...sheetsOnScreen(isPrecision).flatMap(key => session.sets[key].photos), ...(session.candidates?.photos ?? [])]
+    .filter(p => photoIds.includes(p.id) && !p.isPlaceholder);
+  const waiting = here.filter(p => !thereIds.has(p.id));
+  const { sheets, placed } = fill(session, mode, waiting, isPrecision);
+  const counts = { moved: placed.size, left: waiting.length - placed.size, already: here.length - waiting.length };
+  if (placed.size === 0) return { session, ...counts };
+  // Off the sheet first, as by hand: only those that did get a place there.
+  return { session: withPlaced(takeOffSheets(session, [...placed], isPrecision).session, mode, sheets, placed), ...counts };
 }
 
 /** Whether "Place on sheets" has a photo to place and a cell on the sheets on screen for it. */

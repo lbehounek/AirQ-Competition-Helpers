@@ -115,7 +115,7 @@ describe('the message', () => {
   it('says what did not fit, in correct Czech', () => {
     show({ news: { what: 'done', step: step(1, 'placeAll', 18) }, placedAll: { placed: 18, left: 4, withoutTime: 1 } });
     expect(screen.getByTestId('undo-message')).toHaveTextContent(
-      '18 fotek je nově na listech. 4 se nevešly a zůstaly v Kandidátech. 1 nemá čas pořízení, proto je na konci podle názvu.');
+      '18 fotek je nově na listech. 4 se nevešly a zůstaly mezi nezařazenými. 1 nemá čas pořízení, proto je na konci podle názvu.');
   });
 
   it('2026-12-31: does not call all placed photos the last ones when none has a time', () => {

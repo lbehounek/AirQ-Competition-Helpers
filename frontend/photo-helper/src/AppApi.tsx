@@ -77,7 +77,13 @@ import { MapChangesNotice } from './components/MapChangesNotice';
 import { BlockedMapMovesAlert } from './components/BlockedMapMovesAlert';
 import { RemovedMapPhotosLine } from './components/RemovedMapPhotosLine';
 import { getGridCapacity } from './utils/getGridCapacity';
-import { canPlaceFromTray, otherMode } from './utils/placeFromTray';
+import { canPlaceFromTray } from './utils/placeFromTray';
+import type { SheetDrop } from './utils/sheetDrop';
+import { SelectionContext } from './contexts/SelectionContext';
+import { usePhotoSelection } from './hooks/usePhotoSelection';
+import { usePlacement } from './hooks/usePlacement';
+import { RefusalMessage } from './components/RefusalMessage';
+import { SelectionBar } from './components/SelectionBar';
 import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from '@airq/shared-platform';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
@@ -111,7 +117,6 @@ function AppApi() {
     loading,
     error,
     addPhotosToSet,
-    takeOffSheet,
     updatePhotoState,
     updateSessionMode,
     updateLayoutMode,
@@ -132,15 +137,11 @@ function AppApi() {
     removeCandidate,
     dropUnsentCandidate,
     returnRemovedMapPhotos,
-    promoteCandidateToSlot,
-    sendCandidateToSet,
-    sendCandidateToOtherKind,
     placeAllCandidates,
     history,
     undo,
     redo,
     addPlaceholderToSet,
-    demoteSlotToCandidate,
     setCandidateFlag,
     applyMapLabels,
     // Drains the persistence queue. Fired at every point where the page (or
@@ -154,6 +155,8 @@ function AppApi() {
     deleteCandidates,
     retrySave,
     saveStatus,
+    dropOnSheet,
+    takeOffSheets,
   } = sessionHookResult;
 
   // i18n — declared near the top: a callback below that lists `t` in its deps
@@ -424,8 +427,6 @@ function AppApi() {
   const addPhotosToTurningPoint = sessionHookResult.addPhotosToTurningPoint || addPhotosToSet;
   const { updateSetTitles } = sessionHookResult;
   // Feature support flags (default false) and function refs when supported
-  const supportsReorder = Boolean(sessionHookResult.reorderPhotos);
-  const reorderPhotos = supportsReorder ? sessionHookResult.reorderPhotos : undefined;
   const supportsShuffle = Boolean(sessionHookResult.shufflePhotos);
   const shufflePhotos = supportsShuffle ? sessionHookResult.shufflePhotos : undefined;
   const supportsRefresh = Boolean(sessionHookResult.refreshSession);
@@ -534,10 +535,6 @@ function AppApi() {
   const exportBusy = readingMap || pendingPdf !== null || pdfProgress !== null;
   // The last PDF that was made, for the message under the button.
   const [finishedPdf, setFinishedPdf] = useState<FinishedPdf | null>(null);
-
-  // Hint snackbar for cross-set slot→slot drags (out of scope in v1 per
-  // docs/CANDIDATE_PHOTOS.md). Previously a silent no-op (PR #62 review I4).
-  const [crossSetHintOpen, setCrossSetHintOpen] = useState(false);
 
   // The three ways files get in. `refused` are files the Windows app turned down
   // already; the hook checks the rest, places them, and says what it did.
@@ -713,35 +710,13 @@ function AppApi() {
     ? [...session.sets.set1.photos, ...session.sets.set2.photos].filter(photo => !photo.isPlaceholder).length
     : 0;
 
-  // Tray → slot promotion. The hook handles swap-on-occupied semantics and the
-  // capacity clamp for out-of-range indices (PR #62 review C1). Errors are
-  // routed through the hook's internal try/catch → global error banner; no
-  // local try/catch needed (PR #62 review IMP-8 — dead catch was misleading).
-  const handleCandidateDropped = (setKey: 'set1' | 'set2') => async (candidateId: string, slotIndex: number) => {
-    if (!promoteCandidateToSlot) return;
-    await promoteCandidateToSlot(candidateId, setKey, slotIndex);
-  };
-
-  // Slot → tray demotion when a slot photo is dragged onto the tray drop zone.
-  const handleSlotDroppedToTray = async (payload: { setKey: 'set1' | 'set2'; photoId: string }) => {
-    if (!demoteSlotToCandidate) return;
-    await demoteSlotToCandidate(payload.setKey, payload.photoId);
-  };
-
-  /** The sheet, or all sheets of a kind, a photo did not get on by a button under it. */
-  const [fullSheet, setFullSheet] = useState<'set1' | 'set2' | ApiPhotoSession['mode'] | null>(null);
-  // "Send to Set X" from the tray toolbar: the first free cell, or a message when there
-  // is none. Which photo to replace is for the user to say, by dropping on it.
-  const handleSendCandidateToSet = async (photoId: string, setKey: 'set1' | 'set2') => {
-    setFullSheet(await sendCandidateToSet(photoId, setKey) === 'full' ? setKey : null);
-  };
-  // To the sheets that are not on screen. The screen stays as it is, and the message with
-  // "Show" says where the photo went.
-  const handleSendToOtherKind = async (photoId: string) => {
-    if (!session) return;
-    const target = otherMode(session.mode);
-    setFullSheet(await sendCandidateToOtherKind(photoId) === 'full' ? target : null);
-  };
+  // Photos sent somewhere by buttons and keys, one or all the selected ones.
+  const selection = usePhotoSelection(session, isPrecision);
+  const placement = usePlacement({
+    session, isPrecision, moves: sessionHookResult, deletePhotos: deleteCandidates, selection,
+  });
+  const { isPicking } = selection.forPhotos;
+  const endSelecting = useStableCallback(selection.end);
 
   /** What the last "Place on sheets" did, for its message. */
   const [placedAll, setPlacedAll] = useState<Awaited<ReturnType<typeof placeAllCandidates>> | null>(null);
@@ -792,14 +767,7 @@ function AppApi() {
     if (setKey === 'candidates') {
       if (removeCandidate) void removeCandidate(photoId);
     } else {
-      void takeOffSheet(setKey, photoId);
-    }
-  };
-
-  const handlePhotoMove = (setKey: 'set1' | 'set2', fromIndex: number, toIndex: number) => {
-    // Use the new reorderPhotos function from the hook
-    if (supportsReorder && reorderPhotos) {
-      reorderPhotos(setKey, fromIndex, toIndex);
+      placement.takeOff(photoId);
     }
   };
 
@@ -811,7 +779,7 @@ function AppApi() {
   // single slider tick produces (optimistic state, then the persisted session)
   // both grids re-rendered all their slots.
   //
-  // The four wrapped in `useStableCallback` read live state — `session` for the
+  // Those wrapped in `useStableCallback` read live state — `session` for the
   // slot label, `selectedPhoto` for the close-on-delete — so a `useCallback`
   // keyed honestly on that state would change identity on exactly the renders
   // we are trying to skip, i.e. it would not memoize anything. The latest-ref
@@ -819,16 +787,8 @@ function AppApi() {
   // events, which is the wrapper's contract.
   const handlePhotoClickStable = useStableCallback(handlePhotoClick);
   const handlePhotoRemoveStable = useStableCallback(handlePhotoRemove);
-  const handlePhotoMoveStable = useStableCallback(handlePhotoMove);
   const handleAddToSetStable = useStableCallback(handleAddToSet);
   const handleInitialTurningPointDropStable = useStableCallback(handleInitialTurningPointDrop);
-  const handleCrossSetDropRejected = useCallback(() => setCrossSetHintOpen(true), []);
-  const handleCandidateDroppedStable = useStableCallback(
-    (setKey: 'set1' | 'set2', candidateId: string, slotIndex: number) => {
-      void handleCandidateDropped(setKey)(candidateId, slotIndex);
-    },
-  );
-
   /**
    * One frozen bundle of grid handlers per set key.
    * @returns the props `PhotoGridApi` needs for that set; identity-stable for
@@ -841,22 +801,15 @@ function AppApi() {
         handlePhotoUpdate(setKey, photoId, canvasState),
       onPhotoRemove: (photoId: string) => handlePhotoRemoveStable(setKey, photoId),
       onPhotoClick: (photo: ApiPhoto) => handlePhotoClickStable(photo, setKey),
-      onPhotoMove: (fromIndex: number, toIndex: number) => handlePhotoMoveStable(setKey, fromIndex, toIndex),
       onFilesDropped: (...files: Parameters<OnPhotoFiles>) => { void handleAddToSetStable(setKey, ...files); },
-      onCandidateDropped: (candidateId: string, slotIndex: number) =>
-        handleCandidateDroppedStable(setKey, candidateId, slotIndex),
-      onCandidateDroppedAtZero: (candidateId: string) =>
-        handleCandidateDroppedStable(setKey, candidateId, 0),
-      onCrossSetDropRejected: handleCrossSetDropRejected,
+      onPhotosDropped: (drop: SheetDrop) => { void dropOnSheet(setKey, drop); },
     }),
     [
       handlePhotoUpdate,
       handlePhotoRemoveStable,
       handlePhotoClickStable,
-      handlePhotoMoveStable,
       handleAddToSetStable,
-      handleCandidateDroppedStable,
-      handleCrossSetDropRejected,
+      dropOnSheet,
     ],
   );
   const set1Handlers = useMemo(() => makeSetHandlers('set1'), [makeSetHandlers]);
@@ -1125,11 +1078,7 @@ function AppApi() {
   );
   const blockedMoves = blockedMapMoves(session, isPrecision);
   const usesMapLetters = Boolean(sheetLabels?.usesMapLetters);
-  // Named as on screen: turning-point sheets are "pages", track sheets "sets".
-  const setLabel = (setKey: 'set1' | 'set2'): string =>
-    session.mode === 'turningpoint'
-      ? t(setKey === 'set1' ? 'turningpoint.page1' : 'turningpoint.page2')
-      : t(`sets.${setKey}`);
+  const setLabel = (setKey: 'set1' | 'set2'): string => t(`sets.${setKey}`);
 
   // How many sheets each PDF has: an empty one is not printed.
   const sheetsOf = (sets: ApiPhotoSession['sets'] | undefined): number =>
@@ -1146,7 +1095,9 @@ function AppApi() {
         : null;
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
+    <SelectionContext.Provider value={selection.forPhotos}>
+    {/* While selecting, the tools at the bottom must not cover the last photos. */}
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: isPicking ? 22 : 4 }}>
       <ShellBar
         current="editor"
         // The name comes from the competitions index, the place the start page
@@ -1316,16 +1267,20 @@ function AppApi() {
             onAddFiles={(files, refused) => { void handleAddCandidates(files, refused, 'tray'); }}
             onPhotoClick={handleCandidateClick}
             onSetFlag={(photoId, flag) => { if (setCandidateFlag) void setCandidateFlag(photoId, flag); }}
-            onDelete={(photoId) => { if (removeCandidate) void removeCandidate(photoId); }}
-            onSendToSet={handleSendCandidateToSet}
+            onDelete={(photoId) => {
+              const photoIds = placement.unplacedToDelete(photoId);
+              void (photoIds.length > 1 ? deleteCandidates(photoIds) : removeCandidate(photoId));
+            }}
+            onSendToSet={(photoId, setKey) => { void placement.toSheet([photoId], setKey); }}
             mode={session.mode}
-            onSendToOtherKind={(photoId) => void handleSendToOtherKind(photoId)}
+            onSendToOtherKind={(photoId) => { void placement.toOtherKind([photoId]); }}
             onPlaceAll={handlePlaceAll}
             waitingForOtherKind={candidatePhotos.length - trayWithoutOtherKind(session, session.mode).length}
             onDeleteAll={(photoIds) => { void deleteCandidates(photoIds); }}
             onAskingDeleteAll={setAskingDeleteAll}
             canPlaceAll={canPlaceFromTray(session, isPrecision)}
-            onSlotDroppedIn={handleSlotDroppedToTray}
+            onSheetPhotosDropped={(photoIds) => { void takeOffSheets(photoIds); }}
+            onStartSelecting={selection.start}
             hideSet2={isPrecision}
             // Tri-state for the thumbnail tier: a handle = read/persist thumbs
             // in `photos/thumbs`; null = resolution failed, generate in memory
@@ -1354,8 +1309,7 @@ function AppApi() {
             onPhotoClick={handlePhotoClickStable}
             onPhotoUpdate={handlePhotoUpdate}
             onPhotoRemove={handlePhotoRemoveStable}
-            onPhotoMove={handlePhotoMoveStable}
-            onCandidateDropped={handleCandidateDroppedStable}
+            onPhotosDropped={dropOnSheet}
             onAddPlaceholder={handleTurningPointAddPlaceholder}
             totalPhotoCount={stats.set1Photos + stats.set2Photos}
             isPrecision={isPrecision}
@@ -1387,7 +1341,7 @@ function AppApi() {
       </Box>
 
       {/* On a phone it would lie under the messages at the bottom. */}
-      <TourOffer open={tourOffer && !(importReport || pdfError || fullSheet || crossSetHintOpen || undoControl.news)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      <TourOffer open={tourOffer && !(importReport || pdfError || placement.refusal || isPicking || undoControl.news)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal
@@ -1468,29 +1422,8 @@ function AppApi() {
         </Alert>
       </Snackbar>
 
-      {/* The button under a candidate named a sheet with no free cell. */}
-      <Snackbar
-        open={fullSheet !== null}
-        autoHideDuration={14000}
-        onClose={(_event, reason) => { if (reason !== 'clickaway') setFullSheet(null); }}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert severity="info" variant="filled" onClose={() => setFullSheet(null)} sx={{ maxWidth: 560 }} data-testid="sheet-full">
-          {fullSheet === 'set1' || fullSheet === 'set2'
-            ? t('candidates.sheetFull', { sheet: setLabel(fullSheet) })
-            : fullSheet && t(`candidates.otherKindFull.${fullSheet}`)}
-        </Alert>
-      </Snackbar>
-
-      {/* Hint when the user tries an unsupported cross-set slot drag (PR #62
-          review I4). The two-step via the tray works; this just tells them. */}
-      <Snackbar
-        open={crossSetHintOpen}
-        autoHideDuration={5000}
-        onClose={() => setCrossSetHintOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={t('candidates.crossSetHint')}
-      />
+      {/* A button named sheets with no free cell, or ones the photo is on already. */}
+      <RefusalMessage refusal={placement.refusal} onClose={placement.closeRefusal} />
 
       {/* Clipboard-paste failure surface — partial reads (some files rejected
           server-side for ext/size/symlinks), empty clipboards, IPC failures.
@@ -1504,6 +1437,16 @@ function AppApi() {
         message={pasteError ?? ''}
       />
 
+      {isPicking && (
+        <SelectionBar
+          tools={placement.tools}
+          mode={session.mode}
+          isPrecision={isPrecision}
+          actions={placement.forSelected}
+          onClose={endSelecting}
+          escapeCloses={!isEditing && !askingBeforePdf && !savingToFile && heldExit === null}
+        />
+      )}
       </MessageStack>
 
       {savingToFile && currentCompetition && (
@@ -1551,6 +1494,7 @@ function AppApi() {
         />
       )}
     </Box>
+    </SelectionContext.Provider>
   );
 }
 

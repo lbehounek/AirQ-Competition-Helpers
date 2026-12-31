@@ -34,7 +34,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     getSessionStats: () => ({ totalPhotos: 0, set1Photos: 0, set2Photos: 0 }), clearError: vi.fn(),
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
-    promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
+    addPlaceholderToSet: vi.fn(), dropOnSheet: vi.fn(), swapTwo: vi.fn(), moveToSheet: vi.fn(), moveToOtherKind: vi.fn(), takeOffSheets: vi.fn(),
     setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(),
     deleteCandidates: vi.fn(),
     // Not invoked at mount — only from the pagehide/visibility handlers and

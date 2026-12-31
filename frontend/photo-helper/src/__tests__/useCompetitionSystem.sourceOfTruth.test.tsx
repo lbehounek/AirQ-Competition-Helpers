@@ -334,7 +334,7 @@ describe('LPH-03: capacity holds for overlapping additions (2026-12-23)', () => 
     const candidateId = result.current.session!.candidates!.photos[0].id;
     await act(async () => {
       await Promise.all([
-        result.current.promoteCandidateToSlot(candidateId, 'set1', 8),
+        result.current.moveToSheet([candidateId], 'set1'),
         result.current.addPhotosToSet([makeImageFile('late.jpg')], 'set1'),
       ]);
     });

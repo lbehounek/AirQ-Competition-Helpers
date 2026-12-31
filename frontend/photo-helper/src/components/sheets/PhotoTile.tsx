@@ -1,9 +1,12 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { Close, Edit } from '@mui/icons-material';
 import { useI18n } from '../../contexts/I18nContext';
+import { useSelection } from '../../contexts/SelectionContext';
+import { usePhotoKeys } from '../../hooks/usePhotoKeys';
 import type { ApiPhoto } from '../../types/api';
 import { PhotoEditorApi } from '../PhotoEditorApi';
+import { SelectMark } from './SelectMark';
 
 interface PhotoTileProps {
   photo: ApiPhoto;
@@ -34,7 +37,8 @@ function NoPhotoCell({ label }: { label: string }) {
 
 /**
  * A photo on a sheet: opens on a click or Enter, goes back to Candidates by its X or by
- * Delete. The arrows are handled by the grid, which knows where the next photo is.
+ * Delete. While photos are being selected a click selects it (`usePhotoKeys`). The arrows
+ * are handled by the grid, which knows where the next photo is.
  *
  * The X is a sibling of the photo, not inside it: a button within a button could not be
  * reached by a screen reader. Until 2026-12-31 the X was all that could be reached by the
@@ -45,37 +49,30 @@ export const PhotoTile = React.memo(function PhotoTile({ photo, label, setKey, l
   const isPlaceholder = Boolean(photo.isPlaceholder);
   const removeText = t(isPlaceholder ? 'photo.removeNoPhoto' : 'photo.toCandidates');
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      e.preventDefault();
-      onRemove();
-    } else if ((e.key === 'Enter' || e.key === ' ') && !isPlaceholder) {
-      e.preventDefault(); // Space would scroll the page.
-      onOpen();
-    }
-  }, [onRemove, onOpen, isPlaceholder]);
+  const { ids, isPicking } = useSelection();
+  const name = isPlaceholder ? t('photo.noPhotoTile', { label }) : t('photo.tile', { label: label || t('photo.withoutLabel'), name: photo.filename });
+  const actions = usePhotoKeys({ id: photo.id, onOpen: isPlaceholder ? undefined : onOpen, onRemove });
 
   return (
     <Box
       sx={{
         width: '100%', height: '100%', position: 'relative',
-        '&:hover .edit-hint, & [data-photo-tile]:focus-visible .edit-hint': { opacity: 1 },
+        ...(!isPicking && { '&:hover .edit-hint, & [data-photo-tile]:focus-visible .edit-hint': { opacity: 1 } }),
         '&:hover .remove-button, &:focus-within .remove-button': { opacity: 1 },
+        '&:hover .select-mark': { opacity: 1 },
       }}
     >
       <Box
         data-photo-tile={photo.id}
-        role={isPlaceholder ? 'group' : 'button'}
+        // A cell without a photo can only be selected, not opened.
+        role={isPlaceholder && !isPicking ? 'group' : 'button'}
+        aria-pressed={isPicking ? ids.has(photo.id) : undefined}
         tabIndex={0}
-        aria-label={isPlaceholder
-          ? t('photo.noPhotoTile', { label })
-          : t('photo.tile', { label: label || t('photo.withoutLabel'), name: photo.filename })}
-        aria-keyshortcuts={isPlaceholder ? 'Delete' : 'Enter Delete'}
-        onClick={isPlaceholder ? undefined : onOpen}
-        onKeyDown={handleKeyDown}
+        aria-label={name}
+        aria-keyshortcuts={isPlaceholder ? 'Control+Space Delete' : 'Enter Control+Space Delete'}
+        {...actions}
         sx={{
-          width: '100%', height: '100%', position: 'relative', cursor: isPlaceholder ? 'default' : 'pointer',
+          width: '100%', height: '100%', position: 'relative', cursor: isPlaceholder && !isPicking ? 'default' : 'pointer',
           // Inside: the cell clips what sticks out. Two colours, to be seen on any photo.
           '&:focus-visible': { outline: 'none' },
           '&:focus-visible::after': {
@@ -110,9 +107,11 @@ export const PhotoTile = React.memo(function PhotoTile({ photo, label, setKey, l
           </>
         )}
       </Box>
-      {/* Visible at rest too: users did not find it when it came only with the mouse
+      <SelectMark id={photo.id} name={name} />
+      {/* Not while selecting: a tap next to the photo would take it off the sheet.
+          Visible at rest too: users did not find it when it came only with the mouse
           (feedback M., 2026-05-15). No red any more, because it deletes nothing. */}
-      <Tooltip title={removeText} placement="left" enterDelay={400}>
+      {!isPicking && <Tooltip title={removeText} placement="left" enterDelay={400}>
         <IconButton
           className="remove-button"
           onClick={onRemove}
@@ -128,7 +127,7 @@ export const PhotoTile = React.memo(function PhotoTile({ photo, label, setKey, l
         >
           <Close sx={{ fontSize: { xs: 18, sm: 22 } }} />
         </IconButton>
-      </Tooltip>
+      </Tooltip>}
     </Box>
   );
 });

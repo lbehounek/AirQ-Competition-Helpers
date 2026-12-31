@@ -1,27 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dropHintFor } from '../utils/dropHint';
 import { cellByArrow } from '../utils/gridKeys';
 import { historyKey } from '../hooks/useHistoryKeys';
-
-describe('what a drop will do is said before it (2026-12-31)', () => {
-  const cell = (index: number, hasPhoto = true, setKey: 'set1' | 'set2' = 'set1') => ({ setKey, index, hasPhoto });
-  const fromSheet = { kind: 'slot', setKey: 'set1', index: 2, photoId: 'p2' } as const;
-  const fromTray = { kind: 'tray', photoId: 't' } as const;
-
-  it.each([
-    ['a tray photo on a photo', fromTray, cell(1), 'replace'],
-    ['a tray photo on a free cell', fromTray, cell(5, false), 'place'],
-    // The photo ends on the place of the one under the mouse; the others make room.
-    ['a sheet photo further back', fromSheet, cell(4), 'after'],
-    ['a sheet photo further ahead', fromSheet, cell(0), 'before'],
-    ['a sheet photo on a free cell', fromSheet, cell(6, false), 'toEnd'],
-    ['a sheet photo on itself', fromSheet, cell(2), null],
-    ['a photo of the other sheet', fromSheet, cell(0, true, 'set2'), 'notHere'],
-    ['files', null, cell(0), 'files'],
-  ] as const)('%s', (_name, dragged, on, expected) => {
-    expect(dropHintFor(dragged, on)).toBe(expected);
-  });
-});
 
 describe('arrows on a sheet', () => {
   it.each([

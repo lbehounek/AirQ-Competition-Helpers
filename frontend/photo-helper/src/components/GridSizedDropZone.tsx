@@ -7,7 +7,8 @@ import { useAspectRatio } from '../contexts/AspectRatioContext';
 import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { usePlural } from '../hooks/usePlural';
 import { parseDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
-import { dispatchSlotDrop } from '../utils/slotDropDispatch';
+import { useCurrentDrag } from '../utils/currentDrag';
+import { planDrop, type SheetDrop } from '../utils/sheetDrop';
 import { SheetPreview } from './sheets/SheetPreview';
 
 interface GridSizedDropZoneProps {
@@ -22,20 +23,8 @@ interface GridSizedDropZoneProps {
   /** Files are being checked and saved. Shown, but more files can still be dropped. */
   processing?: boolean;
   error?: string | null;
-  /**
-   * Which set this empty drop zone fills. Required to recognise a cross-set
-   * slot drag (a slot photo from the *other* set) so we can route it to the
-   * rejection hint instead of silently swallowing it. Defaults to 'set1'.
-   */
-  setKey?: 'set1' | 'set2';
-  /**
-   * Candidate-tray → set promotion. The set is empty here, so the dropped
-   * candidate always lands in slot 0. Mirrors `PhotoGridApi`'s prop of the
-   * same name so an empty set accepts tray drops just like a populated grid.
-   */
-  onCandidateDropped?: (candidateId: string) => void;
-  /** A slot photo from the other set was dropped here (v1 doesn't support cross-set). */
-  onCrossSetDropRejected?: () => void;
+  /** Photos dropped here from the other sheet or Candidates, as on a sheet with photos. */
+  onPhotosDropped?: (drop: SheetDrop) => void;
 }
 
 /**
@@ -52,9 +41,7 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
   loading = false,
   processing = false,
   error = null,
-  setKey = 'set1',
-  onCandidateDropped,
-  onCrossSetDropRejected,
+  onPhotosDropped,
 }) => {
   const { t } = useI18n();
   const plural = usePlural();
@@ -64,15 +51,19 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
   const isWorking = loading || processing || zone.isImporting;
 
   // The app's own `application/x-airq-photo` drags, on top of the file drops that
-  // react-dropzone owns: a photo from Candidates can be dropped on an EMPTY sheet just
-  // like on one with photos. Our handlers act only when that type is present.
+  // react-dropzone owns: a photo from Candidates or from the other sheet can be dropped on
+  // an EMPTY sheet just like on one with photos. Our handlers act only when that type is
+  // present. The photos go to one sheet, also where files would fill two.
   const [dropActive, setDropActive] = useState(false);
   const active = zone.isDragActive || dropActive;
+  const cell = { index: 0, photos: [], capacity: maxPhotos / sheets };
+  const dragged = useCurrentDrag();
+  const hasNoRoom = dropActive && dragged !== null && planDrop(dragged, cell, 'left').hint === 'noRoom';
 
   const handleInternalDragOver = (e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes(DRAG_PAYLOAD_MIME)) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
+    e.dataTransfer.dropEffect = hasNoRoom ? 'none' : 'move';
     setDropActive(true);
   };
 
@@ -85,26 +76,13 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
     if (!e.dataTransfer.types.includes(DRAG_PAYLOAD_MIME)) return;
     e.preventDefault();
 
-    // Reuse the same unit-tested dispatch the grid uses. The set is empty, so
-    // the only meaningful outcomes are `promote` (tray photo → slot 0) and
-    // `cross-set-rejected` (a slot photo dragged from the other set).
-    const action = dispatchSlotDrop({
-      payload: parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME)),
-      textPlain: e.dataTransfer.getData('text/plain'),
-      files: [],
-      dropIndex: 0,
-      setKey,
-    });
-
-    if (action.kind === 'promote') {
-      if (onCandidateDropped) onCandidateDropped(action.photoId);
-    } else if (action.kind === 'cross-set-rejected') {
-      if (onCrossSetDropRejected) onCrossSetDropRejected();
-    }
+    const payload = parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME));
+    const { drop } = planDrop(payload, cell, 'left');
+    if (drop) onPhotosDropped?.(drop);
   };
 
   // First the drag: a second batch may be dropped while the first one is worked on.
-  const status = active ? t('upload.dropImages') : isWorking ? t('upload.processing') : t('upload.clickOrDrop');
+  const status = hasNoRoom ? t('dropHint.noRoom') : active ? t('upload.dropImages') : isWorking ? t('upload.processing') : t('upload.clickOrDrop');
 
   return (
     <Box>

@@ -102,8 +102,8 @@ describe('a placed photo the map has let go is not lost by an undo (2026-12-31)'
 
   it.each(everyCase)('several steps, the editor not knowing about the map yet (%s, %s)', async (mode, _how, action) => {
     const { map, run, look, undo, tray, files } = await open(mode);
-    await run(editor => editor.sendCandidateToSet('pm-0', 'set1'));
-    await run(editor => editor.sendCandidateToSet('pm-1', 'set1'));
+    await run(editor => editor.moveToSheet(['pm-0'], 'set1'));
+    await run(editor => editor.moveToSheet(['pm-1'], 'set1'));
     await run(editor => editor.updateSetTitle('set1', 'SP - TP4'));
     await action(map, 'pm-0');
     await action(map, 'pm-1');
@@ -117,7 +117,7 @@ describe('a placed photo the map has let go is not lost by an undo (2026-12-31)'
 
   it.each(everyCase)('sent to the sheets of the other kind (%s, %s)', async (mode, _how, action) => {
     const { map, run, look, undo, tray, placed, files } = await open(mode);
-    await run(editor => editor.sendCandidateToOtherKind('pm-3'));
+    await run(editor => editor.moveToOtherKind(['pm-3']));
     expect(placed()).toEqual(['pm-3']);
     await action(map, 'pm-3');
     await look();
@@ -127,9 +127,32 @@ describe('a placed photo the map has let go is not lost by an undo (2026-12-31)'
     expect(files()).toEqual(IDS);
   });
 
+  it.each(everyCase)('several moved at once and photos that change places (%s, %s)', async (mode, _how, action) => {
+    const { map, run, look, undo, redo, tray, placed, files } = await open(mode);
+    await run(editor => editor.moveToSheet(['pm-0', 'pm-1'], 'set1'));
+    // An unplaced photo takes the place of pm-0, then the two on the sheets change places.
+    await run(editor => editor.dropOnSheet('set1', { do: 'swap', photoId: 'pm-2', withId: 'pm-0' }));
+    await run(editor => editor.takeOffSheets(['pm-1']));
+    await run(editor => editor.moveToSheet(['pm-0', 'pm-1', 'pm-3'], 'set2'));
+    await run(editor => editor.swapTwo('pm-1', 'pm-2'));
+    for (const id of IDS) await action(map, id);
+    await look();
+    expect(placed()).toEqual(IDS);
+    for (let i = 0; i < 5; i++) {
+      await undo();
+      await look();
+      expect([...tray(), ...placed()].sort()).toEqual(IDS);
+    }
+    expect(tray()).toEqual(IDS);
+    for (let i = 0; i < 5; i++) await redo();
+    await look();
+    expect(placed()).toEqual(IDS);
+    expect(files()).toEqual(IDS);
+  });
+
   it('one that only ever waited still goes with the map', async () => {
     const { map, run, look, undo, tray } = await open('track');
-    await run(editor => editor.sendCandidateToSet('pm-0', 'set1'));
+    await run(editor => editor.moveToSheet(['pm-0'], 'set1'));
     await undo();
     await map.put('pm-3', {});
     await look();

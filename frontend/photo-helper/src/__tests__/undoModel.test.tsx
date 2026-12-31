@@ -62,7 +62,7 @@ async function work(seed: number): Promise<string | null> {
     return page;
   };
   /** Writes held open, and what ends each when the page is gone. */
-  let held: Array<{ open: () => void; end: () => void }> = [];
+  const held: Array<{ open: () => void; end: () => void }> = [];
   const openSome = (count: number) => held.splice(0, count).forEach(write => write.open());
   let isFull = false;
   /** Photos the full storage refused. The app says so; they are not lost by an undo. */
@@ -110,6 +110,16 @@ async function work(seed: number): Promise<string | null> {
     while (!done) { openSome(99); await pause(); }
     await pause();
   });
+  /** A photo that is twice on the sheets of one kind, or unplaced and on the sheets on screen. */
+  const twice = (): string | undefined => {
+    const { sets, setsTrack, setsTurning, candidates } = live();
+    const groups = [[sets.set1, sets.set2, candidates], ...[setsTrack, setsTurning].map(kind => [kind?.set1, kind?.set2])];
+    for (const group of groups) {
+      const ids = group.flatMap(place => place?.photos ?? []).map(p => p.id);
+      const again = ids.find((id, i) => ids.indexOf(id) !== i);
+      if (again) return again;
+    }
+  };
   /** What is wrong with the photos on screen and on disk once all is saved, or null. */
   const check = async (): Promise<string | null> => {
     await settle();
@@ -172,16 +182,21 @@ async function work(seed: number): Promise<string | null> {
     const sheet = live().sets[setKey].photos.map(p => p.id);
     const tray = (live().candidates?.photos ?? []).map(p => p.id);
     const onSheet = (what: (id: string) => unknown) => () => (sheet.length > 0 ? what(pick(sheet)) : undefined);
+    /** Some of the photos on the sheets and in the tray, as selected with Ctrl. */
+    const some = [...idsIn({ ...live(), setsTrack: undefined, setsTurning: undefined })].filter(() => random() < 0.3);
     const inTray = (what: (id: string) => unknown) => () => (tray.length > 0 ? what(pick(tray)) : undefined);
     const undo = () => now.undo();
     return [[
       ['add to a sheet', () => now.addPhotosToSet(newFiles(3), setKey)],
       ['add', () => now.addPhotosToCandidates(newFiles(2))],
-      ['take off', onSheet(id => now.takeOffSheet(setKey, id))],
+      ['take off', onSheet(id => now.takeOffSheets([id]))], ['take off some', () => now.takeOffSheets(some)],
       ['delete', inTray(id => now.removeCandidate(id))],
       ['delete all', inTray(() => now.deleteCandidates(tray))],
-      ['place', inTray(id => now.promoteCandidateToSlot(id, setKey, Math.floor(random() * 9)))],
-      ['send to the other kind', inTray(id => now.sendCandidateToOtherKind(id))],
+      ['place', inTray(id => now.dropOnSheet(setKey, { do: 'insert', photoIds: [id], at: Math.floor(random() * (sheet.length + 1)) }))],
+      ['replace', inTray(id => onSheet(withId => now.dropOnSheet(setKey, { do: 'swap', photoId: id, withId }))())],
+      ['swap', () => (some.length > 1 ? now.swapTwo(some[0], some[1]) : undefined)],
+      ['move some', () => now.moveToSheet(some, setKey)],
+      ['send some to the other kind', () => now.moveToOtherKind(some)],
       ['place all', () => now.placeAllCandidates()], ['place all', () => now.placeAllCandidates()],
       ['switch the kind', () => now.updateSessionMode(live().mode === 'track' ? 'turningpoint' : 'track')],
       ['shuffle', () => now.shufflePhotos('both')],
@@ -230,6 +245,7 @@ async function work(seed: number): Promise<string | null> {
       if (result instanceof Promise) await Promise.race([result.catch(() => {}), pause(name.startsWith('map') || name.startsWith('look') ? 5_000 : 4)]);
     });
     if (early) return failed(early);
+    if (twice()) return failed(`${twice()} is there twice`);
     const byUser = name.startsWith('delete') || (['undo', 'undo twice'].includes(name) ? TAKES_AWAY.undo.includes(history.undo?.kind ?? '')
       : name === 'redo' && TAKES_AWAY.redo.includes(history.redo?.kind ?? ''));
     for (const id of promised) {

@@ -36,6 +36,9 @@ export function ImportPhotosControl({ onFilesPicked, processing = false }: Impor
         data-tour="import"
         sx={{
           display: 'inline-flex', alignItems: 'center', gap: { xs: 0.75, sm: 1 }, minWidth: 0,
+          // Only a phone may shorten the words. In the full row of a notebook they were cut to
+          // "Načíst fo…", while other tools next to it had room to spare (2026-12-31).
+          flexShrink: { xs: 1, sm: 0 },
           minHeight: 40, px: { xs: 1.25, sm: 2 }, borderRadius: '8px', userSelect: 'none',
           '@media (max-width: 359px)': { px: 0.75, gap: 0.5 },
           fontSize: '0.875rem', fontWeight: 600, whiteSpace: 'nowrap', color: 'primary.contrastText',

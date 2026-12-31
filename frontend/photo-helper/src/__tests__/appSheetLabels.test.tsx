@@ -214,7 +214,7 @@ describe('the check before the PDF', () => {
     await clickExport();
     const dialog = await pdfQuestion(cs.labelCheck.title);
     expect(within(dialog).getByText(cs.labelCheck.unlabelled)).toBeInTheDocument();
-    expect(within(dialog).getByText('Sada 1, 2. fotka: pm-3.jpg')).toBeInTheDocument();
+    expect(within(dialog).getByText('List 1, 2. fotka: pm-3.jpg')).toBeInTheDocument();
     expect(within(dialog).queryByText(/pm-1\.jpg/)).toBeNull();
     expect(generatePDF).not.toHaveBeenCalled();
 
@@ -247,7 +247,7 @@ describe('letters of markers without a photo (2026-12-29)', () => {
     const dialog = await checkDialog();
     expect(within(dialog).getByText(cs.labelCheck.unlabelled)).toBeInTheDocument();
     expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      'Sada 1, 1. fotka: pm-1.jpg', 'Sada 1, 2. fotka: pm-2.jpg',
+      'List 1, 1. fotka: pm-1.jpg', 'List 1, 2. fotka: pm-2.jpg',
     ]);
     exportAnyway(dialog);
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
@@ -260,7 +260,7 @@ describe('letters of markers without a photo (2026-12-29)', () => {
     await clickExport();
     const dialog = await checkDialog();
     expect(within(dialog).getByText(cs.labelCheck.onMarker)).toBeInTheDocument();
-    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Sada 1, 3. fotka: own-1.jpg (vytiskne se C)']);
+    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(['List 1, 3. fotka: own-1.jpg (vytiskne se C)']);
     exportAnyway(dialog);
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
     expect(printed()).toEqual(['pm-1=A', 'pm-2=B', 'own-1=C']);
@@ -297,12 +297,12 @@ describe('a map changed in the window next to the editor (2026-12-29)', () => {
     await writePicks(dir, { 'pm-1': '', 'pm-2': 'B' });
     await clickExport();
     const dialog = await checkDialog();
-    expect(within(dialog).getByText('Sada 1, 1. fotka: pm-1.jpg')).toBeInTheDocument();
+    expect(within(dialog).getByText('List 1, 1. fotka: pm-1.jpg')).toBeInTheDocument();
 
     // While the question is open, another photo loses its letter: that was not agreed to.
     await writePicks(dir, { 'pm-1': '', 'pm-2': '' }, { markerLabels: ['A'] });
     exportAnyway(dialog);
-    await waitFor(() => expect(screen.getByText('Sada 1, 2. fotka: pm-2.jpg')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('List 1, 2. fotka: pm-2.jpg')).toBeInTheDocument());
     expect(generatePDF).not.toHaveBeenCalled();
     exportAnyway(await checkDialog());
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
@@ -358,7 +358,7 @@ describe('a placed photo re-categorised on the map (2026-12-29)', () => {
     await clickExport();
     const dialog = await checkDialog();
     expect(within(dialog).getByText(cs.labelCheck.notMeasured)).toBeInTheDocument();
-    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Sada 1, 1. fotka: pm-1.jpg (vytiskne se A)']);
+    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(['List 1, 1. fotka: pm-1.jpg (vytiskne se A)']);
     expect(generatePDF).not.toHaveBeenCalled();
   });
 

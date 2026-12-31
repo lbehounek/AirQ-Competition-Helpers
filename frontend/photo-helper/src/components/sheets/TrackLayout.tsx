@@ -5,6 +5,7 @@ import type { OnPhotoFiles } from '../../hooks/usePhotoDropZone';
 import type { ApiPhoto, ApiPhotoSession } from '../../types/api';
 import { getGridCapacity } from '../../utils/getGridCapacity';
 import { gridShapeFor } from '../../utils/gridShapeFor';
+import type { SheetDrop } from '../../utils/sheetDrop';
 import type { SheetLabels } from '../../utils/sheetLabels';
 import { EditableHeading } from '../EditableHeading';
 import { GridSizedDropZone } from '../GridSizedDropZone';
@@ -18,11 +19,8 @@ export interface SheetHandlers {
   onPhotoUpdate: (photoId: string, canvasState: ApiPhoto['canvasState']) => void;
   onPhotoRemove: (photoId: string) => void;
   onPhotoClick: (photo: ApiPhoto) => void;
-  onPhotoMove: (fromIndex: number, toIndex: number) => void;
   onFilesDropped: OnPhotoFiles;
-  onCandidateDropped: (candidateId: string, slotIndex: number) => void;
-  onCandidateDroppedAtZero: (candidateId: string) => void;
-  onCrossSetDropRejected: () => void;
+  onPhotosDropped: (drop: SheetDrop) => void;
 }
 
 interface TrackLayoutProps {
@@ -47,6 +45,7 @@ export function TrackLayout({ sets, handlers, onTitleChange, labels, isPrecision
   const theme = useTheme();
   const isLarge = useMediaQuery(theme.breakpoints.up('lg'));
   const keys: readonly SetKey[] = isPrecision ? ['set1'] : ['set1', 'set2'];
+  const capacity = getGridCapacity({ mode: 'track', layoutMode }, isPrecision);
   const allEmpty = keys.every(key => sets[key].photos.length === 0);
   const sideBySide = keys.length > 1 && isLarge && (layoutMode === 'portrait' || allEmpty);
 
@@ -61,14 +60,12 @@ export function TrackLayout({ sets, handlers, onTitleChange, labels, isPrecision
             onFilesDropped={on.onFilesDropped}
             // Follows the layout, for precision too: a place promised here that the sheet
             // does not have would send the photo to Candidates.
-            maxPhotos={getGridCapacity({ mode: 'track', layoutMode }, isPrecision)}
+            maxPhotos={capacity}
             columns={layoutMode === 'portrait' ? 2 : 3}
             loading={loading}
             processing={processing}
             error={error}
-            setKey={key}
-            onCandidateDropped={on.onCandidateDroppedAtZero}
-            onCrossSetDropRejected={on.onCrossSetDropRejected}
+            onPhotosDropped={on.onPhotosDropped}
           />
         </SheetCard>
       );
@@ -87,10 +84,9 @@ export function TrackLayout({ sets, handlers, onTitleChange, labels, isPrecision
           onPhotoUpdate={on.onPhotoUpdate}
           onPhotoRemove={on.onPhotoRemove}
           onPhotoClick={on.onPhotoClick}
-          onPhotoMove={on.onPhotoMove}
           onFilesDropped={on.onFilesDropped}
-          onCandidateDropped={on.onCandidateDropped}
-          onCrossSetDropRejected={on.onCrossSetDropRejected}
+          onPhotosDropped={on.onPhotosDropped}
+          capacity={capacity}
           labels={labels?.[key] ?? []}
           labelMode="track"
           slotsOverride={grid.slots}

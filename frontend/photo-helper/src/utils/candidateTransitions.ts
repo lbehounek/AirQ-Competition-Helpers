@@ -10,6 +10,7 @@
  * Contract — see docs/CANDIDATE_PHOTOS.md "Drag/drop interactions":
  *   - promote: tray → empty slot. Clears flag.
  *   - swap:    tray → occupied slot. Displaced slot photo enters tray as a pick.
+ *              Two photos on the sheets, and several at once: `utils/movePhotos`.
  *   - demote:  slot → tray. Photo enters tray as a pick (was good enough to slot).
  *   Which pick: see `flagOnReturn`.
  *   - setFlag: tray photo flag transition.
@@ -28,7 +29,8 @@ const emptyModeSets = (): { set1: ApiPhotoSet; set2: ApiPhotoSet } => ({
   set2: { title: '', photos: [] },
 });
 
-const bumpVersion = (s: ApiPhotoSession): ApiPhotoSession => ({
+/** The session as a new version, after any edit. */
+export const bumpVersion = (s: ApiPhotoSession): ApiPhotoSession => ({
   ...s,
   version: s.version + 1,
   updatedAt: new Date().toISOString(),
@@ -101,11 +103,13 @@ export function promoteCandidateToSlot(
     // Swap: displaced slot photo returns to the tray as a pick.
     const displaced = photos[slotIndex];
     photos[slotIndex] = promoted;
-    const demoted = putAside(displaced, session);
+    // A "no photo" cell has no picture and only held the place: it is gone now. It used to
+    // turn up in the tray as a photo that cannot be shown (2026-12-31).
+    const demoted = displaced.isPlaceholder ? [] : [putAside(displaced, session)];
     return bumpVersion({
       ...session,
       sets: { ...session.sets, [setKey]: { ...set, photos } },
-      candidates: { photos: [...remainingCandidates, demoted] },
+      candidates: { photos: [...remainingCandidates, ...demoted] },
     });
   }
 

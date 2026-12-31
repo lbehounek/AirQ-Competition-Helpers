@@ -11,10 +11,10 @@ import { useI18n } from '../contexts/I18nContext';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { getImageCache } from '../utils/imageCache';
 import { useStableCallback } from '../hooks/useStableCallback';
-import { parseDragPayload, serializeDragPayload, DRAG_PAYLOAD_MIME, type DragPayload } from '../utils/dragPayload';
-import { dispatchSlotDrop } from '../utils/slotDropDispatch';
+import { draggedIds, parseDragPayload, serializeDragPayload, DRAG_PAYLOAD_MIME, type DragPayload } from '../utils/dragPayload';
 import { setCurrentDrag, useCurrentDrag } from '../utils/currentDrag';
-import { dropHintFor, type DropHint } from '../utils/dropHint';
+import { planDrop, spotAt, type DropHint, type DropSpot, type SheetDrop } from '../utils/sheetDrop';
+import { useSelection } from '../contexts/SelectionContext';
 import { cellByArrow } from '../utils/gridKeys';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 
@@ -25,21 +25,10 @@ interface PhotoGridApiProps {
   onPhotoRemove: (photoId: string) => void;
   onPhotoClick?: (photo: ApiPhoto) => void;
   onFilesDropped?: OnPhotoFiles; // Files for this set, dropped on or chosen in a slot
-  onPhotoMove?: (fromIndex: number, toIndex: number) => void; // For drag-and-drop reordering
-  /**
-   * Candidate-tray → slot promotion handler. Receives the candidate's photo
-   * id and the target slot index. The hook layer handles swap-on-occupied
-   * semantics; the grid just decides where to drop. See
-   * docs/CANDIDATE_PHOTOS.md "Drag/drop interactions".
-   */
-  onCandidateDropped?: (candidateId: string, slotIndex: number) => void;
-  /**
-   * Optional hint hook for the (out-of-scope-in-v1) cross-set slot→slot drag.
-   * Fired when a user drops a slot photo from another set onto this grid.
-   * AppApi uses it to nudge the user toward the tray (PR #62 review I4 —
-   * previously silently ignored).
-   */
-  onCrossSetDropRejected?: () => void;
+  /** Photos dropped on this sheet, from it, the other one or Candidates (`utils/sheetDrop`). */
+  onPhotosDropped?: (drop: SheetDrop) => void;
+  /** How many photos the sheet may hold; decides whether one can get in between. */
+  capacity: number;
   /**
    * Label of each cell, photos first, from `computeSheetLabels`. The grid only
    * shows them, so it cannot disagree with the edit dialog or the PDF.
@@ -102,6 +91,8 @@ interface PhotoGridSlotProps {
   cssRatio: string;
   /** What a drop here will do, while something is dragged over this cell. */
   dropHint: DropHint;
+  /** How many photos are being dragged together. */
+  dropCount: number;
   /** This cell is free and a photo that fits it is being dragged. */
   isWanted: boolean;
   isDragging: boolean;
@@ -138,6 +129,7 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
   labelMode,
   cssRatio,
   dropHint,
+  dropCount,
   isWanted,
   isDragging,
   onSlotUpdate,
@@ -230,7 +222,7 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
           />
         )}
         {/* Files over a free cell: its own drop zone says so. */}
-        {dropHint && !(dropHint === 'files' && !photo) && <DropHintOverlay hint={dropHint} label={label} />}
+        {dropHint && !(dropHint === 'files' && !photo) && <DropHintOverlay hint={dropHint} label={label} count={dropCount} />}
       </Paper>
       {/* Filename caption — screen only; the PDF generator rasterizes
           canvases by data-photo-id, so this DOM text is never emitted
@@ -299,9 +291,8 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   onPhotoRemove,
   onPhotoClick,
   onFilesDropped,
-  onPhotoMove,
-  onCandidateDropped,
-  onCrossSetDropRejected,
+  onPhotosDropped,
+  capacity,
   labels,
   labelMode,
   slotsOverride,
@@ -314,11 +305,15 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   const gridRef = useRef<HTMLDivElement>(null);
 
   // Drag and drop state
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   // With the drag it belongs to: a drag ended by Esc does not always leave the cell, and
   // the hint then stayed there, saying something about files.
-  const [dragOver, setDragOver] = useState<{ index: number; dragged: DragPayload | null } | null>(null);
-  const dragOverIndex = dragOver?.dragged === dragged ? dragOver.index : null;
+  const [dragOver, setDragOver] = useState<{ index: number; spot: DropSpot; dragged: DragPayload | null } | null>(null);
+  const over = dragOver?.dragged === dragged ? dragOver : null;
+  const { draggedWith, extend } = useSelection();
+  const photoIds = useMemo(() => photoSet.photos.map(p => p.id), [photoSet.photos]);
+  /** What a drop on a cell does; for the hint as well as for the drop itself. */
+  const plan = (payload: DragPayload | null, index: number, spot: DropSpot) =>
+    planDrop(payload, { index, photos: photoIds, capacity }, spot);
 
   // Preload images when the SET's contents actually change.
   //
@@ -367,26 +362,18 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
 
   // Drag and drop handlers
   //
-  // Two payload channels:
-  //   text/plain                 — legacy in-grid reorder: just the slot index
-  //   application/x-airq-photo   — structured payload for tray↔slot transfers.
-  //                                 See `utils/dragPayload.ts` for the parser
-  //                                 and the strict literal-union check on
-  //                                 setKey (PR #62 review G3 — formerly
-  //                                 duplicated inline in two components).
-  // Slot drags emit both so the tray can recognise the source. The grid only
-  // needs the structured payload on drops that *could* be from the tray.
+  // A dragged photo carries `application/x-airq-photo`, see `utils/dragPayload.ts` for the
+  // parser and its strict check of `setKey`.
   //
   // Every handler below goes through `useStableCallback`: they close over
   // props and state that change constantly, but the identity handed to the
   // memoized slots must not, or no slot would ever skip a render. The
   // latest-ref inside keeps the closures current.
   const handleDragStart = useStableCallback((e: React.DragEvent, index: number, photoId: string | undefined) => {
-    setDraggedIndex(index);
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', index.toString());
     if (photoId) {
-      const payload = { kind: 'slot', setKey, index, photoId } as const;
+      const together = draggedWith(photoId);
+      const payload: DragPayload = { kind: 'slot', setKey, index, photoId, ...(together.length > 1 && { photoIds: [...together] }) };
       e.dataTransfer.setData(DRAG_PAYLOAD_MIME, serializeDragPayload(payload));
       setCurrentDrag(payload);
     }
@@ -396,7 +383,6 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   });
 
   const handleDragEnd = useStableCallback((e: React.DragEvent) => {
-    setDraggedIndex(null);
     setDragOver(null);
     setCurrentDrag(null);
     (e.currentTarget as HTMLElement).style.opacity = '1';
@@ -404,9 +390,10 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
 
   const handleDragOver = useStableCallback((e: React.DragEvent, index: number) => {
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
+    const spot = spotAt(e.clientX, e.currentTarget.getBoundingClientRect());
+    e.dataTransfer.dropEffect = plan(dragged, index, spot).hint === 'noRoom' ? 'none' : 'move';
     // The browser repeats this event all the time; without a change nothing renders.
-    setDragOver(prev => (prev?.index === index && prev.dragged === dragged ? prev : { index, dragged }));
+    setDragOver(prev => (prev?.index === index && prev.spot === spot && prev.dragged === dragged ? prev : { index, spot, dragged }));
   });
 
   const handleDragLeave = useStableCallback((e: React.DragEvent) => {
@@ -419,41 +406,18 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
     e.preventDefault();
     setCurrentDrag(null);
 
-    // Dispatch decided by a pure helper (PR #62 review I4) — the component
-    // stays in charge of drag-state resets but no longer holds the branch
-    // logic, which is unit-tested in slotDropDispatch.test.ts.
-    const action = dispatchSlotDrop({
-      payload: parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME)),
-      textPlain: e.dataTransfer.getData('text/plain'),
-      files: Array.from(e.dataTransfer.files),
-      dropIndex,
-      setKey,
-    });
-
-    switch (action.kind) {
-      case 'promote':
-        if (onCandidateDropped) onCandidateDropped(action.photoId, action.dropIndex);
-        break;
-      case 'cross-set-rejected':
-        if (onCrossSetDropRejected) onCrossSetDropRejected();
-        break;
-      case 'reorder':
-        if (onPhotoMove) onPhotoMove(action.fromIndex, action.toIndex);
-        break;
-      case 'files':
-        // Files from the system on an OCCUPIED slot: they are for this set, and
-        // what does not fit goes to Candidates. An empty slot has its own drop
-        // zone inside, which has taken the files already; taking them here too
-        // put every photo on the sheet twice (2026-12-29).
-        if (onFilesDropped && photoSet.photos[dropIndex]) {
-          void droppedFiles(e.dataTransfer).then((files) => { onFilesDropped(files); });
-        }
-        break;
-      case 'none':
-        break;
+    const payload = parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME));
+    if (payload) {
+      const { drop } = plan(payload, dropIndex, spotAt(e.clientX, e.currentTarget.getBoundingClientRect()));
+      if (drop) onPhotosDropped?.(drop);
+    } else if (e.dataTransfer.files.length > 0 && onFilesDropped && photoSet.photos[dropIndex]) {
+      // Files from the system on an OCCUPIED slot: they are for this set, and
+      // what does not fit goes to Candidates. An empty slot has its own drop
+      // zone inside, which has taken the files already; taking them here too
+      // put every photo on the sheet twice (2026-12-29).
+      void droppedFiles(e.dataTransfer).then((files) => { onFilesDropped(files); });
     }
 
-    setDraggedIndex(null);
     setDragOver(null);
   });
 
@@ -481,15 +445,16 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
     all?.[Math.min(index, all.length - 1)]?.focus();
   }, [photoSet.photos]);
 
-  /** Arrows move the focus from photo to photo. */
+  /** Arrows move the focus from photo to photo, with Shift they select on the way. */
   const handleArrows = (e: React.KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const all = Array.from(tiles() ?? []);
     const index = all.indexOf(e.target as HTMLElement);
     const next = index === -1 ? null : cellByArrow(e.key, index, effectiveColumns, all.length);
     if (next === null) return;
     e.preventDefault();
     all[next].focus();
+    if (e.shiftKey) extend(all[index].dataset.photoTile ?? '', all[next].dataset.photoTile ?? '');
   };
   const onSlotClick = useStableCallback(onPhotoClick);
   const onSlotFilesDropped = useStableCallback(onFilesDropped);
@@ -543,11 +508,10 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
             setKey={setKey}
             labelMode={labelMode}
             cssRatio={currentRatio.cssRatio}
-            dropHint={dragOverIndex === slot.index
-              ? dropHintFor(dragged, { setKey, index: slot.index, hasPhoto: slot.photo !== null })
-              : null}
-            isWanted={!slot.photo && dragged !== null && (dragged.kind === 'tray' || dragged.setKey === setKey)}
-            isDragging={draggedIndex === slot.index}
+            dropHint={over?.index === slot.index ? plan(dragged, slot.index, over.spot).hint : null}
+            dropCount={dragged ? draggedIds(dragged).length : 0}
+            isWanted={!slot.photo && dragged !== null && plan(dragged, slot.index, 'left').drop !== null}
+            isDragging={slot.photo !== null && dragged !== null && draggedIds(dragged).includes(slot.photo.id)}
             onSlotUpdate={onSlotUpdate}
             onSlotRemove={onSlotRemove}
             onSlotClick={onSlotClick}

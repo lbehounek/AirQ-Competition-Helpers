@@ -33,15 +33,17 @@ export function UndoMessage({ news, onUndo, onRedo, onClose, placedAll, mode, on
   const isDone = what === 'done';
   const text = !isDone
     ? t('undo.takenBack', { step: t(`undo.step.${step.kind}`) })
-    : step.count === undefined ? t(`undo.done.${step.kind}`) : plural(`undo.done.${step.kind}`, step.count);
-  const notes = isDone && step.kind === 'placeAll' && placedAll?.placed === step.count && placedAll
-    ? [
-        placedAll.left > 0 && plural('candidates.placedLeft', placedAll.left),
-        placedAll.withoutTime > 0 && placedAll.withoutTime < placedAll.placed && plural('candidates.placedByName', placedAll.withoutTime),
-        // "At the end" is wrong about all of them; about a single photo there is nothing to say.
-        placedAll.withoutTime > 1 && placedAll.withoutTime === placedAll.placed && t('candidates.placedAllByName'),
-      ].filter(Boolean).join(' ')
-    : '';
+    : step.count === undefined ? t(`undo.done.${step.kind}`) : plural(`undo.done.${step.kind}`, step.count, step.sheet && { sheet: t(`sets.${step.sheet}`) });
+  // Only of the placing this message is about: an undone and repeated one is an older one.
+  const placing = step.kind === 'placeAll' && placedAll?.placed === step.count ? placedAll : null;
+  const notes = isDone && [
+    placing && placing.left > 0 && plural('candidates.placedLeft', placing.left),
+    placing && placing.withoutTime > 0 && placing.withoutTime < placing.placed && plural('candidates.placedByName', placing.withoutTime),
+    // "At the end" is wrong about all of them; about a single photo there is nothing to say.
+    placing && placing.withoutTime > 1 && placing.withoutTime === placing.placed && t('candidates.placedAllByName'),
+    step.left && plural('undo.left', step.left),
+    step.already && plural('undo.already', step.already),
+  ].filter(Boolean).join(' ');
   const buttonSx = { px: 1.25, py: 0.25, minHeight: 32, whiteSpace: 'nowrap' } as const;
 
   return (

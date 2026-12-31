@@ -139,6 +139,7 @@ export interface ApiPhotoSession {
     set2: ApiPhotoSet;
   };
   /**
+   * "Unplaced photos" on screen, "Candidates" until 2026-12-31; the stored name stays.
    * Slotless workspace pool of photos the user is still triaging. Photos here
    * never appear in the PDF; the export logic in `buildPdfSets` reads `sets`
    * only. Global (not per-mode) — see docs/CANDIDATE_PHOTOS.md "Data model".

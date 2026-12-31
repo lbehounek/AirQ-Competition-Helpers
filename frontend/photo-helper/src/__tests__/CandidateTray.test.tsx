@@ -76,7 +76,8 @@ function renderTray(overrides: Partial<CandidateTrayProps> = {}) {
     onDeleteAll: vi.fn(),
     onAskingDeleteAll: vi.fn(),
     canPlaceAll: true,
-    onSlotDroppedIn: vi.fn(),
+    onSheetPhotosDropped: vi.fn(),
+    onStartSelecting: vi.fn(),
     photosDir: testPhotosDir,
     ...overrides,
   };
@@ -117,9 +118,9 @@ describe('CandidateTray — empty state (PR #62 review CRIT-2 fix region)', () =
     expect(screen.getByText('candidates.emptyHint')).toBeInTheDocument();
   });
 
-  it('fires `onSlotDroppedIn` when a slot-source payload is dropped on the empty zone', () => {
-    const onSlotDroppedIn = vi.fn();
-    renderTray({ onSlotDroppedIn });
+  it('fires `onSheetPhotosDropped` when a slot-source payload is dropped on the empty zone', () => {
+    const onSheetPhotosDropped = vi.fn();
+    renderTray({ onSheetPhotosDropped });
     const dropTarget = screen.getByText('candidates.poolLabel').closest('div')!;
     // Synthesise a slot-drag dataTransfer. CRIT-2 fix: handlers now compose
     // through getRootProps, so the user-supplied onDrop fires for both the
@@ -130,31 +131,31 @@ describe('CandidateTray — empty state (PR #62 review CRIT-2 fix region)', () =
       }),
     });
     fireEvent.drop(dropTarget, { dataTransfer });
-    expect(onSlotDroppedIn).toHaveBeenCalledTimes(1);
-    expect(onSlotDroppedIn).toHaveBeenCalledWith({ setKey: 'set1', photoId: 'photo-X' });
+    expect(onSheetPhotosDropped).toHaveBeenCalledTimes(1);
+    expect(onSheetPhotosDropped).toHaveBeenCalledWith(['photo-X']);
   });
 
   it('ignores tray-source drag payloads (no-op in empty state)', () => {
-    const onSlotDroppedIn = vi.fn();
-    renderTray({ onSlotDroppedIn });
+    const onSheetPhotosDropped = vi.fn();
+    renderTray({ onSheetPhotosDropped });
     const dropTarget = screen.getByText('candidates.poolLabel').closest('div')!;
     fireEvent.drop(dropTarget, {
       dataTransfer: makeDataTransfer({
         [DRAG_PAYLOAD_MIME]: serializeDragPayload({ kind: 'tray', photoId: 'tray-A' }),
       }),
     });
-    expect(onSlotDroppedIn).not.toHaveBeenCalled();
+    expect(onSheetPhotosDropped).not.toHaveBeenCalled();
   });
 
   it('ignores malformed drag payloads silently (no crash, no callback)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const onSlotDroppedIn = vi.fn();
-    renderTray({ onSlotDroppedIn });
+    const onSheetPhotosDropped = vi.fn();
+    renderTray({ onSheetPhotosDropped });
     const dropTarget = screen.getByText('candidates.poolLabel').closest('div')!;
     fireEvent.drop(dropTarget, {
       dataTransfer: makeDataTransfer({ [DRAG_PAYLOAD_MIME]: 'not json' }),
     });
-    expect(onSlotDroppedIn).not.toHaveBeenCalled();
+    expect(onSheetPhotosDropped).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalled(); // parseDragPayload logs the failure
     warnSpy.mockRestore();
   });
@@ -217,7 +218,7 @@ describe('CandidateTray — populated state', () => {
   ] as const)('the third button on %s sheets sends the photo to the other kind', (mode, name) => {
     const onSendToOtherKind = vi.fn();
     renderTray({ photos: [p('photo-X')], mode, onSendToOtherKind });
-    const buttons = screen.getByTestId('candidate-thumb-photo-X').closest('[draggable]')!.querySelectorAll('button');
+    const buttons = screen.getByTestId('candidate-thumb-photo-X').closest('[draggable]')!.querySelectorAll('button:not(.select-mark)');
     expect(buttons).toHaveLength(4);
     expect(buttons[2]).toHaveAccessibleName(name);
     fireEvent.click(buttons[2]);
@@ -244,7 +245,7 @@ describe('CandidateTray — populated state', () => {
 
   it('a photo opens by Enter and is deleted by Delete', () => {
     const { props } = renderTray({ photos: [p('a')] });
-    const tile = screen.getByRole('button', { name: /photo\.trayTile/ });
+    const tile = screen.getByRole('button', { name: /^photo\.trayTile/ });
     fireEvent.keyDown(tile, { key: 'Enter' });
     expect(props.onPhotoClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
     fireEvent.keyDown(tile, { key: 'Delete' });
@@ -301,9 +302,9 @@ describe('CandidateTray — populated state', () => {
     expect(JSON.parse(trayCall![1])).toEqual({ kind: 'tray', photoId: 'photo-X' });
   });
 
-  it('fires onSlotDroppedIn when a slot photo is dropped onto the populated tray', () => {
-    const onSlotDroppedIn = vi.fn();
-    renderTray({ photos: [p('photo-X')], onSlotDroppedIn });
+  it('fires onSheetPhotosDropped when a slot photo is dropped onto the populated tray', () => {
+    const onSheetPhotosDropped = vi.fn();
+    renderTray({ photos: [p('photo-X')], onSheetPhotosDropped });
     // The outer Paper carries the drop handler. Find it via the count header.
     const header = screen.getByText('candidates.title:{"count":1}');
     const outerPaper = header.closest('.MuiPaper-root') as HTMLElement;
@@ -315,7 +316,7 @@ describe('CandidateTray — populated state', () => {
         }),
       }),
     });
-    expect(onSlotDroppedIn).toHaveBeenCalledWith({ setKey: 'set2', photoId: 'slot-photo' });
+    expect(onSheetPhotosDropped).toHaveBeenCalledWith(['slot-photo']);
   });
 });
 
