@@ -208,6 +208,20 @@ describe('every change of the sheets and Candidates can be undone and made again
     expect(brightness()).toEqual([0, 0]);
   });
 
+  it('2026-12-31: "Reset this photo" right after a slider is a step of its own', async () => {
+    const { result } = await withPhotos(1);
+    const [{ id }] = onSheet(result);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // The dialog sends only what changed: one value from a slider, all of them from the reset.
+    await act(async () => { await result.current.updatePhotoState(id, { brightness: 30 }); });
+    vi.advanceTimersByTime(MERGE_WITHIN_MS - 100);
+    await act(async () => { await result.current.updatePhotoState(id, makeCanvasState()); });
+    expect(onSheet(result)[0].canvasState.brightness).toBe(0);
+    // As one step the undo led to before the slider, which looks the same as after the reset.
+    await press(result, 'undo');
+    expect(onSheet(result)[0].canvasState.brightness).toBe(30);
+  });
+
   it('an edit that changes nothing is no step and keeps what can be made again', async () => {
     const { result } = await withPhotos(1);
     const [{ id }] = onSheet(result);
