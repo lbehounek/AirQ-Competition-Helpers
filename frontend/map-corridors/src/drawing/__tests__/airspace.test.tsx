@@ -120,6 +120,8 @@ describe('airspace', () => {
     const network = smallNetwork()
     openDrawing({}, network)
     press('Letecké prostory')
+    // The gavel is the icon of the rules; both had it (2026-12-31).
+    expect(screen.getByRole('button', { name: 'Licence mapových dat' }).querySelector('[data-testid="CopyrightIcon"]')).not.toBeNull()
     press('Licence mapových dat')
     // The small network has no such file.
     expect(await screen.findByText('Licence se nepodařilo načíst.')).toBeVisible()
