@@ -264,7 +264,7 @@ export function PhotoEditorModalBody({
           <Box role="status" sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
             {bulkMessage && (
               <Slide in direction="up" key={bulkMessage}>
-                <Alert severity="success" variant="filled" icon={<DoneAll fontSize="inherit" />} sx={{ boxShadow: 4 }}>{bulkMessage}</Alert>
+                <Alert severity="success" icon={<DoneAll fontSize="inherit" />} sx={{ boxShadow: 4 }}>{bulkMessage}</Alert>
               </Slide>
             )}
           </Box>
