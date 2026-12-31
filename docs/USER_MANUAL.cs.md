@@ -120,9 +120,12 @@ mapa a později tlačítka v liště nad ní.
   Když nad seznam napíšete traťovou **Rychlost** v uzlech, uvidíte u každého úseku i dohromady
   čas letu za bezvětří, bez času na zatáčky. Bez rychlosti se časy neukazují. Rychlost si pamatuje
   prohlížeč, do soutěže ani do souboru se neukládá.
-- **Navrhnout** najde pro vaše body zajímavější trať. Úseky, které jste vybrali sami, a
-  úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého jste potvrdili **Rovně**.
-  Návrh vrátíte tlačítkem **Vrátit** ve zprávě, nebo **Zpět**.
+- **Vést podél mapy** najde pro vaše body zajímavější trať podél silnic, řek, železnic a vedení.
+  Návrh nejdřív jen ukáže: v mapě čárkovaně a ve zprávě, kolik úseků změní, o kolik bude trať
+  delší a které úseky přijdou o koridor. Trať se změní, až stisknete **Použít návrh**. Úseky,
+  které jste vybrali sami, a úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého
+  jste potvrdili **Rovně**. Použitý návrh vrátíte jedním krokem **Zpět** nebo tlačítkem
+  **Vrátit** ve zprávě.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
   nikdy nezakážou.

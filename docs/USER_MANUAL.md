@@ -128,9 +128,12 @@ and so do the buttons above it later.
   and the like have none. Type a **Ground speed** in knots above the list and every leg and the
   whole course show the flight time in still air, turns not counted. Without a speed there are no
   times. The browser remembers the speed; it is not stored with the competition or in the file.
-- **Suggest** finds a more interesting course through your points. Legs you have chosen
-  yourself and legs from a file stay as they are, also a leg where you confirmed **Straight**.
-  Take the suggestion back with **Take back** in the message, or with **Undo**.
+- **Follow the map** finds a more interesting course through your points along roads, rivers,
+  railways and power lines. First it only shows it: dashed on the map, and in a message how many
+  legs would change, how much longer the course would be and which legs would lose their corridor.
+  The course changes when you press **Use the suggestion**. Legs you have chosen yourself and legs
+  from a file stay as they are, also a leg where you confirmed **Straight**. Take a used suggestion
+  back in one step with **Undo**, or with **Take back** in the message.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
   precision flying or your own values. They are off at first, and they only comment on the
   course, they never forbid it.

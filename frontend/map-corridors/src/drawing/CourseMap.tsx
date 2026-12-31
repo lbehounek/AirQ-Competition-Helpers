@@ -55,6 +55,8 @@ interface Props {
   offered: readonly OfferedLine[]
   /** The one of them whose button is pointed at; it stands out and the others step back. */
   hinted: OfferedLine | null
+  /** The ways of the whole course that were suggested and wait for a yes. */
+  suggested: readonly OfferedLine[]
   /** Where a new point would go into the selected leg. */
   insertAt: LngLat | null
   airspace: readonly Airspace[]
@@ -92,7 +94,7 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, hinted, insertAt, airspace, corridors, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
+  ref, drawing, selectedLeg, selectedPoint, offered, hinted, suggested, insertAt, airspace, corridors, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
 }: Props) {
   const { t } = useTexts()
@@ -118,6 +120,7 @@ export function CourseMap({
   const lines = useMemo(() => legFeatures(shown, selectedLeg), [shown, selectedLeg])
   const offers = useMemo(() => offerFeatures(activeDrag ? [] : offered), [activeDrag, offered])
   const hint = useMemo(() => offerFeatures(hinted && !activeDrag ? [hinted] : []), [activeDrag, hinted])
+  const ways = useMemo(() => offerFeatures(activeDrag ? [] : suggested), [activeDrag, suggested])
   const dots = useMemo(() => photoFeatures(photos), [photos])
   const oldLines = useMemo(() => linesOf(behind), [behind])
 
@@ -230,6 +233,11 @@ export function CourseMap({
           {/* Dashed as in the files of the organisers: a leg without a corridor. */}
           <Layer id="course-line-scenic" type="line" filter={['==', ['get', 'look'], 'scenic']} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5, 'line-dasharray': [2.4, 1] }} />
           <Layer id="course-line-open" type="line" filter={['==', ['get', 'look'], 'open']} layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [0.2, 2] }} />
+        </Source>
+        {/* Wide and dashed over the course, so that both the ways that could be and those that are can be seen. */}
+        <Source id="course-suggested" type="geojson" data={ways}>
+          <Layer id="course-suggested-casing" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#fff', 'line-width': 11, 'line-opacity': 0.9 }} />
+          <Layer id="course-suggested-line" type="line" paint={{ 'line-color': ['get', 'color'], 'line-width': 6, 'line-dasharray': [1.6, 0.7] }} />
         </Source>
         {/* Over the course, or the way the leg has now would hide it. */}
         <Source id="course-hint" type="geojson" data={hint}>

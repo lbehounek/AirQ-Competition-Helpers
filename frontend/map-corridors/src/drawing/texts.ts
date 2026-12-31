@@ -14,14 +14,21 @@ export type TextKey = keyof typeof cs
 /** `list.nextPoint` may have a twin `list.nextPoint.touch` for a finger, which taps and does not click. */
 const forFinger = (key: TextKey): TextKey => (`${key}.touch` in cs ? `${key}.touch` as TextKey : key)
 
+/** The dictionary has these words in the forms that go with numbers: `count.legs.one`, `.few` and `.other`. */
+export type Counted = 'legs' | 'areas'
+
 /** Texts, lengths and days in the language of the app. */
 export interface DrawingTexts {
   t: (key: TextKey, params?: Record<string, string | number>) => string
+  /** "1 úsek", "3 úseky", "5 úseků". */
+  count: (what: Counted, count: number) => string
   /** A number with one decimal place at most. */
   number: (value: number) => string
   /** Nautical miles without the unit, with one decimal place always, as all lengths have. */
   miles: (value: number) => string
   km: (metres: number) => string
+  /** A difference of lengths, always with its sign. */
+  addedKm: (metres: number) => string
   nm: (metres: number) => string
   /** A day of the data ("2026-12-30") as people write it. */
   day: (iso: string) => string
@@ -40,12 +47,20 @@ export function textsFor(locale: ShellLocale, isTouch: boolean): DrawingTexts {
   const number = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 })
   // "6,0" and not "6": the lengths stand under one another, and "6 km" beside "10,1 km" looks rounded.
   const length = (value: number) => value.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const t: DrawingTexts['t'] = (key, params = {}) => dictionary[isTouch ? forFinger(key) : key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name] ?? ''))
+  const plural = new Intl.PluralRules(language)
   return {
-    t: (key, params = {}) => dictionary[isTouch ? forFinger(key) : key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name] ?? '')),
+    t,
+    count: (what, count) => {
+      const form = plural.select(count)
+      // Whole numbers have no other forms in either language.
+      return t(`count.${what}.${form === 'one' || form === 'few' ? form : 'other'}`, { count })
+    },
     number,
     miles: length,
     // A no-break space, so that a unit never begins a line.
     km: (metres) => `${length(metres / 1000)}\u00A0km`,
+    addedKm: (metres) => `${metres < 0 ? '\u2212' : '+'}${length(Math.abs(metres) / 1000)}\u00A0km`,
     nm: (metres) => `${length(metres / METRES_PER_NM)}\u00A0NM`,
     // As UTC, or a computer west of Greenwich would show the day before.
     day: (iso) => new Date(iso).toLocaleDateString(language, { timeZone: 'UTC' }),
