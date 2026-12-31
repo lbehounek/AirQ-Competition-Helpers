@@ -16,7 +16,7 @@ export type { SerialQueue } from '../utils/serialQueue'
  * `ref.current` during render and so trips `react-hooks`'s "Cannot access refs
  * during render" rule. The state value is never set again, so this is a
  * write-once slot with none of that ambiguity. Same shape as `importQueue` in
- * App.tsx.
+ * usePhotoImport.ts.
  *
  * Intentionally NOT drained or reset on unmount: work already handed to the
  * queue should still complete when the user closes the window or switches

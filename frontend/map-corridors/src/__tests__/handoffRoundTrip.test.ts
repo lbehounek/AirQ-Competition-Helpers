@@ -16,7 +16,7 @@ import {
   scheduleWriteMapPicks,
   _resetMapPicksWriterForTests,
 } from '../handoff/mapPicksWriter'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 // In-memory storage. Files are addressed by `${dir.path}::${name}`. Good
 // enough for round-trip checks and lightly mirrors the OPFS/Electron

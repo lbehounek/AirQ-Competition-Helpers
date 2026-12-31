@@ -3,8 +3,10 @@ packages:
   - shared-discipline
   - shared-handoff
   - shared-project-file
+  - shared-route-core
   - shared-usage
   - shared-shell
+  - shared-platform
   - photo-helper
   - map-corridors
   - landing

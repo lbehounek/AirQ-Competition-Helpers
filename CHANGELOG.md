@@ -56,6 +56,9 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Leaving Photo Placement while photos or a route were still being imported** opened the next
+  page at once and the rest of the import was lost without a word. The page now waits for it,
+  and it stays when a file was refused, so that the message can be read.
 - **After the update,** open each competition you still work on once in Photo Placement and
   then in the Photo Editor. The labels and the split into sets are then passed on by the new
   rules. If its course has curved or dashed legs, crosses itself or uses the split into sets,
@@ -239,8 +242,9 @@ new desktop release.
   map was saved over the real one. Such a file is now read again, and nothing is deleted or
   replaced until it is certain.
 - **Start page:** an older competition opened while another tab held the list stays the open
-  one on the way back from a tool, and after another competition is deleted. Another one used
-  to be shown in its place.
+  one on the way back from a tool, in the Photo Editor opened without a competition in the
+  address, and after another competition is deleted, also in another tab. Another one used to
+  be shown in its place.
 - **Start page:** when the browser refuses its storage, the message now also says that the
   saved data was not changed, and what to do in a normal window.
 - **Clean-up:** a competition whose map cannot be read is no longer suggested for deletion by

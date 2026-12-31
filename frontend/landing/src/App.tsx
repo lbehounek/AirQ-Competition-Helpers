@@ -7,6 +7,7 @@ import type {
   CompetitionsIndex,
   Discipline,
 } from '@airq/competitions'
+import { openTool, type RecoveryNotices, type ToolName } from '@airq/shared-platform'
 import type { PickedFile } from '@airq/shared-project-file'
 import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
@@ -15,10 +16,9 @@ import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
 import { forgetPhotos, keepFacts } from './services/keepFacts'
 import { describeLoadFailure, type LoadFailure } from './services/loadFailure'
-import { platform, type AppName } from './services/platform'
+import { platform } from './services/platform'
 import { nextStep, type EditorProgress, type MapProgress } from './services/progress'
 import type { CompetitionProgress } from './services/readProgress'
-import type { RecoveryNotices } from './services/startPageStorage'
 import { useNextFocus } from './useNextFocus'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
 import { CleanupBanner } from './components/CleanupBanner'
@@ -71,7 +71,7 @@ async function orElse<T>(what: string, step: () => Promise<T>, fallback: T): Pro
 const APPS = {
   map: { path: 'map-corridors', event: 'map_corridors' },
   editor: { path: 'photo-helper', event: 'photo_helper' },
-} as const satisfies Record<AppStep, { path: AppName; event: UsageEvents['app_opened']['app'] }>
+} as const satisfies Record<AppStep, { path: ToolName; event: UsageEvents['app_opened']['app'] }>
 
 /** A line per count that is not zero. */
 const counted = (t: Translate, kind: Fact['kind'], key: string, count: number): Fact[] =>
@@ -256,7 +256,7 @@ function LandingMain() {
     setLeavingTo(step)
     track('app_opened', { app: APPS[step].event, discipline: kind })
     try {
-      await platform.openApp(APPS[step].path, id, kind)
+      await openTool(APPS[step].path, { competitionId: id, discipline: kind })
       return true
     } catch (e) {
       console.error('Failed to open an app:', e)

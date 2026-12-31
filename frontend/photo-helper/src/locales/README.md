@@ -9,11 +9,14 @@ frontend/src/
 ├── locales/                  ← Translation files
 │   ├── en.json              ← English (default)
 │   ├── cs.json              ← Czech
-│   ├── index.ts             ← Types & exports
+│   ├── index.ts             ← Both dictionaries by language code
 │   └── README.md            ← This file
 └── contexts/
-    └── I18nContext.tsx      ← Translation context
+    └── I18nContext.tsx      ← This app's provider and hook, over its dictionaries
 ```
+
+The provider itself is shared by the start page, Map Corridors and this app: `createI18n` in
+`frontend/shared-shell/src/i18n.tsx`. Each app keeps only its texts.
 
 ## 📝 **Usage Examples**
 
@@ -48,8 +51,8 @@ return (
 ```tsx
 const { locale, setLocale } = useI18n();
 
-console.log(locale); // → "en" or "cs"
-setLocale('cs'); // Switch to Czech
+console.log(locale); // → "en" or "cz"
+setLocale('cz'); // Switch to Czech
 ```
 
 ## 🔤 **Translation Keys Structure**
@@ -97,20 +100,8 @@ setLocale('cs'); // Switch to Czech
    }
    ```
 
-3. **Update `locales/index.ts`:**
-   ```typescript
-   import de from './de.json';
-   
-   export type Locale = 'en' | 'cs' | 'de';
-   
-   export const locales = { en, cs, de } as const;
-   
-   export const SUPPORTED_LOCALES = [
-     { code: 'en', name: 'English', flag: '🇺🇸' },
-     { code: 'cs', name: 'Čeština', flag: '🇨🇿' },
-     { code: 'de', name: 'Deutsch', flag: '🇩🇪' }
-   ];
-   ```
+3. **Add it to `locales/index.ts`** of all three apps, to `ShellLocale` and the texts in
+   `shared-shell/src/texts.ts`, and to `SUPPORTED_LOCALES` in `shared-shell/src/i18n.tsx`.
 
 ## ➕ **Adding New Translation Keys**
 
@@ -122,6 +113,9 @@ setLocale('cs'); // Switch to Czech
    // cs.json  
    { "myNew": { "feature": "Má nová funkce" } }
    ```
+
+   `shared-shell/__tests__/dictionaries.test.ts` fails when a key or a `{{value}}` is
+   missing in one of the languages.
 
 2. **Use in components:**
    ```tsx
@@ -147,8 +141,11 @@ setLocale('cs'); // Switch to Czech
 
 Languages are automatically saved to localStorage:
 ```
-localStorage.setItem('app-locale', 'cs')
+localStorage.setItem('app-locale', 'cz')
 ```
+
+In the Windows app they are in its settings instead (`getConfig('locale')`), because every
+app has a `localStorage` of its own there.
 
 On app restart, the last selected language is restored.
 

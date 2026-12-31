@@ -1,6 +1,7 @@
 import { findCompetition } from '@airq/competitions'
 import { isDiscipline, type Discipline } from '@airq/shared-discipline'
-import { initStorage, isElectron } from '@airq/shared-storage'
+import { initStorage } from '@airq/shared-storage'
+import { isWindowsApp } from '@airq/shared-platform'
 
 /**
  * How long the start may wait for the list. Reading it has no timeout of its own, and a
@@ -23,7 +24,7 @@ const READ_TIMEOUT_MS = 1500
  */
 export async function readRecordedDiscipline(search: string): Promise<Discipline | null> {
   const id = new URLSearchParams(search).get('competitionId')
-  if (!id || isElectron()) return null
+  if (!id || isWindowsApp()) return null
   const read = async () => {
     const storage = await initStorage()
     const { root } = await storage.init()

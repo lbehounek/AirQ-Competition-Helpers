@@ -10,7 +10,7 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/mapbox'
-import type { PhotoMarker } from '../../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 import { useMarkerFan } from './useMarkerFan'
 
 function fakeMapRef() {

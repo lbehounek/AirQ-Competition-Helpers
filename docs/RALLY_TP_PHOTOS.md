@@ -85,7 +85,7 @@ document exists to prevent.
 
 ## What the code guarantees
 
-`frontend/map-corridors/src/setSplit/filedWaypoint.ts` reads the point from the
+`frontend/shared-route-core/src/setSplit/filedWaypoint.ts` reads the point from the
 name, strictly: the letters and the number of a waypoint of this route, with at
 most a copy number or a description without digits. `TP 4-5`, `TP4_2`, `IMG_4` or
 `TP4` on a course that has only `CP 4` say nothing. `partitionPicksBySet.ts` is
@@ -95,8 +95,9 @@ a split, and the label to be printed there as `pointLabel`. Guarded by `filedWay
 `partitionPicksBySet.test.ts`, `mapPicksWriter.test.ts` and
 `photoListPanelSets.test.tsx`.
 
-`frontend/map-corridors/src/corridors/measurableMarkers.ts` holds the rule.
-`App.tsx` filters through it before all three photo-marker seams — the corridor
+`frontend/shared-route-core/src/corridors/measurableMarkers.ts` holds the rule.
+The map (`frontend/map-corridors/src/courseMatches/useCourseMatches.ts`) filters
+through it before all three photo-marker seams — the corridor
 match, the distance, and the "from TP" derivation — so a `pick-turning` marker
 gets no entry in any of them, and the answer sheet renders blank cells rather
 than a number.
@@ -128,7 +129,7 @@ their letter and their line in the answer sheet):
   takes over the letter of the losers when exactly one was released; with two the app
   does not guess. A winner that ends as a turning-point photo takes none, because it is
   not measured: the letter is only released (2026-12-29). All of it lives in
-  `frontend/map-corridors/src/photoLabels/photoLabels.ts`.
+  `frontend/shared-route-core/src/photoLabels/photoLabels.ts`.
 - A session saved before that may still hold a letter on a rejected photo. It is
   ignored, not deleted, and comes back with the photo only when no other photo has
   taken it.
@@ -139,5 +140,5 @@ their letter and their line in the answer sheet):
 
 - [`CORRIDOR_TP_SKIP.md`](./CORRIDOR_TP_SKIP.md) — the corridor investigation
   during which this rule was nearly violated.
-- `frontend/map-corridors/src/corridors/matchPoints.ts` — en-route photo → leg
+- `frontend/shared-route-core/src/corridors/matchPoints.ts` — en-route photo → leg
   attribution, and why `coveredLegs` is a tie-break rather than an exclusion.

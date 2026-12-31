@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, GeoJSON, LineString, Point } from 'geojson'
-import { APP_FOLDER, APP_ROLE, findAppWritten } from '../kmlExport/appFeatures'
+import { APP_FOLDER, APP_ROLE, findAppWritten } from '@airq/shared-route-core'
 import { childElement, coordinatesElement, kmlElement, parseKml, serializeKml } from '../kmlExport/kmlDom'
 import { KML_GROUND_MARKER_ICON_SCALE, KML_PHOTO_MARKER_ICON_SCALE } from './markerSizes'
 

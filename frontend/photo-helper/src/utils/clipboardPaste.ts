@@ -21,10 +21,6 @@
 import type { RefusedFile } from '../photoImport/checkPhotoFiles';
 import { base64ToUint8Array, readPhotoPaths, refusedPath } from './electronPhotoImport';
 
-// `window.electronAPI.readClipboardPhotos` / `readPhotoFile` are declared in
-// `src/types/electronApi.ts` as an augmentation of shared-storage's
-// `ElectronStorageAPI` — a local `declare global` collides with it (TS2717).
-
 export interface ClipboardPhotoResult {
   files: File[];
   /** Files on the clipboard that could not be handed over, with the reason. */

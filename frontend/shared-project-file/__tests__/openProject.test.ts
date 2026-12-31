@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SafeReadStorage } from '@airq/shared-storage';
 import { FakeBrowser, installLocks } from '../../shared-storage/__tests__/support/fakeBrowser';
 import { installOpfs, MemoryDirectory } from '../../shared-storage/__tests__/support/inMemoryOpfs';
+import { withSessionLock } from '../../shared-storage/src/competitionFolder';
 import { OPFSStorage } from '../../shared-storage/src/opfsStorage';
 import {
   cleanUpInterruptedOpenings,
@@ -430,6 +431,30 @@ describe('cleaning up while another tab replaces a file', () => {
     await opfs.putText(MAP, '{"version":1}');
     expect(await cleanUpInterruptedOpenings(new OPFSStorage())).toBe(0);
     expect(await opfs.text(MAP)).toBe('{"version":1}');
+  });
+
+  // 2026-12-31: it waited 10 s for the list, and nobody could save the competition meanwhile.
+  it.each(['before it looks', 'before it removes the entry'])('keeps the competition locked for a moment only, when a tab hangs with the list %s', async (when) => {
+    const file = await opfs.putText(LIST, listOf(ID));
+    await opfs.putText(MAP, '{"version":1}');
+    const hang = () => { void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {})); };
+    if (when === 'before it looks') hang();
+    else {
+      // Asked for while the clean-up reads the list, so the other tab is the next to get it.
+      const read = file.getFile.bind(file);
+      file.getFile = async () => { file.getFile = read; hang(); return read(); };
+    }
+    vi.useFakeTimers();
+    const ended = vi.fn();
+    void cleanUpInterruptedOpenings(new OPFSStorage()).then(ended);
+    await vi.advanceTimersByTimeAsync(100);
+    const saved = vi.fn();
+    void withSessionLock(ID, async () => saved());
+    expect(saved).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(saved).toHaveBeenCalled();
+    expect(ended).toHaveBeenCalledWith(0);
+    expect(await noted()).toEqual([ID]); // the next start tries again
   });
 
   it('does not decide by a list that another tab holds', async () => {

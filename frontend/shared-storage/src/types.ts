@@ -217,34 +217,3 @@ export interface SafeReadStorage extends StorageInterface {
  * Storage type identifier
  */
 export type StorageType = 'opfs' | 'electron';
-
-/**
- * Electron IPC API for storage operations (exposed via preload.js)
- */
-export interface ElectronStorageAPI {
-  isElectron: true;
-  storage: {
-    init: () => Promise<{ rootPath: string; sessionsPath: string }>;
-    ensureSessionDirs: (sessionId: string) => Promise<{ dirPath: string; photosPath: string }>;
-    writeJSON: (dirPath: string, name: string, data: unknown) => Promise<void>;
-    readJSON: <T>(dirPath: string, name: string) => Promise<T | null>;
-    readJSONResult: <T>(dirPath: string, name: string) => Promise<ReadJSONResult<T>>;
-    savePhotoFile: (photosPath: string, photoId: string, base64Data: string, mimeType: string) => Promise<void>;
-    getPhotoBlob: (photosPath: string, photoId: string) => Promise<{ base64: string; mimeType: string } | null>;
-    deletePhotoFile: (photosPath: string, photoId: string) => Promise<void>;
-    clearDirectory: (dirPath: string) => Promise<void>;
-    deleteSessionDir: (sessionId: string) => Promise<void>;
-    getDirectoryHandle: (parentPath: string, name: string, create: boolean) => Promise<string>;
-    listDirectory: (dirPath: string) => Promise<Array<{ name: string; isDirectory: boolean }>>;
-    getStorageStats: () => Promise<{ usage: number | null; quota: number | null }>;
-  };
-}
-
-/**
- * Extended window interface for Electron environment
- */
-declare global {
-  interface Window {
-    electronAPI?: ElectronStorageAPI;
-  }
-}

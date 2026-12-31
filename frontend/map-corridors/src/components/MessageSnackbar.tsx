@@ -1,0 +1,36 @@
+import { Alert, Snackbar } from '@mui/material'
+
+/** One message to the user about what has just happened. */
+export type AppMessage = {
+  severity: 'success' | 'info' | 'warning' | 'error'
+  text: string
+  /** Stays until it is closed. Errors always do. */
+  sticky?: boolean
+}
+
+/**
+ * The one feedback channel at the bottom of the screen: results of a photo import,
+ * hints and failures. At the bottom, as in the editor: at the top it covered the save
+ * state, language and help in the bar.
+ */
+export function MessageSnackbar({ message, onClose }: { message: AppMessage | null; onClose: () => void }) {
+  return (
+    <Snackbar
+      open={message !== null}
+      autoHideDuration={message?.severity === 'error' || message?.sticky ? null : 6000}
+      onClose={onClose}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+    >
+      {message ? (
+        <Alert
+          severity={message.severity}
+          onClose={onClose}
+          // Long file names have no spaces to break at, long lists need to scroll.
+          sx={{ width: '100%', maxWidth: 560, overflowWrap: 'anywhere', '& .MuiAlert-message': { minWidth: 0, maxHeight: '45vh', overflowY: 'auto' } }}
+        >
+          {message.text}
+        </Alert>
+      ) : undefined}
+    </Snackbar>
+  )
+}

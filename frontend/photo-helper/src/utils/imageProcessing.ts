@@ -38,7 +38,7 @@
  * destroys the task. Only en-route photographs are SCORED by distance — the
  * corridor/leg matching in map-corridors exists for them.
  *
- * map-corridors enforces this: `corridors/measurableMarkers.ts` filters
+ * map-corridors enforces this: `measurableMarkers` of shared-route-core filters
  * `pick-turning` markers out before corridor matching, distance and "from TP",
  * so the answer sheet shows blank cells for them.
  *

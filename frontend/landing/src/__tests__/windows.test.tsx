@@ -14,7 +14,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CompetitionsIndex } from '@airq/competitions'
 import { startMainProcess } from '../../../desktop/__tests__/support/mainProcess.js'
-import type { StartPageBridge } from '../types/electronApi'
+import type { ElectronBridge } from '@airq/shared-platform'
 import cs from '../locales/cs.json'
 import en from '../locales/en.json'
 
@@ -22,7 +22,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 }) // slow, not red, on 
 
 let tmp: string
 let main: Awaited<ReturnType<typeof startMainProcess>>
-let bridge: StartPageBridge
+let bridge: ElectronBridge
 let container: HTMLElement
 let root: Root | null
 
@@ -97,7 +97,7 @@ beforeEach(async () => {
   fs.mkdirSync(sessions(), { recursive: true })
   fs.mkdirSync(path.join(tmp, 'resources')) // without the bundled sample
   main = await startMainProcess({ userData: path.join(tmp, 'user'), resourcesPath: path.join(tmp, 'resources') })
-  bridge = main.bridge() as StartPageBridge
+  bridge = main.bridge()
   container = document.body.appendChild(document.createElement('div'))
 })
 afterEach(async () => {

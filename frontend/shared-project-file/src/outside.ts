@@ -2,6 +2,7 @@
  * The file outside the storage: where the user saves it and which one they open. The
  * only place in the package that knows the ways of a browser and of the Windows app.
  */
+import { downloadBlob } from '@airq/shared-platform';
 import { PART_BYTES, remoteBytes, type ByteSource } from './bytes';
 import { CancelledError, stopIfCancelled } from './cancel';
 import { messageOf } from './places';
@@ -39,12 +40,7 @@ const nameOf = (error: unknown) => (error as { name?: string } | null)?.name;
 
 /** Give the file to the browser as an ordinary download. */
 function download(file: Blob, fileName: string): WriteResult {
-  const url = URL.createObjectURL(file);
-  const link = Object.assign(document.createElement('a'), { href: url, download: fileName });
-  document.body.append(link); // Firefox ignores a click on a link outside the page
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_STARTS_MS);
+  downloadBlob(file, fileName, DOWNLOAD_STARTS_MS);
   return { status: 'handed-over', fileName };
 }
 

@@ -10,6 +10,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@airq/shared-platform": "workspace:*"
+  },
   "peerDependencies": {
     "typescript": "~5.8.3"
   }

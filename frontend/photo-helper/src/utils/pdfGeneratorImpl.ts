@@ -8,6 +8,7 @@
 import React from 'react';
 import { Document, Page, Image, pdf, StyleSheet } from '@react-pdf/renderer';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
+import { downloadBlob } from '@airq/shared-platform';
 import { dirnameOf, slugifyForFilename } from '@airq/shared-storage';
 import { calculateLandscapeGrid } from './pdfLandscapeGrid';
 import { getImageCache } from './imageCache';
@@ -931,13 +932,7 @@ const runGeneratePdf = async (
         }
       }
 
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      link.click();
-      // Defer revocation to avoid aborting download (e.g., Safari)
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(blob, fileName);
     } catch (error) {
       console.error('PDF generation failed:', error);
       throw error;

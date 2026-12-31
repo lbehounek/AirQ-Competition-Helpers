@@ -11,8 +11,7 @@ import {
   _resetMapPicksWriterForTests,
   type MapPicksFile,
 } from '../handoff/mapPicksWriter'
-import type { PhotoMarker } from '../types/markers'
-import { matchPointsToCorridors } from '../corridors/matchPoints'
+import { matchPointsToCorridors, type PhotoMarker } from '@airq/shared-route-core'
 
 function pm(over: Partial<PhotoMarker>): PhotoMarker {
   return { id: 'pm', lng: 14, lat: 50, name: 'x.jpg', ...over } as PhotoMarker

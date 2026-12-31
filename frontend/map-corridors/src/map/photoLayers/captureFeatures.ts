@@ -12,7 +12,7 @@
 //     camera was".
 
 import type { FeatureCollection, LineString, Point } from 'geojson'
-import type { PhotoMarker } from '../../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 /** True when the marker's subject coords differ from its capture coords. */
 export function isPhotoMoved(m: PhotoMarker): boolean {

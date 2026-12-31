@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { resetStorage } from '@airq/shared-storage'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
-import { fixture, readCourseFile, buildCourse } from './helpers/courseMatcher'
+import { fixture, readCourseFile, buildCourse } from '../../../shared-route-core/__tests__/support/courseMatcher'
 
 const rec = vi.hoisted(() => ({ map: [] as Record<string, unknown>[] }))
 vi.mock('../map/MapProviderView', () => ({

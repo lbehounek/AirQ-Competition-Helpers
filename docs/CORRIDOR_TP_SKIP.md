@@ -9,7 +9,7 @@ carries the implementation brief as a numbered, checkable list (F1-F8).
 are connected by a corridor." No failing KML was available at the time, so every
 cause below was reproduced by constructing input and running the real pipeline.
 One has since arrived and is committed as
-`frontend/map-corridors/src/__tests__/fixtures/MZB_2026_RED.kml`.
+`frontend/shared-route-core/__tests__/fixtures/MZB_2026_RED.kml`.
 
 All line numbers refer to `main` at `d072a93`. Function names are the stable
 anchor; prefer them if the file has moved on.
@@ -27,7 +27,7 @@ itself around landmarks. Those two properties are what trip causes A and B below
 Everything after this section was written **without a failing KML**; every cause
 was reproduced by constructing input. The real course files from the **MZB 2026
 rally** have since been obtained (`RED.kml`, now committed as
-`frontend/map-corridors/src/__tests__/fixtures/MZB_2026_RED.kml`) and they
+`frontend/shared-route-core/__tests__/fixtures/MZB_2026_RED.kml`) and they
 reproduce the report exactly. Read this section first — it changes the ranking,
 and it invalidates one of the fix sketches.
 
@@ -193,8 +193,10 @@ carries the defect and cannot be used to check a fix.
 
 Recorded here so the next person does not have to re-derive it.
 
-**Parsing.** `parsers/detect.ts` → `parseTextToGeoJSON` hands the file to
-`@tmcw/togeojson`, picking KML or GPX by root element and falling back to the
+The files below are in `frontend/shared-route-core/src/`, unless a line says otherwise.
+
+**Parsing.** `parseTextToGeoJSON` (`frontend/map-corridors/src/parsers/detect.ts`) reads
+the XML and `parsers/xmlToGeoJSON.ts` hands it to `@tmcw/togeojson`, picking KML or GPX by root element and falling back to the
 file extension. Everything downstream is GeoJSON, so KML and GPX share one path.
 
 **Geometry classification** (`corridors/segments.ts`):

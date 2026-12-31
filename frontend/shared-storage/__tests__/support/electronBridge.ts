@@ -6,14 +6,15 @@
  * rejection arrives re-wrapped as a plain `Error` with a prefixed message.
  */
 import { createRequire } from 'node:module';
-import type { ElectronStorageAPI } from '../../src/types';
+import type { ElectronBridge } from '@airq/shared-platform';
 
 const require = createRequire(import.meta.url);
 const { createStorageFiles } = require('../../../desktop/lib/storageFiles.js') as {
   createStorageFiles: (getRoot: () => string) => Record<string, (...args: unknown[]) => unknown>;
 };
 
-export function createElectronBridge(rootPath: string): ElectronStorageAPI {
+/** The bridge with only its storage: nothing here may touch the rest. */
+export function createElectronBridge(rootPath: string): ElectronBridge {
   const files = createStorageFiles(() => rootPath);
   const invoke = (method: string) => async (...args: unknown[]) => {
     try {
@@ -38,6 +39,6 @@ export function createElectronBridge(rootPath: string): ElectronStorageAPI {
       getDirectoryHandle: invoke('getDirectory'),
       listDirectory: invoke('listDirectory'),
       getStorageStats: async () => ({ usage: 0, quota: null }),
-    } as ElectronStorageAPI['storage'],
-  };
+    } as ElectronBridge['storage'],
+  } as ElectronBridge;
 }

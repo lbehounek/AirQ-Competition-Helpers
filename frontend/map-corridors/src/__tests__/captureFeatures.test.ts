@@ -4,7 +4,7 @@ import {
   buildGhostFeatures,
   isPhotoMoved,
 } from '../map/photoLayers/captureFeatures'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 // Phase 4/5 follow-up of photo-map-culling.
 // The "every photo is a draggable <Marker>" model retired the

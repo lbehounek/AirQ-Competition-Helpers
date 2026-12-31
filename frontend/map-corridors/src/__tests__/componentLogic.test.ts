@@ -4,9 +4,9 @@
 // otherwise ship silently. See PR #64 review.
 
 import { describe, it, expect } from 'vitest'
-import { compareNoGpsPhotos, NO_GPS_PHOTO_DRAG_TYPE } from '../components/NoGpsTray'
+import { NO_GPS_PHOTO_DRAG_TYPE } from '../components/NoGpsTray'
 import { labelButtonState } from '../components/PhotoMarkerPopup'
-import type { NoGpsPhoto } from '../types/markers'
+import { compareNoGpsPhotos, type NoGpsPhoto } from '@airq/shared-route-core'
 
 function ngp(over: Partial<NoGpsPhoto>): NoGpsPhoto {
   return { photoId: 'pm-1', filename: 'x.jpg', ...over } as NoGpsPhoto

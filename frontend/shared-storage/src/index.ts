@@ -22,7 +22,6 @@ export type {
   StorageHandles,
   SessionDirectoryHandles,
   StorageType,
-  ElectronStorageAPI,
   ReadJSONResult,
   SafeReadStorage,
 } from './types';
@@ -87,6 +86,7 @@ export {
 } from './tabLocks';
 
 import type { SafeReadStorage, StorageType } from './types';
+import { isWindowsApp } from '@airq/shared-platform';
 import { OPFSStorage, opfsStorage } from './opfsStorage';
 import { ElectronStorage, electronStorage } from './electronStorage';
 
@@ -98,11 +98,7 @@ let detectedStorageType: StorageType | null = null;
  * Detect whether we're running in Electron or browser
  */
 export function detectStorageType(): StorageType {
-  // Check if Electron API is available
-  if (typeof window !== 'undefined' && window.electronAPI?.isElectron === true) {
-    return 'electron';
-  }
-  return 'opfs';
+  return isWindowsApp() ? 'electron' : 'opfs';
 }
 
 /**
@@ -113,13 +109,6 @@ export function getStorageType(): StorageType {
     detectedStorageType = detectStorageType();
   }
   return detectedStorageType;
-}
-
-/**
- * Check if running in Electron environment
- */
-export function isElectron(): boolean {
-  return getStorageType() === 'electron';
 }
 
 /**

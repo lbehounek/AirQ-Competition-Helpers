@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ElectronStorage, type ElectronStorageAPI, type DirectoryHandle } from '@airq/shared-storage';
+import type { ElectronBridge } from '@airq/shared-platform';
+import { ElectronStorage, type DirectoryHandle } from '@airq/shared-storage';
 
 // The candidate thumbnail tier only regenerates a thumb when `getPhotoThumb`
 // resolves to null, and the shared helper only converts an error to null when
@@ -23,15 +24,15 @@ beforeEach(() => {
     getPhotoBlob: vi.fn(),
     getDirectoryHandle: vi.fn(async (parentPath: string, name: string) => `${parentPath}/${name}`),
   };
-  (window as { electronAPI?: ElectronStorageAPI }).electronAPI = {
+  (window as { electronAPI?: ElectronBridge }).electronAPI = {
     isElectron: true,
-    storage: api as unknown as ElectronStorageAPI['storage'],
-  };
+    storage: api as unknown as ElectronBridge['storage'],
+  } as ElectronBridge;
   storage = new ElectronStorage();
 });
 
 afterEach(() => {
-  delete (window as { electronAPI?: ElectronStorageAPI }).electronAPI;
+  delete (window as { electronAPI?: ElectronBridge }).electronAPI;
 });
 
 describe('ElectronStorage.getPhotoBlob — miss mapping', () => {

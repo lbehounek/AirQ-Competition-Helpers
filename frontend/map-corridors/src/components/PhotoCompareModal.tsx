@@ -20,8 +20,7 @@ import {
 } from '@mui/material'
 import { Close } from '@mui/icons-material'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
-import type { PhotoMarker } from '../types/markers'
-import { comparePhotoMarkers, photoMarkerDisplayName } from '../types/markers'
+import { comparePhotoMarkers, type PhotoMarker, photoMarkerDisplayName } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
 import { usePhotoFullUrl } from './usePhotoFullUrl'
 

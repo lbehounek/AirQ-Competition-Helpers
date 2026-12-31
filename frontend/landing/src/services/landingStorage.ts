@@ -42,10 +42,11 @@ import {
   type StorageHandles,
   type TabApp,
 } from '@airq/shared-storage'
+import type { RecoveryNotices } from '@airq/shared-platform'
 
 import { StorageOpenError } from './loadFailure'
 import { readProgress, type CompetitionProgress } from './readProgress'
-import type { RecoveryNotices, StartPageStorage } from './startPageStorage'
+import type { StartPageStorage } from './startPageStorage'
 
 type EmptySession = {
   id: string
@@ -224,6 +225,7 @@ export class LandingStorage implements StartPageStorage {
 
       const next = addCompetition(current, metadata)
       await saveCompetitionsIndex(this.storage!, this.location, next)
+      forgetOpenedHere() // the new one is the later choice
       return next.competitions.find((c) => c.id === metadata.id)!
     })
   }

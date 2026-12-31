@@ -14,9 +14,9 @@ import {
   isLockBusy,
   withIndexLock,
   type DirectoryHandle,
-  type ElectronStorageAPI,
   type SafeReadStorage,
 } from '@airq/shared-storage';
+import { isWindowsApp, type ElectronBridge } from '@airq/shared-platform';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
 import { loadCompetitionsIndex, loadCompetitionsIndexToShow, saveCompetitionsIndex, type IndexLocation, type LoadedIndex } from '../../../competitions/src/indexStore';
 import { forgetOpenedHere, rememberOpenedHere, withOpenedHere } from '../../../competitions/src/openedHere';
@@ -78,7 +78,8 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
   const read = async ({ storage, location }: Awaited<ReturnType<typeof open>>): Promise<CompetitionsIndex> =>
     indexOf(await loadCompetitionsIndex(storage, location));
 
-  const load = async () => {
+  /** The list as it is in its file, without what is open in this tab only. */
+  const loadStored = async () => {
     const { storage, location } = await open();
     return indexOf(await loadCompetitionsIndexToShow(storage, location, withIndexLock));
   };
@@ -98,14 +99,15 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
   };
 
   return {
-    load,
+    // The start page shows the same one as open, and `competitionToOpen` locks the tab for it.
+    load: async () => withOpenedHere(await loadStored()),
     // The competition is read by now and the user waits for it, so not for long; see
     // `ACTIVE_WAIT_MS`. Any other failure, an unknown id above all, rejects.
     setActive: (id) => change((index) => setActive(index, id), ACTIVE_WAIT_MS).catch(async (err: unknown) => {
       if (!isLockBusy(err)) throw err;
       console.warn('Another tab holds the list; the competition is open in this tab only:', err);
       // For the start page, which would show another one when the user goes back to it.
-      await load().then((stored) => rememberOpenedHere(stored, id), (e: unknown) => console.warn('Not noted either:', e));
+      await loadStored().then((stored) => rememberOpenedHere(stored, id), (e: unknown) => console.warn('Not noted either:', e));
     }),
     reportSaved: (id, photoCount) => change((index) => (
       index.competitions.some((c) => c.id === id)
@@ -134,15 +136,20 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
   };
 }
 
-type DesktopApi = NonNullable<ElectronStorageAPI['competitions']>;
+/**
+ * The calls the editor needs. Renaming and the choice of the discipline belong to the
+ * start page and stay out of this type; `delete` is only for taking back a competition
+ * the editor has just failed to create.
+ */
+type DesktopApi = Pick<ElectronBridge['competitions'], 'list' | 'create' | 'setActive' | 'delete' | 'reportSaved'>;
 
 /** The list of the Windows app. The main process reads and writes it. */
 export function createDesktopList(getApi: () => DesktopApi | undefined): CompetitionsList {
-  /** One call of the bridge; rejects when this build does not have it. */
-  const api = (): Required<DesktopApi> => {
+  /** The bridge at the time of a call. */
+  const api = (): DesktopApi => {
     const competitions = getApi();
     if (!competitions?.list) throw new Error('The list of competitions is not available');
-    return competitions as Required<DesktopApi>;
+    return competitions;
   };
   return {
     load: async () => api().list(),
@@ -169,4 +176,4 @@ const web = createWebList();
 const desktop = createDesktopList(() => window.electronAPI?.competitions);
 
 /** The list of the platform this page runs on. Asked at each use: tests change it. */
-export const competitionsList = (): CompetitionsList => (window.electronAPI?.isElectron ? desktop : web);
+export const competitionsList = (): CompetitionsList => (isWindowsApp() ? desktop : web);

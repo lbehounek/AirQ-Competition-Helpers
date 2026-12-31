@@ -16,11 +16,6 @@
 import { claimsToBeHeic, dirnameOf } from '@airq/shared-storage';
 import type { RefusalReason, RefusedFile } from '../photoImport/checkPhotoFiles';
 
-// `window.electronAPI`'s photo-import channels (openPhotos / readPhotoFile /
-// competitions) are declared in `src/types/electronApi.ts` as an augmentation
-// of shared-storage's `ElectronStorageAPI`. See that file for why they cannot
-// live in a local `declare global` block.
-
 export interface PhotoImportResult {
   files: File[];
   /** Files the main process did not hand over; the message lists them. */

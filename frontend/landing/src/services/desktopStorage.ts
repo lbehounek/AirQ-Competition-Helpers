@@ -2,9 +2,9 @@ import { CandidateSparedError, lastChangeMs } from '@airq/competitions'
 import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex, Discipline } from '@airq/competitions'
 import { cleanUpInterruptedOpenings, windowsBridge, windowsList } from '@airq/shared-project-file'
 import { electronStorage, initStorage } from '@airq/shared-storage'
-import type { StartPageBridge } from '../types/electronApi'
+import type { CreatedCompetition, ElectronBridge, RecoveryNotices } from '@airq/shared-platform'
 import { readProgress, type CompetitionProgress } from './readProgress'
-import type { CreatedCompetition, RecoveryNotices, StartPageStorage } from './startPageStorage'
+import type { StartPageStorage } from './startPageStorage'
 
 /**
  * Competitions of the Windows app. The page never writes the list itself: the main
@@ -12,9 +12,9 @@ import type { CreatedCompetition, RecoveryNotices, StartPageStorage } from './st
  * settings (for the menu), the working folders and the notices about repairs.
  */
 export class DesktopStorage implements StartPageStorage {
-  private readonly api: StartPageBridge
+  private readonly api: ElectronBridge
 
-  constructor(api: StartPageBridge) {
+  constructor(api: ElectronBridge) {
     this.api = api
   }
 

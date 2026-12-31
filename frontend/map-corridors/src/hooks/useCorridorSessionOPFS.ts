@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GeoJSON } from 'geojson'
-import type { Discipline } from '../corridors/preciseCorridor'
-import type { NoGpsPhoto, PhotoMarker, GroundMarker, PhotoFlag } from '../types/markers'
-import { dropNoGpsPhotosWithMarkers, sanitizeGroundMarkers, sanitizeNoGpsPhotos, sanitizePhotoMarkers } from '../types/markers'
+import type { Discipline } from '@airq/shared-discipline'
+import {
+  type ComputedRoute, dropNoGpsPhotosWithMarkers, type GroundMarker, type NoGpsPhoto, type PhotoFlag,
+  type PhotoMarker, sanitizeGroundMarkers, sanitizeNoGpsPhotos, sanitizePhotoMarkers,
+} from '@airq/shared-route-core'
+import { isWindowsApp } from '@airq/shared-platform'
 import {
   deletePhotoThumb,
   initStorage,
-  isElectron,
   isStorageAvailable,
   loadOrCreateSessionId,
   type SafeReadStorage,
@@ -119,10 +121,6 @@ export function resolveOriginalKmlFile(record: Record<string, unknown>): Origina
   return raw === null ? null : ORIGINAL_KML_FILES.find(name => name === raw)
 }
 
-/** Everything derived from one route file; always replaced as a whole. */
-export type ComputedRoute = Pick<CorridorsSession,
-  'geojson' | 'leftSegments' | 'rightSegments' | 'gates' | 'points' | 'exactPoints'>
-
 /**
  * Outcome of storing a new route:
  * - `saved`     route and original text are stored
@@ -163,7 +161,7 @@ export type CorridorsSession = {
   mapStyleId: string
   discipline: Discipline
   use1NmAfterSp: boolean
-  // Persisted artifacts
+  // Persisted artifacts: the fields of `ComputedRoute`
   geojson: GeoJSON | null
   leftSegments: GeoJSON | null
   rightSegments: GeoJSON | null
@@ -353,7 +351,7 @@ const damagedCopyName = (now: Date): string =>
  * (retry) from "this browser has no writable storage" (work in memory only).
  */
 const canStoreHere = (): boolean =>
-  isElectron() ||
+  isWindowsApp() ||
   (typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype)
 
 const defaultSession = (id: string): CorridorsSession => ({
@@ -418,13 +416,13 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
   // the FILE rolls backwards while `sessionRef` stays correct — a divergence
   // that only surfaces on the next reload, i.e. the worst kind to debug. It is
   // reachable today with no exotic timing: the marker-name field persists the
-  // whole session on EVERY keystroke (MapProviderView.tsx:733 ->
-  // App.tsx:1390-1392), so typing "TP1" issues three overlapping writes and
-  // the file can settle on "TP".
+  // whole session on EVERY keystroke (`onMarkerNameChange` of MapProviderView,
+  // handled in markers/useMarkerEdits.ts), so typing "TP1" issues three
+  // overlapping writes and the file can settle on "TP".
   //
   // Scope is per hook INSTANCE — not per file, not per directory — because
   // this hook is the only writer of `corridors/session.json`: the desktop main
-  // process deliberately never pre-creates it (desktop/main.js:846-849) and no
+  // process deliberately never pre-creates it (desktop/lib/competitionLibrary.js) and no
   // other renderer module writes that name. Both of the hook's write sites
   // (the first-run `fresh` write during init and every `persistSession`) share
   // the chain, so a competition switch also drains the old competition's
@@ -880,7 +878,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * from the LIVE session (`sessionRef`) at CALL time.
    *
    * Exists so callers physically cannot build the ADR-020 dedup set from a React
-   * render closure. `App.handlePhotoFiles` used to do exactly that, and the set
+   * render closure. The photo import used to do exactly that, and the set
    * it captured belonged to the render that created the callback — so a second
    * drop arriving while the first import was still hashing files saw the
    * PRE-import lists, found no duplicates, and re-imported every file under a
@@ -888,7 +886,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * are `pm-${crypto.randomUUID()}`, so nothing downstream can recover from it.
    *
    * Stable identity (empty deps), matching every setter above: a getter that
-   * changed on each session write would drag `handlePhotoFiles` — and every drop
+   * changed on each session write would drag `importPhotos` — and every drop
    * handler closing over it — into being re-created on every marker edit.
    */
   const getExistingContentHashes = useCallback((): ReadonlySet<string> => {
@@ -1056,7 +1054,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * not KML, which leaves the route without an export base.
    *
    * Call it only with a route that has already been parsed and built; calls must
-   * not overlap (App.tsx queues route imports).
+   * not overlap (`useRouteImport` queues them).
    */
   const commitRoute = useCallback(async (
     computed: ComputedRoute,
@@ -1162,3 +1160,6 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     closeIfDeleted,
   }
 }
+
+/** The open competition with everything that edits, stores and loads it. */
+export type CorridorSessionStore = ReturnType<typeof useCorridorSessionOPFS>

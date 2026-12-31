@@ -7,7 +7,7 @@
 // cap). Kept free of React/map state — mirroring how `PhotoListPanel` extracts
 // its pure selection helpers — so the cap boundary can be unit-tested directly.
 
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 export type CompareDecision =
   | { kind: 'ignore' }

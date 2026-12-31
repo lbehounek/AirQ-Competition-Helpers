@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PART_BYTES } from '../src/bytes';
 import { pickOnWindows, writeInBrowser, writeOnWindows, type WriteResult } from '../src/outside';
-import { windowsPhotoReader, type StartedSave, type WindowsBridge, type WrittenPart } from '../src/windows';
+import type { StartedSave, WrittenPart } from '@airq/shared-platform';
+import { windowsPhotoReader, type WindowsBridge } from '../src/windows';
 
 const failWith = (name: string) => Object.assign(new Error(name), { name });
 const file = new Blob(['x'.repeat(100)]);
@@ -29,7 +30,12 @@ function picker(on: { choose?: Error; write?: Error; before?: string } = {}) {
 /** A page that can only download; records what was clicked. */
 function downloads() {
   const clicked: string[] = [];
-  const createElement = () => { const link = { click: () => clicked.push((link as { download?: string }).download!), remove: () => {} }; return link; };
+  const createElement = () => {
+    const link = {
+      click: () => clicked.push((link as { download?: string }).download!), remove: () => {}, addEventListener: () => {},
+    };
+    return link;
+  };
   vi.stubGlobal('document', { createElement, body: { append: () => {} } });
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:a');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});

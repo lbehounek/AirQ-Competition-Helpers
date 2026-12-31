@@ -1,0 +1,64 @@
+// The calculation of a course: corridors, gates, the leg of each photo, the answer
+// sheet, the split into sets and the letters of photos. Plain data in, plain data out,
+// so that it can be used and tested without the map.
+//
+// Nothing here may need a browser, React or a map library (noBrowser.test.ts). The
+// conversion of a KML or GPX document has its own entry, `./parsers`.
+
+export {
+  computeRoute,
+  type ComputedRoute,
+} from './routeImport/computeRoute'
+export {
+  DISCIPLINE_CONFIGS,
+  corridorConfig,
+  type DisciplineConfig,
+} from './corridors/preciseCorridor'
+export { buildContinuousTrack, calculateDistance } from './corridors/segments'
+export { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
+export { buildCourseMatcher } from './corridors/courseMatcher'
+export {
+  matchPointsToCorridors,
+  type CorridorMatch,
+  type RouteWaypoint,
+} from './corridors/matchPoints'
+export { matchPointsIncremental } from './corridors/markerMatchCache'
+export { isMeasurablePhoto, measurableMarkers } from './corridors/measurableMarkers'
+export { distancesNm, fromPointNames } from './answerSheet/answerSheet'
+export { filedWaypointIndex, waypointLabels } from './setSplit/filedWaypoint'
+export {
+  countTurningPicksToSort,
+  listRouteTpOptions,
+  orderBySet,
+  partitionPicksByRouteTP,
+  resolveSetBreakName,
+  setBreakDividerIndex,
+  type SetKey,
+} from './setSplit/partitionPicksBySet'
+export { applyPhotoFlag, assignLabel, heldLabel, labelHolders } from './photoLabels/photoLabels'
+export {
+  APP_FOLDER,
+  APP_ROLE,
+  findAppWritten,
+  withoutAppFeatures,
+} from './kmlExport/appFeatures'
+export {
+  DEFAULT_GROUND_MARKER_TYPE,
+  GROUND_MARKER_TYPES,
+  buildPhotoMarkerKmlName,
+  buildPhotoMarkerPrintLabel,
+  compareFilenames,
+  compareNoGpsPhotos,
+  comparePhotoMarkers,
+  dropNoGpsPhotosWithMarkers,
+  noGpsPhotoDisplayName,
+  photoMarkerDisplayName,
+  sanitizeGroundMarkers,
+  sanitizeNoGpsPhotos,
+  sanitizePhotoMarkers,
+  type GroundMarker,
+  type GroundMarkerType,
+  type NoGpsPhoto,
+  type PhotoFlag,
+  type PhotoMarker,
+} from './types/markers'

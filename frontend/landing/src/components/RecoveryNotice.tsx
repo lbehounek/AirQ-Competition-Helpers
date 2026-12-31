@@ -1,7 +1,7 @@
 import { Alert, Typography } from '@mui/material'
 import type { IndexRecovery } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
-import type { ConfigRecovery } from '../services/startPageStorage'
+import type { ConfigRecovery } from '@airq/shared-platform'
 
 interface Props {
   recovery: IndexRecovery

@@ -11,7 +11,8 @@
 
 import { memo, useMemo } from 'react'
 import { Marker } from '../mapEngine'
-import type { PhotoFlag, PhotoLabel } from '../types/markers'
+import type { PhotoFlag } from '@airq/shared-route-core'
+import type { PhotoLabel } from '@airq/shared-discipline'
 import type { ClickMods, EdgePanDragController } from './useEdgePanDrag'
 import { MarkerDragHandle } from './MarkerDragHandle'
 import {

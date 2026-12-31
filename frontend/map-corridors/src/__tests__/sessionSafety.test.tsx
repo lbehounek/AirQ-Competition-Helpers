@@ -19,7 +19,7 @@
  * the map canvas and the photo panels, whose callbacks the tests call directly,
  * and the decoding of image files, which jsdom cannot do.
  */
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
@@ -56,11 +56,11 @@ vi.mock('../photoImport/importPhotoFiles', () => ({
     await decodeGate?.(files[0].name)
     opts.onProgress?.(files.length, files.length)
     return {
-      ok: files.map((file) => ({
+      ok: files.filter((file) => !file.name.startsWith('bad')).map((file) => ({
         photoId: `pm-${file.name}`, file, thumbnail: new Blob(['thumb']), contentHash: `hash-${file.name}`,
         exif: { capturedAt: { lng: 14, lat: 50 } },
       })),
-      failed: [],
+      failed: files.filter((file) => file.name.startsWith('bad')).map((file) => ({ filename: file.name, reason: 'corrupt' })),
     }
   },
 }))
@@ -167,6 +167,17 @@ async function startPicking(...files: File[]) {
   return reset
 }
 const file = (name: string, text = 'x') => new File([text], name)
+/**
+ * Start importing a route and stop it while its original text is being stored; the map
+ * does not have the new route yet. Returns what lets it finish.
+ */
+async function startRouteImport() {
+  let release: (() => void) | null = null
+  holdWrite = (name) => (name.startsWith('original-kml') ? new Promise((r) => { release = r }) : undefined)
+  await startPicking(file('new.kml', kml('NEW')))
+  await until(() => release !== null)
+  return () => act(async () => { release!() })
+}
 
 beforeEach(async () => {
   opfs = new MemoryDirectory()
@@ -591,6 +602,22 @@ describe('route files (LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12)'
     expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/)
   })
 
+  // The map computes a new route once more as soon as it has it, with the right rules in
+  // any case. But the warnings of the import are shown after the session is stored, so
+  // wrong ones would replace those and stay.
+  it.each([['rally', true], ['precision', false]])('builds a new route by the rules of %s', async (discipline, warned) => {
+    window.history.replaceState(null, '', `/?competitionId=comp-1&discipline=${discipline}`)
+    await openMap()
+    // A real disk takes longer than the computing.
+    holdWrite = (name) => (name === 'session.json' ? new Promise((r) => { setTimeout(r, 30) }) : undefined)
+    // A first leg of 3 NM: too short for photos from 5 NM after SP, long enough for 0.5 NM.
+    await pick(file('short.kml', kml('SHORT').replaceAll('14.3,50.0', '14.08,50.0')))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('SHORT')
+    // The points without a gate line are named in both.
+    const warnings = (await screen.findByTestId('course-warnings')).textContent!
+    expect(warnings.includes('SP → TP1: úsek má jen')).toBe(warned)
+  })
+
   it('names the files that were not used', async () => {
     await openMap()
     await pick(file('RED.kml', kml('RED')), file('BLUE.kml', kml('BLUE')))
@@ -624,6 +651,118 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     await act(async () => { release() })
     await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
     expect((await readJson(SESSION)).markers).toHaveLength(2)
+  })
+
+  // 2026-12-30: the rest of a running import was lost without a question.
+  it.each(destinations)('waits for a photo import still running before opening %s', async (_where, name, opened) => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    await click(name)
+    await settle(50)
+    expect(opened).not.toHaveBeenCalled()
+    expect(button(name).querySelector('[role="progressbar"]')).not.toBeNull()
+
+    await act(async () => { decoded() })
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+  })
+
+  it.each(destinations)('waits for a route import still running before opening %s (2026-12-30)', async (_where, name, opened) => {
+    await openMap()
+    const release = await startRouteImport()
+    await click(name)
+    await settle(50)
+    expect(opened).not.toHaveBeenCalled()
+
+    await release()
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+  })
+
+  // Review, 2026-12-31: the page waited, but opened the next one over the message.
+  it.each(destinations)('stays when photos were refused meanwhile, and opens %s on the next click', async (_where, name, opened) => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'), file('bad.jpg'))
+    await until(() => decoded !== undefined)
+    await click(name)
+    await act(async () => { decoded() })
+    expect(await screen.findByText(/bad\.jpg/)).toBeInTheDocument()
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  it.each(destinations)('stays when the route was refused meanwhile, and opens %s on the next click (2026-12-31)', async (_where, name, opened) => {
+    await openMap()
+    refuseWrite = (n) => n.startsWith('original-kml')
+    const release = await startRouteImport()
+    await click(name)
+    await release()
+    await waitFor(() => expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/))
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  it('stays for the refused route also after a failed save has worked on the second try (2026-12-31)', async () => {
+    await openMap()
+    refuseWrite = (n) => n.startsWith('original-kml') || n === 'session.json'
+    const release = await startRouteImport()
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await click(/^Foto editor$/)
+    await release()
+    const question = await screen.findByRole('dialog')
+    refuseWrite = () => false
+    await act(async () => { fireEvent.click(within(question).getByRole('button', { name: /Uložit znovu/ })) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/)
+    expect(navigateToApp).not.toHaveBeenCalled()
+
+    await click(/^Foto editor$/)
+    await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1))
+  })
+
+  it('does not stay for photos that leaving itself has saved (2026-12-31)', async () => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    let refusals = 1
+    refuseWrite = (n) => n === 'session.json' && refusals-- > 0
+    await click(/^Foto editor$/)
+    await act(async () => { decoded() })
+    await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1))
+    expect(refusals).toBeLessThan(1)
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+  })
+
+  it('waits for a route dropped while it was waiting for photos (2026-12-31)', async () => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    await click(/^Foto editor$/)
+    await settle()
+    const release = await startRouteImport()
+    await act(async () => { decoded() })
+    await settle(50)
+    expect(navigateToApp).not.toHaveBeenCalled()
+
+    await release()
+    await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
   })
 
   it.each(destinations)('asks when the last save failed before opening %s, and does not trap the user', async (_where, name, opened) => {
@@ -668,6 +807,16 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
     await settle()
     expect(closing()).toBe(true)
+
+    // Not in the Windows app: it shows no question there and refuses to close the window.
+    cleanup()
+    window.electronAPI = { ...window.electronAPI, isElectron: true } as unknown as typeof window.electronAPI
+    refuseWrite = () => false
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(16, 49) })
+    await saveFailedIsShown()
+    expect(closing()).toBe(false)
   })
 })
 
@@ -719,6 +868,20 @@ describe('another tab takes the competition over (STO-09)', () => {
     expect(await storedPicks()).toEqual(['pm-1'])
   })
 
+  it('waits for a route import still running (2026-12-30)', async () => {
+    const handOver = await openAndGetHandOver()
+    const release = await startRouteImport()
+    let agreed: boolean | null = null
+    await act(async () => { void handOver().then((ok) => { agreed = ok }) })
+    await settle(50)
+    expect(agreed, 'the import is still running').toBeNull()
+
+    await release()
+    await until(() => agreed !== null)
+    expect(agreed).toBe(true)
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+  })
+
   it('refuses when the last change cannot be stored', async () => {
     const handOver = await openAndGetHandOver()
     refuseWrite = (name) => name === 'session.json'
@@ -752,6 +915,18 @@ describe('saving the whole competition to a file (2026-12-29)', () => {
     await act(async () => { decoded() })
     await waitFor(() => expect(dialogText()).not.toContain('Dokončuji'))
     expect((await readJson(SESSION)).markers).toHaveLength(3)
+  })
+
+  it('waits for a route import still running (2026-12-30)', async () => {
+    await openMap()
+    const release = await startRouteImport()
+    await saveToFile()
+    await settle(50)
+    expect(dialogText()).toContain('Dokončuji ukládání posledních změn…')
+
+    await release()
+    await waitFor(() => expect(dialogText()).not.toContain('Dokončuji'))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
   })
 
   it('makes no file when the last change cannot be stored', async () => {

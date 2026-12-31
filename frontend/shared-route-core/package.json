@@ -1,0 +1,34 @@
+{
+  "name": "@airq/shared-route-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./parsers": "./src/parsers/xmlToGeoJSON.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@airq/shared-discipline": "workspace:*",
+    "@airq/shared-handoff": "workspace:*",
+    "@tmcw/togeojson": "7.1.2",
+    "@turf/bearing": "7.3.4",
+    "@turf/boolean-point-in-polygon": "7.3.4",
+    "@turf/buffer": "7.3.4",
+    "@turf/destination": "7.4.0",
+    "@turf/helpers": "7.3.4",
+    "@turf/invariant": "7.4.0",
+    "@turf/length": "7.4.0",
+    "@turf/nearest-point-on-line": "7.4.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "7946.0.16",
+    "@types/node": "25.3.3",
+    "jsdom": "29.1.1",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  }
+}

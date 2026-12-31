@@ -14,7 +14,7 @@ import { createRef } from 'react'
 import type { ComponentProps } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DragHandleConfig } from '../map/useEdgePanDrag'
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 const i18nSpy = vi.hoisted(() => vi.fn(() => ({ t: (k: string) => k })))
 // The drag controller is faked because the real one bails out unless

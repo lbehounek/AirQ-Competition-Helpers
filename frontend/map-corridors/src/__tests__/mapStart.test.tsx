@@ -56,12 +56,16 @@ describe('a Mapbox token changed in the Settings menu', () => {
   /** Save this token in the settings dialog. */
   const saveToken = (token: string) => act(async () => { saved = token; tellPage() })
   const notice = () => screen.queryByTestId('map-token-notice')
-  const show = (onSave: () => Promise<boolean>, busy = false) =>
-    render(<I18nProvider><MapTokenNotice onSave={onSave} busy={busy} /></I18nProvider>)
+  /** Render the notice; it is there once the settings have answered with the language. */
+  const show = async (onSave: () => Promise<boolean>, busy = false) => {
+    const page = render(<I18nProvider><MapTokenNotice onSave={onSave} busy={busy} /></I18nProvider>)
+    await act(async () => {})
+    return page
+  }
 
   it('is announced, and the page reloads on request, after the work is saved', async () => {
     let finishSave: (ok: boolean) => void = () => {}
-    show(() => new Promise((resolve) => { finishSave = resolve }))
+    await show(() => new Promise((resolve) => { finishSave = resolve }))
     expect(notice()).toBeNull()
 
     await saveToken('pk.example')
@@ -77,7 +81,7 @@ describe('a Mapbox token changed in the Settings menu', () => {
   })
 
   it('does not reload when the work could not be saved, and can be tried again', async () => {
-    show(async () => false)
+    await show(async () => false)
     await saveToken('pk.example')
     fireEvent.click(screen.getByRole('button', { name: cs.mapToken.reload }))
     await waitFor(() => expect((screen.getByRole('button', { name: cs.mapToken.reload }) as HTMLButtonElement).disabled).toBe(false))
@@ -86,7 +90,7 @@ describe('a Mapbox token changed in the Settings menu', () => {
 
   it('is announced when the token is removed, and no longer when the old one is back', async () => {
     setProviderToken('mapbox', 'pk.old')
-    show(async () => true)
+    await show(async () => true)
     await saveToken('')
     expect(notice()).not.toBeNull()
     await saveToken('pk.old')
@@ -94,13 +98,14 @@ describe('a Mapbox token changed in the Settings menu', () => {
   })
 
   it('cannot cut off a running import', async () => {
-    show(async () => true, true)
+    await show(async () => true, true)
     await saveToken('pk.example')
     expect((screen.getByRole('button', { name: cs.mapToken.reload }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('stops listening when the page goes away', () => {
-    show(async () => true).unmount()
+  it('stops listening when the page goes away', async () => {
+    const page = await show(async () => true)
+    page.unmount()
     expect(stop).toHaveBeenCalledTimes(1)
   })
 })

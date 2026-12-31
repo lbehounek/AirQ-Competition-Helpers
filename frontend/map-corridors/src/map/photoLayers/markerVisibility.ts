@@ -5,7 +5,7 @@
 // ghost-dot + dashed-line projections in `captureFeatures` apply the same
 // reject rule so the whole marker visual disappears together.
 
-import type { PhotoMarker } from '../../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 export function isPhotoMarkerVisible(m: PhotoMarker): boolean {
   return !!m.photoId && m.flag !== 'reject'

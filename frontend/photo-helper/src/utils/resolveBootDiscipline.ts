@@ -33,7 +33,8 @@
  * precision competition before the correction arrived. A boot gate keeps
  * every consumer synchronous, consistent, and correct on the first frame.
  */
-import { initStorage, isElectron, type SafeReadStorage, type StorageInterface } from '@airq/shared-storage';
+import { initStorage, type SafeReadStorage, type StorageInterface } from '@airq/shared-storage';
+import { isWindowsApp } from '@airq/shared-platform';
 import { isDiscipline, parseDisciplineFromSearch, type Discipline } from '@airq/shared-discipline';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
 import { findCompetition } from '../../../competitions/src/indexStore';
@@ -119,11 +120,11 @@ export async function resolveBootDiscipline(
   storage?: SafeReadStorage,
 ): Promise<Discipline | null> {
   // On Windows the main process always names the competition, so nothing is read for it here.
-  const opened = isElectron()
+  const opened = isWindowsApp()
     ? new URLSearchParams(search).get('competitionId')
     : await competitionToOpen(search, storage);
   const competitionId = opened === NEW_COMPETITION ? null : opened;
-  const recorded = competitionId && !isElectron() ? await readRecordedDiscipline(competitionId, storage) : null;
+  const recorded = competitionId && !isWindowsApp() ? await readRecordedDiscipline(competitionId, storage) : null;
   if (recorded) return recorded;
 
   // On Windows with a valid param: zero storage I/O, zero added boot latency.

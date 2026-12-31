@@ -15,7 +15,9 @@ import {
 
 type ElectronAPI = NonNullable<Window['electronAPI']>;
 
-function setElectronAPI(api: Partial<ElectronAPI> | undefined) {
+type PartOfBridge = Partial<Omit<ElectronAPI, 'competitions'> & { competitions: Partial<ElectronAPI['competitions']> }>;
+
+function setElectronAPI(api: PartOfBridge | undefined) {
   if (api === undefined) {
     delete (window as { electronAPI?: ElectronAPI }).electronAPI;
   } else {

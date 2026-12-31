@@ -15,7 +15,7 @@
 // closed by the explicit onReject handler, which is the only reject path that
 // should dismiss the popup.
 
-import type { PhotoMarker } from '../types/markers'
+import type { PhotoMarker } from '@airq/shared-route-core'
 
 /**
  * True when the active marker should be cleared: only when the id no longer

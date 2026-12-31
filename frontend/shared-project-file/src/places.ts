@@ -1,6 +1,7 @@
 /** Where a competition lives in the storage, the locks around it, and its list. */
 import {
   addCompetition,
+  forgetOpenedHere,
   loadCompetitionsIndex,
   removeCompetition,
   saveCompetitionsIndex,
@@ -25,14 +26,15 @@ export interface ProjectLocks {
    * first one writes a competition.
    */
   tryCompetition(id: string, run: () => Promise<void>): Promise<boolean>;
-  withList<T>(run: () => Promise<T>): Promise<T>;
+  /** Rejects when another page keeps the list for longer than `waitMs`, or 10 s when left out. */
+  withList<T>(run: () => Promise<T>, waitMs?: number): Promise<T>;
 }
 
 /**
  * How long the clean-up waits. Not zero: after a reload the browser needs a moment to
  * free the lock of the page that is gone, and that is just when there is work to do.
  */
-const TRY_MS = 1000;
+export const TRY_MS = 1000;
 
 /** `withSessionLock` with a short wait. It has no such form, so the name of its lock is here again. */
 async function trySessionLock(id: string, run: () => Promise<void>): Promise<boolean> {
@@ -109,6 +111,9 @@ export function storedList(storage: SafeReadStorage, locks: ProjectLocks): Proje
       const competitions = index.competitions.filter((c) => c.id !== entry.id);
       const added = (await beforeWrite?.(competitions.map((c) => c.name))) ?? entry;
       await saveCompetitionsIndex(storage, location, addCompetition({ ...index, competitions }, added));
+      // The one from the file is the later choice. Left noted, a competition opened in this
+      // tab before would take its place on the start page (2026-12-31).
+      forgetOpenedHere();
     }),
     remove: (id) => locks.withList(async () => {
       const { location, index } = await read();

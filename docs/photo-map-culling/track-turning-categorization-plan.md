@@ -48,7 +48,7 @@ unreliable mid-session; it must be redone cleanly. Nothing about A3 is committed
 
 ## Change surface (exhaustive — file : what)
 
-### 1. Flag type — `frontend/map-corridors/src/types/markers.ts`
+### 1. Flag type — `frontend/shared-route-core/src/types/markers.ts`
 - `export type PhotoFlag = 'pick' | 'reject'` → `'pick-track' | 'pick-turning' | 'reject'`.
 - `PHOTO_FLAG_SET` set: `['pick','reject']` → `['pick-track','pick-turning','reject']`.
 - **Add** an exported migration helper (append at end of file):

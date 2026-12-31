@@ -3,6 +3,7 @@ import { MapGL, Layer, Source, Marker, Popup } from '../mapEngine'
 import type { MapRef } from 'react-map-gl/mapbox'
 import type { GeoJSON, Geometry, Position } from 'geojson'
 import type { LngLatBoundsLike, LngLatLike, StyleSpecification } from 'mapbox-gl'
+import { isWindowsApp } from '@airq/shared-platform'
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
@@ -10,8 +11,11 @@ import { getStyleAttribution } from '../config/mapProviders'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
-import type { PhotoFlag, PhotoLabel, PhotoMarker, GroundMarkerCallbacks } from '../types/markers'
-import { ALL_PHOTO_LABELS, GROUND_MARKER_TYPES, buildPhotoMarkerPrintLabel } from '../types/markers'
+import {
+  buildPhotoMarkerPrintLabel, GROUND_MARKER_TYPES, type GroundMarker, type GroundMarkerType, type PhotoFlag,
+  type PhotoMarker,
+} from '@airq/shared-route-core'
+import { ALL_PHOTO_LABELS, type PhotoLabel } from '@airq/shared-discipline'
 import { CaptureDotsLayer } from './photoLayers/CaptureDotsLayer'
 import { useMarkerFan } from './photoLayers/useMarkerFan'
 import { resolveFanOffset } from './photoLayers/markerOffset'
@@ -66,6 +70,17 @@ export type MapProviderViewHandle = {
    * Used to drop a provisional no-GPS placement pin at the view center.
    */
   getCenter: () => { lng: number; lat: number } | null
+}
+
+/** Ground markers and the edits of them. One object, so that the memo compares one prop. */
+export type GroundMarkerCallbacks = {
+  groundMarkers: readonly GroundMarker[]
+  activeGroundMarkerId: string | null
+  onGroundMarkerAdd: (lng: number, lat: number) => void
+  onGroundMarkerDragEnd: (id: string, lng: number, lat: number) => void
+  onGroundMarkerClick: (id: string | null) => void
+  onGroundMarkerTypeChange: (id: string, type: GroundMarkerType) => void
+  onGroundMarkerDelete: (id: string) => void
 }
 
 /**
@@ -157,9 +172,9 @@ export type MapProviderViewProps = {
  *
  * Memoized because App re-renders on state this view does not read — snack,
  * import progress, dialog/preview flags, the drop-hint overlay — and each of
- * those used to rebuild the whole map tree. App keeps every object, array and
- * callback prop referentially stable (see the memo block in App.tsx) so the
- * shallow comparison here actually hits. `forwardRef` is preserved inside the
+ * those used to rebuild the whole map tree. App and its hooks (markers/,
+ * provisionalPlacement/, courseMatches/) keep every object, array and callback prop
+ * referentially stable so the shallow comparison here actually hits. `forwardRef` is preserved inside the
  * memo so `useImperativeHandle` still exposes the print/fly/getCenter handle.
  */
 export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProviderViewProps>(function MapProviderView(props, ref) {
@@ -470,7 +485,6 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     ref.fitBounds(bounds as LngLatBoundsLike, { padding: 40, maxZoom: 19, duration: 600 })
   }, [isMapLoaded, uploadedGeojson])
 
-  const isElectron = !!(typeof window !== 'undefined' && window.electronAPI?.isElectron)
   // Only block the map when the currently selected style *needs* a Mapbox
   // token we don't have. Non-mapbox styles (OSM, Mapy.cz, ESRI) work with
   // no token, so we must not show the "configure token" wall for them.
@@ -572,7 +586,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           <div style={{ fontSize: 14, color: '#4A5568', lineHeight: 1.6, marginBottom: 20 }}>
             {t('errors.mapboxTokenDescription')}
           </div>
-          {isElectron ? (
+          {isWindowsApp() ? (
             <button
               onClick={() => window.electronAPI?.openMapboxSettings?.()}
               style={{

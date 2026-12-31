@@ -6,7 +6,7 @@
 // cancels a now-stale provisional, preventing an orphan pin + a misleading
 // "placement failed" snack on a photo that was actually placed/removed.
 
-import type { NoGpsPhoto } from '../types/markers'
+import type { NoGpsPhoto } from '@airq/shared-route-core'
 
 export interface ProvisionalPlacement {
   photoId: string

@@ -4,7 +4,7 @@
  */
 import { chooseMapEngine } from '../mapEngine'
 import { setProviderToken } from './mapProviders'
-import { readMapboxToken } from './mapboxToken'
+import { readMapToken } from './mapToken'
 
 /**
  * Read the token once, choose the library by it and offer the Mapbox styles to
@@ -15,7 +15,7 @@ import { readMapboxToken } from './mapboxToken'
  * Mapbox style then falls back to Esri, exactly as without a token.
  */
 export async function prepareMap(): Promise<void> {
-  const token = await readMapboxToken()
+  const token = await readMapToken('mapbox')
   const engine = await chooseMapEngine(token)
   setProviderToken('mapbox', engine === 'mapbox' ? token : null)
 }

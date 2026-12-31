@@ -284,8 +284,11 @@ background, also under the lock.
 - **Opening an older competition** waits 2 s for the lock and then goes on without it: the
   tools get the id in the address. The start page and the editor note it for this browser tab
   (`sessionStorage`, `competitions/src/openedHere.ts`), so it is still the open one on the way
-  back. The next change that gets the lock writes it into the list first. A later choice in
-  the list wins, and a competition that is gone is forgotten.
+  back. The editor opened without an id opens the same one, and `competitionToOpen` locks the
+  tab for it. The next change that gets the lock writes it into the list first. A later choice in
+  the list wins. A replacement for a deleted competition is no choice: when another tab
+  deletes the one the list named, the one opened here stays open. It is forgotten only when it
+  is gone itself.
 
 - **Web:** the start page (`landingStorage.changeIndex`) and the editor
   (`createWebList` in `services/competitionsList.ts`).
@@ -329,7 +332,7 @@ the session of the map, rally.
   publishes `getMapPicksSaveState`.
 - **One status for both files.** The header indicator and the banner with "Save again"
   combine the session's `saveStatus` / `saveFailed` with that state. "Save again"
-  (`saveEverything` in `App.tsx`) reports success only when both files are stored.
+  (`map-corridors/src/session/useSaveEverything.ts`) reports success only when both files are stored.
 - **A route is replaced in one step.** The file is parsed and built first
   (`routeImport/prepareRoute.ts`). Then its KML text goes to whichever of
   `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and

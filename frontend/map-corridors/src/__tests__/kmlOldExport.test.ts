@@ -12,15 +12,16 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Feature, FeatureCollection } from 'geojson'
-import { DISCIPLINE_CONFIGS, findNamedPoints } from '../corridors/preciseCorridor'
-import { findAppWritten } from '../kmlExport/appFeatures'
+import { DISCIPLINE_CONFIGS, findAppWritten } from '@airq/shared-route-core'
+import { findNamedPoints } from '../../../shared-route-core/src/corridors/preciseCorridor'
 import { createKmlExport } from '../kmlExport/createKmlExport'
 import { parseTextToGeoJSON } from '../parsers/detect'
-import { computeRoute, prepareRoute } from '../routeImport/prepareRoute'
+import { computeRoute } from '@airq/shared-route-core'
+import { prepareRoute } from '../routeImport/prepareRoute'
 
 vi.mock('../utils/groundMarkerPng', () => ({ rasterizeGroundMarkerSet: async () => ({ icons: {}, failed: [] }) }))
 
-const fixture = (path: string) => readFileSync(join(__dirname, 'fixtures', path), 'utf-8')
+const fixture = (path: string) => readFileSync(join(__dirname, '../../../shared-route-core/__tests__/fixtures', path), 'utf-8')
 const load = async (text: string) => {
   const result = await prepareRoute(new File([text], 'x.kml'), DISCIPLINE_CONFIGS.rally)
   if (!result.ok) throw new Error(result.reason)

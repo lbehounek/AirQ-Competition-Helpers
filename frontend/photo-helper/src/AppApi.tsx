@@ -90,7 +90,7 @@ import { BlockedMapMovesAlert } from './components/BlockedMapMovesAlert';
 import { RemovedMapPhotosLine } from './components/RemovedMapPhotosLine';
 import { getGridCapacity } from './utils/getGridCapacity';
 import { goToPlacement } from './utils/goToPlacement';
-import { goToStart } from './utils/goToStart';
+import { goToStart } from '@airq/shared-platform';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto, ApiPhotoSession } from './types/api';
 

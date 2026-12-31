@@ -12,7 +12,8 @@
 //     effect on every render of every pin.
 
 import type { CSSProperties } from 'react'
-import type { PhotoFlag, PhotoLabel } from '../../types/markers'
+import type { PhotoFlag } from '@airq/shared-route-core'
+import type { PhotoLabel } from '@airq/shared-discipline'
 import { LIVE_MARKER_DOT_PX, LIVE_MARKER_HIT_PX } from '../../utils/markerSizes'
 
 /**

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./i18n": "./src/i18n.tsx",
     "./texts": "./src/texts.ts"
   },
   "scripts": {
@@ -13,6 +14,7 @@
   },
   "dependencies": {
     "@airq/shared-discipline": "workspace:*",
+    "@airq/shared-platform": "workspace:*",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@mui/icons-material": "9.4.0",
