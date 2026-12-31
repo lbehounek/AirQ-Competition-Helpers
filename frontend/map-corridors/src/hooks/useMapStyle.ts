@@ -9,6 +9,7 @@ import {
   getBaseMapTrouble,
   isBaseMapRetried,
   isMapStyleId,
+  isStyleAvailable,
   MAPBOX_TILES,
   normalizeStyleId,
   reportBaseMapTile,
@@ -17,86 +18,59 @@ import {
   retryMissingBaseMap,
   subscribeToProvider,
   getProviderSnapshot,
+  usableStyleId,
   type BaseMapTrouble,
   type MapStyleDef,
   type MapStyleId,
 } from '../config/mapProviders'
 
-/**
- * Map-style selection hook with simple persistence.
- *
- * The selected style id is persisted externally (via the `session` / OPFS
- * store) — callers pass it in and write it back through `onChange`. That
- * keeps the style coupled to the competition rather than to the browser.
- *
- * Returns `[mapStyleId, setMapStyleId, availableStyles]`. Re-validates the
- * id whenever provider tokens change (tokens arrive async on Electron
- * start) so a previously-chosen Mapy.com style will be re-selected once
- * the Mapy API key lands.
- *
- * While Mapy.com does not give its tiles, the id returned is that of the Esri map
- * drawn instead. `onChange` never hears of it, so the choice stays stored; picking
- * a map tries the chosen one again.
- *
- * Ported from `AirQ-Sports/frontend/shared/src/hooks/useMapStyle.js`,
- * adapted to externally-owned state.
- */
 type UseMapStyleArgs = {
+  /** The stored choice; undefined while it is not known. */
   preferredId: string | null | undefined
+  /** The user has chosen a map, or an old name of one has to be stored as its new name. */
   onChange: (id: MapStyleId) => void
 }
 
+/**
+ * The base map to draw, and the way to choose another one.
+ *
+ * The choice is stored with the competition, not here: it comes in as `preferredId` and goes
+ * out through `onChange`. Returns `[mapStyleId, setMapStyleId, availableStyles]`.
+ *
+ * The id returned is the map that is really drawn, which is another one than the stored when
+ * that cannot be used here (`usableStyleId`), or while Mapy.com does not give its tiles
+ * (`drawnStyleId`). `onChange` never hears of either, so the choice stays stored: on another
+ * computer, or with a key, it may work. Worked out at every render from what is stored and
+ * which keys there are, so it cannot matter in which order those two come (2026-12-31: a
+ * competition opened a moment before the key stayed on the Esri map for good).
+ */
 export function useMapStyle({ preferredId, onChange }: UseMapStyleArgs): [MapStyleId, (id: MapStyleId) => void, MapStyleDef[]] {
-  // Re-run on any token change (subscribeToProvider fires on setProviderToken)
-  const tokenSnapshot = useSyncExternalStore(subscribeToProvider, getProviderSnapshot, getProviderSnapshot)
+  useSyncExternalStore(subscribeToProvider, getProviderSnapshot, getProviderSnapshot)
 
-  const availableStyles = getAvailableStyles()
-  const availableIds = new Set(availableStyles.map(s => s.id))
+  // The choice of the user until it comes back as `preferredId`; storing takes a moment, and
+  // may fail. Whatever is stored after it is newer.
+  const [picked, setPicked] = useState<{ id: MapStyleId; before: typeof preferredId } | null>(null)
+  if (picked && picked.before !== preferredId) setPicked(null)
+  const mapStyleId = usableStyleId(picked && picked.before === preferredId ? picked.id : preferredId)
 
-  // Normalize the raw preferred id once (may coerce legacy 'streets'/'satellite'
-  // to a real MapStyleId). `undefined` means "no valid preference known yet".
-  const normalizedPreferred = normalizeStyleId(preferredId)
-
-  const pickDefault = useCallback((): MapStyleId => {
-    if (normalizedPreferred && availableIds.has(normalizedPreferred)) return normalizedPreferred
-    if (availableStyles.length > 0) return availableStyles[0].id
-    return 'esri-streets'
-  }, [availableIds, availableStyles, normalizedPreferred])
-
-  const [mapStyleId, _setMapStyleId] = useState<MapStyleId>(() => pickDefault())
-  const preferredRef = useRef<string | null | undefined>(preferredId)
+  // An old name of a map ('streets') is stored as its new one, once, and only where that map
+  // works, so that a mere replacement is never written into the competition.
   const healedRef = useRef<string | null>(null)
-
-  // When tokens change (Mapbox/Mapy key arrives async) or the stored
-  // preference updates, re-resolve. If the raw persisted id was legacy or
-  // unknown but normalization recovered a valid id, persist the normalized
-  // form back to storage so the session heals on first interaction.
+  const named = normalizeStyleId(preferredId)
+  const isOldName = named !== undefined && named !== preferredId && isStyleAvailable(named)
   useEffect(() => {
-    preferredRef.current = preferredId
-    if (normalizedPreferred && availableIds.has(normalizedPreferred)) {
-      _setMapStyleId(normalizedPreferred)
-      // Heal persisted state if the raw form differed from the normalized form
-      // (e.g. legacy 'streets' → 'mapbox-streets'). Guard with `healedRef` so
-      // we don't loop when `preferredId` hasn't actually changed but tokens
-      // bumped the snapshot.
-      if (preferredId && preferredId !== normalizedPreferred && healedRef.current !== preferredId) {
-        healedRef.current = preferredId
-        onChange(normalizedPreferred)
-      }
-    } else if (!availableIds.has(mapStyleId)) {
-      _setMapStyleId(pickDefault())
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tokenSnapshot, preferredId, normalizedPreferred])
+    if (!isOldName || !preferredId || healedRef.current === preferredId) return
+    healedRef.current = preferredId
+    onChange(named)
+  }, [isOldName, preferredId, named, onChange])
 
   const setMapStyleId = useCallback((id: MapStyleId) => {
-    preferredRef.current = id
     retryBaseMap()
-    _setMapStyleId(id)
+    setPicked({ id, before: preferredId })
     onChange(id)
-  }, [onChange])
+  }, [onChange, preferredId])
 
-  return [drawnStyleId(mapStyleId), setMapStyleId, availableStyles]
+  return [drawnStyleId(mapStyleId), setMapStyleId, getAvailableStyles()]
 }
 
 /** What the two libraries tell about a source; their types differ, the fields do not. */

@@ -13,7 +13,6 @@ import { type Discipline, getLabelsForDiscipline } from '@airq/shared-discipline
 import { Alert, Box, CircularProgress, Container, Typography } from '@mui/material'
 import { ShellBar, TourOffer, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { useTour } from './onboarding/useTour'
-import { readMapToken } from './config/mapToken'
 import { downloadKML } from './utils/exportKML'
 import { kmlFileName } from './utils/exportFileNames'
 import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
@@ -26,7 +25,6 @@ import { useMapPrint } from './hooks/useMapPrint'
 import { useMapStyle } from './hooks/useMapStyle'
 import {
   getStyleForId,
-  setProviderToken,
   subscribeToProvider,
   getProviderSnapshot,
   getMapboxAccessToken,
@@ -95,11 +93,12 @@ function App({ recordedDiscipline = null }: AppProps) {
   useEffect(() => {
     try { document.title = `${t('app.title')} · AirQ` } catch {}
   }, [t])
-  // Both provider tokens live in the shared `mapProviders.ts` module. We
-  // don't mirror them into React state because the style resolver and the
-  // `<MapProviderView>` token prop both read from that module directly —
-  // keeping React state would introduce an extra render where `mapStyle`
-  // and `mapboxAccessToken` could diverge.
+  // Both provider tokens live in the shared `mapProviders.ts` module, where
+  // config/prepareMap.ts puts them before the first render. We don't mirror them
+  // into React state because the style resolver and the `<MapProviderView>`
+  // token prop both read from that module directly — keeping React state would
+  // introduce an extra render where `mapStyle` and `mapboxAccessToken` could
+  // diverge.
 
   // Read competition ID and discipline from URL (set by desktop launcher)
   const competitionId = useMemo(() => {
@@ -113,14 +112,6 @@ function App({ recordedDiscipline = null }: AppProps) {
 
   const urlDiscipline = useMemo(() => parseDisciplineFromSearch(window.location.search), [])
 
-  // Fetch the Mapy.cz token from Electron config if running in desktop app,
-  // falling back to the Vite env var in the browser build. It is pushed into
-  // the shared mapProviders module so the MapStyleSelector only offers styles
-  // the user can actually render. The Mapbox token is already there: it decides
-  // the map library, so it is read before the first render (config/prepareMap.ts).
-  useEffect(() => {
-    void readMapToken('mapy').then(token => setProviderToken('mapy', token))
-  }, [])
   const {
     session,
     backendAvailable,
@@ -162,7 +153,7 @@ function App({ recordedDiscipline = null }: AppProps) {
 
   const { saveStatus, saveFailed } = useSaveStatus({ saveStatus: sessionSaveStatus, saveFailed: sessionSaveFailed })
   // Map-style selector — the hook resolves the user's persisted preference
-  // against the currently-available styles (tokens can arrive async). The
+  // against the styles that can be used here. The
   // resolved id is passed through `getStyleForId` to obtain either a
   // `mapbox://` URL or an inline raster style spec for MapProviderView.
   const persistMapStyleId = useCallback((id: MapStyleId) => {
@@ -173,8 +164,8 @@ function App({ recordedDiscipline = null }: AppProps) {
     preferredId: session?.mapStyleId,
     onChange: persistMapStyleId,
   })
-  // The user's own choice. The hook also changes the style by itself (an old id,
-  // a key that arrives late), which must not count as one.
+  // The user's own choice. The hook also draws another map by itself (an old id,
+  // a map that cannot be used here), which must not count as one.
   const handleMapStyleChange = useCallback((id: MapStyleId) => {
     if (id !== mapStyleId) reportMapStyle(id)
     selectMapStyleId(id)
