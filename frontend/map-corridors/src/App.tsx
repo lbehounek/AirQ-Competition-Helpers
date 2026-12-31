@@ -183,7 +183,9 @@ function App({ recordedDiscipline = null }: AppProps) {
   // on the first-render fallback style and handing a `mapbox://` URL to the
   // map before the token propagates throws "API access token required".
   const tokenVersion = useSyncExternalStore(subscribeToProvider, getProviderSnapshot, getProviderSnapshot)
-  const resolvedStyle = useMemo(() => getStyleForId(mapStyleId), [mapStyleId, tokenVersion])
+  // The choice comes with the session; until then no tiles of another map are asked for.
+  const isStyleKnown = session !== null || !isLoading
+  const resolvedStyle = useMemo(() => getStyleForId(isStyleKnown ? mapStyleId : null), [isStyleKnown, mapStyleId, tokenVersion])
   const mapRef = useRef<MapProviderViewHandle | null>(null)
   const markers = session?.markers ?? EMPTY_MARKERS
   // One reference for every no-GPS consumer below (preview lookup, provisional

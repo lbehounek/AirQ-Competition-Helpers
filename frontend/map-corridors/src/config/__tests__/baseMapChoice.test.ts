@@ -36,6 +36,13 @@ describe('a style', () => {
     expect(getStyleForId(id)).toHaveProperty('glyphs')
   })
 
+  // 2026-12-31: a competition on another map loaded a screen of Mapy.com first, for its credits.
+  it('has no tiles while it is not known which map is stored', () => {
+    setProviderToken('mapy', 'made-up')
+    expect(getStyleForId(null)).toMatchObject({ sources: {}, layers: [] })
+    expect(getStyleForId(null)).toBe(getStyleForId(null))
+  })
+
   it('is not shared by the two maps of Mapy.com', () => {
     setProviderToken('mapy', 'made-up')
     expect(getStyleForId('mapy-basic')).not.toBe(getStyleForId('mapy-aerial'))

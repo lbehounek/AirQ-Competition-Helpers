@@ -109,7 +109,7 @@ function rememberedBy(key: () => string, make: () => StyleSpecification): () => 
 }
 
 /** A style that differs only by the map library, see `glyphsOfEngine`. */
-const oncePerEngine = (make: () => StyleSpecification) => rememberedBy(getMapEngineName, make)
+const oncePerEngine = (make: () => StyleSpecification) => rememberedBy(() => getMapEngineName(), make)
 
 const esriSatelliteStyle = oncePerEngine(() => rasterStyle(
   'esri-satellite',
@@ -142,6 +142,9 @@ const esriStreetsStyle = oncePerEngine(() => rasterStyle(
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
   'Tiles \u00A9 Esri',
 ))
+
+/** No map at all: only what the app draws itself. */
+const noMapStyle = oncePerEngine(() => ({ version: 8, ...glyphsOfEngine(), sources: {}, layers: [] }))
 
 /** Where the tiles of Mapy.com come from. Its older name, api.mapy.cz, is the same service. */
 const MAPY_TILES = 'https://api.mapy.com/v1/maptiles/'
@@ -258,13 +261,15 @@ export function usableStyleId(styleId: unknown): MapStyleId {
 
 /**
  * Resolve a style id (including legacy 'streets'/'satellite') to a usable
- * style URL or style object, see `usableStyleId`.
+ * style URL or style object, see `usableStyleId`. Null while it is not known yet which map
+ * is stored: nothing is drawn then, instead of loading a map that is replaced at once.
  *
  * Distinguishes two fallback reasons and logs only the bug case:
  *  - Unknown style id → `console.warn` (stale persistence / typo)
  *  - Known id but required token not yet loaded → silent (tokens arrive async)
  */
-export function getStyleForId(styleId: string): string | StyleSpecification {
+export function getStyleForId(styleId: string | null): string | StyleSpecification {
+  if (styleId === null) return noMapStyle()
   const resolved = normalizeStyleId(styleId)
   if (resolved === undefined) {
     console.warn(`[mapProviders] Unknown style id "${styleId}" — falling back to first available style`)
