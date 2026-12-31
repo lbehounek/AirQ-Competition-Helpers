@@ -1,6 +1,6 @@
 # Map Corridors (frontend)
 
-Visualize uploaded KML on a Mapbox GL map (`react-map-gl/mapbox`) with a streets/satellite style picker and a simple corridor buffer. The design is modular to add GPX later.
+Visualize uploaded KML on a map (MapLibre GL, or Mapbox GL with a Mapbox token in the desktop app) with a streets/satellite style picker and a simple corridor buffer. The design is modular to add GPX later.
 
 ## Scripts
 
@@ -12,7 +12,7 @@ Visualize uploaded KML on a Mapbox GL map (`react-map-gl/mapbox`) with a streets
 
 Create a `.env` file (not committed) based on `.env.example`:
 
-- `VITE_MAPBOX_TOKEN`: your Mapbox access token. When set, the app defaults to Mapbox provider.
+- `VITE_MAPBOX_TOKEN` (optional, desktop build only): Mapbox access token used when none is saved in the app's settings. The web build and `npm run dev` ignore it.
 - `VITE_MAPYCZ_TOKEN` (optional): Mapy.com token. When set, the Mapy.com street and aerial styles appear in the style picker (they are hidden without it).
 
 ## Usage
@@ -22,14 +22,14 @@ Create a `.env` file (not committed) based on `.env.example`:
 
 ## Tech
 
-- Map: react-map-gl/mapbox + mapbox-gl
+- Map: `src/mapEngine`, which is react-map-gl/maplibre + maplibre-gl, or react-map-gl/mapbox + mapbox-gl. Everything else takes the map components from there.
 - Parsing: @tmcw/togeojson (KML now; GPX ready)
-- Geospatial: individual `@turf/*` subpackages (helpers, length, bearing, destination, invariant, line-intersect, nearest-point-on-line, point-to-line-distance, boolean-point-in-polygon, buffer)
+- Geospatial: individual `@turf/*` subpackages (helpers, length, bearing, destination, invariant, line-intersect, nearest-point-on-line, boolean-point-in-polygon, buffer)
 - Upload: native file input + HTML5 drag-and-drop
 
 ## Notes
 
-- Every style is rendered by Mapbox GL JS. `VITE_MAPBOX_TOKEN` unlocks the Mapbox Streets / Mapbox Satellite styles and `VITE_MAPYCZ_TOKEN` the Mapy.com ones; without either token the token-free OpenStreetMap and ESRI Satellite styles are used (see `src/config/mapProviders.ts`).
+- Mapbox GL JS draws nothing without a Mapbox token, so MapLibre draws the map unless the desktop app has one. A Mapbox token unlocks the Mapbox Streets / Mapbox Satellite styles and `VITE_MAPYCZ_TOKEN` the Mapy.com ones; without either the token-free ESRI Streets and ESRI Satellite styles are used (see `src/config/mapProviders.ts`).
 
 ### Distances
 

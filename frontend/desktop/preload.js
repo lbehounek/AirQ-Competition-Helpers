@@ -28,6 +28,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Open Mapbox token settings dialog
   openMapboxSettings: () => ipcRenderer.invoke('open-mapbox-settings'),
 
+  // Calls back after a Mapbox token was saved in that dialog. Returns the function
+  // that stops it.
+  onMapboxTokenSaved: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('mapbox-token-saved', listener);
+    return () => { ipcRenderer.removeListener('mapbox-token-saved', listener); };
+  },
+
   // Open Mapy.cz API-key settings dialog (Czech maps provider — feedback 2026-04-18)
   openMapySettings: () => ipcRenderer.invoke('open-mapy-settings'),
 
@@ -47,12 +55,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setDiscipline: (id, discipline) => ipcRenderer.invoke('competition-set-discipline', id, discipline),
     rename: (id, name) => ipcRenderer.invoke('competition-rename', id, name),
     delete: (id) => ipcRenderer.invoke('competition-delete', id),
+    // The Photo Editor saved a competition with this many photos on its sheets.
+    reportSaved: (id, photoCount) => ipcRenderer.invoke('competition-report-saved', id, photoCount),
     // Old / over-limit competitions to suggest for deletion, active one excluded.
     cleanupCandidates: () => ipcRenderer.invoke('competition-cleanup-candidates'),
     // Per-competition working folder: every export dialog defaults here
     // (feedback 2026-04-25). Persisted in the competitions index.
     setWorkingDir: (id, workingDir) => ipcRenderer.invoke('competition-set-working-dir', id, workingDir),
     getWorkingDir: (id) => ipcRenderer.invoke('competition-get-working-dir', id),
+    // Opening from a file: list the finished competition, which becomes the active one,
+    // or take an unfinished one out again.
+    addOpened: (entry) => ipcRenderer.invoke('competition-add-opened', entry),
+    removeUnfinished: (id) => ipcRenderer.invoke('competition-remove-unfinished', id),
   },
 
   // Repairs the user has to be told about (rebuilt list of competitions, restored
@@ -84,11 +98,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   savePdf: (base64Data, fileName, defaultDir) =>
     ipcRenderer.invoke('save-pdf', base64Data, fileName, defaultDir),
 
-  // Photo import via native open dialog. Returns the list of file paths
-  // the user picked (capped at maxFiles). Renderer then calls
-  // `readPhotoFile` for each path to reconstruct File objects.
-  openPhotos: (defaultDir, maxFiles) =>
-    ipcRenderer.invoke('open-photos', defaultDir, maxFiles),
+  // Photo import via native open dialog. Returns `{ paths, omitted }`: what the
+  // user picked, and the files above the limit of 200. Renderer then calls
+  // `readPhotoFile` for each path to reconstruct File objects; it answers
+  // `{ refused: reason }` for a file the editor does not take.
+  openPhotos: (defaultDir) => ipcRenderer.invoke('open-photos', defaultDir),
   readPhotoFile: (filePath) => ipcRenderer.invoke('read-photo-file', filePath),
 
   // Read photos pasted from the OS clipboard. Returns one of:
@@ -100,7 +114,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
   //     — raw bitmap from a screenshot or browser "Copy image". The
   //       renderer constructs a File directly; no follow-up IPC needed.
   //   { kind: 'empty' } — clipboard has nothing we can use.
-  readClipboardPhotos: (maxFiles) => ipcRenderer.invoke('read-clipboard-photos', maxFiles),
+  readClipboardPhotos: () => ipcRenderer.invoke('read-clipboard-photos'),
+
+  // A whole competition in one ZIP file, written and read in parts of 8 MB. `startSave`
+  // and `startOpen` show the native window and give a token for the calls after them.
+  projectFile: {
+    startSave: (name, size, competitionId) => ipcRenderer.invoke('project-file-save-start', name, size, competitionId),
+    writePart: (token, bytes) => ipcRenderer.invoke('project-file-save-write', token, bytes),
+    finishSave: (token) => ipcRenderer.invoke('project-file-save-finish', token),
+    abortSave: (token) => ipcRenderer.invoke('project-file-save-abort', token),
+    startOpen: (competitionId) => ipcRenderer.invoke('project-file-open-start', competitionId),
+    readPart: (token, from, length) => ipcRenderer.invoke('project-file-open-read', token, from, length),
+    closeOpened: (token) => ipcRenderer.invoke('project-file-open-close', token),
+    // A photo of the storage in parts, for saving.
+    photoSize: (photosPath, photoId) => ipcRenderer.invoke('storage-photo-size', photosPath, photoId),
+    readPhotoPart: (photosPath, photoId, from, length) =>
+      ipcRenderer.invoke('storage-read-photo-part', photosPath, photoId, from, length),
+    // Free bytes on the disk with the competitions, or null.
+    freeSpace: () => ipcRenderer.invoke('storage-free-space'),
+  },
 
   // Save KML text via native save dialog. The renderer passes the directory
   // the source KML was imported from (see `getPathForFile`) so the export

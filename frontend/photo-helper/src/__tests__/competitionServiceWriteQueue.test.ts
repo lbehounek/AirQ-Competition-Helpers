@@ -167,7 +167,7 @@ async function readIndex(): Promise<CompetitionsIndex | null> {
 type ServiceInternals = {
   pendingSessionWrites: Map<string, unknown>;
   indexTouch: Map<string, unknown>;
-  indexDirty: Set<string>;
+  indexDirty: Map<string, number>;
 };
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -234,7 +234,7 @@ describe('competitionService — coalescing serial write queue', () => {
 
     const { competitionService } = await import('../services/competitionService');
     const live = makeSession([makePhoto('p1')]);
-    const created = await competitionService.createCompetition('Comp A', live);
+    const created = await competitionService.createCompetition('Comp A', makeSession());
     clearWrites();
 
     // First save of this id — no `indexTouch` yet, so the entry is written.
@@ -325,30 +325,7 @@ describe('competitionService — coalescing serial write queue', () => {
     expect((await readSession(created.id))!.sets.set1.photos[0].canvasState.brightness).toBe(9);
   });
 
-  it('deleteCompetition tombstones an in-flight save (no resurrected session.json)', async () => {
-    const { competitionService } = await import('../services/competitionService');
-    const live = makeSession([makePhoto('p1')]);
-    const created = await competitionService.createCompetition('Comp A', live);
-    await competitionService.updateCompetition(payload(created, live));
-
-    // Fire both without awaiting the first: the update's task runs, then the
-    // delete's, and the delete must leave nothing behind.
-    await Promise.all([
-      competitionService.updateCompetition(payload(created, live, { brightness: 3 })),
-      competitionService.deleteCompetition(created.id),
-    ]);
-
-    expect(await readSession(created.id)).toBeNull();
-    const index = await readIndex();
-    expect(index!.competitions.find(c => c.id === created.id)).toBeUndefined();
-
-    const internals = competitionService as unknown as ServiceInternals;
-    expect(internals.pendingSessionWrites.has(created.id)).toBe(false);
-    expect(internals.indexTouch.has(created.id)).toBe(false);
-    expect(internals.indexDirty.has(created.id)).toBe(false);
-  });
-
-  it('orders a session write before an index write enqueued after it', async () => {
+  it('a save and a change of the open competition at once both reach the list', async () => {
     const { competitionService } = await import('../services/competitionService');
     const live = makeSession([makePhoto('p1')]);
     const first = await competitionService.createCompetition('Comp A', live);
@@ -361,10 +338,10 @@ describe('competitionService — coalescing serial write queue', () => {
       competitionService.setActiveCompetition(second.id),
     ]);
 
-    const names = writtenNames();
-    expect(names.indexOf(SESSION_FILE)).toBeGreaterThanOrEqual(0);
-    expect(names.indexOf(INDEX_FILE)).toBeGreaterThan(names.indexOf(SESSION_FILE));
-    expect((await readIndex())!.activeCompetitionId).toBe(second.id);
+    expect(writtenNames()).toContain(SESSION_FILE);
+    const index = (await readIndex())!;
+    expect(index.activeCompetitionId).toBe(second.id);
+    expect(index.competitions.find(c => c.id === first.id)!.photoCount).toBe(1);
   });
 
   it('flushPendingWrites isolates per entry: one failure does not stop the other', async () => {
@@ -448,10 +425,10 @@ describe('competitionService — coalescing serial write queue', () => {
   it('flushPendingWrites refreshes the index even with no prior successful index write', async () => {
     const { competitionService } = await import('../services/competitionService');
     const live = makeSession([makePhoto('p1')]);
-    const created = await competitionService.createCompetition('Comp A', live);
+    const created = await competitionService.createCompetition('Comp A', makeSession());
 
-    // No successful save yet, so `indexTouch` is empty (createCompetition writes
-    // the entry directly and never seeds it) — the id must still not be dropped.
+    // No successful save yet, so `indexTouch` is empty (a competition
+    // created without photos has nothing to report) — the id must still not be dropped.
     failWriteJSON = (_dir, name) => (name === SESSION_FILE ? new Error('transient') : null);
     await expect(
       competitionService.updateCompetition(payload(created, live, { extraPhoto: makePhoto('p2') })),

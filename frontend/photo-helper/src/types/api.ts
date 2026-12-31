@@ -3,6 +3,7 @@
  */
 
 import type { Photo } from './index';
+import type { RefusedFile } from '../photoImport/checkPhotoFiles';
 
 // `pick` retained for back-compat with candidates created before the
 // pick/track split (A3, 2026-05-30); useMapPicksSync normalizes an incoming
@@ -11,17 +12,26 @@ import type { Photo } from './index';
 export type CandidateFlag = 'pick' | 'pick-track' | 'pick-turning' | 'neutral' | 'reject';
 
 /**
- * Result of a photo-add operation (`addPhotosToSet`, `addPhotosToTurningPoint`).
- * Discriminated union so callers can react specifically to smart-drop routing
- * vs. error paths without sniffing `result === undefined` (PR #62 review IMP-6).
+ * What became of files added by `addPhotosToSet`, `addPhotosToTurningPoint` or
+ * `addPhotosToCandidates`. On the `ok` arm every file is counted exactly once, so
+ * the message built from it (`PhotoImportMessage`) can account for all of them.
  *
- * The hook still calls `setError` on the `err` arm for the global Alert
- * banner; the returned result is for callers that want to react more
- * specifically (toast on tray-routing, dialog on over-capacity, etc.).
+ * On the `err` arm nothing was added; the hook has also called `setError`, which
+ * shows the global Alert.
  */
 export type AddPhotosResult =
-  | { kind: 'ok'; routedTo: 'slot' | 'tray'; count: number }
-  | { kind: 'err'; reason: 'no-competition' | 'over-capacity' | 'unknown'; message: string };
+  | {
+      kind: 'ok';
+      /** Photos placed on a sheet. */
+      onSheet: number;
+      /** Photos put into Candidates. */
+      inTray: number;
+      /** Names of files skipped because the competition already has that photo. */
+      duplicates: string[];
+      /** Files the editor does not take, with the reason. */
+      refused: RefusedFile[];
+    }
+  | { kind: 'err'; reason: 'no-competition' | 'failed'; message: string };
 
 // `capturedAt` is the EXIF source; `subjectAt` is the user-placed marker coord that flows to the answer sheet. See docs/photo-map-culling/implementation-plan.md Phase 0.
 export interface ApiPhotoGps {
@@ -36,6 +46,12 @@ export interface ApiPhoto {
   url: string;
   filename: string;
   canvasState: Photo['canvasState']; // Inherits from main Photo type
+  /**
+   * Letter or number the MAP gave the photo, `''` = none. The editor only shows
+   * it (`applyMapLabels`). What is printed comes from `computeSheetLabels`, which
+   * also names the photos without one. Older sessions may store a `labelUpdatedAt`
+   * next to it; nothing reads it.
+   */
   label: string;
   uploadedAt?: string; // Optional for backward compatibility
   /**
@@ -45,14 +61,6 @@ export interface ApiPhoto {
    */
   flag?: CandidateFlag;
   gps?: ApiPhotoGps;
-  /**
-   * ISO 8601 stamp of when `label` was last set, in EITHER app
-   * (set by photo-helper directly OR by useMapPicksSync mirroring a
-   * map-corridors edit). Drives the cross-app "newer wins" tie-break
-   * in `useEditorPicksSync` (map side) and `useMapPicksSync` (editor
-   * side). Absent on legacy data.
-   */
-  labelUpdatedAt?: string;
   /**
    * SHA-1 hex of the original file bytes (ADR-020). Set when a photo is
    * imported via the editor's "Add photos" path so re-importing the same file
@@ -68,6 +76,19 @@ export interface ApiPhoto {
    * PDF (never aborts the export). Absent/false on every real photo.
    */
   isPlaceholder?: boolean;
+  /**
+   * True while the photo waits in the tray because precision flying has no set 2
+   * (`returnSet2ToTray`). The map sync removes tray photos the map no longer
+   * sends; this one was already placed on a sheet, so it must not be thrown away
+   * for that. Cleared, like `flag`, when the photo is placed again.
+   */
+  returnedFromSet2?: boolean;
+  /**
+   * Only on a photo from the map in Candidates or in `removedMapPhotos`: the kind of
+   * sheet the user keeps it off, because he took it off one. Absent in Candidates =
+   * nobody decided, it only found no room. See `utils/mapWaiting` (2026-12-29).
+   */
+  keptOff?: 'track' | 'turningpoint';
 }
 
 export interface ApiPhotoSet {
@@ -77,6 +98,30 @@ export interface ApiPhotoSet {
 
 export interface CandidatePool {
   photos: ApiPhoto[];
+}
+
+/**
+ * What the map said about one photo in the last sync, and what of it was carried out.
+ * WHY: without it every sync looked like a new wish, and undid what the user had done
+ * by hand in the editor (2026-12-29). See `utils/mapSyncRules.ts`.
+ */
+export interface MapPickMemory {
+  photoId: string;
+  /** Whether the map sent it. False is kept for photos that are still here. */
+  sent: boolean;
+  /** The sheet the map wants it on. Absent = the map leaves it to the editor. */
+  wanted?: 'set1' | 'set2';
+  /** The last such wish that was carried out, or that the user has answered by hand. */
+  applied?: 'set1' | 'set2';
+  /** Turning points: place on the route its name says, 0 = SP (`MapPickEntry.point`). */
+  point?: number;
+  /** The label its name asks for: `SP`, `TP4`, `FP` (`MapPickEntry.pointLabel`). */
+  pointLabel?: string;
+  /**
+   * Its name on the map, to tell the user which photo could not be read: such a photo is
+   * nowhere else in the session. Absent in sessions from before 2026-12-30.
+   */
+  filename?: string;
 }
 
 export interface ApiPhotoSession {
@@ -116,4 +161,30 @@ export interface ApiPhotoSession {
    * carry it; readers treat absent as landscape (the historical default).
    */
   layoutMode?: 'landscape' | 'portrait';
+  /**
+   * Letters in use on the map as of the last sync, also by photos that are not
+   * here (neutral ones). The answer sheet has a line for each of them, so the
+   * editor must not print one on a photo of its own. Absent before the first sync.
+   */
+  mapLabels?: string[];
+  /**
+   * The same for markers of the map WITHOUT a photo. Kept apart from `mapLabels`: a
+   * photo added here by hand may be the photo of such a marker, so it may get that
+   * letter (docs/CANDIDATE_PHOTOS.md). Absent = the map has not said yet.
+   */
+  mapMarkerLabels?: string[];
+  /**
+   * Ids of map photos without a distance in the answer sheet (turning-point photos),
+   * as of the last sync. One of them can lie on a track sheet, when it was changed
+   * on the map after it had been placed.
+   */
+  mapNotMeasured?: string[];
+  /**
+   * Photos from the map the user removed here while the map keeps sending them. They
+   * are not imported again, and can be returned to Candidates with their edits
+   * (2026-12-29). Stored with `url: ''`; not printed and not shown. Absent = none.
+   */
+  removedMapPhotos?: ApiPhoto[];
+  /** Absent in sessions from before 2026-12-29, until the next sync with the map. */
+  mapPicks?: MapPickMemory[];
 }

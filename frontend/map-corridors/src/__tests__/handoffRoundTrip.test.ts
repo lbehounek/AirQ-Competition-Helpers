@@ -1,28 +1,21 @@
-// Cross-app handoff integration test. Composes mapPicksWriter and
-// syncEditorPicksOnce against a shared in-memory storage, simulating
-// the photo-helper side by writing photo-helper-picks.json directly
-// (the photo-helper writer is unit-tested separately and would pull a
-// cross-package dependency into this app's vitest run).
+// Cross-app handoff integration test: mapPicksWriter against an in-memory
+// storage, end to end and without React. The editor's reader has its own tests
+// (photo-helper/src/__tests__/useMapPicksSync.test.ts); importing it here would
+// pull a cross-package dependency into this app's vitest run.
 //
-// The CRITICAL bugs surfaced in PR #64 review live here:
-//  - The map-picks write effect used to fire with empty markers before
-//    the session loaded, blanking the file on cold load.
-//  - useEditorPicksSync used to capture setMarkers in a stale closure,
-//    overwriting the live session on visibilitychange.
-//  - mapPicksWriter swallowed write failures, so flushPendingMapPicks
-//    resolved even when the bytes never hit disk.
-//
-// This file exercises the round-trip end-to-end with no React.
+// The way back (photo-helper-picks.json) no longer exists: the map owns the
+// letters. That an old file cannot change them is tested on the whole App in
+// appPhotoLabels.test.tsx.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
 import {
   buildMapPicks,
+  buildLabelsOutsidePicks,
   flushPendingMapPicks,
   scheduleWriteMapPicks,
   _resetMapPicksWriterForTests,
 } from '../handoff/mapPicksWriter'
-import { syncEditorPicksOnce } from '../hooks/useEditorPicksSync'
 import type { PhotoMarker } from '../types/markers'
 
 // In-memory storage. Files are addressed by `${dir.path}::${name}`. Good
@@ -79,7 +72,7 @@ afterEach(() => {
   _resetMapPicksWriterForTests()
 })
 
-describe('cross-app round-trip — map writes, editor reads, editor writes back, map applies', () => {
+describe('cross-app round-trip — map writes, editor reads', () => {
   it('map writes a pick → editor side can read it from map-picks.json', async () => {
     const storage = makeStorage()
     const markers: PhotoMarker[] = [
@@ -94,77 +87,26 @@ describe('cross-app round-trip — map writes, editor reads, editor writes back,
     expect(file.picks[0]).toMatchObject({ photoId: 'pm-1', flag: 'pick-track' })
   })
 
-  it('editor writes a label → map applies it via syncEditorPicksOnce (newer-wins)', async () => {
+  it('UX-02 2026-12-29: tells the editor the letters of photos that are no longer picks', async () => {
     const storage = makeStorage()
-    // photo-helper writes its file directly (matches what editorPicksWriter
-    // produces). T2 is strictly newer than the local marker's T1.
-    await storage.writeJSON(compDir, 'photo-helper-picks.json', {
-      version: 1, updatedAt: 'now',
-      picks: [{ photoId: 'pm-1', label: 'B', labelUpdatedAt: '2025-02-01T00:00:00Z' }],
-    })
     const markers: PhotoMarker[] = [
-      pm({ id: 'pm-1', photoId: 'pm-1', flag: 'pick-track', label: 'A' as never, labelUpdatedAt: '2025-01-01T00:00:00Z' }),
+      pm({ id: 'pm-1', photoId: 'pm-1', flag: 'pick-track', label: 'A' }),
+      pm({ id: 'pm-2', photoId: 'pm-2', label: 'B' }),
+      // Rejected before the rule: the stored letter is not held any more.
+      pm({ id: 'pm-3', photoId: 'pm-3', flag: 'reject', label: 'C' }),
+      pm({ id: 'pm-4', photoId: 'pm-4' }),
+      // Markers without a photo: only the letter goes over, there is nothing else.
+      pm({ id: 'kml', label: 'E' }),
+      pm({ id: 'click' }),
     ]
-    let updated: PhotoMarker[] = markers
-    const setMarkers = async (updater: (prev: readonly PhotoMarker[]) => readonly PhotoMarker[]) => {
-      updated = [...updater(updated)]
-    }
-    const result = await syncEditorPicksOnce(storage, compDir, setMarkers)
-    expect(result.updates).toBe(1)
-    expect(updated[0].label).toBe('B')
-    expect(updated[0].labelUpdatedAt).toBe('2025-02-01T00:00:00Z')
-  })
-
-  it('local edits in flight win on tie-break — editor file with EQUAL timestamp does not overwrite', async () => {
-    const storage = makeStorage()
-    const t = '2025-01-01T00:00:00Z'
-    await storage.writeJSON(compDir, 'photo-helper-picks.json', {
-      version: 1, updatedAt: 'now',
-      picks: [{ photoId: 'pm-1', label: 'remote', labelUpdatedAt: t }],
+    scheduleWriteMapPicks(storage, compDir, buildMapPicks(markers), buildLabelsOutsidePicks(markers))
+    await flushPendingMapPicks()
+    expect(storage._files.get('/competitions/comp-1::map-picks.json')).toMatchObject({
+      picks: [{ photoId: 'pm-1', label: 'A' }],
+      otherLabels: { 'pm-2': 'B' },
+      // 2026-12-29: missing here, the editor printed E on another photo.
+      markerLabels: ['E'],
     })
-    const markers: PhotoMarker[] = [
-      pm({ id: 'pm-1', photoId: 'pm-1', flag: 'pick-track', label: 'local' as never, labelUpdatedAt: t }),
-    ]
-    let updated: PhotoMarker[] = markers
-    const result = await syncEditorPicksOnce(
-      storage,
-      compDir,
-      async (updater) => { updated = [...updater(updated)] },
-    )
-    expect(result.updates).toBe(0)
-    expect(updated[0].label).toBe('local')
-  })
-
-  it('editor CLEAR (empty label) propagates to map when remote is newer', async () => {
-    const storage = makeStorage()
-    await storage.writeJSON(compDir, 'photo-helper-picks.json', {
-      version: 1, updatedAt: 'now',
-      picks: [{ photoId: 'pm-1', label: '', labelUpdatedAt: '2025-02-01T00:00:00Z' }],
-    })
-    const markers: PhotoMarker[] = [
-      pm({ id: 'pm-1', photoId: 'pm-1', flag: 'pick-track', label: 'A' as never, labelUpdatedAt: '2025-01-01T00:00:00Z' }),
-    ]
-    let updated: PhotoMarker[] = markers
-    await syncEditorPicksOnce(storage, compDir, async u => { updated = [...u(updated)] })
-    expect(updated[0].label).toBeUndefined()
-  })
-
-  it('editor file entries WITHOUT the pm- prefix are ignored (map owns the photo identity)', async () => {
-    const storage = makeStorage()
-    await storage.writeJSON(compDir, 'photo-helper-picks.json', {
-      version: 1, updatedAt: 'now',
-      picks: [
-        { photoId: 'editor-owned', label: 'X', labelUpdatedAt: '2025-02-01T00:00:00Z' },
-        { photoId: 'pm-1', label: 'Z', labelUpdatedAt: '2025-02-01T00:00:00Z' },
-      ],
-    })
-    const markers: PhotoMarker[] = [
-      pm({ id: 'pm-1', photoId: 'pm-1', flag: 'pick-track' }),
-    ]
-    let updated: PhotoMarker[] = markers
-    const result = await syncEditorPicksOnce(storage, compDir, async u => { updated = [...u(updated)] })
-    expect(result.updates).toBe(1)
-    expect(updated[0].label).toBe('Z')
   })
 })
 
@@ -178,12 +120,6 @@ describe('cross-app round-trip — failure modes (silent in pre-fix code)', () =
     await expect(flushPendingMapPicks()).rejects.toMatchObject({ name: 'QuotaExceededError' })
     // …and the file genuinely never landed.
     expect(storage._files.has('/competitions/comp-1::map-picks.json')).toBe(false)
-  })
-
-  it('syncEditorPicksOnce returns 0 updates for a missing editor file (absent ≠ empty)', async () => {
-    const storage = makeStorage()
-    const result = await syncEditorPicksOnce(storage, compDir, async () => undefined)
-    expect(result.updates).toBe(0)
   })
 
   it('competition switch: picks for competition A do not leak into competition B map-picks file', async () => {

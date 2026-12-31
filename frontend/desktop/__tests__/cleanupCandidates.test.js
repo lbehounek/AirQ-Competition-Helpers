@@ -59,4 +59,17 @@ describe('findCleanupCandidates (desktop, real files)', () => {
       ['no-folder', 3],
     ]);
   });
+
+  // 2026-12-29: "Photos: 0" was shown for a competition whose folder could not be read.
+  it('says whether the photos were really counted', async () => {
+    fs.mkdirSync(path.join(competitionsDir, 'empty/photos'), { recursive: true });
+    write('broken/photos', 'a file where the folder should be');
+    const read = async (id) => {
+      const { photosRead, photoCount } = await desktopRule.withFactsFromDisk(entry(id, 60, 0), competitionsDir);
+      return [photosRead, photoCount];
+    };
+    expect(await read('empty')).toEqual([true, 0]);
+    expect(await read('broken')).toEqual([false, 3]);
+    expect(await read('no-folder')).toEqual([false, 3]);
+  });
 });

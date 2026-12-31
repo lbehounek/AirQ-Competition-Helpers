@@ -52,6 +52,9 @@ function fakeCtxFor(canvas: object): FakeCtx {
 // Mocking canvasUtils rather than spying on `getContext` keeps the whole 2D
 // surface out of the test: `getCanvasContext` is the single door every draw in
 // this component goes through, and `drawLabel` needs a real font/measureText.
+// Only the texts in place of a picture need it, and one `t` for all renders is what the real one gives.
+const { t } = vi.hoisted(() => ({ t: (key: string) => key }));
+vi.mock('../contexts/I18nContext', () => ({ useI18n: () => ({ t, locale: 'cs' }) }));
 vi.mock('../utils/canvasUtils', () => ({
   getCanvasContext: (canvas: object | null) => (canvas ? fakeCtxFor(canvas) : null),
   drawLabel: vi.fn(),

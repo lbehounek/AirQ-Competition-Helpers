@@ -16,6 +16,7 @@ import {
   deletePhotoThumb as deletePhotoThumbImpl,
 } from './photoThumbs';
 import { errorMessage, isNotFoundError } from './errors';
+import { guardedWrite } from './writeGuard';
 
 /**
  * Sanitize filename to prevent path traversal and invalid characters
@@ -55,7 +56,42 @@ function unwrapOPFSHandle(handle: DirectoryHandle): FileSystemDirectoryHandle {
 }
 
 /**
+ * Write one whole file, asking `mayWrite` first.
+ *
+ * Asked twice at most, and never later than needed: before a NEW file is created
+ * (an empty one would bring a deleted competition back into the list) and right
+ * before `close()`, which is the moment the content of the file changes. A write
+ * that may not finish is aborted, which leaves the file as it was.
+ */
+async function writeFile(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+  data: Blob,
+  mayWrite: () => Promise<void>,
+): Promise<void> {
+  const existing = await dir.getFileHandle(name).catch((err: unknown) => {
+    if (isNotFoundError(err)) return null;
+    throw err;
+  });
+  if (!existing) await mayWrite();
+  const w = await (existing ?? await dir.getFileHandle(name, { create: true })).createWritable();
+  try {
+    await w.write(data);
+    await mayWrite();
+  } catch (err) {
+    await w.abort().catch(() => {}); // the first error is the one to report
+    throw err;
+  }
+  await w.close();
+}
+
+/**
  * OPFS Storage implementation
+ *
+ * Every method that changes something runs inside `guardedWrite`, so a tab whose
+ * competition was taken over by another one cannot write (see writeGuard.ts). A
+ * new such method has to do the same. `init` and `isAvailable` are left out: they
+ * touch nothing that belongs to a competition.
  */
 export class OPFSStorage implements SafeReadStorage {
   private sessionsHandle: FileSystemDirectoryHandle | null = null;
@@ -81,21 +117,19 @@ export class OPFSStorage implements SafeReadStorage {
       await this.init();
     }
 
-    const dir = await this.sessionsHandle!.getDirectoryHandle(sessionId, { create: true });
-    const photos = await dir.getDirectoryHandle('photos', { create: true });
-
-    return {
-      dir: wrapOPFSHandle(dir, `/sessions/${sessionId}`),
-      photos: wrapOPFSHandle(photos, `/sessions/${sessionId}/photos`),
-    };
+    const path = `/sessions/${sessionId}`;
+    return guardedWrite(path, async (mayWrite) => {
+      await mayWrite();
+      const dir = await this.sessionsHandle!.getDirectoryHandle(sessionId, { create: true });
+      const photos = await dir.getDirectoryHandle('photos', { create: true });
+      return { dir: wrapOPFSHandle(dir, path), photos: wrapOPFSHandle(photos, `${path}/photos`) };
+    });
   }
 
   async writeJSON(dir: DirectoryHandle, name: string, data: unknown): Promise<void> {
-    const opfsDir = unwrapOPFSHandle(dir);
-    const fh = await opfsDir.getFileHandle(name, { create: true });
-    const w = await fh.createWritable();
-    await w.write(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-    await w.close();
+    // Turned into text before the first await: the caller may change the object.
+    const content = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    await guardedWrite(dir.path, (mayWrite) => writeFile(unwrapOPFSHandle(dir), name, content, mayWrite));
   }
 
   async readJSON<T>(dir: DirectoryHandle, name: string): Promise<T | null> {
@@ -134,10 +168,7 @@ export class OPFSStorage implements SafeReadStorage {
     if (safeId !== photoId) {
       console.warn(`Sanitized photoId for save: '${photoId}' -> '${safeId}'`);
     }
-    const fh = await opfsDir.getFileHandle(safeId, { create: true });
-    const w = await fh.createWritable();
-    await w.write(file);
-    await w.close();
+    await guardedWrite(photosDir.path, (mayWrite) => writeFile(opfsDir, safeId, file, mayWrite));
   }
 
   async getPhotoBlob(photosDir: DirectoryHandle, photoId: string): Promise<Blob> {
@@ -157,7 +188,10 @@ export class OPFSStorage implements SafeReadStorage {
     if (safeId !== photoId) {
       console.warn(`Sanitized photoId for delete: '${photoId}' -> '${safeId}'`);
     }
-    await opfsDir.removeEntry(safeId);
+    await guardedWrite(photosDir.path, async (mayWrite) => {
+      await mayWrite();
+      await opfsDir.removeEntry(safeId);
+    });
   }
 
   async savePhotoThumb(photosDir: DirectoryHandle, photoId: string, blob: Blob): Promise<void> {
@@ -177,15 +211,19 @@ export class OPFSStorage implements SafeReadStorage {
     const anyDir: any = opfsDir as any;
     if (!anyDir?.entries) return;
 
-    for await (const [name, handle] of anyDir.entries()) {
-      try {
-        await opfsDir.removeEntry(name, {
-          recursive: (handle as any)?.kind === 'directory'
-        });
-      } catch {
-        // best effort; ignore failures
+    await guardedWrite(dir.path, async (mayWrite) => {
+      for await (const [name, handle] of anyDir.entries()) {
+        // Outside the `try`: "you may not" is not one of the failures to ignore.
+        await mayWrite();
+        try {
+          await opfsDir.removeEntry(name, {
+            recursive: (handle as any)?.kind === 'directory'
+          });
+        } catch {
+          // best effort; ignore failures
+        }
       }
-    }
+    });
   }
 
   async deleteSessionDir(sessionId: string): Promise<void> {
@@ -193,13 +231,10 @@ export class OPFSStorage implements SafeReadStorage {
       await this.init();
     }
 
-    const dirHandle: any = this.sessionsHandle as any;
-    if (typeof dirHandle.removeEntry === 'function') {
-      await dirHandle.removeEntry(sessionId, { recursive: true });
-    } else {
-      // Fallback: best effort (will throw if non-empty)
-      await (this.sessionsHandle as any).removeEntry(sessionId);
-    }
+    await guardedWrite(`/sessions/${sessionId}`, async (mayWrite) => {
+      await mayWrite();
+      await this.sessionsHandle!.removeEntry(sessionId, { recursive: true });
+    });
   }
 
   async getDirectoryHandle(
@@ -208,10 +243,18 @@ export class OPFSStorage implements SafeReadStorage {
     options?: { create?: boolean }
   ): Promise<DirectoryHandle> {
     const opfsDir = unwrapOPFSHandle(parent);
-    const child = await opfsDir.getDirectoryHandle(name, {
-      create: options?.create ?? false
+    const path = `${parent.path}/${name}`;
+    // Most callers ask for a directory that exists, so creating (the only part
+    // that changes anything) is tried second.
+    try {
+      return wrapOPFSHandle(await opfsDir.getDirectoryHandle(name), path);
+    } catch (err) {
+      if (!options?.create || !isNotFoundError(err)) throw err;
+    }
+    return guardedWrite(path, async (mayWrite) => {
+      await mayWrite();
+      return wrapOPFSHandle(await opfsDir.getDirectoryHandle(name, { create: true }), path);
     });
-    return wrapOPFSHandle(child, `${parent.path}/${name}`);
   }
 
   async isAvailable(): Promise<boolean> {

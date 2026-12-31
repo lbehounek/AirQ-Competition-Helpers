@@ -15,6 +15,7 @@
   "dependencies": {
     "@airq/shared-discipline": "workspace:*",
     "@airq/shared-handoff": "workspace:*",
+    "@airq/shared-project-file": "workspace:*",
     "@airq/shared-shell": "workspace:*",
     "@airq/shared-storage": "workspace:*",
     "@airq/shared-usage": "workspace:*",

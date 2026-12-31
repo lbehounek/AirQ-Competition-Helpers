@@ -51,9 +51,8 @@ export type PhotoMarker = Readonly<{
   }>
   photoId?: string
   flag?: PhotoFlag
-  // Phase D of photo-map-culling — when the label was last set, ISO 8601.
-  // Drives the "newer wins" conflict resolution in `useEditorPicksSync`
-  // and `useMapPicksSync` (label may be set in either app now).
+  // When the letter the photo holds last changed, ISO 8601. Goes to the editor
+  // with the letter; nothing is decided by it, the map owns the letters.
   labelUpdatedAt?: string
   /**
    * SHA-1 hex of the original file bytes (ADR-020). Assigned at import and

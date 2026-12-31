@@ -4,6 +4,7 @@ import type { ApiPhoto, ApiPhotoSession, CandidateFlag } from '../types/api';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { deriveSet1FromSet2, deriveSet2FromSet1 } from '../utils/autoPrefillSetTitle';
 import { getGridCapacity, TURNING_POINT_PER_SET } from '../utils/getGridCapacity';
+import { resolveDiscipline } from '../utils/parseDiscipline';
 import { routeDrop } from '../utils/smartDropRoute';
 import {
   promoteCandidateToSlot as promoteCandidateToSlotPure,
@@ -22,6 +23,9 @@ import {
 } from '@airq/shared-storage';
 
 type LayoutMode = 'landscape' | 'portrait';
+
+/** Whether this page was opened for precision flying, which has one smaller set. */
+const isPrecision = (): boolean => resolveDiscipline(window.location.search) === 'precision';
 
 /**
  * Default canvas state for a newly-imported photo. Extracted from
@@ -358,11 +362,11 @@ export function usePhotoSessionOPFS() {
     setError(null);
     try {
       // Single-source-of-truth helper (feedback 2026-05-03 follow-up):
-      // turning-point mode caps at 10 in both orientations, track mode
+      // turning-point mode caps at 10 (precision 9) in both orientations, track mode
       // follows the layout. Centralised in `getGridCapacity` so the four
       // sites in this file plus `useCompetitionSystem.getSessionStats`
       // can't drift.
-      const gridCapacity = getGridCapacity(session);
+      const gridCapacity = getGridCapacity(session, isPrecision());
       const current = session.sets[setKey].photos.length;
       // State-corruption guard (round-5 follow-up): a layout switch with
       // photos already loaded (or a session imported from an older build
@@ -497,7 +501,7 @@ export function usePhotoSessionOPFS() {
     photoId: string,
   ) => {
     if (!session) return;
-    const next = demoteSlotToCandidatePure(session, setKey, photoId, 'pick');
+    const next = demoteSlotToCandidatePure(session, setKey, photoId);
     next[session.mode === 'track' ? 'setsTrack' : 'setsTurning'] = next.sets;
     await persistSession(next);
   }, [session, persistSession]);
@@ -667,7 +671,7 @@ export function usePhotoSessionOPFS() {
 
   const reorderPhotos = useCallback(async (setKey: 'set1' | 'set2', fromIndex: number, toIndex: number) => {
     if (!session) return;
-    const gridCapacity = getGridCapacity(session);
+    const gridCapacity = getGridCapacity(session, isPrecision());
     if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= gridCapacity || toIndex >= gridCapacity) return;
     const current = [...session.sets[setKey].photos];
     const slots: (ApiPhoto | null)[] = Array(gridCapacity).fill(null);
@@ -753,7 +757,7 @@ export function usePhotoSessionOPFS() {
 
   const getSessionStats = useCallback(() => {
     if (!session) return { set1Photos: 0, set2Photos: 0, totalPhotos: 0, set1Available: 9, set2Available: 9, isComplete: false };
-    const gridCapacity = getGridCapacity(session);
+    const gridCapacity = getGridCapacity(session, isPrecision());
     const set1Count = session.sets.set1.photos.length;
     const set2Count = session.sets.set2.photos.length;
     return {
@@ -775,6 +779,11 @@ export function usePhotoSessionOPFS() {
     addPhotosToSet,
     addPhotosToTurningPoint: async (files: File[]) => {
       if (!session) return;
+      // Precision has a single page and must never reach the split below.
+      if (isPrecision()) {
+        await addPhotosToSet(files, 'set1');
+        return;
+      }
       // Rally turning-point: 10 per set, 20 total, regardless of orientation
       // (feedback 2026-05-03 — landscape grid auto-expands to 5×2 at 10).
       // Sourced from the central helper so a future cap bump propagates.

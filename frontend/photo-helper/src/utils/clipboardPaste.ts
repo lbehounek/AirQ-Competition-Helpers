@@ -18,30 +18,23 @@
  * case — handled there, not duplicated here.
  */
 
-import { base64ToUint8Array } from './electronPhotoImport';
+import type { RefusedFile } from '../photoImport/checkPhotoFiles';
+import { base64ToUint8Array, readPhotoPaths, refusedPath } from './electronPhotoImport';
 
 // `window.electronAPI.readClipboardPhotos` / `readPhotoFile` are declared in
 // `src/types/electronApi.ts` as an augmentation of shared-storage's
 // `ElectronStorageAPI` — a local `declare global` collides with it (TS2717).
 
-export interface ClipboardPhotoFailure {
-  path: string;
-  error: unknown;
-}
-
 export interface ClipboardPhotoResult {
   files: File[];
-  failures: ClipboardPhotoFailure[];
-  /** Server-side rejections (wrong extension, symlink, too large, …). */
-  rejected: Array<{ path: string; reason: string }>;
+  /** Files on the clipboard that could not be handed over, with the reason. */
+  refused: RefusedFile[];
   /** True when the clipboard had no images and no usable file paths. */
   empty: boolean;
   /**
    * The IPC itself rejected before returning a structured result (channel
-   * closed, untrusted sender, main crashed). Distinct from `failures` —
-   * which is per-file content failure — so the hook can render an
-   * infrastructure-level "couldn't read the clipboard" message instead
-   * of the misleading "None of the 1 pasted items could be read".
+   * closed, untrusted sender, main crashed). Distinct from `refused`, which is
+   * about single files, so the hook can say "couldn't read the clipboard".
    */
   ipcError?: unknown;
 }
@@ -53,32 +46,30 @@ export function isClipboardPasteAvailable(): boolean {
 
 const EMPTY: ClipboardPhotoResult = Object.freeze({
   files: [],
-  failures: [],
-  rejected: [],
+  refused: [],
   empty: true,
 }) as ClipboardPhotoResult;
 
 /**
  * Resolve the OS clipboard to a list of `File` objects.
  *
- * `maxFiles` caps the number of paths the main process will validate —
- * pass the available tray/slot capacity so a runaway paste of 200 files
- * can't OOM the renderer on base64 decode. Web-build callers (no Electron
+ * The main process takes at most 200 paths, so a runaway paste can't OOM the
+ * renderer; the rest comes back as refused. Web-build callers (no Electron
  * API) get `EMPTY` and should fall through to the `clipboardData.items`
  * branch in their `paste` handler.
  */
-export async function readPhotosFromClipboard(maxFiles?: number): Promise<ClipboardPhotoResult> {
+export async function readPhotosFromClipboard(): Promise<ClipboardPhotoResult> {
   const api = window.electronAPI;
   if (!api?.readClipboardPhotos || !api?.readPhotoFile) return EMPTY;
 
   let payload;
   try {
-    payload = await api.readClipboardPhotos(maxFiles);
+    payload = await api.readClipboardPhotos();
   } catch (err) {
     // IPC threw before producing a structured result (untrusted sender,
     // channel closed, main crashed). Route via `ipcError` so the hook
-    // surfaces an infrastructure message, not a misleading "0-of-1" toast.
-    return { files: [], failures: [], rejected: [], empty: false, ipcError: err };
+    // surfaces an infrastructure message.
+    return { files: [], refused: [], empty: false, ipcError: err };
   }
   if (!payload || payload.kind === 'empty') return EMPTY;
 
@@ -86,38 +77,13 @@ export async function readPhotosFromClipboard(maxFiles?: number): Promise<Clipbo
     try {
       const bytes = base64ToUint8Array(payload.base64);
       const file = new File([bytes], payload.name, { type: payload.mimeType });
-      return { files: [file], failures: [], rejected: [], empty: false };
-    } catch (err) {
-      return { files: [], failures: [{ path: payload.name, error: err }], rejected: [], empty: false };
+      return { files: [file], refused: [], empty: false };
+    } catch {
+      return { files: [], refused: [refusedPath(payload.name, 'unreadable')], empty: false };
     }
   }
 
-  // kind === 'paths' — parallelize reads, same pattern as `openPhotosViaElectron`.
-  const settled = await Promise.all(
-    payload.paths.map(async (p): Promise<{ ok: true; file: File } | { ok: false; path: string; error: unknown }> => {
-      try {
-        const data = await api.readPhotoFile!(p);
-        if (!data || !data.base64) {
-          return { ok: false, path: p, error: new Error('Empty response from readPhotoFile') };
-        }
-        const bytes = base64ToUint8Array(data.base64);
-        return { ok: true, file: new File([bytes], data.name, { type: data.mimeType }) };
-      } catch (err) {
-        return { ok: false, path: p, error: err };
-      }
-    }),
-  );
-
-  const files: File[] = [];
-  const failures: ClipboardPhotoFailure[] = [];
-  for (const r of settled) {
-    if (r.ok) files.push(r.file);
-    else failures.push({ path: r.path, error: r.error });
-  }
-  return {
-    files,
-    failures,
-    rejected: payload.rejected || [],
-    empty: files.length === 0 && failures.length === 0 && (payload.rejected || []).length === 0,
-  };
+  const { files, refused } = await readPhotoPaths(payload.paths);
+  const all = [...refused, ...payload.rejected.map(({ path, reason }) => refusedPath(path, reason))];
+  return { files, refused: all, empty: files.length === 0 && all.length === 0 };
 }

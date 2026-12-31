@@ -16,7 +16,7 @@ připojení k internetu); viz [Data a ukládání](#5-data-a-ukládání).
 V obou nástrojích je nahoře stejná modrá lišta: **soutěž › Umístění fotek ›
 Foto editor**. Kliknutím se mezi nimi přechází; aplikace předtím uloží poslední změny.
 Vpravo vidíte, jestli je uloženo, přepnete jazyk a otazníkem spustíte prohlídku. Sama
-se nespouští, při první návštěvě se jen nabídne.
+se nespouští, při první návštěvě se jen nabídne. Pod třemi tečkami je uložení soutěže do souboru.
 
 > 🇬🇧 English version: [USER_MANUAL.md](./USER_MANUAL.md).
 > Technické pozadí a interní detaily najdete v
@@ -43,12 +43,17 @@ se nespouští, při první návštěvě se jen nabídne.
 3. Otevře se úvodní stránka. Poprvé se zeptá na název soutěže; v horní liště je
    přepínač jazyka (čeština / angličtina).
 
-### Jednorázové nastavení mapy (Mapbox token)
+### Další mapy (Mapbox token, nepovinné)
 
-Map Corridors vykresluje mapové podklady. V menu **Nastavení → Mapbox Token**
-jednou vložte svůj přístupový token Mapbox; uloží se
-lokálně a používá se opakovaně. Bez tokenu se nemusí vykreslit mapový podklad,
-ale zbytek postupu funguje.
+Umístění fotek funguje hned s mapami **ESRI Streets** a **ESRI Satellite**; nepotřebují
+žádný token, jen připojení k internetu. Pokud chcete v aplikaci pro Windows i mapy Mapbox,
+vložte jednou v menu **Nastavení → Mapbox Token** svůj přístupový token Mapbox; uloží se
+lokálně a používá se opakovaně.
+
+Pokud máte Umístění fotek zrovna otevřené, zpráva nad mapou nabídne **Načíst znovu**.
+Rozdělaná práce se nejdřív uloží a mapa potom použije nový token. K mapám bez tokenu se
+vrátíte tak, že pole vymažete, uložíte a mapu načtete znovu. Soutěž uložená s mapou Mapbox
+se pak zobrazí na mapě ESRI.
 
 ---
 
@@ -61,15 +66,18 @@ Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v n�
   mapě, fotky bez polohy, fotky na listech), a zvýrazní krok, kterým pokračovat.
   **Začít novou soutěž** tu dosavadní nesmaže: najdete ji dole pod **Starší soutěže**.
 - **V aplikaci pro Windows** je úvodní stránka stejná a ostatní soutěže máte na očích pod
-  ní, v seznamu **Další soutěže**, s datem poslední změny a počtem fotek. Tlačítkem
+  ní, v seznamu **Další soutěže**, s datem poslední změny a počtem fotek. Hláška *„Počet
+  fotek se nepodařilo zjistit"* znamená, že složku soutěže nejde otevřít, ne že je
+  soutěž prázdná. Tlačítkem
   **Otevřít** na soutěž přepnete; když jich je víc než 8, přibude hledání. Každá soutěž je
   samostatná a má své fotky, trať a nastavení.
   Nové soutěži můžete určit i **složku soutěže**: každé ukládání pak začne v ní. Složka
   je nepovinná a síťové složky použít nejde.
 - Když některé soutěže nikdo neměnil déle než 30 dní nebo jich máte víc než 10,
   nabídne úvodní obrazovka **Vyčistit**. Vypíše každou soutěž s datem poslední
-  změny, počtem fotek a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
+  změny, počtem fotek (nebo s tím, že se ho nepodařilo zjistit) a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
   není. Smazání je trvalé.
+- Celou soutěž můžete mít v jednom souboru, viz [5.1](#51-soutěž-v-jednom-souboru).
 - Zvolte **disciplínu**: **Rally** (dva odpovědní listy, Sada 1 / Sada 2) nebo
   **Přesné létání** (jeden list). Disciplína mění, které ovládací prvky se
   zobrazí — např. výběr rozdělení sad je pouze pro rally.
@@ -87,6 +95,11 @@ načte, později řídí výběr rozdělení sad.
 Mapa zobrazuje vždy jen jednu trať. Když přetáhnete několik souborů trati, použije se
 první a aplikace ostatní vyjmenuje. Soubor, který je poškozený nebo neobsahuje trať,
 nic nezmění: dosavadní trať zůstane.
+
+Nahrávejte soubor, ve kterém je jen trať. Když jsou přes ni nakreslené tisíce dalších
+čar, aplikace nedokáže sledovat nakreslené úseky a každý bere jako přímou spojnici dvou
+bodů. Upozorní na to nad mapou; fotka u zakřiveného úseku pak může být změřená od
+nesprávného otočného bodu.
 
 V horní liště vidíte, jestli jsou změny **uložené**. Přechod na úvod nebo do editoru počká
 na poslední uložení.
@@ -106,6 +119,10 @@ souboru — žádné přepínání režimu):
 Opakovaný import téhož souboru se automaticky přeskočí (kontrola podle obsahu),
 takže můžete složku bez obav přetáhnout znovu, aniž by vznikly duplicity.
 
+Soubory, které nejsou JPG ani PNG nebo jsou poškozené, aplikace vypíše jménem i s důvodem;
+ostatní naimportuje. iPhone ukládá fotky jako **HEIC** a ten nástroje neumějí otevřít,
+viz [Řešení potíží](#6-řešení-potíží).
+
 ### 3.3 Rozhodnutí o každé fotce
 
 Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se okno:
@@ -115,15 +132,17 @@ Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se 
 | **Fotka trati** (modrá) | Ponechat jako traťovou (en-route) fotku → traťové sady v editoru. |
 | **Fotka otočného bodu** (fialová) | Ponechat jako fotku otočného bodu → sady OB v editoru. |
 | **Neutrální** | Nerozhodnuto — do editoru se neposílá. |
-| **Odmítnuté** | Vyřadit — do editoru se neposílá. |
-| **Štítek (A, B, …)** | Přiřadit štítek odpovědního listu pro hodnocení. |
+| **Odmítnuté** | Vyřadit — do editoru se neposílá. Štítek se uvolní pro jinou fotku a fotka není v odpovědním listu. |
+| **Štítek (A, B, …)** | Přiřadit štítek odpovědního listu pro hodnocení. Štítky se přiřazují jen tady, editor je přebírá. Odmítnutá fotka štítek mít nemůže. |
 
 - **Dvojklik** na náhled otevře náhled v plném rozlišení.
 - **Posun špendlíku objektu**: přetáhněte tečku na skutečný objekt, pokud místo
   pořízení neodpovídá poloze hledaného prvku.
 - **Porovnání variant**: podržte Ctrl/Cmd a klikněte (nebo Shift+klik pro
   rozsah) na několik fotek téhož bodu a přes **Porovnat** vyberte nejlepší
-  vedle sebe.
+  vedle sebe. Ostatní se odmítnou. Pokud vítězná fotka nemá štítek a měla ho právě
+  jedna z ostatních, převezme ho. Fotka otočného bodu ho nepřevezme, štítek se jen
+  uvolní.
 
 ### 3.4 Seznam fotek vpravo
 
@@ -133,7 +152,10 @@ Fotky jsou seskupené podle rozhodnutí: **Otočné body – vybrané**,
 - **Přetáhnout řádek mezi oběma skupinami vybraných** a přeřadit otočný ↔ traťový.
 - **Přejmenovat** fotku (tužka) na pracovní název jako `TP1` — vlastní název ji
   doprovází do editoru, aniž by se měnil původní název souboru.
-- **Smazat** fotku ze soutěže (✕).
+- **Smazat** fotku ze soutěže (✕). Pokud ji má Foto editor na listu, zůstane tam i se
+  snímkem, ale nemá už štítek z mapy. Pokud jen čeká v Kandidátech, zmizí i odtud;
+  fotka, kterou jste tam sami odložili z listu, zůstane. Co z toho platí, řekne dotaz
+  před smazáním.
 
 ### 3.5 Ovládání mapy klávesnicí
 
@@ -159,9 +181,28 @@ mapu na sever, kdykoli je otočená.
 Použijte výběr **„Sada 2 začíná od"** v horní části seznamu a zvolte otočný bod
 trati (TP1, TP2, …):
 
-- Každá fotka, jejíž poloha **podél trati** je na úrovni daného TP nebo za ním,
-  jde do **Sady 2**; ostatní zůstanou v **Sadě 1** — pro traťové fotky i fotky
-  otočných bodů.
+- **Traťové fotky** se dělí podle **úseku**, ke kterému patří: úseky od daného TP dál
+  jdou do **Sady 2**, úseky před ním do **Sady 1**. Je to stejný úsek, jaký tiskne
+  odpovědní list („od TP 4“), takže fotka blízko zvoleného TP může ještě patřit
+  k úseku, který tam končí, a do Sady 1.
+- **Fotky otočných bodů** se dělí podle **názvu**, nikdy podle místa, kde byly
+  vyfoceny. `SP`, `tp4`, `TP 4` nebo `TP4 (2).jpg` říká, ke kterému bodu fotka
+  patří: body před zvoleným TP jdou do **Sady 1**, zvolený TP a další do **Sady 2**.
+  Písmena i číslo musí být stejné jako na vaší trati: má-li trať `CP 4`, pojmenujte
+  fotku `CP4`.
+- Název jako `DSC_0123.JPG` neříká žádný bod. Kolik takových fotek je, napíše zpráva
+  pod výběrem a v seznamu jsou pod nadpisem **„Zařadit v editoru“**. Když je
+  přejmenujete tužkou, půjdou do správné sady; jinak je editor doplní do sad
+  popořadě a přesunete je tam sami.
+- **Popisky (SP, TP1 … FP) se tisknou podle pořadí fotek, ne podle názvu.** Fotku, která
+  do sady přijde později, zařadí editor na místo bodu, který říká její název (`TP4`, `FP`).
+  Když název žádný bod neříká nebo jste si fotky přerovnali jinak, než vede trať, přidá ji
+  na konec a před PDF se zeptá. Pořadí fotek otočných bodů v editoru vždy zkontrolujte
+  a přetáhněte je do pořadí trati.
+- Když by se fotka vytiskla s jiným popiskem, než říká její název (`TP4` jako TP5), editor
+  ji před PDF vypíše. Stane se to, když má jeden bod dvě fotky, některému bodu fotka chybí
+  nebo jsou fotky přehozené. Bodu bez fotky nechte místo tlačítkem **Vložit „bez fotky“**.
+  Fotky, jejichž název bod neříká, takto zkontrolovat nejde.
 - Zvolený TP dostane na mapě odznak nůžek a ve skupinách vybraných se objeví
   oddělovač **„Sada 2"** v místě řezu.
 - Volba **„Bez rozdělení (jedna sada)"** rozdělení zruší.
@@ -174,11 +215,28 @@ ovládací prvek nezobrazují.
 
 Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdání:
 
-- **Tisk mapy** uloží aktuální pohled jako obrázek A4 v rozlišení 300 DPI.
-  Výsledek je vždy přesně A4 bez ohledu na nastavené měřítko zobrazení
-  ve Windows.
-- **Exportovat KML** zapíše trať, koridory, pozemní značky a špendlíky fotek do
-  souboru `.kml`, který otevřete v Google Earth.
+- **Tisk mapy** uloží celou trať s otočnými body, fotkami a pozemními značkami jako
+  obrázek A4 v rozlišení 300 DPI. Nezáleží na tom, kterou část mapy máte zrovna
+  zobrazenou, fotka nebo značka daleko od trati ale může být mimo list. Výsledek je
+  vždy přesně A4 bez ohledu na nastavené měřítko zobrazení ve Windows. Drobný text
+  v pravém dolním rohu uvádí zdroj vytištěné mapy (ESRI, Mapy.com, Mapbox).
+- **Exportovat KML** zapíše trať, pozemní značky a špendlíky fotek do souboru `.kml`,
+  který otevřete v Google Earth. Tlačítko se objeví, jakmile je na mapě trať, fotka
+  nebo pozemní značka.
+
+Co je v KML kromě fotek a pozemních značek, záleží na souboru trati:
+
+| Trať načtená z | Co je v exportovaném KML |
+|----------------|--------------------------|
+| KML | Váš soubor s vlastními barvami, složkami a poznámkami. Změní se jen název dokumentu na název soutěže. Koridory se nepřidávají. |
+| GPX | Nový soubor s tratí, názvy jejích bodů a koridory tak, jak jsou na mapě. Zůstanou v něm, i když ho načtete a znovu exportujete. |
+| Bez trati | Jen fotky a pozemní značky. |
+
+**Exportované KML můžete znovu načíst jako trať.** Start, otočné body, cíl i koridory
+vyjdou stejně. Fotky a pozemní značky z něj se na mapu nenačtou a fotka s názvem `TP1`
+se nikdy nepovažuje za otočný bod; aplikace napíše, kolik jich vynechala. Další export
+zapíše fotky a pozemní značky, které jsou v tu chvíli na mapě, a ty dřívější v souboru
+nahradí. K předání soutěže i s fotkami proto KML nepoužívejte.
 
 **Obojí nese název každé fotky**, takže na pojmenování fotek záleží. Do mapy se
 vždy tiskne ten nejvýstižnější údaj, který fotka má:
@@ -216,15 +274,62 @@ upozorní, protože fotky ponechané v zásobníku se nepřenášejí.
 ### 4.1 Sady
 
 Pro rally máte **Sadu 1** a **Sadu 2** (dvě stránky odpovědního listu); přesné
-létání má jednu. Fotky odeslané z Map Corridors přijdou už rozřazené:
+létání má jednu, do které se vejde nejvýše 9 fotek otočných bodů (SP, až 7 otočných
+bodů a FP). Fotky odeslané z Map Corridors přijdou už rozřazené:
 
 - Traťová vs. otočný bod podle kategorie, kterou jste zvolili.
 - Sada 1 vs. Sada 2 podle rozdělení, které jste zvolili (nebo výchozí naplnění).
+  Fotky otočných bodů, jejichž název neříká bod, se i při rozdělení doplní
+  popořadě: zkontrolujte je a přetáhněte do správné sady.
+- **V každé sadě zkontrolujte pořadí fotek otočných bodů.** Jejich popisky (SP,
+  TP1 … FP) se tisknou podle pořadí. Když popisek nesedí s názvem fotky, editor se před
+  PDF zeptá.
 - Co se nevejde na plnou stránku, čeká v **zásobníku kandidátů** dole —
-  přetáhněte to do libovolného volného místa.
+  přetáhněte to do libovolného volného místa, nebo použijte tlačítko pod fotkou. Na plném
+  listu tlačítko nic nevymění a řekne to; fotku přetáhněte na tu, kterou má nahradit.
 
-Pokud **změníte rozdělení** zpět v Map Corridors a vrátíte se, editor přerovná
-umístěné fotky tak, aby odpovídaly, a **zachová ořez i štítek** každé fotky.
+Fotky můžete přidat i z počítače: přetáhněte je na arch, do **Kandidátů** nebo kamkoli do
+okna, nebo použijte **Načíst fotky**. Na arch se dá tolik, kolik se vejde, zbytek do
+**Kandidátů**; zpráva řekne, kolik jich kam přišlo. Fotky puštěné mimo archy jdou do
+**Kandidátů**. Soubory, které editor nemůže vzít (nejsou JPG ani PNG, mají přes 20 MB, jsou
+prázdné nebo poškozené), zpráva vypíše jménem i s důvodem a ostatní se přidají.
+
+Fotky otočných bodů se popisují podle pořadí, takže **poslední fotka na listu se
+vždy vytiskne jako FP**. Když se fotky otočných bodů z mapy nevejdou (v přesném
+létání víc než 9, v rally víc než 10 na stránku), upozornění nad listy řekne kolik
+a zůstane, dokud ho nezavřete nebo věc nevyřešíte. Sundejte fotku, která na list
+nepatří, a čekající přetáhněte na její místo, nebo přebytečné fotce zrušte na mapě
+označení otočného bodu.
+
+Také **traťové fotky z mapy**, které nejsou na žádném listu, vypíše upozornění nad listy.
+Přetáhněte je z Kandidátů na list, nebo je v Kandidátech smažte, když je tisknout nechcete.
+Fotky, které jste do Kandidátů odložili sami, upozornění nevypisuje.
+
+Pokud **změníte rozdělení** zpět v Map Corridors a vrátíte se, fotky, kterým se sada
+změnila, se přesunou na druhý list **i s ořezem a štítkem**. Fotka, kterou jste umístili
+ručně, zůstane, kam jste ji dali, dokud se na mapě její sada nezmění. Když je druhý list
+plný, fotka zůstane na svém místě a upozornění ji vypíše. Když se změnou rozdělení na
+listu uvolní místo, doplní se na něj fotka z mapy, která na něj čekala v Kandidátech.
+
+**Když mapa na listech něco změní**, zpráva nad nimi to vypíše: fotky, které přibyly,
+přesunuly se nebo byly odebrány, a popisky, které se posunuly. Prohlédněte listy a
+klikněte na **Zkontrolováno**; PDF na to čeká. Tlačítko začne fungovat až po vteřině,
+aby zprávu nepotvrdilo náhodné kliknutí.
+
+**Štítky traťových fotek určuje mapa.** Když tam štítek změníte, prohodíte nebo
+odeberete a vrátíte se do editoru, změna se projeví i na fotkách, které už jsou na
+listech. Editor štítky načte, když se vrátíte do jeho okna, a znovu těsně před PDF.
+
+- Fotka **z mapy**, která tam štítek nemá, se vytiskne bez štítku, jakmile mapa nějaké
+  štítky používá, i když je mají jen body bez fotky.
+- Fotka **přidaná v editoru** dostane nejbližší štítek, který na mapě nemá žádná fotka.
+  Může to být štítek bodu, který jste na mapu umístili bez fotky, protože to může být
+  právě jeho fotka. Pokud jsou na listech i fotky z mapy, kontrola před PDF takovou
+  fotku vypíše, abyste ověřili, že je to ta správná.
+
+Přepínač písmen a čísel je v tom případě zamčený. Pokud mapa štítky nepoužívá, nebo na
+listech žádná fotka z mapy není, označí se fotky podle pořadí na listech a písmena nebo
+čísla si zvolíte sami. Listy otočných bodů mají vždy SP, TP1 … FP.
 
 ### 4.2 Úprava fotky
 
@@ -242,8 +347,12 @@ označená buňka a nikdy nebrání exportu.
 ### 4.4 Ruční přidání nebo odebrání fotek
 
 Pomocí **Přidat fotky** importujete přímo do editoru (duplicity se přeskočí).
-Odebrání fotky, která přišla z mapy, ji odebere jen z listu — sdílený snímek
-zůstane k dispozici, takže opětovné odeslání z Map Corridors dál funguje.
+Fotka z mapy, kterou odeberete z listu nebo z Kandidátů, se sama nevrátí. Řádek pod
+Kandidáty říká, které fotky jste odebrali; **Vrátit do Kandidátů** je vrátí i s úpravami.
+Vrátí se i tehdy, když takové fotce na mapě zrušíte výběr a později ji tam vyberete znovu.
+Odebrání platí pro ten druh listu, ze kterého jste fotku odebrali: pokud je traťová fotka
+na mapě označená jako otočný bod, přejde sama na list otočných bodů, i s úpravami. Stejně
+to funguje opačně.
 
 ### 4.5 Export PDF
 
@@ -251,6 +360,35 @@ Klikněte na **Export PDF**. Mřížky se vytisknou ve zvoleném rozložení
 (na výšku / na šířku) s podporou českých znaků. Pokud některé fotce chybí
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
+
+Těsně před exportem editor znovu načte údaje z mapy. Když se tím na listech něco změní, PDF
+se zatím nevytvoří: porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export
+spusťte znovu. PDF počká i na fotky, které jste právě přidali, než se zkontrolují a uloží.
+
+**Traťové fotky:** editor se zeptá, když některá traťová fotka vybraná na mapě na listech
+chybí, protože čeká v **Kandidátech** nebo leží na listu otočných bodů. Pak zkontroluje
+štítky. Seznam fotek se zobrazí, když:
+
+- je stejný štítek na více fotkách nebo některá fotka žádný nemá,
+- štítek z mapy není v odpovědním listu této disciplíny,
+- je na traťovém listu fotka, která je na mapě fotkou otočného bodu, takže pro ni
+  odpovědní list nemá vzdálenost,
+- by se na fotku přidanou v editoru vytiskl štítek bodu z mapy.
+
+Tlačítkem **Zpět** se vrátíte a štítky opravíte v aplikaci Umístění fotek, nebo zvolte
+**Exportovat i tak**.
+
+**Fotky otočných bodů:** editor se zeptá, když některá fotka označená na mapě jako otočný
+bod na listu chybí, protože ještě čeká v **Kandidátech** nebo leží na traťovém listu.
+Zeptá se i tehdy, když fotka na listu už na mapě otočný bod není nebo tam není vybraná, a
+takové fotky vypíše.
+Zvolte **Zpět**, nebo **Exportovat i tak**, když jste ji vynechali záměrně.
+
+**Po exportu** editor nabídne smazání kandidátů, které jste nepoužili. Fotky z mapy, které
+patří na druhý druh listů, do nabídky nepočítá: čekají na své PDF.
+
+Když se mapu načíst nepodaří, PDF se přesto vytvoří podle toho, co editor načetl
+naposledy. Upozornění pak řekne, co máte zkontrolovat.
 
 ---
 
@@ -265,8 +403,44 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
   do rozmístění fotek se editor nejdřív zeptá.
 - Oba nástroje si předávají data jediným souborem `map-picks.json` na soutěž
   (jednosměrně, Map Corridors → Photo Helper). **Zrušení výběru** fotky v
-  Map Corridors ji při dalším synchronizování odebere z editoru.
+  Map Corridors ji při dalším synchronizování odebere z Kandidátů. Fotka, která už je
+  na listu nebo jste ji z něj do Kandidátů odložili, tam zůstane.
+- **Více karet prohlížeče:** mapu můžete mít na jedné kartě a editor na druhé. Stejný
+  nástroj se stejnou soutěží jde používat jen na jedné, aby si karty nepřepisovaly
+  změny. Druhá karta to oznámí a tlačítko **Pokračovat zde** soutěž převezme: první
+  karta nejdřív uloží rozdělanou práci a pak už nic neukládá.
+- **Aplikace pro Windows** běží jen jednou. Když ji spustíte znovu, ukáže se okno, které
+  už máte otevřené.
 - Není potřeba žádný server, účet ani internet (kromě mapových podkladů).
+
+### 5.1 Soutěž v jednom souboru
+
+Celá soutěž (trať, fotky, archy i nastavení) jde uložit do jednoho souboru ZIP. Hodí se
+jako záloha, pro kolegu nebo pro přechod na jiný počítač. Soubor z webu otevřete ve
+Windows a naopak.
+
+**Uložení:** na úvodní stránce **Uložit do souboru** u kterékoli soutěže, v mapě a editoru
+nabídka se třemi tečkami vpravo nahoře → **Uložit soutěž do souboru**. Aplikace soubor
+připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Uložit soubor** se zeptá na místo.
+
+- **Soubor obsahuje řešení** (polohy fotek a odpovědní list). Nedávejte ho posádkám.
+- V Chrome a Edge aplikace pozná, že je soubor zapsaný. Firefox a Safari ho stáhnou jako
+  každý jiný soubor a aplikaci neřeknou, jestli se to povedlo. Počkejte, až prohlížeč ukáže
+  stažení jako dokončené, a dřív soutěž nemažte. Na stahování nečeká ani jiná karta, která
+  soutěž převezme, ani mazání.
+- Safari na Macu může ZIP po stažení sám rozbalit. Složku stačí znovu zabalit.
+
+**Otevření:** na úvodní stránce **Otevřít ze souboru**, nebo soubor na stránku přetáhněte.
+
+- Soutěž přibude k ostatním a otevře se. Žádná jiná se nesmaže ani nepřepíše; když už
+  existuje soutěž se stejným názvem, dostane nová dovětek „(2)“.
+- **Na webu** najdete předchozí soutěž dole pod **Starší soutěže**. Zabírá místo, dokud ji tam
+  nesmažete.
+- Když v souboru chybí fotky, aplikace je vypíše a vy rozhodnete, jestli ho otevřít bez nich.
+- Otevírání můžete zrušit, uložené soutěže zůstanou beze změny.
+
+Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč může svoje data
+časem smazat, soubor vám zůstane.
 
 ---
 
@@ -280,15 +454,37 @@ nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 | „Uložená data mapy jsou poškozená“ | Nic se nezměnilo. Stiskněte **Zkusit znovu**. Pokud to nepomůže, volba **Začít s prázdnou mapou** uloží poškozený soubor jako kopii vedle nového, trať a umístění fotek ale budete muset zadat znovu. |
 | „Data soutěže se nepodařilo načíst“ | Nic se nezměnilo. Zkontrolujte volné místo na disku a stiskněte **Zkusit znovu**. |
 | „Poslední změny se nepodařilo uložit“ | Změny jsou jen v otevřeném okně, proto ho nezavírejte. Uvolněte místo na disku a stiskněte **Uložit znovu**. |
+| „Tohle není uložená soutěž“ | Vyberte ZIP, který vznikl tlačítkem **Uložit do souboru**. Trať (KML, GPX) a fotky se nahrávají v umístění fotek. |
+| „Soubor je poškozený“ při otevírání soutěže | Nestáhl nebo nezkopíroval se celý. Zkopírujte ho znovu z původního místa. |
+| „Soubor je z novější verze aplikace“ | Ve Windows nainstalujte novou verzi, na webu načtěte stránku znovu. |
+| „Pro soutěž není dost místa“ | Uvolněte místo na disku. Na webu musí být chvíli místo pro starou i novou soutěž: starou případně uložte do souboru, smažte ji a otevřete soubor znovu. |
+| Soutěž nejde uložit do souboru, protože se nepodařilo uložit poslední změny | Soubor by je neobsahoval, proto nevznikl. Uvolněte místo na disku a stiskněte **Zkusit znovu**. |
+| „Soutěž už máte otevřenou na jiné kartě“ | Stiskněte **Pokračovat zde**, nebo se vraťte na druhou kartu. Když ji zavřete, soutěž se za pár sekund otevře sama. |
+| „Druhá karta neodpovídá“ | Přepněte se na druhou kartu, tím se probudí. Když stisknete **Pokračovat bez čekání**, změny, které neuložila, se ztratí. |
+| „Druhá karta ještě ukládá“ | Počkejte. Druhá karta dokončuje import fotek nebo ukládá soutěž do souboru; může v ní být i otevřené okno, ve kterém se vybírá místo pro soubor. Když stisknete **Pokračovat bez čekání**, neuložené změny se ztratí a soubor nebude hotový. |
+| „Ukládání soutěže do souboru se nedokončilo“ | Soutěž převzala jiná karta dřív, než byl soubor hotový. Uložte ji do souboru znovu, ten původní může chybět nebo mít starý obsah. Pokud jste soutěž mezitím smazali bez čekání, soubor nejde použít. |
+| „Soutěž se na jiné kartě ještě ukládá“ při mazání | Zatím se nic nesmazalo. Počkejte, až druhá karta uloží fotky nebo soubor; může v ní být i otevřené okno, ve kterém se vybírá místo pro soubor. Soutěž se pak smaže sama. **Zrušit** ji nechá být a na ostatních kartách můžete pokračovat. Když stisknete **Smazat bez čekání**, soubor nebude hotový a soutěž bude pryč. |
+| „Na druhé kartě se nepodařilo uložit všechny změny“ | Soutěž zůstala na druhé kartě a nic se neztratilo. Přepněte se na ni, uložte změny a zkuste to znovu. |
+| KML exportované ve starší verzi nemá start (SP) nebo koridory | Verze 2.1 až 2.31 přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. Soubory z verzí před 2.1 můžete načíst tak, jak jsou; aplikace jen upozorní na bod s neznámým názvem (`corridors_export`). |
+| Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
-| Mapový podklad je prázdný | Nastavte svůj **Mapbox token** v nastavení. |
+| Mapový podklad je prázdný | Zkontrolujte připojení k internetu; mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
+| „Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla“ | Soubor se neuložil, protože by byl prázdný. Zavřete ostatní náročné programy a vytiskněte mapu znovu. |
+| „Formát HEIC z iPhonu“ | HEIC nástroje neumějí otevřít. V iPhonu nastavte **Nastavení › Fotoaparát › Formáty › Nejkompatibilnější**, nové fotky pak budou JPG. Fotky, které už máte, vyexportujte jako JPG a přidejte znovu. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |
+| Mapa hlásí fotky otočných bodů k zařazení ve Foto editoru | Z jejich názvu není poznat, ke kterému bodu patří. Přejmenujte je v seznamu (například `TP4`), nebo je v editoru přetáhněte do správné sady. V obou případech zkontrolujte v editoru pořadí v sadě: popisky se přidělují podle pořadí. Viz [3.6](#36-volba-kde-se-sady-rozdělí-rally). |
 | Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
 | Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, klikněte vlevo v horní liště na soutěž a otevřete ji z úvodní stránky. Nic se nesmaže ani nenahradí prázdnou soutěží. |
-| Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude 10; do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
+| Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude tolik, kolik upozornění uvádí (10, u otočných bodů v přesném létání 9); do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
+| *„Fotky ze sady 2 jsme vrátili do Kandidátů“* | Přesné létání má jen jednu sadu a fotky v sadě 2 nebyly vidět ani se netiskly. Teď jsou v **Kandidátech** i s úpravami; ty, které na list patří, na něj přetáhněte. |
+| *„Na stránku otočných bodů se vejde nejvýše 9 fotek…“* (v rally 10), nebo před PDF dotaz *„Na listu chybí fotky z mapy“* | Na mapě je jako otočný bod označených víc fotek, než se vejde na list, a poslední fotka na listu by se vytiskla jako FP. Fotky vyměňte, nebo přebytečným zrušte na mapě označení otočného bodu a vraťte se do editoru. Dotaz přijde i tehdy, když fotka otočného bodu leží na traťovém listu: přetáhněte ji do Kandidátů a pak na list otočných bodů. |
+| *„Na listech chybí traťové fotky z mapy“* před PDF | Některé fotky vybrané na mapě jako traťové nejsou na žádném traťovém listu, nejčastěji proto, že se na něj nevešly. Dotaz říká, kde jsou. Přetáhněte je na list, nebo v Kandidátech smažte ty, které tisknout nechcete. |
+| *„Fotky na listech se změnily podle mapy“* a PDF se nevytvoří | Na mapě se mezitím něco změnilo. Porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export spusťte znovu. |
+| *„PDF se zatím nevytvořilo: fotky na listech se mezitím změnily“* | Listy se změnily, zatímco se PDF připravovalo, třeba na ně přibyly fotky, které jste přidali. Zkontrolujte je a export spusťte znovu. |
+| Fotka vybraná na mapě v editoru chybí | Možná jste ji tam odebrali. Podívejte se pod **Kandidáty** na řádek s odebranými fotkami a klikněte na **Vrátit do Kandidátů**. |
 | Export PDF hlásí chybějící snímky | Znovu naimportujte dotčené fotky v editoru, nebo odeberte tyto buňky, a exportujte znovu. |
 
 ---

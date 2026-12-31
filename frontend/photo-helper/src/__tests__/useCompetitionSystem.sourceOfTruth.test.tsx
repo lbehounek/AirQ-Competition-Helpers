@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { AddPhotosResult, ApiPhotoSession } from '../types/api';
-import { resetCompetitionServiceCaches } from './support/testHelpers';
+import { importResult, resetCompetitionServiceCaches } from './support/testHelpers';
 import {
   OpfsLikeStorage,
   installBlobUrls,
@@ -78,13 +78,11 @@ describe('mode switch while a save is running (2026-12-23)', () => {
     const gate = makeGate();
     storage.beforeWrite = (w) => (w.kind === 'photo' ? gate.opened : undefined);
 
-    let work: Promise<unknown>[] = [];
-    await act(async () => {
-      work = [
-        result.current.addPhotosToSet(makeImageFiles('p', 2), 'set1'),
-        result.current.updateSessionMode('turningpoint'),
-      ];
-    });
+    const work: Promise<unknown>[] = [];
+    await act(async () => { work.push(result.current.addPhotosToSet(makeImageFiles('p', 2), 'set1')); });
+    // On the sheet, but not on disk yet.
+    await waitFor(() => { expect(result.current.session!.sets.set1.photos).toHaveLength(2); });
+    await act(async () => { work.push(result.current.updateSessionMode('turningpoint')); });
     gate.open();
     await act(async () => { await Promise.all(work); });
 
@@ -96,6 +94,21 @@ describe('mode switch while a save is running (2026-12-23)', () => {
     expect(back.map(p => p.filename)).toEqual(['p0.jpg', 'p1.jpg']);
     // ...and they are viewable, not just listed.
     for (const p of back) await expect(fetch(p.url)).resolves.toBeTruthy();
+  });
+
+  it('LPH-12: files still being checked never land on the sheet of the other mode (2026-12-29)', async () => {
+    const result = await setup();
+    let added: unknown;
+    await act(async () => {
+      [added] = await Promise.all([
+        result.current.addPhotosToSet(makeImageFiles('p', 2), 'set1'),
+        result.current.updateSessionMode('turningpoint'),
+      ]);
+    });
+    expect(result.current.session!.mode).toBe('turningpoint');
+    expect(result.current.session!.sets.set1.photos).toEqual([]);
+    expect(result.current.session!.candidates!.photos.map(p => p.filename)).toEqual(['p0.jpg', 'p1.jpg']);
+    expect(added).toEqual(importResult({ inTray: 2 }));
   });
 
   it('STO-N07: keeps a title typed just before the switch', async () => {
@@ -221,7 +234,7 @@ describe('edits overlapping slower saves (2026-12-23)', () => {
     photoGate.open();
     await settle();
     const photoId = result.current.session!.sets.set1.photos[0].id;
-    await act(async () => { work.push(result.current.updatePhotoState('set1', photoId, { brightness: 25 })); });
+    await act(async () => { work.push(result.current.updatePhotoState(photoId, { brightness: 25 })); });
     titleGate.open();
     await act(async () => { await Promise.all(work); });
 
@@ -277,13 +290,11 @@ describe('LPH-03: capacity holds for overlapping additions (2026-12-23)', () => 
         result.current.addPhotosToSet(makeImageFiles('b', 6), 'set1'),
       ]);
     });
-    expect(result.current.session!.sets.set1.photos).toHaveLength(6);
-    // The batch that did not fit is in the tray, not lost, and says so.
-    expect(result.current.session!.candidates!.photos).toHaveLength(6);
-    expect(results).toEqual([
-      { kind: 'ok', routedTo: 'slot', count: 6 },
-      { kind: 'ok', routedTo: 'tray', count: 6 },
-    ]);
+    // In the order of the drops; what did not fit is in the tray, not lost, and says so.
+    expect(result.current.session!.sets.set1.photos.map(p => p.filename))
+      .toEqual([...makeImageFiles('a', 6), ...makeImageFiles('b', 3)].map(f => f.name));
+    expect(result.current.session!.candidates!.photos.map(p => p.filename)).toEqual(['b3.jpg', 'b4.jpg', 'b5.jpg']);
+    expect(results).toEqual([importResult({ onSheet: 6 }), importResult({ onSheet: 3, inTray: 3 })]);
   });
 
   it('two quick turning-point drops never exceed 10 per page', async () => {
@@ -297,8 +308,8 @@ describe('LPH-03: capacity holds for overlapping additions (2026-12-23)', () => 
     });
     const { sets, candidates } = result.current.session!;
     expect(sets.set1.photos.map(p => p.filename)).toEqual(makeImageFiles('a', 10).map(f => f.name));
-    expect(sets.set2.photos.map(p => p.filename)).toEqual(['a10.jpg', 'a11.jpg']);
-    expect(candidates!.photos).toHaveLength(12);
+    expect(sets.set2.photos.map(p => p.filename)).toEqual(['a10.jpg', 'a11.jpg', ...makeImageFiles('b', 8).map(f => f.name)]);
+    expect(candidates!.photos.map(p => p.filename)).toEqual(['b8.jpg', 'b9.jpg', 'b10.jpg', 'b11.jpg']);
   });
 
   it('two quick "no photo" clicks fill only the one free slot', async () => {
@@ -333,7 +344,7 @@ describe('LPH-03: capacity holds for overlapping additions (2026-12-23)', () => 
 
   it('dropping the same file twice quickly adds one candidate', async () => {
     const result = await setup();
-    let results: { added: number; duplicates: number }[] = [];
+    let results: AddPhotosResult[] = [];
     await act(async () => {
       results = await Promise.all([
         result.current.addPhotosToCandidates([makeImageFile('same.jpg')]),
@@ -341,10 +352,7 @@ describe('LPH-03: capacity holds for overlapping additions (2026-12-23)', () => 
       ]);
     });
     expect(result.current.session!.candidates!.photos).toHaveLength(1);
-    // Which of the two drops wins depends on whose hashing finishes first (on
-    // the CI runner it was the second, 2026-12-23), so compare without order:
-    // exactly one drop added the photo and the other reported a duplicate.
-    const byAdded = [...results].sort((x, y) => y.added - x.added);
-    expect(byAdded).toEqual([{ added: 1, duplicates: 0 }, { added: 0, duplicates: 1 }]);
+    // Imports run one after the other, so the first drop is the one that adds.
+    expect(results).toEqual([importResult({ inTray: 1 }), importResult({ duplicates: ['same.jpg'] })]);
   });
 });

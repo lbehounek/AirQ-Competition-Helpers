@@ -15,7 +15,8 @@
     },
     "layout": {
       "title": "Page layout",
-      "body": "Choose the page orientation: landscape fits 9 photos per page, portrait fits 10. Switching to landscape hides the 10th photo of each set (it isn't deleted — it returns in portrait)."
+      "body": "Choose the page orientation: landscape fits 9 photos per page, portrait fits 10. A set of 10 photos is shown and printed whole in landscape too (5×2 grid).",
+      "bodyPrecision": "Choose the page orientation: landscape fits 9 track photos, portrait fits 10. Turning-point photos are at most 9 (SP, up to 7 turning points and FP), whichever you choose."
     },
     "edit": {
       "title": "Edit a photo",
@@ -94,19 +95,13 @@
     "portrait": {
       "name": "Portrait",
       "short": "2×5",
-      "description": "10 photos (2×5 grid)",
-      "tooltip": "Portrait layout with 10 photos per page"
-    },
-    "warning": {
-      "title": "Layout Change Notice",
-      "message": "Switching to landscape mode will hide the 10th photo from each set. The photos will not be deleted and will reappear when you switch back to portrait mode.",
-      "confirm": "Do you want to proceed?",
-      "cancel": "Cancel",
-      "proceed": "Switch to Landscape"
+      "description": "{{count}} photos (2×5 grid)",
+      "tooltip": "Portrait layout with {{count}} photos per page"
     }
   },
   "photoLabels": {
     "title": "Photo Labels",
+    "fromMap": "Set by the map: labels come from Photo Placement.",
     "types": {
       "letters": {
         "name": "Letters",
@@ -151,33 +146,46 @@
     "title": {
       "placeholder": "Enter title for {{setName}}..."
     },
-    "overfilled": "{{setName}} holds {{count}} photos, but the page has only 10 cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until 10 are left; the hidden ones then appear."
+    "overfilled": "{{setName}} holds {{count}} photos, but the page has only {{limit}} cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until {{limit}} are left; the hidden ones then appear.",
+    "returnedFromSet2": "Precision flying has only one set, so the photos from set 2 were returned to Candidates. Number of photos: {{count}}. Nothing was deleted and your edits were kept."
   },
   "upload": {
     "supported": "Supported: JPEG, PNG (max {{maxSize}}MB each)",
     "clickOrDrop": "Click, drop, or paste (Ctrl+V) images",
     "dropImages": "Drop images here",
     "processing": "Processing photos...",
-    "invalidFileType": "Invalid file type. Please use JPEG or PNG files only.",
-    "dropPhotosHere": "Drop {{count}} {{photoText}} here",
-    "photo": "photo",
-    "photos": "photos",
     "slotsAvailable": "{{count}} {{slotText}} available",
     "slot": "slot",
     "slots": "slots",
     "electronDialogFailed": "Could not open the photo picker. Try again, or drag photos from File Explorer.",
-    "allFilesFailed": "None of the {{count}} selected photos could be read. Check the files exist and are JPEG/PNG under 30 MB.",
-    "partialImport": "Imported {{success}} of {{total}} photos. {{failed}} could not be read (corrupted, too large, or not JPEG/PNG).",
     "workingDirPersistFailed": "Photos imported, but the working folder could not be saved for next time.",
     "clipboardEmpty": "Nothing to paste — the clipboard has no JPEG/PNG photos or file references.",
     "clipboardReadFailed": "Could not read the clipboard. Try copying the photos again, or drag them from File Explorer.",
-    "clipboardAllFailed": "None of the {{count}} pasted items could be read (wrong format, too large, or not JPEG/PNG).",
-    "clipboardPartial": "Pasted {{success}} of {{total}} photos. {{failed}} could not be read (wrong format, too large, or not JPEG/PNG).",
     "addFilesFailed": "Photos were read, but could not be stored. Try again, or check available disk space."
   },
   "importControl": {
     "label": "Add photos",
     "tooltip": "Click to pick photos, drag-drop here, or press Ctrl+V to paste"
+  },
+  "importResult": {
+    "onSheet": "{{count}} on the sheet",
+    "inTray": "{{count}} in Candidates",
+    "nothing": "No photo was added",
+    "trayHint": "Photos in Candidates are not printed. Drag them onto a slot to put them on the sheet.",
+    "lastIsFp": "The last photo on the sheet prints as FP. Check that it is the right one.",
+    "notAdded": "Not added: {{count}}",
+    "more": "and {{count}} more",
+    "heicHint": "To get a JPG, open the photo on a computer and save it as JPG. To make the iPhone take JPG photos, choose Settings › Camera › Formats › Most Compatible.",
+    "reason": {
+      "heic": "HEIC format from an iPhone:",
+      "too-large": "Larger than 20 MB:",
+      "too-many": "At most 200 photos can be chosen at once, add these separately:",
+      "unsupported": "Not a JPG or PNG photo:",
+      "damaged": "Damaged file, the picture cannot be shown:",
+      "empty": "Empty file:",
+      "unreadable": "The file cannot be opened, try copying it to the computer:",
+      "duplicate": "Already in the competition:"
+    }
   },
   "photo": {
     "clickToEdit": "Click to Edit",
@@ -248,18 +256,15 @@
   },
   "errors": {
     "noActiveCompetition": "No active competition to add photos to",
-    "setOverCapacity": "This set already has {{current}} photos but the cap is now {{cap}}. Please reload the competition or remove photos before adding more.",
     "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage.",
-    "updateFailed": "The change could not be made. Please try again.",
-    "competitionCreateFailed": "The new competition could not be created. Please try again.",
-    "competitionLoadFailed": "The competition could not be opened, so the previous one stays open. Its data was not changed.",
-    "competitionDeleteFailed": "The competition \"{{name}}\" could not be deleted. Please try again.",
-    "saveBeforeSwitching": "This competition has changes that are not saved yet. Save them first, otherwise they would be lost."
+    "updateFailed": "The change could not be made. Please try again."
   },
   "common": {
     "retry": "Retry",
     "delete": "Delete",
-    "selected": "Selected"
+    "close": "Close",
+    "selected": "Selected",
+    "andMore": "and {{count}} more"
   },
   "candidates": {
     "title": "Candidates ({{count}})",
@@ -268,8 +273,6 @@
     "hideRejects": "Hide rejected",
     "emptyHint": "Drop extra photos here — drag any onto a slot to use it in the print set",
     "dragHint": "Drag a thumbnail onto an empty slot to add it to the print set, or use the toolbar buttons below each photo.",
-    "smartDropToast": "Added {{count}} photos to Candidates — drag any onto a slot to use them.",
-    "duplicatesSkipped": "Skipped {{count}} photo(s) already imported.",
     "crossSetHint": "Cross-set moves go via the Candidates tray. Drag the photo there, then drag it into the other set.",
     "allFiltered": "All candidates are hidden by the filter.",
     "thumbMissing": "Image unavailable",
@@ -280,19 +283,89 @@
     "sendToSet1": "Send to Set 1",
     "sendToSet2": "Send to Set 2",
     "sendToTP": "Send to TP photos",
+    "sheetFull": "{{sheet}}: there is no free place, so the photo stayed in Candidates. Drop it on the photo it should replace, or make room on the sheet first.",
     "cleanup": {
       "title": "Delete unused candidates?",
       "message": "You have {{count}} candidate photos that aren't in the final set. Delete them to free ~{{size}} MB of storage?",
       "keep": "Keep candidates",
       "delete": "Delete {{count}} candidates",
       "error": "Failed to delete candidates. Some files may still occupy storage.",
-      "allPromoted": "None of the {{count}} candidates were deleted — they were moved to slots before confirm."
+      "allPromoted": "Nothing was deleted (photos chosen: {{count}}). Before you confirmed, they got on the sheets or the map gave them to the other kind of sheets."
     },
     "handoff": {
       "unavailable": "Cross-app sync with the map view is unavailable — picks made in the map won't appear here until storage is restored."
     }
   },
+  "photoStatus": {
+    "none": "The photo has no picture",
+    "failed": "The picture could not be loaded",
+    "loading": "Loading…"
+  },
+  "labelCheck": {
+    "title": "Check the photo labels",
+    "intro": "Labels are assigned on the map, in Photo Placement. As it is now, the PDF may not match the answer sheet:",
+    "duplicate": "Label {{label}} is on more than one photo:",
+    "unlabelled": "Without a label, printed without one:",
+    "notInAnswerSheet": "The label from the map belongs to the other discipline and is not in the answer sheet:",
+    "notMeasured": "Not track photos on the map, so the answer sheet has no distance for them:",
+    "onMarker": "This label belongs to a marker on the map, check that it is this photo:",
+    "introPoints": "Labels of turning points follow the order of the photos on the sheets. Drag the photos into the order of the route and remove a photo that is there twice. For a point without a photo, keep its place with Insert \"no photo\".",
+    "otherPoint": "By the name on the map they belong to another point:",
+    "placeOfPoint": "{{sheet}}, photo {{position}}: {{name}} belongs to {{named}}, prints as {{label}}",
+    "place": "{{sheet}}, photo {{position}}: {{name}} (prints as {{label}})",
+    "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}",
+    "back": "Go back",
+    "exportAnyway": "Export anyway"
+  },
+  "turningWaiting": {
+    "message": "A turning-point page takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait in Candidates and will not be printed. Labels follow the order, so the last photo on the sheet is printed as FP. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
+    "title": "Photos from the map are missing on the sheet",
+    "inCandidates": "Photos marked on the map as turning points are waiting in Candidates. Number of photos: {{count}}.",
+    "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Drag them from there to Candidates and then onto the turning-point sheet.",
+    "removed": "You removed some photos from a track sheet, and the map now marks them as turning points. Number of photos: {{count}}. Under Candidates, click Return to Candidates and then drag them onto the turning-point sheet.",
+    "unreadable": "The pictures of these turning points from the map could not be read, so they are neither on the sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
+    "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
+    "back": "Go back",
+    "exportAnyway": "Export anyway",
+    "titleUnmarked": "Photos on the sheet are not turning points on the map",
+    "unmarked": "These photos are no longer marked as turning points on the map, but the PDF will label them as such:",
+    "unmarkedHint": "If they do not belong on the sheet, remove them or drag them to Candidates."
+  },
+  "trackWaiting": {
+    "message": "These track photos from the map are on no sheet. They wait in Candidates and will not be printed: {{files}}. Drag them onto a sheet. If it is full, make room on it first. Delete the photos you do not want to print in Candidates.",
+    "title": "Track photos from the map are missing on the sheets",
+    "consequence": "These photos are picked on the map as track photos, but they will not be in the PDF.",
+    "inTray": "They wait in Candidates. Drag them from there onto a sheet, or delete them there:",
+    "onTurningSheets": "They are on the turning-point sheets. Drag them from there to Candidates and then onto a track sheet:",
+    "removed": "You removed them from a turning-point sheet. Under Candidates, click Return to Candidates and then drag them onto a sheet:",
+    "unreadable": "Their pictures could not be read, so they are neither on a sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
+    "back": "Go back",
+    "exportAnyway": "Export anyway"
+  },
+  "mapChanges": {
+    "title": "The photos on the sheets have changed to match the map",
+    "hint": "Check the sheets. The PDF waits until you confirm the changes.",
+    "hintTurning": "Check the sheets, above all the order of the photos: the labels SP, TP and FP follow it. The PDF waits until you confirm the changes.",
+    "added": "{{file}}: added, {{place}}",
+    "moved": "{{file}}: moved, {{from}} → {{place}}",
+    "takenOff": "{{file}}: taken off, {{from}}",
+    "relabelled": "{{file}}: {{from}} → {{to}}",
+    "place": "{{sheet}}, {{label}}",
+    "noLabel": "no label",
+    "confirm": "Checked",
+    "pdfWaits": "The PDF waits until you confirm the changes from the map, above the sheets."
+  },
+  "blockedMoves": {
+    "message": "On the map these photos belong to the other sheet, but it is full. They stayed where they were: {{files}}.",
+    "keep": "Leave them here"
+  },
+  "removedPhotos": {
+    "message": "Removed photos from the map ({{count}}): {{files}}",
+    "return": "Return to Candidates",
+    "returning": "Returning…"
+  },
   "pdf": {
+    "waitsForPhotos": "The PDF waits until the photos being added are checked and saved.",
     "promotional": {
       "line1": "created using",
       "line2": "zavody.behounek.it"
@@ -306,9 +379,13 @@
       "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Photo Placement and send them to the editor, or remove those cells in the editor, then export again.",
       "generic": "Couldn't create the PDF. Please try again.",
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
-      "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again."
+      "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again.",
+      "sheetsChanged": "The PDF was not created yet: the photos on the sheets have changed meanwhile. Check the sheets and export again."
     },
+    "mapNotRead": "The labels could not be read from the map. The PDF has the ones the editor read last. Compare them with the answer sheet.",
+    "mapNotReadTurning": "The map could not be read. The PDF has the turning-point photos the editor read last. Check that none is missing.",
     "progress": {
+      "readingMap": "Reading the map…",
       "rendering": "Rendering photo {{done}} of {{total}}…",
       "composing": "Composing PDF…",
       "saving": "Saving…"

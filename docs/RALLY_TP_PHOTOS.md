@@ -57,10 +57,43 @@ document exists to prevent.
 - The positional `SP / TP1…TPn / FP` labelling in
   `frontend/photo-helper/src/utils/imageProcessing.ts` is **deliberate**: the
   label is the *claim* the crew must verify, not a measurement. The same
-  reasoning is why `buildPdfSets.ts` leaves the turning-point branch positional
-  while preserving handed-over letters for en-route photos.
+  reasoning is why `computeSheetLabels` (`frontend/photo-helper/src/utils/sheetLabels.ts`)
+  leaves turning-point sheets positional while the letters of the map win for
+  en-route photos.
+- **Never split TP photographs into sets by position** either (2026-12-29,
+  LMC-N02). "Set 2 starts at TP 4" used to project them onto the route like
+  en-route photos, so a false photo for TP 1 taken near TP 5 was printed on the
+  second sheet. They go by the point they are *filed under*, which is their name:
+  `sp`, `tp4`, `TP 4`, `TP4 (2).jpg`. The name is the claim the crew checks, so
+  using it gives nothing away.
+- **A name that does not tell the point gets no set.** The editor then fills the
+  sheets in its normal order, and the map tells the user how many such photos
+  there are. That message speaks about names only. It must not say, or hint, that
+  a photo does not look like its point or was taken elsewhere.
+- **The name chooses the set; the order inside it is the user's.** Labels go by slot
+  position. A photo that the map adds or moves to a page comes at the place of the point
+  it is filed under (`addFromMap` in `photo-helper/src/utils/mapWaiting.ts`, 2026-12-30):
+  added at the end, it was printed as FP although the finish was before it. **The order of
+  the file names is not the order of the route:** `fp` comes before `sp`, and a finish
+  picked later shifted every label on the page. Photos already on the page never change
+  their order, and once the user has sorted them against the route the new one goes to the
+  end. So does one whose name says no point; that is a guess, so the user confirms it
+  before the PDF, and the manual must not promise that there is nothing to check.
+- **Before the PDF the editor compares each label with the name** (`findOtherPoints` in
+  `photo-helper/src/utils/findLabelProblems.ts`, 2026-12-30): `TP4` printed as TP5 is
+  asked about. It says what the name says and nothing about the picture or the place.
 
 ## What the code guarantees
+
+`frontend/map-corridors/src/setSplit/filedWaypoint.ts` reads the point from the
+name, strictly: the letters and the number of a waypoint of this route, with at
+most a copy number or a description without digits. `TP 4-5`, `TP4_2`, `IMG_4` or
+`TP4` on a course that has only `CP 4` say nothing. `partitionPicksBySet.ts` is
+the only place that decides a set; the file for the editor, the list and the
+count all come from it. `buildMapPicks` sends the same answer as `point`, with or without
+a split, and the label to be printed there as `pointLabel`. Guarded by `filedWaypoint.test.ts`,
+`partitionPicksBySet.test.ts`, `mapPicksWriter.test.ts` and
+`photoListPanelSets.test.tsx`.
 
 `frontend/map-corridors/src/corridors/measurableMarkers.ts` holds the rule.
 `App.tsx` filters through it before all three photo-marker seams — the corridor
@@ -80,13 +113,27 @@ Guarded by two test files, deliberately at two levels:
 Still NOT guaranteed, stated plainly so the next reader inherits the
 uncertainty rather than a false belief:
 
-- A **rejected** photo (`flag: 'reject'`) is still measured, and still appears
-  on the answer sheet if it carries a letter — even though the map hides it
-  (`map/photoLayers/markerVisibility.ts`). Deliberate for now: reject means the
-  operator discarded the photo, not that it is a different kind of photo.
 - Nothing stops a turning-point photo from being **given a letter** in the
-  first place; the label picker is not flag-gated. It simply produces empty
+  first place; the label picker is hidden for rejected photos only. It simply produces empty
   cells now instead of a misleading number.
+  Since 2026-12-29 the Photo Editor lists such a photo before the PDF when it lies on a
+  **track** sheet (it was placed there before the change of category). The rule is shared:
+  `isMeasuredPhotoFlag` in `frontend/shared-handoff/src/guards.ts`.
+
+Rejected photos, changed 2026-12-29 (the owner decided; before that they kept
+their letter and their line in the answer sheet):
+
+- **Rejecting a photo releases its letter.** It has no line in the answer sheet and
+  the letter is free for another photo. In a comparison, a winner without a letter
+  takes over the letter of the losers when exactly one was released; with two the app
+  does not guess. A winner that ends as a turning-point photo takes none, because it is
+  not measured: the letter is only released (2026-12-29). All of it lives in
+  `frontend/map-corridors/src/photoLabels/photoLabels.ts`.
+- A session saved before that may still hold a letter on a rejected photo. It is
+  ignored, not deleted, and comes back with the photo only when no other photo has
+  taken it.
+- A rejected photo is still **measured** (matched to a leg), as before, but without
+  a letter the numbers are not printed anywhere.
 
 ## Related
 

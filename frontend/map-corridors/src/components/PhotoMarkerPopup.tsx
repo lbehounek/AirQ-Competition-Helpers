@@ -182,42 +182,50 @@ export function PhotoMarkerPopup(props: PhotoMarkerPopupProps) {
           <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
             {t('photo.popup.label')}
           </Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 0.5 }}>
-            {(props.availableLabels ?? ALL_PHOTO_LABELS).map((L) => {
-              const state = labelButtonState({
-                thisLabel: L,
-                currentLabel: props.label,
-                usedLabels: props.usedLabels ?? [],
-              })
-              return (
-                <button
-                  key={L}
-                  type="button"
-                  onClick={() => {
-                    if (state.intent === 'noop') return
-                    if (state.intent === 'clear') {
-                      props.onLabelClear?.()
-                    } else {
-                      props.onLabelChange?.(L)
-                    }
-                  }}
-                  disabled={state.disabled}
-                  title={state.disabled ? t('photo.popup.labelUsed') : `${t('photo.popup.labelSet')} ${L}`}
-                  style={{
-                    padding: '2px 0',
-                    borderRadius: 4,
-                    border: '1px solid #cbd5e1',
-                    background: state.isCurrent ? '#facc15' : '#ffffff',
-                    color: state.isCurrent ? '#111827' : (state.disabled ? '#9ca3af' : '#111827'),
-                    cursor: state.disabled ? 'not-allowed' : 'pointer',
-                    fontWeight: 600,
-                    fontSize: 12,
-                    minWidth: 0,
-                  }}
-                >{L}</button>
-              )
-            })}
-          </Box>
+          {/* A rejected photo holds no letter (photoLabels.ts). Say so instead of
+              offering buttons that would do nothing. */}
+          {props.flag === 'reject' ? (
+            <Typography variant="caption" sx={{ display: 'block' }}>
+              {t('photo.popup.labelRejected')}
+            </Typography>
+          ) : (
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 0.5 }}>
+              {(props.availableLabels ?? ALL_PHOTO_LABELS).map((L) => {
+                const state = labelButtonState({
+                  thisLabel: L,
+                  currentLabel: props.label,
+                  usedLabels: props.usedLabels ?? [],
+                })
+                return (
+                  <button
+                    key={L}
+                    type="button"
+                    onClick={() => {
+                      if (state.intent === 'noop') return
+                      if (state.intent === 'clear') {
+                        props.onLabelClear?.()
+                      } else {
+                        props.onLabelChange?.(L)
+                      }
+                    }}
+                    disabled={state.disabled}
+                    title={state.disabled ? t('photo.popup.labelUsed') : `${t('photo.popup.labelSet')} ${L}`}
+                    style={{
+                      padding: '2px 0',
+                      borderRadius: 4,
+                      border: '1px solid #cbd5e1',
+                      background: state.isCurrent ? '#facc15' : '#ffffff',
+                      color: state.isCurrent ? '#111827' : (state.disabled ? '#9ca3af' : '#111827'),
+                      cursor: state.disabled ? 'not-allowed' : 'pointer',
+                      fontWeight: 600,
+                      fontSize: 12,
+                      minWidth: 0,
+                    }}
+                  >{L}</button>
+                )
+              })}
+            </Box>
+          )}
         </Box>
       )}
     </Box>

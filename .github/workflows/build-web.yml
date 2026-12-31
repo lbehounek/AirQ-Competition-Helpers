@@ -42,7 +42,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     # The build takes under a minute; the rest is the browser download and the
-    # two browser suites with their retries.
+    # three browser suites with their retries.
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -89,6 +89,13 @@ jobs:
         working-directory: frontend/landing
         run: pnpm run test:e2e
 
+      # A competition saved to a file and opened again, on the browser's real private
+      # storage. Here because this job already has Chromium.
+      - name: Project file e2e
+        if: ${{ !cancelled() }}
+        working-directory: frontend/shared-project-file
+        run: pnpm run test:e2e
+
       # Traces and screenshots exist only for failed tests. One folder per suite:
       # each suite empties its own when it starts.
       - name: Upload browser test traces
@@ -99,5 +106,6 @@ jobs:
           path: |
             frontend/landing/test-results
             frontend/landing/test-results-web
+            frontend/shared-project-file/test-results
           retention-days: 7
           if-no-files-found: ignore

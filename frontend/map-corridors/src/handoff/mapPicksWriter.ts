@@ -22,9 +22,11 @@ import {
   type MapPickEntry,
   type MapPicksFile,
 } from '@airq/shared-handoff'
-import { comparePhotoMarkers, type PhotoMarker } from '../types/markers'
-import { partitionPicksByRouteTP } from '../setSplit/partitionPicksBySet'
-import type { RouteWaypoint } from '../corridors/matchPoints'
+import { comparePhotoMarkers, photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
+import { heldLabel } from '../photoLabels/photoLabels'
+import { filedWaypointIndex, waypointLabels } from '../setSplit/filedWaypoint'
+import { partitionPicksByRouteTP, type SetKey } from '../setSplit/partitionPicksBySet'
+import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
 import { createSerialQueue } from '../utils/serialQueue'
 
 const FILENAME = MAP_PICKS_FILENAME
@@ -48,7 +50,8 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
     filename: marker.displayName ?? marker.name,
     flag,
   }
-  if (marker.label) entry.label = marker.label
+  const label = heldLabel(marker)
+  if (label) entry.label = label
   if (marker.labelUpdatedAt) entry.labelUpdatedAt = marker.labelUpdatedAt
   // GPS — emit `capturedAt` for photos that had EXIF GPS; `subjectAt`
   // only when the subject differs from the capture point (i.e., the
@@ -74,6 +77,16 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
   return entry
 }
 
+/** What decides the sheet and the place of each pick. All three together, so that none can be forgotten. */
+export type SetSplit = {
+  /** The ordered waypoints of the route. */
+  waypoints: readonly RouteWaypoint[]
+  /** The turning point set 2 starts at; none means no split. */
+  breakWaypointName: string | null | undefined
+  /** The legs the answer sheet prints the photos with, by marker id. */
+  trackMatchById: Readonly<Record<string, CorridorMatch | null>>
+}
+
 /**
  * Project an array of PhotoMarkers, skipping non-photo entries AND
  * non-pick flags. User feedback 2026-05-17 (Martin Hrivna) flagged the
@@ -92,30 +105,47 @@ export function buildMapPickEntry(marker: PhotoMarker): MapPickEntry | null {
  *    side (PhotoMarker.flag) — the wire file is now a transport for
  *    PICKS only, not a general flag-state mirror.
  *
- * When `breakWaypointName` names a route turning point (and `waypoints` is the
- * route's ordered waypoints), each entry also carries `set` (`set1`/`set2`) per
- * its position along the route, so the editor fills the matching sheet.
+ * When `split` names a turning point of the route, an entry also carries `set` (`set1`/`set2`), so the
+ * editor fills the matching sheet: a track photo by the leg the answer sheet
+ * prints it with, a turning-point photo by the point its name
+ * says. An entry without an answer carries no `set` and the editor fills it in its
+ * normal order.
+ *
+ * A turning-point photo whose name says its point carries `point`, with or without a
+ * split. Labels of these photos go by their place on the page, so the editor needs the
+ * order of the route, and the alphabet is not it: `fp` comes before `sp`. `pointLabel` is
+ * the label that point should get; the editor asks before a PDF that prints another one.
  *
  * Used by both App.tsx (scheduling writes) and tests.
  */
 export function buildMapPicks(
   markers: readonly PhotoMarker[],
-  waypoints: readonly RouteWaypoint[] = [],
-  breakWaypointName?: string | null,
+  split?: SetSplit,
 ): MapPickEntry[] {
-  // Emit picks in ROUTE order (filename, then EXIF time — `comparePhotoMarkers`).
-  // The editor fills each sheet in file order, so a sorted file gives correct
-  // within-sheet ordering for free. Set membership is a separate, geographic
-  // cut computed below from the chosen route TP.
+  // The editor fills the sheets in the order of this file, so it also decides which
+  // photos still fit: by filename, then EXIF time (`comparePhotoMarkers`). Turning points
+  // among themselves by the point their name says, those that do not say it last.
+  const waypointNames = (split?.waypoints ?? []).map(w => w.name)
+  const labels = waypointLabels(waypointNames)
+  const pointById = new Map(markers.flatMap(m => {
+    const point = m.flag === 'pick-turning' ? filedWaypointIndex(photoMarkerDisplayName(m), waypointNames) : null
+    return point === null ? [] : [[m.id, point] as const]
+  }))
+  const pointOf = (m: PhotoMarker): number => pointById.get(m.id) ?? Number.MAX_SAFE_INTEGER
   const picks = markers.filter(m => m.photoId && isPickFlag(m.flag))
-  const sorted = [...picks].sort(comparePhotoMarkers)
+  const byName = [...picks].sort(comparePhotoMarkers)
+  // `sort` is stable, so photos of one point stay by filename.
+  const turning = byName.filter(m => m.flag === 'pick-turning').sort((a, b) => pointOf(a) - pointOf(b))
+  const sorted = byName.map(m => (m.flag === 'pick-turning' ? turning.shift()! : m))
 
   // Set membership comes from the shared partition helper — the SAME source the
   // panel's set1│set2 divider reads — so the editor's file and what the user
   // sees in the panel can never disagree. No break / stale name / no route →
   // empty map → no `set` emitted, and the editor falls back to its default
   // set1→set2→tray fill.
-  const setByPhotoId = partitionPicksByRouteTP(markers, waypoints, breakWaypointName)
+  const setByPhotoId = split
+    ? partitionPicksByRouteTP(markers, split.waypoints, split.breakWaypointName, split.trackMatchById)
+    : new Map<string, SetKey>()
 
   const out: MapPickEntry[] = []
   for (const m of sorted) {
@@ -123,9 +153,44 @@ export function buildMapPicks(
     if (!entry) continue
     const set = m.photoId ? setByPhotoId.get(m.photoId) : undefined
     if (set) entry.set = set
+    const point = pointById.get(m.id)
+    if (point !== undefined) {
+      entry.point = point
+      const label = labels[point]
+      if (label) entry.pointLabel = label
+    }
     out.push(entry)
   }
   return out
+}
+
+/** The part of the file about letters that `picks` cannot carry. */
+export type LabelsOutsidePicks = Required<Pick<MapPicksFile, 'otherLabels' | 'markerLabels'>>
+
+/**
+ * Every letter in use on the map that is not in `picks`. The answer sheet has a
+ * line for each, so the editor needs all of them.
+ *
+ * `otherLabels`: letters of photos that are not picks, photoId -> letter.
+ * A photo can lie on a printed sheet and no longer be among the picks (neutral,
+ * rejected or deleted on the map). The editor keeps it there, so it has to learn
+ * what became of its letter; without this it kept printing one that already
+ * belonged to another photo. A photo in neither list holds no letter.
+ *
+ * `markerLabels`: letters of markers without a photo. Organisers place such markers
+ * and add the photos to the editor by hand, so the editor cannot know which photo
+ * is meant, only that the letter is spoken for.
+ */
+export function buildLabelsOutsidePicks(markers: readonly PhotoMarker[]): LabelsOutsidePicks {
+  const otherLabels: Record<string, string> = {}
+  const markerLabels: string[] = []
+  for (const m of markers) {
+    const label = heldLabel(m)
+    if (!label) continue
+    if (!m.photoId) markerLabels.push(label)
+    else if (!isPickFlag(m.flag)) otherLabels[m.photoId] = label
+  }
+  return { otherLabels, markerLabels }
 }
 
 // Module-level scheduler state. Per spec there's exactly one writer in
@@ -136,6 +201,7 @@ type OwedWrite = {
   storage: StorageInterface
   dir: DirectoryHandle
   picks: MapPickEntry[]
+  outside: LabelsOutsidePicks | undefined
   /** Runs while the write is only debounced, i.e. not issued yet. */
   timer: ReturnType<typeof setTimeout> | null
   /** The issued write, until it settles. */
@@ -213,6 +279,7 @@ function executeWrite(
   storage: StorageInterface,
   dir: DirectoryHandle,
   picks: MapPickEntry[],
+  outside: LabelsOutsidePicks | undefined,
 ): Promise<void> {
   const file: MapPicksFile = {
     version: 1,
@@ -222,6 +289,7 @@ function executeWrite(
     // date the file to whenever the disk caught up.
     updatedAt: new Date().toISOString(),
     picks,
+    ...outside,
   }
   // Queued, so it starts only after any prior write has SETTLED (success OR
   // failure — one failure must not permanently break the chain). The returned
@@ -248,7 +316,7 @@ function writeOwed(entry: OwedWrite): Promise<void> {
   }
   // `settle` runs inside the returned promise, so whoever awaited it already
   // sees the new state.
-  entry.writing = executeWrite(entry.storage, entry.dir, entry.picks).then(
+  entry.writing = executeWrite(entry.storage, entry.dir, entry.picks, entry.outside).then(
     () => settle(false),
     (err: unknown) => { settle(true); throw err },
   )
@@ -264,14 +332,18 @@ function writeOwed(entry: OwedWrite): Promise<void> {
  * When the (storage, dir) pair differs from the pending one, the pending
  * write is flushed immediately so its bytes land in the correct directory
  * (covers the competition-switch race).
+ *
+ * `outside` comes from `buildLabelsOutsidePicks`. Left out, the file says nothing
+ * about letters outside `picks` and the editor keeps what it knows.
  */
 export function scheduleWriteMapPicks(
   storage: StorageInterface,
   dir: DirectoryHandle,
   picks: MapPickEntry[],
+  outside?: LabelsOutsidePicks,
 ): void {
   const previous = owed
-  const entry: OwedWrite = { storage, dir, picks, timer: null, writing: null }
+  const entry: OwedWrite = { storage, dir, picks, outside, timer: null, writing: null }
   entry.timer = setTimeout(() => {
     writeOwed(entry).catch((err: unknown) => {
       console.error('[mapPicks] debounced writeJSON failed:', err)

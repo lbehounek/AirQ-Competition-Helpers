@@ -11,7 +11,7 @@
 // <Marker> pin in MapProviderView; the ghost would just overlap it.
 
 import { useMemo } from 'react'
-import { Layer, Source } from 'react-map-gl/mapbox'
+import { Layer, Source } from '../../mapEngine'
 import type { PhotoMarker } from '../../types/markers'
 import { buildDashedLineFeatures, buildGhostFeatures } from './captureFeatures'
 

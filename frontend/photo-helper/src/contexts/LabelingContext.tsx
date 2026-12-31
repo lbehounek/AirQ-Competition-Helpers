@@ -1,8 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import {
   getLabelingMode,
-  generateLabelForMode,
-  MAX_LABEL_INDEX,
   type Discipline,
 } from '@airq/shared-discipline';
 import { resolveDiscipline } from '../utils/parseDiscipline';
@@ -45,9 +43,12 @@ export const resolveDefaultLabeling = (search: string): LabelingOption => {
 };
 
 interface LabelingContextType {
+  /**
+   * Letters or numbers, as chosen by the user. Which label a photo gets, and
+   * whether the choice applies at all, is up to `computeSheetLabels`.
+   */
   currentLabeling: LabelingOption;
   setLabeling: (labeling: LabelingOption) => void;
-  generateLabel: (index: number, offset?: number) => string;
   /**
    * True when the discipline mandates a fixed labeling scheme
    * (precision → numbers). Consumers should hide the labeling
@@ -72,29 +73,9 @@ export const LabelingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setCurrentLabeling(labeling);
   }, [isPrecision]);
 
-  // Delegates to the shared label generator so the precision/rally
-  // labeling rule cannot drift between photo-helper and map-corridors.
-  // The keying axis is `LabelingMode` (not `Discipline`) because the user
-  // can flip the labeling option independently of the URL-derived
-  // discipline — e.g., a rally session can opt into numbers via the
-  // selector. `LabelingOption.id` is structurally identical to
-  // `LabelingMode` (`'letters' | 'numbers'`).
-  // Memoized on the labeling id alone: PhotoGridApi calls this once per slot on
-  // every render, so a fresh identity here invalidated the whole grid.
-  //
-  // Past the last label the shared generator throws. This runs while the grid
-  // renders, so a session saved with an overfilled set turned the whole editor
-  // into a blank page (LPH-03, 2026-12-23). A photo without a label can still
-  // be seen and removed; AppApi warns about the set and refuses the PDF.
-  const generateLabel = useCallback(
-    (index: number, offset = 0): string =>
-      index + offset > MAX_LABEL_INDEX ? '' : generateLabelForMode(currentLabeling.id, index + offset),
-    [currentLabeling.id],
-  );
-
   const value = useMemo(
-    () => ({ currentLabeling, setLabeling, generateLabel, isLocked: isPrecision }),
-    [currentLabeling, setLabeling, generateLabel, isPrecision],
+    () => ({ currentLabeling, setLabeling, isLocked: isPrecision }),
+    [currentLabeling, setLabeling, isPrecision],
   );
 
   return (

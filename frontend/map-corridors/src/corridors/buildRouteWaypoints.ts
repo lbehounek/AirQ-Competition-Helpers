@@ -1,9 +1,14 @@
+import type { GeoJSON } from 'geojson'
+import { buildLegTracks, legTracksOf } from './legTracks'
 import type { RouteWaypoint } from './matchPoints'
+import type { DisciplineConfig } from './preciseCorridor'
+
+const METRES_PER_NM = 1852
 
 /**
- * Build the ordered route-waypoint list (SP, TP1, TP2, …, TPn, FP) used by
- * the leg-projection fallback in `matchPointsToCorridors` (feedback
- * 2026-05-03). Extracted from `App.tsx` so the ordering rule and the
+ * Build the ordered route-waypoint list (SP, TP1, TP2, …, TPn, FP) used to
+ * find the leg a photo lies on in `matchPointsToCorridors` (feedback
+ * 2026-05-03) and to split the photos into sets. Extracted from `App.tsx` so the ordering rule and the
  * NaN-coord filter are unit-testable without mounting the React tree.
  *
  * Input is whatever shape `session.exactPoints` carries — typically a
@@ -16,7 +21,7 @@ import type { RouteWaypoint } from './matchPoints'
  *   • `properties.name` must be a non-empty string
  *   • `geometry.coordinates[0..1]` must coerce to finite numbers — round-5
  *     fix: `Number("abc")` → NaN was previously pushed straight through to
- *     `pointToLineDistance`, which propagates NaN silently and excluded the
+ *     the distance function, which propagates NaN silently and excluded the
  *     bad leg from leg-projection without any signal to the user. With the
  *     filter we drop the malformed waypoint and `console.warn` so the
  *     issue is visible during a KML import that has bad coords.
@@ -26,8 +31,20 @@ import type { RouteWaypoint } from './matchPoints'
  * (rare authoring quirk) fall after the numeric block — leg projection
  * skips unknown adjacency anyway because perpendicular distances will be
  * larger than to the real legs.
+ *
+ * `course` is the route as parsed from the file (`session.geojson`). With it each
+ * waypoint also carries the drawn track of the leg that starts in it. It is
+ * derived here and not stored, so a competition saved by an older version gets it
+ * too. Without it, or when the track cannot be read, the legs are straight lines.
+ *
+ * `rules` say how far after each waypoint a leg may hold photos (`photosFromM`) and
+ * how far beside its track (`photosBesideM`).
  */
-export function buildRouteWaypoints(exactPoints: unknown): RouteWaypoint[] {
+export function buildRouteWaypoints(
+  exactPoints: unknown,
+  course?: GeoJSON | null,
+  rules?: DisciplineConfig,
+): RouteWaypoint[] {
   const out: RouteWaypoint[] = []
   const features = (exactPoints as { features?: unknown })?.features
   if (!Array.isArray(features)) return out
@@ -60,5 +77,41 @@ export function buildRouteWaypoints(exactPoints: unknown): RouteWaypoint[] {
     if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn
     return a.name.localeCompare(b.name)
   })
-  return out
+  const route = rules
+    ? out.map(w => ({
+        ...w,
+        photosFromM: (w.name === 'SP' ? rules.spAfterNm : rules.tpAfterNm) * METRES_PER_NM,
+        photosBesideM: { left: rules.leftDistanceM, right: rules.rightDistanceM },
+      }))
+    : out
+  return course ? withLegTracks(route, course) : route
+}
+
+/** Copy of `waypoints` where each one also has the drawn track to the next, when there is one. */
+function withLegTracks(waypoints: RouteWaypoint[], course: GeoJSON): RouteWaypoint[] {
+  try {
+    const tracks = buildLegTracks(course, waypoints)
+    return waypoints.map((w, i) => {
+      const trackToNext = tracks[i]
+      return trackToNext ? { ...w, trackToNext } : w
+    })
+  } catch (err) {
+    // Runs while the page renders. A stored course with a malformed line must
+    // not take the whole map down; straight legs are still usable.
+    console.error('[buildRouteWaypoints] the track of the legs could not be read:', err)
+    return waypoints
+  }
+}
+
+/**
+ * How many lines the course has when they are too many to look for the legs along them,
+ * else null. The legs are then straight lines, which the user has to be told.
+ */
+export function tooManyLinesIn(exactPoints: unknown, course: GeoJSON): number | null {
+  try {
+    return legTracksOf(course, buildRouteWaypoints(exactPoints)).tooManyLines
+  } catch {
+    // Reported by `withLegTracks`, which reads the same tracks right after this.
+    return null
+  }
 }

@@ -14,6 +14,7 @@ import {
   getProviderSnapshot,
 } from '../config/mapProviders'
 import mapboxgl from 'mapbox-gl'
+import { chooseMapEngine } from '../mapEngine'
 
 describe('mapProviders', () => {
   beforeEach(() => {
@@ -168,7 +169,10 @@ describe('mapProviders', () => {
       expect(getProviderToken('mapbox')).toBeNull()
     })
 
-    it('clearing mapbox token also clears mapboxgl.accessToken singleton', () => {
+    it('clearing mapbox token also clears mapboxgl.accessToken singleton', async () => {
+      vi.stubEnv('VITE_DESKTOP_BUILD', 'true')
+      await chooseMapEngine('pk.real')
+      vi.unstubAllEnvs()
       setProviderToken('mapbox', 'pk.real')
       expect(mapboxgl.accessToken).toBe('pk.real')
       setProviderToken('mapbox', null)

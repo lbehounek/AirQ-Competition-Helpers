@@ -18,7 +18,6 @@ interface LayoutModeContextType {
   layoutMode: LayoutMode;
   layoutConfig: LayoutConfig;
   setLayoutMode: (mode: LayoutMode) => void;
-  canSwitchToLandscape: (currentPhotoCount: number) => boolean;
   getGridDimensions: () => { columns: number; rows: number };
 }
 
@@ -47,19 +46,22 @@ const LAYOUT_CONFIGS: Record<LayoutMode, Omit<LayoutConfig, 'mode'>> = {
 
 const LayoutModeContext = createContext<LayoutModeContextType | null>(null);
 
+/**
+ * The layout chosen last on this computer, for all competitions together; landscape when
+ * nothing was chosen. A competition that says nothing itself is shown in this one.
+ */
+export function storedLayoutMode(): LayoutMode {
+  try {
+    const saved = localStorage.getItem('photo-layout-mode');
+    if (saved === 'portrait' || saved === 'landscape') return saved;
+  } catch (error) {
+    console.error('Failed to load layout mode from localStorage:', error);
+  }
+  return 'landscape';
+}
+
 export const LayoutModeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Check localStorage for saved preference, default to landscape
-  const [layoutMode, setLayoutModeState] = useState<LayoutMode>(() => {
-    try {
-      const saved = localStorage.getItem('photo-layout-mode');
-      if (saved === 'portrait' || saved === 'landscape') {
-        return saved as LayoutMode;
-      }
-    } catch (error) {
-      console.error('Failed to load layout mode from localStorage:', error);
-    }
-    return 'landscape';
-  });
+  const [layoutMode, setLayoutModeState] = useState<LayoutMode>(storedLayoutMode);
 
   // Memoized on the mode: PhotoGridApi reads `layoutConfig` directly, and this
   // object was previously rebuilt on every provider render. Memoizing it also
@@ -80,12 +82,6 @@ export const LayoutModeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  const canSwitchToLandscape = useCallback((currentPhotoCount: number): boolean => {
-    // Can always switch to landscape if we have 9 or fewer photos
-    // If we have 10 photos, switching to landscape would lose the 10th photo
-    return currentPhotoCount <= 9;
-  }, []);
-
   const getGridDimensions = useCallback(() => {
     return {
       columns: layoutConfig.columns,
@@ -94,8 +90,8 @@ export const LayoutModeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [layoutConfig]);
 
   const value = useMemo(
-    () => ({ layoutMode, layoutConfig, setLayoutMode, canSwitchToLandscape, getGridDimensions }),
-    [layoutMode, layoutConfig, setLayoutMode, canSwitchToLandscape, getGridDimensions],
+    () => ({ layoutMode, layoutConfig, setLayoutMode, getGridDimensions }),
+    [layoutMode, layoutConfig, setLayoutMode, getGridDimensions],
   );
 
   return (

@@ -11,7 +11,9 @@ const { loadCompetitionsIndex, saveCompetitionsIndex } = require('./lib/competit
 const { createCompetitionLibrary, requireCompetition } = require('./lib/competitionLibrary');
 const { openExternalSafely, handleNavigation } = require('./lib/externalUrl');
 const { buildTokenDialogHtml } = require('./lib/tokenDialog');
+const { createProjectFiles, freeBytesOf } = require('./lib/projectFiles');
 const { APP_FOLDERS, resolveAppUrl } = require('./lib/appFiles');
+const { MAX_PHOTO_BYTES, MAX_PHOTOS_AT_ONCE, inspectPhotoFile } = require('./lib/photoFiles');
 
 // What was repaired and the user has not acknowledged yet, by kind: `index` (the
 // list of competitions) and `config` (settings with the map keys). A repair can
@@ -68,6 +70,30 @@ protocol.registerSchemesAsPrivileged([
 
 // Keep a global reference of the window object
 let mainWindow;
+
+// The app runs only once per folder with data. Every copy would keep its own state of
+// the open competition and write it over the work of the other one (STO-11,
+// 2026-12-29); within one copy this process does one change at a time. The lock belongs
+// to the user-data directory, so the end-to-end tests, each with its own, are free to
+// run several. The copy that comes second ends at once and does nothing else here.
+const isOnlyInstance = app.requestSingleInstanceLock();
+if (!isOnlyInstance) app.quit();
+
+// Somebody started the app again: they want to see it, so show the window there is.
+app.on('second-instance', () => {
+  if (!mainWindow) {
+    // Not ready yet: the window is about to be created anyway.
+    if (app.isReady()) createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  // One that is still loading shows itself when it has something to show.
+  if (mainWindow.isVisible()) mainWindow.focus();
+});
+
+// Without waiting for the end of the process: a start right after closing the app would
+// otherwise be sent to a copy that is just ending, and no window would appear.
+app.on('will-quit', () => app.releaseSingleInstanceLock());
 
 // Settles once the bundled sample competition is in the competitions index (or
 // the copy failed, or no sample is bundled at all). It starts RESOLVED so a
@@ -175,9 +201,19 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // Whoever was saving or opening a file is gone with the page, whatever took it away: a
+  // step to another app, a reload from the menu or by a key, or a crash. Listened for
+  // here, because a reload does not go through `openPage` (2026-12-29). Not waited for:
+  // it never fails, and leaving must not depend on a slow disk.
+  mainWindow.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) void projectFiles.closeAll();
+  });
+  mainWindow.webContents.on('render-process-gone', () => void projectFiles.closeAll());
+
   // Emitted when the window is closed
   mainWindow.on('closed', () => {
     mainWindow = null;
+    void projectFiles.closeAll();
   });
 }
 
@@ -238,7 +274,12 @@ safeHandle('get-config', (event, key) => {
 });
 
 safeHandle('set-config', (event, key, value) => {
-  return setConfigValue(key, value);
+  const saved = setConfigValue(key, value);
+  // The settings dialog is a window of its own, so the map in the main window would
+  // not learn of a new token (2026-12-29). The value is left out on purpose: the page
+  // asks for it with `get-config`, like at the start.
+  if (saved && key === 'mapboxToken' && mainWindow) mainWindow.webContents.send('mapbox-token-saved');
+  return saved;
 });
 
 // Open external URL in default browser
@@ -349,8 +390,8 @@ function safeHandle(channel, fn) {
 // marker, so the rest of the IPC surface stays instant:
 //   - `storage-init` is the first call every sub-app makes (photo-helper's
 //     CompetitionService.initialize → storage.init; map-corridors'
-//     ElectronStorage.init), and photo-helper rewrites an index that looks
-//     empty, so it must not run before the sample is in it.
+//     ElectronStorage.init). It holds back everything they do next, before the
+//     sample is in the index.
 //   - `competition-library` is the first call the start page makes
 //     (landing/src/services/desktopStorage.ts), and `competition-list` is what
 //     map-corridors' App.tsx calls directly at mount.
@@ -484,10 +525,9 @@ safeHandle('sample-clear-pending', afterSample(async (_event, competitionId) => 
 // preceding `open-photos` dialog. Without this, a compromised renderer
 // (XSS via untrusted KML, image EXIF, or Mapbox-injected content) could
 // call `readPhotoFile('C:\\Users\\…\\.ssh\\id_rsa')` and exfiltrate any
-// readable file <30 MB. Resetting on `will-navigate` and window destruction
+// readable file of up to 20 MB. Resetting on `will-navigate` and window destruction
 // ensures the allowlist can't outlive the picker context.
 const photoOpenAllowlist = new Set();
-const PHOTO_OPEN_HARD_CAP = 200;
 
 // Set keys are byte-equal compared, but NTFS is case-insensitive and
 // filenames with combining marks can round-trip through Electron in
@@ -505,16 +545,18 @@ function normalizePathKey(absPath) {
 const storageFiles = createStorageFiles(getPhotoSessionsPath);
 
 // Initialize storage - create root and sessions directories
-// Gated on `sampleReady`: photo-helper rewrites an index that looks empty, and
-// this is the first call it makes.
+// Gated on `sampleReady`: the first call every sub-app makes, so nothing after it
+// sees an index without the sample.
 safeHandle('storage-init', afterSample(async () => storageFiles.init()));
 
 safeHandle('storage-ensure-session-dirs', (event, ...args) => storageFiles.ensureSessionDirs(...args));
-safeHandle('storage-write-json', (event, ...args) => storageFiles.writeJson(...args));
+safeHandle('storage-write-json', (event, ...args) => storageFiles.writeJsonFromPage(...args));
 safeHandle('storage-read-json', (event, ...args) => storageFiles.readJson(...args));
 safeHandle('storage-read-json-result', (event, ...args) => storageFiles.readJsonResult(...args));
 safeHandle('storage-save-photo', (event, ...args) => storageFiles.savePhoto(...args));
 safeHandle('storage-get-photo', (event, ...args) => storageFiles.getPhoto(...args));
+safeHandle('storage-photo-size', (event, ...args) => storageFiles.photoSize(...args));
+safeHandle('storage-read-photo-part', (event, ...args) => storageFiles.readPhotoPart(...args));
 safeHandle('storage-delete-photo', (event, ...args) => storageFiles.deletePhoto(...args));
 safeHandle('storage-clear-directory', (event, ...args) => storageFiles.clearDirectory(...args));
 safeHandle('storage-delete-session', (event, ...args) => storageFiles.deleteSession(...args));
@@ -714,8 +756,16 @@ safeHandle('competition-set-working-dir', async (event, id, workingDir) => {
   return target;
 });
 
-// Read the working folder for a competition. Returns null when unset.
-safeHandle('competition-get-working-dir', async (event, id) => {
+// The Photo Editor saved a competition, which now has `photoCount` photos on its
+// sheets. The whole change is one synchronous step here; the editor used to read the
+// list and write it back itself, and lost whatever this process changed in between
+// (STO-10, 2026-12-29). Gated on `sampleReady`: reads the competitions index.
+safeHandle('competition-report-saved', afterSample(async (event, id, photoCount) => (
+  competitionLibrary.reportSaved(id, photoCount)
+)));
+
+/** The working folder of a competition, or null when it has none that can be used. */
+function workingDirOf(id) {
   if (typeof id !== 'string' || !id) return null;
   const index = readCompetitionsIndex();
   const target = index.competitions.find(c => c.id === id);
@@ -725,7 +775,10 @@ safeHandle('competition-get-working-dir', async (event, id) => {
   // hand-edited config could otherwise still feed a poisoned path
   // back into save dialogs.
   return validateUserDir(target.workingDir);
-});
+}
+
+// Read the working folder for a competition. Returns null when unset.
+safeHandle('competition-get-working-dir', async (event, id) => workingDirOf(id));
 
 // Set discipline for a competition
 safeHandle('competition-set-discipline', async (event, id, discipline) => {
@@ -755,6 +808,48 @@ safeHandle('competition-delete', async (event, id) => {
   }
   return { activeCompetitionId };
 });
+
+// A whole competition in one file (docs/architecture/project-file-design.md). The page
+// reads and writes the content of the competition through the storage channels; these are
+// the file outside, in parts, and the two changes of the list. See lib/projectFiles.js.
+const projectFiles = createProjectFiles({
+  showSaveDialog: (options) => dialog.showSaveDialog(mainWindow, options),
+  showOpenDialog: (options) => dialog.showOpenDialog(mainWindow, options),
+});
+
+/** Where the native window starts. A list that cannot be read must not stop a backup. */
+function projectFileDir(competitionId) {
+  try {
+    return workingDirOf(competitionId) || app.getPath('documents');
+  } catch {
+    return app.getPath('documents');
+  }
+}
+
+safeHandle('project-file-save-start', async (event, name, size, competitionId) => (
+  projectFiles.startSave(name, size, projectFileDir(competitionId))
+));
+safeHandle('project-file-save-write', async (event, token, bytes) => projectFiles.writePart(token, bytes));
+safeHandle('project-file-save-finish', async (event, token) => projectFiles.finishSave(token));
+safeHandle('project-file-save-abort', async (event, token) => projectFiles.abortSave(token));
+safeHandle('project-file-open-start', async (event, competitionId) => projectFiles.startOpen(projectFileDir(competitionId)));
+safeHandle('project-file-open-read', async (event, token, from, length) => projectFiles.readPart(token, from, length));
+safeHandle('project-file-open-close', async (event, token) => projectFiles.closeOpened(token));
+// Room for the photos of an opened competition: `storage-get-stats` has no limit to tell.
+safeHandle('storage-free-space', async () => freeBytesOf(app.getPath('userData')));
+
+// The page has written all files of an opened competition; list it and open it. Gated on
+// `sampleReady`: reads the competitions index.
+safeHandle('competition-add-opened', afterSample(async (event, entry) => {
+  const added = competitionLibrary.addOpened(entry);
+  setConfigValue('activeCompetitionId', added.id);
+  return added;
+}));
+// Opening was given up, but the competition is in the list. Same gate.
+safeHandle('competition-remove-unfinished', afterSample(async (event, id) => {
+  const activeCompetitionId = competitionLibrary.removeUnfinished(id);
+  if (getConfigValue('activeCompetitionId') === id) setConfigValue('activeCompetitionId', activeCompetitionId);
+}));
 
 // Save map print image via native save dialog. Prefers the directory the
 // source KML was imported from (feedback 2026-04-23: every export dialog
@@ -808,24 +903,27 @@ safeHandle('save-map-image', async (event, imageData, defaultDir, fileNameArg) =
 // allowlist gates the follow-up `read-photo-file` calls so a compromised
 // renderer can't ask for arbitrary files outside what the user just
 // explicitly selected.
-safeHandle('open-photos', async (event, defaultDir, maxFiles) => {
+//
+// Every picked file comes back, in `paths` or, above the limit, in `omitted`. The
+// page used to send the number of free places and the selection was cut to it
+// without a word (LPH-12, 2026-12-29); now it places the photos itself.
+safeHandle('open-photos', async (event, defaultDir) => {
   const startDir = validateUserDir(defaultDir) || app.getPath('pictures');
+  const names = menuTranslations[currentMenuLocale] || menuTranslations.cs;
   const result = await dialog.showOpenDialog(mainWindow, {
     defaultPath: startDir,
     filters: [
-      { name: 'Images', extensions: ['jpg', 'jpeg', 'png'] },
+      { name: names.photos, extensions: ['jpg', 'jpeg', 'png'] },
+      // HEIC photos are invisible under the first one, and the user would look for
+      // them in vain. Chosen here, they are refused with a hint how to get a JPG.
+      { name: names.allFiles, extensions: ['*'] },
     ],
     properties: ['openFile', 'multiSelections'],
   });
-  if (result.canceled || !result.filePaths || !result.filePaths.length) return [];
-  // Hard server-side ceiling stops a renderer-supplied `maxFiles` of
-  // Number.MAX_SAFE_INTEGER from causing the renderer to OOM trying to
-  // base64-decode hundreds of 30 MB files in a row. Renderer-side cap is
-  // still applied first when valid (slot capacity).
-  const requested = (typeof maxFiles === 'number' && maxFiles > 0)
-    ? Math.min(maxFiles, PHOTO_OPEN_HARD_CAP)
-    : PHOTO_OPEN_HARD_CAP;
-  const picked = result.filePaths.slice(0, requested);
+  if (result.canceled || !result.filePaths || !result.filePaths.length) return { paths: [], omitted: [] };
+  // The ceiling stops the renderer from running out of memory over hundreds of
+  // base64-decoded photos.
+  const picked = result.filePaths.slice(0, MAX_PHOTOS_AT_ONCE);
   // Each `open-photos` call replaces the allowlist with its own picks.
   // Renderer pattern is `openPhotos() → await Promise.all(readPhotoFile…)`,
   // so the previous batch's reads are always finished before a new
@@ -836,17 +934,18 @@ safeHandle('open-photos', async (event, defaultDir, maxFiles) => {
   for (const p of picked) {
     try { photoOpenAllowlist.add(normalizePathKey(path.resolve(p))); } catch { /* ignore */ }
   }
-  return picked;
+  return { paths: picked, omitted: result.filePaths.slice(MAX_PHOTOS_AT_ONCE) };
 });
 
 // Read a single photo file from disk and return base64 + metadata so the
-// renderer can construct a File object. Three layers of validation:
+// renderer can construct a File object, or `{ refused: reason }` for a file the
+// editor does not take. Three layers of validation:
 // 1) The path must be in `photoOpenAllowlist` (set by a prior `open-photos`).
 // 2) `lstat` rejects symlinks so a malicious symlink under the user's
 //    Pictures folder can't redirect to ~/.ssh/id_rsa.
-// 3) Extension is whitelisted explicitly — the dialog filter is UI only;
-//    on Windows users can type `*.*` and pick anything.
-const ALLOWED_PHOTO_EXTS = new Set(['.jpg', '.jpeg', '.png']);
+// 3) The extension or the content must be that of a photo — the dialog filter
+//    is UI only, the user can pick anything.
+// 2 and 3 are in `lib/photoFiles.js`.
 safeHandle('read-photo-file', async (event, filePath) => {
   if (typeof filePath !== 'string' || !filePath) {
     throw new Error('Invalid file path');
@@ -866,24 +965,9 @@ safeHandle('read-photo-file', async (event, filePath) => {
   if (!photoOpenAllowlist.has(normalizePathKey(abs))) {
     throw new Error('File not in allowlist');
   }
-  // `lstat` does NOT follow symlinks, so a symlink targeting a sensitive
-  // file outside the allowlist is rejected here even if its parent dir
-  // was legitimately picked. `readFileSync` later WOULD follow the link.
-  let lst;
-  try { lst = fs.lstatSync(abs); } catch { throw new Error('File not found'); }
-  if (lst.isSymbolicLink()) throw new Error('Symlinks not allowed');
-  if (!lst.isFile()) throw new Error('File not found');
-  // 30 MB cap — same order of magnitude as the 20 MB renderer-side check
-  // in `isValidImageFile`, with a little headroom for the base64 round-trip.
-  if (lst.size > 30 * 1024 * 1024) {
-    throw new Error('File too large');
-  }
-  const ext = path.extname(abs).toLowerCase();
-  if (!ALLOWED_PHOTO_EXTS.has(ext)) {
-    throw new Error('Unsupported image type');
-  }
+  const { mimeType, refused } = inspectPhotoFile(abs);
+  if (refused) return { refused };
   const buffer = fs.readFileSync(abs);
-  const mimeType = ext === '.png' ? 'image/png' : 'image/jpeg';
   return {
     name: path.basename(abs),
     mimeType,
@@ -974,51 +1058,31 @@ function readClipboardFilePaths() {
 //   • `image`: raw bitmap from a screenshot or browser "Copy image" — the
 //              renderer constructs a File directly without another IPC hop.
 //
-// Path validation mirrors `read-photo-file` (ext allowlist, no symlinks,
-// 30 MB cap, real on-disk file) — done up front so we don't seed the
-// allowlist with anything we wouldn't read anyway.
-//
-// `maxFiles` mirrors `open-photos` so the renderer can cap by available
-// slot capacity. The hard cap (PHOTO_OPEN_HARD_CAP) still applies as a
-// floor of last resort against a renderer that sends `Infinity`.
-safeHandle('read-clipboard-photos', async (event, maxFiles) => {
+// Path validation is that of `read-photo-file` (`lib/photoFiles.js`), done up
+// front so we don't seed the allowlist with anything we wouldn't read anyway.
+// Every other path is in `rejected`, also those above the limit.
+safeHandle('read-clipboard-photos', async () => {
   const rawPaths = readClipboardFilePaths();
   if (rawPaths.length > 0) {
-    const requested = (typeof maxFiles === 'number' && maxFiles > 0)
-      ? Math.min(maxFiles, PHOTO_OPEN_HARD_CAP)
-      : PHOTO_OPEN_HARD_CAP;
     const accepted = [];
     const rejected = [];
     for (const raw of rawPaths) {
-      if (accepted.length >= requested) break;
       if (typeof raw !== 'string' || !raw || raw.length > MAX_USER_PATH_LEN) {
-        rejected.push({ path: raw, reason: 'invalid' });
+        rejected.push({ path: raw, reason: 'unreadable' });
         continue;
       }
       let abs;
-      try { abs = path.resolve(raw); } catch { rejected.push({ path: raw, reason: 'invalid' }); continue; }
+      try { abs = path.resolve(raw); } catch { rejected.push({ path: raw, reason: 'unreadable' }); continue; }
       // UNC / device-namespace gate. Must run BEFORE lstat — on Windows,
       // `fs.lstatSync('\\\\attacker\\share\\x.jpg')` triggers the SMB
       // redirector, leaking the user's NTLMv2 hash to the attacker
       // regardless of whether the eventual read succeeds. A clipboard
       // payload from a hostile app (RDP clipboard sync, malicious browser
       // ext, Total Commander plugin) is an entirely realistic source.
-      if (!isSafeStartDir(abs)) { rejected.push({ path: raw, reason: 'invalid' }); continue; }
-      const ext = path.extname(abs).toLowerCase();
-      if (!ALLOWED_PHOTO_EXTS.has(ext)) {
-        rejected.push({ path: raw, reason: 'unsupported-type' });
-        continue;
-      }
-      let lst;
-      try { lst = fs.lstatSync(abs); } catch { rejected.push({ path: raw, reason: 'not-found' }); continue; }
-      if (lst.isSymbolicLink()) { rejected.push({ path: raw, reason: 'symlink' }); continue; }
-      if (!lst.isFile()) { rejected.push({ path: raw, reason: 'not-file' }); continue; }
-      // 20 MB matches the renderer's `isValidImageFile` filter and the OPFS
-      // session ceiling. The 30 MB headroom on `read-photo-file` exists for
-      // older import paths; here, accepting a 25 MB file would just have it
-      // silently filtered out by the renderer's filter with no user
-      // feedback. Aligning at 20 MB keeps the count in the toast honest.
-      if (lst.size > 20 * 1024 * 1024) { rejected.push({ path: raw, reason: 'too-large' }); continue; }
+      if (!isSafeStartDir(abs)) { rejected.push({ path: raw, reason: 'unreadable' }); continue; }
+      const { refused } = inspectPhotoFile(abs);
+      if (refused) { rejected.push({ path: raw, reason: refused }); continue; }
+      if (accepted.length >= MAX_PHOTOS_AT_ONCE) { rejected.push({ path: raw, reason: 'too-many' }); continue; }
       accepted.push(abs);
     }
     // Merge into the allowlist — do NOT clear first. `open-photos` clears
@@ -1027,7 +1091,7 @@ safeHandle('read-clipboard-photos', async (event, maxFiles) => {
     // fire while a previous batch's `read-photo-file` calls are still in
     // flight. Clearing here would invalidate those in-flight reads and
     // surface as a spurious "File not in allowlist" partial failure. The
-    // set is bounded by PHOTO_OPEN_HARD_CAP per batch and entries are
+    // set is bounded by MAX_PHOTOS_AT_ONCE per batch and entries are
     // cheap; drop normalize-failures into `rejected` instead of silently
     // mismatching the returned `accepted` array with what's reachable.
     const finalAccepted = [];
@@ -1036,7 +1100,7 @@ safeHandle('read-clipboard-photos', async (event, maxFiles) => {
         photoOpenAllowlist.add(normalizePathKey(p));
         finalAccepted.push(p);
       } catch (err) {
-        rejected.push({ path: p, reason: 'normalize-failed' });
+        rejected.push({ path: p, reason: 'unreadable' });
       }
     }
     return { kind: 'paths', paths: finalAccepted, rejected };
@@ -1048,14 +1112,17 @@ safeHandle('read-clipboard-photos', async (event, maxFiles) => {
     const img = clipboard.readImage();
     if (img && !img.isEmpty()) {
       const png = img.toPNG();
-      // 20 MB ceiling matches the renderer's `isValidImageFile` so a paste
-      // accepted here never silently disappears from the user's count, and
-      // a screenshot of a 30k-monitor wall can't spike main's memory.
-      if (png && png.length > 0 && png.length <= 20 * 1024 * 1024) {
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const name = `pasted-${stamp}.png`;
+      // Refused by name instead of "nothing to paste": a copied photo easily
+      // gets this big as a PNG.
+      if (png && png.length > MAX_PHOTO_BYTES) {
+        return { kind: 'paths', paths: [], rejected: [{ path: name, reason: 'too-large' }] };
+      }
+      if (png && png.length > 0) {
         return {
           kind: 'image',
-          name: `pasted-${stamp}.png`,
+          name,
           mimeType: 'image/png',
           base64: png.toString('base64'),
         };
@@ -1140,10 +1207,14 @@ safeHandle('save-kml', async (event, kmlText, fileName, defaultDir, competitionI
 /**
  * Open one modal "paste your map key" window; `options` are those of
  * `buildTokenDialogHtml` that differ between the providers, plus its height.
- * The renderer reads the saved keys on start-up.
+ * `title` and `hintHtml` are functions of the menu translations, so that no text of
+ * the window can stay in one language (the English hint did, 2026-12-29).
+ * The renderer reads the saved keys on start-up; Photo Placement is also told about
+ * a new Mapbox token while it is open (see `set-config`).
  */
-function showTokenDialog({ height, configKey, ...texts }) {
-  const t = menuTranslations[currentMenuLocale] || menuTranslations.cs;
+function showTokenDialog({ height, configKey, title, hintHtml, ...rest }) {
+  const lang = Object.hasOwn(menuTranslations, currentMenuLocale) ? currentMenuLocale : 'cs';
+  const t = menuTranslations[lang];
   const inputWindow = new BrowserWindow({
     width: 520,
     height,
@@ -1160,10 +1231,14 @@ function showTokenDialog({ height, configKey, ...texts }) {
   });
 
   const html = buildTokenDialogHtml({
-    ...texts,
+    ...rest,
+    lang,
+    title: title(t),
+    hintHtml: hintHtml(t),
     configKey,
     currentToken: getConfigValue(configKey) || '',
     nonce: newCspNonce(),
+    buttons: { save: t.tokenSave, cancel: t.tokenCancel },
     messages: { saveFailed: t.tokenSaveFailed, bridgeMissing: t.tokenBridgeMissing },
   });
 
@@ -1177,13 +1252,13 @@ function showTokenDialog({ height, configKey, ...texts }) {
   inputWindow.setMenu(null);
 }
 
-// Mapbox access token (satellite imagery).
+// Mapbox access token. Optional: it only adds the Mapbox maps to the ESRI ones.
 function showMapboxTokenDialog() {
   showTokenDialog({
     height: 320,
     configKey: 'mapboxToken',
-    title: 'Mapbox Access Token',
-    hintHtml: 'Required for satellite imagery. Get a free token at <a id="link">mapbox.com</a>',
+    title: (t) => t.mapboxDialogTitle,
+    hintHtml: (t) => t.mapboxDialogHintHtml,
     linkUrl: 'https://mapbox.com',
     placeholder: 'pk.eyJ1Ijo...',
   });
@@ -1195,16 +1270,20 @@ function showMapyTokenDialog() {
   showTokenDialog({
     height: 340,
     configKey: 'mapyToken',
-    title: 'Mapy.cz API Key',
-    hintHtml: 'Enables Czech street/aerial maps (dense village-level labels). Register a free key at <a id="link">developer.mapy.com</a>.',
+    title: (t) => t.mapyDialogTitle,
+    hintHtml: (t) => t.mapyDialogHintHtml,
     linkUrl: 'https://developer.mapy.com/en/rest-api-mapy-com/',
     placeholder: 'your-mapy-api-key',
   });
 }
 
-// Menu translations
+// Texts of the menu and of the windows for the map keys. A name ending in `Html` goes
+// into the page as it is; its <a id="link"> opens the provider's page.
 const menuTranslations = {
   en: {
+    // Kinds of files offered in the window for choosing photos.
+    photos: 'Photos (JPG, PNG)',
+    allFiles: 'All files',
     navigation: 'Navigation',
     home: 'Home',
     photoHelper: 'Photo Editor',
@@ -1221,6 +1300,12 @@ const menuTranslations = {
     settings: 'Settings',
     mapboxToken: 'Mapbox Token...',
     mapyToken: 'Mapy.cz API Key...',
+    mapboxDialogTitle: 'Mapbox access token',
+    mapboxDialogHintHtml: 'Optional. The ESRI maps, satellite included, work without it; a token only adds the Mapbox maps. You can get one for free at <a id="link">mapbox.com</a>.',
+    mapyDialogTitle: 'Mapy.cz API key',
+    mapyDialogHintHtml: 'Adds the Czech maps, basic and aerial, with detailed names of villages. You can register a key for free at <a id="link">developer.mapy.com</a>.',
+    tokenSave: 'Save',
+    tokenCancel: 'Cancel',
     tokenSaveFailed: 'The key could not be saved. Check the free disk space and try again.',
     tokenBridgeMissing: 'The key cannot be saved right now. Restart the app and try again.',
     help: 'Help',
@@ -1228,6 +1313,8 @@ const menuTranslations = {
     aboutDetail: 'Desktop application for FAI Rally Flying competitions.'
   },
   cs: {
+    photos: 'Fotky (JPG, PNG)',
+    allFiles: 'Všechny soubory',
     navigation: 'Navigace',
     home: 'Domů',
     photoHelper: 'Foto editor',
@@ -1244,6 +1331,12 @@ const menuTranslations = {
     settings: 'Nastavení',
     mapboxToken: 'Mapbox Token...',
     mapyToken: 'Mapy.cz API klíč...',
+    mapboxDialogTitle: 'Přístupový token Mapbox',
+    mapboxDialogHintHtml: 'Nepovinné. Mapy ESRI včetně satelitní fungují i bez tokenu, token jen přidá mapy Mapbox. Zdarma ho získáte na <a id="link">mapbox.com</a>.',
+    mapyDialogTitle: 'Mapy.cz API klíč',
+    mapyDialogHintHtml: 'Přidá české mapy, základní a leteckou, s podrobnými názvy obcí. Klíč si zdarma zaregistrujete na <a id="link">developer.mapy.com</a>.',
+    tokenSave: 'Uložit',
+    tokenCancel: 'Zrušit',
     tokenSaveFailed: 'Klíč se nepodařilo uložit. Zkontrolujte volné místo na disku a zkuste to znovu.',
     tokenBridgeMissing: 'Klíč teď nelze uložit. Restartujte aplikaci a zkuste to znovu.',
     help: 'Nápověda',
@@ -1401,6 +1494,7 @@ function createMenu(locale = 'cs') {
 
 // This method will be called when Electron has finished initialization
 app.whenReady().then(async () => {
+  if (!isOnlyInstance) return;
   // Clear disk cache in dev so rebuilt files are always loaded fresh
   if (isDev) {
     const { session } = require('electron');

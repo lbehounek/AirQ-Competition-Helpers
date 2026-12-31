@@ -10,7 +10,7 @@ import { LayoutModeProvider, useLayoutMode } from '../contexts/LayoutModeContext
 
 // The four contexts sit above every photo component. Before this WP each
 // provider handed out a brand-new value object (and brand-new `t`,
-// `generateLabel`, `getCanvasSize`, `layoutConfig`) on every one of ITS
+// `setLabeling`, `getCanvasSize`, `layoutConfig`) on every one of ITS
 // renders, which invalidated every downstream useMemo/useCallback and every
 // React.memo in the tree. These tests pin the identities, and — just as
 // importantly — pin that the values still CHANGE when they are supposed to.
@@ -123,14 +123,14 @@ describe('AspectRatioContext memoization', () => {
 });
 
 describe('LabelingContext memoization', () => {
-  it('keeps the value object, setLabeling and generateLabel stable across parent re-renders', () => {
+  it('keeps the value object and setLabeling stable across parent re-renders', () => {
     const probe = makeProbe();
     function Consumer() {
       const value = useLabeling();
       useEffect(() => {
-        probe.record({ value, setLabeling: value.setLabeling, generateLabel: value.generateLabel });
+        probe.record({ value, setLabeling: value.setLabeling });
       });
-      return <div data-testid="label">{value.generateLabel(0)}</div>;
+      return <div data-testid="label">{value.currentLabeling.id}</div>;
     }
 
     render(
@@ -144,7 +144,6 @@ describe('LabelingContext memoization', () => {
 
     expect(probe.identities('value')).toBe(1);
     expect(probe.identities('setLabeling')).toBe(1);
-    expect(probe.identities('generateLabel')).toBe(1);
   });
 
   it('publishes a new value when the labeling changes, and stays locked in precision', () => {
@@ -153,7 +152,7 @@ describe('LabelingContext memoization', () => {
     function Consumer() {
       const value = useLabeling();
       useEffect(() => { ctx = value; probe.record({ value }); });
-      return <div data-testid="label">{value.generateLabel(0)}</div>;
+      return <div data-testid="label">{value.currentLabeling.id}</div>;
     }
 
     render(<LabelingProvider><Consumer /></LabelingProvider>);

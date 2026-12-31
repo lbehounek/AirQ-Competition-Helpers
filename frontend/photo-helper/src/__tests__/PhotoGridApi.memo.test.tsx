@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, fireEvent, cleanup, act, waitFor } from '@testing-library/react';
 import { PhotoGridApi } from '../components/PhotoGridApi';
 import { serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
 import { makeCanvasState } from './support/testHelpers';
@@ -63,11 +63,6 @@ vi.mock('../contexts/AspectRatioContext', () => ({
   useAspectRatio: () => RATIO,
 }));
 
-const LABELING = { generateLabel: (index: number, offset = 0) => String.fromCharCode(65 + index + offset) };
-vi.mock('../contexts/LabelingContext', () => ({
-  useLabeling: () => LABELING,
-}));
-
 let gridImplRenders = 0;
 const LAYOUT = {
   layoutMode: 'landscape' as const,
@@ -102,7 +97,7 @@ function set(photos: ApiPhoto[]): ApiPhotoSet {
 function makeDataTransfer(initial: Record<string, string> = {}, files: File[] = []): DataTransfer {
   const store = new Map<string, string>(Object.entries(initial));
   return {
-    types: [...store.keys()],
+    types: [...store.keys(), ...(files.length > 0 ? ['Files'] : [])],
     files: files as unknown as FileList,
     items: files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file })),
     getData: (mime: string) => store.get(mime) ?? '',
@@ -118,6 +113,8 @@ function baseProps(overrides: Partial<GridProps> = {}): GridProps {
   return {
     photoSet: set([photo('a'), photo('b'), photo('c')]),
     setKey: 'set1',
+    labels: [...'ABCDEFGHI'],
+    labelMode: 'track',
     onPhotoUpdate: vi.fn(),
     onPhotoRemove: vi.fn(),
     onPhotoClick: vi.fn(),
@@ -272,9 +269,8 @@ describe('PhotoGridApi preserved behaviours', () => {
 
   it('the "No photo" affordance appears only on the first empty turning-point slot', () => {
     const onAddPlaceholder = vi.fn();
-    const customLabels = ['SP', 'TP1', 'FP'];
     const { getAllByText } = render(
-      <PhotoGridApi {...baseProps({ onAddPlaceholder, customLabels })} />,
+      <PhotoGridApi {...baseProps({ onAddPlaceholder, labels: ['SP', 'TP1', 'FP'], labelMode: 'turningpoint' })} />,
     );
 
     const buttons = getAllByText('photo.addNoPhoto');
@@ -285,7 +281,7 @@ describe('PhotoGridApi preserved behaviours', () => {
     expect(onAddPlaceholder).toHaveBeenCalledWith(3);
   });
 
-  it('does not show the "No photo" affordance in track mode (no customLabels)', () => {
+  it('does not show the "No photo" affordance in track mode', () => {
     const { queryByText } = render(<PhotoGridApi {...baseProps({ onAddPlaceholder: vi.fn() })} />);
     expect(queryByText('photo.addNoPhoto')).toBeNull();
   });
@@ -300,10 +296,10 @@ describe('PhotoGridApi preserved behaviours', () => {
     const dropzone = container.querySelectorAll('.MuiPaper-root')[1].firstElementChild!;
     const file = new File(['x'], 'x.jpg', { type: 'image/jpeg' });
 
-    await act(async () => {
-      fireEvent.drop(dropzone, { dataTransfer: makeDataTransfer({}, [file]) });
-    });
+    fireEvent.drop(dropzone, { dataTransfer: makeDataTransfer({}, [file]) });
+    await waitFor(() => { expect(onFilesDropped).toHaveBeenCalled(); });
 
+    // Once: the slot around the drop zone used to take the same files again (2026-12-29).
     expect(onFilesDropped).toHaveBeenCalledTimes(1);
     expect(onFilesDropped.mock.calls[0][0][0].name).toBe('x.jpg');
   });
@@ -341,35 +337,58 @@ describe('PhotoGridApi preserved behaviours', () => {
     expect(electronImport.pickPhotos).toHaveBeenCalledTimes(1);
     // The picker is handed the STABLE wrapper, not the raw prop; invoking it
     // has to reach the caller's spy.
-    const [, forwarded] = electronImport.pickPhotos.mock.calls[0] as unknown as [number, (files: File[]) => void];
+    const [forwarded] = electronImport.pickPhotos.mock.calls[0] as unknown as [(files: File[]) => void];
     forwarded([new File(['x'], 'x.jpg', { type: 'image/jpeg' })]);
     expect(onFilesDropped).toHaveBeenCalledTimes(1);
   });
 });
 
+describe('PhotoGridApi labels', () => {
+  it('a long file name does not widen its column, so the sheet fits a phone (2026-12-29)', () => {
+    render(<PhotoGridApi {...baseProps()} />);
+    // jsdom has no layout. A column of plain `1fr` is never narrower than its content,
+    // and the name is one line: at 320 px the page was 1103 px wide.
+    const css = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).map(rule => rule.cssText).join('\n');
+    const columns = css.match(/grid-template-columns: *([^;}]+)/)?.[1];
+    expect(columns).toMatch(/^repeat\(3, *minmax\(0(px)?, *1fr\)\)$/);
+  });
+
+  it('shows the given label in every cell, also the empty ones, and nothing where none is given', () => {
+    // UX-N02 2026-12-29: the grid used to count `A B C` itself and so showed other
+    // letters than the PDF.
+    const { container } = render(
+      <PhotoGridApi {...baseProps({ photoSet: set([photo('a')]), labels: ['Q', 'R'] })} />,
+    );
+    const cells = [...container.querySelectorAll('.MuiPaper-root')].map(cell => cell.textContent);
+    expect(cells[1]).toContain('R');
+    expect(cells[2]).not.toMatch(/[A-Z]$/);
+    expect(container.textContent).not.toContain('C');
+  });
+});
+
 describe('PhotoGridApi memo comparator', () => {
-  it('skips the render when customLabels is a fresh array of the SAME strings', () => {
-    const shared = baseProps({ customLabels: ['SP', 'TP1', 'FP'] });
+  it('skips the render when labels is a fresh array of the SAME strings', () => {
+    const shared = baseProps({ labels: ['SP', 'TP1', 'FP'] });
     const { rerender } = render(<PhotoGridApi {...shared} />);
     const rendersAfterMount = gridImplRenders;
 
     // Everything identical except a brand-new labels array — exactly what
     // TurningPointLayout produced before it memoized `generateTurningPointLabels`.
-    rerender(<PhotoGridApi {...shared} customLabels={['SP', 'TP1', 'FP']} />);
+    rerender(<PhotoGridApi {...shared} labels={['SP', 'TP1', 'FP']} />);
     expect(gridImplRenders).toBe(rendersAfterMount);
   });
 
   it('re-renders when a label actually changes', () => {
-    const shared = baseProps({ customLabels: ['SP', 'TP1', 'FP'] });
+    const shared = baseProps({ labels: ['SP', 'TP1', 'FP'] });
     const { rerender } = render(<PhotoGridApi {...shared} />);
     const rendersAfterMount = gridImplRenders;
 
-    rerender(<PhotoGridApi {...shared} customLabels={['SP', 'TP2', 'FP']} />);
+    rerender(<PhotoGridApi {...shared} labels={['SP', 'TP2', 'FP']} />);
     expect(gridImplRenders).toBeGreaterThan(rendersAfterMount);
   });
 
   it('re-renders when any non-label prop changes identity', () => {
-    const shared = baseProps({ customLabels: ['SP', 'TP1', 'FP'] });
+    const shared = baseProps({ labels: ['SP', 'TP1', 'FP'] });
     const { rerender } = render(<PhotoGridApi {...shared} />);
     const rendersAfterMount = gridImplRenders;
 

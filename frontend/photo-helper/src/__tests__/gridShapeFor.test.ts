@@ -42,12 +42,20 @@ describe('gridShapeFor', () => {
     });
   });
 
+  // LPH-25, 2026-12-29: precision turning points end at nine, in both layouts.
+  it('has no tenth slot when the set may hold only nine', () => {
+    for (const count of [0, 9, 10, 12]) {
+      expect(gridShapeFor(count, 'landscape', 9)).toEqual({ slots: 9, columns: 3 });
+      expect(gridShapeFor(count, 'portrait', 9)).toEqual({ slots: 9, columns: 2 });
+    }
+  });
+
   // The whole point of making this discipline-neutral. `rallyGridFor` returned
   // `undefined` for precision, so precision fell back to a fixed 9-slot 3×3
   // while the PDF printed the same set as 5×2 — the 10th photo was invisible on
-  // screen and present on paper. FAI precision allows up to 10 photos, and the
-  // layout switch warns-then-permits a full portrait set moving to landscape,
-  // so a 10-photo precision landscape set is reachable in normal use.
+  // screen and present on paper. A precision track sheet takes 10 photos in
+  // portrait, and the layout switch warns-then-permits moving it to landscape, so a
+  // 10-photo precision landscape set is reachable in normal use.
   describe('discipline neutrality', () => {
     it('gives precision the same 5×2 the PDF prints for a 10-photo landscape set', () => {
       expect(gridShapeFor(10, 'landscape')).toEqual({ slots: 10, columns: 5 });

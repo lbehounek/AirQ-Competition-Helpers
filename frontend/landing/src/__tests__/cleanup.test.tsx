@@ -118,6 +118,8 @@ describe('start page clean-up', () => {
 
   it('names what will be deleted and deletes only after confirmation', async () => {
     await openPage([await seed('open', 60, 60), await seed('stale', 60, 45, 7)], 'open')
+    // Every button has an icon; these two were the only ones without (2026-12-29).
+    for (const label of [/^Clean up/, /^Dismiss/]) expect(button(label)?.querySelector('svg')).toBeTruthy()
     await click(/^Clean up/)
     const text = dialog()?.textContent ?? ''
     expect(text).toContain('Name stale')

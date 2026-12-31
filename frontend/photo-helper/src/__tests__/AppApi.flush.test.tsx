@@ -23,9 +23,8 @@ import type { ApiPhoto } from '../types/api';
 
 // `vi.mock` factories are hoisted above every const in the file, so the spies
 // they close over have to be hoisted with them.
-const { flushPersistence, flushPendingEditorPicks } = vi.hoisted(() => ({
+const { flushPersistence } = vi.hoisted(() => ({
   flushPersistence: vi.fn(async () => null),
-  flushPendingEditorPicks: vi.fn(async () => {}),
 }));
 
 /** Competition currently returned by the mocked hook; swapped to drive a switch. */
@@ -68,16 +67,10 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
-    setCandidateFlag: vi.fn(), setCandidateLabel: vi.fn(), setCandidateFilename: vi.fn(),
-    updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
+    setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(),
+    deleteCandidates: vi.fn(),
     flushPersistence,
   }),
-}));
-
-vi.mock('../handoff/editorPicksWriter', () => ({
-  buildEditorPicks: () => [],
-  scheduleWriteEditorPicks: vi.fn(),
-  flushPendingEditorPicks,
 }));
 
 // Directory resolution: `competitions/{id}/photos`, keyed by path exactly like
@@ -93,7 +86,7 @@ vi.mock('@airq/shared-storage', async (importOriginal) => ({
   }),
 }));
 
-vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));
+vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => async () => true }));
 vi.mock('../hooks/useClipboardPaste', () => ({
   useClipboardPaste: () => ({ pasteError: null, clearPasteError: vi.fn() }),
 }));
@@ -107,7 +100,7 @@ vi.mock('../contexts/AspectRatioContext', async (importOriginal) => ({
 }));
 vi.mock('../contexts/LabelingContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/LabelingContext')>()),
-  useLabeling: () => ({ generateLabel: (i: number) => String.fromCharCode(65 + i) }),
+  useLabeling: () => ({ currentLabeling: { id: 'letters' } }),
 }));
 vi.mock('../contexts/LayoutModeContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/LayoutModeContext')>()),
@@ -145,6 +138,7 @@ vi.mock('../onboarding/photoHelperTour', () => ({
   markTourSeen: vi.fn(),
 }));
 
+import { competitionTab } from '@airq/shared-storage';
 import AppApi from '../AppApi';
 
 /** A step in the bar at the top. */
@@ -173,14 +167,13 @@ afterEach(() => {
 });
 
 describe('AppApi — last-chance drains', () => {
-  it('flushes persistence and the editor picks on pagehide', async () => {
+  it('flushes persistence on pagehide', async () => {
     render(<AppApi />);
     expect(flushPersistence).not.toHaveBeenCalled();
 
     await act(async () => { window.dispatchEvent(new Event('pagehide')); });
 
     expect(flushPersistence).toHaveBeenCalledTimes(1);
-    expect(flushPendingEditorPicks).toHaveBeenCalledTimes(1);
   });
 
   it('flushes when the page is hidden, but not when it becomes visible', async () => {
@@ -195,7 +188,6 @@ describe('AppApi — last-chance drains', () => {
     setVisibility('hidden');
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(flushPersistence).toHaveBeenCalledTimes(1);
-    expect(flushPendingEditorPicks).toHaveBeenCalledTimes(1);
   });
 
   it('stops flushing once unmounted', async () => {
@@ -275,5 +267,21 @@ describe('AppApi — candidate dirs across a competition switch', () => {
     // would not pass: B's candidates do reach the tray with B's dir.
     expect(trayRenders.some(r =>
       r.dirPath === '/competitions/comp-B/photos' && r.ids.join() === 'b1,b2')).toBe(true);
+  });
+});
+
+// STO-09, 2026-12-29: the same competition open in a second tab was overwritten.
+describe('AppApi — another tab takes the competition over', () => {
+  it('saves everything first and agrees only when all of it is stored', async () => {
+    const onHandOver = vi.spyOn(competitionTab, 'onHandOver');
+    render(<AppApi />);
+    const save = onHandOver.mock.lastCall![0];
+    vi.clearAllMocks();
+
+    await expect(save()).resolves.toBe(true);
+    expect(flushPersistence).toHaveBeenCalledTimes(1);
+
+    flushPersistence.mockResolvedValueOnce({ sessionFailed: true, photos: [] } as never);
+    await expect(save()).resolves.toBe(false);
   });
 });

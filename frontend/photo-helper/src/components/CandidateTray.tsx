@@ -21,6 +21,7 @@ import {
   IconButton,
   Switch,
   FormControlLabel,
+  Snackbar,
   Tooltip,
   Button,
 } from '@mui/material';
@@ -35,11 +36,10 @@ import {
   KeyboardDoubleArrowRight,
   DeleteOutlined,
 } from '@mui/icons-material';
-import { useDropzone } from 'react-dropzone';
 import { useTheme, alpha } from '@mui/material/styles';
 import { CandidateThumbImage } from './CandidateThumbImage';
 import { useI18n } from '../contexts/I18nContext';
-import { isValidImageFile } from '../utils/imageProcessing';
+import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { filterCandidates, countByFlag } from '../utils/candidateFilter';
 import { isPickFlag } from '@airq/shared-handoff';
 import { parseDragPayload, serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
@@ -55,7 +55,7 @@ const SHOW_CANDIDATE_FLAG_UI = false;
 
 export interface CandidateTrayProps {
   photos: ApiPhoto[];
-  onAddFiles: (files: File[]) => void;
+  onAddFiles: OnPhotoFiles;
   onPhotoClick: (photo: ApiPhoto) => void;
   onSetFlag: (photoId: string, flag: CandidateFlag) => void;
   onDelete: (photoId: string) => void;
@@ -73,7 +73,7 @@ export interface CandidateTrayProps {
    * dataTransfer payload. If the payload is a slot drop, AppApi demotes it.
    */
   onSlotDroppedIn: (payload: { setKey: 'set1' | 'set2'; photoId: string }) => void;
-  /** Hide "Send to Set 2" in the context menu (precision-track single-set mode). */
+  /** Hide "Send to Set 2" in the context menu (precision has a single set, in both modes). */
   hideSet2?: boolean;
   /**
    * Competition photos dir (`competitions/{compId}/photos`); tray thumbs are
@@ -124,22 +124,24 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
   const counts = useMemo(() => countByFlag(photos), [photos]);
 
   // Outer drop zone — accepts native file drops AND slot-photo drags.
-  // `noClick: true` is required when the tray is populated so MUI Buttons
+  // A populated tray must not open on a click, so that MUI Buttons
   // inside the dropzone (e.g. flag toggles) don't open the file picker on
   // every click. We expose `open()` and wire it explicitly to the "Add more"
   // Button below (PR #62 review C2: spreading rootProps onto the Button while
   // noClick was true made the Button click a no-op).
-  const { getRootProps, getInputProps, isDragActive, open: openFilePicker } = useDropzone({
-    accept: {
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/png': ['.png'],
-    },
-    noClick: photos.length > 0,
-    onDrop: (accepted) => {
-      const valid = accepted.filter((f) => isValidImageFile(f));
-      if (valid.length > 0) onAddFiles(valid);
-    },
-  });
+  const { getZoneProps, getInputProps, isDragActive, open: openFilePicker, importError, clearImportError } =
+    usePhotoDropZone(onAddFiles, { clickOpens: photos.length === 0 });
+
+  /** The native window did not open; without a word the button would look broken. */
+  const importErrorToast = (
+    <Snackbar
+      open={Boolean(importError)}
+      autoHideDuration={8000}
+      onClose={clearImportError}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      message={importError ?? ''}
+    />
+  );
 
   // Native HTML5 drag events for slot→tray transfers. react-dropzone owns the
   // file-drop path; we layer our intra-app slot/tray transfer protocol on top.
@@ -177,11 +179,11 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
   // the JSX `{...getRootProps()}` spread was followed by explicit
   // `onDragOver`/`onDrop` props that OVERRODE dropzone's handlers — native
   // drops were dead despite `t('candidates.emptyHint')` promising they'd work.
-  // Passing handlers through `getRootProps({...})` chains them: our handler
+  // Passing handlers through `getZoneProps({...})` chains them: our handler
   // runs first (for the internal `application/x-airq-photo` payload), then
   // react-dropzone's runs (for native files; idempotent preventDefault is
   // harmless). See react-dropzone `composeEventHandlers`.
-  const rootProps = getRootProps({
+  const rootProps = getZoneProps({
     onDragOver: handleDragOver,
     onDragLeave: handleDragLeave,
     onDrop: handleDrop,
@@ -196,6 +198,8 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
   if (photos.length === 0) {
     const active = isDragActive || dropActive;
     return (
+      <>
+      {importErrorToast}
       <Paper
         {...rootProps}
         elevation={1}
@@ -222,10 +226,13 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
           {t('candidates.emptyHint')}
         </Typography>
       </Paper>
+      </>
     );
   }
 
   return (
+    <>
+    {importErrorToast}
     <Paper
       {...rootProps}
       elevation={1}
@@ -361,6 +368,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
         </Box>
       )}
     </Paper>
+    </>
   );
 };
 

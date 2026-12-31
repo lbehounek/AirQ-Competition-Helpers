@@ -7,7 +7,6 @@ import {
   clearAllCandidates,
   updateCandidateCanvasState,
   routeImportedPickIntoSets,
-  reconcilePlacedToDesiredSet,
 } from '../utils/candidateTransitions';
 import type { ApiPhoto, ApiPhotoSession, ApiPhotoSet, CandidateFlag } from '../types/api';
 import { makeCanvasState } from './support/testHelpers';
@@ -149,6 +148,23 @@ describe('promoteCandidateToSlot', () => {
     const next = promoteCandidateToSlot(session, 'c1', 'set1', 9);
     expect(next.sets.set1.photos).toHaveLength(10);
     expect(next.sets.set1.photos[9].id).toBe('c1');
+  });
+});
+
+describe('LPH-25 (2026-12-29): a map photo returning to the tray keeps its category', () => {
+  // As a plain 'pick' it was not counted among the turning points missing on the sheet.
+  it.each([['turningpoint', 'pick-turning'], ['track', 'pick-track']] as const)('%s', (mode, flag) => {
+    const session = { ...makeSession([makePhoto('pm-1'), makePhoto('own')], [], [makePhoto('c1')]), mode };
+    const flagOf = (s: ApiPhotoSession, id: string) => s.candidates?.photos.find(p => p.id === id)?.flag;
+    expect(flagOf(demoteSlotToCandidate(session, 'set1', 'pm-1'), 'pm-1')).toBe(flag);
+    expect(flagOf(promoteCandidateToSlot(session, 'c1', 'set1', 0), 'pm-1')).toBe(flag);
+    expect(flagOf(demoteSlotToCandidate(session, 'set1', 'own'), 'own')).toBe('pick');
+    expect(flagOf(promoteCandidateToSlot(session, 'c1', 'set1', 1), 'own')).toBe('pick');
+  });
+
+  it('taken off a track sheet because the map made it a turning point: waits as a turning point (2026-12-29)', () => {
+    const session = { ...makeSession([makePhoto('pm-1')], [], []), mode: 'track' as const, mapNotMeasured: ['pm-1'] };
+    expect(demoteSlotToCandidate(session, 'set1', 'pm-1').candidates?.photos[0].flag).toBe('pick-turning');
   });
 });
 
@@ -330,7 +346,7 @@ describe('candidate helpers handle undefined session.candidates (legacy)', () =>
 describe('routeImportedPickIntoSets', () => {
   // Builds a session with explicit mode + optional discipline buckets so we
   // can exercise the active-vs-inactive routing branches. Track-landscape
-  // capacity is 9; turning-point is 10 (see getGridCapacity).
+  // capacity is 9; turning-point is 10, in precision 9 (see getGridCapacity).
   function makeRouteSession(opts: {
     mode: 'track' | 'turningpoint';
     sets?: { set1: ApiPhoto[]; set2: ApiPhoto[] };
@@ -436,6 +452,17 @@ describe('routeImportedPickIntoSets', () => {
     const full = makeRouteSession({ mode: 'turningpoint', sets: { set1: fill(10, 's'), set2: [] } });
     const eleventh = routeImportedPickIntoSets(full, makePhoto('pm-11', { flag: 'pick-turning' as CandidateFlag }), 'turningpoint', false);
     expect(eleventh.placement).toBe('set2');
+  });
+
+  it('LPH-25 (2026-12-29): precision turning points end at 9 — the 10th waits in the tray', () => {
+    for (const mode of ['turningpoint', 'track'] as const) { // shown, and hidden behind the track sheets
+      const turning = { set1: fill(9, 's'), set2: [] };
+      const session = makeRouteSession(mode === 'turningpoint' ? { mode, sets: turning } : { mode, setsTurning: turning });
+      const pick = makePhoto('pm-10', { flag: 'pick-turning' as CandidateFlag });
+      const { session: next, placement } = routeImportedPickIntoSets(session, pick, 'turningpoint', true);
+      expect(placement).toBe('tray');
+      expect(next.candidates?.photos.map(p => p.id)).toEqual(['pm-10']);
+    }
   });
 
   it('precision is single-set: overflow from a full set1 goes to the tray, never set2', () => {
@@ -563,147 +590,5 @@ describe('routeImportedPickIntoSets', () => {
     expect(next.setsTurning?.set2.photos.map(p => p.id)).toEqual(['pm-tp']);
     expect(next.setsTurning?.set2.photos[0].url).toBe('');
     expect(revokeUrl).toBe('blob:pm-tp');
-  });
-});
-
-describe('reconcilePlacedToDesiredSet', () => {
-  // Active-discipline session: session.sets IS the discipline's live sheets.
-  function makeActiveSession(opts: {
-    mode?: 'track' | 'turningpoint';
-    set1?: ApiPhoto[];
-    set2?: ApiPhoto[];
-    candidates?: ApiPhoto[];
-    layoutMode?: 'portrait' | 'landscape';
-  }): ApiPhotoSession {
-    const base: ApiPhotoSession = {
-      id: 'sess-1',
-      version: 1,
-      createdAt: '2026-05-31T00:00:00Z',
-      updatedAt: '2026-05-31T00:00:00Z',
-      mode: opts.mode ?? 'track',
-      competition_name: 'Test',
-      sets: {
-        set1: { title: 'S1', photos: opts.set1 ?? [] },
-        set2: { title: 'S2', photos: opts.set2 ?? [] },
-      },
-      candidates: { photos: opts.candidates ?? [] },
-    };
-    // Conditional assignment keeps `layoutMode` absent (not `undefined`) when
-    // unset — `getGridCapacity` treats absent as the legacy landscape default.
-    if (opts.layoutMode) base.layoutMode = opts.layoutMode;
-    return base;
-  }
-
-  const fillR = (n: number, prefix: string) =>
-    Array.from({ length: n }, (_, i) => makePhoto(`${prefix}${i + 1}`));
-
-  it('moves a placed pick set1 → set2 when the break says so, preserving its state', () => {
-    const p = makePhoto('pm-x');
-    p.label = 'TP3';
-    p.canvasState = { ...p.canvasState, brightness: 0.7 };
-    const session = makeActiveSession({ set1: [makePhoto('a'), p, makePhoto('b')], set2: [] });
-
-    const { session: next, moved } = reconcilePlacedToDesiredSet(session, 'pm-x', 'set2', false);
-
-    expect(moved).toBe(true);
-    // Removed from set1 (others keep order), appended to set2.
-    expect(next.sets.set1.photos.map(q => q.id)).toEqual(['a', 'b']);
-    expect(next.sets.set2.photos.map(q => q.id)).toEqual(['pm-x']);
-    // Editor-owned state survives the move.
-    expect(next.sets.set2.photos[0].label).toBe('TP3');
-    expect(next.sets.set2.photos[0].canvasState.brightness).toBe(0.7);
-    // Active bucket mirrored.
-    expect(next.setsTrack?.set2.photos.map(q => q.id)).toEqual(['pm-x']);
-    expect(next.version).toBe(session.version + 1);
-  });
-
-  it('is a no-op (same ref) when the pick is already in the desired sheet', () => {
-    const p = makePhoto('pm-x');
-    const session = makeActiveSession({ set1: [p], set2: [] });
-    const { session: next, moved } = reconcilePlacedToDesiredSet(session, 'pm-x', 'set1', false);
-    expect(moved).toBe(false);
-    expect(next).toBe(session);
-  });
-
-  it('is a no-op when the pick is not in the active sets (inactive bucket / tray)', () => {
-    const session = makeActiveSession({ set1: [makePhoto('a')], set2: [] });
-    const { session: next, moved } = reconcilePlacedToDesiredSet(session, 'pm-missing', 'set2', false);
-    expect(moved).toBe(false);
-    expect(next).toBe(session);
-  });
-
-  it('overflows to the tray (category flag) when the target sheet is full — no cross-spill back', () => {
-    const p = makePhoto('pm-x');
-    // set1 has the pick + others; set2 (target) is full at capacity 9.
-    const session = makeActiveSession({ set1: [p, ...fillR(3, 's')], set2: fillR(9, 't') });
-
-    const { session: next, moved } = reconcilePlacedToDesiredSet(session, 'pm-x', 'set2', false);
-
-    expect(moved).toBe(true);
-    expect(next.sets.set1.photos.map(q => q.id)).toEqual(['s1', 's2', 's3']); // removed from set1
-    expect(next.sets.set2.photos).toHaveLength(9); // unchanged — full
-    expect(next.candidates?.photos.map(q => q.id)).toEqual(['pm-x']);
-    expect(next.candidates?.photos[0].flag).toBe('pick-track'); // re-flagged by category
-  });
-
-  it('tray overflow uses pick-turning in turning-point mode', () => {
-    const p = makePhoto('pm-x');
-    const session = makeActiveSession({ mode: 'turningpoint', set1: [p], set2: fillR(10, 't') });
-    const { session: next } = reconcilePlacedToDesiredSet(session, 'pm-x', 'set2', false);
-    expect(next.candidates?.photos[0].flag).toBe('pick-turning');
-  });
-
-  // GAP 3 (PR #103 review) — DECIDED: a "no photo" placeholder counts as an
-  // occupied slot. It's a deliberate reservation for a missing TP, can't go to
-  // the tray, and the reflow can't know an incoming photo is "for" it.
-  const placeholder = (id: string) => makePhoto(id, { isPlaceholder: true, url: '' });
-
-  it('counts a placeholder toward capacity: a reflow into a placeholder-full sheet overflows the real pick to the tray, placeholder untouched', () => {
-    const p = makePhoto('pm-x');
-    // turning-point capacity is 10; set2 is 9 real + 1 placeholder = full.
-    const session = makeActiveSession({
-      mode: 'turningpoint',
-      set1: [p],
-      set2: [...fillR(9, 't'), placeholder('placeholder-1')],
-    });
-
-    const { session: next, moved } = reconcilePlacedToDesiredSet(session, 'pm-x', 'set2', false);
-
-    expect(moved).toBe(true);
-    // set2 is untouched (still full, placeholder still present) — not evicted,
-    // grid not exceeded.
-    expect(next.sets.set2.photos).toHaveLength(10);
-    expect(next.sets.set2.photos.some(q => q.id === 'placeholder-1')).toBe(true);
-    expect(next.sets.set2.photos.some(q => q.id === 'pm-x')).toBe(false);
-    // The displaced real pick is surfaced in the tray for manual resolution.
-    expect(next.candidates?.photos.map(q => q.id)).toEqual(['pm-x']);
-    expect(next.candidates?.photos[0].flag).toBe('pick-turning');
-  });
-
-  it('places the pick when a placeholder leaves room under capacity (placeholder kept)', () => {
-    const p = makePhoto('pm-x');
-    // set2 is 8 real + 1 placeholder = 9 < capacity 10 → room for the reflow.
-    const session = makeActiveSession({
-      mode: 'turningpoint',
-      set1: [p],
-      set2: [...fillR(8, 't'), placeholder('placeholder-1')],
-    });
-
-    const { session: next, moved } = reconcilePlacedToDesiredSet(session, 'pm-x', 'set2', false);
-
-    expect(moved).toBe(true);
-    // Appended into set2 (now 10), placeholder preserved, nothing in the tray.
-    expect(next.sets.set2.photos.map(q => q.id)).toEqual([
-      't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 'placeholder-1', 'pm-x',
-    ]);
-    expect(next.candidates?.photos ?? []).toHaveLength(0);
-  });
-
-  it('is a no-op under precision (single-set — no cross-sheet membership)', () => {
-    const p = makePhoto('pm-x');
-    const session = makeActiveSession({ set1: [p], set2: [] });
-    const { session: next, moved } = reconcilePlacedToDesiredSet(session, 'pm-x', 'set2', true);
-    expect(moved).toBe(false);
-    expect(next).toBe(session);
   });
 });

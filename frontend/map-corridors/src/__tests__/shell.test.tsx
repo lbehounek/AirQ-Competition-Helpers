@@ -104,7 +104,7 @@ describe('the competition in the bar', () => {
     await opfs.putText('competitions/comp-1/corridors/session.json', JSON.stringify({
       id: 'corridors-comp-1', version: 1, createdAt: '', updatedAt: '', mapStyleId: 'mapbox-streets', discipline: 'precision',
       // Enough for the export button; without a route nothing is computed.
-      gates: { type: 'FeatureCollection', features: [] },
+      markers: [{ id: 'm1', name: 'Most', lng: 14, lat: 50 }],
     }))
     await opfs.putText('competitions/comp-1/corridors/original-kml.json', JSON.stringify({
       text: '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>x</name></Document></kml>',
@@ -117,6 +117,7 @@ describe('the competition in the bar', () => {
     await click(button('Exportovat KML')!)
     await until(() => downloadKML.mock.calls.length > 0)
     expect(downloadKML.mock.calls[0][1]).toBe('corridors-jarni-rally.kml')
+    expect(downloadKML.mock.calls[0][0]).toContain('<name>Jarní rally</name>')
     // Showing the name must not touch the list.
     expect(await opfs.text(INDEX)).toBe(text)
   })

@@ -12,7 +12,7 @@
 
 import type { StorageInterface, StorageHandles, DirectoryHandle } from '@airq/shared-storage';
 import type { CompetitionService } from '../../services/competitionService';
-import type { AddPhotosResult, ApiPhoto } from '../../types/api';
+import type { AddPhotosResult, ApiPhoto, ApiPhotoSession } from '../../types/api';
 
 /** The editor's canvas state, as carried by every `ApiPhoto`. */
 type CanvasState = ApiPhoto['canvasState'];
@@ -38,29 +38,9 @@ export function makeCanvasState(overrides: Partial<CanvasState> = {}): CanvasSta
   };
 }
 
-/**
- * Narrow an `AddPhotosResult` to its `ok` arm, throwing if it isn't one.
- *
- * WHY not a cast: `expect(r.kind).toBe('ok')` proves the arm at runtime but
- * tells TypeScript nothing, so the `routedTo` / `count` reads that follow
- * would still be errors on the union. A cast would paper over the opposite
- * failure — an `err` result read as `ok` would surface as `undefined` field
- * assertions instead of a clear message. This throws with the actual value.
- */
-export function asOkResult(result: AddPhotosResult | undefined): Extract<AddPhotosResult, { kind: 'ok' }> {
-  if (!result || result.kind !== 'ok') {
-    throw new Error(`Expected an ok AddPhotosResult, got: ${JSON.stringify(result)}`);
-  }
-  return result;
-}
-
-/** Mirror of {@link asOkResult} for the `err` arm (`reason` / `message`). */
-export function asErrResult(result: AddPhotosResult | undefined): Extract<AddPhotosResult, { kind: 'err' }> {
-  if (!result || result.kind !== 'err') {
-    throw new Error(`Expected an err AddPhotosResult, got: ${JSON.stringify(result)}`);
-  }
-  return result;
-}
+/** The answer of an import that worked; what is not named did not happen. */
+export const importResult = (counts: Partial<Extract<AddPhotosResult, { kind: 'ok' }>> = {}): AddPhotosResult =>
+  ({ kind: 'ok', onSheet: 0, inTray: 0, duplicates: [], refused: [], ...counts });
 
 /**
  * The private state the module-singleton `CompetitionService` carries between
@@ -76,7 +56,7 @@ type CompetitionServiceCaches = {
   competitionsDir: DirectoryHandle | null;
   pendingSessionWrites: Map<string, unknown>;
   indexTouch: Map<string, unknown>;
-  indexDirty: Set<string>;
+  indexDirty: Map<string, number>;
   storedPhotoIds: Map<string, unknown>;
   unsavedPhotos: Map<string, unknown>;
 };
@@ -114,4 +94,14 @@ export function resetCompetitionServiceCaches(service: CompetitionService): void
   // from before the fix, which had neither map.
   caches.storedPhotoIds?.clear();
   caches.unsavedPhotos?.clear();
+}
+
+/** A stored session without photos, as the start page creates it. */
+export function makeEmptySession(name = ''): ApiPhotoSession {
+  const now = new Date().toISOString();
+  const sets = () => ({ set1: { title: '', photos: [] }, set2: { title: '', photos: [] } });
+  return {
+    id: `session-${name}`, version: 1, createdAt: now, updatedAt: now, mode: 'track', competition_name: name,
+    sets: sets(), setsTrack: sets(), setsTurning: sets(),
+  };
 }

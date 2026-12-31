@@ -76,6 +76,13 @@ If you add a new `loadURL` call, mirror the `isDev` clearCache guard. If a
 rebuild appears to do nothing, kill every `electron.exe` (`taskkill /IM
 electron.exe /F`) before re-running `pnpm dev`.
 
+### The map library depends on the Mapbox token
+
+Without a token the app draws with MapLibre, with one with Mapbox GL; see
+`map-corridors/src/mapEngine` and the skill `web-deploy` § Map library. To see the map
+drawn on a machine without a graphics card, start Electron with the switches of
+`SOFTWARE_WEBGL` in `e2e/electronApp.ts`; otherwise no map library can draw there.
+
 ### Known Issue: "An API access token is required to use Mapbox GL"
 
 This error fires from `setStyle(mapbox://…)` inside `_makeAPIURL`, which reads
@@ -87,7 +94,7 @@ visible and throw.
 
 **Fix** (already applied in `config/mapProviders.ts`): inside
 `setProviderToken('mapbox', …)`, synchronously write
-`mapboxgl.accessToken = value || ''`. This is the same singleton Mapbox GL
+`mapboxgl.accessToken = value || ''` (`setEngineAccessToken` in `mapEngine`). This is the same singleton Mapbox GL
 reads during `setStyle`, so any `mapbox://` URL returned by `getStyleForId`
 is guaranteed to have the matching token in place. **Do not rely on the
 react-map-gl prop alone** when you're the one deciding which style URL to
@@ -137,6 +144,7 @@ gh run download <run-id>
   - `electronAPI.getConfig(key)` / `setConfig(key, value)` - Persistent config
   - `electronAPI.openExternal(url)` - Open URL in browser
   - `electronAPI.openMapboxSettings()` - Open token config dialog
+  - `electronAPI.onMapboxTokenSaved(callback)` - Told when that dialog saved a token
 
 - **Config storage** - User config stored under `app.getPath('userData')`,
   which Electron derives from `productName` ("AirQ Competition Helpers"), NOT
@@ -188,6 +196,9 @@ Since 2026-12-28 it is `frontend/landing`, the page of the web; the hand-written
 - **Library:** `CompetitionLibrary` instead of the folded "older competitions".
 - **Folder of a new competition:** `FolderField`, optional. When the main process refuses
   it at the end (`workingDirRejected`), the page stays and says so.
+- **Files of a competition:** the channels `project-file-*` (`desktop/lib/projectFiles.js`).
+  The page works with a token and parts of 8 MB, never with a path. `pickProjectFile` in
+  `platform.ts` opens the native window; the web has a file input instead.
 - **No footer and no reports:** the desktop build has no page tag.
 
 Tests: `landing/src/__tests__/windows.test.tsx` runs the page over the real `preload.js`
@@ -205,7 +216,8 @@ from `app.whenReady()` and exposes the promise as `sampleReady`.
 - **Gated** through `afterSample(...)` — they observe the competitions index or
   the `.sample-pending` marker: `competition-list`, `competition-library`,
   `competition-cleanup-candidates`, `storage-init`,
-  `sample-is-pending`, `sample-clear-pending`, `navigate-to-app`.
+  `sample-is-pending`, `sample-clear-pending`, `navigate-to-app`,
+  `competition-report-saved`, `competition-add-opened`, `competition-remove-unfinished`.
 - **Not gated**: `sample-manifest` and `sample-read-file` (the e2e spec calls
   `manifest()` first to decide whether to skip) and the menu's Alt+1/Alt+2
   handlers (sync, and they only look at the *active* competition).

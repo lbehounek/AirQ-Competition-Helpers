@@ -7,7 +7,7 @@ export type { SerialQueue } from '../utils/serialQueue'
  * React binding: one queue per hook instance, stable for the component's whole
  * lifetime — safe to put in dependency arrays, so callbacks built on it stay
  * stable too (the session hook's setters MUST stay stable; see the note above
- * `setMapStyleId` in useCorridorSessionOPFS and useEditorPicksSync.ts:84-88).
+ * `setMapStyleId` in useCorridorSessionOPFS).
  *
  * `useState` with a lazy initializer rather than a ref. The queue must be built
  * exactly once, which rules out `useState(createSerialQueue())` (evaluates every

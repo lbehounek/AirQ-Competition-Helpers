@@ -5,21 +5,19 @@
 
 import { describe, it, expect } from 'vitest'
 import {
-  isEditorPickEntry,
-  isEditorPicksFile,
   isMapPickEntry,
   isMapPicksFile,
   isWireFlag,
   isPickFlag,
+  readMarkerLabels,
+  readOtherLabels,
   MAP_PICKS_FILENAME,
-  EDITOR_PICKS_FILENAME,
   PM_PHOTO_ID_PREFIX,
 } from '@airq/shared-handoff'
 
 describe('constants — wire contract', () => {
   it('pins the on-disk filenames so a typo on one side fails the other', () => {
     expect(MAP_PICKS_FILENAME).toBe('map-picks.json')
-    expect(EDITOR_PICKS_FILENAME).toBe('photo-helper-picks.json')
   })
 
   it('pins the pm- prefix that gates cross-app inclusion', () => {
@@ -114,10 +112,8 @@ describe('isMapPickEntry', () => {
     expect(isMapPickEntry({ ...valid, labelUpdatedAt: 1234567890 })).toBe(false)
   })
 
-  // labelUpdatedAt mirrors the editor-side rule: optional, but if present
-  // must be a non-empty string. Empty timestamp would defeat the
-  // lexicographic newer-wins compare in useMapPicksSync.
-  it('rejects empty-string labelUpdatedAt (symmetric with isEditorPickEntry)', () => {
+  // Optional, but if present it must be a non-empty string.
+  it('rejects empty-string labelUpdatedAt', () => {
     expect(isMapPickEntry({ ...valid, labelUpdatedAt: '' })).toBe(false)
   })
 
@@ -230,50 +226,37 @@ describe('isMapPicksFile', () => {
   })
 })
 
-describe('isEditorPickEntry', () => {
-  const valid = {
-    photoId: 'pm-abc',
-    label: 'A',
-    labelUpdatedAt: '2026-01-01T00:00:00Z',
-  }
+describe('readMarkerLabels', () => {
+  const file = (markerLabels: unknown) => ({ version: 1, updatedAt: 'now', picks: [], markerLabels }) as never
 
-  it('accepts the minimal valid entry', () => {
-    expect(isEditorPickEntry(valid)).toBe(true)
+  it('is null when the file does not carry the field: "not known", not "none"', () => {
+    expect(readMarkerLabels(file(undefined))).toBeNull()
+    expect(readMarkerLabels(file({ a: 'A' }))).toBeNull()
+    expect(readMarkerLabels(file([]))).toEqual([])
   })
 
-  it('accepts empty-string label (explicit clear)', () => {
-    expect(isEditorPickEntry({ ...valid, label: '' })).toBe(true)
-  })
-
-  it('rejects empty photoId', () => {
-    expect(isEditorPickEntry({ ...valid, photoId: '' })).toBe(false)
-  })
-
-  it('rejects non-string label', () => {
-    expect(isEditorPickEntry({ ...valid, label: null })).toBe(false)
-  })
-
-  it('rejects empty labelUpdatedAt (the editor-side absence sentinel)', () => {
-    expect(isEditorPickEntry({ ...valid, labelUpdatedAt: '' })).toBe(false)
-  })
-
-  it('rejects missing labelUpdatedAt entirely — the reader uses it for newer-wins', () => {
-    const { labelUpdatedAt: _drop, ...rest } = valid
-    void _drop
-    expect(isEditorPickEntry(rest)).toBe(false)
+  it('drops only malformed and empty values', () => {
+    expect(readMarkerLabels(file(['A', 3, null, '', ' B ']))).toEqual(['A', 'B'])
   })
 })
 
-describe('isEditorPicksFile', () => {
-  it('accepts well-formed envelope', () => {
-    expect(isEditorPicksFile({ version: 1, updatedAt: 'now', picks: [] })).toBe(true)
+describe('readOtherLabels', () => {
+  const file = (otherLabels: unknown) => ({ version: 1, updatedAt: 'now', picks: [], otherLabels }) as never
+
+  it('is null when the file does not carry the field: "no information", not "no labels"', () => {
+    expect(readOtherLabels(file(undefined))).toBeNull()
+    expect(readOtherLabels(file(['A']))).toBeNull()
+    expect(readOtherLabels(file('A'))).toBeNull()
   })
 
-  it('rejects version 2', () => {
-    expect(isEditorPicksFile({ version: 2, updatedAt: 'now', picks: [] })).toBe(false)
+  it('reads the labels and drops only the malformed rows', () => {
+    const labels = readOtherLabels(file({ 'pm-1': 'A', 'pm-2': 3, 'pm-3': null, 'pm-4': 'D' }))
+    expect([...labels!]).toEqual([['pm-1', 'A'], ['pm-4', 'D']])
   })
 
-  it('rejects picks not-an-array', () => {
-    expect(isEditorPicksFile({ version: 1, updatedAt: 'now', picks: { 0: {} } })).toBe(false)
+  it('treats __proto__ and inherited names as plain keys', () => {
+    const labels = readOtherLabels(file(JSON.parse('{"__proto__":"A"}')))
+    expect(labels!.get('__proto__')).toBe('A')
+    expect(labels!.get('constructor')).toBeUndefined()
   })
 })

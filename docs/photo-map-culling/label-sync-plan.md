@@ -1,5 +1,10 @@
 # Label sync plan — bidirectional map ↔ editor
 
+> **Superseded 2026-12-29.** The owner decided that the map owns the letter and the
+> editor only shows it. `photo-helper-picks.json` and the comparison of
+> `labelUpdatedAt` are gone; see "The letter is the exception" in
+> [`CANDIDATE_PHOTOS.md`](../CANDIDATE_PHOTOS.md). Kept as history.
+
 Implementation plan for synchronizing photo labels (A–T / 1–20) between
 map-corridors and photo-helper. Approved batch: all five phases land
 in one PR on `feat/photo-map-culling`.

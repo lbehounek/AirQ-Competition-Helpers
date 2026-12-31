@@ -34,15 +34,15 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
-    setCandidateFlag: vi.fn(), setCandidateLabel: vi.fn(), setCandidateFilename: vi.fn(),
-    updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
+    setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(),
+    deleteCandidates: vi.fn(),
     // Not invoked at mount — only from the pagehide/visibility handlers and
     // the two ways out in the bar, which `await` it. Stubbed so the mock keeps
     // the shape `UseCompetitionSystemResult` actually declares.
     flushPersistence: vi.fn(async () => null),
   }),
 }));
-vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));
+vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => async () => true }));
 vi.mock('../hooks/useClipboardPaste', () => ({
   useClipboardPaste: () => ({ pasteError: null, clearPasteError: vi.fn() }),
 }));
@@ -53,7 +53,7 @@ vi.mock('../contexts/AspectRatioContext', () => ({
   useAspectRatio: () => ({ currentRatio: undefined }),
 }));
 vi.mock('../contexts/LabelingContext', () => ({
-  useLabeling: () => ({ generateLabel: vi.fn() }),
+  useLabeling: () => ({ currentLabeling: { id: 'letters' } }),
 }));
 vi.mock('../contexts/LayoutModeContext', () => ({
   useLayoutMode: () => ({ setLayoutMode: vi.fn(), layoutMode: 'landscape' }),

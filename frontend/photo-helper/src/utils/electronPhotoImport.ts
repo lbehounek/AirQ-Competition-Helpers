@@ -1,7 +1,6 @@
 /**
- * Photo import via Electron's native open dialog. Used by all three
- * dropzone surfaces in the photo-helper (DropZone, GridSizedDropZone,
- * PhotoGridSlotEmpty) to bypass the HTML `<input type=file>` whose
+ * Photo import via Electron's native open dialog. Used by every drop zone of
+ * the photo-helper (`usePhotoDropZone`) to bypass the HTML `<input type=file>` whose
  * starting directory cannot be programmatically seeded.
  *
  * The dialog defaults to the active competition's working folder, which
@@ -10,28 +9,22 @@
  * folder — so the user steers the persistent default by simply navigating
  * in any open or save dialog (feedback 2026-04-25).
  *
- * Failure mode contract: callers get back `{ files, failures }`. A
- * cancelled dialog is `{ files: [], failures: [] }`. Per-file read
- * errors land in `failures` instead of being silently swallowed — the
- * `useElectronPhotoImport` hook surfaces them via an Alert so the user
- * isn't left wondering why 5 of 9 photos vanished.
+ * Nothing the user picked may be lost without a word: a file that cannot be
+ * read is in `refused` with the reason, never just missing.
  */
 
-import { dirnameOf } from '@airq/shared-storage';
+import { claimsToBeHeic, dirnameOf } from '@airq/shared-storage';
+import type { RefusalReason, RefusedFile } from '../photoImport/checkPhotoFiles';
 
 // `window.electronAPI`'s photo-import channels (openPhotos / readPhotoFile /
 // competitions) are declared in `src/types/electronApi.ts` as an augmentation
 // of shared-storage's `ElectronStorageAPI`. See that file for why they cannot
 // live in a local `declare global` block.
 
-export interface PhotoImportFailure {
-  path: string;
-  error: unknown;
-}
-
 export interface PhotoImportResult {
   files: File[];
-  failures: PhotoImportFailure[];
+  /** Files the main process did not hand over; the message lists them. */
+  refused: RefusedFile[];
   /** True only when the user explicitly cancelled the dialog. */
   cancelled: boolean;
   /** True if `setWorkingDir` rejected — the persistence side of the feature regressed but the import itself worked. */
@@ -64,21 +57,62 @@ export function isElectronPhotoImportAvailable(): boolean {
   return !!(api && typeof api.openPhotos === 'function' && typeof api.readPhotoFile === 'function');
 }
 
+/** The name of a file from its path, Windows or not. */
+const nameOf = (path: string): string => path.split(/[\\/]/).pop() || path;
+
+/** Reasons the main process gives; anything else from it means "could not be opened". */
+const MAIN_REASONS: ReadonlySet<string> = new Set<RefusalReason>(
+  ['heic', 'unsupported', 'too-large', 'empty', 'too-many', 'unreadable'],
+);
+
+/** A file the main process turned down, as the message shows it. */
+export function refusedPath(path: string, reason: string): RefusedFile {
+  const known = MAIN_REASONS.has(reason) ? reason as RefusalReason : 'unreadable';
+  const name = nameOf(path);
+  return { name, reason: known === 'unsupported' && claimsToBeHeic({ name, type: '' }) ? 'heic' : known };
+}
+
+/**
+ * Read the files behind allowlisted paths. Shared by the open window and Ctrl+V.
+ * `read[i]` tells whether `paths[i]` worked.
+ *
+ * Reads run at once: each is a disk read and base64 in the main process and a
+ * decode here, so overlapping them shaves seconds off a 9-photo import.
+ */
+export async function readPhotoPaths(
+  paths: readonly string[],
+): Promise<{ files: File[]; refused: RefusedFile[]; read: boolean[] }> {
+  const settled = await Promise.all(paths.map(async (path): Promise<File | RefusedFile> => {
+    try {
+      const data = await window.electronAPI?.readPhotoFile?.(path);
+      if (!data) return refusedPath(path, 'unreadable');
+      if ('refused' in data) return refusedPath(path, data.refused);
+      return new File([base64ToUint8Array(data.base64)], data.name, { type: data.mimeType });
+    } catch (err) {
+      console.warn('[photo import] could not read a file:', err);
+      return refusedPath(path, 'unreadable');
+    }
+  }));
+  return {
+    files: settled.filter((result) => result instanceof File),
+    refused: settled.filter((result): result is RefusedFile => !(result instanceof File)),
+    read: settled.map((result) => result instanceof File),
+  };
+}
+
 const EMPTY: PhotoImportResult = Object.freeze({
   files: [],
-  failures: [],
+  refused: [],
   cancelled: true,
   workingDirPersistFailed: false,
 }) as PhotoImportResult;
 
 /**
- * Open the Electron native photo dialog and return reconstructed File
- * objects. Failures are reported alongside successes — never silently
- * swallowed. Web-build callers get `{ files: [], failures: [], cancelled: true }`
- * (effectively a no-op) so they can fall through to their HTML
- * `<input type=file>` flow.
+ * Open the Electron native photo dialog and return reconstructed File objects,
+ * with the files that could not be handed over beside them. The web build gets an
+ * empty result (effectively a no-op), it uses its HTML `<input type=file>`.
  */
-export async function openPhotosViaElectron(maxFiles?: number): Promise<PhotoImportResult> {
+export async function openPhotosViaElectron(): Promise<PhotoImportResult> {
   const api = window.electronAPI;
   if (!api?.openPhotos || !api?.readPhotoFile) return EMPTY;
 
@@ -99,36 +133,9 @@ export async function openPhotosViaElectron(maxFiles?: number): Promise<PhotoImp
     }
   }
 
-  const paths = await api.openPhotos(workingDir, maxFiles);
-  if (!paths || !paths.length) return EMPTY;
-
-  // Parallelize the per-file reads. Each round-trip is fs.readFileSync
-  // + Buffer.toString('base64') (~40 MB string for a 30 MB image) +
-  // IPC + renderer atob, all CPU-bound on different stages — running
-  // them concurrently overlaps the renderer-side decode with main-side
-  // reads and shaves seconds off a 9-photo import. Failures are
-  // captured per-path so a partial batch still surfaces what worked.
-  const settled = await Promise.all(
-    paths.map(async (p): Promise<{ ok: true; file: File } | { ok: false; path: string; error: unknown }> => {
-      try {
-        const data = await api.readPhotoFile!(p);
-        if (!data || !data.base64) {
-          return { ok: false, path: p, error: new Error('Empty response from readPhotoFile') };
-        }
-        const bytes = base64ToUint8Array(data.base64);
-        return { ok: true, file: new File([bytes], data.name, { type: data.mimeType }) };
-      } catch (err) {
-        return { ok: false, path: p, error: err };
-      }
-    }),
-  );
-
-  const files: File[] = [];
-  const failures: PhotoImportFailure[] = [];
-  for (const r of settled) {
-    if (r.ok) files.push(r.file);
-    else failures.push({ path: r.path, error: r.error });
-  }
+  const { paths, omitted } = await api.openPhotos(workingDir);
+  if (paths.length === 0) return EMPTY;
+  const { files, refused, read } = await readPhotoPaths(paths);
 
   // Promote the chosen folder to the working dir so subsequent dialogs
   // (saves, future imports) default there. Only seed from a path we
@@ -137,7 +144,7 @@ export async function openPhotosViaElectron(maxFiles?: number): Promise<PhotoImp
   // having trouble with.
   let workingDirPersistFailed = false;
   if (competitionId && api.competitions?.setWorkingDir) {
-    const firstOkIdx = settled.findIndex(r => r.ok);
+    const firstOkIdx = read.indexOf(true);
     const seedPath = firstOkIdx >= 0 ? paths[firstOkIdx] : null;
     const dir = seedPath ? dirnameOf(seedPath) : null;
     if (dir) {
@@ -150,5 +157,10 @@ export async function openPhotosViaElectron(maxFiles?: number): Promise<PhotoImp
     }
   }
 
-  return { files, failures, cancelled: false, workingDirPersistFailed };
+  return {
+    files,
+    refused: [...refused, ...omitted.map((path) => refusedPath(path, 'too-many'))],
+    cancelled: false,
+    workingDirPersistFailed,
+  };
 }

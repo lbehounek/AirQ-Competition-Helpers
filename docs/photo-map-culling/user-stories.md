@@ -139,7 +139,7 @@ and answer sheet.
 - The popup shows a label picker. Already-assigned labels are visually
   marked as taken.
 - Labels appear as small badges on the pin on the map.
-- Removing a label frees it for reuse.
+- Removing a label frees it for reuse, and so does rejecting the photo.
 
 ---
 
@@ -328,15 +328,20 @@ matches a contiguous section of the route instead of an arbitrary fill order.
 - The right-side panel shows a **"Set 2 starts at"** selector listing the
   route's turning points (TP1, TP2, …), read from the loaded route — so it works
   even when none of the imported photos are turning-point photos.
-- Choosing a TP assigns every pick whose position **along the route** is at or
-  after that TP to **set 2**, the rest to **set 1** — for both track and
-  turning-point photos. Selecting **"No split"** clears it (single-set fill).
+- Choosing a TP assigns every track photo whose **leg on the answer sheet** starts at
+  or after that TP to **set 2**, the rest to **set 1**. Turning-point photos go by
+  the point in their **name**, never by position (2026-12-29); the panel says how
+  many have a name that does not tell it. Selecting **"No split"** clears it
+  (single-set fill).
 - The chosen TP is marked with a scissors badge on the map, and a **"Set 2"**
   divider appears in the pick groups at the cut.
 - Rally only — the selector is hidden for precision (single-set).
-- Changing the selection re-flows already-placed photos in the editor to match,
-  preserving each photo's crop and label; photos that don't fit a full sheet
-  go to the candidate tray. A photo with no usable position falls to set 1.
+- Changing the selection moves already-placed photos whose set has changed to the other
+  sheet in the editor, preserving each photo's crop and label. When that sheet is full
+  they stay where they are and are reported, and a photo placed by hand stays until its
+  set changes (2026-12-29). A track photo with no usable position, or a
+  turning-point photo whose name does not tell its point, gets no set and is
+  filled in the editor's normal order.
 - The split is stored per competition (`setBreakWaypointName`) and survives a
   restart; a stale name (route reloaded without that TP) degrades to no split.
 
@@ -352,6 +357,6 @@ printed sheet instead of shifting up.
   position with a blank labelled cell ("No photo") in both the editor and the
   exported PDF.
 - The placeholder counts as an occupied slot — it is never auto-evicted, and a
-  re-flow that can't fit a real photo around it sends that photo to the tray
-  rather than removing the reservation.
+  photo the split wants there stays on its own sheet rather than removing the
+  reservation.
 - Placeholders never enter the candidate tray and never block export.

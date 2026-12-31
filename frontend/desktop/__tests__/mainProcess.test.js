@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { startMainProcess } from './support/mainProcess.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom'); // as in tokenDialog.test.js
 
 const A = 'comp-1790000000000-aaaaaa';
 const B = 'comp-1795000000000-bbbbbb';
@@ -20,7 +23,7 @@ let indexPath;
 let configPath;
 let running;
 
-const start = async () => (running = await startMainProcess({ userData, resourcesPath }));
+const start = async (options) => (running = await startMainProcess({ userData, resourcesPath, ...options }));
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const ids = (index) => index.competitions.map((c) => c.id);
 
@@ -158,6 +161,26 @@ describe('a damaged settings file (SEC-N05)', () => {
     expect(fs.readFileSync(path.join(userData, config.damagedCopy), 'utf8')).toBe('{"mapboxTok');
   });
 
+  it('tells the open map about a saved Mapbox token, without the token (2026-12-29)', async () => {
+    const main = await start();
+    const page = main.bridge();
+    const told = vi.fn();
+    const stop = page.onMapboxTokenSaved(told);
+
+    await main.invoke('set-config', 'locale', 'en');
+    expect(told).not.toHaveBeenCalled();
+    await main.invoke('set-config', 'mapboxToken', 'pk.example');
+    expect(told.mock.calls).toEqual([[]]);
+
+    fs.rmSync(configPath);
+    fs.mkdirSync(configPath); // the next save fails, so nothing has changed
+    expect(await main.invoke('set-config', 'mapboxToken', 'pk.other')).toBe(false);
+    stop();
+    fs.rmdirSync(configPath);
+    await main.invoke('set-config', 'mapboxToken', 'pk.third');
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
   it('answers false and overwrites nothing when the file cannot be read', async () => {
     fs.writeFileSync(configPath, JSON.stringify(settings));
     const main = await start();
@@ -172,6 +195,41 @@ describe('a damaged settings file (SEC-N05)', () => {
     locked.mockRestore();
     expect(readJson(configPath)).toEqual(settings);
   });
+});
+
+describe('the windows for the map keys', () => {
+  /** Open one from the page in the given language; returns its document. */
+  async function openKeyWindow(channel, locale) {
+    const main = await start();
+    await main.invoke('set-menu-locale', locale);
+    await main.invoke(channel);
+    const html = decodeURIComponent(main.windows.at(-1).loaded[0].replace(/^data:text\/html;charset=utf-8,/, ''));
+    return new JSDOM(html).window.document;
+  }
+
+  // 2026-12-29: the window said "Required for satellite imagery", in English also in
+  // the Czech app, although the ESRI satellite map needs no token since that day.
+  it.each([
+    ['cs', /^Nepovinné\. .*mapy ESRI.* jen přidá mapy Mapbox\./i, ['Zrušit', 'Uložit']],
+    ['en', /^Optional\. .*ESRI maps.* only adds the Mapbox maps\./i, ['Cancel', 'Save']],
+  ])('says in the language of the app that the Mapbox token is optional (%s)', async (locale, hint, buttons) => {
+    const page = await openKeyWindow('open-mapbox-settings', locale);
+    expect(page.querySelector('.hint').textContent).toMatch(hint);
+    expect(page.documentElement.lang).toBe(locale);
+    expect(page.querySelector('.hint #link').textContent).toBe('mapbox.com');
+    expect([...page.querySelectorAll('button')].map((b) => b.textContent.trim())).toEqual(buttons);
+    expect(page.querySelectorAll('button svg[aria-hidden="true"]')).toHaveLength(2);
+  });
+
+  it.each([['cs', 'Mapy.cz API klíč', /^Přidá české mapy/], ['en', 'Mapy.cz API key', /^Adds the Czech maps/]])(
+    'has the Mapy.com one in the same language (%s)',
+    async (locale, title, hint) => {
+      const page = await openKeyWindow('open-mapy-settings', locale);
+      expect(page.querySelector('h3').textContent).toBe(title);
+      expect(page.querySelector('.hint').textContent).toMatch(hint);
+      expect(page.querySelector('.hint #link').textContent).toBe('developer.mapy.com');
+    },
+  );
 });
 
 describe('names and addresses from the renderer', () => {
@@ -335,5 +393,81 @@ describe('files of the apps (app://)', () => {
     expect((await main.request('app://renderer/index.html')).status).toBe(404);
     expect((await main.request('app://constructor/index.html')).status).toBe(404);
     await expect(main.invoke('navigate-to-app', '../secret')).rejects.toThrow('Unknown app');
+  });
+});
+
+// STO-10, 2026-12-29: the Photo Editor read the list and wrote the whole file back by
+// itself, over whatever this process had changed in between.
+describe('the list of competitions has one owner', () => {
+  beforeEach(() => {
+    putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
+    putCompetition(B, 'Brno', '2026-11-09T08:00:00.000Z');
+    fs.writeFileSync(indexPath, JSON.stringify({
+      competitions: [{ ...entry(A, 'Plzeň'), workingDir: '/race' }, entry(B, 'Brno')], activeCompetitionId: A, version: 1,
+    }));
+  });
+
+  it('notes a save without touching anything else, over the real bridge', async () => {
+    const { competitions } = (await start()).bridge();
+    await competitions.rename(A, 'Plzeň 2027');
+    expect(await competitions.reportSaved(A, 7)).toBe(true);
+    const [saved, other] = readJson(indexPath).competitions;
+    expect(saved).toMatchObject({ name: 'Plzeň 2027', photoCount: 7, discipline: 'precision', workingDir: '/race', isActive: true });
+    expect(Date.parse(saved.lastModified)).toBeGreaterThan(Date.parse('2026-12-01'));
+    expect(other).toEqual(entry(B, 'Brno'));
+  });
+
+  it('ignores a competition deleted meanwhile and refuses nonsense', async () => {
+    const main = await start();
+    const before = readJson(indexPath);
+    expect(await main.invoke('competition-report-saved', 'comp-gone', 3)).toBe(false);
+    for (const count of [-1, 1.5, '3', undefined]) {
+      await expect(main.invoke('competition-report-saved', A, count)).rejects.toThrow('Invalid photo count');
+    }
+    await expect(main.invoke('competition-report-saved', null, 3)).rejects.toThrow('Invalid competition id');
+    expect(readJson(indexPath)).toEqual(before);
+  });
+
+  it('lets a page read the file but not write it', async () => {
+    const main = await start();
+    const { rootPath } = await main.invoke('storage-init');
+    for (const name of ['competitions-index.json', 'competitions-index.bak.json', 'Competitions-Index.json']) {
+      await expect(main.invoke('storage-write-json', rootPath, name, { competitions: [] })).rejects.toThrow('main process only');
+    }
+    expect((await main.invoke('storage-read-json', rootPath, 'competitions-index.json')).competitions).toHaveLength(2);
+    // Any other file is written as before, whatever folder it is in.
+    await main.invoke('storage-write-json', path.join(rootPath, 'competitions', A), 'map-picks.json', { picks: [] });
+    expect(readJson(path.join(root, 'competitions', A, 'map-picks.json'))).toEqual({ picks: [] });
+  });
+});
+
+// STO-11, 2026-12-29: two running copies wrote over each other's work.
+describe('the app started a second time', () => {
+  it('ends at once: no window, no work on the files', async () => {
+    const main = await start({ alreadyRunning: true });
+    expect(main.calls).toEqual(['quit']);
+    expect(main.windows).toHaveLength(0);
+  });
+
+  it('brings the window of the running one to the front', async () => {
+    const main = await start();
+    const [window] = main.windows;
+    window.minimized = true;
+    main.emit('second-instance');
+    expect(main.calls).toEqual(['restore', 'focus']);
+    // One that is still loading is left alone; an empty white window helps nobody.
+    window.visible = false;
+    main.emit('second-instance');
+    expect(main.calls).toEqual(['restore', 'focus']);
+    expect(main.windows).toHaveLength(1);
+  });
+
+  it('gets a window also when the running one has none, and a new copy may start while it ends', async () => {
+    const main = await start();
+    main.windows[0].close();
+    main.emit('second-instance');
+    expect(main.windows).toHaveLength(2);
+    main.emit('will-quit');
+    expect(main.calls).toEqual(['release']);
   });
 });

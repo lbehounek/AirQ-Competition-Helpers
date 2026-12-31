@@ -2,26 +2,25 @@
 // turning point.
 //
 // The break is a route turning point (e.g. "TP4"), not a photo: "Set 2 starts at
-// TP4" means every pick whose position ALONG THE ROUTE is at or after TP4 goes
-// to set2, everything before it to set1 — for both track and turning-point
-// photos. Each pick is projected onto the route line (turf) to find its
-// distance-along-route (chainage), compared against the break TP's chainage.
+// TP4" means set 2 begins with TP4. What decides differs by the kind of photo:
+//  - a TRACK photo by the leg it is printed with on the answer sheet. The finished
+//    match is passed in, never worked out here: near the break the two answers
+//    differed and a photo "from CP 12" went to the sheet starting at CP 13
+//    (2026-12-29);
+//  - a TURNING-POINT photo by the point it is filed under, read from its name.
+//    Never by its position: many are false on purpose, and by GPS a false photo
+//    for TP 1 landed on the second sheet (LMC-N02, 2026-12-29).
 //
 // Both the handoff writer (buildMapPicks → MapPickEntry.set, which the editor
-// obeys) and the right-side panel's set1│set2 divider compute membership from
-// THIS helper, so the file the editor receives and the boundary the user sees
-// in the panel can never disagree. (Route-TP reframe 2026-06-29 — see
+// obeys) and the right-side panel (dividers, count of photos to sort by hand)
+// compute membership from THIS helper, so the file the editor receives and what
+// the user sees in the panel can never disagree. (Route-TP reframe 2026-06-29 — see
 // docs/photo-map-culling/set-split-suggestion-plan.md.)
 
 import { isPickFlag } from '@airq/shared-handoff'
-// Individual @turf subpackages rather than the `@turf/turf` barrel: identical
-// modules (the barrel only re-exports them), but no phantom dependency and no
-// d3-voronoi circular-dependency build warnings from the barrel's other exports.
-import { lineString, point as turfPoint } from '@turf/helpers'
-import { nearestPointOnLine } from '@turf/nearest-point-on-line'
-import { length as turfLength } from '@turf/length'
-import type { PhotoMarker } from '../types/markers'
-import type { RouteWaypoint } from '../corridors/matchPoints'
+import { matchedLegIndex, type CorridorMatch, type RouteWaypoint } from '../corridors/matchPoints'
+import { photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
+import { filedWaypointIndex } from './filedWaypoint'
 
 export type SetKey = 'set1' | 'set2'
 
@@ -57,61 +56,105 @@ export function listRouteTpOptions(waypoints: readonly RouteWaypoint[]): RouteTp
     .map(w => ({ name: w.name }))
 }
 
-/** Cumulative distance (km) along the route to each waypoint vertex. */
-function waypointChainages(coords: readonly [number, number][]): number[] {
-  const ch: number[] = [0]
-  for (let i = 1; i < coords.length; i++) {
-    ch.push(ch[i - 1] + turfLength(lineString([coords[i - 1], coords[i]])))
-  }
-  return ch
+/**
+ * Index of the waypoint set 2 starts at, or null when there is no split: none
+ * chosen, no route, a name the route no longer has, or SP (everything would be
+ * in set 2).
+ */
+function breakIndex(waypoints: readonly RouteWaypoint[], breakWaypointName: string | null | undefined): number | null {
+  if (!breakWaypointName || waypoints.length < 2) return null
+  const index = waypoints.findIndex(w => w.name === breakWaypointName)
+  return index > 0 ? index : null
+}
+
+/**
+ * Set of a track photo from its answer-sheet match: `set2` when its leg starts at
+ * the break or later. Null for a photo that belongs to no leg.
+ */
+function trackPhotoSet(
+  match: CorridorMatch | null | undefined,
+  waypoints: readonly RouteWaypoint[],
+  breakIdx: number,
+): SetKey | null {
+  const leg = match ? matchedLegIndex(match, waypoints) : -1
+  if (leg < 0) return null
+  return leg < breakIdx ? 'set1' : 'set2'
 }
 
 /**
  * Map each pick's photoId to its target sheet, given the chosen break TP.
  *
- * A pick is `set2` when its distance along the route (its GPS projected onto the
- * waypoint line) is at or after the break TP's distance, else `set1`. Track and
- * turning picks share the single geographic cut — the editor routes each into
- * its discipline's set1/set2 by flag, so one global partition is correct for
- * both disciplines.
+ * Track photos go by their leg on the answer sheet, turning-point photos by the
+ * turning point their name says (the name shown in the list): before the break
+ * `set1`, from it on `set2`.
  *
- * Returns an EMPTY map when there's no break, the route has fewer than two
- * waypoints, or the break name isn't a current waypoint (a stale break) — or
- * names SP/the first vertex (no meaningful split). Callers then fall back to
- * default behavior: the writer emits no `set`, the panel draws no divider.
+ * `trackMatchById` are the matches the answer sheet prints, by marker id.
  *
- * A pick with non-finite coordinates (can't be projected) is kept in `set1`.
+ * A photo that gives no answer is LEFT OUT: a turning-point photo whose name does
+ * not say a point of this route, a track photo without a leg (no position, or too
+ * far from the course, where the answer sheet is blank as well). No `set` is
+ * then sent and the editor fills it in its normal order, without moving photos
+ * already placed. Guessing would print it on a wrong sheet silently.
+ *
+ * Returns an EMPTY map when there is no split (see `breakIndex`). Callers then
+ * fall back to default behavior: the writer emits no `set`, the panel draws no
+ * divider.
  */
 export function partitionPicksByRouteTP(
   markers: readonly PhotoMarker[],
   waypoints: readonly RouteWaypoint[],
   breakWaypointName: string | null | undefined,
+  trackMatchById: Readonly<Record<string, CorridorMatch | null>>,
 ): Map<string, SetKey> {
   const out = new Map<string, SetKey>()
-  if (!breakWaypointName || waypoints.length < 2) return out
-  const breakIdx = waypoints.findIndex(w => w.name === breakWaypointName)
-  if (breakIdx <= 0) return out // SP (everything set2) or unknown → no split
-
-  const coords = waypoints.map(w => w.coord)
-  const line = lineString(coords as [number, number][])
-  const breakChainage = waypointChainages(coords)[breakIdx]
+  const breakIdx = breakIndex(waypoints, breakWaypointName)
+  if (breakIdx === null) return out
+  const waypointNames = waypoints.map(w => w.name)
 
   for (const m of markers) {
     if (!m.photoId || !isPickFlag(m.flag)) continue
-    if (!Number.isFinite(m.lng) || !Number.isFinite(m.lat)) {
-      // Can't project → "no info". Omit it (no `set` emitted) so the editor uses
-      // its default fill, rather than silently pinning it to a guessed sheet.
-      console.warn('[partitionPicksByRouteTP] pick has non-finite coords; left to default fill:', m.photoId)
+    if (m.flag === 'pick-turning') {
+      const filed = filedWaypointIndex(photoMarkerDisplayName(m), waypointNames)
+      if (filed !== null) out.set(m.photoId, filed < breakIdx ? 'set1' : 'set2')
       continue
     }
-    const projected = nearestPointOnLine(line, turfPoint([m.lng, m.lat])).properties.location
-    if (projected == null) {
-      console.warn('[partitionPicksByRouteTP] projection yielded no location; left to default fill:', m.photoId)
-      continue
-    }
-    out.set(m.photoId, projected < breakChainage ? 'set1' : 'set2')
+    const set = trackPhotoSet(trackMatchById[m.id], waypoints, breakIdx)
+    if (set) out.set(m.photoId, set)
+    else console.warn('[partitionPicksByRouteTP] pick belongs to no leg; left to default fill:', m.photoId)
   }
   return out
+}
+
+/**
+ * How many turning-point photos the user has to sort in the editor, because
+ * their name does not say which point they show. 0 when there is no split: the
+ * editor then fills the sheets in order and nothing is missing.
+ *
+ * `setByPhotoId` is the result of `partitionPicksByRouteTP` for the same
+ * arguments, so the number can never disagree with what is sent.
+ */
+export function countTurningPicksToSort(
+  markers: readonly PhotoMarker[],
+  waypoints: readonly RouteWaypoint[],
+  breakWaypointName: string | null | undefined,
+  setByPhotoId: ReadonlyMap<string, SetKey>,
+): number {
+  if (breakIndex(waypoints, breakWaypointName) === null) return 0
+  return markers.filter(m => m.photoId && m.flag === 'pick-turning' && !setByPhotoId.has(m.photoId)).length
+}
+
+/**
+ * The turning-point photos of the list in the order set 1, set 2, not decided;
+ * inside each part the order stays. Without a split nothing is decided and the
+ * order does not change.
+ *
+ * WHY: the list goes by file name, where `fp` comes before `sp`. A single "Set 2"
+ * divider then stood below a photo that goes to set 2.
+ */
+export function orderBySet(photos: readonly PhotoMarker[], setByPhotoId: ReadonlyMap<string, SetKey>): PhotoMarker[] {
+  const inSet = (set: SetKey | undefined) =>
+    photos.filter(m => (m.photoId ? setByPhotoId.get(m.photoId) : undefined) === set)
+  return [...inSet('set1'), ...inSet('set2'), ...inSet(undefined)]
 }
 
 /**

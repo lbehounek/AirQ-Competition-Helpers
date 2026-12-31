@@ -42,6 +42,17 @@ export { savePhotoThumb, getPhotoThumb, deletePhotoThumb } from './photoThumbs';
 // app may import from the other and both already depend on this package.
 export { generateThumb, fitWithin, type GenerateThumbOpts } from './photoThumbs';
 
+// Which files count as photos, shared by the imports of both apps.
+export {
+  MAX_PHOTO_BYTES,
+  PHOTO_HEAD_BYTES,
+  PHOTO_INPUT_ACCEPT,
+  claimsToBeHeic,
+  claimsToBePhoto,
+  sniffPhotoFormat,
+  type PhotoFormat,
+} from './photoFileRules';
+
 // One-at-a-time task queue. Lives here (not in a consumer package) because
 // BOTH renderers need the same ordering guarantee over `writeJSON` — see the
 // module header for why the interface itself provides none.
@@ -50,6 +61,26 @@ export { createSerialQueue, type SerialQueue } from './serialQueue';
 // Shared by the pages that keep one competition open while another page may
 // rename or delete it.
 export { wasCompetitionDeleted, withSessionLock } from './competitionFolder';
+
+// Every change of the list of competitions, wherever it is made.
+export { withIndexLock } from './indexLock';
+
+// One tab per app and competition: the tab of an app, and what the start page
+// needs before it deletes a competition that is open somewhere.
+export {
+  competitionTab,
+  createCompetitionTab,
+  CompetitionOpenElsewhereError,
+  type CompetitionTab,
+  type TabState,
+} from './competitionTab';
+export {
+  appsWithOpenCompetition,
+  closeCompetitionTabs,
+  DeletionCancelledError,
+  type DeletionWait,
+  type TabApp,
+} from './tabLocks';
 
 import type { SafeReadStorage, StorageType } from './types';
 import { OPFSStorage, opfsStorage } from './opfsStorage';

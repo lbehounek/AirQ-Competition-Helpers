@@ -9,7 +9,8 @@ import { defineConfig } from '@playwright/test';
 // `test:e2e:build` script (or the CI workflow) which runs `build:apps` first;
 // plain `test:e2e` assumes an up-to-date build.
 //
-// Electron is single-instance, so e2e runs serially (workers: 1).
+// Each test has its own user-data folder, so the single-instance lock of the app is not in
+// the way; serially (workers: 1) because every one opens a window and takes the focus.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,

@@ -7,9 +7,8 @@ import { length as turfLength } from '@turf/length'
 import { getCoord } from '@turf/invariant'
 import { bearing as turfBearing } from '@turf/bearing'
 import { destination } from '@turf/destination'
-import { nearestPointOnLine } from '@turf/nearest-point-on-line'
-import { lineIntersect } from '@turf/line-intersect'
 import type { LonLatAlt, Segment } from './segments'
+import { crossingsOf, nearestOnTrack } from './trackLookup'
 import { calculateDistance, buildContinuousTrackWithSources, isTpGatePerpendicular } from './segments'
 
 const DEBUG = (import.meta as any)?.env?.VITE_DEBUG_CORRIDORS === 'true' || (import.meta as any)?.env?.VITE_DEBUG_CORRIDORS === '1'
@@ -38,13 +37,23 @@ export const DISCIPLINE_CONFIGS: Record<Discipline, DisciplineConfig> = {
   rally:     { spAfterNm: 5.0, tpAfterNm: 1.0, leftDistanceM: 300, rightDistanceM: 300 },
 }
 
+/**
+ * The rules a competition is flown by: those of its discipline, with the rally
+ * option to let photos start 1 NM after SP instead of 5 NM. Precision ignores the
+ * option.
+ */
+export function corridorConfig(discipline: Discipline, use1NmAfterSp: boolean): DisciplineConfig {
+  const base = DISCIPLINE_CONFIGS[discipline]
+  return discipline === 'rally' && use1NmAfterSp ? { ...base, spAfterNm: 1.0 } : base
+}
+
 // How far from a waypoint label we will look for its gate perpendicular.
 const MAX_GATE_SEARCH_M = 2000
 // A gate crossing further than this from the label is not this waypoint's.
 const MAX_EXACT_SNAP_M = 500
 // A gate is placed this far short of the next waypoint at the latest, so a
 // short leg still leaves a corridor between the gate and the turn.
-const GATE_MARGIN_M = 200
+export const GATE_MARGIN_M = 200
 
 function calculateBearing(a: LonLatAlt, b: LonLatAlt): number {
   return turfBearing(point([a[0], a[1]]), point([b[0], b[1]]))
@@ -331,19 +340,9 @@ type WaypointData = {
 function snapPointToTrack(track: LonLatAlt[], target: LonLatAlt): { point: LonLatAlt, segmentIndex: number, bearing: number } {
   if (track.length < 2) return { point: track[0], segmentIndex: 0, bearing: 0 }
   
-  // Use turf's nearestPointOnLine to find the exact snapped point
-  const line = lineString(track.map(c => [c[0], c[1]]) as Position[])
-  const snapped = nearestPointOnLine(line, point([target[0], target[1]]))
-  const [lon, lat] = getCoord(snapped)
-  let segIndex = Math.max(0, Math.min((snapped.properties?.index as number) ?? 0, track.length - 2))
-  // Prefer incoming segment if we are essentially at a vertex
-  const t = (snapped.properties?.t as number) ?? undefined // position along segment [0..1]
-  const atVertex = Number.isFinite(t as any) && ((t as number) < 1e-3 || (t as number) > 1 - 1e-3)
-  if (atVertex && (t as number) > 1 - 1e-3) {
-    // at end of segment → pick incoming
-    if (segIndex > 0) segIndex = segIndex - 1
-  }
-  
+  const { coord: [lon, lat], index } = nearestOnTrack(track, target)
+  const segIndex = Math.max(0, Math.min(index, track.length - 2))
+
   // FIXED: Use the bearing of the actual segment the point lies on
   const brg = calculateBearing(track[segIndex], track[segIndex + 1])
   return { point: [lon, lat, target[2] || 0], segmentIndex: segIndex, bearing: brg }
@@ -483,11 +482,11 @@ export function generateSegmentedCorridors(
   return { leftSegments, rightSegments, endGates, warnings }
 }
 
-function extractGateCenterCandidates(input: GeoJSON): Array<{ center: LonLatAlt, line: Feature<LineString> } > {
-  const out: Array<{ center: LonLatAlt, line: Feature<LineString> }> = []
+function extractGateCenterCandidates(input: GeoJSON): Array<{ center: LonLatAlt, line: LonLatAlt[] } > {
+  const out: Array<{ center: LonLatAlt, line: LonLatAlt[] }> = []
   const consider = (coords: LonLatAlt[]) => {
     if (!coords || !isTpGatePerpendicular(coords)) return
-    out.push({ center: coords[1], line: lineString(coords as Position[]) })
+    out.push({ center: coords[1], line: coords })
   }
   function scan(g: any) {
     if (!g) return
@@ -517,62 +516,58 @@ function computeExactWaypoints(input: GeoJSON, track: LonLatAlt[], warnings: Cou
   const exactPointFeatures: Feature<Point>[] = []
   const result: { sp?: LonLatAlt, tps: Array<{ name: string, coord: LonLatAlt }>, fp?: LonLatAlt } = { tps: [] }
 
-  const trackLine = lineString(track.map(c => [c[0], c[1]]) as Position[])
+  // A file without a usable line cannot be built. Said here and not by the first
+  // question about the empty track.
+  if (track.length < 2) throw new Error('The course has no track')
 
   function attachExact(name: string, approx: LonLatAlt): LonLatAlt | undefined {
     // Find the candidate gate nearest this label that also crosses the track.
     // Proximity is filtered first so a scenic point's gate cannot be stolen.
-    let bestIdx = -1
     let bestD = Infinity
-    for (let i = 0; i < candidates.length; i++) {
+    let crossings: [number, number][] = []
+    for (const { center, line } of candidates) {
       // Measured on the ground, not in raw squared degrees. `d2 <= 0.0004`
       // described itself as "~2 km" but is really an ellipse 2.23 km
       // north-south by 1.43 km east-west at 50°N, so it could disqualify a
       // turning point's own gate purely for lying east of it.
-      const d = calculateDistance(candidates[i].center, approx)
-      if (d > MAX_GATE_SEARCH_M) continue
-      const gate = candidates[i].line
-      const ints = lineIntersect(trackLine, gate)
-      if (!ints || !ints.features.length) continue
-      if (d < bestD) { bestD = d; bestIdx = i }
+      const d = calculateDistance(center, approx)
+      if (d > MAX_GATE_SEARCH_M || d >= bestD) continue
+      const found = crossingsOf(track, line)
+      if (found.length === 0) continue
+      bestD = d
+      crossings = found
     }
-    if (bestIdx !== -1) {
-      const gate = candidates[bestIdx].line
-      const intersections = lineIntersect(trackLine, gate)
-      if (intersections && intersections.features.length) {
-        // A gate perpendicular reaches ~926 m each side, so wherever the course
-        // passes within that of itself the gate crosses the track TWICE. The
-        // old code took features[0] — turf's sweepline order, which has nothing
-        // to do with which crossing belongs to this turning point, and picked
-        // the wrong one by 109 m vs 71 m in the reproduced case. Take the
-        // crossing nearest the label instead.
-        let best: Feature<Point> | null = null
-        let bestDist = Infinity
-        for (const f of intersections.features) {
-          const c = getCoord(f) as LonLatAlt
-          const dist = calculateDistance(c, approx)
-          if (dist < bestDist) { bestDist = dist; best = f as Feature<Point> }
-        }
-        if (best && bestDist <= MAX_EXACT_SNAP_M) {
-          const [lon, lat] = getCoord(best)
-          const exact: LonLatAlt = [lon, lat, approx[2] || 0]
-          exactPointFeatures.push(point([lon, lat], { name, role: 'exact' }) as Feature<Point>)
-          return exact
-        }
-        // Every crossing of this gate is implausibly far from the label. Fall
-        // through to the plain snap rather than trust it — but say so: this is
-        // precisely the case where the label is least trustworthy, and the
-        // result moves the gate, the corridor start and the answer-sheet
-        // distances that hang off this waypoint.
-        warnings.push({ key: 'gateFarFromLabel', name, distance: Math.round(bestDist), limit: MAX_EXACT_SNAP_M })
+    if (crossings.length > 0) {
+      // A gate perpendicular reaches ~926 m each side, so wherever the course
+      // passes within that of itself the gate crosses the track TWICE. The
+      // old code took features[0] — turf's sweepline order, which has nothing
+      // to do with which crossing belongs to this turning point, and picked
+      // the wrong one by 109 m vs 71 m in the reproduced case. Take the
+      // crossing nearest the label instead.
+      let best: [number, number] | null = null
+      let bestDist = Infinity
+      for (const c of crossings) {
+        const dist = calculateDistance(c, approx)
+        if (dist < bestDist) { bestDist = dist; best = c }
       }
+      if (best && bestDist <= MAX_EXACT_SNAP_M) {
+        const [lon, lat] = best
+        const exact: LonLatAlt = [lon, lat, approx[2] || 0]
+        exactPointFeatures.push(point([lon, lat], { name, role: 'exact' }) as Feature<Point>)
+        return exact
+      }
+      // Every crossing of this gate is implausibly far from the label. Fall
+      // through to the plain snap rather than trust it — but say so: this is
+      // precisely the case where the label is least trustworthy, and the
+      // result moves the gate, the corridor start and the answer-sheet
+      // distances that hang off this waypoint.
+      warnings.push({ key: 'gateFarFromLabel', name, distance: Math.round(bestDist), limit: MAX_EXACT_SNAP_M })
     }
     // Fallback: snap the label to the track as the exact point.
-    if (bestIdx === -1) {
+    if (crossings.length === 0) {
       warnings.push({ key: 'noGateLine', name, limit: MAX_GATE_SEARCH_M })
     }
-    const snapped = nearestPointOnLine(trackLine, point([approx[0], approx[1]]))
-    const [lon, lat] = getCoord(snapped)
+    const { coord: [lon, lat] } = nearestOnTrack(track, approx)
     const exact: LonLatAlt = [lon, lat, approx[2] || 0]
     exactPointFeatures.push(point([lon, lat], { name, role: 'exact' }) as Feature<Point>)
     return exact

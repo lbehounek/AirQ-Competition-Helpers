@@ -1,4 +1,5 @@
 import type { FeatureCollection, GeoJSON, LineString, MultiLineString, GeometryCollection } from 'geojson'
+import { gridOf } from './pointGrid'
 
 export type LonLatAlt = [number, number, number?]
 
@@ -91,6 +92,10 @@ const DASH_BEARING_TOLERANCE_DEG = 30
 // jump between MZB's 1267 m dashes would have been welded into ordinary track,
 // destroying the very guarantee the gap check exists to provide.
 const MAX_GAP_TO_DASH_RATIO = 1.5
+// Up to this length dashes are joined whatever their order and direction in the
+// file. Above it a piece could be a whole leg. The longest dashes seen are 1267 m
+// (MZB 2026).
+const MAX_DASH_M = 2000
 // Two vertices closer than this are the same point drawn twice.
 const COINCIDENT_VERTEX_M = 1
 // Mirrors the 50 m weld threshold in buildContinuousTrackWithSources: a gap at
@@ -134,8 +139,12 @@ const MIN_GAP_TO_DASH_RATIO = 0.25
  *
  * All dash endpoints are kept, in order, so a dashed leg drawn along a curve
  * keeps its shape instead of collapsing to a chord.
+ *
+ * Dashes up to `MAX_DASH_M` are found by `linkDashes` wherever they are stored and
+ * whichever way they are drawn (2026-12-29). Longer pieces could be whole legs, so
+ * they have to follow one another in the file, in the direction of flight.
  */
-export function mergeDashRuns(segments: Segment[]): { segments: Segment[], merged: TrackDiagnostics['mergedDashRuns'], dashedSegmentIndices: Set<number> } {
+export function mergeDashRuns(allSegments: Segment[]): { segments: Segment[], merged: TrackDiagnostics['mergedDashRuns'], dashedSegmentIndices: Set<number> } {
   const merged: TrackDiagnostics['mergedDashRuns'] = []
   const out: Segment[] = []
   // Which of the returned segments were spliced back together from a dash run.
@@ -144,9 +153,53 @@ export function mergeDashRuns(segments: Segment[]): { segments: Segment[], merge
   // generateSegmentedCorridors.
   const dashedSegmentIndices = new Set<number>()
 
+  /** Join the dashes of one leg, given in the order they follow each other, and note what was joined. */
+  const splice = (run: Segment[]) => {
+    const coordinates: LonLatAlt[] = []
+    let maxGapM = 0
+    for (const { coordinates: [a, b] } of run) {
+      const gapM = coordinates.length === 0 ? Infinity : calculateDistance(coordinates[coordinates.length - 1], a)
+      if (coordinates.length > 0) maxGapM = Math.max(maxGapM, gapM)
+      // Skip a dash's start vertex when it coincides with the previous dash's
+      // end, so a solid polyline that was merely split into pieces does not
+      // gain duplicate vertices.
+      if (gapM > COINCIDENT_VERTEX_M) coordinates.push(a)
+      coordinates.push(b)
+    }
+    let spanM = 0
+    for (let k = 1; k < coordinates.length; k++) spanM += calculateDistance(coordinates[k - 1], coordinates[k])
+    // Report the real range. Quoting the first dash alone stated one measured
+    // number as if it described all of them, and DASH_LENGTH_TOLERANCE
+    // compounds per step, so a long run can end far from where it started.
+    const dashLengths = run.map(({ coordinates: [a, b] }) => calculateDistance(a, b))
+    merged.push({
+      dashes: run.length,
+      dashLengthMinM: Math.min(...dashLengths),
+      dashLengthMaxM: Math.max(...dashLengths),
+      spanM,
+    })
+    // Keep the lowest index so the merged leg holds the run's position in source
+    // order, which sourceSegIdx and mainSegmentIndexSet rely on.
+    const index = Math.min(...run.map(dash => dash.index))
+    out.push({ index, coordinates })
+    // Repair and suppression are NOT the same test. Every short run gets
+    // spliced back together above, because the naive pipeline would have
+    // destroyed it either way. Only a run whose pieces are genuinely SEPARATED
+    // is an undrawn scenic leg that must lose its corridor — attaching that
+    // destructive consequence to the repair trigger stripped the corridor off
+    // solid legs an exporter had merely chopped into sub-500 m pieces.
+    const meanDash = dashLengths.reduce((a, b) => a + b, 0) / dashLengths.length
+    if (maxGapM >= MIN_GAP_TO_DASH_RATIO * meanDash) dashedSegmentIndices.add(index)
+  }
+
   // Only 2-point lines participate; anything richer is already real geometry.
   const isDash = (s: Segment) => s.coordinates.length === 2
 
+  const { runs, others } = linkDashes(allSegments)
+  runs.forEach(splice)
+
+  // Longer pieces are joined only when they follow one another in the file.
+  const segments = others
   let i = 0
   while (i < segments.length) {
     if (!isDash(segments[i])) { out.push(segments[i]); i++; continue }
@@ -179,56 +232,159 @@ export function mergeDashRuns(segments: Segment[]): { segments: Segment[], merge
       end++
     }
 
-    const runLength = end - i + 1
-    const dashLengths: number[] = []
-    for (let k = i; k <= end; k++) dashLengths.push(calculateDistance(segments[k].coordinates[0], segments[k].coordinates[1]))
-    // Only repair what the naive pipeline would actually have destroyed. A run
-    // of long, touching 2-point legs is an ordinarily authored course: merging
-    // it changes nothing, and announcing it as a reconstruction spends the
-    // banner's credibility on every file that genuinely needs it.
-    const wouldHaveBeenDestroyed =
-      Math.max(...dashLengths) < 500 ||   // each dash deleted by isDashedConnectorLine
-      maxGapInRun >= WELD_THRESHOLD_M     // each space turned into a gap chord
-
-    if (runLength >= MIN_DASHES_IN_RUN && wouldHaveBeenDestroyed) {
-      const coordinates: LonLatAlt[] = []
-      for (let k = i; k <= end; k++) {
-        const [a, b] = segments[k].coordinates
-        // Skip a dash's start vertex when it coincides with the previous dash's
-        // end, so a solid polyline that was merely split into pieces does not
-        // gain duplicate vertices.
-        if (coordinates.length === 0 || calculateDistance(coordinates[coordinates.length - 1], a) > COINCIDENT_VERTEX_M) coordinates.push(a)
-        coordinates.push(b)
-      }
-      let spanM = 0
-      for (let k = 1; k < coordinates.length; k++) spanM += calculateDistance(coordinates[k - 1], coordinates[k])
-      // Report the real range. Quoting the first dash alone stated one measured
-      // number as if it described all of them, and DASH_LENGTH_TOLERANCE
-      // compounds per step, so a long run can end far from where it started.
-      merged.push({
-        dashes: runLength,
-        dashLengthMinM: Math.min(...dashLengths),
-        dashLengthMaxM: Math.max(...dashLengths),
-        spanM,
-      })
-      // Keep the first dash's index so the merged leg holds the run's position
-      // in source order, which sourceSegIdx and mainSegmentIndexSet rely on.
-      out.push({ index: segments[i].index, coordinates })
-      // Repair and suppression are NOT the same test. Every short run gets
-      // spliced back together above, because the naive pipeline would have
-      // destroyed it either way. Only a run whose pieces are genuinely SEPARATED
-      // is an undrawn scenic leg that must lose its corridor — attaching that
-      // destructive consequence to the repair trigger stripped the corridor off
-      // solid legs an exporter had merely chopped into sub-500 m pieces.
-      const meanDash = dashLengths.reduce((a, b) => a + b, 0) / dashLengths.length
-      if (maxGapInRun >= MIN_GAP_TO_DASH_RATIO * meanDash) dashedSegmentIndices.add(segments[i].index)
+    const run = segments.slice(i, end + 1)
+    if (needsSplicing(run, maxGapInRun)) {
+      splice(run)
     } else {
-      for (let k = i; k <= end; k++) out.push(segments[k])
+      out.push(...run)
     }
     i = end + 1
   }
+  // A joined leg takes the place of its first dash in the file.
+  out.sort((a, b) => a.index - b.index)
 
   return { segments: out, merged, dashedSegmentIndices }
+}
+
+/**
+ * Whether a run of dashes has to be joined: only what the naive pipeline would
+ * actually have destroyed. A run of long, touching 2-point legs is an ordinarily
+ * authored course: merging it changes nothing, and announcing it as a
+ * reconstruction spends the banner's credibility on every file that genuinely
+ * needs it.
+ */
+function needsSplicing(run: Segment[], maxGapM: number): boolean {
+  return run.length >= MIN_DASHES_IN_RUN && (
+    run.every(dash => isDashedConnectorLine(dash.coordinates)) || // each dash deleted
+    maxGapM >= WELD_THRESHOLD_M                                   // each space turned into a gap chord
+  )
+}
+
+/**
+ * Find dashed legs, also with dashes drawn backwards or stored out of order.
+ *
+ * WHY the order and direction in the file must not matter: dashes under 500 m that
+ * were not joined were deleted as decoration. The leg vanished and the turning
+ * point at its end moved to the nearest other line. With every line of the MZB 2026
+ * course drawn backwards TP 5 ended 7.7 km away, and the photos after it were
+ * measured from TP 4 (2026-12-29).
+ *
+ * Looks only at lines short enough to be dashes, and keeps the same signs of a
+ * dashed leg as `mergeDashRuns`: similar length, one heading, spaces not much
+ * wider than the dashes, three or more in a row. Two dashes follow each other only
+ * when each is the nearest continuation of the other.
+ *
+ * Returns the runs, each with its dashes turned the same way and in the direction
+ * that agrees with the order of the file, and all remaining segments. Both are in
+ * the order of the file.
+ */
+function linkDashes(segments: Segment[]): { runs: Segment[][], others: Segment[] } {
+  const dashes = segments.filter(({ coordinates }) => {
+    const lengthM = coordinates.length === 2 ? calculateDistance(coordinates[0], coordinates[1]) : 0
+    return lengthM > 0 && lengthM <= MAX_DASH_M
+  })
+  if (dashes.length < MIN_DASHES_IN_RUN) return { runs: [], others: segments }
+
+  // An end of a dash, seen as leaving the dash through it: `2 * dash` its first
+  // point, `2 * dash + 1` its second.
+  const ends = dashes.flatMap(({ coordinates: [a, b] }) => {
+    const lengthM = calculateDistance(a, b)
+    return [{ at: a, headingOut: bearingBetween(b, a), lengthM }, { at: b, headingOut: bearingBetween(a, b), lengthM }]
+  })
+  const otherEnd = (end: number) => end ^ 1
+  const sameHeading = (a: number, b: number) => bearingDelta(a, b) <= DASH_BEARING_TOLERANCE_DEG
+  const visitCandidates = endsOfSimilarDashes(ends)
+  /** The end where the next dash is entered when this one is left through `from`, or -1. */
+  const nearest = ends.map((from, i) => {
+    let best = -1
+    let bestM = Infinity
+    /** Remember the end `k` when a dash entered there continues this one better than the best so far. */
+    const consider = (k: number) => {
+      if (k >> 1 === i >> 1) return
+      const to = ends[k]
+      const longer = Math.max(from.lengthM, to.lengthM)
+      if (Math.abs(from.lengthM - to.lengthM) / longer > DASH_LENGTH_TOLERANCE) return
+      if (!sameHeading(from.headingOut, ends[otherEnd(k)].headingOut)) return
+      const gapM = calculateDistance(from.at, to.at)
+      if (gapM > bestM || gapM > MAX_GAP_TO_DASH_RATIO * Math.min(from.lengthM, to.lengthM)) return
+      // Of two equally near the earlier one in the file.
+      if (gapM === bestM && k > best) return
+      if (gapM > COINCIDENT_VERTEX_M && !sameHeading(from.headingOut, bearingBetween(from.at, to.at))) return
+      best = k
+      bestM = gapM
+    }
+    // The nearest places first: where many pieces lie close together, looking through
+    // the whole space allowed for every one of them takes seconds.
+    for (const share of [1 / 16, 1 / 4, 1]) {
+      const radiusM = share * MAX_GAP_TO_DASH_RATIO * from.lengthM
+      visitCandidates(from, radiusM, consider)
+      if (bestM <= radiusM) break
+    }
+    return best
+  })
+  const next = (end: number) => (nearest[end] >= 0 && nearest[nearest[end]] === end ? nearest[end] : -1)
+
+  const used = new Set<number>()
+  const runs: Segment[][] = []
+  dashes.forEach((_, dash) => {
+    if (used.has(dash)) return
+    // Walk back to the first dash of the run (or once around a closed one), then
+    // forward, turning every dash the way it is passed.
+    let entered = 2 * dash
+    for (let back = next(entered); back >= 0 && back >> 1 !== dash; back = next(entered)) entered = otherEnd(back)
+    const run: { dash: number; segment: Segment }[] = []
+    for (let end = entered; end >= 0 && !used.has(end >> 1); end = next(otherEnd(end))) {
+      const { index } = dashes[end >> 1]
+      used.add(end >> 1)
+      run.push({ dash: end >> 1, segment: { index, coordinates: [ends[end].at, ends[otherEnd(end)].at] } })
+    }
+    const maxGapM = run.slice(1).reduce((widest, { segment }, k) =>
+      Math.max(widest, calculateDistance(run[k].segment.coordinates[1], segment.coordinates[0])), 0)
+    if (!needsSplicing(run.map(r => r.segment), maxGapM)) return
+    const rising = run.filter((r, k) => k > 0 && r.dash > run[k - 1].dash).length
+    const ordered = run.map(r => r.segment)
+    runs.push(rising * 2 >= run.length - 1
+      ? ordered
+      : ordered.reverse().map(({ index, coordinates: [a, b] }) => ({ index, coordinates: [b, a] })))
+  })
+  const joined = new Set(runs.flat().map(s => s.index))
+  return { runs, others: segments.filter(s => !joined.has(s.index)) }
+}
+
+/** One end of a dash: where it is and how long the dash is. */
+type DashEnd = { at: LonLatAlt; lengthM: number }
+
+/**
+ * A function that visits every end within `radiusM` where a dash following `from` could
+ * begin, which is only one of a similar length. It may visit others too; the caller
+ * checks.
+ *
+ * WHY both: comparing every end with every other one took seconds on a course stored
+ * as thousands of two-point lines (review, 2026-12-29). By place alone it still would
+ * where many short pieces lie close together, because the space allowed for the longest
+ * dash is 3 km. A dash only follows one of its own length, so each class of lengths has
+ * a grid of its own.
+ */
+function endsOfSimilarDashes(ends: readonly DashEnd[]): (from: DashEnd, radiusM: number, visit: (end: number) => void) => void {
+  // Two lengths within the tolerance are in the same class or in neighbouring ones. The
+  // small reserve is for rounding.
+  const step = 1.001 / (1 - DASH_LENGTH_TOLERANCE)
+  const classOf = ({ lengthM }: DashEnd) => Math.floor(Math.log(lengthM) / Math.log(step))
+  const members = new Map<number, number[]>()
+  ends.forEach((end, i) => {
+    const sameClass = members.get(classOf(end))
+    if (sameClass) sameClass.push(i)
+    else members.set(classOf(end), [i])
+  })
+  const grids = new Map([...members].map(([lengthClass, indices]) =>
+    [lengthClass, { indices, visitNear: gridOf(indices.map(i => ends[i].at)) }]))
+  return (from, radiusM, visit) => {
+    const lengthClass = classOf(from)
+    for (const c of [lengthClass - 1, lengthClass, lengthClass + 1]) {
+      const grid = grids.get(c)
+      grid?.visitNear(from.at, radiusM, k => visit(grid.indices[k]))
+    }
+  }
 }
 
 export function extractAllSegments(input: GeoJSON): Segment[] {

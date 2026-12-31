@@ -5,22 +5,23 @@ import type { MapProviderViewHandle, Overlay } from './map/MapProviderView'
 // DropZone removed; map area acts as drop target
 import type { GeoJSON } from 'geojson'
 // import { buildBufferedCorridor } from './corridors/bufferCorridor'
-import { DISCIPLINE_CONFIGS } from './corridors/preciseCorridor'
+import { corridorConfig } from './corridors/preciseCorridor'
 import type { Discipline } from './corridors/preciseCorridor'
 import { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
 
-import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
+import { Box, Button, Checkbox, Container, FormControlLabel, Typography, Dialog, DialogContent, Table, TableHead, TableRow, TableCell, TableBody, IconButton, Tooltip, Alert, Snackbar, LinearProgress, CircularProgress } from '@mui/material'
 import { Assignment, Category, Download, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
 import { ShellBar, TourOffer, watchPageReturn, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { findCompetition } from '@airq/competitions'
 import { startMapCorridorsTour, scheduleAutoStartTour, markTourSeen } from './onboarding/mapCorridorsTour'
 import { downloadKML } from './utils/exportKML'
-import { appendFeaturesToKML } from './utils/kmlMerge'
-import { rasterizeGroundMarkerSet } from './utils/groundMarkerPng'
+import { PrintContextLostError } from './utils/mapCapture'
+import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
 import { buildEditorHref } from './utils/buildEditorHref'
 import { countBucket, saveFailureReporter, track, type TourStart } from '@airq/shared-usage'
-import { initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
+import { SaveProjectDialog } from '@airq/shared-project-file/screens'
+import { competitionTab, initStorage, slugifyForFilename, type StorageInterface, type DirectoryHandle } from '@airq/shared-storage'
 import { MapStyleSelector } from './components/MapStyleSelector'
 import { TOOL_BUTTON, toolButtonSx } from './components/toolButton'
 import { GROUND_MARKER_ICON } from './components/GroundMarkerIcons'
@@ -34,40 +35,41 @@ import {
   type MapStyleId,
 } from './config/mapProviders'
 import { calculateDistance } from './corridors/segments'
-import { matchPointsToCorridors as matchPointsToCorridorsPure, legKey } from './corridors/matchPoints'
+import { buildCourseMatcher } from './corridors/courseMatcher'
 import { measurableMarkers } from './corridors/measurableMarkers'
 import { matchPointsIncremental } from './corridors/markerMatchCache'
-import { extractStartName, extractEndName } from './corridors/extractStartName'
-import { buildRouteWaypoints } from './corridors/buildRouteWaypoints'
 import { useI18n } from './contexts/I18nContext'
 import { useCorridorSessionOPFS, type SaveStatus } from './hooks/useCorridorSessionOPFS'
 import type { PhotoFlag, PhotoLabel, GroundMarker, GroundMarkerType, GroundMarkerCallbacks } from './types/markers'
-import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, buildPhotoMarkerKmlName, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
+import { DEFAULT_GROUND_MARKER_TYPE, getLabelsForDiscipline, noGpsPhotoDisplayName, photoMarkerDisplayName } from './types/markers'
 import { importPhotosInChunks } from './photoImport/importPhotosInChunks'
 import { createImportQueue } from './photoImport/importQueue'
-import type { ImportFailureReason, ImportFailure, ImportedPhoto } from './photoImport/types'
+import type { ImportedPhoto } from './photoImport/types'
+import { describeFailures } from './photoImport/importMessage'
 import { computeRoute, prepareRoute, type RouteFailureReason } from './routeImport/prepareRoute'
 import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
 import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog'
+import { DeletePhotoDialog } from './components/DeletePhotoDialog'
+import { MapTokenNotice } from './components/MapTokenNotice'
 import { PhotoListPanel } from './components/PhotoListPanel'
 import { PhotoCompareModal } from './components/PhotoCompareModal'
 import { PhotoPreviewModal } from './components/PhotoPreviewModal'
 import { resolveVariantFlags } from './photoVariants/resolveVariantFlags'
+import { applyPhotoFlag, assignLabel, labelHolders } from './photoLabels/photoLabels'
 import { resolveActivePhotoId } from './activePhoto/activePhoto'
 import { isProvisionalValid, type ProvisionalPlacement } from './provisionalPlacement/provisionalPlacement'
-import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
 import type { NoGpsPhoto, PhotoMarker } from './types/markers'
 import {
   buildMapPicks,
   flushPendingMapPicks,
   getMapPicksSaveState,
+  buildLabelsOutsidePicks,
   scheduleWriteMapPicks,
   subscribeMapPicksSaveState,
 } from './handoff/mapPicksWriter'
 import { resolveSetBreakName } from './setSplit/partitionPicksBySet'
-import { useEditorPicksSync } from './hooks/useEditorPicksSync'
 import { useSerialQueue } from './hooks/useSerialQueue'
 import {
   reportExport,
@@ -83,10 +85,6 @@ import {
   reportRouteRefused,
 } from './usageReports'
 
-// File-type routing for the dropzone. KML/GPX → existing corridor
-// parser, JPEG/PNG → photo import pipeline (Phase 3 of photo-map-culling,
-// ADR-021 — implicit routing, no mode toggle). Anything else lands in
-// `unsupported` so the caller can surface a name-bearing toast.
 // Shared stand-ins for "the session has none of these yet". `?? []` used to mint
 // a fresh array on every App render, which changed the props of the memoized
 // map view and photo panel (and every memo keyed on them) for a session that
@@ -95,77 +93,26 @@ const EMPTY_MARKERS: readonly PhotoMarker[] = []
 const EMPTY_GROUND_MARKERS: readonly GroundMarker[] = []
 const EMPTY_NO_GPS: readonly NoGpsPhoto[] = []
 
+// File-type routing for the dropzone. KML/GPX → existing corridor
+// parser, JPEG/PNG → photo import pipeline (Phase 3 of photo-map-culling,
+// ADR-021 — implicit routing, no mode toggle). Everything that is not a route
+// goes to the photo import, which recognises a photo without a proper name or type
+// by its content and names the files it refuses in its one message.
 const SUPPORTED_KML_EXT_RX = /\.(kml|gpx)$/i
-const SUPPORTED_IMAGE_EXT_RX = /\.(jpe?g|png)$/i
 
-function classifyDroppedFiles(files: File[]): {
-  kml: File[]
-  image: File[]
-  unsupported: File[]
-} {
-  const kml: File[] = []
-  const image: File[] = []
-  const unsupported: File[] = []
-  for (const f of files) {
-    if (SUPPORTED_KML_EXT_RX.test(f.name)) {
-      kml.push(f)
-    } else if (SUPPORTED_IMAGE_EXT_RX.test(f.name) || f.type === 'image/jpeg' || f.type === 'image/png') {
-      image.push(f)
-    } else {
-      unsupported.push(f)
-    }
-  }
-  return { kml, image, unsupported }
-}
-
-// Pick the dominant failure category for the result snackbar.
-// HEIC complaints come first because that's the only "you need to do
-// something different" failure — corrupt and storage are operational.
-function summarizeFailures(
-  failed: ImportFailure[],
-  t: (key: string, params?: Record<string, string | number>) => string,
-): { severity: 'error'; text: string } {
-  const counts: Record<ImportFailureReason, number> = {
-    heic: 0, corrupt: 0, unsupported: 0, storage: 0, read: 0,
-  }
-  for (const f of failed) counts[f.reason]++
-
-  if (counts.heic > 0) {
-    return {
-      severity: 'error',
-      text: counts.heic === 1
-        ? t('photo.import.failureHeicOne')
-        : t('photo.import.failureHeic', { count: counts.heic }),
-    }
-  }
-  if (counts.storage > 0) {
-    return {
-      severity: 'error',
-      text: counts.storage === 1
-        ? t('photo.import.failureStorageOne')
-        : t('photo.import.failureStorage', { count: counts.storage }),
-    }
-  }
-  // Ranked above "corrupt": an unreadable file is worth retrying (the card was
-  // pulled, the file moved), whereas a corrupt one never will be. Reporting it
-  // at all is the point — these used to land silently in the no-GPS tray.
-  if (counts.read > 0) {
-    return {
-      severity: 'error',
-      text: counts.read === 1
-        ? t('photo.import.failureReadOne')
-        : t('photo.import.failureRead', { count: counts.read }),
-    }
-  }
+function classifyDroppedFiles(files: File[]): { kml: File[]; image: File[] } {
   return {
-    severity: 'error',
-    text: counts.corrupt === 1
-      ? t('photo.import.failureCorruptOne')
-      : t('photo.import.failureCorrupt', { count: counts.corrupt }),
+    kml: files.filter((f) => SUPPORTED_KML_EXT_RX.test(f.name)),
+    image: files.filter((f) => !SUPPORTED_KML_EXT_RX.test(f.name)),
   }
 }
 
-function App() {
+interface AppProps {
+  /** The discipline in the list of competitions, read before the start (`Boot`); null when it has none. */
+  recordedDiscipline?: Discipline | null
+}
+
+function App({ recordedDiscipline = null }: AppProps) {
   const { t, locale, setLocale } = useI18n()
   // Keep document title in sync with current language
   useEffect(() => {
@@ -193,10 +140,11 @@ function App() {
   // below the session hook that reads it.
   const [competitionName, setCompetitionName] = useState<string | null>(null)
 
-  // Fetch Mapbox + Mapy.cz tokens from Electron config if running in desktop app,
-  // falling back to Vite env vars in the browser build. Tokens are pushed into
+  // Fetch the Mapy.cz token from Electron config if running in desktop app,
+  // falling back to the Vite env var in the browser build. It is pushed into
   // the shared mapProviders module so the MapStyleSelector only offers styles
-  // the user can actually render.
+  // the user can actually render. The Mapbox token is already there: it decides
+  // the map library, so it is read before the first render (config/prepareMap.ts).
   useEffect(() => {
     // Vite replaces `import.meta.env.VITE_*` statically at build time — only
     // when the access is plain dot-form. Optional chaining / `(… as any)`
@@ -215,12 +163,6 @@ function App() {
     }
     const electronAPI = window.electronAPI
     if (electronAPI?.getConfig) {
-      electronAPI.getConfig('mapboxToken').then((token: string | undefined) => {
-        setProviderToken('mapbox', token || envMapbox)
-      }).catch((err: unknown) => {
-        console.warn('[map tokens] getConfig("mapboxToken") failed, falling back to env:', err)
-        setProviderToken('mapbox', envMapbox)
-      })
       electronAPI.getConfig('mapyToken').then((token: string | undefined) => {
         setProviderToken('mapy', token || envMapy)
       }).catch((err: unknown) => {
@@ -228,7 +170,6 @@ function App() {
         setProviderToken('mapy', envMapy)
       })
     } else {
-      setProviderToken('mapbox', envMapbox)
       setProviderToken('mapy', envMapy)
     }
   }, [])
@@ -247,11 +188,12 @@ function App() {
     commitImportedPhotos,
     placeNoGpsPhoto,
     removePhoto,
+    findInEditor,
     renamePhoto,
     setUse1NmAfterSp,
     setComputedData,
     commitRoute,
-    loadOriginalKmlText,
+    loadOriginalKml,
     isLoading,
     loadError,
     retryLoad,
@@ -385,20 +327,14 @@ function App() {
   // only — no marker mutation.
   const [previewPhotoId, setPreviewPhotoId] = useState<string | null>(null)
   const answerSheetRef = useRef<HTMLDivElement | null>(null)
-  const usedLabels = useMemo(() => {
-    const set = new Set<PhotoLabel>()
-    for (const m of markers) if (m.label) set.add(m.label)
-    return Array.from(set)
-  }, [markers])
+  // One source for the answer sheet and for the greyed-out letters of the
+  // pickers. A rejected photo holds no letter; see photoLabels.ts.
+  const labelToMarker = useMemo(() => labelHolders(markers), [markers])
+  const usedLabels = useMemo(() => Array.from(labelToMarker.keys()), [labelToMarker])
 
   // Ground markers state
   const groundMarkers: readonly GroundMarker[] = session?.groundMarkers ?? EMPTY_GROUND_MARKERS
   const [activeGroundMarkerId, setActiveGroundMarkerId] = useState<string | null>(null)
-  const labelToMarker = useMemo(() => {
-    const mp = new Map<PhotoLabel, typeof markers[number]>()
-    for (const m of markers) if (m.label) mp.set(m.label, m)
-    return mp
-  }, [markers])
 
   // Avoid infinite recompute loops by memoizing last compute signature
   const lastComputeSigRef = useRef<{ geojson: GeoJSON; discipline: Discipline; use1NmAfterSp: boolean } | null>(null)
@@ -407,112 +343,31 @@ function App() {
   // Precision disciplines ignore this flag — the value came back in user feedback
   // 2026-04-18 and is persisted per-competition via `session.use1NmAfterSp`.
   const use1NmAfterSp = !!session?.use1NmAfterSp
-  const effectiveDiscipline: Discipline = (urlDiscipline || session?.discipline || 'rally')
+  // The list has the last word: the address may be from before a change on the start page.
+  const effectiveDiscipline: Discipline = (recordedDiscipline || urlDiscipline || session?.discipline || 'rally')
   // Precision discipline labels photos numerically (1..20) per FAI rules;
   // rally / web / legacy stays on letters (A..T). Mirrors photo-helper.
   const availableLabels = useMemo(() => getLabelsForDiscipline(effectiveDiscipline), [effectiveDiscipline])
-  const effectiveConfig = useMemo(() => {
-    const base = DISCIPLINE_CONFIGS[effectiveDiscipline]
-    if (effectiveDiscipline === 'rally' && use1NmAfterSp) {
-      return { ...base, spAfterNm: 1.0 }
-    }
-    return base
-  }, [effectiveDiscipline, use1NmAfterSp])
-
-  // Precompute corridor polygons and start TP coordinates
-  const corridorPolygons = useMemo(() => {
-    type Ring = [number, number][]
-    const res: Array<{ name: string; ring: Ring; bbox: [number, number, number, number]; startName: string; startCoord?: [number, number] } > = []
-    const left = (session?.leftSegments && (session.leftSegments as any).features) ? (session.leftSegments as any).features : []
-    const right = (session?.rightSegments && (session.rightSegments as any).features) ? (session.rightSegments as any).features : []
-    const byName: Record<string, { left?: Ring; right?: Ring }> = {}
-    for (const f of left) {
-      const name = f.properties?.segment
-      if (!name) continue
-      byName[name] = byName[name] || {}
-      byName[name].left = f.geometry?.coordinates as Ring
-    }
-    for (const f of right) {
-      const name = f.properties?.segment
-      if (!name) continue
-      byName[name] = byName[name] || {}
-      byName[name].right = f.geometry?.coordinates as Ring
-    }
-    // Build lookup of exact point coords by name (SP, TP n)
-    const exactLookup: Record<string, [number, number]> = {}
-    if (session?.exactPoints && (session.exactPoints as any).features) {
-      for (const f of (session.exactPoints as any).features) {
-        const role = f.properties?.role
-        const nm = f.properties?.name
-        if (role === 'exact' && nm && Array.isArray(f.geometry?.coordinates)) {
-          const [lng, lat] = f.geometry.coordinates
-          exactLookup[nm] = [lng, lat]
-        }
-      }
-    }
-    for (const name of Object.keys(byName)) {
-      const pair = byName[name]
-      if (!pair.left || !pair.right || pair.left.length < 2 || pair.right.length < 2) continue
-      // normalize to 2D positions [lng, lat]
-      const left2D: [number, number][] = (pair.left as any[]).map((c: any) => [Number(c[0]), Number(c[1])] as [number, number])
-      const right2D: [number, number][] = (pair.right as any[]).map((c: any) => [Number(c[0]), Number(c[1])] as [number, number])
-      let ring: Ring = [...left2D, ...right2D.slice().reverse()]
-      // close ring after 2D normalization
-      if (ring.length && (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1])) {
-        ring.push([ring[0][0], ring[0][1]])
-      }
-      // ensure minimum valid ring size
-      if (ring.length < 4) continue
-      // bbox
-      let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity
-      for (const [lng, lat] of ring) {
-        if (lng < minLng) minLng = lng
-        if (lat < minLat) minLat = lat
-        if (lng > maxLng) maxLng = lng
-        if (lat > maxLat) maxLat = lat
-      }
-      const startName = extractStartName(name)
-      const startCoord = exactLookup[startName]
-      res.push({ name, ring, bbox: [minLng, minLat, maxLng, maxLat], startName, startCoord })
-    }
-    return res
-  }, [session?.leftSegments, session?.rightSegments, session?.exactPoints])
-
-  // Ordered route waypoints (SP, TP1, TP2, …, TPn, FP). Used by the
-  // matcher's leg-projection fallback (feedback 2026-05-03): when the
-  // corridor between TPn and TPn+1 was dropped because the leg is a
-  // dashed/scenic chain, photos in the gap need to be attributed to TPn
-  // (the preceding TP of the leg they're actually on), not to the
-  // geographically-closer TPn+1 startCoord of the NEXT corridor.
-  // Helper extracted to `corridors/buildRouteWaypoints.ts` so the ordering
-  // rule and the NaN-coord filter are unit-testable.
-  const routeWaypoints = useMemo(() => buildRouteWaypoints(session?.exactPoints), [session?.exactPoints])
-
-  // Set of legs already covered by a corridor, keyed `${from}→${to}`.
-  // A TIE-BREAK PREFERENCE ONLY — never an exclusion. See the `CoveredLegKey`
-  // doc-comment in corridors/matchPoints.ts for why the hard exclusion was
-  // removed (it misattributed 6 of 18 photos by up to 25.9 km on the MZB 2026
-  // rally) and why it must not come back. Built from the corridor names so a
-  // future change to the naming template only needs to update the
-  // `extractStartName`/`extractEndName` parsers.
-  const coveredLegs = useMemo(() => {
-    const set = new Set<string>()
-    for (const c of corridorPolygons) {
-      const from = extractStartName(c.name)
-      const to = extractEndName(c.name)
-      if (from && to) set.add(legKey(from, to))
-    }
-    return set
-  }, [corridorPolygons])
-
-  // Delegates to the pure helper in `corridors/matchPoints.ts` (unit-tested
-  // there). Kept as a hook-level `useCallback` so the `useMemo`s below get a
-  // stable reference.
-  const matchPointsToCorridors = useCallback(
-    (pts: ReadonlyArray<{ id: string; lng: number; lat: number }>) =>
-      matchPointsToCorridorsPure(pts, corridorPolygons, routeWaypoints, coveredLegs),
-    [corridorPolygons, routeWaypoints, coveredLegs],
+  const effectiveConfig = useMemo(
+    () => corridorConfig(effectiveDiscipline, use1NmAfterSp),
+    [effectiveDiscipline, use1NmAfterSp],
   )
+
+  // The course as the photo matcher sees it: the ordered waypoints with the drawn
+  // track of each leg, the corridors, and which legs have one. Built in
+  // `corridors/courseMatcher.ts`, which the save on leaving uses as well.
+  const course = useMemo(
+    () => buildCourseMatcher({
+      geojson: session?.geojson,
+      exactPoints: session?.exactPoints,
+      leftSegments: session?.leftSegments,
+      rightSegments: session?.rightSegments,
+    }, effectiveConfig),
+    [session?.geojson, session?.exactPoints, session?.leftSegments, session?.rightSegments, effectiveConfig],
+  )
+  const routeWaypoints = course.waypoints
+  // Stable as long as the course is, so the matches below can be cached by it.
+  const matchPointsToCorridors = course.match
 
   // Incremental: only markers whose position changed since the last pass with
   // the same matcher hit turf, so a flag toggle / label / rename costs nothing
@@ -592,7 +447,9 @@ function App() {
   // feedback channel — progress, success/partial summary, unsupported
   // hints. Severity drives the MUI Alert color.
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null)
-  const [snack, setSnack] = useState<{ severity: 'success' | 'info' | 'warning' | 'error'; text: string } | null>(null)
+  const [snack, setSnack] = useState<{
+    severity: 'success' | 'info' | 'warning' | 'error'; text: string; sticky?: boolean
+  } | null>(null)
   // Everything the corridor builder had to work around in this course. Held in
   // its own persistent banner rather than the snackbar: these decide whether
   // the printed map is trustworthy, and a toast that fades after six seconds is
@@ -603,7 +460,7 @@ function App() {
   // one. The notice is a banner for the same reason as the course warnings: the
   // snackbar is shared with the photo import, whose summary could replace it.
   const [routeLoading, setRouteLoading] = useState<string | null>(null)
-  const [routeNotice, setRouteNotice] = useState<{ severity: 'warning' | 'error'; text: string } | null>(null)
+  const [routeNotice, setRouteNotice] = useState<{ severity: 'info' | 'warning' | 'error'; text: string } | null>(null)
   // `commitRoute` must not overlap, and the last dropped route must win.
   const enqueueRouteImport = useSerialQueue()
   // One serialized import queue per mounted App. Lazy `useState` initializer
@@ -697,8 +554,12 @@ function App() {
       rememberSourceDir(file)
       // `not-saved` needs no notice of its own: the route is on the map and the
       // "not saved" banner, with its retry, covers it like any other edit.
-      if (ignoredNames) {
-        setRouteNotice({ severity: 'warning', text: t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames }) })
+      const notices = [
+        ...(ignoredNames ? [t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames })] : []),
+        ...(prepared.ignoredPins > 0 ? [t('route.ignoredPins', { name: file.name, count: prepared.ignoredPins })] : []),
+      ]
+      if (notices.length > 0) {
+        setRouteNotice({ severity: ignoredNames ? 'warning' : 'info', text: notices.join(' ') })
       }
       return outcome === 'saved'
     } finally {
@@ -812,7 +673,7 @@ function App() {
       if (result.notSaved > 0) {
         // These photos are on the map, but only in memory. Success would be a lie
         // the user finds out about after a reload (PAR-MC-N11, UX-N04).
-        const failText = result.failed.length > 0 ? ` ${summarizeFailures(result.failed, t).text}` : ''
+        const failText = result.failed.length > 0 ? ` ${describeFailures(result.failed, t)}` : ''
         setSnack({ severity: 'error', text: t('photo.import.notSaved', { count: result.notSaved }) + failText + dupSuffix })
       } else if (result.ok.length === 0 && result.failed.length === 0 && dupCount > 0) {
         // Every selected file was already imported — nothing new, nothing failed.
@@ -826,16 +687,14 @@ function App() {
         })
       } else if (result.ok.length === 0) {
         // Nothing imported — failures (and possibly some skipped duplicates).
-        const failSnack = summarizeFailures(result.failed, t)
-        setSnack(dupCount > 0 ? { ...failSnack, text: failSnack.text + dupSuffix } : failSnack)
+        setSnack({ severity: 'error', text: describeFailures(result.failed, t) + dupSuffix })
       } else {
         setSnack({
           severity: 'warning',
-          text: t('photo.import.partial', {
-            ok: result.ok.length,
-            total: files.length,
-            failed: result.failed.length,
-          }) + dupSuffix,
+          text: `${t('photo.import.partial', { ok: result.ok.length, total: files.length })} `
+            + describeFailures(result.failed, t) + dupSuffix,
+          // Names to act on; they must not go away before they are read.
+          sticky: true,
         })
       }
     } catch (err) {
@@ -919,10 +778,16 @@ function App() {
           // before sending would be dropped from the authoritative handoff file.
           // `resolveSetBreakName` applies the precision→no-break rule.
           const breakName = resolveSetBreakName(effectiveDiscipline, live.setBreakWaypointName)
+          const liveCourse = buildCourseMatcher(live, corridorConfig(effectiveDiscipline, !!live.use1NmAfterSp))
           scheduleWriteMapPicks(
             storage,
             competitionDir,
-            buildMapPicks(live.markers, buildRouteWaypoints(live.exactPoints), breakName),
+            buildMapPicks(live.markers, {
+              waypoints: liveCourse.waypoints,
+              breakWaypointName: breakName,
+              trackMatchById: liveCourse.match(measurableMarkers(live.markers)),
+            }),
+            buildLabelsOutsidePicks(live.markers),
           )
         }
         await flushPendingMapPicks()
@@ -934,6 +799,17 @@ function App() {
       if (getLiveSession() === live && !hasUnsavedSession()) return true
     }
   }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, effectiveDiscipline])
+
+  // Another tab takes this competition over (competitionTab.ts, 2026-12-29). Running
+  // imports are waited for as well: what they bring is in no file yet.
+  const finishAndSave = useCallback(async () => {
+    await enqueueRouteImport(async () => {})
+    await importQueue.whenIdle()
+    return saveEverything()
+  }, [enqueueRouteImport, importQueue, saveEverything])
+  useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
+  /** The dialog for saving the competition to a file is open. */
+  const [savingToFile, setSavingToFile] = useState(false)
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: 'home' | 'editor') => {
@@ -1008,12 +884,18 @@ function App() {
   useEffect(() => {
     if (!storage || !competitionDir) return
     // `setBreakWaypointName` (the route TP that starts set 2) stamps each pick
-    // with its target sheet by route position; `resolveSetBreakName` nulls it
+    // with its target sheet (see setSplit/partitionPicksBySet.ts); `resolveSetBreakName` nulls it
     // for precision (single-set) so the editor uses its default fill.
     const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
-    const picks = buildMapPicks(markers, routeWaypoints, breakName)
-    scheduleWriteMapPicks(storage, competitionDir, picks)
-  }, [markers, storage, competitionDir, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
+    // The same matches as on the answer sheet, so a photo goes to the sheet of the
+    // leg it is printed with.
+    const picks = buildMapPicks(markers, {
+      waypoints: routeWaypoints,
+      breakWaypointName: breakName,
+      trackMatchById: markerCorridorMatchById,
+    })
+    scheduleWriteMapPicks(storage, competitionDir, picks, buildLabelsOutsidePicks(markers))
+  }, [markers, markerCorridorMatchById, storage, competitionDir, routeWaypoints, session?.setBreakWaypointName, effectiveDiscipline])
 
   // Pagehide-flush. Fire-and-forget per ADR-009 (async OPFS won't fully
   // settle before unload, but kicking the timer is strictly better than
@@ -1046,30 +928,13 @@ function App() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [saveStatus, hasUnsavedSession])
 
-  // Phase C — read photo-helper-picks.json on competition load and on
-  // visibilitychange. Newer-wins applies remote labels to local markers.
-  // Failures surface via the snack — without this, a sync that rejected
-  // (e.g. quota at persistMarkers) silently diverged from disk.
-  const handleEditorSyncError = useCallback((_err: unknown) => {
-    setSnack({ severity: 'warning', text: t('photo.handoff.editorSyncFailed') })
-  }, [t])
-  useEditorPicksSync(storage, competitionDir, persistMarkers, handleEditorSyncError)
-
   // Phase 5 photo-popup action handlers. `flag` lives on PhotoMarker as
   // an intermediate until Phase 8 moves the source of truth to
   // map-picks.json — see PhotoMarker type docstring.
   const setPhotoFlag = useCallback(async (markerId: string, flag: PhotoFlag | null) => {
     reportPhotoFlagged(flag)
-    await persistMarkers((prev) =>
-      prev.map(m => {
-        if (m.id !== markerId) return m
-        if (flag === null) {
-          const { flag: _ignored, ...rest } = m
-          return rest as typeof m
-        }
-        return { ...m, flag }
-      }),
-    )
+    const now = new Date().toISOString()
+    await persistMarkers((prev) => applyPhotoFlag(prev, markerId, flag, now))
   }, [persistMarkers])
 
   const handlePhotoIncludeTrack = useCallback((markerId: string) => {
@@ -1118,12 +983,12 @@ function App() {
   // can't observe a half-resolved session if they hard-reload mid-write.
   // The losers stay in OPFS (files + thumbs) — the rejected state alone
   // hides their markers from the map, and the user can undo by un-rejecting
-  // from the list panel. This is a flag-only mutation — `resolveVariantFlags`
-  // deliberately leaves `labelUpdatedAt` untouched (see its docstring) so it
-  // can't masquerade as a newer label edit in the cross-app sync.
+  // from the list panel. The losers release their letters; see
+  // `resolveVariantFlags` for when the winner takes one over.
   const handleCompareResolve = useCallback(async (winnerId: string, loserIds: readonly string[]) => {
     track('variants_compared', { count: countBucket(loserIds.length + 1) })
-    await persistMarkers((prev) => resolveVariantFlags(prev, winnerId, loserIds))
+    const now = new Date().toISOString()
+    await persistMarkers((prev) => resolveVariantFlags(prev, winnerId, loserIds, now))
   }, [persistMarkers])
 
   // Onboarding tour. On the first visit it is only OFFERED: it used to start by
@@ -1294,20 +1159,14 @@ function App() {
     // screen instead. The callers have already kept the browser from opening the
     // dropped file in place of the app.
     if (isLoading) return
-    const { kml, image, unsupported } = classifyDroppedFiles(files)
-    if (unsupported.length > 0) {
-      setSnack({
-        severity: 'warning',
-        text: t('photo.import.unsupported', { name: unsupported.map(f => f.name).join(', ') }),
-      })
-    }
+    const { kml, image } = classifyDroppedFiles(files)
     // Mixed batches: parse the KML and import photos in parallel. Neither
     // path blocks the other (ADR-021 implicit routing).
     const tasks: Promise<unknown>[] = []
     if (kml.length) tasks.push(onFiles(kml))
     if (image.length) tasks.push(handlePhotoFiles(image))
     await Promise.all(tasks)
-  }, [isLoading, onFiles, handlePhotoFiles, t])
+  }, [isLoading, onFiles, handlePhotoFiles])
 
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     const types = e.dataTransfer?.types ? Array.from(e.dataTransfer.types as any) : []
@@ -1401,7 +1260,16 @@ function App() {
       // partial/empty map-picks.json — the "editor shows only one photo" bug.
       if (storage && competitionDir) {
         const breakName = resolveSetBreakName(effectiveDiscipline, session?.setBreakWaypointName)
-        scheduleWriteMapPicks(storage, competitionDir, buildMapPicks(flaggedMarkers, routeWaypoints, breakName))
+        scheduleWriteMapPicks(
+          storage,
+          competitionDir,
+          buildMapPicks(flaggedMarkers, {
+            waypoints: course.waypoints,
+            breakWaypointName: breakName,
+            trackMatchById: course.match(measurableMarkers(flaggedMarkers)),
+          }),
+          buildLabelsOutsidePicks(flaggedMarkers),
+        )
         await flushPendingMapPicks()
       }
       // Mark the competition as a sample/VZOR so it's clearly a demo, not a real
@@ -1417,7 +1285,7 @@ function App() {
       setSnack({ severity: 'error', text: t('app.loadSampleFailed') })
       return false
     }
-  }, [onFiles, handlePhotoFiles, persistMarkers, t, competitionId, storage, competitionDir, routeWaypoints, effectiveDiscipline, session?.setBreakWaypointName])
+  }, [onFiles, handlePhotoFiles, persistMarkers, t, competitionId, storage, competitionDir, course, effectiveDiscipline, session?.setBreakWaypointName])
 
   // Auto-import the bundled sample into the preloaded "VZOR – Plasy Blue"
   // competition the first time it's opened (main.js marks it `.sample-pending`).
@@ -1448,106 +1316,70 @@ function App() {
     })()
   }, [competitionId, storage, competitionDir, loadSample])
 
+  // Reading the original, drawing the ground marker icons and the save window all
+  // take time, and a second click would open a second window.
+  const [exportingKml, setExportingKml] = useState(false)
   const handleExportKML = useCallback(async () => {
-    const originalKmlText = await loadOriginalKmlText()
-    if (!originalKmlText) {
-      reportExport('kml', 'failed')
-      alert(t('errors.noOriginalKml'))
-      return
-    }
-    // Export photo markers and ground markers — no corridors, gates, or exact point labels
-    const features: any[] = []
-    // Rejected photos are hidden on the live map — keep the KML export
-    // consistent so a rejected co-located variant doesn't ship a stray pin at
-    // its original EXIF spot. Non-photo (KML / click-placed) markers always
-    // export. (isMarkerVisibleOnMap — same gate the PNG print uses.)
-    const exportableMarkers = markers.filter(isMarkerVisibleOnMap)
-    if (exportableMarkers.length) {
-      const markerFeatures = exportableMarkers.map(m => {
-        // KML <name>: custom name (with original filename in parens) prefixed by
-        // the competition label when present — e.g. "A - TP1 (DSC_0123.JPG)".
-        // See buildPhotoMarkerKmlName for the exact branches (unit-tested).
-        return {
-          type: 'Feature',
-          properties: {
-            name: buildPhotoMarkerKmlName(m),
-            role: 'track_photos',
-            label: m.label || undefined
-          },
-          geometry: { type: 'Point', coordinates: [m.lng, m.lat] }
-        }
+    setExportingKml(true)
+    try {
+      const original = await loadOriginalKml()
+      // Another tab took the competition over meanwhile: the file just read may already
+      // belong to its new route, while the photos here are the old ones (2026-12-30).
+      if (competitionTab.getState().phase === 'moved') return
+      const { kml, fromOriginal, failedIcons } = await createKmlExport({
+        originalKml: original.text,
+        route: session?.geojson ?? null,
+        // As on the map: precision has a corridor on the left only.
+        corridorLines: [
+          session?.leftSegments,
+          effectiveDiscipline === 'precision' ? null : session?.rightSegments,
+          session?.gates,
+        ],
+        markers,
+        groundMarkers,
+        docName: competitionName || 'corridors_export',
       })
-      features.push(...markerFeatures as any)
-    }
-    if (groundMarkers.length) {
-      const gmFeatures = groundMarkers.map(gm => ({
-        type: 'Feature',
-        properties: {
-          // Feedback 2026-04-18: ground-marker labels cluttered the KML view.
-          // Keep the type in ExtendedData (markerType) so round-tripping works,
-          // but hide it from the visible <name>.
-          name: '',
-          role: 'ground_markers',
-          markerType: gm.type,
-        },
-        geometry: { type: 'Point', coordinates: [gm.lng, gm.lat] }
-      }))
-      features.push(...gmFeatures as any)
-    }
-    const combinedGeoJSON = {
-      type: 'FeatureCollection' as const,
-      features
-    }
-    // Rasterize each used ground-marker shape to a PNG data URI so the exported
-    // KML renders the same icons as the app and print output (feedback 2026-04-18).
-    // Missing types fall back to the default yellow-dot style inside kmlMerge;
-    // we surface the list of failures so the user knows the KML is partial.
-    const uniqueTypes = Array.from(new Set(groundMarkers.map(gm => gm.type)))
-    let groundMarkerIcons: Record<string, string> | undefined
-    if (uniqueTypes.length) {
-      const { icons, failed } = await rasterizeGroundMarkerSet(uniqueTypes, 128)
-      groundMarkerIcons = icons
-      if (failed.length) {
-        console.warn('[kmlExport] Ground-marker rasterization failed for:', failed)
-        alert(t('errors.someGroundMarkersFailed', { types: failed.join(', ') }))
+      if (failedIcons.length) {
+        console.warn('[kmlExport] Ground-marker rasterization failed for:', failedIcons)
+        alert(t('errors.someGroundMarkersFailed', { types: failedIcons.join(', ') }))
       }
-    }
-    // Filename uses a slug of the competition name so a folder of exports
-    // stays sortable and self-identifying (e.g. corridors-plzen-2026.kml).
-    // The inner KML <Document><name> keeps the human-readable name so
-    // Google Earth's tree view shows "Plzeň 2026" rather than the slug.
-    // Both fall back to the legacy 'corridors_export' when the name is not
-    // known (no competitionId in the URL, or not in the list).
-    const slug = competitionName ? slugifyForFilename(competitionName) : ''
-    const kmlFilename = slug ? `corridors-${slug}.kml` : 'corridors_export.kml'
-    const kmlDocName = competitionName || 'corridors_export'
-    const mergedKml = appendFeaturesToKML(originalKmlText, combinedGeoJSON, kmlDocName, { groundMarkerIcons })
-    // Prefer the Electron save dialog when running in the desktop app so the
-    // dialog defaults to the folder the source KML was imported from
-    // (feedback 2026-04-23 — users don't care about our internal storage).
-    const api = (window as any)?.electronAPI
-    if (api && typeof api.saveKml === 'function') {
-      try {
-        // `null` means user cancelled the native save dialog; no duplicate
-        // browser download in that case. Any thrown error is a real failure
-        // (disk full, 50 MB cap, bad IPC) — surface it to the user instead
-        // of silently falling through to a browser download, which would
-        // land in the default Downloads folder behind the user's back.
+      // The route is complete either way, but the look and the extra content of
+      // the source file are missing, so it must not pass in silence.
+      if (!fromOriginal && original.expected) {
+        setRouteNotice({ severity: 'warning', text: t('errors.originalKmlUnavailable') })
+      }
+      // Filename uses a slug of the competition name so a folder of exports
+      // stays sortable and self-identifying (e.g. corridors-plzen-2026.kml).
+      // The inner KML <Document><name> keeps the human-readable name so
+      // Google Earth's tree view shows "Plzeň 2026" rather than the slug.
+      // Both fall back to the legacy 'corridors_export' when the name is not
+      // known (no competitionId in the URL, or not in the list).
+      const slug = competitionName ? slugifyForFilename(competitionName) : ''
+      const kmlFilename = slug ? `corridors-${slug}.kml` : 'corridors_export.kml'
+      // Prefer the Electron save dialog when running in the desktop app so the
+      // dialog defaults to the folder the source KML was imported from
+      // (feedback 2026-04-23 — users don't care about our internal storage).
+      const api = (window as any)?.electronAPI
+      if (api && typeof api.saveKml === 'function') {
+        // `null` means the user cancelled the save dialog: nothing to do. An error
+        // is a real failure (full disk, 50 MB cap) and must not fall through to a
+        // browser download, which would land in Downloads behind the user's back.
         // Round-5: we no longer promote the chosen save folder to the
         // competition's working dir (see comment near top of this file).
-        // The return value is intentionally unused here; null vs path
-        // only matters for diagnostics.
-        await api.saveKml(mergedKml, kmlFilename, importedKmlDir || undefined, competitionId || undefined)
-      } catch (err) {
-        console.error('electronAPI.saveKml failed:', err)
-        alert(err instanceof Error ? err.message : t('errors.exportFailed'))
+        await api.saveKml(kml, kmlFilename, importedKmlDir || undefined, competitionId || undefined)
+        return
       }
-      return
+      // Reported on this path only: the desktop app above sends nothing.
+      downloadKML(kml, kmlFilename)
+      reportExport('kml', 'ok')
+    } catch (err) {
+      console.error('KML export failed:', err)
+      reportExport('kml', 'failed')
+      alert(t('errors.exportFailed'))
+    } finally {
+      setExportingKml(false)
     }
-    // Reported on this path only: the desktop app above sends nothing.
-    downloadKML(mergedKml, kmlFilename)
-    reportExport('kml', 'ok')
-  }, [markers, groundMarkers, loadOriginalKmlText, t, competitionId, competitionName, importedKmlDir])
+  }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKml, t, competitionId, competitionName, importedKmlDir])
 
   const handlePrintMap = useCallback(async () => {
     if (!mapRef.current) return
@@ -1592,7 +1424,8 @@ function App() {
     } catch (err) {
       console.error('Map print failed:', err)
       reportExport('map_print', 'failed')
-      alert(err instanceof Error ? err.message : t('errors.printFailed'))
+      alert(err instanceof PrintContextLostError ? t('errors.printContextLost')
+        : err instanceof Error ? err.message : t('errors.printFailed'))
     }
   }, [t, importedKmlDir, competitionName])
 
@@ -1678,16 +1511,8 @@ function App() {
   }, [persistMarkers])
 
   const handleMarkerLabelChange = useCallback((id: string, label: PhotoLabel) => {
-    persistMarkers(prev => {
-      const current = prev.find(m => m.id === id)
-      if (!current) return prev
-      const isUsedElsewhere = prev.some(m => m.id !== id && m.label === label)
-      if (isUsedElsewhere) return prev
-      // Stamp labelUpdatedAt so the editor's sync reads "newer than mine"
-      // and adopts the change. Required for bidirectional label sync
-      // (Phase D of photo-map-culling).
-      return prev.map(m => m.id === id ? { ...m, label, labelUpdatedAt: new Date().toISOString() } : m)
-    })
+    const now = new Date().toISOString()
+    persistMarkers(prev => assignLabel(prev, id, label, now))
   }, [persistMarkers])
 
   const handleMarkerLabelClear = useCallback((id: string) => {
@@ -1775,6 +1600,7 @@ function App() {
           locale={locale}
           onLocaleChange={handleLocaleChange}
           onHelp={() => startTour('manual')}
+          onSaveToFile={competitionId && storage ? () => setSavingToFile(true) : undefined}
         />
         {/* Tools of this step: import first, exports at the right end. On a phone it
             is one row that scrolls sideways: wrapped, the nine tools of a rally took
@@ -1829,8 +1655,10 @@ function App() {
           {effectiveDiscipline !== 'precision' && (
             <Button {...TOOL_BUTTON} onClick={() => setAnswerSheetOpen(true)} startIcon={<Assignment />}>{t('app.answerSheet')}</Button>
           )}
-          {(session?.leftSegments || session?.rightSegments || session?.gates) && (
-            <Button {...TOOL_BUTTON} onClick={handleExportKML} startIcon={<Download />}>{t('app.exportKml')}</Button>
+          {canExportKml({ route: session?.geojson ?? null, markers, groundMarkers }) && (
+            <Button {...TOOL_BUTTON} onClick={handleExportKML} disabled={exportingKml} startIcon={exportingKml ? <CircularProgress size={18} color="inherit" /> : <Download />}>
+              {t(exportingKml ? 'app.exportingKml' : 'app.exportKml')}
+            </Button>
           )}
           {session?.geojson && (
             <Button {...TOOL_BUTTON} onClick={handlePrintMap} startIcon={<Print />}>{t('app.printMap')}</Button>
@@ -1840,6 +1668,7 @@ function App() {
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
         )}
+        <MapTokenNotice onSave={saveEverything} busy={importProgress !== null || routeLoading !== null} />
         {routeLoading !== null && (
           <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ borderRadius: 0 }}>
             {t('route.loading', { name: routeLoading })}
@@ -1990,6 +1819,7 @@ function App() {
               // precision is single-set, so no break → no divider).
               setBreakWaypointName={effectiveSetBreakName}
               routeWaypoints={routeWaypoints}
+              trackMatchById={markerCorridorMatchById}
               // "Set 2 starts at" selector — the sole way to set the break.
               // Omitted for precision so the selector is hidden.
               onSetBreakChange={effectiveDiscipline === 'precision' ? undefined : handleSetBreakChange}
@@ -2011,6 +1841,16 @@ function App() {
           }}
           // Nothing to save on the way out: there is no open session.
           onHome={competitionId ? () => navigateTo('home') : undefined}
+        />
+      )}
+      {savingToFile && competitionId && storage && (
+        <SaveProjectDialog
+          locale={locale}
+          storage={storage}
+          competitionId={competitionId}
+          app="map"
+          savePending={finishAndSave}
+          onClose={() => setSavingToFile(false)}
         />
       )}
       {leaveTarget && (
@@ -2117,7 +1957,7 @@ function App() {
         </DialogContent>
       </Dialog>
       {/* Phase 3 photo-import UX (docs/photo-map-culling).
-          The snackbar shows the summary on completion + unsupported hints. It is
+          The snackbar shows the summary on completion. It is
           at the bottom, as in the editor: at the top it covered the save state,
           language and help in the bar. */}
       <TourOffer
@@ -2130,63 +1970,43 @@ function App() {
       />
       <Snackbar
         open={snack !== null}
-        autoHideDuration={snack?.severity === 'error' ? null : 6000}
+        autoHideDuration={snack?.severity === 'error' || snack?.sticky ? null : 6000}
         onClose={() => setSnack(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         {snack ? (
-          <Alert severity={snack.severity} onClose={() => setSnack(null)} sx={{ width: '100%' }}>
+          <Alert
+            severity={snack.severity}
+            onClose={() => setSnack(null)}
+            // Long file names have no spaces to break at, long lists need to scroll.
+            sx={{ width: '100%', maxWidth: 560, overflowWrap: 'anywhere', '& .MuiAlert-message': { minWidth: 0, maxHeight: '45vh', overflowY: 'auto' } }}
+          >
             {snack.text}
           </Alert>
         ) : undefined}
       </Snackbar>
-      {/* Delete-photo confirmation. Built lazily off `pendingDeletePhoto`:
-          clicking X on a row (either the photo list panel or the no-GPS tray)
-          stores the photoId; `Smazat` calls removePhoto, `Zrušit` clears the
-          state. The display name is resolved at render time from the current
-          marker / tray entry so a rename made between X-click and confirm
-          still surfaces the right label. */}
-      <Dialog
-        open={pendingDeletePhoto !== null}
-        onClose={() => setPendingDeletePhoto(null)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>{t('photo.deleteConfirm.title')}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {t('photo.deleteConfirm.body', {
-              name: pendingDeletePhoto
-                ? (() => {
-                    // Resolve the display name at render time so a rename made
-                    // between X-click and confirm surfaces the right label.
-                    const m = markers.find(m => m.photoId === pendingDeletePhoto)
-                    if (m) return photoMarkerDisplayName(m)
-                    const p = noGpsPhotos.find(p => p.photoId === pendingDeletePhoto)
-                    if (p) return noGpsPhotoDisplayName(p)
-                    return pendingDeletePhoto
-                  })()
-                : '',
-            })}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPendingDeletePhoto(null)}>
-            {t('photo.deleteConfirm.cancel')}
-          </Button>
-          <Button
-            onClick={() => {
-              if (pendingDeletePhoto) void removePhoto(pendingDeletePhoto)
-              setPendingDeletePhoto(null)
-            }}
-            color="error"
-            variant="contained"
-            autoFocus
-          >
-            {t('photo.deleteConfirm.confirm')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Delete-photo confirmation: clicking X on a row (either the photo list
+          panel or the no-GPS tray) stores the photoId. The display name is
+          resolved at render time from the current marker / tray entry so a
+          rename made between X-click and confirm still surfaces the right label. */}
+      {pendingDeletePhoto !== null && (
+        <DeletePhotoDialog
+          key={pendingDeletePhoto}
+          photoId={pendingDeletePhoto}
+          name={(() => {
+            const m = markers.find(m => m.photoId === pendingDeletePhoto)
+            if (m) return photoMarkerDisplayName(m)
+            const p = noGpsPhotos.find(p => p.photoId === pendingDeletePhoto)
+            return p ? noGpsPhotoDisplayName(p) : pendingDeletePhoto
+          })()}
+          findInEditor={findInEditor}
+          onCancel={() => setPendingDeletePhoto(null)}
+          onDelete={() => {
+            void removePhoto(pendingDeletePhoto)
+            setPendingDeletePhoto(null)
+          }}
+        />
+      )}
     </>
   );
 }

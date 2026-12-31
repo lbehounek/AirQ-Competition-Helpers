@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isClipboardPasteAvailable,
   readPhotosFromClipboard,
-  type ClipboardPhotoFailure,
 } from '../utils/clipboardPaste';
-import { isValidImageFile } from '../utils/imageProcessing';
+import type { RefusedFile } from '../photoImport/checkPhotoFiles';
 import { useI18n } from '../contexts/I18nContext';
 
 /**
@@ -31,10 +30,8 @@ import { useI18n } from '../contexts/I18nContext';
  *     selected.
  */
 export interface UseClipboardPasteOptions {
-  /** Receives the reconstructed File[] for any successful paste. */
-  addFiles: (files: File[]) => void | Promise<void>;
-  /** Cap passed to the main process; lets it skip validation past N paths. */
-  maxFiles?: number;
+  /** Receives the pasted files, and those the Windows app could not hand over. */
+  addFiles: (files: File[], refused: RefusedFile[]) => void | Promise<void>;
   /** When true, the paste handler does nothing (no error, no UI). */
   disabled?: boolean;
 }
@@ -42,7 +39,7 @@ export interface UseClipboardPasteOptions {
 export interface UseClipboardPasteResult {
   /** True only inside the desktop app — used to render a discovery hint. */
   isAvailable: boolean;
-  /** Last user-facing error (partial failure, server rejections). null to dismiss. */
+  /** Nothing to paste, or the clipboard could not be read. null to dismiss. */
   pasteError: string | null;
   clearPasteError: () => void;
 }
@@ -68,7 +65,7 @@ export function useClipboardPaste(options: UseClipboardPasteOptions): UseClipboa
       // Decide up front whether THIS paste belongs to us. If the clipboard
       // has no items we'd handle, bail without preventDefault so the
       // default paste behaviour (text into a focused control, …) wins.
-      const inlineItems = collectInlineImageItems(e.clipboardData);
+      const inlineItems = collectFileItems(e.clipboardData);
       const electronAvailable = isClipboardPasteAvailable();
       if (!electronAvailable && inlineItems.length === 0) return;
 
@@ -83,18 +80,16 @@ export function useClipboardPaste(options: UseClipboardPasteOptions): UseClipboa
       // would have the user retrying paste fruitlessly for an OPFS quota.
       const inlineFiles = inlineItems
         .map(item => item.getAsFile())
-        .filter((f): f is File => !!f && isValidImageFile(f));
+        .filter((f): f is File => !!f);
 
       let viaElectron: File[] = [];
-      let failures: ClipboardPhotoFailure[] = [];
-      let rejected: Array<{ path: string; reason: string }> = [];
+      let refused: RefusedFile[] = [];
       let ipcError: unknown = undefined;
       if (electronAvailable) {
         try {
-          const result = await readPhotosFromClipboard(opts.maxFiles);
-          viaElectron = result.files.filter(isValidImageFile);
-          failures = result.failures;
-          rejected = result.rejected;
+          const result = await readPhotosFromClipboard();
+          viaElectron = result.files;
+          refused = result.refused;
           ipcError = result.ipcError;
         } catch (err) {
           console.error('[clipboard paste] read failed:', err);
@@ -113,16 +108,16 @@ export function useClipboardPaste(options: UseClipboardPasteOptions): UseClipboa
       // the same bitmap (Electron via `readImage()`, browser via
       // `clipboardData.items`). Prefer Electron's version (correct name
       // + deterministic mime) and only fall back to the browser one if
-      // Electron returned nothing.
-      const files = viaElectron.length > 0 ? viaElectron : inlineFiles;
+      // Electron returned nothing at all.
+      const files = viaElectron.length + refused.length > 0 ? viaElectron : inlineFiles;
 
       // Phase 2 — hand off to caller. `addFiles` failures (OPFS quota,
       // IndexedDB closed, session not ready) are routed to their own
       // string so the user understands the photos were READ correctly
       // and the failure is on the storage side.
-      if (files.length > 0) {
+      if (files.length > 0 || refused.length > 0) {
         try {
-          await opts.addFiles(files);
+          await opts.addFiles(files, refused);
         } catch (err) {
           console.error('[clipboard paste] addFiles failed:', err);
           setPasteError(t('upload.addFilesFailed'));
@@ -130,9 +125,7 @@ export function useClipboardPaste(options: UseClipboardPasteOptions): UseClipboa
         }
       }
 
-      if (failures.length > 0 || rejected.length > 0) {
-        setPasteError(formatPasteFailure(t, files.length, failures, rejected));
-      } else if (files.length === 0) {
+      if (files.length === 0 && refused.length === 0) {
         // We committed to handling this paste (preventDefault'd) but had
         // nothing usable — tell the user instead of silently dropping it.
         setPasteError(t('upload.clipboardEmpty'));
@@ -154,32 +147,18 @@ function isPasteIntoEditable(target: EventTarget | null): boolean {
   return false;
 }
 
-function collectInlineImageItems(data: DataTransfer | null): DataTransferItem[] {
+/**
+ * Files on the clipboard. All of them, not only `image/*`: a HEIC photo often comes
+ * without a type, and leaving it out here would leave it out without a word.
+ */
+function collectFileItems(data: DataTransfer | null): DataTransferItem[] {
   if (!data) return [];
   const out: DataTransferItem[] = [];
   for (let i = 0; i < data.items.length; i++) {
     const item = data.items[i];
-    if (item.kind === 'file' && item.type.startsWith('image/')) {
+    if (item.kind === 'file') {
       out.push(item);
     }
   }
   return out;
-}
-
-function formatPasteFailure(
-  t: ReturnType<typeof useI18n>['t'],
-  successCount: number,
-  failures: ClipboardPhotoFailure[],
-  rejected: Array<{ path: string; reason: string }>,
-): string {
-  const failedCount = failures.length + rejected.length;
-  const total = successCount + failedCount;
-  if (successCount === 0) {
-    return t('upload.clipboardAllFailed', { count: failedCount });
-  }
-  return t('upload.clipboardPartial', {
-    success: successCount,
-    failed: failedCount,
-    total,
-  });
 }

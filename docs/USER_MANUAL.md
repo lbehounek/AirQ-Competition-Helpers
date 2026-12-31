@@ -16,7 +16,7 @@ Both tools have the same blue bar on top: **competition › Photo Placement › 
 Editor**. Click to move between them; the app saves your latest changes first. On the
 right you see whether everything is saved, switch the language, and start a guided tour
 with the question mark. The tour never starts by itself, it is only offered on the first
-visit.
+visit. The three dots hold the command that saves the competition to a file.
 
 > 🇨🇿 Česká verze: [USER_MANUAL.cs.md](./USER_MANUAL.cs.md).
 
@@ -46,12 +46,17 @@ visit.
 3. The start page opens. The first time it asks for the name of a competition; the bar
    at the top has the language switch (English / Čeština).
 
-### One-time map setup (Mapbox token)
+### More maps (Mapbox token, optional)
 
-Map Corridors draws on map tiles. Open **Mapbox Token** in the **Settings** menu
-and paste your Mapbox access token once; it is stored
-locally and reused. Without a token the map background may not render, though
-the rest of the workflow still works.
+Photo Placement works right away with the **ESRI Streets** and **ESRI Satellite** maps;
+they need no token, only an internet connection. To add the Mapbox maps in the Windows
+app, open **Mapbox Token** in the **Settings** menu and paste your Mapbox access token
+once; it is stored locally and reused.
+
+If Photo Placement is open at that moment, a message above the map offers **Load
+again**. It saves your work first, and the map uses the new token after that. To go back
+to the maps without a token, clear the field, save it and load the map again. A
+competition saved with a Mapbox map is then shown on the ESRI one.
 
 ---
 
@@ -66,15 +71,19 @@ A competition is created, renamed and deleted on the start page only, not in the
   current one: it stays below under **Older competitions**.
 - **In the Windows app** the start page is the same, and your other competitions stay in
   sight below, under **Other competitions**, with the last change and the number of photos.
+  *"The number of photos could not be read"* means that the folder of that competition
+  cannot be opened; it does not mean that the competition is empty.
   **Open** switches to one; with more than 8 there is a search field. Each competition is
   separate, with its own photos, route and settings.
   A new competition can also get a **Competition folder**: every save then starts in it.
   It is optional, and network folders cannot be used.
 - When some competitions have not been changed for over 30 days, or you have more
   than 10, the start screen offers to **Clean up**. It lists each one with its
-  last change, photo count and the reason it is offered, and deletes only after
+  last change, photo count (or that it could not be read) and the reason it is offered,
+  and deletes only after
   you confirm. The selected
   competition is never on the list. Deleting is permanent.
+- A whole competition can be kept in one file, see [5.1](#51-a-competition-in-one-file).
 - Choose the **discipline**: **Rally** (two answer sheets, set 1 / set 2) or
   **Precision** (a single sheet). The discipline changes which controls appear —
   e.g. the set-split selector is Rally-only.
@@ -93,6 +102,11 @@ The map shows one route at a time. If you drop several route files, the first on
 used and the app names the others. A file that is damaged or contains no route changes
 nothing: the current route stays.
 
+Load a file with only the course in it. With thousands of other lines drawn over the
+course the app cannot follow the drawn legs and takes each one as a straight line. It
+says so above the map; a photo beside a curved leg may then be measured from the wrong
+turning point.
+
 The top bar shows whether your changes are **saved**. Going to the start page or the editor
 waits for the last save.
 
@@ -110,6 +124,10 @@ type — no mode toggle):
 Re-importing the same file is skipped automatically (content-hash dedup), so you
 can safely re-drop a folder without creating duplicates.
 
+Files that are not JPG or PNG, or are damaged, are listed by name with the reason; the
+others are imported. An iPhone saves photos as **HEIC**, which the tools cannot open:
+see [Troubleshooting](#6-troubleshooting).
+
 ### 3.3 Decide on each photo
 
 Click a photo's dot (or its row in the right-side list) to open its popup:
@@ -119,14 +137,17 @@ Click a photo's dot (or its row in the right-side list) to open its popup:
 | **Track photo** (blue) | Keep it as an en-route photo → editor's track sets. |
 | **Turning-point photo** (purple) | Keep it as a turning-point photo → editor's TP sets. |
 | **Neutral** | Undecided — not sent to the editor. |
-| **Rejected** | Discard — not sent to the editor. |
-| **Label (A, B, …)** | Assign the answer-sheet label for scoring. |
+| **Rejected** | Discard — not sent to the editor. Its label is released for another photo and it has no line in the answer sheet. |
+| **Label (A, B, …)** | Assign the answer-sheet label for scoring. Labels are assigned only here; the editor takes them over. A rejected photo cannot have one. |
 
 - **Double-click** the thumbnail for a full-resolution preview.
 - **Move the subject pin**: drag the dot to the actual subject if the capture
   point isn't where the feature is.
 - **Compare variants**: Ctrl/Cmd-click (or Shift-click a range) several photos
   of the same turn, then **Compare** to pick the best one side-by-side.
+  The others are rejected. If the winner has no label and exactly one of the others
+  had one, the winner takes it over. A turning-point photo does not take it over; the
+  label is only released.
 
 ### 3.4 The right-side photo list
 
@@ -136,7 +157,10 @@ selected**, **Neutral**, **Rejected**, **No GPS**. You can:
 - **Drag a row between the two pick groups** to re-flag turning ↔ track.
 - **Rename** a photo (pencil) to a workflow name like `TP1` — the custom name
   follows it into the editor without touching the original filename.
-- **Delete** a photo from the competition (✕).
+- **Delete** a photo from the competition (✕). If the Photo Editor has it on a sheet, it
+  stays there with its picture, but it has no label from the map any more. If it only
+  waits in Candidates, it disappears from there too; a photo you put there yourself from
+  a sheet stays. The question before deleting says which of these applies.
 
 ### 3.5 Map keyboard controls
 
@@ -162,8 +186,28 @@ resets to north whenever the map is rotated.
 Use the **"Set 2 starts at"** selector at the top of the list and pick a route
 turning point (TP1, TP2, …):
 
-- Every photo whose position **along the route** is at or after that TP goes to
-  **set 2**; the rest stay in **set 1** — for both track and turning photos.
+- **Track photos** are split by the **leg** they belong to: legs from that TP on go
+  to **set 2**, legs before it to **set 1**. It is the same leg the answer sheet
+  prints ("from TP 4"), so a photo close to the chosen TP can still belong to the
+  leg that ends there and to set 1.
+- **Turning-point photos** are split by their **name**, never by where they were
+  taken. `SP`, `tp4`, `TP 4` or `TP4 (2).jpg` says which point the photo belongs
+  to: points before the chosen TP go to **set 1**, the chosen TP and later ones to
+  **set 2**. The letters and the number must be the same as on your route: when it
+  has `CP 4`, name the photo `CP4`.
+- A name like `DSC_0123.JPG` does not say any point. A message under the selector
+  tells how many such photos there are, and the list shows them under **"Sort in
+  the editor"**. Rename them with the pencil and they go to the right set; otherwise
+  the editor fills them into the sheets in order and you move them there yourself.
+- **The labels (SP, TP1 … FP) are printed by position, not by the name.** A photo that
+  comes to a set later is put at the place of the point its name says (`TP4`, `FP`). When the
+  name says no point, or you have sorted the photos differently from the route, it goes to the
+  end and the editor asks before the PDF. Always check the order of the turning-point photos in
+  the editor and drag them into the order of the route.
+- When a photo would be printed with another label than its name says (`TP4` as TP5), the
+  editor lists it before the PDF. It happens when one point has two photos, a point has none
+  or photos are swapped. For a point without a photo, keep its place with **Insert "no
+  photo"**. Photos whose name says no point cannot be checked this way.
 - The chosen TP gets a **scissors badge** on the map, and a **"Set 2"** divider
   appears in the pick groups so you can see the cut.
 - Choose **"No split"** for a single set (the default fill).
@@ -176,10 +220,30 @@ show this control.
 
 Two toolbar actions turn what's on screen into something you can hand out:
 
-- **Print Map** saves the current view as an A4 image at 300 DPI. It always
-  comes out exactly A4 regardless of your Windows display scaling.
-- **Export KML** writes the route, corridors, ground markers and photo pins to a
-  `.kml` you can open in Google Earth.
+- **Print Map** saves the whole route, with its turning points, photos and ground
+  markers, as an A4 image at 300 DPI. It does not matter what part of the map you are
+  looking at, but a photo or marker far from the route can be outside the sheet. It
+  always comes out exactly A4 regardless of your Windows display scaling. The small text
+  in the bottom right corner names the source of the map you printed (ESRI, Mapy.com,
+  Mapbox).
+- **Export KML** writes the route, ground markers and photo pins to a `.kml` you can
+  open in Google Earth. The button is there as soon as the map shows a route, a photo
+  or a ground marker.
+
+What the KML contains besides the photos and ground markers depends on the route file:
+
+| Route loaded from | What is in the exported KML |
+|-------------------|------------------------------|
+| KML | Your file with its own colours, folders and notes. Only the name of the document changes to the name of the competition. Corridors are not added. |
+| GPX | A new file with the route, the names of its points and the corridors as shown on the map. They stay in it when you load this file and export it again. |
+| No route | Only the photos and ground markers. |
+
+**You can load the exported KML again as a route.** The start point, turning points,
+finish point and corridors come out the same. The photos and ground markers in it are not
+loaded onto the map, and a photo named `TP1` is never taken for a turning point; the app
+tells you how many it left out. The next export writes the photos and ground markers that
+are on the map at that moment and replaces the earlier ones in the file. To pass on a
+competition with its photos, do not use the KML.
 
 **Both carry each photo's name**, so what you call a photo decides how readable
 the export is. The printed map always shows the most useful identifier a photo
@@ -217,15 +281,63 @@ because photos left in the tray don't transfer.
 ### 4.1 The sets
 
 For Rally you get **Set 1** and **Set 2** (the two answer-sheet pages); Precision
-has one. Photos sent from Map Corridors arrive already routed:
+has one, with at most 9 turning-point photos (SP, up to 7 turning points and FP).
+Photos sent from Map Corridors arrive already routed:
 
 - Track vs turning-point by the category you chose.
 - Set 1 vs Set 2 by the split you chose (or the default fill if none).
+  Turning-point photos whose name does not say their point use the default fill
+  even with a split: check them and drag them to the right set.
+- **Check the order of the turning-point photos in every set.** Their labels (SP,
+  TP1 … FP) are printed by position. When a label does not match the name of the photo, the
+  editor asks before the PDF.
 - Anything that doesn't fit a full sheet waits in the **candidate tray** below —
-  drag it into any open slot.
+  drag it into any open slot, or use the button under the photo. On a full sheet the button
+  replaces nothing and says so; drop the photo on the one it should replace.
 
-If you **change the split** back in Map Corridors and return, the editor
-re-flows the placed photos to match, **keeping each photo's crop and label**.
+You can also add photos from the computer: drop them on a sheet, on **Candidates** or
+anywhere in the window, or use **Add photos**. As many as fit go to the sheet and the rest
+to **Candidates**; a message says how many went where. Photos dropped outside the sheets go
+to **Candidates**. Files the editor cannot take (not JPG or PNG, over 20 MB, empty or
+damaged) are listed by name with the reason, and the others are added.
+
+Turning-point photos are labelled by their order, so **the last photo on the sheet
+is always printed as FP**. When turning-point photos from the map do not fit (more
+than 9 in Precision, more than 10 on a page in Rally), a message above the sheets
+says how many and stays until you close it or solve it. Take off the photo that does
+not belong there and drag the waiting one to its place, or remove the turning-point
+mark of the extra photo on the map.
+
+A message above the sheets also lists **track photos from the map** that are on no sheet.
+Drag them from Candidates onto a sheet, or delete them in Candidates if you do not want to
+print them. Photos you put into Candidates yourself are not listed.
+
+If you **change the split** back in Map Corridors and return, the photos whose set has
+changed move to the other sheet, **with their crop and label**. A photo you placed by
+hand stays where you put it until its set changes on the map. When the other sheet is
+full, the photo stays where it is and a message names it. When the changed split makes room
+on a sheet, a photo from the map that waited for it in Candidates is added there.
+
+**When the map changes something on the sheets**, a message above them lists it: photos
+added, moved or taken off, and labels that have shifted. Look at the sheets and click
+**Checked**; the PDF waits for it. The button starts working after a second, so that no
+stray click confirms the message.
+
+**Labels on track photos come from the map.** If you change, swap or remove a label
+there and return to the editor, the photos on the sheets follow, also those already
+placed. The editor reads the labels when you come back to its window and again right
+before the PDF.
+
+- A photo **from the map** without a label there is printed without one as soon as the
+  map uses labels, also when only markers without a photo have them.
+- A photo **added in the editor** gets the next label that no photo on the map has. It
+  can be the label of a marker you placed on the map without a photo, because it may be
+  the photo of that marker. If the sheets also hold photos from the map, the check
+  before the PDF lists such a photo so that you can make sure it is the right one.
+
+The switch between letters and numbers is then locked. If the map uses no labels, or no
+photo on the sheets comes from the map, the photos are labelled in the order of the
+sheets and you can choose letters or numbers. Turning-point sheets are always SP, TP1 … FP.
 
 ### 4.2 Edit a photo
 
@@ -243,8 +355,13 @@ never block export.
 ### 4.4 Add or remove photos manually
 
 Use **Add photos** to import directly into the editor (duplicates are skipped).
-Removing a photo that came from the map only removes it from the sheet — the
-shared image stays available so re-sending from Map Corridors still works.
+A photo from the map that you remove from a sheet or from Candidates does not come back
+by itself. A line under Candidates says which photos you have removed; **Return to
+Candidates** brings them back with their edits. When you stop sending such a photo from
+the map and choose it there again later, it comes back as well. A removal is about the kind
+of sheet you removed the photo from: if a track photo is marked as a turning point on the
+map, it moves to the turning-point sheet by itself, with its edits. It works the other way
+round too.
 
 ### 4.5 Export the PDF
 
@@ -252,6 +369,36 @@ Click **Export PDF**. The grids print at the chosen layout (portrait/landscape)
 with Czech characters supported. If any photo's image data is missing, the export
 shows a clear, actionable message (re-import or remove the affected cells) rather
 than a raw error.
+
+Right before the export the editor reads the map again. If that changes something on the
+sheets, the PDF is not made yet: compare the listed changes with the sheets, click
+**Checked** and export again. The PDF also waits while photos you have just added are being
+checked and saved.
+
+**Track photos:** the editor asks when a track photo chosen on the map is missing on the
+sheets, because it waits in **Candidates** or lies on a turning-point sheet. Then it checks
+the labels. A list of photos appears when:
+
+- a label is on more than one photo, or a photo has none,
+- a label from the map is not in the answer sheet of this discipline,
+- a photo on a track sheet is a turning-point photo on the map, so the answer sheet has
+  no distance for it,
+- a photo added in the editor would print the label of a marker on the map.
+
+**Go back** and fix the labels in Photo Placement, or choose **Export anyway**.
+
+**Turning-point photos:** the editor asks when a photo marked on the map as a turning point
+is missing on the sheet, because it still waits in **Candidates** or lies on a track sheet.
+It also asks when a photo on the sheet is no longer a turning point on the map, or is not
+chosen there any more, and lists such photos.
+Choose **Go back**, or **Export anyway** when you left it out on purpose.
+
+**After the export** the editor offers to delete the candidates you have not used. Photos
+from the map that belong to the other kind of sheets are not counted: they wait for their
+own PDF.
+
+If the map cannot be read, the PDF is still made from what the editor read last. A warning
+then says what to check.
 
 ---
 
@@ -266,8 +413,47 @@ than a raw error.
   the menu or to photo placement, the editor asks first.
 - The two tools hand off through a single `map-picks.json` file per competition
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
-  removes it from the editor on the next sync.
+  removes it from Candidates on the next sync. A photo already on a sheet, or put aside
+  from one into Candidates, stays there.
+- **Several browser tabs:** you can have the map in one tab and the editor in another. The
+  same tool with the same competition works in one tab only, so that the tabs do not
+  overwrite each other's changes. The second tab says so, and **Continue here** takes the
+  competition over: the first tab saves its work and then saves nothing more.
+- **The Windows app** runs only once. Starting it again shows the window you already have
+  open.
 - No backend, no account, no internet (beyond map tiles) is required.
+
+### 5.1 A competition in one file
+
+A whole competition (route, photos, sheets and settings) can be saved to one ZIP file: as
+a backup, for a colleague, or to move to another computer. A file from the web opens in
+the Windows app and the other way round.
+
+**Saving:** on the start page **Save to a file** next to any competition; in the map and the
+editor the menu with three dots at the top right → **Save the competition to a file**. The app
+prepares the file, names the photos that will be missing in it, and asks for the place after
+you click **Save the file**.
+
+- **The file contains the solution** (photo positions and the answer sheet). Do not give it to
+  the crews.
+- In Chrome and Edge the app knows that the file has been written. Firefox and Safari download
+  it like any other file and do not tell the app how it ended. Wait until the browser shows the
+  download as finished, and do not delete the competition before that. Neither a delete nor
+  another tab that takes the competition over waits for a download.
+- Safari on a Mac may unpack a downloaded ZIP by itself. Just compress the folder again.
+
+**Opening:** on the start page **Open from a file**, or drop the file on the page.
+
+- The competition is added to the others and opened. No other one is deleted or overwritten;
+  if there already is a competition of the same name, the new one gets “(2)” after its name.
+- **On the web** you will find the previous competition below under **Older competitions**. It
+  takes up space until you delete it there.
+- When photos are missing in the file, the app lists them and you decide whether to open it
+  without them.
+- Opening can be cancelled; your stored competitions stay as they were.
+
+On the web, **Start a new competition** offers to save the current one to a file as well. A
+browser may delete its data after some time, the file stays with you.
 
 ---
 
@@ -281,15 +467,37 @@ than a raw error.
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
 | "The latest changes could not be saved" | The changes exist only in the open window, so do not close it. Free some disk space and press **Save again**. |
+| "This is not a saved competition" | Choose the ZIP made by **Save to a file**. Routes (KML, GPX) and photos are loaded in Photo Placement. |
+| "The file is damaged" when opening a competition | It was not downloaded or copied completely. Copy it again from where it came from. |
+| "The file is from a newer version of the app" | Install the new version of the Windows app; on the web, reload the page. |
+| "There is not enough space for the competition" | Free some disk space. On the web there must be room for the old and the new competition for a moment: save the old one to a file, delete it and open the file again. |
+| A competition cannot be saved to a file because the latest changes were not saved | The file would miss them, so none was made. Free some disk space and press **Try again**. |
+| "This competition is already open in another tab" | Press **Continue here**, or go back to the other tab. When you close that tab, the competition opens by itself after a few seconds. |
+| "The other tab does not answer" | Switch to the other tab, which wakes it up. **Continue without waiting** loses the changes it has not saved. |
+| "The other tab is still saving" | Wait. The other tab is finishing an import of photos or saving the competition to a file; the window for choosing the place of the file may also still be open there. **Continue without waiting** loses its unsaved changes, and the file is not finished. |
+| "Saving the competition to a file was not finished" | Another tab took the competition over before the file was ready. Save it to a file again; the first one may be missing or have its old content. If you deleted the competition without waiting, the file cannot be used. |
+| "Another tab is still saving the competition" when deleting | Nothing has been deleted yet. Wait until the other tab has saved the photos or the file; the window for choosing the place of the file may also still be open there. The competition is then deleted by itself. **Cancel** keeps it, and you can go on in the other tabs. With **Delete without waiting** the file is not finished and the competition is gone. |
+| "The other tab could not save all changes" | The competition stayed in the other tab and nothing was lost. Switch to it, save the changes and try again. |
+| A KML exported by an older version has no start point (SP) or corridors | Versions 2.1 to 2.31 wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. Files from versions before 2.1 can be loaded as they are; the app only reports a point with an unknown name (`corridors_export`). |
+| "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
-| Map background is blank | Set your **Mapbox token** in settings. |
+| Map background is blank | Check the internet connection; the ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
+| "The map could not be printed: the graphics card did not keep up" | No file was saved, because it would be blank. Close other demanding programs and print the map again. |
+| "HEIC format from an iPhone" | The tools cannot open HEIC. On the iPhone set **Settings › Camera › Formats › Most Compatible**, then new photos are JPG. For photos you already have, export them as JPG and add them again. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |
+| The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right set in the editor. In both cases check the order inside the set in the editor: labels go by position. See [3.6](#36-choose-where-the-sheets-split-rally). |
 | "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
 | *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, click the competition on the left of the top bar and open it from the start page. Nothing is deleted or replaced by an empty competition. |
-| A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until 10 are left; PDF export is blocked until then so that no photo goes missing. |
+| A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until as many are left as the warning says (10, or 9 for turning points in Precision); PDF export is blocked until then so that no photo goes missing. |
+| *"The photos from set 2 were returned to Candidates"* | Precision has only one set, and photos in set 2 were neither visible nor printed. They are now in **Candidates** with their edits; drag onto the sheet those that belong there. |
+| *"A turning-point page takes at most 9 photos …"* (10 in Rally), or the question *"Photos from the map are missing on the sheet"* before the PDF | More photos are marked as turning points on the map than fit on the sheet, and the last photo on the sheet would be printed as FP. Swap the photos, or remove the turning-point mark of the extra ones on the map and return to the editor. The question also comes when a turning-point photo lies on a track sheet: drag it to Candidates and then onto the turning-point sheet. |
+| *"Track photos from the map are missing on the sheets"* before the PDF | Some photos chosen on the map as track photos are on no track sheet, mostly because they did not fit. The question says where they are. Drag them onto a sheet, or delete in Candidates those you do not want to print. |
+| *"The photos on the sheets have changed to match the map"* and the PDF is not created | Something was changed on the map in the meantime. Compare the listed changes with the sheets and click **Checked**, then export again. |
+| *"The PDF was not created yet: the photos on the sheets have changed meanwhile"* | The sheets changed while the PDF was being prepared, for example because photos you had added got on them. Check them and export again. |
+| A photo chosen on the map is missing in the editor | You may have removed it there. Look at the line with removed photos under **Candidates** and click **Return to Candidates**. |
 | PDF export reports missing images | Re-import the affected photos in the editor, or remove those cells, then export again. |
 
 ---

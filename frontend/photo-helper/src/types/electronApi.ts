@@ -26,43 +26,53 @@
  * `isClipboardPasteAvailable()`.
  */
 
-export {};
+import type { Discipline } from '@airq/shared-discipline';
+import type { CompetitionMetadata, CompetitionsIndex } from './competition';
 
 declare module '@airq/shared-storage' {
   interface ElectronStorageAPI {
     /**
-     * Native open dialog for photos. Returns the absolute paths the user
-     * picked (capped at `maxFiles`); each returned path is allowlisted for a
-     * follow-up `readPhotoFile`. Empty array on cancel.
+     * Native open dialog for photos. `paths` are what the user picked, each
+     * allowlisted for a follow-up `readPhotoFile`; `omitted` are the picked files
+     * above the limit of 200. Both empty on cancel. The number of free places is
+     * not sent: the window used to cut the selection to it silently (LPH-12).
      */
-    openPhotos?: (defaultDir?: string, maxFiles?: number) => Promise<string[]>;
+    openPhotos?: (defaultDir?: string) => Promise<{ paths: string[]; omitted: string[] }>;
 
     /**
-     * Read one allowlisted photo path back as base64. `null` when the main
-     * process refused or the file vanished between dialog and read.
+     * Read one allowlisted photo path back as base64, or the reason why the main
+     * process does not hand it over (a `RefusalReason`). Rejects when the request
+     * itself is not allowed.
      */
     readPhotoFile?: (
       filePath: string,
-    ) => Promise<{ name: string; mimeType: string; base64: string } | null>;
+    ) => Promise<{ name: string; mimeType: string; base64: string } | { refused: string }>;
 
     /**
      * Resolve the OS clipboard. Discriminated on `kind` because the two
      * useful clipboard shapes need different renderer handling: `paths`
      * (copied from a file manager — needs per-path `readPhotoFile`) versus
-     * `image` (an inline bitmap, already decodable).
+     * `image` (an inline bitmap, already decodable). `reason` is a `RefusalReason`.
      */
-    readClipboardPhotos?: (maxFiles?: number) => Promise<
+    readClipboardPhotos?: () => Promise<
       | { kind: 'paths'; paths: string[]; rejected: Array<{ path: string; reason: string }> }
       | { kind: 'image'; name: string; mimeType: string; base64: string }
       | { kind: 'empty' }
     >;
 
     /**
-     * Competition index channels. Only the working-directory pair is declared
-     * here — that is all the photo-helper touches; the launcher's create /
-     * rename / delete channels stay out of this app's type surface.
+     * The list of competitions, which only the main process writes. The editor asks
+     * for these calls through `services/competitionsList.ts`; rename and the choice
+     * of the discipline belong to the start page and stay out of this type.
      */
     competitions?: {
+      list?: () => Promise<CompetitionsIndex>;
+      create?: (name: string, workingDir?: string, discipline?: Discipline) => Promise<CompetitionMetadata>;
+      setActive?: (id: string) => Promise<unknown>;
+      /** Only to take back a competition the editor has just failed to create. */
+      delete?: (id: string) => Promise<unknown>;
+      /** Resolves to false when the competition is not in the list any more. */
+      reportSaved?: (id: string, photoCount: number) => Promise<boolean>;
       getWorkingDir?: (id: string) => Promise<string | null>;
       setWorkingDir?: (id: string, dir: string) => Promise<unknown>;
     };

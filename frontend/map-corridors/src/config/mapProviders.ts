@@ -8,35 +8,7 @@
  */
 
 import type { StyleSpecification } from 'mapbox-gl'
-// Interop: mapbox-gl ships a DEFAULT export, maplibre-gl (v6, ESM) does not —
-// it exposes named exports only. The web build aliases this specifier to
-// maplibre-gl (see vite.config.ts), so a plain default import breaks there with
-// '"default" is not exported'. Reading `.default ?? namespace` works against
-// both without changing which renderer is bundled.
-import * as glNamespace from 'mapbox-gl'
-const gl = ((glNamespace as unknown as { default?: unknown }).default ?? glNamespace) as typeof glNamespace
-
-/**
- * Set the renderer's module-level access-token singleton, if it has one.
- *
- * Mapbox GL JS reads `mapboxgl.accessToken` from inside `setStyle('mapbox://…')`,
- * and react-map-gl's mirroring of the prop lags one microtask behind a
- * `mapStyle` update — so this must be written synchronously in the same call
- * that flips `_tokens.mapbox`, or `setStyle` fires before the token is visible
- * and throws "An API access token is required".
- *
- * MapLibre has no such singleton, and in the web build `gl` resolves to
- * maplibre's ES MODULE NAMESPACE, which is sealed. Assigning to it throws
- * "Attempting to define property on object that is not extensible" — during a
- * React effect, which took the whole app down to a blank page. `isExtensible`
- * is the precise distinction: a namespace object is not, a plain module export
- * object is.
- */
-function setRendererAccessToken(value: string): void {
-  if (!Object.isExtensible(gl)) return
-  ;(gl as unknown as { accessToken?: string }).accessToken = value
-}
-
+import { setEngineAccessToken } from '../mapEngine'
 
 // ---------------------------------------------------------------------------
 // Token state (module-scoped; shared across all consumers of this module)
@@ -70,7 +42,7 @@ export function setProviderToken(providerId: ProviderId, token: string | null | 
   const value = token && token.length > 0 ? token : null
   _tokens[providerId] = value
   if (providerId === 'mapbox') {
-    setRendererAccessToken(value || '')
+    setEngineAccessToken(value || '')
   }
   _notify()
 }
@@ -199,6 +171,12 @@ export type MapStyleDef = {
   category: MapStyleCategory
   /** Which provider token must be present for this style to be usable. */
   requiredToken: ProviderId | null
+  /**
+   * Whom to credit, as plain text. Only for a style that is an address: its sources
+   * are not known here. An inline style says it in its `sources`, where the map
+   * library reads it for the map on screen. See `getStyleAttribution`.
+   */
+  attribution?: string
   getStyle: () => string | StyleSpecification
 }
 
@@ -211,11 +189,11 @@ export type MapStyleDef = {
 export const MAP_STYLES: MapStyleDef[] = [
   // Streets
   { id: 'mapy-basic', label: 'Mapy.com', category: 'Streets', requiredToken: 'mapy', getStyle: () => mapyBasicStyle() },
-  { id: 'mapbox-streets', label: 'Mapbox Streets', category: 'Streets', requiredToken: 'mapbox', getStyle: () => 'mapbox://styles/mapbox/streets-v12' },
+  { id: 'mapbox-streets', label: 'Mapbox Streets', category: 'Streets', requiredToken: 'mapbox', attribution: '© Mapbox © OpenStreetMap', getStyle: () => 'mapbox://styles/mapbox/streets-v12' },
   { id: 'esri-streets', label: 'ESRI Streets', category: 'Streets', requiredToken: null, getStyle: () => esriStreetsStyle },
   // Aerial
   { id: 'mapy-aerial', label: 'Mapy.com Aerial', category: 'Aerial', requiredToken: 'mapy', getStyle: () => mapyAerialStyle() },
-  { id: 'mapbox-satellite', label: 'Mapbox Satellite', category: 'Aerial', requiredToken: 'mapbox', getStyle: () => 'mapbox://styles/mapbox/satellite-v9' },
+  { id: 'mapbox-satellite', label: 'Mapbox Satellite', category: 'Aerial', requiredToken: 'mapbox', attribution: '© Mapbox © OpenStreetMap © Maxar', getStyle: () => 'mapbox://styles/mapbox/satellite-v9' },
   { id: 'esri-satellite', label: 'ESRI Satellite', category: 'Aerial', requiredToken: null, getStyle: () => esriSatelliteStyle },
 ]
 
@@ -273,6 +251,24 @@ export function getStyleForId(styleId: string): string | StyleSpecification {
   }
   const fallback = getAvailableStyles()[0]
   return fallback ? fallback.getStyle() : esriStreetsStyle
+}
+
+/**
+ * Whom to credit for the map drawn with `style`, as one line of plain text.
+ *
+ * Takes the style itself and not its id, because `getStyleForId` may have replaced a
+ * map that cannot be used with another one, and the credit belongs to what is drawn.
+ * For a style this module does not know the answer is '' and a warning in the log:
+ * naming nobody is better than naming the wrong owner.
+ */
+export function getStyleAttribution(style: string | StyleSpecification): string {
+  if (typeof style !== 'string') {
+    const credits = Object.values(style.sources).map(s => ('attribution' in s ? s.attribution : undefined))
+    return [...new Set(credits.filter(Boolean))].join(' ')
+  }
+  const credit = MAP_STYLES.find(s => s.getStyle() === style)?.attribution
+  if (!credit) console.warn(`[mapProviders] No attribution known for the style "${style}"`)
+  return credit ?? ''
 }
 
 /** True iff the given id matches a known style that's currently usable. */

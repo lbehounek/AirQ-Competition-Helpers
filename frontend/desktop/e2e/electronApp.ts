@@ -5,6 +5,13 @@ import fs from 'node:fs';
 
 const DESKTOP_DIR = path.resolve(__dirname, '..');
 
+/**
+ * Draws WebGL on the processor. A CI runner or a virtual display has no graphics
+ * card, and Chromium no longer falls back to software by itself, so without this
+ * no map library can draw there and a test of the map proves nothing.
+ */
+export const SOFTWARE_WEBGL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] as const;
+
 export interface LaunchedApp {
   app: ElectronApplication;
   page: Page;
@@ -23,11 +30,13 @@ export interface LaunchedApp {
  *
  * Requires the start page and both tools to be built (served via the app:// protocol). Pass extra
  * CLI/env if a test needs to seed a competition before the window opens.
+ *
+ * `extraArgs` are Chromium switches for this run, such as SOFTWARE_WEBGL.
  */
-export async function launchApp(): Promise<LaunchedApp> {
+export async function launchApp(extraArgs: readonly string[] = []): Promise<LaunchedApp> {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'airq-e2e-'));
   const app = await electron.launch({
-    args: ['.', `--user-data-dir=${userDataDir}`],
+    args: [...extraArgs, '.', `--user-data-dir=${userDataDir}`],
     cwd: DESKTOP_DIR,
     env: { ...process.env, AIRQ_E2E: '1' },
   });

@@ -6,8 +6,6 @@
 // keys; we just refuse rows whose declared fields don't pass.
 
 import type {
-  EditorPickEntry,
-  EditorPicksFile,
   MapPickEntry,
   MapPicksFile,
   WireFlag,
@@ -15,7 +13,6 @@ import type {
 
 /** Canonical filenames; pin once so a typo on one side fails at compile time. */
 export const MAP_PICKS_FILENAME = 'map-picks.json' as const;
-export const EDITOR_PICKS_FILENAME = 'photo-helper-picks.json' as const;
 
 /** Prefix that marks a photo as map-originated. Readers gate inclusion on this. */
 export const PM_PHOTO_ID_PREFIX = 'pm-' as const;
@@ -40,6 +37,16 @@ export function isPickFlag(x: unknown): boolean {
   return typeof x === 'string' && PICK_FLAGS.has(x);
 }
 
+/**
+ * True when a photo with this flag has its distance in the answer sheet.
+ * Turning-point photos never do (docs/RALLY_TP_PHOTOS.md). Shared, because the map
+ * measures by this rule and the editor warns by it: were there two copies, a photo
+ * could print a letter whose line is empty and nobody would say so.
+ */
+export function isMeasuredPhotoFlag(flag: WireFlag | null | undefined): boolean {
+  return flag !== 'pick-turning';
+}
+
 function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
 }
@@ -49,9 +56,7 @@ function isOptionalString(x: unknown): x is string | undefined {
 }
 
 // `labelUpdatedAt` may be absent (no label history) but if present must
-// be a non-empty string — empty timestamp is meaningless and would
-// confuse the lexicographic newer-wins comparison. Mirrors the editor
-// side, where the field is required-and-non-empty.
+// be a non-empty string — an empty timestamp is meaningless.
 function isOptionalNonEmptyString(x: unknown): x is string | undefined {
   return x === undefined || (typeof x === 'string' && x.length > 0);
 }
@@ -99,6 +104,19 @@ export function isMapPickEntry(x: unknown): x is MapPickEntry {
   return true;
 }
 
+/** What the name of a turning point says about its place, as the map sends it. */
+export type PointOfName = Pick<MapPickEntry, 'point' | 'pointLabel'>;
+
+/**
+ * `point` and `pointLabel` of an entry, or neither when `point` is no place on a route. A
+ * nonsense there must not drop the row: the photo would be missing on the sheet.
+ */
+export function readPointOfName(entry: MapPickEntry): PointOfName {
+  const { point, pointLabel } = entry as { point?: unknown; pointLabel?: unknown };
+  if (!Number.isSafeInteger(point) || (point as number) < 0) return {};
+  return { point: point as number, ...(typeof pointLabel === 'string' && /^(SP|FP|TP\d{1,3})$/.test(pointLabel) ? { pointLabel } : {}) };
+}
+
 export function isMapPicksFile(x: unknown): x is MapPicksFile {
   if (!isObject(x)) return false;
   if (x.version !== 1) return false;
@@ -110,18 +128,24 @@ export function isMapPicksFile(x: unknown): x is MapPicksFile {
   return true;
 }
 
-export function isEditorPickEntry(x: unknown): x is EditorPickEntry {
-  if (!isObject(x)) return false;
-  if (typeof x.photoId !== 'string' || x.photoId.length === 0) return false;
-  if (typeof x.label !== 'string') return false;
-  if (typeof x.labelUpdatedAt !== 'string' || x.labelUpdatedAt.length === 0) return false;
-  return true;
+/**
+ * `file.otherLabels` as a map, or `null` when the file does not carry the field
+ * (written before 2026-12-29). Rows with a wrong type are dropped one by one, as
+ * `picks` are. A Map, so that a key like `__proto__` is only a key.
+ */
+export function readOtherLabels(file: MapPicksFile): ReadonlyMap<string, string> | null {
+  const raw: unknown = file.otherLabels;
+  if (!isObject(raw)) return null;
+  const rows = Object.entries(raw).filter((row): row is [string, string] => typeof row[1] === 'string');
+  return new Map(rows);
 }
 
-export function isEditorPicksFile(x: unknown): x is EditorPicksFile {
-  if (!isObject(x)) return false;
-  if (x.version !== 1) return false;
-  if (typeof x.updatedAt !== 'string') return false;
-  if (!Array.isArray(x.picks)) return false;
-  return true;
+/**
+ * `file.markerLabels` without empty and malformed values, or `null` when the file
+ * does not carry the field (written before 2026-12-29).
+ */
+export function readMarkerLabels(file: MapPicksFile): readonly string[] | null {
+  const raw: unknown = file.markerLabels;
+  if (!Array.isArray(raw)) return null;
+  return raw.flatMap((label: unknown) => (typeof label === 'string' && label.trim() ? [label.trim()] : []));
 }

@@ -1,6 +1,8 @@
-import { Box, ButtonBase, CircularProgress, Tooltip } from '@mui/material';
+import { useState } from 'react';
+import { Box, ButtonBase, CircularProgress, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
 // One by one: every page and its tests load this package, and the icons as a
 // whole are over ten thousand modules.
+import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
@@ -8,6 +10,7 @@ import FlightTakeoff from '@mui/icons-material/FlightTakeoff';
 import HelpOutlined from '@mui/icons-material/HelpOutlined';
 import Language from '@mui/icons-material/Language';
 import type { Discipline } from '@airq/shared-discipline';
+import MoreVert from '@mui/icons-material/MoreVert';
 import { StepIcon } from './StepIcon';
 import { shellText, type ShellLocale } from './texts';
 import { SHELL_BLUE } from './theme';
@@ -33,13 +36,18 @@ export interface ShellBarProps {
   onLocaleChange: (locale: ShellLocale) => void;
   /** Starts the guided tour. Without it there is no help button. */
   onHelp?: () => void;
+  /**
+   * Saves the whole competition to one file. Without it there is no menu; the start page
+   * has a button for it next to each competition.
+   */
+  onSaveToFile?: () => void;
 }
 
 /** Below this width the three steps get a row of their own under the logo. */
 const PHONE = '@media (max-width: 719.95px)';
 /** Below this width texts that only repeat an icon are left out. */
 const NARROW = '@media (max-width: 959.95px)';
-/** Shared by the language and help buttons. 40 px is a comfortable tap target. */
+/** Shared by the language, help and menu buttons. 40 px is a comfortable tap target. */
 const toolSx = {
   minWidth: 40, height: 40, px: 1, gap: 0.5, borderRadius: 2, fontSize: 13, fontWeight: 600,
   border: '1px solid rgba(255,255,255,0.45)', '&:hover': { bgcolor: 'rgba(255,255,255,0.12)' },
@@ -56,9 +64,11 @@ const focusSx = { '&.Mui-focusVisible': { outline: '3px solid #FFFFFF', outlineO
  * product than the apps behind it (Lukáš, 2026-12-28).
  */
 export function ShellBar({
-  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp,
+  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp, onSaveToFile,
 }: ShellBarProps) {
   const t = (key: Parameters<typeof shellText>[1]) => shellText(locale, key);
+  /** The button the menu hangs on; null while it is closed. */
+  const [menuAt, setMenuAt] = useState<HTMLElement | null>(null);
 
   /** One step. `short` replaces the label on a phone, where three share the width. */
   const step = (id: ShellStep, label: string, short = label) => {
@@ -177,6 +187,36 @@ export function ShellBar({
               <HelpOutlined sx={{ fontSize: 21 }} />
             </ButtonBase>
           </Tooltip>
+        )}
+        {onSaveToFile && (
+          <>
+            <Tooltip title={t('menu')}>
+              <ButtonBase
+                aria-label={t('menu')}
+                aria-haspopup="menu"
+                aria-expanded={menuAt !== null}
+                data-testid="competition-menu"
+                // Leaving saves first and then the page is gone; a file started now would be too.
+                disabled={leavingTo !== null || !competition}
+                onClick={(event) => setMenuAt(event.currentTarget)}
+                sx={{ ...toolSx, ...focusSx, '&.Mui-disabled': { opacity: 0.55 } }}
+              >
+                <MoreVert sx={{ fontSize: 21 }} />
+              </ButtonBase>
+            </Tooltip>
+            <Menu anchorEl={menuAt} open={menuAt !== null} onClose={() => setMenuAt(null)}>
+              <MenuItem
+                data-action="save-file"
+                onClick={() => {
+                  setMenuAt(null);
+                  onSaveToFile();
+                }}
+              >
+                <ListItemIcon><ArchiveOutlined fontSize="small" /></ListItemIcon>
+                <ListItemText>{t('saveToFile')}</ListItemText>
+              </MenuItem>
+            </Menu>
+          </>
         )}
       </Box>
     </Box>

@@ -30,7 +30,7 @@ const dragMock = vi.hoisted(() => {
   }
 })
 
-vi.mock('react-map-gl/mapbox', async () => (await import('./mocks/reactMapGl')).reactMapGlMock)
+vi.mock('react-map-gl/maplibre', async () => (await import('./mocks/reactMapGl')).reactMapGlMock)
 vi.mock('../contexts/I18nContext', () => ({ useI18n: i18nSpy }))
 vi.mock('../components/usePhotoThumbUrl', () => ({
   usePhotoThumbUrl: () => ({ url: null, state: 'missing' as const }),

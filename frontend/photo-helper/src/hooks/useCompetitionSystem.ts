@@ -10,17 +10,16 @@ import type {
 } from '../types/competition';
 import type { ApiPhotoSession, ApiPhoto, ApiPhotoSet, CandidateFlag, AddPhotosResult } from '../types/api';
 import type { ShellSaveStatus } from '@airq/shared-shell';
-import { countBucket, track } from '@airq/shared-usage';
 import { reportMode } from '../usageReports';
 import { competitionService, type UnsavedPhoto } from '../services/competitionService';
 import { migrationService } from '../services/migrationService';
 import { watchPageReturn } from '@airq/shared-shell';
 import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
-import { distributeRallyDrop } from '../utils/distributeRallyDrop';
 import { getGridCapacity } from '../utils/getGridCapacity';
+import { defaultCompetition } from '../utils/competitionToOpen';
 import { resolveDiscipline } from '../utils/parseDiscipline';
-import { routeDrop } from '../utils/smartDropRoute';
+import { readPersistedDiscipline } from '../utils/resolveBootDiscipline';
 import { isPhotoReferencedInSession } from '../utils/sessionRefs';
 import {
   promoteCandidateToSlot as promoteCandidateToSlotPure,
@@ -31,19 +30,35 @@ import {
   // This hook's `clearAllCandidates` routes through `deleteCandidates` so the
   // OPFS files are freed and per-id failures are rethrown (PR #62 CRIT-3);
   // the pure session-only variant would silently orphan the photo bytes.
-  updateCandidateCanvasState as updateCandidateCanvasStatePure,
+  updateCanvasState as updateCanvasStatePure,
   routeImportedPickIntoSets,
   insertPlaceholderIntoSet,
-  reconcilePlacedToDesiredSet,
+  flagOnReturn,
 } from '../utils/candidateTransitions';
+import { applyMapLabels as applyMapLabelsPure, type MapLabels } from '../utils/applyMapLabels';
+import {
+  applyMapPicks as applyMapPicksPure,
+  isRemovedMapPhoto,
+  rememberRemovedPhoto,
+  removedMapPhotos,
+  returnRemovedPhotos,
+  settlePlacement,
+  type MapPickWish,
+} from '../utils/mapSyncRules';
+import { keptOffWhenRemovedFromTray, wasOnSheet } from '../utils/mapWaiting';
 import { invalidateCandidateThumb } from '../utils/candidateThumbs';
 import { createPlaceholderPhoto, PLACEHOLDER_ID_PREFIX } from '../utils/placeholderPhoto';
-import { collectSessionContentHashes, partitionFilesByContentHash } from '../utils/contentHash';
+import { collectSessionContentHashes, type FileWithHash } from '../utils/contentHash';
+import { createSerialQueue } from '@airq/shared-storage';
+import { checkPhotoFiles } from '../photoImport/checkPhotoFiles';
+import { placePhotos, type FreePlaces, type PlacedPhotos } from '../photoImport/placePhotos';
 // Only the resolver is needed here — it already picks the right per-discipline
 // constants internally, so importing them individually just duplicated that
 // knowledge at the call site.
 import { defaultTrackSetTitles } from '../utils/defaultTrackSetTitles';
+import { getCompetitionWithLayout } from '../services/rememberLayout';
 import { migrateLegacyPrecisionTitles } from '../utils/migrateLegacyPrecisionTitles';
+import { returnSet2ToTray } from '../utils/returnSet2ToTray';
 import { collectOrphanedBlobUrls, photoIdsMissingUrl, switchSessionMode } from '../utils/switchSessionMode';
 import { samePhotoIds } from '../utils/samePhotoIds';
 import { deriveSet2FromSet1 } from '../utils/autoPrefillSetTitle';
@@ -54,7 +69,8 @@ import { deriveSet2FromSet1 } from '../utils/autoPrefillSetTitle';
  * `set1Available` / `set2Available` are remaining slots against the CURRENT
  * grid capacity (`getGridCapacity`, which depends on mode AND layout), so they
  * are NOT derivable from the photo counts alone — a portrait track sheet holds
- * 10 per set, landscape 9, turning-point 10 in both.
+ * 10 per set, landscape 9, turning-point 10 in both (9 in precision). Precision
+ * has no set 2: its `set2Available` is 0 and only set 1 decides `isComplete`.
  */
 export interface SessionStats {
   set1Photos: number;
@@ -67,20 +83,16 @@ export interface SessionStats {
 
 /**
  * Revoke every live `blob:` URL a session holds: the active `sets`, BOTH mode
- * buckets and the candidate tray. Call before the current competition is
- * replaced (create / switch / delete) — each bucket carries INDEPENDENT URL
+ * buckets and the candidate tray. Call once the open competition is closed
+ * because it was deleted elsewhere — each bucket carries INDEPENDENT URL
  * strings (`loadSessionPhotos` calls `createObjectURL` once per bucket), so
- * skipping one leaks a registration per photo per transition. Candidates are
+ * skipping one leaks a registration per photo. Candidates are
  * minted separately again, hence the fourth walk.
  *
  * Best-effort by construction and never throws: a revoke can fail (already
  * revoked, or a non-`blob:` URL from an older session shape) and a
  * partially-written session can be missing `sets` / `photos` entirely, which is
- * why the runtime guards are wider than the types suggest. Freeing what we can
- * beats aborting a competition switch.
- *
- * Extracted from three byte-identical copies inlined in `createNewCompetition`,
- * `switchToCompetition` and `deleteCompetition`.
+ * why the runtime guards are wider than the types suggest.
  */
 function revokeSessionBlobUrls(session: ApiPhotoSession): void {
   const revokePhotos = (photos: ApiPhoto[] | undefined): void => {
@@ -97,6 +109,12 @@ function revokeSessionBlobUrls(session: ApiPhotoSession): void {
   revokeInSet(session.setsTrack);
   revokeInSet(session.setsTurning);
   revokePhotos(session.candidates?.photos);
+}
+
+/** `set` with `added` at its end; `set` itself when there is nothing to add. */
+function appendPhotos(set: ApiPhotoSet | undefined, added: ApiPhoto[]): ApiPhotoSet {
+  if (set && added.length === 0) return set;
+  return { ...(set ?? { title: '' }), photos: [...(set?.photos ?? []), ...added] };
 }
 
 /**
@@ -183,6 +201,12 @@ export interface UseCompetitionSystemResult {
   saveProblem: SaveProblem | null;
   /** Save the session as it is now, including photos that failed before. */
   retrySave: () => Promise<void>;
+  /**
+   * How many photos opening the current competition moved from set 2 to the tray,
+   * because precision flying has one set (LPH-14); 0 when none or dismissed.
+   */
+  returnedFromSet2: number;
+  dismissReturnedFromSet2: () => void;
   /** True while newly added photos are being read or written to storage. */
   savingPhotos: boolean;
   /**
@@ -193,20 +217,19 @@ export interface UseCompetitionSystemResult {
    */
   saveStatus: ShellSaveStatus;
 
-  // Competition management. The editor has no controls for these since
-  // 2026-12-28 (the start page owns them); the hook keeps them because they
-  // carry the rules about unsaved work when one competition replaces another.
-  createNewCompetition: (name?: string) => Promise<void>;
-  switchToCompetition: (id: string) => Promise<void>;
-  deleteCompetition: (id: string) => Promise<void>;
-
   // Session operations (proxied to current competition)
   session: ApiPhotoSession | null;
   sessionId: string | null;
+  /**
+   * The open competition as of NOW. `session` is the one of the last render, which
+   * a callback that has awaited something must not print from. Read only.
+   */
+  getLiveCompetition: () => Competition | null;
   addPhotosToSet: (files: File[], setKey: 'set1' | 'set2') => Promise<AddPhotosResult>;
   addPhotosToTurningPoint: (files: File[]) => Promise<AddPhotosResult>;
   removePhoto: (setKey: 'set1' | 'set2', photoId: string) => Promise<void>;
-  updatePhotoState: (setKey: 'set1' | 'set2', photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => Promise<void>;
+  /** Store an edit of one photo on the sheets on screen or in the tray, wherever it is now. */
+  updatePhotoState: (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => Promise<void>;
   updateSetTitle: (setKey: 'set1' | 'set2', title: string) => Promise<void>;
   updateSetTitles: (titles: { set1?: string; set2?: string }) => Promise<void>;
   updateSessionMode: (mode: 'track' | 'turningpoint') => Promise<void>;
@@ -232,7 +255,7 @@ export interface UseCompetitionSystemResult {
   applyLabelPositionToAll: (position: LabelPosition, excludePhotoId?: string) => Promise<void>;
 
   // Candidate pool operations (see docs/CANDIDATE_PHOTOS.md)
-  addPhotosToCandidates: (files: File[]) => Promise<{ added: number; duplicates: number }>;
+  addPhotosToCandidates: (files: File[]) => Promise<AddPhotosResult>;
   /**
    * Insert a pre-built `ApiPhoto` (bytes + thumb already on disk).
    * Used by `useMapPicksSync` (Phase 8b of photo-map-culling) to
@@ -253,14 +276,25 @@ export interface UseCompetitionSystemResult {
    */
   importPickToSets: (photo: ApiPhoto, targetMode: 'track' | 'turningpoint', desiredSet?: 'set1' | 'set2') => Promise<void>;
   /**
-   * Re-flow an already-placed pick to the sheet its TP set-break now dictates
-   * (the user moved the break in map-corridors). Active discipline only.
-   * Returns whether a move happened. See
-   * docs/photo-map-culling/set-split-suggestion-plan.md.
+   * Carry out what one sync from the map says about sheets and removed photos
+   * (`utils/mapSyncRules`). Returns how many photos moved, also from Candidates to a sheet.
    */
-  reconcilePlacedToSets: (photoId: string, desiredSet: 'set1' | 'set2') => Promise<boolean>;
+  applyMapPicks: (wishes: readonly MapPickWish[], sent: ReadonlySet<string>) => Promise<number>;
+  /** The user leaves these photos on their sheet although the map wants them on the other. */
+  settleMapPlacement: (photoIds: readonly string[]) => Promise<void>;
+  /** The user removes a photo. One from the map is remembered and can be returned. */
   removeCandidate: (photoId: string) => Promise<void>;
+  /** The map no longer sends the photo: take it out of the tray without remembering it. */
+  dropUnsentCandidate: (photoId: string) => Promise<void>;
+  /** Put the removed map photos back into the tray, with their edits. */
+  returnRemovedMapPhotos: () => Promise<void>;
+  /** Put a tray photo on the chosen cell; the photo that is there goes to the tray. */
   promoteCandidateToSlot: (candidateId: string, setKey: 'set1' | 'set2', slotIndex: number) => Promise<void>;
+  /**
+   * Put a tray photo on the first free cell of a sheet. A full sheet stays as it is and
+   * the photo waits; that is the only case that resolves to `'full'`.
+   */
+  sendCandidateToSet: (candidateId: string, setKey: 'set1' | 'set2') => Promise<'done' | 'full'>;
   /**
    * Insert a "no photo" placeholder at `slotIndex` (turning-point mode), holding
    * the slot position so the SP/TP/FP numbering of surrounding photos stays
@@ -270,20 +304,10 @@ export interface UseCompetitionSystemResult {
   demoteSlotToCandidate: (setKey: 'set1' | 'set2', photoId: string) => Promise<void>;
   setCandidateFlag: (photoId: string, flag: CandidateFlag) => Promise<void>;
   /**
-   * Set or clear a candidate's label. Stamps `labelUpdatedAt = now()`
-   * so the cross-app sync can decide newer-wins against map-corridors'
-   * `map-picks.json`. Empty string is an explicit clear (vs. undefined
-   * which means "no change" — but the API uses the empty-string idiom
-   * to keep `ApiPhoto.label: string` non-nullable).
+   * Take over the letters and names of the map for all photos at once, wherever they are.
+   * Returns whether anything changed. See `applyMapLabels`.
    */
-  setCandidateLabel: (photoId: string, label: string) => Promise<void>;
-  /**
-   * Set the display filename in place. Called by `useMapPicksSync` when
-   * map-corridors renames a `pm-` photo after it's already been handed
-   * off. One-way; map is authoritative for pm- filenames.
-   */
-  setCandidateFilename: (photoId: string, filename: string) => Promise<void>;
-  updateCandidatePhotoState: (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => Promise<void>;
+  applyMapLabels: (labels: MapLabels) => Promise<boolean>;
   /**
    * Delete a specific subset of candidate ids — session entries removed AND
    * their OPFS files freed. Rethrows when any OPFS deletion fails so callers
@@ -312,11 +336,25 @@ export interface UseCompetitionSystemResult {
    * not on disk, or null when everything is: a caller that is about to discard
    * the page or the session must look at it (LPH-02).
    * Fired on pagehide / visibility-hidden / leaving the editor, and before
-   * competition create / switch / delete.
+   * another tab takes the competition over.
    */
   flushPersistence: () => Promise<SaveProblem | null>;
   getSessionStats: () => SessionStats;
   updateStorageStats: () => Promise<void>;
+}
+
+/**
+ * One tray photo placed by the user on `slotIndex` of a sheet, as one edit; the same
+ * session when it is not in the tray any more.
+ */
+function placeByHand(session: ApiPhotoSession, candidateId: string, setKey: 'set1' | 'set2', slotIndex: number): ApiPhotoSession {
+  const placed = promoteCandidateToSlotPure(session, candidateId, setKey, slotIndex);
+  if (placed === session) return session;
+  // Placed by hand: the split on the map must not move it away again (2026-12-29).
+  const next = settlePlacement(placed, [candidateId]);
+  // Mirrored into the stored sheets of the mode, or a change of the mode would bring the
+  // old state back.
+  return { ...next, [session.mode === 'track' ? 'setsTrack' : 'setsTurning']: next.sets };
 }
 
 export function useCompetitionSystem(): UseCompetitionSystemResult {
@@ -396,6 +434,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     setCurrentCompetition(next);
   }, [publishSaveProblem]);
 
+  const getLiveCompetition = useCallback(() => currentCompetitionRef.current, []);
+
   /**
    * Close the open competition when it was deleted on the start page, and say
    * so. Resolves to whether that happened. Keeping it open would let the user go
@@ -438,32 +478,73 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // is resolved before React mounts (see utils/resolveBootDiscipline).
   const isPrecisionDiscipline = resolveDiscipline(typeof window !== 'undefined' ? window.location.search : '') === 'precision';
 
-  // One-shot migration for precision sessions persisted before feedback
-  // 2026-04-26 #1: their track-set titles still carry the legacy rally
-  // pair (`SP - TPX` / `TPX - FP`). Applies on every OPFS load and
-  // persists back the FIRST time it actually changes anything, so
-  // subsequent loads are a no-op (idempotent guard inside the helper).
-  // See `migrateLegacyPrecisionTitles` for the exact-match rule that
-  // protects user-customised titles from being clobbered.
+  // Kept with its competition, so the message never shows over another one.
+  const [returnedPhotos, setReturnedPhotos] = useState<{ competitionId: string; count: number } | null>(null);
+  const dismissReturnedFromSet2 = useCallback(() => setReturnedPhotos(null), []);
+
+  /**
+   * Whether competition `id` is precision beyond doubt, which moving photos out
+   * of set 2 needs: in a rally competition they are the second answer sheet.
+   *
+   * `isPrecisionDiscipline` alone is not enough. It can come from the address, and an
+   * old bookmark, the Back button after changing the discipline on the start
+   * page, or an address without a competition can carry the discipline of another
+   * moment or another competition. So three sources count, in this order:
+   *  1. the competitions list has the last word, both ways;
+   *  2. when it records nothing, the discipline in the address, for the
+   *     competition the address names;
+   *  3. when the address has no discipline, the one in the map session of that
+   *     competition, read at start (`resolveBootDiscipline`). The user chose it in
+   *     Photo Placement, so it is no guess. The desktop app opens the editor by such
+   *     an address when the list has no discipline.
+   * 2 and 3 are already merged in `isPrecisionDiscipline`; the comparison with the
+   * id in the address is what ties them to this competition. An address without an id
+   * proves nothing, so the map session of this competition is asked itself: the start
+   * asks it as well, and set 2 would be hidden without a word (2026-12-30).
+   */
+  const isSurelyPrecision = useCallback(async (id: string): Promise<boolean> => {
+    if (!isPrecisionDiscipline) return false;
+    try {
+      const index = await competitionService.getCompetitionsIndex();
+      const recorded = index.competitions.find(c => c.id === id)?.discipline;
+      if (recorded) return recorded === 'precision';
+      return id === externalCompetitionId || (await readPersistedDiscipline(id)) === 'precision';
+    } catch {
+      return false; // Not known now; the next opening tries again.
+    }
+  }, [isPrecisionDiscipline, externalCompetitionId]);
+
+  // What a precision competition saved by an older version needs before it is
+  // shown. Both steps are no-ops once done, so it is written only the first time:
+  //  - titles from before feedback 2026-04-26 #1 still carry the rally pair
+  //    (`SP - TPX` / `TPX - FP`); see `migrateLegacyPrecisionTitles` for the
+  //    exact-match rule that protects titles the user typed;
+  //  - photos in set 2, which precision neither shows nor prints, go back to the
+  //    tray (LPH-14, 2026-12-29).
   const migrateLoadedCompetition = useCallback(async (competition: Competition | null): Promise<Competition | null> => {
     if (!competition) return competition;
-    const result = migrateLegacyPrecisionTitles(competition.session, isPrecisionDiscipline);
-    if (!result.migrated) return competition;
+    const { session: titled } = migrateLegacyPrecisionTitles(competition.session, isPrecisionDiscipline);
+    const { session, returned } = await isSurelyPrecision(competition.id)
+      ? returnSet2ToTray(titled)
+      : { session: titled, returned: 0 };
+    if (session === competition.session) return competition;
+    // The copies in the mode buckets have image links of their own.
+    collectOrphanedBlobUrls(competition.session, session).forEach(url => URL.revokeObjectURL(url));
+    if (returned > 0) setReturnedPhotos({ competitionId: competition.id, count: returned });
     const migrated: Competition = {
       ...competition,
-      session: result.session,
+      session,
       lastModified: new Date().toISOString(),
     };
     try {
       await competitionService.updateCompetition(migrated);
     } catch (err) {
-      // Non-fatal: the in-memory migration still gives the user the
-      // correct titles for this session; persistence will retry on
-      // the next load.
-      console.warn('[useCompetitionSystem] persist of precision title migration failed (non-fatal):', err);
+      // Non-fatal: the user works with the corrected session, the next edit or
+      // flush writes it, and if neither happens the next load repeats it.
+      console.warn('[useCompetitionSystem] persist of precision migration failed (non-fatal):', err);
     }
     return migrated;
-  }, [isPrecisionDiscipline]);
+  }, [isPrecisionDiscipline, isSurelyPrecision]);
 
   // Generate default competition name using i18n
   const getDefaultCompetitionName = useCallback((competitionCount?: number) => {
@@ -487,8 +568,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       );
       return;
     }
-    const target = index.competitions.find(c => c.id === index.activeCompetitionId) ?? index.competitions[0];
-    const competition = await migrateLoadedCompetition(await competitionService.getCompetition(target.id));
+    const target = defaultCompetition(index)!; // there is one, see above
+    const competition = await migrateLoadedCompetition(await getCompetitionWithLayout(target.id));
     if (!competition) throw new StartupError('unreadable');
     publishCompetition(competition);
   }, [getDefaultCompetitionName, isPrecisionDiscipline, migrateLoadedCompetition, publishCompetition]);
@@ -505,7 +586,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   const openRequestedCompetition = useCallback(async (id: string) => {
     const index = await competitionService.getCompetitionsIndex();
     if (!index.competitions.some(c => c.id === id)) throw new StartupError('not-found');
-    const competition = await migrateLoadedCompetition(await competitionService.getCompetition(id));
+    const competition = await migrateLoadedCompetition(await getCompetitionWithLayout(id));
     if (!competition) throw new StartupError('unreadable');
     await competitionService.setActiveCompetition(id);
     publishCompetition(competition);
@@ -646,146 +727,6 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     return saveProblemRef.current;
   }, [retrySave, settleRunningSaves]);
 
-  /**
-   * Flush before the open competition is replaced by another one. Resolves to
-   * false, with a message on screen, when something still could not be saved:
-   * the unsaved photos exist only in memory and replacing the session would
-   * destroy them.
-   */
-  const flushBeforeReplacing = useCallback(async (): Promise<boolean> => {
-    if (!await flushPersistence()) return true;
-    setError(t('errors.saveBeforeSwitching'));
-    return false;
-  }, [flushPersistence, t]);
-
-  /**
-   * Put `next` in place of the open competition. Resolves to false, with the
-   * open one kept and a message on screen, when it has unsaved work.
-   *
-   * WHY check again: the open competition stays editable while the next one
-   * loads, so photos pasted or sent from the map in that window may have failed
-   * to save after the first flush. Nothing is awaited between this check and
-   * the replacement.
-   */
-  const replaceCompetition = useCallback(async (next: Competition): Promise<boolean> => {
-    const owesWork = runningSavesRef.current.size > 0 || saveProblemRef.current !== null;
-    if (owesWork && !await flushBeforeReplacing()) {
-      revokeSessionBlobUrls(next.session);
-      return false;
-    }
-    // Read now, so that pictures added during the wait are released as well.
-    const previous = currentCompetitionRef.current;
-    publishCompetition(next);
-    if (previous) revokeSessionBlobUrls(previous.session);
-    return true;
-  }, [flushBeforeReplacing, publishCompetition]);
-
-  // Competition Management Functions
-  const createNewCompetition = useCallback(async (name?: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-      if (!await flushBeforeReplacing()) return;
-
-      const competitionName = name || getDefaultCompetitionName();
-      const previous = currentCompetitionRef.current;
-      const newCompetition = await competitionService.createCompetition(
-        competitionName, makeEmptySession(competitionName, isPrecisionDiscipline),
-      );
-      if (await replaceCompetition(newCompetition)) {
-        track('competition_created', { total: countBucket(competitions.length + 1) });
-      } else {
-        // Refused: take the new, empty competition back. Best-effort, because
-        // the disk that just refused photos may refuse this too, and the
-        // message about the unsaved work matters more than an empty entry.
-        try {
-          await competitionService.deleteCompetition(newCompetition.id);
-          if (previous) await competitionService.setActiveCompetition(previous.id);
-        } catch (err) {
-          console.warn('[useCompetitionSystem] removing the unused new competition failed:', err);
-        }
-      }
-      await refreshCompetitions();
-    } catch (err) {
-      console.error('Failed to create competition:', err);
-      setError(t('errors.competitionCreateFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitions.length, getDefaultCompetitionName, refreshCompetitions, flushBeforeReplacing, replaceCompetition, isPrecisionDiscipline, t]);
-
-  const switchToCompetition = useCallback(async (id: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-      if (!await flushBeforeReplacing()) return;
-
-      const previous = currentCompetitionRef.current;
-      await competitionService.setActiveCompetition(id);
-      const competition = await migrateLoadedCompetition(
-        await competitionService.getCompetition(id),
-      );
-      if (!competition) {
-        // Stay where we are, and make that true for the next start as well.
-        if (previous) await competitionService.setActiveCompetition(previous.id);
-        throw new StartupError('unreadable');
-      }
-      if (await replaceCompetition(competition)) {
-        track('competition_selected');
-      } else if (previous) {
-        // Refused: the next start must open the competition that stayed open.
-        await competitionService.setActiveCompetition(previous.id);
-      }
-      await refreshCompetitions();
-    } catch (err) {
-      console.error('Failed to switch competition:', err);
-      setError(t('errors.competitionLoadFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshCompetitions, flushBeforeReplacing, replaceCompetition, migrateLoadedCompetition, t]);
-
-  const deleteCompetition = useCallback(async (id: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      // Drain first: any payload still owed for OTHER competitions must land
-      // before the delete's tombstone runs, and one owed for THIS competition
-      // is dropped by that tombstone rather than resurrecting the directory.
-      await flushPersistence();
-
-      await competitionService.deleteCompetition(id);
-      track('competition_deleted');
-
-      // If we deleted the current competition, open the new active one
-      const previous = currentCompetitionRef.current;
-      if (previous?.id === id) {
-        try {
-          await openDefaultCompetition();
-        } catch (err) {
-          // Nothing left to show: hand over to the start-up error screen, which
-          // offers a retry and the way back.
-          console.error('Failed to open a competition after a delete:', err);
-          publishCompetition(null);
-          setStartupFailure(startupFailureFrom(err));
-        }
-        revokeSessionBlobUrls(previous.session);
-      }
-
-      await refreshCompetitions();
-    } catch (err) {
-      console.error('Failed to delete competition:', err);
-      // The service error is English and carries only the technical id, so it
-      // goes to the console; the user gets the name they clicked on. The id is
-      // a last resort for a competition missing from the loaded list.
-      const name = competitions.find(c => c.id === id)?.name ?? id;
-      setError(t('errors.competitionDeleteFailed', { name }));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitions, refreshCompetitions, flushPersistence, openDefaultCompetition, publishCompetition, t]);
-
   // Session Operations (proxied to current competition)
 
   /**
@@ -888,7 +829,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   /**
    * Free the files of photos an edit removed. `saved` is that edit's result:
    * when the removal is not on disk yet, the files are kept and freed after the
-   * save that finally includes it. Returns the ids that could not be deleted.
+   * save that finally includes it. Returns the ids that could not be deleted. A file
+   * the map still needs stays, see `photosKeptForMap`; the map then deletes it.
    */
   const deletePhotoBytes = useCallback(async (
     competitionId: string, photoIds: string[], saved: boolean,
@@ -899,12 +841,13 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   }, []);
 
   /**
-   * Build a fresh ApiPhoto from a File. Shared by slot-add and candidate-add
-   * paths so the canvasState/blob-URL/id construction stays in one place.
-   * `flag` is only set on the candidate path.
+   * Build fresh ApiPhotos from checked files. Shared by the sheets and Candidates
+   * so the canvasState/blob-URL/id construction stays in one place.
+   * `flag` is only set on the candidate path. The hash is kept in both, so that
+   * adding the same file later is recognised wherever the photo is.
    */
-  const filesToPhotos = useCallback((files: File[], sessionIdLocal: string, flag?: CandidateFlag): ApiPhoto[] => {
-    return files.map((file) => ({
+  const filesToPhotos = useCallback((files: FileWithHash[], sessionIdLocal: string, flag?: CandidateFlag): ApiPhoto[] => {
+    return files.map(({ file, contentHash }) => ({
       // `randomUUID` is unavailable on insecure origins and in older
       // WebViews, hence the feature test and the timestamp+random fallback.
       id: (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
@@ -923,54 +866,104 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         labelPosition: 'bottom-left' as const,
       },
       label: '',
+      contentHash,
       ...(flag !== undefined ? { flag } : {}),
     }));
   }, []);
 
+  /** Shared answer for an add while no competition is open. */
+  const refuseWithoutCompetition = useCallback((): AddPhotosResult => {
+    // PR #62 review I2: localised; surfaced instead of dropping files silently.
+    const message = t('errors.noActiveCompetition');
+    setError(message);
+    return { kind: 'err', reason: 'no-competition', message };
+  }, [t]);
+
+  // One import at a time. Checking takes seconds for a large batch, and on a
+  // turning-point sheet the order IS the label: a quick second drop must not
+  // overtake the first one.
+  const [importQueue] = useState(createSerialQueue);
+
   /**
-   * Append files into the candidate pool. Used directly by the tray dropzone
-   * and indirectly by `addPhotosToSet` via the smart-drop heuristic when a
-   * slot batch exceeds remaining capacity. New candidates start as `neutral`.
+   * The one way files get into the competition: check them, put as many as fit on
+   * the sheets and the rest into Candidates, and report what became of each. See
+   * docs/CANDIDATE_PHOTOS.md, "Adding files".
+   *
+   * `freePlaces` is asked inside the updater, so it counts photos added a moment
+   * ago: two quick drops used to be checked against the same old count and
+   * overfilled the set (LPH-03, 2026-12-23).
    */
-  const addPhotosToCandidates = useCallback(async (files: File[]): Promise<{ added: number; duplicates: number }> => {
-    const session = currentCompetitionRef.current?.session;
-    if (!session) {
-      setError(t('errors.noActiveCompetition'));
-      return { added: 0, duplicates: 0 };
-    }
-    if (files.length === 0) return { added: 0, duplicates: 0 };
-    // Reading and hashing a large batch takes a while before the save starts, so
+  const importFiles = useCallback(async (
+    files: File[],
+    freePlaces: (session: ApiPhotoSession) => FreePlaces,
+  ): Promise<AddPhotosResult> => {
+    const competition = currentCompetitionRef.current;
+    if (!competition) return refuseWithoutCompetition();
+    const { id: competitionId, session: { mode: aimedMode } } = competition;
+    if (files.length === 0) return { kind: 'ok', onSheet: 0, inTray: 0, duplicates: [], refused: [] };
+    // Reading and checking a large batch takes a while before the save starts, so
     // the wait is shown from here. An idle screen invites importing them again.
     setPhotoSavesRunning(n => n + 1);
     try {
-      // ADR-020 re-import dedup: skip any file whose bytes match a photo already
-      // anywhere in the session (tray or any set) or repeat within this batch, so a
-      // duplicate never creates a second candidate. The original is left untouched.
-      // Tracked: until the hashing ends these files are in no session, and leaving
-      // the editor would drop them without a word.
-      const { fresh } = await trackSave(partitionFilesByContentHash(files, collectSessionContentHashes(session)));
-      let added = 0;
-      await updateCurrentCompetition(live => {
-        // Hashing took a while; the same file may have arrived in the meantime.
-        const known = collectSessionContentHashes(live);
-        const wanted = fresh.filter(f => !known.has(f.contentHash));
-        added = wanted.length;
-        if (added === 0) return live;
-        // filesToPhotos preserves order, so zip the precomputed hashes back on.
-        const newPhotos = filesToPhotos(wanted.map(f => f.file), live.id, 'neutral')
-          .map((p, i) => ({ ...p, contentHash: wanted[i].contentHash }));
-        return {
-          ...live,
-          version: live.version + 1,
-          updatedAt: new Date().toISOString(),
-          candidates: { photos: [...(live.candidates?.photos ?? []), ...newPhotos] },
-        };
-      }, { addsPhotos: true });
-      return { added, duplicates: files.length - added };
+      // Tracked: until the check ends these files are in no session, and leaving
+      // the editor would drop them without a word. The save is not a part of the
+      // queued work, so a slow disk does not hold up the next batch.
+      const { refused, placed, save } = await trackSave(importQueue(async () => {
+        const checked = await checkPhotoFiles(files);
+        // Filled in by the updater, which runs before `updateCurrentCompetition` returns.
+        const outcome: { placed?: PlacedPhotos } = {};
+        // Another competition may have been opened meanwhile; these files are not for it.
+        const save = currentCompetitionRef.current?.id !== competitionId
+          ? Promise.resolve(false)
+          : updateCurrentCompetition(live => {
+            // A sheet of the other kind may be open by now. The photos were not meant
+            // for it and would get its letters there, so they wait in Candidates.
+            const free = live.mode === aimedMode ? freePlaces(live) : { set1: 0, set2: 0 };
+            const placed = placePhotos(checked.photos, free, collectSessionContentHashes(live));
+            const next = placed.set1.length + placed.set2.length + placed.tray.length === 0 ? live : {
+              ...live,
+              version: live.version + 1,
+              updatedAt: new Date().toISOString(),
+              sets: {
+                set1: appendPhotos(live.sets?.set1, filesToPhotos(placed.set1, live.id)),
+                set2: appendPhotos(live.sets?.set2, filesToPhotos(placed.set2, live.id)),
+              },
+              candidates: {
+                photos: [...(live.candidates?.photos ?? []), ...filesToPhotos(placed.tray, live.id, 'neutral')],
+              },
+            };
+            outcome.placed = placed;
+            return next;
+          }, { addsPhotos: true });
+        return { refused: checked.refused, placed: outcome.placed, save };
+      }));
+      await save;
+      if (!placed) {
+        if (!currentCompetitionRef.current) return refuseWithoutCompetition();
+        const message = t('errors.updateFailed');
+        setError(message);
+        return { kind: 'err', reason: 'failed', message };
+      }
+      return {
+        kind: 'ok',
+        onSheet: placed.set1.length + placed.set2.length,
+        inTray: placed.tray.length,
+        duplicates: placed.duplicates.map(({ file }) => file.name),
+        refused,
+      };
     } finally {
       setPhotoSavesRunning(n => n - 1);
     }
-  }, [updateCurrentCompetition, filesToPhotos, trackSave, t]);
+  }, [updateCurrentCompetition, filesToPhotos, trackSave, importQueue, refuseWithoutCompetition, t]);
+
+  /**
+   * Add files to Candidates: "Add photos", the tray, Ctrl+V and a drop outside the
+   * sheets. New candidates start as `neutral`.
+   */
+  const addPhotosToCandidates = useCallback(
+    (files: File[]) => importFiles(files, () => ({ set1: 0, set2: 0 })),
+    [importFiles],
+  );
 
   /**
    * Insert / replace a pre-built ApiPhoto. The bytes live in OPFS at
@@ -981,6 +974,11 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    */
   const addExistingCandidate = useCallback(async (photo: ApiPhoto) => {
     await updateCurrentCompetition(session => {
+      // Removed by the user while the sync was reading the picture (2026-12-29).
+      if (isRemovedMapPhoto(session, photo.id)) {
+        URL.revokeObjectURL(photo.url);
+        return session;
+      }
       const existing = session.candidates?.photos ?? [];
       // Revoke the displaced photo's blob URL before dropping its
       // reference. Without this, every re-sync of the same id (the
@@ -1037,125 +1035,68 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   }, [updateCurrentCompetition, isPrecisionDiscipline]);
 
   /**
-   * Re-flow an already-placed map pick to the sheet its (possibly-moved) TP
-   * set-break now dictates. Active discipline only — see
-   * `reconcilePlacedToDesiredSet`. Returns whether a move happened so the
-   * caller (useMapPicksSync) can count it; an already-correct photo changes
-   * nothing and so costs no write. A failed save is reported by `saveProblem`
-   * like any other: the photo HAS moved, it just is not on disk yet.
+   * Carry out what one sync from the map says about sheets and removed photos, see
+   * `utils/mapSyncRules`. Returns how many photos moved. A failed save is reported by
+   * `saveProblem` like any other: the photos HAVE moved, it just is not on disk yet.
    */
-  const reconcilePlacedToSets = useCallback(async (
-    photoId: string,
-    desiredSet: 'set1' | 'set2',
-  ): Promise<boolean> => {
-    let moved = false;
-    await updateCurrentCompetition(session => {
-      const result = reconcilePlacedToDesiredSet(session, photoId, desiredSet, isPrecisionDiscipline);
+  const applyMapPicks = useCallback(async (
+    wishes: readonly MapPickWish[],
+    sent: ReadonlySet<string>,
+  ): Promise<number> => {
+    const compId = currentCompetitionRef.current?.id;
+    let moved = 0;
+    let forgotten: string[] = [];
+    const saved = await updateCurrentCompetition(session => {
+      const result = applyMapPicksPure(session, wishes, sent, isPrecisionDiscipline);
       moved = result.moved;
+      forgotten = result.forgotten.filter(id => !isPhotoReferencedInSession(result.session, id));
       return result.session;
     });
-    return moved;
-  }, [updateCurrentCompetition, isPrecisionDiscipline]);
-
-  /**
-   * Add files to the active sheets, or send the WHOLE batch to the tray when it
-   * does not fit — never silently split. See `routeDrop` and
-   * docs/CANDIDATE_PHOTOS.md.
-   *
-   * `plan` says which files go where, or null for "does not fit". It runs
-   * inside the updater, so it counts photos added a moment ago: two quick drops
-   * used to be checked against the same old count and overfilled the set
-   * (LPH-03, 2026-12-23).
-   */
-  const addPhotosWithinCapacity = useCallback(async (
-    files: File[],
-    plan: (session: ApiPhotoSession) => { set1: File[]; set2: File[] } | null,
-  ): Promise<AddPhotosResult> => {
-    let toTray = false;
-    await updateCurrentCompetition(session => {
-      const planned = plan(session);
-      if (!planned) {
-        toTray = true;
-        return session;
+    if (compId && forgotten.length > 0) {
+      try {
+        await deletePhotoBytes(compId, forgotten, saved);
+      } catch (err) {
+        console.warn('applyMapPicks: deletePhotosByIds failed:', err);
       }
-      if (files.length === 0) return session;
-      const append = (set: ApiPhotoSet | undefined, added: File[]): ApiPhotoSet => ({
-        ...(set ?? { title: '' }),
-        photos: [...(set?.photos ?? []), ...filesToPhotos(added, session.id)],
-      });
-      return {
-        ...session,
-        version: session.version + 1,
-        updatedAt: new Date().toISOString(),
-        sets: {
-          set1: append(session.sets?.set1, planned.set1),
-          set2: append(session.sets?.set2, planned.set2),
-        },
-      };
-    }, { addsPhotos: true });
-    if (toTray) await addPhotosToCandidates(files);
-    return { kind: 'ok', routedTo: toTray ? 'tray' : 'slot', count: files.length };
-  }, [updateCurrentCompetition, filesToPhotos, addPhotosToCandidates]);
-
-  /** Shared answer for an add while no competition is open. */
-  const refuseWithoutCompetition = useCallback((): AddPhotosResult => {
-    // PR #62 review I2: localised; surfaced instead of dropping files silently.
-    const message = t('errors.noActiveCompetition');
-    setError(message);
-    return { kind: 'err', reason: 'no-competition', message };
-  }, [t]);
-
-  const addPhotosToSet = useCallback(async (files: File[], setKey: 'set1' | 'set2'): Promise<AddPhotosResult> => {
-    const live = currentCompetitionRef.current?.session;
-    if (!live) return refuseWithoutCompetition();
-
-    // A layout switch or an old session can leave a set above the current cap
-    // (PR #62 review I2). Say so instead of quietly filling the tray. Layout
-    // choice is fully manual (feedback 2026-05-12), so capacity follows
-    // `getGridCapacity` strictly.
-    const liveCount = live.sets?.[setKey]?.photos?.length ?? 0;
-    const liveCapacity = getGridCapacity(live);
-    if (liveCount > liveCapacity) {
-      const message = t('errors.setOverCapacity', { current: liveCount, cap: liveCapacity });
-      setError(message);
-      return { kind: 'err', reason: 'over-capacity', message };
     }
+    return moved;
+  }, [updateCurrentCompetition, deletePhotoBytes, isPrecisionDiscipline]);
 
-    return addPhotosWithinCapacity(files, session => {
-      const route = routeDrop({
-        files,
-        currentSlotCount: session.sets?.[setKey]?.photos?.length ?? 0,
-        slotCapacity: getGridCapacity(session),
-      });
-      return route.kind === 'tray' ? null : { set1: [], set2: [], [setKey]: route.files };
-    });
-  }, [addPhotosWithinCapacity, refuseWithoutCompetition, t]);
+  /** The user leaves these photos where they are although the map wants them elsewhere. */
+  const settleMapPlacement = useCallback(async (photoIds: readonly string[]) => {
+    await updateCurrentCompetition(session => settlePlacement(session, photoIds));
+  }, [updateCurrentCompetition]);
 
   /**
-   * Rally turning-point initial drop: distribute files across set1 (first 10)
-   * and set2 (remainder) in one step. More than both pages hold goes to the
-   * tray as a whole, and the result says so (PR #62 review I1).
+   * Free places on one sheet of the active mode. Precision has no set 2: files for
+   * it are kept in the tray, where the user sees them, instead of on a sheet that
+   * is never shown (LPH-14, 2026-12-29). A set above its limit, left by an older
+   * version or by a layout switch, has none either.
    */
-  const addPhotosToTurningPoint = useCallback(async (files: File[]): Promise<AddPhotosResult> => {
-    if (!currentCompetitionRef.current) return refuseWithoutCompetition();
-    return addPhotosWithinCapacity(files, session => {
-      const count = (key: 'set1' | 'set2') => session.sets?.[key]?.photos?.length ?? 0;
-      const result = distributeRallyDrop({
-        files,
-        layoutMode: session.layoutMode === 'portrait' ? 'portrait' : 'landscape',
-        set1Count: count('set1'),
-        set2Count: count('set2'),
-      });
-      if (!result.ok) return null;
-      // `distributeRallyDrop` assumes turning-point pages. Check the session's
-      // own capacity too, so no caller can overfill through this path.
-      const capacity = getGridCapacity(session);
-      const overfills = (key: 'set1' | 'set2', added: File[]) =>
-        added.length > 0 && count(key) + added.length > capacity;
-      if (overfills('set1', result.toSet1) || overfills('set2', result.toSet2)) return null;
-      return { set1: result.toSet1, set2: result.toSet2 };
-    });
-  }, [addPhotosWithinCapacity, refuseWithoutCompetition]);
+  const freePlacesOn = useCallback((session: ApiPhotoSession, setKey: 'set1' | 'set2'): number => {
+    if (isPrecisionDiscipline && setKey === 'set2') return 0;
+    const count = session.sets?.[setKey]?.photos?.length ?? 0;
+    return Math.max(0, getGridCapacity(session, isPrecisionDiscipline) - count);
+  }, [isPrecisionDiscipline]);
+
+  /** Add files to one sheet; what does not fit goes to Candidates. */
+  const addPhotosToSet = useCallback(
+    (files: File[], setKey: 'set1' | 'set2') => importFiles(files, session => ({
+      set1: 0, set2: 0, [setKey]: freePlacesOn(session, setKey),
+    })),
+    [importFiles, freePlacesOn],
+  );
+
+  /**
+   * Turning-point initial drop: fills page 1, then page 2 (rally only), then
+   * Candidates.
+   */
+  const addPhotosToTurningPoint = useCallback(
+    (files: File[]) => importFiles(files, session => ({
+      set1: freePlacesOn(session, 'set1'), set2: freePlacesOn(session, 'set2'),
+    })),
+    [importFiles, freePlacesOn],
+  );
 
   const removePhoto = useCallback(async (setKey: 'set1' | 'set2', photoId: string) => {
     const compId = currentCompetitionRef.current?.id;
@@ -1196,23 +1137,19 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // after a mode-switch round-trip.
       const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
       next[modeKey] = nextSets;
-      referencedElsewhere = isPhotoReferencedInSession(next, photoId);
-      return next;
+      // A photo from the map would come back with the next sync (2026-12-29).
+      const remembered = photoToRemove ? rememberRemovedPhoto(next, photoToRemove, flagOnReturn(photoToRemove, session), session.mode) : next;
+      referencedElsewhere = isPhotoReferencedInSession(remembered, photoId);
+      return remembered;
     });
-    // EXCEPTION: pm-prefixed photos are owned by map-corridors (shared
-    // `competitions/{compId}/photos/` dir). Deleting the file here strands the
-    // map marker — `getPhotoBlob` then NotFoundErrors on the next
-    // `useMapPicksSync` pass and the entry is silently skipped, so a re-Send
-    // brings back FEWER photos than were picked. Mirrors the guard in
-    // `removeCandidate` / `deleteCandidates` (user feedback 2026-05-17 added it
-    // there but THIS set-deletion path was missed — feedback 2026-06-19:
-    // "deleted in editor, re-sent 9, only 7 returned"). map-corridors' own
-    // hard-delete is the canonical place to free pm- bytes.
-    const isMapOwned = photoId.startsWith('pm-');
+    // A photo from the map gets here only when nothing brings it back. Its file is
+    // shared with the map, so `deletePhotosByIds` asks whether the map still has it:
+    // deleting it regardless left fewer photos after the next "send" (feedback
+    // 2026-06-19), never deleting it left files nobody uses.
     // Placeholders carry no OPFS file (url=''); a delete would throw a swallowed
     // NotFoundError. Skip the file-delete for them too.
     const isPlaceholder = photoId.startsWith(PLACEHOLDER_ID_PREFIX);
-    if (compId && !referencedElsewhere && !isMapOwned && !isPlaceholder) {
+    if (compId && !referencedElsewhere && !isPlaceholder) {
       try {
         await deletePhotoBytes(compId, [photoId], saved);
       } catch (err) {
@@ -1230,7 +1167,12 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // so the branching logic is unit-testable and identical across the two
   // hook implementations. See docs/CANDIDATE_PHOTOS.md.
 
-  const removeCandidate = useCallback(async (photoId: string) => {
+  /**
+   * Take one photo out of the tray. `byMap` = the map does not send it any more; without
+   * it the user removed it, which is remembered so that the next sync does not bring it
+   * back (2026-12-29).
+   */
+  const takeCandidateOut = useCallback(async (photoId: string, { byMap }: { byMap: boolean }) => {
     const compId = currentCompetitionRef.current?.id;
     // Drop the in-memory thumb and bump the photo's epoch BEFORE anything
     // else. A generation still queued behind the tray's concurrency limiter
@@ -1247,31 +1189,26 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     let referencedElsewhere = true;
     const saved = await updateCurrentCompetition(session => {
       const target = session.candidates?.photos?.find(p => p.id === photoId);
+      // The user has moved it here from a sheet while the sync was running.
+      if (target && byMap && wasOnSheet(target)) return session;
       if (typeof target?.url === 'string' && target.url.startsWith('blob:')) {
         try { URL.revokeObjectURL(target.url); } catch (err) {
           console.warn(`removeCandidate: revoke failed for ${photoId}:`, err);
         }
       }
-      const next = removeCandidatePure(session, photoId);
+      const without = removeCandidatePure(session, photoId);
+      const next = target && !byMap ? rememberRemovedPhoto(without, target, target.flag ?? 'pick', keptOffWhenRemovedFromTray(session, target)) : without;
       referencedElsewhere = isPhotoReferencedInSession(next, photoId);
       return next;
     });
     // Free the OPFS file (PR #62 review C3). `saveNewPhotos` never prunes,
     // so without an explicit delete the file orphans and storage stats lie.
-    //
-    // EXCEPTION: pm-prefixed photos are owned by map-corridors (shared
-    // `competitions/{compId}/photos/` directory). Deleting the file here
-    // strands map-corridors' marker — `getPhotoBlob` then throws
-    // NotFoundError on the next `useMapPicksSync` pass and the entry is
-    // silently skipped, so a re-Send brings back nothing. The map-corridors
-    // hard-delete path (`removePhoto` in `useCorridorSessionOPFS`) is the
-    // canonical place to delete pm- bytes, and it cleans up both the
-    // marker and the file in one shot. User feedback 2026-05-17.
-    const isMapOwned = photoId.startsWith('pm-');
+    // The file of a photo the map still has stays, see `photosKeptForMap`
+    // (user feedback 2026-05-17: deleted here, it could not be sent again).
     // Placeholders carry no OPFS file (url=''); a delete would throw a swallowed
     // NotFoundError. Skip the file-delete for them too.
     const isPlaceholder = photoId.startsWith(PLACEHOLDER_ID_PREFIX);
-    if (compId && !referencedElsewhere && !isMapOwned && !isPlaceholder) {
+    if (compId && !referencedElsewhere && !isPlaceholder) {
       try {
         await deletePhotoBytes(compId, [photoId], saved);
       } catch (err) {
@@ -1280,31 +1217,69 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     }
   }, [updateCurrentCompetition, deletePhotoBytes]);
 
+  const removeCandidate = useCallback((photoId: string) => takeCandidateOut(photoId, { byMap: false }), [takeCandidateOut]);
+  const dropUnsentCandidate = useCallback((photoId: string) => takeCandidateOut(photoId, { byMap: true }), [takeCandidateOut]);
+
+  /**
+   * Put the removed map photos back into Candidates, with their edits. The pictures are
+   * loaded first; one that cannot be loaded shows that it is missing, as after opening.
+   */
+  const returnRemovedMapPhotos = useCallback(async () => {
+    const start = currentCompetitionRef.current;
+    if (!start) return;
+    let urls = new Map<string, string>();
+    try {
+      urls = await competitionService.loadPhotoUrls(start.id, removedMapPhotos(start.session).map(p => p.id));
+    } catch (err) {
+      console.warn('[useCompetitionSystem] loading the removed photos failed:', err);
+    }
+    const used = new Set<string>();
+    if (currentCompetitionRef.current?.id === start.id) {
+      await updateCurrentCompetition(session => {
+        const next = returnRemovedPhotos(session, urls);
+        next.candidates?.photos.forEach(p => used.add(p.url));
+        return next;
+      });
+    }
+    // Links of photos that were returned or forgotten meanwhile.
+    for (const url of urls.values()) if (!used.has(url)) URL.revokeObjectURL(url);
+  }, [updateCurrentCompetition]);
+
   const promoteCandidateToSlot = useCallback(async (
     candidateId: string,
     setKey: 'set1' | 'set2',
     slotIndex: number,
   ) => {
     await updateCurrentCompetition(session => {
-      // Capacity gate: the pure helper trusts the caller, but `handleSendCandidateToSet`
-      // passes `slotIndex = photos.length` which would silently APPEND past capacity
-      // when the set is full (PR #62 review C1, contract violation vs.
-      // docs/CANDIDATE_PHOTOS.md swap-on-full row). Clamp out-of-range indices to
-      // `capacity - 1` so the helper's swap branch fires instead.
-      const capacity = getGridCapacity(session);
-      const safeIndex = slotIndex >= capacity
-        ? Math.max(0, capacity - 1)
-        : slotIndex < 0
-          ? 0
-          : slotIndex;
-      // Mirror the slot mutation into the active mode bucket so a subsequent
-      // mode switch doesn't resurrect pre-promotion state from the bucket.
-      const next = promoteCandidateToSlotPure(session, candidateId, setKey, safeIndex);
-      const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
-      next[modeKey] = next.sets;
-      return next;
+      // Precision has no set 2: leave the photo in the tray, where it is visible,
+      // whoever asks (LPH-14, 2026-12-29).
+      if (isPrecisionDiscipline && setKey === 'set2') return session;
+      // Capacity gate: the pure helper trusts the caller, and an index past the page
+      // would silently APPEND past capacity (PR #62 review C1). Clamp out-of-range
+      // indices to `capacity - 1` so the helper's swap branch fires instead.
+      const capacity = getGridCapacity(session, isPrecisionDiscipline);
+      return placeByHand(session, candidateId, setKey, Math.max(0, Math.min(slotIndex, capacity - 1)));
     });
-  }, [updateCurrentCompetition]);
+  }, [updateCurrentCompetition, isPrecisionDiscipline]);
+
+  /**
+   * The buttons under a tray photo. They name a sheet and no cell, so they may not
+   * replace anything: they used to swap with the last photo of a full sheet, which then
+   * looked like one the user had put aside and was missing in the PDF without a question
+   * (2026-12-30). The room is looked up inside the edit, because two quick clicks both
+   * see the last free cell on screen.
+   */
+  const sendCandidateToSet = useCallback(async (candidateId: string, setKey: 'set1' | 'set2'): Promise<'done' | 'full'> => {
+    let result: 'done' | 'full' = 'done';
+    await updateCurrentCompetition(session => {
+      if (freePlacesOn(session, setKey) === 0) {
+        result = 'full';
+        return session;
+      }
+      return placeByHand(session, candidateId, setKey, session.sets[setKey].photos.length);
+    });
+    return result;
+  }, [updateCurrentCompetition, freePlacesOn]);
 
   // Insert a "no photo" placeholder at a slot (turning-point only). Holds the
   // position so SP/TP/FP numbering stays correct. The pure helper splices +
@@ -1320,18 +1295,20 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // too so a stray call can't insert a placeholder into a track set. Both
       // checks run inside the updater, so two quick clicks cannot pass together.
       if (session.mode !== 'turningpoint') return session;
-      if ((session.sets?.[setKey]?.photos?.length ?? 0) >= getGridCapacity(session)) return session;
+      if (isPrecisionDiscipline && setKey === 'set2') return session; // No such page.
+      const capacity = getGridCapacity(session, isPrecisionDiscipline);
+      if ((session.sets?.[setKey]?.photos?.length ?? 0) >= capacity) return session;
       const placeholder = createPlaceholderPhoto(session.id, t('photo.noPhotoFilename'));
       return insertPlaceholderIntoSet(session, setKey, slotIndex, placeholder);
     });
-  }, [updateCurrentCompetition, t]);
+  }, [updateCurrentCompetition, isPrecisionDiscipline, t]);
 
   const demoteSlotToCandidate = useCallback(async (
     setKey: 'set1' | 'set2',
     photoId: string,
   ) => {
     await updateCurrentCompetition(session => {
-      const next = demoteSlotToCandidatePure(session, setKey, photoId, 'pick');
+      const next = demoteSlotToCandidatePure(session, setKey, photoId);
       const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
       next[modeKey] = next.sets;
       return next;
@@ -1342,35 +1319,14 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     await updateCurrentCompetition(session => setCandidateFlagPure(session, photoId, flag));
   }, [updateCurrentCompetition]);
 
-  // Phase A of bidirectional label sync. Stamps labelUpdatedAt so
-  // useEditorPicksSync on the map side can decide newer-wins against
-  // its own marker.labelUpdatedAt. Empty string = explicit clear.
-  const setCandidateLabel = useCallback(async (photoId: string, label: string) => {
+  const applyMapLabels = useCallback(async (labels: MapLabels): Promise<boolean> => {
+    let changed = false;
     await updateCurrentCompetition(session => {
-      const existing = session.candidates?.photos ?? [];
-      const next = existing.map(p => p.id === photoId
-        ? { ...p, label, labelUpdatedAt: new Date().toISOString() }
-        : p);
-      return { ...session, candidates: { photos: next } };
+      const next = applyMapLabelsPure(session, labels);
+      changed = next !== session;
+      return next;
     });
-  }, [updateCurrentCompetition]);
-
-  // One-way filename sync — map-corridors is authoritative for the
-  // display name on `pm-` candidates. `useMapPicksSync` calls this when
-  // it observes `existing.filename !== entry.filename` on an
-  // already-inserted entry. No timestamp pairing because there's no
-  // editor-side rename UI; if one is added later, mirror the
-  // labelUpdatedAt newer-wins pattern.
-  const setCandidateFilename = useCallback(async (photoId: string, filename: string) => {
-    await updateCurrentCompetition(session => {
-      const existing = session.candidates?.photos ?? [];
-      const next = existing.map(p => p.id === photoId ? { ...p, filename } : p);
-      return { ...session, candidates: { photos: next } };
-    });
-  }, [updateCurrentCompetition]);
-
-  const updateCandidatePhotoState = useCallback(async (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => {
-    await updateCurrentCompetition(session => updateCandidateCanvasStatePure(session, photoId, canvasState));
+    return changed;
   }, [updateCurrentCompetition]);
 
   /**
@@ -1415,17 +1371,12 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
           }
         }
         next = removeCandidatePure(next, id);
+        // As in `removeCandidate`: photos from the map would come back.
+        if (target) next = rememberRemovedPhoto(next, target, target.flag ?? 'pick', keptOffWhenRemovedFromTray(session, target));
       }
       // Only delete the OPFS files that no other container references —
       // protects against a promotion racing the delete (PR #62 review IMP-2).
-      // Also exclude `pm-` prefixed photos: those are owned by map-corridors
-      // (shared `competitions/{compId}/photos/`); deleting them here strands
-      // the map marker and silently breaks the next `useMapPicksSync` pass
-      // (`getPhotoBlob` → NotFoundError → entry skipped). See removeCandidate
-      // for the symmetric guard and user feedback 2026-05-17 rationale.
-      safeIds = presentIds.filter(id =>
-        !isPhotoReferencedInSession(next, id) && !id.startsWith('pm-')
-      );
+      safeIds = presentIds.filter(id => !isPhotoReferencedInSession(next, id));
       return next;
     });
     if (compId && safeIds.length > 0) {
@@ -1552,29 +1503,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     });
   }, [updateCurrentCompetition, t]);
 
-  const updatePhotoState = useCallback(async (setKey: 'set1' | 'set2', photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => {
-    await updateCurrentCompetition(session => {
-      // Ensure sets structure is valid
-      const ensuredSets = {
-        set1: session.sets?.set1 || { title: '', photos: [] },
-        set2: session.sets?.set2 || { title: '', photos: [] }
-      };
-      
-      return {
-        ...session,
-        version: session.version + 1,
-        updatedAt: new Date().toISOString(),
-        sets: {
-          ...ensuredSets,
-          [setKey]: {
-            ...ensuredSets[setKey],
-            photos: (ensuredSets[setKey].photos || []).map(p => 
-              p.id === photoId ? { ...p, canvasState: { ...p.canvasState, ...canvasState } } : p
-            )
-          }
-        }
-      };
-    });
+  const updatePhotoState = useCallback(async (photoId: string, canvasState: Partial<ApiPhoto['canvasState']>) => {
+    await updateCurrentCompetition(session => updateCanvasStatePure(session, photoId, canvasState));
   }, [updateCurrentCompetition]);
 
   const updateSetTitle = useCallback(async (setKey: 'set1' | 'set2', title: string) => {
@@ -1706,7 +1636,10 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
   const getSessionStats = useCallback(() => {
     if (!currentCompetition) {
-      return { set1Photos: 0, set2Photos: 0, totalPhotos: 0, set1Available: 9, set2Available: 9, isComplete: false };
+      return {
+        set1Photos: 0, set2Photos: 0, totalPhotos: 0,
+        set1Available: 9, set2Available: isPrecisionDiscipline ? 0 : 9, isComplete: false,
+      };
     }
     
     const session = currentCompetition.session;
@@ -1714,17 +1647,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     const set2Count = session.sets.set2.photos.length;
     // Same source-of-truth helper as usePhotoSessionOPFS so the four sites
     // can't drift (round-5 follow-up to feedback 2026-05-03).
-    const gridCapacity = getGridCapacity(session);
+    const gridCapacity = getGridCapacity(session, isPrecisionDiscipline);
     
     return {
       set1Photos: set1Count,
       set2Photos: set2Count,
       totalPhotos: set1Count + set2Count,
       set1Available: Math.max(0, gridCapacity - set1Count),
-      set2Available: Math.max(0, gridCapacity - set2Count),
-      isComplete: set1Count >= gridCapacity && set2Count >= gridCapacity
+      set2Available: isPrecisionDiscipline ? 0 : Math.max(0, gridCapacity - set2Count),
+      isComplete: set1Count >= gridCapacity && (isPrecisionDiscipline || set2Count >= gridCapacity)
     };
-  }, [currentCompetition]);
+  }, [currentCompetition, isPrecisionDiscipline]);
 
   // In this order: a running write may still turn out either way, and a failure
   // outweighs an older success. Hashing of added photos counts as saving too,
@@ -1745,17 +1678,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     retryStartup: initialize,
     saveProblem,
     retrySave,
+    returnedFromSet2: returnedPhotos && returnedPhotos.competitionId === currentCompetition?.id ? returnedPhotos.count : 0,
+    dismissReturnedFromSet2,
     savingPhotos: photoSavesRunning > 0,
     saveStatus,
 
     // Competition management
-    createNewCompetition,
-    switchToCompetition,
-    deleteCompetition,
 
     // Session operations
     session: currentCompetition?.session || null,
     sessionId: currentCompetition?.session?.id || null,
+    getLiveCompetition,
     addPhotosToSet,
     removePhoto,
     updatePhotoState,
@@ -1776,15 +1709,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     addPhotosToCandidates,
     addExistingCandidate,
     importPickToSets,
-    reconcilePlacedToSets,
+    applyMapPicks,
+    settleMapPlacement,
     removeCandidate,
+    dropUnsentCandidate,
+    returnRemovedMapPhotos,
     promoteCandidateToSlot,
+    sendCandidateToSet,
     addPlaceholderToSet,
     demoteSlotToCandidate,
     setCandidateFlag,
-    setCandidateLabel,
-    setCandidateFilename,
-    updateCandidatePhotoState,
+    applyMapLabels,
     deleteCandidates,
     clearAllCandidates,
     

@@ -2,17 +2,14 @@ import React, { useState, useEffect, useMemo, useRef, useLayoutEffect, useCallba
 import { Box, Button, Typography, Paper, CircularProgress, IconButton, Tooltip } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
 import { Image as ImageIcon, CloudUpload, Close } from '@mui/icons-material';
-import { useDropzone } from 'react-dropzone';
 import { PhotoEditorApi } from './PhotoEditorApi';
-import { isValidImageFile } from '../utils/imageProcessing';
-import { useElectronPhotoImport } from '../hooks/useElectronPhotoImport';
+import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
+import { droppedFiles } from '../photoImport/droppedFiles';
 import { useAspectRatio } from '../contexts/AspectRatioContext';
-import { useLabeling } from '../contexts/LabelingContext';
 import { useI18n } from '../contexts/I18nContext';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { getImageCache } from '../utils/imageCache';
 import { useStableCallback } from '../hooks/useStableCallback';
-import { debugLog } from '../utils/debugLog';
 import { parseDragPayload, serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
 import { dispatchSlotDrop } from '../utils/slotDropDispatch';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
@@ -23,7 +20,7 @@ interface PhotoGridApiProps {
   onPhotoUpdate: (photoId: string, canvasState: ApiPhoto['canvasState']) => void;
   onPhotoRemove: (photoId: string) => void;
   onPhotoClick?: (photo: ApiPhoto) => void;
-  onFilesDropped?: (files: File[]) => void; // For uploading files to empty slots
+  onFilesDropped?: OnPhotoFiles; // Files for this set, dropped on or chosen in a slot
   onPhotoMove?: (fromIndex: number, toIndex: number) => void; // For drag-and-drop reordering
   /**
    * Candidate-tray → slot promotion handler. Receives the candidate's photo
@@ -39,15 +36,13 @@ interface PhotoGridApiProps {
    * previously silently ignored).
    */
   onCrossSetDropRejected?: () => void;
-  labelOffset?: number; // Offset for label sequence (e.g., set2 continues from where set1 left off)
-  customLabels?: string[]; // Custom labels to use instead of generated ones (for turning point mode)
   /**
-   * Override the photo cap from `layoutConfig.maxPhotosPerSet`. Used by precision
-   * track mode (feedback 2026-04-18): the layout auto-switches between 9 and 10
-   * slots based on actual photo count, but the cap needs to stay at 10 in both
-   * layouts so a 10th upload can still land and flip the layout to portrait.
+   * Label of each cell, photos first, from `computeSheetLabels`. The grid only
+   * shows them, so it cannot disagree with the edit dialog or the PDF.
    */
-  maxPhotosOverride?: number;
+  labels: string[];
+  /** Kind of sheet; the label burned into the photo is sized by it. */
+  labelMode: 'track' | 'turningpoint';
   /**
    * Override the rendered grid slot count and column count. Used by rally
    * turning-point mode (feedback 2026-05-03): per-set capacity is 10 in both
@@ -79,14 +74,13 @@ interface PhotoGridSlotEmptyProps {
    * which never returns undefined). Whether a drop should actually do anything
    * is carried by `canDropFiles` instead — see that prop.
    */
-  onFilesDropped: (files: File[]) => void;
+  onFilesDropped: OnPhotoFiles;
   /**
    * False when the parent received no `onFilesDropped`. Replaces the old
    * `onFilesDropped && …` presence tests, which a stable wrapper would have
    * silently turned into "always true".
    */
   canDropFiles: boolean;
-  maxFilesRemaining?: number;
   /** Shows a "No photo" button that inserts a placeholder in this slot. */
   showAddNoPhoto: boolean;
   /** Stable; only called when `showAddNoPhoto` is true. */
@@ -112,8 +106,7 @@ interface PhotoGridSlotProps {
   onDragLeave: () => void;
   onDrop: (e: React.DragEvent, index: number) => void;
   canDropFiles: boolean;
-  onFilesDropped: (files: File[]) => void;
-  maxFilesRemaining: number;
+  onFilesDropped: OnPhotoFiles;
   showAddPlaceholder: boolean;
   onAddPlaceholder: (index: number) => void;
 }
@@ -147,7 +140,6 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
   onDrop,
   canDropFiles,
   onFilesDropped,
-  maxFilesRemaining,
   showAddPlaceholder,
   onAddPlaceholder,
 }: PhotoGridSlotProps) {
@@ -339,7 +331,6 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
             position={index + 1}
             onFilesDropped={onFilesDropped}
             canDropFiles={canDropFiles}
-            maxFilesRemaining={maxFilesRemaining}
             showAddNoPhoto={showAddPlaceholder}
             onAddNoPhoto={handleAddNoPhoto}
           />
@@ -376,22 +367,19 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
 });
 
 /**
- * Element-wise comparison of the two optional label arrays.
- * @returns true when both are absent, or both hold the same strings in order.
+ * Element-wise comparison of the two label arrays.
+ * @returns true when both hold the same strings in order.
  */
-function sameStringArray(a: string[] | undefined, b: string[] | undefined): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.length !== b.length) return false;
-  return a.every((value, i) => value === b[i]);
+function sameStringArray(a: string[], b: string[]): boolean {
+  return a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
 }
 
 /**
  * `React.memo` comparator for the grid.
  *
- * Everything is compared by identity except `customLabels`, which
- * `TurningPointLayout` rebuilds with `generateTurningPointLabels` on every one
- * of its renders — an unavoidable fresh array that would defeat a plain
- * shallow memo. Callbacks are deliberately NOT ignored: `useStableCallback`
+ * Everything is compared by identity except `labels`: `computeSheetLabels`
+ * builds a fresh array for every change of the session, mostly with the same
+ * strings, which would defeat a plain shallow memo. Callbacks are deliberately NOT ignored: `useStableCallback`
  * refreshes its ref in a layout effect of THIS component's subtree, so
  * skipping the render would freeze the old closure and silently drop later
  * updates. That makes this memo correct today (it never serves a stale
@@ -402,10 +390,10 @@ function sameStringArray(a: string[] | undefined, b: string[] | undefined): bool
 function arePhotoGridPropsEqual(a: PhotoGridApiProps, b: PhotoGridApiProps): boolean {
   const keys = Object.keys({ ...a, ...b }) as (keyof PhotoGridApiProps)[];
   for (const key of keys) {
-    if (key === 'customLabels') continue;
+    if (key === 'labels') continue;
     if (!Object.is(a[key], b[key])) return false;
   }
-  return sameStringArray(a.customLabels, b.customLabels);
+  return sameStringArray(a.labels, b.labels);
 }
 
 const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
@@ -418,20 +406,13 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   onPhotoMove,
   onCandidateDropped,
   onCrossSetDropRejected,
-  labelOffset = 0,
-  customLabels,
-  maxPhotosOverride,
+  labels,
+  labelMode,
   slotsOverride,
   columnsOverride,
   onAddPlaceholder,
 }) => {
   const { currentRatio, isTransitioning } = useAspectRatio();
-  const { generateLabel } = useLabeling();
-
-  // Turning-point sets supply customLabels (SP/TP1../FP); track sets don't.
-  // Reuse that existing signal to size the burned-in photo label per discipline
-  // (track −20%, turning −35%; feedback 2026-06-19).
-  const labelMode: 'track' | 'turningpoint' = customLabels ? 'turningpoint' : 'track';
 
   // Drag and drop state
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -463,8 +444,6 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
 
   // Import the layout mode hook
   const { layoutConfig } = useLayoutMode();
-  const effectiveMaxPhotos = maxPhotosOverride ?? layoutConfig.maxPhotosPerSet;
-  const maxFilesRemaining = Math.max(0, effectiveMaxPhotos - photoSet.photos.length);
   // Effective grid: defaults to the layout config; rally turning-point in
   // landscape passes overrides so a 10-photo set renders as 5×2 instead of
   // the default 3×3 (feedback 2026-05-03).
@@ -475,23 +454,10 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   const gridSlots: GridSlot[] = Array.from({ length: effectiveSlots }, (_, index) => {
     const photo = photoSet.photos[index] || null;
 
-    // Only show labels when there's a photo, or in track mode for empty slots
-    let label = '';
-    if (photo) {
-      // Photo exists - always show label
-      label = customLabels && customLabels[index]
-        ? customLabels[index]
-        : generateLabel(index, labelOffset);
-    } else if (!customLabels) {
-      // Empty slot in track mode - show label
-      label = generateLabel(index, labelOffset);
-    }
-    // Empty slot in turning point mode - no label (label stays empty string)
-
     return {
       id: `${setKey}-slot-${index}`,
       index,
-      label,
+      label: labels[index] ?? '',
       photo
     };
   });
@@ -556,7 +522,6 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
       files: Array.from(e.dataTransfer.files),
       dropIndex,
       setKey,
-      isValidImageFile,
     });
 
     switch (action.kind) {
@@ -570,11 +535,13 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
         if (onPhotoMove) onPhotoMove(action.fromIndex, action.toIndex);
         break;
       case 'files':
-        // Native OS file drop on an occupied slot — without this branch the
-        // files vanished from the cursor silently because `e.preventDefault()`
-        // already suppressed the dropzone wrapper. Route to smart-drop so it
-        // sends the batch to the candidate tray.
-        if (onFilesDropped) onFilesDropped(action.files);
+        // Files from the system on an OCCUPIED slot: they are for this set, and
+        // what does not fit goes to Candidates. An empty slot has its own drop
+        // zone inside, which has taken the files already; taking them here too
+        // put every photo on the sheet twice (2026-12-29).
+        if (onFilesDropped && photoSet.photos[dropIndex]) {
+          void droppedFiles(e.dataTransfer).then((files) => { onFilesDropped(files); });
+        }
         break;
       case 'none':
         break;
@@ -624,7 +591,9 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
         /* Dynamic Photo Grid (3x3 or 2x5 based on layout) */
         <Box sx={{
           display: 'grid',
-          gridTemplateColumns: `repeat(${effectiveColumns}, 1fr)`,
+          // `minmax(0, …)`: with a plain `1fr` a long file name, which does not wrap,
+          // sets the width of its column and the sheet runs off the screen (2026-12-29).
+          gridTemplateColumns: `repeat(${effectiveColumns}, minmax(0, 1fr))`,
           gap: 2,
           p: 2,
           bgcolor: 'background.paper',
@@ -657,7 +626,6 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
             onDrop={handleDrop}
             canDropFiles={canDropFiles}
             onFilesDropped={onSlotFilesDropped}
-            maxFilesRemaining={maxFilesRemaining}
             // The "No photo" affordance only ever sits on the first empty slot.
             showAddPlaceholder={canAddPlaceholder && slot.index === photoSet.photos.length}
             onAddPlaceholder={onSlotAddPlaceholder}
@@ -670,7 +638,7 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
 };
 
 /**
- * Memoized public export. See `arePhotoGridPropsEqual` for why `customLabels`
+ * Memoized public export. See `arePhotoGridPropsEqual` for why `labels`
  * needs a content comparison and why the callbacks do not get one.
  */
 export const PhotoGridApi = React.memo(PhotoGridApiImpl, arePhotoGridPropsEqual);
@@ -679,7 +647,7 @@ PhotoGridApi.displayName = 'PhotoGridApi';
 /**
  * Empty grid cell: a react-dropzone target (or an Electron file-dialog button
  * where the native picker is available) plus the optional "No photo" action.
- * Memoized so a drag over a neighbouring slot doesn't re-run `useDropzone`
+ * Memoized so a drag over a neighbouring slot doesn't re-run its drop zone
  * across the whole grid.
  */
 const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
@@ -687,63 +655,17 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
   position: _position,
   onFilesDropped,
   canDropFiles,
-  maxFilesRemaining,
   showAddNoPhoto,
   onAddNoPhoto,
 }: PhotoGridSlotEmptyProps) {
   const theme = useTheme();
   const { t } = useI18n();
-  const electronImport = useElectronPhotoImport();
-  const useElectronDialog = electronImport.isAvailable;
-  const slotMaxFiles = maxFilesRemaining ?? 9;
-  const {
-    getRootProps,
-    getInputProps,
-    isDragActive,
-    isDragAccept,
-    isDragReject
-  } = useDropzone({
-    accept: {
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/png': ['.png']
-    },
-    maxFiles: slotMaxFiles, // Respect layout-dependent remaining capacity
-    noClick: useElectronDialog,
-    onDrop: (acceptedFiles, rejectedFiles) => {
-      debugLog('Drop event - Accepted:', acceptedFiles, 'Rejected:', rejectedFiles);
-
-      // `canDropFiles`, not `onFilesDropped &&`: the handler is a stable
-      // wrapper and is therefore always truthy.
-      if (acceptedFiles.length > 0 && canDropFiles) {
-        // Filter out valid files
-        const validFiles = acceptedFiles.filter(file => isValidImageFile(file));
-        if (validFiles.length > 0) {
-          onFilesDropped(validFiles);
-        }
-      }
-    }
-  });
-
-  const handleElectronClick = async () => {
-    if (electronImport.isImporting) return;
-    if (!canDropFiles) return;
-    await electronImport.pickPhotos(slotMaxFiles, onFilesDropped);
-  };
-
-  // Determine border color based on drag state
-  const borderColor = isDragActive
-    ? (isDragAccept ? 'success.main' : (isDragReject ? 'error.main' : 'primary.main'))
-    : 'grey.300';
-
-  const bgColor = isDragActive
-    ? (isDragAccept
-        ? alpha(theme.palette.success.main, 0.08)
-        : (isDragReject ? alpha(theme.palette.error.main, 0.08) : alpha(theme.palette.primary.main, 0.08)))
-    : theme.palette.grey[50];
+  const zone = usePhotoDropZone(onFilesDropped, { disabled: !canDropFiles });
+  const { isDragActive } = zone;
 
   return (
     <Box
-      {...getRootProps({ onClick: useElectronDialog ? handleElectronClick : undefined })}
+      {...zone.getZoneProps()}
       sx={{
         width: '100%',
         height: '100%',
@@ -751,10 +673,10 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        bgcolor: bgColor,
-        color: isDragActive ? (isDragAccept ? 'success.main' : (isDragReject ? 'error.main' : 'primary.main')) : 'grey.500',
+        bgcolor: isDragActive ? alpha(theme.palette.primary.main, 0.08) : 'grey.50',
+        color: isDragActive ? 'primary.main' : 'grey.500',
         border: '2px dashed',
-        borderColor,
+        borderColor: isDragActive ? 'primary.main' : 'grey.300',
         borderRadius: 1,
         cursor: 'pointer',
         transition: 'all 0.2s ease-in-out',
@@ -765,18 +687,18 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
         }
       }}
     >
-      <input {...getInputProps()} />
+      <input {...zone.getInputProps()} />
 
-      {electronImport.importError ? (
+      {zone.importError ? (
         // Replace the slot's normal contents with an inline error so the
         // grid layout doesn't reflow — clicking the slot dismisses the
         // error and returns it to the dropzone state.
         <Box
-          onClick={(e) => { e.stopPropagation(); electronImport.clearImportError(); }}
+          onClick={(e) => { e.stopPropagation(); zone.clearImportError(); }}
           sx={{ p: 1, textAlign: 'center', color: 'warning.dark' }}
         >
           <Typography variant="caption" sx={{ display: 'block', fontWeight: 500 }}>
-            {electronImport.importError}
+            {zone.importError}
           </Typography>
           <Typography variant="caption" sx={{ display: 'block', opacity: 0.7, mt: 0.5 }}>
             {t('upload.clickOrDrop')}
@@ -786,7 +708,7 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
         <>
           <CloudUpload sx={{ fontSize: 32, mb: 1, opacity: 0.7 }} />
           <Typography variant="body2" sx={{ fontWeight: 500, textAlign: 'center', px: 1 }}>
-            {isDragAccept ? t('upload.dropImages') : 'Invalid file type'}
+            {t('upload.dropImages')}
           </Typography>
         </>
       ) : (

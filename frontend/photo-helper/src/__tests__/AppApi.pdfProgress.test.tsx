@@ -56,6 +56,7 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     loading: false,
     error: null,
     currentCompetition: { id: 'comp-1', name: 'Test Cup' },
+    getLiveCompetition: () => ({ id: 'comp-1', name: 'Test Cup', session }),
     storageStats: null,
     saveStatus: 'idle' as const,
     candidatePhotos: [],
@@ -66,12 +67,12 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
-    setCandidateFlag: vi.fn(), setCandidateLabel: vi.fn(), setCandidateFilename: vi.fn(),
-    updateCandidatePhotoState: vi.fn(), deleteCandidates: vi.fn(),
+    setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(),
+    deleteCandidates: vi.fn(),
     flushPersistence: vi.fn(async () => null),
   }),
 }));
-vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => {} }));
+vi.mock('../hooks/useMapPicksSync', () => ({ useMapPicksSync: () => async () => true }));
 vi.mock('../hooks/useClipboardPaste', () => ({
   useClipboardPaste: () => ({ pasteError: null, clearPasteError: vi.fn() }),
 }));
@@ -95,7 +96,7 @@ vi.mock('../contexts/AspectRatioContext', async (importOriginal) => ({
 }));
 vi.mock('../contexts/LabelingContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/LabelingContext')>()),
-  useLabeling: () => ({ generateLabel: (i: number) => String.fromCharCode(65 + i) }),
+  useLabeling: () => ({ currentLabeling: { id: 'letters' } }),
 }));
 vi.mock('../contexts/LayoutModeContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/LayoutModeContext')>()),

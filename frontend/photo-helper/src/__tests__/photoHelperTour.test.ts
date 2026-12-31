@@ -17,7 +17,7 @@ const ALL_TOUR_KEYS = [
   'tour.welcome.title', 'tour.welcome.body',
   'tour.sets.title', 'tour.sets.body',
   'tour.sets.titlePrecision', 'tour.sets.bodyPrecision',
-  'tour.layout.title', 'tour.layout.body',
+  'tour.layout.title', 'tour.layout.body', 'tour.layout.bodyPrecision',
   'tour.edit.title', 'tour.edit.body',
   'tour.labels.title', 'tour.labels.body',
   'tour.tray.title', 'tour.tray.body',
@@ -71,6 +71,11 @@ describe('photoHelper buildTourSteps', () => {
     expect(buildTourSteps(echo, false)[1].popover?.description).toBe('tour.sets.body');
     expect(buildTourSteps(echo, true)[1].popover?.title).toBe('tour.sets.titlePrecision');
     expect(buildTourSteps(echo, true)[1].popover?.description).toBe('tour.sets.bodyPrecision');
+  });
+
+  it('LPH-25 (2026-12-29): the layout step does not promise precision a 10th turning point', () => {
+    expect(buildTourSteps(echo, false)[2].popover?.description).toBe('tour.layout.body');
+    expect(buildTourSteps(echo, true)[2].popover?.description).toBe('tour.layout.bodyPrecision');
   });
 });
 

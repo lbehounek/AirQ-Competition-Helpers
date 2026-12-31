@@ -54,12 +54,14 @@ What follows from it:
 - **A failed save does not undo the edit.** It stays on screen and `saveProblem`
   says what is not on disk; `SaveProblemAlert` names the photos and offers a
   retry. Any later successful save includes everything and clears it.
-- **Nothing unsaved is discarded silently.** Creating or opening another
-  competition is refused while something is unsaved. This is checked twice, before
-  loading the other one and right before it replaces the open one
-  (`replaceCompetition`), because the open one stays editable meanwhile. Leaving
-  the editor goes through `leaveEditor` (AppApi), which asks first
-  (`LeaveUnsavedDialog`).
+- **Load-time migrations run before the competition is shown** and are saved in one
+  write (`migrateLoadedCompetition`): old precision titles, and precision photos left
+  in set 2 (`returnSet2ToTray`, see CANDIDATE_PHOTOS.md). If that write fails, the
+  corrected session is still the live one and the next save or flush writes it.
+- **Nothing unsaved is discarded silently.** Leaving the editor goes through
+  `leaveEditor` (AppApi), which asks first (`LeaveUnsavedDialog`). The editor opens
+  one competition per page load; creating, renaming and deleting happen on the start
+  page only.
 - **Start-up ends in a competition or a `startupFailure`** (`not-found`,
   `unreadable`, `unsupported`, `storage`), shown by `StartupScreen`. A first
   competition is created only when none exist, never in place of one that could
@@ -70,9 +72,8 @@ What follows from it:
 ## Service-level rules
 
 - **One FIFO queue** (`@airq/shared-storage`'s `createSerialQueue`) orders
-  every writer of `session.json` and `competitions-index.json` in this
-  renderer. `writeJSON` promises no ordering across overlapping calls, and both
-  files are whole-file snapshots.
+  every write of `session.json` and every report to the list of competitions in this
+  page. `writeJSON` promises no ordering across overlapping calls.
 - **Latest snapshot per competition.** `updateCompetition` publishes its
   payload into `pendingSessionWrites` *before* enqueuing, then the first task
   of the burst writes whatever is owed and the rest find nothing and no-op.
@@ -87,13 +88,16 @@ What follows from it:
   is left out of `session.json` and returned in `unsavedPhotos`; the next save
   tries it again.
 - **Files are deleted last.** The hook deletes the file of a removed photo only
-  after the `session.json` without it is on disk.
-- **The index leaves the hot path.** The editor writes only `photoCount` and
-  `lastModified` into `competitions-index.json`. The name belongs to the start
-  page: an editor left open in another tab would put an old name back. The entry
-  is rewritten immediately when photoCount changed, otherwise at most every `INDEX_REFRESH_MS`
-  (10 s); a skipped `lastModified` is recorded in `indexDirty` and applied by
-  the next flush. Canvas edits change none of those fields.
+  after the `session.json` without it is on disk. `deletePhotosByIds` leaves the file of
+  a `pm-` photo alone while the map still has it (`services/mapPhotoFiles.ts`).
+- **The index leaves the hot path.** The editor reports only `photoCount`, through
+  `services/competitionsList.ts`; the owner of the list adds `lastModified`. The name
+  belongs to the start page: the editor would put an old one back after a rename. The
+  report is made immediately when photoCount changed, otherwise at most every
+  `INDEX_REFRESH_MS` (10 s); an owed one is kept in `indexDirty` and made by the next
+  flush. Canvas edits change none of those fields.
+- **A list that cannot be updated is not a failed save.** The work is in
+  `session.json`; the count stays owed and is corrected later.
 - **`flushPendingWrites()`** retries session payloads left by failed writes,
   then applies the owed index patches. Per-entry isolation: one failure never
   blocks the others, a `NotFoundError` (directory gone) drops that payload for
@@ -104,10 +108,8 @@ What follows from it:
 | Invariant | Why |
 | --- | --- |
 | Public mutators enqueue **exactly once** | Two enqueues per call double the writes and reorder bursts. |
-| Private helpers (`writeSessionNow`, `writeIndexEntryNow`, `refreshIndexEntryIfNeeded`, `getCompetitionsIndex`, `saveCompetitionsIndex`) **never** enqueue | Re-entering the queue from inside a task deadlocks silently. |
+| Private helpers (`writeSessionNow`, `refreshIndexEntryIfNeeded`, `reportToList`) **never** enqueue | Re-entering the queue from inside a task deadlocks silently. |
 | Publish **before** the first `await` | A `pagehide` caller must have its payload owed even if the write never lands. |
-| The delete tombstone runs **inside** delete's queued task | FIFO then guarantees no earlier task is still holding a snapshot that would re-create the directory. |
-| ... and only once the folder is **empty** | After a failed delete the competition stays open. Dropping its owed payload would report an edit as saved without writing it. |
 | Only `publishCompetition` writes the live session | A second writer (an effect, a `setState` after a write) brings an older snapshot back and the next edit is built on it. |
 | Only the **newest** failed write is reported | An older failed snapshot is contained in the newer one, whose own result follows; reporting it would raise a false alarm. |
 
@@ -120,15 +122,13 @@ in progress (`runningSavesRef`; a photo whose write is about to fail is not in
 `saveProblem` yet), drains the service, retries what failed, and **returns what is
 still unsaved**, or null. It is called at every point where the renderer is about
 to stop running or the data underneath it is about to change. Only `pagehide` /
-visibility-hidden (nobody to ask) and delete (the user is discarding it) may
-ignore the result:
+visibility-hidden (nobody to ask) may ignore the result:
 
 - `pagehide` and `visibilitychange → hidden` (AppApi)
 - **Back to menu** / **Switch to placement**, desktop and web (`leaveEditor` in
   AppApi)
-- competition **create / switch / delete** (the hook) — always *before* any
-  `revokeSessionBlobUrls`, so queued photo files are written while their `blob:`
-  URLs are alive. A mode switch needs no flush, it keeps the URLs
+- **another tab takes the competition over** (`competitionTab.onHandOver`, web). The
+  result decides: with something unsaved the hand-over is refused
 - apply-to-all / sync-label-to-all flush the *editor* debounce (not the
   service queue) so the fan-out reads the value the user just set
 
@@ -136,9 +136,9 @@ ignore the result:
 
 ## Deleting and rebuilding the index
 
-- `deleteCompetition` empties the competition's folder but cannot remove it:
-  `StorageInterface` has no operation for that yet. On the web an empty
-  `competitions/comp-…/` folder therefore stays behind.
+- Only the start page deletes. On the web an empty `competitions/comp-…/` folder can
+  stay behind. The tools that have the competition open are closed first, see
+  [One tab per competition](#one-tab-per-competition-2026-12-29).
 - **A page left open may belong to a deleted competition** (another tab, the
   browser's Back button). `wasCompetitionDeleted` (shared-storage) says so when the
   list was read without it AND its folder has neither a `session.json` nor a map with
@@ -149,15 +149,9 @@ ignore the result:
   tabs (`withSessionLock`), so a long import cannot finish into an emptied folder. They then
   close it and drop what was owed: a file in the emptied folder would bring the
   competition back into the list.
-- A delete that leaves files behind (locked by another tab or program) fails and
-  the competition stays listed and, if it was, open. `forgetRemovedPhotos` then
-  narrows `storedPhotoIds` to the files that survived, so the next save rewrites
-  none of them. `session.json` may be gone by then; the next save writes it again.
-  A removed photo is written again if its picture is still readable (Windows app);
-  otherwise it is left out and reported as unsaved (web). Nothing is written until
-  that next save, so leaving right away can keep the competition without its
-  `session.json`.
-- `rebuildIndexFromDirs` (index missing or empty) skips folders without a single
+- A delete that leaves files behind (locked by another program) fails and the
+  competition stays listed.
+- The rebuild (index missing, empty or damaged) skips folders without a single
   file, so those leftovers do not come back as entries. A folder that has files
   but no readable `session.json` is listed under its folder name, last and not
   active, so its photos and route can still be reached or deleted.
@@ -174,6 +168,127 @@ ignore the result:
 
 ---
 
+## One tab per competition (2026-12-29)
+
+Both tools keep a competition in memory and write it back whole. Open twice, each save
+replaced what the other tab had saved (STO-09). In a browser a tool therefore opens a
+competition only while it holds the browser's lock (Web Locks) `airq-tab-<app>-<id>`.
+The map and the editor have different locks: one in each tab is a normal way of work.
+
+| Where | What |
+| --- | --- |
+| `shared-storage/src/competitionTab.ts` | the state of this tab: `opening`, `open`, `elsewhere`, `handing-over`, `moved` |
+| `shared-storage/src/tabLocks.ts` | asking, holding and taking a lock; messages between tabs (`BroadcastChannel`) |
+| `shared-storage/src/writeGuard.ts` | asked by `opfsStorage.ts` before each write and delete, and again before a file is put in place |
+| `shared-shell/src/TabGate.tsx` | the screens; the app is mounted only in `open` and `handing-over` |
+
+- **Taking over.** The second tab asks. The first one locks its screen, finishes
+  running imports and saves (`onHandOver`), stops writing for good and frees the lock.
+  If something cannot be saved it refuses, keeps the competition and the second tab
+  says so.
+- **A file being written is finished first** (2026-12-30). While the competition is saved to
+  a file, `SaveProjectDialog` tells the tab by `waitForFile`, and the hand-over waits as for
+  imports, also before a delete on the start page. Giving up unmounts the app, which stopped
+  the writing: the chosen file kept its old content and the tab said that everything was
+  saved. When the file still does not get whole (an error, or taken by force), the state
+  `moved` has `fileLost` and the screen says that the file has to be saved again. The window
+  for choosing the place counts too: left open, the other tab offers force after 20 s.
+  **Not for a download:** a browser without that window (Firefox, Safari) gets the file as an
+  ordinary download, and no page learns when that ends. The hand-over does not wait for it.
+- **By force** only after the user confirms it, when the first tab has been silent for
+  4 s or saving for 20 s. It finds out when it wakes up; its writes are refused by then.
+  The one exception is a delete, see below.
+  The short locks it may hang with (2 and 3 below) are taken from it as well
+  (`takeByForce`), otherwise the new tab could never save. They are not taken from the
+  start page, whose writes nothing refuses.
+- **Work that was waiting when the tab lost the competition ends there.** The PDF, which
+  first reads the map, and the KML, which first reads the original route, look at the state
+  of the tab after that wait and stop at `moved` (2026-12-30). They would otherwise
+  mix what the other tab has changed with what this page still remembers.
+- **"For good" means until a reload.** The first tab never becomes a writer again with
+  what it has in memory. "Load again and continue here" reloads the page.
+- **Closed or crashed** tab: the browser frees the lock and a waiting tab that is in
+  sight opens by itself, once the lock has been free for 3 s. A **reloaded** tab gets it
+  back within that time; a page that needs longer to load finds the competition open in
+  the waiting tab.
+- **A duplicated tab** is an ordinary second tab. A page returning from the back/forward
+  cache has to get the lock again, otherwise it shows the explanation. A page in that
+  cache that still holds the lock gives way to the next page of the same tab
+  (`airq-tab-left-<lock>` in `sessionStorage`), unless it is shown again meanwhile
+  (lock `airq-tab-back-<client>`).
+- **Deleting on the start page** first closes the competition in the other tabs. They
+  say that it was deleted. The question before the delete names the tools that have it
+  open. The clean-up offer skips competitions that are open.
+- **A delete waits for a tab that is still saving** (2026-12-30). It used force by itself
+  after 20 s, and with a file on a slow disk neither the file nor the competition was left.
+  Now `DeleteDialog` says what it waits for, and only the user ends the wait
+  (`DeletionWait`): cancel at any time, delete without waiting after 20 s. When the other
+  tab finishes or is closed, the delete goes on. Only a tab that has not answered at all
+  for 4 s is still closed without asking: the user has confirmed the delete, and nothing
+  says that work goes on there. One that answered and then fell silent is waited for.
+  The clean-up has nobody to ask, so it leaves such a competition alone.
+- **No tab gives anything up before the delete is certain** (`closeCompetitionTabs`,
+  2026-12-30). The start page holds only `airq-delete-<id>` while it waits. Every tool
+  that has the competition open finishes, saves, locks its screen and answers `ready`, but
+  keeps its lock and its work, also work it could not save. The start page looks every
+  second who has the competition, so a tool opened or taken over meanwhile is asked too.
+  When all are ready and it is too late to cancel, it takes both tab locks at once and
+  checks that it still has them; if not, it begins again.
+- **After a cancel, or when the start page is gone**, `airq-delete-<id>` is free and each
+  tool unlocks within about a second. It does not wait for its save, an import or a file
+  that is being written; those go on. (The browser may slow a hidden tab down; it
+  unlocks at the latest when it is shown.)
+- **Two start pages that delete the same competition:** the second one waits for the
+  first, with the same dialog.
+- **A browser without Web Locks** behaves as before: every tab opens and writes.
+- **Windows app:** there is one window, so no tab locks. The app runs only once per
+  data folder (`app.requestSingleInstanceLock` in `main.js`); a second start shows the
+  window of the running one.
+
+### The order of locks
+
+Always in this order, never the other way round. A later one is never held while an
+earlier one is being asked for, so two tabs cannot wait for each other.
+
+1. `airq-delete-<id>` — from the confirmed delete until it is done or cancelled; only the
+   start page. Then `airq-tab-<app>-<id>` — for as long as the tool is open
+2. `airq-session-<id>` (`withSessionLock`) — one save or one delete
+3. `airq-competitions-index` (`withIndexLock`) — one read-change-write of the list
+
+Nobody waits for 2 and 3 longer than 10 s (`lockRequest.ts`). Then the save, delete or
+change of the list fails like any other failed write: it is reported and can be repeated.
+
+### Who changes the list of competitions
+
+Reading the list, changing it and writing it back is one step under the index lock;
+without it, of two changes made at once one was lost (STO-10).
+
+- **Web:** the start page (`landingStorage.changeIndex`) and the editor
+  (`createWebList` in `services/competitionsList.ts`).
+- **Windows:** the main process only. The step is synchronous there. The editor reports
+  a save by one call, `competitions.reportSaved(id, photoCount)`, and
+  `storage-write-json` refuses the list from any page. The file format is unchanged.
+- A list the editor cannot read (`io` below) is never replaced; a damaged one is repaired
+  by the rules below, with a copy kept.
+
+---
+
+### Which discipline a tool starts with (2026-12-30)
+
+The first of these that is known: the list of competitions, `?discipline=` in the address,
+the session of the map, rally.
+
+- **The list comes first** because the start page changes it, and an address may be older:
+  a bookmark, or the page behind the Back button. The tool used to believe the address. The
+  map then computed and saved the corridors of the other discipline.
+- **An address without a competition** opens the active one in the Photo Editor, so its
+  discipline is looked up the same way.
+- **Nothing is mounted until it is known** (`Boot.tsx` in both tools): the map computes and
+  saves as soon as it has a route. Reading may take 1.5 s, then the address decides.
+- **Windows** does not read the list here. The main process puts the discipline from the same
+  list into the address each time it opens a tool.
+- **A tool that is already open keeps its discipline** until it is loaded again.
+
 ## Map Corridors
 
 `useCorridorSessionOPFS` is the only writer of `corridors/session.json`.
@@ -182,7 +297,9 @@ ignore the result:
   whole session. A failed write stays owed (`pendingWriteRef`) until one succeeds.
 - **Every setter resolves to a boolean** saying whether the edit is stored, and never
   rejects. Code that reports success or deletes files must check it: the photo import
-  reports "not saved", and `removePhoto` keeps the photo file.
+  reports "not saved", and `removePhoto` keeps the photo file. It also keeps it while
+  the editor has the photo, see "The file of a photo goes with its last holder" in
+  [`CANDIDATE_PHOTOS.md`](./CANDIDATE_PHOTOS.md).
 - **`map-picks.json` counts as well.** It holds the photo selection the editor opens
   with. `handoff/mapPicksWriter.ts` debounces it, keeps a failed write owed and
   publishes `getMapPicksSaveState`.
@@ -194,7 +311,11 @@ ignore the result:
   `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and
   the session names it in `originalKmlFile`. One session write therefore switches the
   route and its export base together. `null` = a GPX, no base; absent = a session from
-  an older version, which uses `original-kml.json`.
+  an older version, which uses `original-kml.json`. Without a usable base the export is
+  built from the stored route (`kmlExport/routeKml.ts`), so a lost file costs the look of
+  the source, never the export. `loadOriginalKml` tells a lost base from a route that never
+  had one (`null`, or an empty text in a session from an older version), and the export
+  warns about the former.
 - **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
   interrupted import leaves at most one chunk of unreferenced photo files.
 - **Leaving** through Home or the editor button also runs `saveEverything`, and asks
@@ -259,12 +380,119 @@ file that is only being created can still be left empty if the tab dies first.
 
 ---
 
+## One competition in one file (2026-12-29)
+
+`frontend/shared-project-file` (`@airq/shared-project-file`) saves a competition to a
+plain ZIP and opens it again, on the web and on Windows. The format and the reasons for
+it: `docs/architecture/project-file-design.md`. The dialogs are in the same package
+(`@airq/shared-project-file/screens`); the start page, the editor and the map only mount them.
+
+- **A field added to a stored type must be decided about.** The file is a described
+  format, not a copy of the folder. `__tests__/sessionFields.test.ts` compares the types
+  of the apps with `src/documents.ts` and fails for a field nobody decided about:
+  carry it over, or leave it out with a reason. A new value of a closed list (a flag, a
+  colour) keeps `formatVersion`: an app that does not know it says "saved by a newer
+  version" about the files that use it, and opens the others.
+- **An odd stored value costs only itself.** When saving, it is left out alone, never
+  with the block around it; `editsLost` and `valuesLost` say so to the user. A photo with
+  an unusual id gets another one in the file. When the photos of a block cannot be read
+  at all, nothing is saved (`unreadable`).
+- **The paper layout is always in the file.** The editor prints in the layout from the
+  `localStorage` of its page and writes it into the session only after a click on the
+  switch. On Windows every page has a `localStorage` of its own, so the editor has to
+  pass `layoutMode`; any other page gets `layoutUnknown` when the session has none. To make
+  that rare, the editor stores the layout when it opens a competition without one
+  (`photo-helper/src/services/rememberLayout.ts`). It changes nothing else, neither
+  `version` nor a date nor the list, because nobody has edited the competition.
+- **Let the page save first.** `saveProject` reads the storage, and the editor and the
+  map keep the last changes in memory for a moment (see Flush points). The dialog waits
+  for `savePending`, the same routine that hands a competition over to another tab. When
+  it says no, no file is made: it would miss the changes without a word.
+- **Another tab waits until the file is written** (`waitForFile`), and so does a delete.
+  A download is not waited for. See "One tab per competition".
+- **Saving copies no photo.** The finished file refers to the stored ones. Do not
+  change or delete the competition until it has been written.
+- **"Saved" is said only when it is known** (`src/outside.ts`). Chrome and Edge let the
+  page write the chosen file itself (`showSaveFilePicker`), and Windows writes it in the
+  main process: `written`. Elsewhere it is a download, and no browser tells a page how a
+  download ended: `handed-over`. The dialog then says so, and **nothing is deleted after
+  a download**: the browser reads the photos from the storage until the download ends, so
+  deleting them broke it and neither copy was left (tried with 858 MB in Chromium,
+  2026-12-29).
+- **The file is prepared before the user chooses a place.** The browser shows its window
+  only right after a click and empties the chosen file at once, so an older backup would
+  be gone before the warnings about the new one could be read.
+- **An opened file is one more competition, on the web as in the Windows app**, and it
+  becomes the open one. The competition open until then stays among the older ones, also
+  when it is empty, and a tab that has it open goes on (decision of the owner, 2026-12-30).
+  The first design deleted it after asking. That needed a second look at it before every
+  step, because another tab could have worked in it meanwhile. The price is space: it is
+  taken until the user deletes the older competition, and the clean-up offers that.
+- **Opening writes a new competition, the list last.** `checkProjectFile` reads the
+  whole file and writes nothing; `openProject` then writes under a new id. A failure or
+  a cancel removes what was written and leaves everything else as it was. It can be
+  cancelled until the list is about to be written, also while that waits for its lock;
+  `onLastStep` then switches the cancel button off. A file that can no longer be read by
+  then is `unreadable`, not a failure to write, and is not offered for a second try.
+- **The free name is looked for twice** (2026-12-30): before the photos are written, and
+  again under the lock of the list, because another tab may have opened the same file
+  meanwhile. When it is taken by then, the session is written again with the new name, and
+  the list after it. The lock of the competition is held all the time, as before.
+- **Being in the list does not mean finished.** An empty list is rebuilt from the folders
+  by whichever page loads it, so a second page takes in a competition that is still being
+  written. Only the editor's `session.json`, written last, says that it is whole. After a
+  cancel, a failure or a crash the entry is removed together with the files.
+- **After a crash** the ids noted in `opening-projects.json` say what to remove.
+  The start page runs `cleanUpInterruptedOpenings` BEFORE it loads the list. A rebuild of
+  the list, which another page may start at any time, leaves noted ids out as long as they
+  have no editor `session.json` (`competitions/src/indexStore.ts` and
+  `desktop/lib/competitionsIndex.js`, held together by a parity test).
+- **What the user decided against the map goes along** (2026-12-30): `removedMapPhotos` as
+  whole photos with their pictures, `mapPicks`, and `keptOff` on photos put aside. Without
+  them the first look at the map after opening would put removed photos back on the sheet
+  and undo the moves made by hand. `editorPhotos` (`src/editorDocument.ts`) lists every
+  place that holds photos; a place missing there is a place whose pictures get lost.
+- **A file saved in the editor waits for the map first** (`storeForFile` in `AppApi.tsx`),
+  as the PDF does, then for running imports and saves. In Photo Placement `finishAndSave`
+  waits for the imports and writes `map-picks.json`. The hand-over to another tab saves
+  without looking at the map: that tab looks by itself, and it is waiting.
+- **`map-picks.json` is written again on opening** (`src/mapPicks.ts`), by the rules of
+  `mapPicksWriter.ts`. The map writes it only once somebody opens the map, and the
+  editor takes a missing file for "no news".
+- **Who writes the list.** On the web `ProjectList` changes it under `withIndexLock`. On
+  Windows the main process does (`src/windows.ts`): `competition-add-opened` checks the
+  entry, lists it and makes it active; `competition-remove-unfinished` removes it.
+- **Windows sends files in parts of 8 MB** (`desktop/lib/projectFiles.js`). The page gets a
+  token and never a path, writing goes to a temporary file that is renamed at the end, and
+  an unfinished one is removed when it is cancelled, fails or the page goes away, which
+  includes a reload and a crash (`did-start-navigation`, `render-process-gone` in `main.js`).
+- `__tests__/fixtures/format-1.zip` (web) and `format-1.windows.zip` are files users may
+  have. They must open for ever and are never saved again. The tests in Chromium open the
+  one from Windows and those in Electron the one from the web. To exchange files saved just
+  now, run both suites with `PROJECT_FILE_EXCHANGE=<folder>`.
+- 300 photos of 8 MB (2.52 GB), measured in headless Chromium on a desktop PC on
+  2026-12-29: 14 s to save and 16 s more for the browser to write the download, 18 s to
+  check and 26 s to write when opening. The page process stayed under 440 MB, all browser
+  processes under 700 MB, so the photos are not held in memory.
+- 100 photos of 8 MB (839 MB) in Electron on Linux, on a busy machine, 2026-12-29. Photos
+  handed over as base64 text: up to 2.0 GB of memory for the whole app, 0.5 GB of it before
+  the start. In parts: 0.7 GB; 11 s to prepare and 19 s to write the file, 12 s to check and
+  33 s to write when opening. Only the photos written when opening still go as text, one at
+  a time. Not measured on Windows itself.
+
+---
+
 ## Known, accepted costs
 
 - The index's `lastModified` for the active competition may lag by up to 10 s
   behind the editor, and the map never writes it. The start page therefore reads the
   real last change from disk (`landingStorage.withRealDates`) before it sorts, shows
   or decides anything by it.
+- The same look into the folder counts the photos. `photosRead` on the entry says whether
+  that worked: `false` means `photoCount` is only what the index says, often 0, and must
+  not be shown as a number. Missing means nobody has looked yet, or not
+  since the browser's Back button brought the page back. It is for showing only and is
+  never written into the index.
 - Grid canvases behind the modal update on commit (≤150 ms after release)
   rather than per pointer-move.
 - A delta carrying a nested object (`whiteBalance`, `circle`) captures that
@@ -295,9 +523,20 @@ file that is only being created can still be left empty if the tab dies first.
   `competitionsIndexParity.test.js` — damaged and unreadable files.
 - `map-corridors/src/__tests__/sessionSafety.test.tsx` — the Map Corridors section
   above, with the real app over an in-memory file system.
+- `landing/e2e-web/two-tabs.spec.ts` — two tabs of one real Chromium: take-over, reload,
+  crash, hung tab, Back button, deletion, no Web Locks, phones.
+  `shared-storage/__tests__/competitionTab.test.ts`, `indexLock.test.ts` and
+  `landing/src/__tests__/locks.test.tsx` — the same rules and the order of locks.
+- `desktop/e2e/oneWriter.spec.ts` — the second start of the Windows app, and the
+  editor's report to the list.
+- `src/__tests__/competitionsList.test.ts`, `rebuiltIndex.test.ts` — the editor's side
+  of the list.
+- `shared-project-file/__tests__/` — a round trip on both backends, damaged and hostile
+  files, and a failure, a cancel and a crash at every single step. `e2e/` repeats the
+  main cases in a real Chromium; `pnpm run measure` measures time and memory.
 - `src/__tests__/serialQueue.test.ts` — the ordering primitive.
 - `src/__tests__/competitionServiceWriteQueue.test.ts` — coalescing, index
-  throttle, flush isolation, delete tombstone, write ordering.
+  throttle, flush isolation, write ordering.
 - `src/__tests__/useCompetitionSystem.persistence.test.tsx` — failed saves,
   `flushPersistence`.
 - `src/__tests__/useCompetitionSystem.sourceOfTruth.test.tsx` — edits, mode

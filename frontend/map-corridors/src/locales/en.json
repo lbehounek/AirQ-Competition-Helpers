@@ -31,7 +31,7 @@
       },
       "split": {
         "title": "6. Split the sets (rally)",
-        "body": "In the photo list, use \"Set 2 starts at\" to pick the route turning point where the answer sheet changes to page 2. Photos at/after that TP go to Set 2, the rest to Set 1. Precision is a single sheet, so this is hidden."
+        "body": "In the photo list, use \"Set 2 starts at\" to pick the route turning point where the answer sheet changes to page 2. Track photos from that TP on go to Set 2, the rest to Set 1. Turning-point photos are split by their name, for example \"TP4\"; check their order inside the set in the editor. Precision is a single sheet, so this is hidden."
       },
       "maptools": {
         "title": "7. Map tools",
@@ -52,6 +52,7 @@
     },
     "selectKml": "Select KML or photos",
     "exportKml": "Export KML",
+    "exportingKml": "Exporting KML…",
     "printMap": "Print Map",
     "toggleBase": {
       "streets": "Streets",
@@ -76,20 +77,21 @@
       "progress": "Importing {{done}} of {{total}} photos…",
       "success": "Imported {{count}} photos",
       "successOne": "Imported 1 photo",
-      "partial": "Imported {{ok}} of {{total}} — {{failed}} failed",
-      "failureHeic": "{{count}} HEIC photos skipped (not supported)",
-      "failureHeicOne": "1 HEIC photo skipped (not supported)",
-      "failureCorrupt": "{{count}} photos are damaged or in an unsupported format",
-      "failureCorruptOne": "1 photo is damaged or in an unsupported format",
-      "failureRead": "{{count}} photos could not be opened — check they are still available and import them again",
-      "failureReadOne": "1 photo could not be opened — check it is still available and import it again",
-      "failureStorage": "{{count}} photos could not be saved (storage)",
-      "failureStorageOne": "1 photo could not be saved (storage)",
-      "unsupported": "Unsupported file: {{name}}",
+      "partial": "Imported {{ok}} of {{total}}.",
       "noCompetition": "Open a competition from the start page before importing photos",
       "duplicatesSkipped": "({{count}} duplicate(s) skipped)",
       "allDuplicates": "All selected photos are already imported — skipped ({{count}}).",
-      "notSaved": "The photos could not be saved to the competition (count: {{count}}). For now they are only on the map in this window."
+      "notSaved": "The photos could not be saved to the competition (count: {{count}}). For now they are only on the map in this window.",
+      "notAdded": "Not added: {{count}}.",
+      "more": "and {{count}} more",
+      "heicHint": "To get a JPG, open the photo on a computer and save it as JPG. To make the iPhone take JPG photos, choose Settings › Camera › Formats › Most Compatible.",
+      "reason": {
+        "heic": "HEIC format from an iPhone:",
+        "corrupt": "Damaged file, the picture cannot be shown:",
+        "unsupported": "Not a JPG or PNG photo, nor a KML or GPX route:",
+        "storage": "Cannot be saved, check the free space:",
+        "read": "The file cannot be opened, try copying it to the computer:"
+      }
     },
     "popup": {
       "pickTrack": "Track photo",
@@ -99,7 +101,8 @@
       "thumbMissing": "Thumbnail unavailable",
       "label": "Label",
       "labelSet": "Set label",
-      "labelUsed": "Already used"
+      "labelUsed": "Already used",
+      "labelRejected": "A rejected photo has no label. First return it to the selected or neutral ones."
     },
     "map": {
       "resetNorth": "Reset map to north",
@@ -127,6 +130,8 @@
       "setBreakDivider": "Set 2",
       "setBreakLabel": "Set 2 starts at",
       "setBreakNone": "No split (one set)",
+      "setBreakToSort": "Sort in the editor",
+      "setBreakUnsorted": "Turning-point photos to sort in the Photo Editor: {{count}}. Their names do not say which point they belong to. Renaming them, for example to \"{{example}}\", only chooses the set. Then check the order inside the set in the editor: labels go by position.",
       "neutral": "Neutral",
       "rejects": "Rejects",
       "noGps": "No GPS",
@@ -152,14 +157,17 @@
       "title": "Delete photo?",
       "body": "\"{{name}}\" will be removed from this competition. This cannot be undone.",
       "cancel": "Cancel",
-      "confirm": "Delete"
+      "confirm": "Delete",
+      "checking": "Checking whether the photo is also in Photo Editor…",
+      "onSheet": "The photo is also on a sheet in Photo Editor. It stays there, but it will have no label from the map.",
+      "inCandidates": "The photo waits in Candidates in Photo Editor. It will disappear from there as well.",
+      "putAside": "The photo was put aside in Candidates in Photo Editor. It stays there, but it will have no label from the map.",
+      "removedInEditor": "You removed this photo in Photo Editor. Once deleted here, it cannot be returned there.",
+      "editorUnknown": "It could not be checked whether the photo is also in Photo Editor. If it is on a sheet there, it stays, but it will have no label from the map."
     },
     "renameTooltip": "Rename photo",
     "renamePlaceholder": "e.g. TP1",
-    "renameSaveAria": "Save name",
-    "handoff": {
-      "editorSyncFailed": "Couldn't apply latest labels from the Photo Editor."
-    }
+    "renameSaveAria": "Save name"
   },
   "groundPopup": {
     "type": "Marker type"
@@ -216,8 +224,9 @@
     "configureToken": "Configure Mapbox Token",
     "setTokenWeb": "Add your token to the VITE_MAPBOX_TOKEN environment variable and restart the app.",
     "getTokenLink": "Get a free token at mapbox.com →",
-    "noOriginalKml": "Original KML file not available for export",
-    "exportFailed": "KML export failed",
+    "printContextLost": "The map could not be printed: the graphics card did not keep up and the picture would be blank. Close other demanding programs and try again.",
+    "originalKmlUnavailable": "The original route file could not be read. The exported KML contains the whole route as shown on the map, but not the colours, folders and other content of the original file.",
+    "exportFailed": "The KML could not be saved. Check the free disk space and try again.",
     "printFailed": "Map print failed",
     "someGroundMarkersFailed": "Some ground-marker shapes could not be exported to KML and will appear as default yellow dots: {{types}}"
   },
@@ -249,7 +258,7 @@
     "startEmpty": {
       "action": "Start with an empty map",
       "title": "Start with an empty map?",
-      "body": "You will have to load the route and place and label the photos and signs again. Candidate photos that came from the map will disappear from the Photo Editor. The damaged file is kept as a copy next to the new one.",
+      "body": "You will have to load the route and place and label the photos and signs again. Photos from the map will disappear from Candidates in Photo Editor, except those you put there yourself from a sheet. The damaged file is kept as a copy next to the new one.",
       "cancel": "Back",
       "confirm": "Start with an empty map"
     }
@@ -258,6 +267,7 @@
     "loading": "Loading route {{name}}…",
     "ignored": "The map shows one route at a time. The other selected files were not loaded: {{ignored}}.",
     "ignoredLoaded": "The map shows one route at a time. {{name}} was loaded, the other files were not: {{ignored}}.",
+    "ignoredPins": "{{name}} also contains photos and ground markers from an earlier export ({{count}}). They are not a part of the route and were not loaded onto the map.",
     "failed": {
       "read": "The file {{name}} could not be opened. Check that it is still available and load it again. The current route was not changed.",
       "app": "The route {{name}} could not be loaded because a part of the app did not load. Refresh the page and try again. The current route was not changed.",
@@ -272,6 +282,11 @@
     "body": "If you leave now, you lose the changes made since the last save, and the Photo Editor may not have the current selection of photos. Check the free disk space and save again.",
     "stay": "Stay",
     "anyway": "Leave without saving"
+  },
+  "mapToken": {
+    "changed": "The Mapbox token has changed. The map uses it once the page is loaded again; your work is saved first.",
+    "reload": "Load again",
+    "reloading": "Saving and loading…"
   },
   "courseWarning": {
     "noPoints": "No corridors: the course needs an SP and at least one turning point.",
@@ -290,6 +305,7 @@
     "unrecognised": "{{count}} placemark(s) not recognised as turning points: {{names}}.",
     "dashesJoined": "Reconstructed a leg drawn as {{count}} dashes of {{length}} ({{total}} km total) — measured, but no corridor is drawn along a dashed leg.",
     "gaps": "The track has {{count}} gap(s); no corridor is drawn across a gap.",
+    "tooManyLines": "The file has too many lines ({{count}}), so the legs are not looked for along them and each one is taken as a straight line between two points. A photo beside a curved leg may be measured from the wrong point. Check the answer sheet, or load a file with only the course in it.",
     "failed": "Corridors could not be built from this file: {{error}}"
   }
 }

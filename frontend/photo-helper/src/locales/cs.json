@@ -15,7 +15,8 @@
     },
     "layout": {
       "title": "Rozvržení stránky",
-      "body": "Zvolte orientaci stránky: na šířku se vejde 9 fotek na stránku, na výšku 10. Přepnutí na šířku skryje 10. fotku každé sady (nesmaže se – vrátí se na výšku)."
+      "body": "Zvolte orientaci stránky: na šířku se vejde 9 fotek na stránku, na výšku 10. Sada s 10 fotkami se i na šířku zobrazí a vytiskne celá (mřížka 5×2).",
+      "bodyPrecision": "Zvolte orientaci stránky: na šířku se vejde 9 traťových fotek, na výšku 10. Fotek otočných bodů je nejvýše 9 (SP, až 7 otočných bodů a FP), ať zvolíte cokoli."
     },
     "edit": {
       "title": "Úprava fotky",
@@ -94,19 +95,13 @@
     "portrait": {
       "name": "Na výšku",
       "short": "2×5",
-      "description": "10 fotek (mřížka 2×5)",
-      "tooltip": "Rozložení na výšku s 10 fotkami na stránku"
-    },
-    "warning": {
-      "title": "Oznámení o změně rozložení",
-      "message": "Přepnutí do režimu na šířku skryje 10. fotku z každé sady. Fotky nebudou smazány a znovu se zobrazí při přepnutí zpět do režimu na výšku.",
-      "confirm": "Chcete pokračovat?",
-      "cancel": "Zrušit",
-      "proceed": "Přepnout na šířku"
+      "description": "{{count}} fotek (mřížka 2×5)",
+      "tooltip": "Rozložení na výšku s {{count}} fotkami na stránku"
     }
   },
   "photoLabels": {
     "title": "Popisky fotografií",
+    "fromMap": "Určuje mapa – podle štítků z aplikace Umístění fotek.",
     "types": {
       "letters": {
         "name": "Písmena",
@@ -151,33 +146,46 @@
     "title": {
       "placeholder": "Zadejte název pro {{setName}}..."
     },
-    "overfilled": "{{setName}}: počet fotek je {{count}}, ale na stránku se jich vejde jen 10. Skrytých fotek: {{hidden}} – v PDF by chyběly. Odebírejte fotky nebo je přetahujte do Kandidátů, dokud jich nezbude 10; skryté fotky se pak zobrazí."
+    "overfilled": "{{setName}}: počet fotek je {{count}}, ale na stránku se jich vejde jen {{limit}}. Skrytých fotek: {{hidden}} – v PDF by chyběly. Odebírejte fotky nebo je přetahujte do Kandidátů, dokud jich nezbude {{limit}}; skryté fotky se pak zobrazí.",
+    "returnedFromSet2": "Přesné létání má jen jednu sadu, proto jsme fotky ze sady 2 vrátili do Kandidátů. Počet fotek: {{count}}. Nic se nesmazalo, úpravy zůstaly."
   },
   "upload": {
     "supported": "Podporované: JPEG, PNG (max {{maxSize}}MB každý)",
     "clickOrDrop": "Klikněte, přetáhněte nebo vložte (Ctrl+V) obrázky",
     "dropImages": "Přetáhněte obrázky sem",
     "processing": "Zpracovávání fotografií...",
-    "invalidFileType": "Neplatný typ souboru. Použijte pouze JPEG nebo PNG soubory.",
-    "dropPhotosHere": "Přetáhněte {{count}} {{photoText}} sem",
-    "photo": "fotografii",
-    "photos": "fotografií",
     "slotsAvailable": "{{count}} {{slotText}} k dispozici",
     "slot": "místo",
     "slots": "míst",
     "electronDialogFailed": "Výběr fotek se nepodařilo otevřít. Zkuste to znovu, nebo přetáhněte soubory z Průzkumníka.",
-    "allFilesFailed": "Žádnou z {{count}} vybraných fotek se nepodařilo načíst. Ověřte, že soubory existují a jsou ve formátu JPEG/PNG do 30 MB.",
-    "partialImport": "Načteno {{success}} z {{total}} fotek. {{failed}} se nepodařilo přečíst (poškozené, příliš velké nebo nejde o JPEG/PNG).",
     "workingDirPersistFailed": "Fotky byly načteny, ale pracovní složku se nepodařilo uložit pro příští použití.",
     "clipboardEmpty": "Není co vložit — ve schránce nejsou žádné fotky JPEG/PNG ani odkazy na soubory.",
     "clipboardReadFailed": "Schránku se nepodařilo přečíst. Zkuste fotky znovu zkopírovat, nebo je přetáhněte z Průzkumníka.",
-    "clipboardAllFailed": "Žádnou z {{count}} vložených položek se nepodařilo načíst (špatný formát, příliš velké nebo nejde o JPEG/PNG).",
-    "clipboardPartial": "Vloženo {{success}} z {{total}} fotek. {{failed}} se nepodařilo přečíst (špatný formát, příliš velké nebo nejde o JPEG/PNG).",
     "addFilesFailed": "Fotky byly načteny, ale nepodařilo se je uložit. Zkuste to znovu nebo zkontrolujte volné místo."
   },
   "importControl": {
     "label": "Načíst fotky",
     "tooltip": "Klikněte pro výběr fotek, přetáhněte sem, nebo vložte přes Ctrl+V"
+  },
+  "importResult": {
+    "onSheet": "{{count}} na archu",
+    "inTray": "{{count}} v Kandidátech",
+    "nothing": "Žádná fotka nebyla přidána",
+    "trayHint": "Fotky v Kandidátech se netisknou. Na arch je dostanete přetažením do políčka.",
+    "lastIsFp": "Poslední fotka na archu se tiskne jako FP. Zkontrolujte, zda je to ta správná.",
+    "notAdded": "Nepřidáno: {{count}}",
+    "more": "a další ({{count}})",
+    "heicHint": "JPG získáte tak, že fotku otevřete v počítači a uložíte jako JPG. Aby iPhone fotil rovnou do JPG, zvolte v něm Nastavení › Fotoaparát › Formáty › Nejkompatibilnější.",
+    "reason": {
+      "heic": "Formát HEIC z iPhonu:",
+      "too-large": "Větší než 20 MB:",
+      "too-many": "Najednou jde vybrat nejvýš 200 fotek, tyto přidejte zvlášť:",
+      "unsupported": "Není to fotka JPG ani PNG:",
+      "damaged": "Poškozený soubor, obrázek nejde zobrazit:",
+      "empty": "Prázdný soubor:",
+      "unreadable": "Soubor nejde otevřít, zkuste ho zkopírovat do počítače:",
+      "duplicate": "Už v soutěži je:"
+    }
   },
   "photo": {
     "clickToEdit": "Klikněte pro úpravu",
@@ -248,18 +256,15 @@
   },
   "errors": {
     "noActiveCompetition": "Není zvolena žádná aktivní soutěž, do které by šlo přidat fotografie.",
-    "setOverCapacity": "Sada už obsahuje {{current}} fotografií, ale aktuální limit je {{cap}}. Načtěte soutěž znovu nebo nejprve odeberte fotografie, než budete přidávat další.",
     "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
-    "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu.",
-    "competitionCreateFailed": "Novou soutěž se nepodařilo vytvořit. Zkuste to prosím znovu.",
-    "competitionLoadFailed": "Soutěž se nepodařilo otevřít, proto zůstává otevřená ta předchozí. Její data se nezměnila.",
-    "competitionDeleteFailed": "Soutěž „{{name}}“ se nepodařilo smazat. Zkuste to prosím znovu.",
-    "saveBeforeSwitching": "Tato soutěž obsahuje změny, které ještě nejsou uložené. Nejprve je uložte, jinak byste o ně přišli."
+    "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu."
   },
   "common": {
     "retry": "Opakovat",
     "delete": "Smazat",
-    "selected": "Vybráno"
+    "close": "Zavřít",
+    "selected": "Vybráno",
+    "andMore": "a další ({{count}})"
   },
   "candidates": {
     "title": "Kandidáti ({{count}})",
@@ -268,8 +273,6 @@
     "hideRejects": "Skrýt vyřazené",
     "emptyHint": "Sem přetáhněte další fotografie — kteroukoli pak přetáhněte do políčka, aby se dostala do tisku",
     "dragHint": "Přetáhněte miniaturu na prázdné políčko, nebo použijte tlačítka pod každou fotografií.",
-    "smartDropToast": "Přidáno {{count}} fotografií do Kandidátů — přetáhněte kteroukoli do políčka, aby se dostala do tisku.",
-    "duplicatesSkipped": "Přeskočeno již importovaných fotografií: {{count}}.",
     "crossSetHint": "Přesun mezi sadami jde přes Kandidáty. Přetáhněte fotografii nejprve sem a pak do druhé sady.",
     "allFiltered": "Všichni kandidáti jsou skryti filtrem.",
     "thumbMissing": "Obrázek není k dispozici",
@@ -280,19 +283,89 @@
     "sendToSet1": "Přesunout do sady 1",
     "sendToSet2": "Přesunout do sady 2",
     "sendToTP": "Poslat do fotek otočných bodů",
+    "sheetFull": "{{sheet}}: není tu volné místo, fotka zůstala v Kandidátech. Přetáhněte ji na fotku, kterou má nahradit, nebo nejdřív na listu uvolněte místo.",
     "cleanup": {
       "title": "Smazat nepoužité kandidáty?",
       "message": "Máte {{count}} kandidátských fotografií, které nejsou v žádné sadě. Smazat je a uvolnit přibližně {{size}} MB úložiště?",
       "keep": "Ponechat kandidáty",
       "delete": "Smazat {{count}} kandidátů",
       "error": "Smazání kandidátů selhalo. Některé soubory mohou stále zabírat úložiště.",
-      "allPromoted": "Žádný z {{count}} kandidátů nebyl smazán — všechny byly před potvrzením přesunuty do sad."
+      "allPromoted": "Nic se nesmazalo (vybraných fotek: {{count}}). Než jste mazání potvrdili, dostaly se na listy, nebo je mapa určila pro druhý typ listů."
     },
     "handoff": {
       "unavailable": "Synchronizace s mapou není k dispozici — výběry provedené v mapě se zde neobjeví, dokud nebude úložiště obnoveno."
     }
   },
+  "photoStatus": {
+    "none": "Fotka nemá obrázek",
+    "failed": "Obrázek se nepodařilo načíst",
+    "loading": "Načítám…"
+  },
+  "labelCheck": {
+    "title": "Zkontrolujte popisky fotografií",
+    "intro": "Štítky se přiřazují na mapě v aplikaci Umístění fotek. PDF teď nemusí odpovídat odpovědnímu listu:",
+    "duplicate": "Popisek {{label}} má více fotek:",
+    "unlabelled": "Nemají štítek a vytisknou se bez popisku:",
+    "notInAnswerSheet": "Jejich štítek z mapy patří k jiné disciplíně a v odpovědním listu není:",
+    "notMeasured": "Na mapě to nejsou traťové fotky, takže u nich odpovědní list nemá vzdálenost:",
+    "onMarker": "Tento popisek patří bodu na mapě, zkontrolujte, že je to tato fotka:",
+    "introPoints": "Popisky otočných bodů jdou podle pořadí fotek na listech. Přetáhněte fotky do pořadí trati a fotku, která je navíc, odeberte. Bodu, ke kterému fotku nemáte, nechte místo tlačítkem Vložit „bez fotky“.",
+    "otherPoint": "Podle názvu na mapě patří k jinému bodu:",
+    "placeOfPoint": "{{sheet}}, {{position}}. fotka: {{name}} patří k {{named}}, vytiskne se {{label}}",
+    "place": "{{sheet}}, {{position}}. fotka: {{name}} (vytiskne se {{label}})",
+    "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}",
+    "back": "Zpět",
+    "exportAnyway": "Exportovat i tak"
+  },
+  "turningWaiting": {
+    "message": "Na stránku otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají v Kandidátech a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
+    "title": "Na listu chybí fotky z mapy",
+    "inCandidates": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}.",
+    "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Přetáhněte je odtud do Kandidátů a pak na list otočných bodů.",
+    "removed": "Některé fotky jste odebrali z traťového listu a na mapě jsou teď označené jako otočné body. Počet: {{count}}. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list otočných bodů.",
+    "unreadable": "Obrázek těchto otočných bodů z mapy se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
+    "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
+    "back": "Zpět",
+    "exportAnyway": "Exportovat i tak",
+    "titleUnmarked": "Na listu jsou fotky, které na mapě nejsou otočné body",
+    "unmarked": "Tyto fotky už na mapě nejsou označené jako otočné body, ale v PDF budou mít jejich popisky:",
+    "unmarkedHint": "Pokud na list nepatří, odeberte je z něj nebo je přetáhněte do Kandidátů."
+  },
+  "trackWaiting": {
+    "message": "Tyto traťové fotky z mapy nejsou na žádném listu, čekají v Kandidátech a nevytisknou se: {{files}}. Přetáhněte je na list. Když je plný, nejdřív na něm uvolněte místo. Fotky, které tisknout nechcete, v Kandidátech smažte.",
+    "title": "Na listech chybí traťové fotky z mapy",
+    "consequence": "Tyto fotky jsou na mapě vybrané jako traťové, ale v PDF nebudou.",
+    "inTray": "Čekají v Kandidátech. Přetáhněte je odtud na list, nebo je tam smažte:",
+    "onTurningSheets": "Leží na listech otočných bodů. Přetáhněte je odtud do Kandidátů a pak na traťový list:",
+    "removed": "Odebrali jste je z listu otočných bodů. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list:",
+    "unreadable": "Jejich obrázek se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
+    "back": "Zpět",
+    "exportAnyway": "Exportovat i tak"
+  },
+  "mapChanges": {
+    "title": "Fotky na listech se změnily podle mapy",
+    "hint": "Zkontrolujte listy. PDF počká, dokud změny nepotvrdíte.",
+    "hintTurning": "Zkontrolujte listy, hlavně pořadí fotek: popisky SP, TP a FP jdou podle něj. PDF počká, dokud změny nepotvrdíte.",
+    "added": "{{file}}: přibyla, {{place}}",
+    "moved": "{{file}}: přesunuta, {{from}} → {{place}}",
+    "takenOff": "{{file}}: odebrána, {{from}}",
+    "relabelled": "{{file}}: {{from}} → {{to}}",
+    "place": "{{sheet}}, {{label}}",
+    "noLabel": "bez štítku",
+    "confirm": "Zkontrolováno",
+    "pdfWaits": "PDF čeká, až nahoře nad listy potvrdíte změny podle mapy."
+  },
+  "blockedMoves": {
+    "message": "Podle mapy patří tyto fotky na druhý list, ten je ale plný. Zůstaly, kde byly: {{files}}.",
+    "keep": "Nechat je tady"
+  },
+  "removedPhotos": {
+    "message": "Odebrané fotky z mapy ({{count}}): {{files}}",
+    "return": "Vrátit do Kandidátů",
+    "returning": "Vracím…"
+  },
   "pdf": {
+    "waitsForPhotos": "PDF počká, až se přidávané fotky zkontrolují a uloží.",
     "promotional": {
       "line1": "vytvořeno přes",
       "line2": "zavody.behounek.it"
@@ -306,9 +379,13 @@
       "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v aplikaci Umístění fotek a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
-      "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte."
+      "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte.",
+      "sheetsChanged": "PDF se zatím nevytvořilo: fotky na listech se mezitím změnily. Zkontrolujte listy a export spusťte znovu."
     },
+    "mapNotRead": "Štítky z mapy se nepodařilo načíst. V PDF jsou ty, které editor načetl naposledy. Porovnejte je s odpovědním listem.",
+    "mapNotReadTurning": "Mapu se nepodařilo načíst. V PDF jsou fotky otočných bodů, které editor načetl naposledy. Zkontrolujte, že žádná nechybí.",
     "progress": {
+      "readingMap": "Načítám údaje z mapy…",
       "rendering": "Vykresluji fotku {{done}} z {{total}}…",
       "composing": "Sestavuji PDF…",
       "saving": "Ukládám…"

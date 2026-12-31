@@ -75,7 +75,9 @@ always normalizes to `{ photos: [] }` so subsequent reads are stable.
 **Why optional `flag`:** when a photo is in a slot, the flag is meaningless
 (slot membership is the commitment). When promoted from tray → slot, flag is
 cleared. When demoted from slot → tray, flag is set to `'pick'` (it was good
-enough to slot once, so it's a strong candidate by default).
+enough to slot once, so it's a strong candidate by default). A map photo (`pm-`)
+gets `'pick-track'` or `'pick-turning'` by the sheet it leaves, so that it still
+counts among the turning points missing on the sheet (see below).
 
 **Why global, not per-mode:** the mode buckets (`setsTrack`, `setsTurning`)
 exist so a mode switch preserves slot membership. Candidates are a workspace
@@ -182,33 +184,45 @@ text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
 | Source | Target | Effect |
 |---|---|---|
 | Tray thumb | Empty slot | Promote: insert at slot index, shift others; clear flag |
-| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as `pick`; tray photo takes the slot, flag cleared |
-| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray with `flag = 'pick'` |
+| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as a pick; tray photo takes the slot, flag cleared |
+| Buttons "Send to Set 1/2", "Send to TP photos" | A sheet with room | The first free cell |
+| The same buttons | A full sheet | **Nothing moves**, a message says that the sheet is full (see below) |
+| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos, and `keptOff`) |
 | Slot photo | Slot (same set) | Existing reorder behavior, unchanged |
 | Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
 | Tray thumb | Tray | No-op in v1 (manual sort deferred) |
 
-### Smart drop heuristic
+### Adding files
 
-Pre-processing of incoming files in `addPhotosToSet` and the initial-drop path
-(`onInitialFilesDropped`):
+Every way in (empty sheet, single slot, "Add photos", Candidates, drop anywhere,
+paste, the Windows file window) ends in one function, `importFiles` in
+`useCompetitionSystem`. The files are first checked (`photoImport/checkPhotoFiles.ts`),
+then placed (`photoImport/placePhotos.ts`):
 
-```
-remaining = capacity(targetSet) - currentPhotoCount(targetSet)
-if files.length <= remaining:
-    fill targetSet (today's behavior)
-else:
-    all files → candidates
-```
+- As many photos as fit go to the aimed sheet, in rally turning points first set 1 and
+  then set 2. **The rest goes to Candidates**, never away. A drop outside the sheets goes
+  to Candidates as a whole, because no sheet was aimed at.
+- The free places are counted when the photos are placed, not when they were dropped, so
+  two quick drops cannot overfill a sheet.
+- When track and turning points were switched while the files were being checked, they go
+  to Candidates: the sheet they were meant for is not on screen any more.
+- A photo that is already in the competition is left out only when the batch does not fit
+  or goes to Candidates, and the message names it.
+- **The PDF waits** while files are being checked and saved, and a line under its button says
+  so. The sheet does not have them yet, so its last turning point would be printed as FP in
+  place of the one being added (2026-12-29).
 
-For the initial empty-session drop (no specific target set), the target is
-`set1`. So dropping 30 files on a fresh competition → all to candidates. 9
-files → fills set1.
+**The rules** are in `shared-storage/src/photoFileRules.ts`; the Windows app repeats them
+in `desktop/lib/photoFiles.js` (it cannot import TypeScript), a test keeps the two equal.
+JPG or PNG, up to 20 MB, not empty, and the picture must decode. A photo with a nonstandard
+or missing type is recognised by its content. HEIC is refused with a hint how to get a JPG.
 
-For the rally turning-point initial drop, the existing `distributeRallyDrop`
-helper distributes across set1 + set2 (capacity = 20). The smart heuristic
-applies at that total-capacity level: drop ≤ 20 distributes; drop > 20 routes
-to candidates.
+**The message** (`PhotoImportMessage`) says where the photos went ("9 na archu,
+3 v Kandidátech") and names every refused file with the reason, at most five names per
+reason and then a count. It stays until closed when something was refused. Nothing is
+shown when everything went where it was aimed. No zone may filter files on its own
+(`accept` or `maxFiles` of react-dropzone): what a zone filters out never reaches the
+message (LPH-12, 2026-12-29).
 
 ---
 
@@ -229,20 +243,178 @@ Routing lives in the pure helper `routeImportedPickIntoSets`
 overflow spills into set2, and once both are full the photo stays in the
 candidate tray (flag preserved) for manual placement. **Precision** discipline
 is single-set, so set2 is skipped and overflow from set1 goes straight to the
-tray.
+tray. Its set1 takes 9 turning points, not 10 (`getGridCapacity`, LPH-25).
+
+**Turning points that do not fit are announced.** Turning points are labelled by
+their order and the last photo on the sheet is always FP. With ten picks for a
+precision sheet of nine, the tenth waited in the tray without a word and TP8 was
+printed as FP (2026-12-29). Rally did the same past 20 photos, and past 10 on the
+page the user's split chose, where the numbers after the missing photo shift as
+well. `findWaitingTurningPhotos` finds such photos: `pm-`, flagged `pick-turning`,
+in the tray.
+
+- **Message** while a turning-point page is full, in both modes: how many did not
+  fit, where they wait, and that the last photo is printed as FP. It stays until
+  dismissed or solved. After dismissing, it returns when another photo is left over
+  and when the page is loaded again.
+- **Question before a turning-point PDF** (`WaitingTurningDialog`: go back / export
+  anyway), whenever such a photo waits, **also when a place is free**. Taking one
+  photo off is the first step of putting the waiting one on, and in between the
+  sheet would print with a wrong FP. A photo left out on purpose stops being asked
+  about once its turning-point mark is removed on the map.
+- The question also counts photos that still **lie on a track sheet** although the map
+  has made them turning points (`mapNotMeasured`). The message does not: they did not
+  fail to fit. Before the track PDF the same photos are in the list of labels.
+- It also lists the opposite: map photos **on the turning-point sheet that the map does
+  not mark as turning points** any more, because they are track photos now, not picked or
+  deleted (2026-12-29). They would be printed as TPn. Only once a sync has read the map.
+- And it counts photos **taken off a track sheet** that are turning points on the map
+  now, should the sync fail to bring them over (their picture cannot be read).
+- Last, it names photos the map sends that are **nowhere in the editor**, see "A picture that
+  cannot be read" below.
+- Photos the user added themselves are not counted: nobody said that they belong
+  on the sheet.
+
+**Track photos that are on no sheet are announced too** (2026-12-29,
+`findWaitingTrackPhotos`, `WaitingTrackPhotos.tsx`). Their letters do not shift, but the
+answer sheet has a line for a photo the crews never got, and the clean-up after the PDF
+offered to delete it as unused.
+
+- **Message** above the track sheets with the file names, until closed or solved.
+- **Question before a track PDF**: photos in Candidates, photos still lying on a
+  turning-point sheet although the map has made them track photos, and photos taken off
+  such a sheet that the sync could not bring over. It comes before the question about
+  labels, and its answer holds while that one is asked.
+- **Not a photo the user put aside himself** from a track sheet. A candidate of a
+  session from before 2026-12-29 does not say who put it there, so it is asked about;
+  deleting it in Candidates ends that.
+
+**A picture that cannot be read** (2026-12-30, `unreadablePicks` in `utils/mapWaiting.ts`).
+The sync cannot import such a photo, and only the console said so. A photo the map sends that
+is on no sheet of either mode, not in Candidates and not among the removed ones is now named
+in the question before the PDF of its kind, with its name on the map
+(`mapPicks[].filename`; a session from before does not have it until the next sync). There is
+no message above the sheets. Every sync tries again, the one right before the PDF too, so an
+error that passes is never asked about. The PDF can be made without the photo.
+
+**The buttons under a candidate replace nothing** (2026-12-30,
+`useCompetitionSystem.sendCandidateToSet`). They name a sheet, not a cell. On a full sheet
+they used to swap with the last photo, which counted as put aside by the user: the message
+about waiting photos went away and the PDF was made without it. Only a drop on a chosen
+photo replaces one.
 
 **Designated sheet — `MapPickEntry.set`.** When the user marks a *set-break
 turning point* in map-corridors, each pick crosses the handoff with an explicit
-`set` (`set1`/`set2`). The import targets that sheet directly (overflow → tray,
+`set` (`set1`/`set2`), except a turning-point photo whose name does not say its
+point (see [`RALLY_TP_PHOTOS.md`](./RALLY_TP_PHOTOS.md)). The import targets that sheet directly (overflow → tray,
 **never cross-spilled** into the other sheet); absent `set` falls back to the
-`set1 → set2 → tray` fill above. **Re-flow:** if the user later moves the break,
-a placed pick whose `set` changed is moved to the right sheet on the next sync
-(`reconcilePlacedToDesiredSet`), preserving its `canvasState` + `label` — the
-"map owns set membership" half of the reconcile. Re-flow runs for the **active**
-discipline only (inactive-bucket photos carry `url: ''` and would render blank if
-overflowed into the always-visible tray); the sync re-runs on `session.mode`
-change so the newly-shown discipline reconciles promptly. Full design:
+`set1 → set2 → tray` fill above. A photo already on a sheet follows
+a later change of the split, see the next section. Full design:
 `docs/photo-map-culling/set-split-suggestion-plan.md`.
+
+### What the sync leaves to the user
+
+Until 2026-12-29 every sync compared "what the map wants" with "what is here" and
+corrected the difference, so decisions made in the editor were undone, mostly by the
+sync right before the PDF. The rules now live in `utils/mapSyncRules.ts`; the session
+remembers what they need in two optional fields and one mark on a photo.
+
+**`keptOff`: whose decision it is that a photo is on no sheet** (`utils/mapWaiting.ts`).
+A photo from the map that the user moves to Candidates or removes carries the kind of
+sheet it was about, `track` or `turningpoint`. In Candidates no mark means that the photo
+only found no room. Placing the photo clears it, and so does picking it on the map again,
+see "Put aside stays in Candidates".
+
+**Removed stays removed** (`session.removedMapPhotos`). A map photo the user removes
+from a sheet or from Candidates, the clean-up after the PDF included, is not imported
+again while the map keeps sending it. The whole photo is remembered, so a line under
+Candidates can return it with its crop and adjustments.
+
+- The memory ends when the map stops sending the photo; choosing it again brings it.
+  Un-picking and picking it again *between two syncs* is not noticed: then the line
+  returns it.
+- Nothing is remembered when the photo is still on a sheet of the other mode, or when
+  the map does not send it any more. That removal is final.
+- A row of `map-picks.json` that is damaged but names its photo counts as sent. It
+  neither ends the memory nor takes the photo out of Candidates.
+- **It is about one kind of sheet.** When the map makes a turning point of a photo removed
+  as a track photo, or the other way round, before or after the removal, the memory ends
+  and the photo is imported to the other sheets with its edits. It used to be missing
+  there without a word, and the photo before it was printed as FP. A photo deleted in
+  Candidates was removed as what the map says it is, except when it had been taken off a
+  sheet of the kind on screen: that is the same decision in two steps.
+- **The clean-up after a PDF leaves the photos of the other kind alone** (`unusedAfterPdf`,
+  2026-12-30). A turning point waiting in Candidates is not unused after the track PDF, its
+  own PDF is still to come. The offer used to count it, and the deletion was remembered as a
+  decision about the turning points: no message, no question, and the photo before it was
+  printed as FP. Whether a photo is of the other kind is asked again after the click,
+  because a sync may have changed it while the question was open. Deleting such a photo in
+  Candidates one by one is still the user's decision.
+- The sync itself takes photos out of Candidates by `dropUnsentCandidate`, which is not
+  a removal by the user.
+
+**Put aside stays in Candidates.** The sync takes a photo out of Candidates when the map
+stops sending it, and its picture is deleted with it. Not one that has been on a sheet
+(`wasOnSheet`): there it would have stayed, as the question before deleting on the map
+says. It loses its category and is kept until the user deletes it.
+
+It stays aside only while the map keeps sending it, or no longer does. **Picked again after a
+sync saw it un-picked, it comes back** (`endPutAside`, 2026-12-30), as a removed photo does:
+to its sheet, or it waits and is announced like any other photo without room. Until then it
+stayed in Candidates without a message or a question before the PDF, and the clean-up
+offered to delete it. `keptOff` is not cleared at the un-pick, because it is what keeps the
+photo from being deleted with its picture.
+
+**Placed by hand stays** (`session.mapPicks`: per photo `sent`, `wanted`, `applied`).
+The split on the map moves a placed photo only when its wish has changed since it was
+last carried out.
+
+- Placing a photo by hand answers the present wish (`settlePlacement`).
+- A photo without a memory (an older session) takes its present sheet as what the map
+  wanted.
+- A photo never leaves its sheet because the wanted one is full. It stays, and a message
+  names it; "Leave them here" settles it. When room appears first, the next sync moves it.
+  "No photo" cells count as occupied.
+- **The photos that are here move first, new ones are imported after them.** The other way
+  round a photo picked together with a changed split found its sheet still full, went to
+  Candidates and stayed there next to free places (2026-12-29).
+- A photo that waits in Candidates for want of room gets on its sheet when the *map* makes
+  some, by moving others away or by wanting another sheet for it: one chance per change.
+  Room the user makes is his, he may want it for another photo.
+- **Turning points come at the place their name says**, not at the end (`addFromMap`,
+  2026-12-30). Moved to page 2 by a changed split, TP4 used to stand behind the finish and
+  was printed as FP. The map sends `point`, the place of the point on the route
+  (`filedWaypoint.ts`), and the memory keeps it (`mapPicks[].point`). The order of the file
+  is not used: by the alphabet `fp` comes before `sp`. The place is counted from the nearest
+  earlier point, so a photo of the user or a "no photo" cell between them keeps its own.
+  To the end goes a photo whose name says nothing, and any photo when the page is not in
+  the order of the route, because the user has sorted it his own way. Track photos go to
+  the end as well; the map labels them.
+- Only the sheets on screen follow. The change of the others stays noted and is carried
+  out when they are shown (the sync runs again on `session.mode`). Precision moves nothing.
+
+**Nothing unseen is printed** (`utils/mapChanges.ts`, `hooks/useMapChanges.ts`). When a
+sync adds, moves or takes off a photo on a sheet, or shifts the label of any photo
+there, a message lists the changes and the PDF waits for its button "Checked".
+
+- Every write of the sync that can change the sheets is compared before and after, so
+  edits the user makes meanwhile do not get into the list.
+- A changed letter of a map photo on that same photo is not listed: it belongs to the
+  photo. Letters of photos added in the editor are, because they take what is left.
+- One message for all changes since the last confirmation, against what the user saw
+  then. What no longer differs disappears from it.
+- The first sync of an opened editor is not announced, unless the PDF button was clicked
+  while it ran, or it changed pages that already had turning points whose names do not say
+  the order (`isOrderToldByNames`). Picking one more photo leads over the map and back, so
+  the editor opens anew and a photo placed by a guess, printed as FP, came without a word
+  (2026-12-30). Changes on the sheets of the other mode are announced when they are shown.
+- The button works a second after the last change and after the last return to the window,
+  and only for a click that began on it. So neither the click that brings the window to
+  the front nor a double click confirms anything.
+- It lives in memory only. Opening the editor again shows the sheets as they are. A guess
+  nobody confirmed is then caught by the check of the labels below, which looks at the
+  sheets themselves, as long as the names of the other photos say their points. When no
+  name does, the order is the user's work alone and nothing can check it.
 
 **Mode policy — never auto-switch.** `pick-track` → track sets, `pick-turning`
 → turning sets, regardless of which discipline the user is currently viewing. A
@@ -253,20 +425,101 @@ like every other inactive-bucket photo — so it surfaces, with a freshly
 regenerated blob URL, when the user switches to that discipline. The user's
 current view is never yanked around.
 
+### Precision: photos left in set 2
+
+Precision neither shows nor prints set 2. Competitions saved before 2026-12-29, or
+worked on as rally and then changed to precision, can still have photos there
+(LPH-14). `returnSet2ToTray` moves them to the end of the tray when the competition
+opens, from both modes, with crop, adjustments and label, and a message says how
+many. They do not go to set 1: only the user knows their place on the sheet.
+
+- **Never on a guess** (`isSurelyPrecision`). Three sources count, in this order:
+  1. The competitions list. What it records decides, both ways: a stale precision
+     address of a rally competition moves nothing.
+  2. When it records nothing, the discipline in the address, if the address also
+     names this competition. (Since 2026-12-30 the whole editor starts by the same order,
+     see [`PERSISTENCE.md`](./PERSISTENCE.md).)
+  3. When the address names the competition but no discipline, or no competition at
+     all, the discipline in the competition's map session (`corridors/session.json`), read at start by
+     `resolveBootDiscipline`. The user chose it in Photo Placement. The desktop app
+     opens the editor by such an address when the list has no discipline.
+- **Once.** It is written together with the other load-time migration, and a session
+  without photos in set 2 is not touched. After a change back to rally the photos
+  stay in the tray.
+- **"No photo" cells stay** in set 2: they cannot live in the tray.
+- **`returnedFromSet2`** marks the moved photos until they are placed again. The map
+  sync removes `pm-` tray photos that the map no longer sends; without the mark it
+  would delete a photo that had been safe on its sheet, as with `keptOff`. When the map no longer sends
+  such a photo, only its category is dropped (it becomes a plain `pick`), so that it is
+  not announced as a turning point of the map any more.
+
 **Idempotency.** A placed photo loses its tray flag and leaves the candidate
 pool, so the candidates-only dedup in the sync can't see it. `AppApi` therefore
 feeds `useMapPicksSync` a `placedIds` set (all `pm-` ids living in any set
-bucket); the insert path skips any id already in it, so a re-sync on
-`visibilitychange` never re-inserts a duplicate. A same-run guard
+bucket); the insert path skips any id already in it, so a re-sync when the user
+returns to the page never re-inserts a duplicate. A same-run guard
 (`placedThisRun`) covers a duplicated row within a single file.
 
 **Known consequences (consistent with hand-promotion).** Once a `pm-` photo is
-placed in a set it is **detached** from the continuous map-pick mirror: a later
-un-pick, re-categorisation, label, or filename edit in map-corridors is **not**
-propagated, and the photo stops round-tripping through `editor-picks.json`
-(which only carries candidates). This is identical to what already happens when
-a user manually promotes a map candidate into a slot — placement transfers
-ownership of the photo to the editor.
+placed in a set it is **detached** from most of the map-pick mirror: a later
+un-pick, re-categorisation or filename edit in map-corridors is **not**
+propagated, and neither is its deletion there. Before a turning-point PDF the editor
+asks about such photos, see "Turning points that do not fit are announced".
+
+**The file of a photo goes with its last holder** (STO-12, LPH-06, 2026-12-29). Both apps
+use one file per map photo. It used to be deleted with the photo on the map, also under a
+photo on a sheet here, and never by the editor. Now each app first stores its session
+without the photo, then asks the session of the other one (`photoHolders.ts` in
+`@airq/shared-handoff`):
+
+- The map keeps the file while the editor has the photo on a sheet of any mode, in
+  Candidates or among the removed ones. Its question before deleting says which, and
+  whether the photo stays in Candidates because it was put aside from a sheet.
+- The editor keeps it while the map has the photo, picked or not.
+- A session that is missing or unreadable proves nothing: the file stays. So does it when
+  the map was started over after a damaged session, because the copy of that one may
+  still be rescued.
+
+The map has no bulk deletion of photos, and loading another route keeps them all.
+
+**The letter is the exception: the map owns it, always** (2026-12-29). Every sync
+writes the letters of the map onto all photos that came from it: both sheets of
+both modes and the tray, in one session write (`applyMapLabels`). There is no
+comparison of times and nothing goes back to the map, because the editor has no
+way to change a letter. `map-picks.json` also lists the letters of photos that are
+not picks (`otherLabels`), so a placed photo that was rejected later loses its
+letter and one that was only un-picked keeps it. A file written before that field
+existed changes nothing for photos it does not list. The session remembers all
+letters of photos on the map (`mapLabels`), so that a photo added in the editor
+cannot be printed with a letter the answer sheet gives to another one.
+
+**Letters of markers without a photo** (2026-12-29) go over in a list of their own,
+`markerLabels`, and stay in the session as `mapMarkerLabels`. They have a line in the
+answer sheet, but which photo belongs to them is not known, so two rules differ
+(`computeSheetLabels`, `findLabelProblems`):
+
+| Photo on a track sheet | Label while the map uses any letter | Check before the PDF |
+|---|---|---|
+| from the map, with a letter | that letter | only if it is wrong for another reason |
+| from the map, without a letter | none, never a filled-in one | listed as having no label |
+| added in the editor | next one no **photo** of the map has; may be the letter of a marker | listed when that letter is of a marker, to check that it is the photo |
+
+When no photo on the sheets is from the map, none of this applies: labels go by
+position, as chosen in the editor, and nothing is asked. Organisers who place plain
+lettered markers and add the photos by hand in the same order work like that.
+
+**A photo that is no longer a track photo.** A placed photo stays on its sheet when it
+is changed to a turning-point photo on the map. It has no distance in the answer sheet
+then (`docs/RALLY_TP_PHOTOS.md`), so the session remembers such ids (`mapNotMeasured`)
+and the check lists it. Both apps ask the same rule, `isMeasuredPhotoFlag` in
+`@airq/shared-handoff`. A neutral photo is measured, so it is not listed.
+
+**When the file is read:** when a competition opens, when the user comes back to the
+page (hidden tab, another window, Back button; events of one return are joined), when
+the mode changes, and right before every PDF. The PDF waits for that sync and takes
+everything from the session after it. "Export anyway" syncs again and asks again if the
+list has changed. A missing or unreadable file does not stop the PDF; if a photo from
+the map is on the sheets, a warning says that the labels are those read last.
 
 ---
 
@@ -274,11 +527,17 @@ ownership of the photo to the editor.
 
 The modal works identically for tray and slot photos. The only differences:
 
-- **Label** passed to the editor is `''` for tray photos (no slot index yet).
+- **Label** passed to the editor is `''` for tray photos (they are not printed).
   The label-position picker still works; canvasState persists.
 - **"Apply to all"** in the modal applies to **slots only** (v1). Tray photos
   are skipped. A tooltip clarifies: "Applies to photos in print sets, not
   candidates."
+
+**An edit is stored by the id of the photo**, never by the sheet it was opened from
+(`updateCanvasState`, 2026-12-30). A sync may move the photo while the modal is open; the
+edits then went to the old place and were lost although the modal showed them. The label,
+the arrows and the count follow the photo as well. When the map takes the photo away
+altogether, the modal closes.
 
 Edits to tray photos travel with the photo id when promoted. `canvasState` is
 already on the photo object, so this is automatic.
@@ -293,8 +552,62 @@ tier removed.
 
 ## PDF export
 
-`buildPdfSets` is **unchanged**. It reads only `session.sets.set1` and
-`set2`. Tray photos never reach the PDF.
+`buildPdfSets` reads only `session.sets.set1` and `set2`. Tray photos never reach
+the PDF.
+
+**Labels.** `computeSheetLabels` (`utils/sheetLabels.ts`) decides the label of every
+photo; the grid, the edit dialog and the PDF only show its result.
+
+| Sheet | Label |
+|-------|-------|
+| Turning points | position: SP, TP1 … FP |
+| Track, no photo has a letter from the map | position: A, B, C … or 1, 2, 3 …, set 2 continues |
+| Track, at least one has | the letter of the map; the others get, in sheet order, the next label not used on the map. Letters / numbers cannot be switched and empty cells show no label |
+
+**What the export button does, in this order** (`handleGeneratePDF` in `AppApi.tsx`).
+Everything after step 1 looks at the session as it is AFTER the sync, never at the
+one on screen when the button was clicked. Each kind of sheet gets at most two
+questions, one after the other.
+
+1. Read `map-picks.json` once more (`useMapPicksSync`). If another tab took the competition
+   over meanwhile, stop: this page shows only that (`docs/PERSISTENCE.md`).
+2. A set holds more photos than its page has cells: refuse.
+3. Changes made by the map wait for a confirmation: show them and stop, see "Nothing
+   unseen is printed". Clicking the PDF button again confirms nothing. The same step
+   refuses when the user himself changed the sheets while the map was being read, also by
+   photos added before and placed only now. With letters from the map the order of its
+   photos is free; the letters of photos added in the editor are compared.
+4. Turning-point sheets: ask when a photo that the map marks as a turning point is
+   not on them, or one it does not mark is, see "Turning points that do not fit are announced".
+5. Track sheets: ask when a track photo of the map is on no track sheet, see "Track photos
+   that are on no sheet are announced too".
+6. Ask about the labels (`utils/findLabelProblems.ts`), see below.
+
+"Export anyway" starts again from step 1 and passes only if the list the user agreed
+to is still the same. If the file cannot be read, the PDF is made and a warning says so.
+
+**Check of the labels, turning points** (2026-12-30): a photo printed with another label
+than its name on the map asks for (`TP4` printed as TP5). Labels go by the place, so a
+second photo of one point, a point without a photo, a missing finish or two photos in the
+wrong order shift everything behind them, and nothing on the sheet looks wrong. The map
+sends the expected label (`MapPickEntry.pointLabel`, `waypointLabels` in
+`filedWaypoint.ts`), always by the number in the waypoint's own name (`TP 4`, or `CP 4` on a
+route without any TP) and never by counting: the import leaves out a point it does not know.
+On a CP route with two points of one number (`CP 1 A`, `CP 1 B`) the numbers from there on
+say nothing about the label, so those photos are not checked. A list sent by an older version
+says no labels, so its photos are checked only once the competition has been opened in Photo
+Placement again. A point without a photo keeps its place with a "no photo" cell; then nothing
+is asked. A photo whose name says no point, and one added in the editor, is not checked. Only
+the name counts, never where the photo was taken (`docs/RALLY_TP_PHOTOS.md`).
+
+The dialog shows the name from the map, so a rename there also reaches photos already on a
+sheet (`applyMapLabels`).
+
+**Check of the labels, track:** a label on
+two photos, a photo without a label, and, once the map uses letters, a photo from
+the map without a letter the answer sheet has a line for. A dialog lists them and
+offers to go back or to export anyway. Photos added in the editor are not
+reported: they were never on the map, so nobody expects them in the answer sheet.
 
 Post-export, if the export succeeds and the tray is non-empty:
 
@@ -305,8 +618,7 @@ Body:   "You have N candidate photos that aren't in the final set.
 Buttons: [Keep candidates]  [Delete N candidates]
 ```
 
-Estimate ~3 MB per photo (matches the existing `estimateCompetitionSize`
-heuristic). Dialog dismisses if the user closes the PDF preview without
+Estimate ~3 MB per photo. Dialog dismisses if the user closes the PDF preview without
 acting.
 
 ---
@@ -316,14 +628,14 @@ acting.
 | Case | Handling |
 |---|---|
 | Mode switch (track ↔ turningpoint) | Candidates persist (global pool). Slot transitions via existing per-mode bucket logic. |
-| Discipline = precision (single-set track) | "Send to Set 2" hidden in context menu. Tray + Set 1 only. |
+| Discipline = precision (single set, track and turning points) | "Send to Set 2" is not offered in either mode, and `useCompetitionSystem` refuses set 2 for files, tray photos and "no photo" cells, so no other path can use it. Tray + Set 1 only. See [Precision: photos left in set 2](#precision-photos-left-in-set-2). |
 | Layout flip with slot at threshold | `getGridCapacity` guard in `addPhotosToSet` still fires. Swap with a slot photo at the 9-vs-10 boundary uses the same guard. |
 | Reset session | Existing reset clears slots; extend to clear candidates and revoke their blob URLs. |
 | Delete competition | Existing path deletes the competition dir incl. all photos. Unchanged. |
 | Storage limit reached | Existing `isStorageLow` warning fires. New: tray header shows "⚠ Many candidates (47, ~140 MB)" once count > 30 OR `isStorageLow === true`. |
 | Shuffle button | Unchanged — shuffles slots only. Tooltip clarifies. |
 | Apply-to-all (brightness etc.) | Slot-only, as today. Out of scope to extend to candidates. |
-| 20MB image cap | Unchanged — applies whether dropping to slots or candidates. |
+| 20 MB image cap | The same for every way in, web and Windows. The refused file is named, see [Adding files](#adding-files). |
 | Blob URL lifecycle | Tray photos get URLs the same way slot photos do (`getPhotoURL`). On removal: revoke. On mode switch: candidates' URLs are NOT revoked (global pool, stays loaded). Thumb object URLs are owned separately by `useCandidateThumbUrl` and revoked when the thumb changes or the thumb unmounts; a *fallback* URL is the session's own photo URL and is never revoked by the tray. |
 | Delete candidate | The in-memory thumb is dropped and the photo's epoch bumped *before* the delete, so a generation still queued behind the limiter cannot repopulate the cache or write an orphan file. The on-disk thumb is removed by `competitionService.deletePhotosByIds`. |
 | Competition switch | `AppApi` clears the resolved `photos/` dir before resolving the new one, so `CandidateTray`'s `photosDir` prop is `undefined` ("resolving") rather than the previous competition's handle. Thumbs wait (skeleton) until the new dir arrives — nothing is ever read from, or written into, the previous competition's `thumbs/`. |

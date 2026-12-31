@@ -31,7 +31,7 @@
       },
       "split": {
         "title": "6. Rozdělte sady (rally)",
-        "body": "V seznamu fotek pomocí „Sada 2 začíná od“ zvolte otočný bod trati, kde odpovědní list přechází na stránku 2. Fotky na tomto TP a za ním jdou do Sady 2, ostatní do Sady 1. Přesné létání má jen jeden list, takže se nezobrazuje."
+        "body": "V seznamu fotek pomocí „Sada 2 začíná od“ zvolte otočný bod trati, kde odpovědní list přechází na stránku 2. Traťové fotky od tohoto TP dál jdou do Sady 2, ostatní do Sady 1. Fotky otočných bodů se do sad dělí podle názvu, například „TP4“; pořadí v sadě zkontrolujte v editoru. Přesné létání má jen jeden list, takže se nezobrazuje."
       },
       "maptools": {
         "title": "7. Nástroje mapy",
@@ -52,6 +52,7 @@
     },
     "selectKml": "Načíst KML nebo fotky",
     "exportKml": "Exportovat KML",
+    "exportingKml": "Exportuji KML…",
     "printMap": "Tisk mapy",
     "toggleBase": {
       "streets": "Mapa",
@@ -76,20 +77,21 @@
       "progress": "Importuji {{done}} z {{total}} fotek…",
       "success": "Naimportováno {{count}} fotek",
       "successOne": "Naimportována 1 fotka",
-      "partial": "Naimportováno {{ok}} z {{total}} — {{failed}} selhalo",
-      "failureHeic": "{{count}} fotek HEIC přeskočeno (nepodporováno)",
-      "failureHeicOne": "1 fotka HEIC přeskočena (nepodporováno)",
-      "failureCorrupt": "{{count}} fotek je poškozených nebo v nepodporovaném formátu",
-      "failureCorruptOne": "1 fotka je poškozená nebo v nepodporovaném formátu",
-      "failureRead": "{{count}} fotek se nepodařilo otevřít — zkontrolujte, že jsou stále dostupné, a načtěte je znovu",
-      "failureReadOne": "1 fotku se nepodařilo otevřít — zkontrolujte, že je stále dostupná, a načtěte ji znovu",
-      "failureStorage": "{{count}} fotek nelze uložit (úložiště)",
-      "failureStorageOne": "1 fotku nelze uložit (úložiště)",
-      "unsupported": "Nepodporovaný soubor: {{name}}",
+      "partial": "Naimportováno {{ok}} z {{total}}.",
       "noCompetition": "Před importem fotek otevřete soutěž z úvodní stránky",
       "duplicatesSkipped": "(přeskočeno duplikátů: {{count}})",
       "allDuplicates": "Všechny vybrané fotky už byly importované – přeskočeno ({{count}}).",
-      "notSaved": "Fotky se nepodařilo uložit do soutěže (počet: {{count}}). Zatím jsou jen na mapě v tomto okně."
+      "notSaved": "Fotky se nepodařilo uložit do soutěže (počet: {{count}}). Zatím jsou jen na mapě v tomto okně.",
+      "notAdded": "Nepřidáno: {{count}}.",
+      "more": "a další ({{count}})",
+      "heicHint": "JPG získáte tak, že fotku otevřete v počítači a uložíte jako JPG. Aby iPhone fotil rovnou do JPG, zvolte v něm Nastavení › Fotoaparát › Formáty › Nejkompatibilnější.",
+      "reason": {
+        "heic": "Formát HEIC z iPhonu:",
+        "corrupt": "Poškozený soubor, obrázek nejde zobrazit:",
+        "unsupported": "Není to fotka JPG ani PNG, ani trasa KML nebo GPX:",
+        "storage": "Nejde uložit, zkontrolujte volné místo:",
+        "read": "Soubor nejde otevřít, zkuste ho zkopírovat do počítače:"
+      }
     },
     "popup": {
       "pickTrack": "Fotka trati",
@@ -99,7 +101,8 @@
       "thumbMissing": "Náhled není k dispozici",
       "label": "Štítek",
       "labelSet": "Přiřadit štítek",
-      "labelUsed": "Již použito"
+      "labelUsed": "Již použito",
+      "labelRejected": "Odmítnutá fotka nemá štítek. Nejdřív ji vraťte mezi vybrané nebo neutrální."
     },
     "map": {
       "resetNorth": "Otočit mapu na sever",
@@ -127,6 +130,8 @@
       "setBreakDivider": "Sada 2",
       "setBreakLabel": "Sada 2 začíná od",
       "setBreakNone": "Bez rozdělení (jedna sada)",
+      "setBreakToSort": "Zařadit v editoru",
+      "setBreakUnsorted": "Fotky otočných bodů k zařazení ve Foto editoru: {{count}}. Z jejich názvu není poznat, ke kterému bodu patří. Přejmenování, například na „{{example}}“, určí jen sadu. Pořadí v sadě pak zkontrolujte v editoru, popisky se přidělují podle pořadí.",
       "neutral": "Neutrální",
       "rejects": "Odmítnuté",
       "noGps": "Bez GPS",
@@ -152,14 +157,17 @@
       "title": "Smazat fotografii?",
       "body": "„{{name}}“ bude odebrána z této soutěže. Akci nelze vrátit.",
       "cancel": "Zrušit",
-      "confirm": "Smazat"
+      "confirm": "Smazat",
+      "checking": "Zjišťuji, jestli je fotka i ve Foto editoru…",
+      "onSheet": "Fotka je i na listu ve Foto editoru. Tam zůstane, ale nebude mít štítek z mapy.",
+      "inCandidates": "Fotka čeká v Kandidátech ve Foto editoru. Zmizí i odtud.",
+      "putAside": "Fotka je odložená v Kandidátech ve Foto editoru. Zůstane tam, ale nebude mít štítek z mapy.",
+      "removedInEditor": "Ve Foto editoru jste tuto fotku odebrali. Po smazání ji tam už nepůjde vrátit.",
+      "editorUnknown": "Nepodařilo se zjistit, jestli je fotka i ve Foto editoru. Pokud je tam na listu, zůstane na něm, ale nebude mít štítek z mapy."
     },
     "renameTooltip": "Přejmenovat fotografii",
     "renamePlaceholder": "např. TP1",
-    "renameSaveAria": "Uložit název",
-    "handoff": {
-      "editorSyncFailed": "Nepodařilo se použít nejnovější popisky z Foto editoru."
-    }
+    "renameSaveAria": "Uložit název"
   },
   "groundPopup": {
     "type": "Typ znaku"
@@ -216,8 +224,9 @@
     "configureToken": "Nastavit Mapbox token",
     "setTokenWeb": "Přidejte svůj token do proměnné prostředí VITE_MAPBOX_TOKEN a restartujte aplikaci.",
     "getTokenLink": "Získejte zdarma token na mapbox.com →",
-    "noOriginalKml": "Původní KML není k dispozici pro export",
-    "exportFailed": "Export KML selhal",
+    "printContextLost": "Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla a obrázek by byl prázdný. Zavřete ostatní náročné programy a zkuste to znovu.",
+    "originalKmlUnavailable": "Původní soubor trati se nepodařilo přečíst. Exportované KML obsahuje celou trať tak, jak je na mapě, ale bez barev, složek a dalšího obsahu původního souboru.",
+    "exportFailed": "KML se nepodařilo uložit. Zkontrolujte volné místo na disku a zkuste to znovu.",
     "printFailed": "Tisk mapy selhal",
     "someGroundMarkersFailed": "Některé tvary pozemních značek nešlo exportovat do KML a zobrazí se jako výchozí žluté body: {{types}}"
   },
@@ -249,7 +258,7 @@
     "startEmpty": {
       "action": "Začít s prázdnou mapou",
       "title": "Začít s prázdnou mapou?",
-      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z Foto editoru zmizí kandidátní fotky, které do něj přišly z mapy. Poškozený soubor zůstane uložený jako kopie vedle nového.",
+      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z Kandidátů ve Foto editoru zmizí fotky z mapy, které tam jste sami neodložili z listu. Poškozený soubor zůstane uložený jako kopie vedle nového.",
       "cancel": "Zpět",
       "confirm": "Začít s prázdnou mapou"
     }
@@ -258,6 +267,7 @@
     "loading": "Načítám trať {{name}}…",
     "ignored": "Mapa zobrazuje vždy jen jednu trať. Další vybrané soubory se nenačetly: {{ignored}}.",
     "ignoredLoaded": "Mapa zobrazuje vždy jen jednu trať. Načetla se {{name}}, ostatní soubory ne: {{ignored}}.",
+    "ignoredPins": "Soubor {{name}} obsahuje i fotky a znaky z dřívějšího exportu ({{count}}). Do trati nepatří a na mapu se nenačetly.",
     "failed": {
       "read": "Soubor {{name}} se nepodařilo otevřít. Zkontrolujte, že je stále dostupný, a načtěte ho znovu. Dosavadní trať zůstala beze změny.",
       "app": "Trať {{name}} se nepodařilo načíst, protože se nenačetla část aplikace. Obnovte stránku a zkuste to znovu. Dosavadní trať zůstala beze změny.",
@@ -272,6 +282,11 @@
     "body": "Když teď odejdete, přijdete o změny od posledního uložení a Foto editor nemusí mít aktuální výběr fotek. Zkontrolujte volné místo na disku a zkuste uložit znovu.",
     "stay": "Zůstat",
     "anyway": "Odejít bez uložení"
+  },
+  "mapToken": {
+    "changed": "Mapbox token se změnil. Mapa ho použije po novém načtení stránky, rozdělaná práce se předtím uloží.",
+    "reload": "Načíst znovu",
+    "reloading": "Ukládám a načítám…"
   },
   "courseWarning": {
     "noPoints": "Žádné koridory: trať potřebuje SP a alespoň jeden otočný bod.",
@@ -290,6 +305,7 @@
     "unrecognised": "Místa nerozpoznaná jako otočné body ({{count}}): {{names}}.",
     "dashesJoined": "Úsek nakreslený čárkovaně byl spojen (počet čárek: {{count}}, délka čárky: {{length}}, celkem {{total}} km). Je změřený, ale koridor se podél něj nekreslí.",
     "gaps": "Trať je přerušená (počet mezer: {{count}}). Přes mezeru se koridor nekreslí.",
+    "tooManyLines": "V souboru je příliš mnoho čar ({{count}}), proto se podél nich nehledají jednotlivé úseky trati a každý se bere jako přímá spojnice dvou bodů. Fotka u zakřiveného úseku tak může být změřená od nesprávného bodu. Zkontrolujte odpovědní list, nebo nahrajte soubor, ve kterém je jen trať.",
     "failed": "Z tohoto souboru se nepodařilo sestavit koridory: {{error}}"
   }
 }

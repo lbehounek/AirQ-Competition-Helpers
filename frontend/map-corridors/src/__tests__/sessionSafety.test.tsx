@@ -65,6 +65,7 @@ vi.mock('../photoImport/importPhotoFiles', () => ({
   },
 }))
 
+import { competitionTab } from '@airq/shared-storage'
 import App from '../App'
 import { I18nProvider } from '../contexts/I18nContext'
 import cs from '../locales/cs.json'
@@ -662,5 +663,88 @@ describe('texts', () => {
         ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}.${k}`))
         : [prefix]
     expect(keys(cs).sort()).toEqual(keys(en).sort())
+  })
+})
+
+// STO-09, 2026-12-29: the same competition open in a second tab was overwritten.
+// Before the second tab may continue, the first one has to save all it has.
+describe('another tab takes the competition over (STO-09)', () => {
+  /** What the app offers to do before it gives the competition up. */
+  async function openAndGetHandOver() {
+    let save: (() => Promise<boolean>) | null = null
+    vi.spyOn(competitionTab, 'onHandOver').mockImplementation((next) => {
+      save = next
+      return () => {}
+    })
+    await openMap()
+    return () => save!()
+  }
+
+  it('stores the last change and an import still running, then agrees', async () => {
+    const handOver = await openAndGetHandOver()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+
+    let agreed: boolean | null = null
+    await act(async () => {
+      latest.map!.onMarkerAdd!(15, 49)
+      void handOver().then((ok) => { agreed = ok })
+    })
+    await settle(50)
+    expect(agreed, 'the import is still running').toBeNull()
+
+    await act(async () => { decoded() })
+    await until(() => agreed !== null)
+    expect(agreed).toBe(true)
+    const { markers } = await readJson(SESSION)
+    expect(markers).toHaveLength(3)
+    expect(markers.map((m: { id: string }) => m.id)).toContain('pm-late.jpg')
+    expect(await storedPicks()).toEqual(['pm-1'])
+  })
+
+  it('refuses when the last change cannot be stored', async () => {
+    const handOver = await openAndGetHandOver()
+    refuseWrite = (name) => name === 'session.json'
+    let agreed: boolean | null = null
+    await act(async () => {
+      latest.map!.onMarkerAdd!(15, 49)
+      agreed = await handOver()
+    })
+    expect(agreed).toBe(false)
+  })
+})
+
+describe('saving the whole competition to a file (2026-12-29)', () => {
+  const dialogText = () => document.querySelector('[data-project-dialog="save"]')?.textContent ?? ''
+  const saveToFile = async () => {
+    await click(/^Nabídka soutěže$/)
+    await act(async () => { fireEvent.click(await screen.findByRole('menuitem', { name: 'Uložit soutěž do souboru' })) })
+  }
+
+  it('waits for the last change and an import still running', async () => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await saveToFile()
+    await settle(50)
+    expect(dialogText()).toContain('Dokončuji ukládání posledních změn…')
+
+    await act(async () => { decoded() })
+    await waitFor(() => expect(dialogText()).not.toContain('Dokončuji'))
+    expect((await readJson(SESSION)).markers).toHaveLength(3)
+  })
+
+  it('makes no file when the last change cannot be stored', async () => {
+    await openMap()
+    refuseWrite = (name) => name === 'session.json'
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await saveToFile()
+    await waitFor(() => expect(dialogText()).toContain('Poslední změny se nepodařilo uložit'))
+    expect(document.querySelector('[data-action="write"]')).toBeNull()
   })
 })
