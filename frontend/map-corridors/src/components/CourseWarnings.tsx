@@ -4,7 +4,7 @@ import { ExpandLess, ExpandMore } from '@mui/icons-material'
 import type { CourseWarning } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
 import { warningLines, warningsSummary } from './courseWarningTexts'
-import { TOUCH, TOUCH_PX } from './deviceShape'
+import { FINGER_CROSS, TOUCH, TOUCH_PX } from './deviceShape'
 
 /** What to check on the course before printing it: one line, and all of it on demand. */
 export function CourseWarnings({ warnings, isOpenedByStack, onClose }: {
@@ -21,7 +21,7 @@ export function CourseWarnings({ warnings, isOpenedByStack, onClose }: {
   return (
     <Alert
       severity="warning" onClose={onClose} closeText={t('course.undo.close')} data-testid="course-warnings"
-      sx={{ borderRadius: 0, py: 0, alignItems: 'flex-start', '& .MuiAlert-message': { flex: 1, minWidth: 0, py: 0.75 }, '& .MuiAlert-icon': { py: 1 } }}
+      sx={{ borderRadius: 0, py: 0, alignItems: 'flex-start', '& .MuiAlert-message': { flex: 1, minWidth: 0, py: 0.75 }, '& .MuiAlert-icon': { py: 1 }, ...FINGER_CROSS }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', columnGap: { xs: 0.5, sm: 1.5 } }}>
         <Box component="span" sx={{ minWidth: 0, color: 'text.primary' }}>{summary}</Box>

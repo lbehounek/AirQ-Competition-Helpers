@@ -196,6 +196,19 @@ test.describe('with a finger on a phone', () => {
     })
   }
 
+  // 2026-12-31: the cross of a message that stays until it is closed was 30 px.
+  test('a message that stays can be closed with a finger', async ({ page, context, baseURL }) => {
+    await prepare(context, baseURL!)
+    await createCompetition(page)
+    await page.getByTestId('map-tools').locator('input[type="file"]').setInputFiles({ name: 'neni-trat.kml', mimeType: 'application/xml', buffer: Buffer.from('<kml>') })
+    const message = page.getByRole('alert').filter({ hasText: 'neni-trat.kml' }), cross = message.getByRole('button', { name: 'Zavřít' })
+    await expect(cross).toBeVisible()
+    const { width, height } = (await cross.boundingBox())!
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44)
+    await cross.tap()
+    await expect(message).toHaveCount(0)
+  })
+
   test('the first steps are short, for a finger, and about what is there', async ({ page, context, baseURL }) => {
     await prepare(context, baseURL!)
     await page.goto('/')

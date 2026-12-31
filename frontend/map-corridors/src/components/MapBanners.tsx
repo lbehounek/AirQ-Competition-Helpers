@@ -7,6 +7,7 @@ import type { RouteNotice } from '../routeImport/useRouteImport'
 import { CourseUndoNotice, DraftNotice } from './CourseNotices'
 import { CourseWarnings } from './CourseWarnings'
 import { warningsSummary } from './courseWarningTexts'
+import { FINGER_CROSS } from './deviceShape'
 import type { Notice } from './notices'
 import { NoticeStack } from './NoticeStack'
 import { UNDO_TEXTS } from './undoTexts'
@@ -44,7 +45,7 @@ export function MapBanners({ loading, notice, onCloseNotice, warnings, onCloseWa
   if (notice) {
     notices.push({
       id: 'route', severity: notice.severity, text: notice.text,
-      node: <Alert severity={notice.severity} onClose={onCloseNotice} closeText={t('course.undo.close')} sx={{ borderRadius: 0, overflowWrap: 'anywhere' }} data-testid="route-notice">{notice.text}</Alert>,
+      node: <Alert severity={notice.severity} onClose={onCloseNotice} closeText={t('course.undo.close')} sx={{ borderRadius: 0, overflowWrap: 'anywhere', ...FINGER_CROSS }} data-testid="route-notice">{notice.text}</Alert>,
     })
   }
   if (warnings.length > 0) {

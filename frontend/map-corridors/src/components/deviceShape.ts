@@ -17,6 +17,11 @@ export const TOUCH = `@media ${TOUCH_QUERY}`
 /** The smallest side of something a finger has to hit. */
 export const TOUCH_PX = 44
 
+/** For the `sx` of an `Alert` that can be closed: the cross of the library is 30 px, too little for a finger (2026-12-31). */
+export const FINGER_CROSS = {
+  [TOUCH]: { '& .MuiAlert-action': { pt: 0 }, '& .MuiAlert-action .MuiIconButton-root': { width: TOUCH_PX, height: TOUCH_PX } },
+}
+
 /** Read at the first render already, so that nothing is drawn for a computer first. */
 const useQuery = (query: string): boolean => useMediaQuery(query, { noSsr: true })
 
