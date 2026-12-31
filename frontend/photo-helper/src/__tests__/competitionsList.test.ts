@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeBrowser, installLocks } from '../../../shared-storage/__tests__/support/fakeBrowser';
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs';
+import { withOpenedHere } from '../../../competitions/src/openedHere';
 import { competitionToOpen, NEW_COMPETITION } from '../utils/competitionToOpen';
 import { makeEmptySession, makeCanvasState } from './support/testHelpers';
 
@@ -35,6 +36,7 @@ const onePhoto = () => {
 };
 
 beforeEach(async () => {
+  sessionStorage.clear();
   opfs = new MemoryDirectory();
   browser = new FakeBrowser();
   undo = [installOpfs(async () => opfs), installLocks(browser.open('page'))];
@@ -102,6 +104,42 @@ describe('on the web', () => {
     // Nothing was forgotten: the count follows with the next chance.
     await service.flushPendingWrites();
     expect((await stored()).competitions[0].photoCount).toBe(1);
+  });
+});
+
+// 2026-12-31: another tab that hung with the list kept the editor closed as well.
+describe('on the web, while another tab holds the list and hangs', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {}));
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('opens a competition, without noting it as the active one', async () => {
+    await opfs.putText(INDEX, JSON.stringify(index()));
+    const service = await newPage();
+    const opened = vi.fn();
+    void (async () => {
+      expect((await service.getCompetitionsIndex()).competitions).toHaveLength(2);
+      await service.setActiveCompetition(B);
+      opened();
+    })();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(opened).toHaveBeenCalled();
+    expect(await stored()).toEqual(index());
+    // The start page in this tab reads it, or it would show another competition as open.
+    expect(withOpenedHere(index()).activeCompetitionId).toBe(B);
+  });
+
+  it('creates no files of a competition it could not list', async () => {
+    await opfs.putText(INDEX, JSON.stringify(index()));
+    const service = await newPage();
+    const failed = vi.fn();
+    void service.createCompetition('Nová', makeEmptySession('Nová')).catch(failed);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ name: 'TimeoutError' }));
+    expect([...(await opfs.getDirectoryHandle('competitions')).children.keys()]).toEqual([A, B]);
   });
 });
 

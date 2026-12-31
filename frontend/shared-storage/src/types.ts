@@ -56,7 +56,8 @@ export type ReadJSONResult<T> =
   | { status: 'ok'; data: T }
   | { status: 'missing' }
   | { status: 'unreadable'; reason: 'parse'; message: string; text: string }
-  | { status: 'unreadable'; reason: 'io'; message: string };
+  /** `errorName` is the browser's name for the failure, where there is one; for support. */
+  | { status: 'unreadable'; reason: 'io'; message: string; errorName?: string };
 
 /**
  * Storage interface that abstracts filesystem operations

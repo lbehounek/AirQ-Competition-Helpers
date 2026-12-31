@@ -89,6 +89,8 @@ beforeEach(async () => {
     configurable: true,
     value: { getDirectory: async () => ({}) },
   })
+  // The page asks whether the browser can write files as well (2026-12-31).
+  vi.stubGlobal('FileSystemFileHandle', class { createWritable() {} })
   // The pre-fix page asked with window.confirm; answering "no" keeps it from
   // deleting so that the assertions below judge what it showed.
   window.confirm = vi.fn(() => false)
@@ -102,6 +104,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

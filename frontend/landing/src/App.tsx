@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Box, Button, CircularProgress, Container, Stack, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import RefreshIcon from '@mui/icons-material/Refresh'
 import type {
   CleanupCandidate,
   CompetitionMetadata,
@@ -11,16 +10,16 @@ import type {
 import type { PickedFile } from '@airq/shared-project-file'
 import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
-import { DeletionCancelledError } from '@airq/shared-storage'
+import { DeletionCancelledError, isLockBusy } from '@airq/shared-storage'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
 import { forgetPhotos, keepFacts } from './services/keepFacts'
+import { describeLoadFailure, type LoadFailure } from './services/loadFailure'
 import { platform, type AppName } from './services/platform'
 import { nextStep, type EditorProgress, type MapProgress } from './services/progress'
 import type { CompetitionProgress } from './services/readProgress'
 import type { RecoveryNotices } from './services/startPageStorage'
 import { useNextFocus } from './useNextFocus'
-import { alertWithButtonsSx } from './components/alertStyles'
 import { BrowserSupportGate } from './components/BrowserSupportGate'
 import { CleanupBanner } from './components/CleanupBanner'
 import { CleanupDialog } from './components/CleanupDialog'
@@ -29,6 +28,7 @@ import { CompetitionLibrary } from './components/CompetitionLibrary'
 import { DeleteDialog } from './components/DeleteDialog'
 import { FileDrop } from './components/FileDrop'
 import { LandingBar } from './components/LandingBar'
+import { LoadFailedAlert } from './components/LoadFailedAlert'
 import { MeasuringFooter } from './components/MeasuringFooter'
 import { NewCompetitionForm } from './components/NewCompetitionForm'
 import { OpenFileButton } from './components/OpenFileButton'
@@ -43,6 +43,29 @@ type CompetitionAction = UsageEvents['competition_action_failed']['action'] | 'r
 type Translate = ReturnType<typeof useI18n>['t']
 
 const { storage } = platform
+
+/**
+ * How long the list waits for the clean-up of interrupted openings. It takes a few
+ * milliseconds, or a second when another tab is just opening a competition.
+ */
+const CLEAN_UP_MS = 2000
+
+/** Shown for a competition whose progress could not be read: its cards still open the tools. */
+const UNKNOWN_PROGRESS: CompetitionProgress = { map: null, editor: null, thumbs: [], isEmpty: false }
+
+/**
+ * Run a step that only adds something to the list already on the page. When it fails,
+ * `fallback` stands in: one competition that cannot be read used to turn a loaded list into
+ * "could not be loaded" (2026-12-31).
+ */
+async function orElse<T>(what: string, step: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await step()
+  } catch (e) {
+    console.error(`${what} could not be read:`, e)
+    return fallback
+  }
+}
 
 /** Where each step lives and what it is called in the usage reports. */
 const APPS = {
@@ -96,7 +119,8 @@ function LandingMain() {
   const [error, setError] = useState<string | null>(null)
   // Separate from `error`: a failed LOAD replaces the competition (an empty form
   // would read as "you have no competitions") and offers a retry.
-  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null)
+  const loadFailed = loadFailure !== null
   const [recovery, setRecovery] = useState<RecoveryNotices>({})
   /** The new competition had to be created without the chosen folder (Windows). */
   const [folderDropped, setFolderDropped] = useState(false)
@@ -128,6 +152,28 @@ function LandingMain() {
   const latestLoad = useRef(0)
   const focusNext = useNextFocus()
 
+  /** All that is shown about the loaded list. Never rejects: the list is usable without it. */
+  const loadFacts = useCallback(async (next: CompetitionsIndex, outdated: () => boolean) => {
+    const openId = next.activeCompetitionId
+    if (openId) {
+      const data = await orElse('The progress', () => storage.getProgress(openId), UNKNOWN_PROGRESS)
+      if (outdated()) return
+      setProgress({ id: openId, data })
+    }
+    // After the open competition is on screen: it needs a look into every folder.
+    const uncounted = { ...next, competitions: next.competitions.map((c) => ({ ...c, photosRead: false })) }
+    const dated = await orElse('The last changes', () => storage.withRealDates(next), uncounted)
+    if (outdated()) return
+    setIndex(dated)
+    const candidates = await orElse('What to clean up', () => storage.getCleanupCandidates(dated), [])
+    if (outdated()) return
+    setCleanupCandidates(candidates)
+    if (candidates.length > 0 && !cleanupReported.current) {
+      cleanupReported.current = true
+      track('cleanup_offered', { count: countBucket(candidates.length) })
+    }
+  }, [])
+
   const reload = useCallback(async () => {
     const run = ++latestLoad.current
     const outdated = () => run !== latestLoad.current
@@ -136,28 +182,13 @@ function LandingMain() {
       const next = await storage.getIndex()
       if (outdated()) return
       setIndex((shown) => keepFacts(next, shown))
-      setLoadFailed(false)
-      const openId = next.activeCompetitionId
-      if (openId) {
-        const data = await storage.getProgress(openId)
-        if (outdated()) return
-        setProgress({ id: openId, data })
-      }
-      // After the open competition is on screen: it needs a look into every folder.
-      const dated = await storage.withRealDates(next)
+      setLoadFailure(null)
+      await loadFacts(next, outdated)
       if (outdated()) return
-      setIndex(dated)
-      const candidates = await storage.getCleanupCandidates(dated)
-      if (outdated()) return
-      setCleanupCandidates(candidates)
-      if (candidates.length > 0 && !cleanupReported.current) {
-        cleanupReported.current = true
-        track('cleanup_offered', { count: countBucket(candidates.length) })
-      }
     } catch (e) {
       if (outdated()) return
       console.error('Failed to load competitions:', e)
-      setLoadFailed(true)
+      setLoadFailure(describeLoadFailure(e))
       track('list_load_failed')
     }
     // Asked for after a failure too: the settings may have been repaired although
@@ -170,7 +201,7 @@ function LandingMain() {
       track('recovery_shown', { cause, count: countBucket(competitionCount) })
     }
     if (!outdated()) setLoading(false)
-  }, [])
+  }, [loadFacts])
 
   /** Take a notice off the page; the Windows app then stops keeping it. */
   const dismissRecovery = (kind: keyof RecoveryNotices) => {
@@ -180,8 +211,22 @@ function LandingMain() {
   }
 
   useEffect(() => {
-    // First of all: an empty list is made anew from the folders, half-written ones too.
-    void storage.removeInterruptedOpenings().then(reload)
+    // First of all, so that a competition written only in part is not shown for a moment.
+    // Not at any price: the clean-up waits for the locks of other tabs, and a list that is
+    // in order must not wait with it (2026-12-31). A rebuilt list leaves such ones out itself.
+    void (async () => {
+      let isClean = false
+      const cleanUp = storage.removeInterruptedOpenings()
+        .catch((e: unknown) => console.error('Interrupted openings were not removed:', e))
+        .then(() => { isClean = true })
+      await Promise.race([cleanUp, new Promise((done) => setTimeout(done, CLEAN_UP_MS))])
+      const wasClean = isClean
+      await reload()
+      if (wasClean) return
+      // It may have taken something out of the list that is on the page now.
+      await cleanUp
+      await reload()
+    })()
   }, [reload])
 
   // The browser's Back button may bring this page back exactly as it was left:
@@ -229,11 +274,12 @@ function LandingMain() {
 
   /** Show why a change was not stored, in the user's language. */
   const reportActionFailure = (action: CompetitionAction, e: unknown) => {
+    const isDelete = action === 'delete'
     // A delete has a fixed, translated text: the reasons thrown there (files
     // left behind, competition in use) are internal English messages.
     setError(
-      action === 'delete'
-        ? t('competition.deleteFailed')
+      isLockBusy(e) ? t(isDelete ? 'competition.deleteBusy' : 'competition.actionBusy')
+        : isDelete ? t('competition.deleteFailed')
         : t('competition.actionFailed', { error: e instanceof Error ? e.message : String(e) }),
     )
     if (action !== 'rename') track('competition_action_failed', { action })
@@ -419,28 +465,8 @@ function LandingMain() {
             </Alert>
           )}
 
-          {loadFailed ? (
-            <Alert
-              severity="error"
-              sx={alertWithButtonsSx}
-              action={
-                <Button
-                  color="error"
-                  variant="contained"
-                  size="small"
-                  disabled={loading}
-                  startIcon={
-                    loading ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon />
-                  }
-                  onClick={reload}
-                  sx={{ whiteSpace: 'nowrap' }}
-                >
-                  {t(loading ? 'competition.retrying' : 'competition.retry')}
-                </Button>
-              }
-            >
-              {t('competition.loadFailed')}
-            </Alert>
+          {loadFailure ? (
+            <LoadFailedAlert failure={loadFailure} loading={loading} onRetry={reload} />
           ) : index === null || (active && !shown) ? (
             <Box role="status" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.5, py: 6 }}>
               <CircularProgress size={24} />
@@ -512,7 +538,11 @@ function LandingMain() {
           {cleanupOpen && (
             <CleanupDialog
               candidates={cleanupCandidates}
-              onDelete={(candidate) => storage.cleanUpCompetition(candidate)}
+              onDelete={(candidate) => storage.cleanUpCompetition(candidate).catch((e: unknown) => {
+                // The dialog only names what is left; the reason is on the page behind it.
+                if (isLockBusy(e)) reportActionFailure('delete', e)
+                throw e
+              })}
               onDeleted={reload}
               onClose={() => {
                 setCleanupOpen(false)

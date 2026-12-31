@@ -3,8 +3,11 @@
  * without a lock, so of two changes at the same time one was lost.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { missingStorageApi } from '../src/browserSupport';
 import { withIndexLock } from '../src/indexLock';
+import { isLockBusy } from '../src/lockRequest';
 import { FakeBrowser, installLocks } from './support/fakeBrowser';
+import { MemoryDirectory, installOpfs } from './support/inMemoryOpfs';
 
 /** Two overlapping read-change-writes of one value; what is left at the end. */
 async function twoChanges(): Promise<string[]> {
@@ -44,5 +47,35 @@ describe('withIndexLock (STO-10, 2026-12-29)', () => {
   it('a change that fails does not block the next one', async () => {
     await expect(withIndexLock(async () => { throw new Error('disk'); })).rejects.toThrow('disk');
     expect(await twoChanges()).toEqual(['a', 'b']);
+  });
+
+  // 2026-12-31: the page could not tell "another tab is in the way" from any other failure.
+  it('says that another tab is in the way, and only then', async () => {
+    const browser = new FakeBrowser();
+    undo = installLocks(browser.open('A'));
+    const own = await withIndexLock(async () => { throw new DOMException('of a file', 'TimeoutError'); }).catch((e: unknown) => e);
+    expect(isLockBusy(own)).toBe(false);
+    // Nor when it fails only after the time for waiting is over: it had the lock.
+    const late = await withIndexLock(async () => {
+      await new Promise((done) => setTimeout(done, 40));
+      throw new Error('disk');
+    }, 10).catch((e: unknown) => e);
+    expect(late).toMatchObject({ message: 'disk' });
+    expect(isLockBusy(late)).toBe(false);
+    void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {}));
+    const run = vi.fn(async () => {});
+    expect(isLockBusy(await withIndexLock(run, 10).catch((e: unknown) => e))).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+// Safari 15.2 to 18 opens the storage and cannot write a file into it.
+describe('missingStorageApi (2026-12-31)', () => {
+  it.each([[true, null], [false, 'createWritable']] as const)('with createWritable: %s', (canWrite, missing) => {
+    undo = installOpfs(async () => new MemoryDirectory(), { canWrite });
+    expect(missingStorageApi()).toBe(missing);
+  });
+  it('without any storage', () => {
+    expect(missingStorageApi()).toBe('getDirectory');
   });
 });

@@ -5,6 +5,7 @@
 // table, `__tests__/fixtures/cleanupCases.mjs`. Change them together.
 
 import type { CleanupCandidate, CleanupOutcome, CompetitionMetadata, CompetitionsIndex } from './types';
+import type { JsonReadResult } from './indexStore';
 import { MAX_AGE_DAYS, MAX_COMPETITIONS } from './constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -79,7 +80,7 @@ export function detectCleanupCandidates(
  */
 export interface CompetitionReader<Dir> {
   getDirectoryHandle(parent: Dir, name: string, options?: { create?: boolean }): Promise<Dir>;
-  readJSON<T>(dir: Dir, name: string): Promise<T | null>;
+  readJSONResult<T>(dir: Dir, name: string): Promise<JsonReadResult<T>>;
   listDirectory(dir: Dir): Promise<Array<{ name: string; isDirectory: boolean }>>;
 }
 
@@ -102,13 +103,20 @@ export async function withFactsFromDisk<Dir>(
   storage: CompetitionReader<Dir>,
   competitionsDir: Dir,
 ): Promise<CompetitionMetadata> {
-  const readOr = async <T>(read: () => Promise<T>, fallback: T): Promise<T> => {
-    try {
-      return await read();
-    } catch {
-      return fallback;
-    }
-  };
+  return (await readFacts(competition, storage, competitionsDir)).competition;
+}
+
+/**
+ * `withFactsFromDisk`, and `isDated`: false when the map is there and could not be read, so
+ * the last change may be newer than the one given. A swap of the file by another tab is
+ * enough for that, and the competition being worked on would be offered for deletion with
+ * the old date of the list (2026-12-31).
+ */
+async function readFacts<Dir>(
+  competition: CompetitionMetadata,
+  storage: CompetitionReader<Dir>,
+  competitionsDir: Dir,
+): Promise<{ competition: CompetitionMetadata; isDated: boolean }> {
   const openSubdir = async (name: string): Promise<Dir> =>
     storage.getDirectoryHandle(
       await storage.getDirectoryHandle(competitionsDir, competition.id, { create: false }),
@@ -116,29 +124,38 @@ export async function withFactsFromDisk<Dir>(
       { create: false },
     );
 
-  const routeChangedAt = await readOr(async () => {
-    const route = await storage.readJSON<{ updatedAt?: unknown }>(await openSubdir('corridors'), 'session.json');
-    return Date.parse(String(route?.updatedAt));
-  }, NaN);
+  let routeChangedAt = NaN;
+  let isDated = true;
+  try {
+    const route = await storage.readJSONResult<{ updatedAt?: unknown } | null>(await openSubdir('corridors'), 'session.json');
+    if (route.status === 'ok') routeChangedAt = Date.parse(String(route.data?.updatedAt));
+    isDated = route.status !== 'unreadable';
+  } catch (e) {
+    // Without the folder the competition was never opened on the map.
+    isDated = (e as { name?: string } | null)?.name === 'NotFoundError';
+  }
   // `photos/` also holds the `thumbs/` directory, which is not a photo.
-  const counted = await readOr<number | null>(
-    async () => (await storage.listDirectory(await openSubdir('photos'))).filter((e) => !e.isDirectory).length,
-    null,
-  );
+  const counted: number | null = await openSubdir('photos')
+    .then((dir) => storage.listDirectory(dir))
+    .then((entries) => entries.filter((e) => !e.isDirectory).length, () => null);
 
   const indexChangedAt = lastChangeMs(competition);
   const routeIsNewer = !Number.isNaN(routeChangedAt) && (indexChangedAt === null || routeChangedAt > indexChangedAt);
   return {
-    ...competition,
-    photoCount: counted ?? competition.photoCount,
-    photosRead: counted !== null,
-    lastModified: routeIsNewer ? new Date(routeChangedAt).toISOString() : competition.lastModified,
+    competition: {
+      ...competition,
+      photoCount: counted ?? competition.photoCount,
+      photosRead: counted !== null,
+      lastModified: routeIsNewer ? new Date(routeChangedAt).toISOString() : competition.lastModified,
+    },
+    isDated,
   };
 }
 
 /**
  * `detectCleanupCandidates` with every entry first corrected from disk (see
- * `withFactsFromDisk`). This is what a UI should call.
+ * `withFactsFromDisk`). This is what a UI should call. One whose last change could not be
+ * found out is not offered; it still counts towards the limit.
  *
  * @returns the candidates, carrying the corrected last change and photo count.
  */
@@ -152,10 +169,10 @@ export async function findCleanupCandidates<Dir>(
   // first pass is final and the common start-up costs no extra reads.
   if (detectCleanupCandidates(index, options).length === 0) return [];
 
-  const competitions = await Promise.all(
-    index.competitions.map((c) => withFactsFromDisk(c, storage, competitionsDir)),
-  );
-  return detectCleanupCandidates({ ...index, competitions }, options);
+  const facts = await Promise.all(index.competitions.map((c) => readFacts(c, storage, competitionsDir)));
+  const undated = new Set(facts.filter((f) => !f.isDated).map((f) => f.competition.id));
+  return detectCleanupCandidates({ ...index, competitions: facts.map((f) => f.competition) }, options)
+    .filter((c) => !undated.has(c.competition.id));
 }
 
 /**

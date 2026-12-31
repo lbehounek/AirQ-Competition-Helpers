@@ -106,6 +106,7 @@
     "finishing": "Dokončuji otevření…"
   },
   "openFailed": {
+    "busy": "Seznam soutěží drží jiná karta s touto aplikací. Zavřete ostatní karty a zkuste to znovu.",
     "nothingChanged": "Vaše uložené soutěže zůstaly beze změny.",
     "leftovers": "Část nedokončených dat se nepodařilo smazat. Zkusíme to znovu při příštím otevření úvodní stránky.",
     "not-a-project": {

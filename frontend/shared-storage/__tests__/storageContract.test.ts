@@ -116,7 +116,8 @@ describe.each([
   it('reports a file that exists but cannot be read as unreadable, not missing', async () => {
     await backend.putRaw('a.json', '{}');
     await backend.makeUnreadable('a.json');
-    expect(await storage.readJSONResult(handles.root, 'a.json')).toEqual({
+    // `toMatchObject`: only the browser also gives the name of the error.
+    expect(await storage.readJSONResult(handles.root, 'a.json')).toMatchObject({
       status: 'unreadable',
       reason: 'io',
       message: expect.any(String),

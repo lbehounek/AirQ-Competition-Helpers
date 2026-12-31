@@ -787,10 +787,10 @@ it('has a web text behind every Windows wording, with nothing left untranslated'
     const own = texts(locale.desktop)
     expect(own.filter(([key]) => !web.has(key))).toEqual([])
     // What Windows really shows: the web text wherever it has no wording of its own.
-    // Left out: two sections about the browser itself, and what a delete says about
-    // another tab. None of them is ever shown on Windows.
+    // Left out: two sections about the browser itself, and what is said about another tab
+    // or a refused storage. None of them is ever shown on Windows.
     const shown = texts({ ...locale, desktop: {} })
-      .filter(([key]) => !/^(measuring\.|app\.browserUnsupported\.|competition\.delete(OpenElsewhere|Waiting|StillSaving)$)/.test(key) && !own.some(([k]) => k === key))
+      .filter(([key]) => !/^(measuring\.|app\.browserUnsupported\.|competition\.(delete(OpenElsewhere|Waiting|StillSaving|Busy)|load(Busy|Refused)|actionBusy)$)/.test(key) && !own.some(([k]) => k === key))
     expect([...own, ...shown].filter(([, text]) => /prohlížeč|browser|\bkart|\btab/i.test(text))).toEqual([])
   }
 })

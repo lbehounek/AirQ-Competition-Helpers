@@ -133,12 +133,12 @@ describe('start page over an unreadable list of competitions', { timeout: 60_000
     expect(container.textContent).not.toContain(cs.competition.loadFailed)
   })
 
-  it('shows the same error when the browser refuses storage, not "unsupported browser"', async () => {
+  it('says that the browser refuses storage, not "unsupported browser"', async () => {
     await opfs.putText(INDEX, index())
     storageError = new DOMException('denied', 'SecurityError')
 
     await openPage()
-    await waitForText(cs.competition.loadFailed)
+    await waitForText(cs.competition.loadRefused)
     expect(container.textContent).not.toContain(cs.app.browserUnsupported.title)
 
     storageError = null

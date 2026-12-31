@@ -87,13 +87,25 @@ function lastWorkedOnMs(competition, competitionsDir) {
  * @returns a corrected copy of `competition`.
  */
 async function withFactsFromDisk(competition, competitionsDir) {
+  return (await readFacts(competition, competitionsDir)).competition;
+}
+
+/**
+ * `withFactsFromDisk`, and `isDated`: false when the map is there and could not be read (a
+ * file locked by another program), so the last change may be newer than the one given.
+ */
+async function readFacts(competition, competitionsDir) {
   // Same directory naming as the create / delete handlers in main.js.
   const dir = path.join(competitionsDir, sanitizeFileName(competition.id));
 
+  let isDated = true;
   const routeChangedAt = await fs.promises
     .readFile(routeFile(competitionsDir, competition.id), 'utf8')
     .then(routeChangedMs)
-    .catch(() => NaN); // never opened in Map Corridors, or unreadable
+    .catch((error) => {
+      isDated = error.code === 'ENOENT'; // never opened in Map Corridors
+      return NaN;
+    });
   // `photos/` also holds the `thumbs/` directory, which is not a photo.
   const counted = await fs.promises
     .readdir(path.join(dir, 'photos'), { withFileTypes: true })
@@ -104,24 +116,28 @@ async function withFactsFromDisk(competition, competitionsDir) {
   const routeIsNewer =
     !Number.isNaN(routeChangedAt) && (indexChangedAt === null || routeChangedAt > indexChangedAt);
   return {
-    ...competition,
-    photoCount: counted ?? competition.photoCount,
-    photosRead: counted !== null,
-    lastModified: routeIsNewer ? new Date(routeChangedAt).toISOString() : competition.lastModified,
+    competition: {
+      ...competition,
+      photoCount: counted ?? competition.photoCount,
+      photosRead: counted !== null,
+      lastModified: routeIsNewer ? new Date(routeChangedAt).toISOString() : competition.lastModified,
+    },
+    isDated,
   };
 }
 
 /**
  * `detectCleanupCandidates` with every entry first corrected from disk.
  * The disk can only make a competition look newer, so an empty first pass is
- * final and an ordinary start of the start page reads nothing extra.
+ * final and an ordinary start of the start page reads nothing extra. One whose last
+ * change could not be found out is not offered; it still counts towards the limit.
  */
 async function findCleanupCandidates(index, competitionsDir, options) {
   if (detectCleanupCandidates(index, options).length === 0) return [];
-  const competitions = await Promise.all(
-    index.competitions.map((c) => withFactsFromDisk(c, competitionsDir)),
-  );
-  return detectCleanupCandidates({ ...index, competitions }, options);
+  const facts = await Promise.all(index.competitions.map((c) => readFacts(c, competitionsDir)));
+  const undated = new Set(facts.filter((f) => !f.isDated).map((f) => f.competition.id));
+  return detectCleanupCandidates({ ...index, competitions: facts.map((f) => f.competition) }, options)
+    .filter((c) => !undated.has(c.competition.id));
 }
 
 module.exports = { detectCleanupCandidates, findCleanupCandidates, lastWorkedOnMs, withFactsFromDisk };
