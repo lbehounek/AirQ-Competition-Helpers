@@ -478,7 +478,7 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
 | *„Seznam soutěží … drží ho jiná karta s touto aplikací“* (na webu) | Zavřete ostatní karty s aplikací a stiskněte **Zkusit znovu**. Pokud to nepomůže, restartujte prohlížeč. Nic se nesmaže. |
-| *„Prohlížeč této stránce neotevřel úložiště“* (na webu) | Nejčastěji jde o anonymní okno nebo panel. Otevřete stránku v běžném, nebo v nastavení prohlížeče povolte webu ukládat data. |
+| *„Prohlížeč této stránce neotevřel úložiště“* (na webu) | Uložená data zůstala beze změny. Nejčastěji jde o anonymní okno nebo panel: otevřete stránku v běžném. Pokud už v běžném jste, restartujte prohlížeč a v jeho nastavení zkontrolujte, že má web povoleno ukládat data. |
 | *„Je potřeba iOS nebo iPadOS 26“* | Starší iPhone a iPad neumí soutěže uložit v žádném prohlížeči. Aktualizujte systém v **Nastavení › Obecné › Aktualizace softwaru**, nebo použijte počítač. |
 | *„Tento prohlížeč neumí ukládat soutěže“* | Použijte Chrome nebo Edge od verze 111, Firefox od verze 114 nebo Safari od verze 26. Na Windows můžete použít i aplikaci pro Windows. |
 | Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, klikněte vlevo v horní liště na soutěž a otevřete ji z úvodní stránky. Nic se nesmaže ani nenahradí prázdnou soutěží. |

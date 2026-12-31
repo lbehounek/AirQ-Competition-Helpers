@@ -271,16 +271,21 @@ Reading the list, changing it and writing it back is one step under the index lo
 without it, of two changes made at once one was lost (STO-10).
 
 **Showing the list needs no lock** (`loadCompetitionsIndexToShow`, 2026-12-31). OPFS swaps the
-content in at `close()`, so a read gets the old list or the new one, never half of it. An
-intact list that is not empty is shown at once; nothing is written. A damaged, missing or empty
-one may be another tab's work in progress, so it is read again, and repaired, under the lock.
-When the lock does not come, the page says that another tab is in the way. A missing backup is
-made in the background, also under the lock.
+content in at `close()`, so a read gets the old list or the new one, never half of it. During
+the swap a read can also fail; the storage tries again, see
+[Damaged and unreadable files](#damaged-and-unreadable-files). An intact list that is not
+empty is shown at once; nothing is written. A damaged, missing or empty one may be another
+tab's work in progress, so it is read again, and repaired, under the lock. When the lock does
+not come, the page says that another tab is in the way. A missing backup is made in the
+background, also under the lock.
 
 - **What the unlocked list must not decide:** a deletion. It takes the lock and reads again
   before the first file is gone.
 - **Opening an older competition** waits 2 s for the lock and then goes on without it: the
-  tools get the id in the address. Only the list does not remember it as the last one opened.
+  tools get the id in the address. The start page and the editor note it for this browser tab
+  (`sessionStorage`, `competitions/src/openedHere.ts`), so it is still the open one on the way
+  back. The next change that gets the lock writes it into the list first. A later choice in
+  the list wins, and a competition that is gone is forgotten.
 
 - **Web:** the start page (`landingStorage.changeIndex`) and the editor
   (`createWebList` in `services/competitionsList.ts`).
@@ -372,7 +377,14 @@ kept, and one that cannot be read at all is not written to.
 
 `readJSON` cannot tell these cases apart: it returns `null` for all of them. Code
 that decides whether to write must call `readJSONResult` (`SafeReadStorage`),
-which means the same on both backends:
+which means the same on both backends.
+
+**A file being replaced can look missing (2026-12-31).** In Chromium, reading a file that
+another tab is just swapping fails for a moment, with `NotReadableError` or with
+`NotFoundError`; the look-up of its name did not fail once in 20 000 attempts. So `OPFSStorage` calls a file
+missing only when the look-up says so. A read that fails is repeated for up to 200 ms and
+then reported as `io`. Deleting needs certainty: the clean-up of interrupted openings and the
+suggestions for deletion leave alone whatever they could not read.
 
 | Result | Meaning | May the caller write a new file? |
 | --- | --- | --- |
@@ -561,6 +573,8 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   crash, hung tab, Back button, deletion, no Web Locks, phones.
   `shared-storage/__tests__/competitionTab.test.ts`, `indexLock.test.ts` and
   `landing/src/__tests__/locks.test.tsx` — the same rules and the order of locks.
+- `shared-storage/__tests__/fileSwap.test.ts`, `shared-project-file/__tests__/openProject.test.ts`
+  — a file that is being replaced is never missing, and nothing is deleted because of it.
 - `landing/src/__tests__/listNotLoaded.test.tsx`, `landing/e2e-web/list-not-loaded.spec.ts` —
   the start page while another tab holds the list, with a refused storage, and in a browser
   that cannot write files.

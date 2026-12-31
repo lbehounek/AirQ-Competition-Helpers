@@ -491,7 +491,7 @@ browser may delete its data after some time, the file stays with you.
 | "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
 | *"The list of competitions … another tab with this app is holding it"* (on the web) | Close the other tabs with the app and press **Try again**. If it does not help, restart the browser. Nothing is deleted. |
-| *"The browser did not open the storage"* (on the web) | Mostly this is a private window or tab. Open the page in a normal one, or allow the site to store data in the browser settings. |
+| *"The browser did not open the storage"* (on the web) | Your saved data was not changed. Mostly this is a private window or tab: open the page in a normal one. If you are in a normal one already, restart the browser and check in its settings that the site is allowed to store data. |
 | *"iOS or iPadOS 26 is needed"* | An older iPhone or iPad cannot store competitions in any browser. Update the system in **Settings › General › Software Update**, or use a computer. |
 | *"This browser cannot store competitions"* | Use Chrome or Edge 111 or newer, Firefox 114 or newer, or Safari 26 or newer. On Windows you can also use the Windows app. |
 | *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, click the competition on the left of the top bar and open it from the start page. Nothing is deleted or replaced by an empty competition. |
