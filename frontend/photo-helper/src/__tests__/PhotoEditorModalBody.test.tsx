@@ -11,11 +11,11 @@ import type { CanvasSetting, CanvasState } from '../utils/canvasStatePatch';
 // debounced COMMIT out to the parent. The properties pinned here are the ones
 // a refactor would quietly break — preview never persists, commit persists
 // once, an immediate action folds the pending delta in rather than dropping
-// it, both panels share ONE debounce, and every teardown path commits against
+// it, all controls share ONE debounce, and every teardown path commits against
 // the photo the edit was made on.
 
 vi.mock('../contexts/I18nContext', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useI18n: () => ({ locale: 'cz', t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key) }),
 }));
 
 // Both children are stubbed: the real ones drag in WebGL, canvas, the image
@@ -23,27 +23,26 @@ vi.mock('../contexts/I18nContext', () => ({
 // depends on. The stubs expose the props as buttons and render the canvas
 // state they were handed, which is exactly what the assertions need.
 vi.mock('../components/PhotoControls', () => ({
-  PhotoControls: ({ photo, mode, onPreview, onCommit, onUpdate, onApplyToAll }: {
+  PhotoControls: ({ photo, onPreview, onCommit, onUpdate, onApplyToAll }: {
     photo: { canvasState: CanvasState };
-    mode?: string;
     onPreview?: (d: Partial<CanvasState>) => void;
     onCommit?: (d: Partial<CanvasState>) => void;
     onUpdate: (d: Partial<CanvasState>) => void;
     onApplyToAll?: (setting: CanvasSetting, value: number) => void;
   }) => (
-    <div data-testid={`controls-${mode}`} data-brightness={String(photo.canvasState.brightness)} data-contrast={String(photo.canvasState.contrast)}>
-      <button data-testid={`preview-${mode}`} onClick={() => onPreview?.({ brightness: 42 })}>preview</button>
+    <div data-testid="controls" data-brightness={String(photo.canvasState.brightness)} data-contrast={String(photo.canvasState.contrast)}>
+      <button data-testid="preview" onClick={() => onPreview?.({ brightness: 42 })}>preview</button>
       {/* A second, distinct preview value — a real slider emits one per
           pointermove, so "commit 42, then keep dragging to 99" needs two. */}
-      <button data-testid={`preview2-${mode}`} onClick={() => onPreview?.({ brightness: 99 })}>preview again</button>
-      <button data-testid={`commit-${mode}`} onClick={() => onCommit?.({ brightness: 42 })}>commit</button>
-      <button data-testid={`commit-contrast-${mode}`} onClick={() => onCommit?.({ contrast: 1.5 })}>commit contrast</button>
-      <button data-testid={`reset-${mode}`} onClick={() => onUpdate({ brightness: 0, contrast: 1 })}>reset</button>
+      <button data-testid="preview2" onClick={() => onPreview?.({ brightness: 99 })}>preview again</button>
+      <button data-testid="commit" onClick={() => onCommit?.({ brightness: 42 })}>commit</button>
+      <button data-testid="commit-contrast" onClick={() => onCommit?.({ contrast: 1.5 })}>commit contrast</button>
+      <button data-testid="reset" onClick={() => onUpdate({ brightness: 0, contrast: 1 })}>reset</button>
       {/* A discrete action carrying ONE field, so a test can check what happens
           to a different field that is only along for the ride (the pending
           debounced payload `commitNow` folds in). */}
-      <button data-testid={`reset-contrast-${mode}`} onClick={() => onUpdate({ contrast: 1 })}>reset contrast</button>
-      <button data-testid={`applyall-${mode}`} onClick={() => onApplyToAll?.('brightness', 42)}>apply to all</button>
+      <button data-testid="reset-contrast" onClick={() => onUpdate({ contrast: 1 })}>reset contrast</button>
+      <button data-testid="applyall" onClick={() => onApplyToAll?.('brightness', 42)}>apply to all</button>
     </div>
   ),
 }));
@@ -107,6 +106,7 @@ function renderBody(overrides: Overrides = {}) {
     onNavigate: vi.fn(),
     onStartTour: vi.fn(),
     applySettingToAll: overrides.applySettingToAll,
+    photosOnSheets: 14,
   };
   const utils = render(<PhotoEditorModalBody {...props} />);
   return { ...utils, onUpdate, props };
@@ -118,14 +118,14 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('PhotoEditorModalBody', () => {
-  it('a preview reaches both panels and the canvas, and persists nothing', () => {
+  it('a preview reaches the controls and the canvas, and persists nothing', () => {
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));
+    fireEvent.click(screen.getByTestId('preview'));
 
     expect(screen.getByTestId('editor')).toHaveAttribute('data-brightness', '42');
-    expect(screen.getByTestId('controls-sliders')).toHaveAttribute('data-brightness', '42');
-    expect(screen.getByTestId('controls-compact-right')).toHaveAttribute('data-brightness', '42');
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '42');
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '42');
 
     advance();
     expect(onUpdate).not.toHaveBeenCalled();
@@ -134,8 +134,8 @@ describe('PhotoEditorModalBody', () => {
   it('a commit persists once after the debounce and retires the overlay', () => {
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));
-    fireEvent.click(screen.getByTestId('commit-sliders'));
+    fireEvent.click(screen.getByTestId('preview'));
+    fireEvent.click(screen.getByTestId('commit'));
     expect(onUpdate).not.toHaveBeenCalled();
 
     advance();
@@ -152,10 +152,10 @@ describe('PhotoEditorModalBody', () => {
     // commit must retire only the value it carried, never the newer live one.
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));   // drag to 42
-    fireEvent.click(screen.getByTestId('commit-sliders'));    // release  → t+0
+    fireEvent.click(screen.getByTestId('preview'));   // drag to 42
+    fireEvent.click(screen.getByTestId('commit'));    // release  → t+0
     advance(100);                                             // timer still pending
-    fireEvent.click(screen.getByTestId('preview2-sliders'));  // re-grab, drag to 99
+    fireEvent.click(screen.getByTestId('preview2'));  // re-grab, drag to 99
     expect(screen.getByTestId('editor')).toHaveAttribute('data-brightness', '99');
 
     advance(60);                                              // the t+150 timer fires
@@ -164,7 +164,7 @@ describe('PhotoEditorModalBody', () => {
     // The in-progress value survives: no snap back to the committed 42 (or, as
     // in this harness where the parent never applies the commit, to the prop 0).
     expect(screen.getByTestId('editor')).toHaveAttribute('data-brightness', '99');
-    expect(screen.getByTestId('controls-sliders')).toHaveAttribute('data-brightness', '99');
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '99');
   });
 
   it('a discrete action clears an overlay that disagrees with it', () => {
@@ -176,17 +176,17 @@ describe('PhotoEditorModalBody', () => {
     // stale 42 back to storage, silently undoing the reset.
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));   // drag to 42
+    fireEvent.click(screen.getByTestId('preview'));   // drag to 42
     expect(screen.getByTestId('editor')).toHaveAttribute('data-brightness', '42');
 
-    fireEvent.click(screen.getByTestId('reset-sliders'));     // ↻ → commits 0
+    fireEvent.click(screen.getByTestId('reset'));     // ↻ → commits 0
 
     expect(onUpdate).toHaveBeenCalledWith('set1', 'photo-1', { brightness: 0, contrast: 1 });
     // Overlay retired: the stubs fall back to the prop, which this harness's
     // parent never updates — so 0, the reset value, not the stale 42.
     expect(screen.getByTestId('editor')).toHaveAttribute('data-brightness', '0');
-    expect(screen.getByTestId('controls-sliders')).toHaveAttribute('data-brightness', '0');
-    expect(screen.getByTestId('controls-compact-right')).toHaveAttribute('data-brightness', '0');
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '0');
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '0');
 
     // And it stays gone: a later commit must not resurrect it.
     fireEvent.click(screen.getByTestId('editor-pan'));
@@ -202,24 +202,24 @@ describe('PhotoEditorModalBody', () => {
     // the user is still dragging.
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));       // drag to 42
-    fireEvent.click(screen.getByTestId('commit-sliders'));        // release → pending {brightness: 42}
-    fireEvent.click(screen.getByTestId('preview2-sliders'));      // re-grab, drag on to 99
-    fireEvent.click(screen.getByTestId('reset-contrast-sliders')); // discrete, carries contrast only
+    fireEvent.click(screen.getByTestId('preview'));       // drag to 42
+    fireEvent.click(screen.getByTestId('commit'));        // release → pending {brightness: 42}
+    fireEvent.click(screen.getByTestId('preview2'));      // re-grab, drag on to 99
+    fireEvent.click(screen.getByTestId('reset-contrast')); // discrete, carries contrast only
 
     // The commit folds the pending brightness in...
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onUpdate).toHaveBeenCalledWith('set1', 'photo-1', { brightness: 42, contrast: 1 });
     // ...but brightness was not the action's own field, so the live 99 stays.
     expect(screen.getByTestId('editor')).toHaveAttribute('data-brightness', '99');
-    expect(screen.getByTestId('controls-sliders')).toHaveAttribute('data-brightness', '99');
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '99');
   });
 
   it('an editor snapshot previews instantly and commits merged over what was pending', () => {
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));
-    fireEvent.click(screen.getByTestId('commit-sliders'));
+    fireEvent.click(screen.getByTestId('preview'));
+    fireEvent.click(screen.getByTestId('commit'));
     fireEvent.click(screen.getByTestId('editor-pan'));
 
     // No snap-back mid-drag: the editor sees its own new position at once.
@@ -237,9 +237,9 @@ describe('PhotoEditorModalBody', () => {
   it('an immediate action folds the pending delta in and fires at once', () => {
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));
-    fireEvent.click(screen.getByTestId('commit-sliders'));
-    fireEvent.click(screen.getByTestId('reset-sliders'));
+    fireEvent.click(screen.getByTestId('preview'));
+    fireEvent.click(screen.getByTestId('commit'));
+    fireEvent.click(screen.getByTestId('reset'));
 
     expect(onUpdate).toHaveBeenCalledTimes(1);
     // Reset wins on the field they share; nothing is dropped.
@@ -253,8 +253,8 @@ describe('PhotoEditorModalBody', () => {
     const applySettingToAll = makeApplyAllSpy();
     const { onUpdate } = renderBody({ applySettingToAll });
 
-    fireEvent.click(screen.getByTestId('commit-sliders'));
-    fireEvent.click(screen.getByTestId('applyall-sliders'));
+    fireEvent.click(screen.getByTestId('commit'));
+    fireEvent.click(screen.getByTestId('applyall'));
 
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(applySettingToAll).toHaveBeenCalledWith('brightness', 42);
@@ -267,7 +267,7 @@ describe('PhotoEditorModalBody', () => {
   it('unmounting with a pending delta commits it once, against the original photo', () => {
     const { onUpdate, unmount } = renderBody();
 
-    fireEvent.click(screen.getByTestId('commit-sliders'));
+    fireEvent.click(screen.getByTestId('commit'));
     act(() => { unmount(); });
 
     expect(onUpdate).toHaveBeenCalledTimes(1);
@@ -291,13 +291,14 @@ describe('PhotoEditorModalBody', () => {
       canNext: true,
       onNavigate: vi.fn(),
       onStartTour: vi.fn(),
+      photosOnSheets: 3,
     };
     const { rerender } = render(
       <PhotoEditorModalBody {...props} selected={{ photo: first, setKey: 'set1', label: 'A' }} />,
     );
 
-    fireEvent.click(screen.getByTestId('preview-sliders'));
-    fireEvent.click(screen.getByTestId('commit-sliders'));
+    fireEvent.click(screen.getByTestId('preview'));
+    fireEvent.click(screen.getByTestId('commit'));
 
     act(() => {
       rerender(
@@ -314,18 +315,18 @@ describe('PhotoEditorModalBody', () => {
   it('pagehide commits what is pending', () => {
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('commit-sliders'));
+    fireEvent.click(screen.getByTestId('commit'));
     act(() => { window.dispatchEvent(new Event('pagehide')); });
 
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onUpdate).toHaveBeenCalledWith('set1', 'photo-1', { brightness: 42 });
   });
 
-  it('the two panels share ONE debounce, so their deltas merge into one commit', () => {
+  it('all controls share ONE debounce, so their deltas merge into one commit', () => {
     const { onUpdate } = renderBody();
 
-    fireEvent.click(screen.getByTestId('commit-sliders'));
-    fireEvent.click(screen.getByTestId('commit-contrast-compact-right'));
+    fireEvent.click(screen.getByTestId('commit'));
+    fireEvent.click(screen.getByTestId('commit-contrast'));
 
     advance();
     expect(onUpdate).toHaveBeenCalledTimes(1);

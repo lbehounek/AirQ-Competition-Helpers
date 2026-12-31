@@ -6,7 +6,7 @@ import { PhotoControls } from '../components/PhotoControls';
 import { makeCanvasState } from './support/testHelpers';
 import type { ApiPhoto } from '../types/api';
 
-// PhotoControls is now timer-free and speaks three channels: `onPreview` on
+// PhotoControls is timer-free and speaks three channels: `onPreview` on
 // every tick of a slider, `onCommit` once per interaction, `onUpdate` for the
 // discrete actions. Which channel each control uses is the whole contract —
 // a control that previews but never commits loses the edit, and one that
@@ -27,7 +27,6 @@ afterEach(() => cleanup());
 
 type CanvasState = ApiPhoto['canvasState'];
 type Delta = Partial<CanvasState>;
-type Mode = 'full' | 'sidebar' | 'sliders' | 'compact-left' | 'compact-right';
 
 const CIRCLE = { x: 0, y: 0, radius: 30, color: 'red' as const, visible: true };
 
@@ -37,15 +36,13 @@ const CIRCLE = { x: 0, y: 0, radius: 30, color: 'red' as const, visible: true };
  * Without that, the component is frozen at its initial value and a repeated
  * "+" click could never produce 1, 2, 3.
  */
-function renderControls(opts: {
-  initial?: Delta;
-  mode?: Mode;
-  /** Omit the preview/commit props to exercise the backward-compatible fallback. */
-  legacy?: boolean;
-} = {}) {
+function renderControls(opts: { initial?: Delta; circleMode?: boolean; showOriginal?: boolean } = {}) {
   const onPreview = vi.fn();
   const onCommit = vi.fn();
   const onUpdate = vi.fn();
+  const onApplyToAll = vi.fn();
+  const onCircleMode = vi.fn();
+  const onShowOriginal = vi.fn();
 
   function Harness() {
     const [canvasState, setCanvasState] = useState<CanvasState>(makeCanvasState(opts.initial));
@@ -53,26 +50,27 @@ function renderControls(opts: {
     return (
       <PhotoControls
         photo={{ canvasState }}
-        label="A"
-        mode={opts.mode ?? 'sliders'}
-        onToggleOriginal={() => {}}
         onUpdate={(delta) => { onUpdate(delta); apply(delta); }}
-        {...(opts.legacy ? {} : {
-          onPreview: (delta: Delta) => { onPreview(delta); apply(delta); },
-          onCommit: (delta: Delta) => { onCommit(delta); },
-        })}
+        onPreview={(delta) => { onPreview(delta); apply(delta); }}
+        onCommit={onCommit}
+        showOriginal={opts.showOriginal ?? false}
+        onShowOriginal={onShowOriginal}
+        circleMode={opts.circleMode ?? false}
+        onCircleMode={onCircleMode}
+        onApplyToAll={onApplyToAll}
+        onSyncLabelPositionToAll={vi.fn()}
       />
     );
   }
 
   const utils = render(<Harness />);
-  return { ...utils, onPreview, onCommit, onUpdate };
+  return { ...utils, onPreview, onCommit, onUpdate, onApplyToAll, onCircleMode, onShowOriginal };
 }
 
 const ranges = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLInputElement>('input[type="range"]')];
 
-/** Pick a slider by its numeric range, which is unique per control in a mode. */
+/** Pick a slider by its numeric range, which is unique except for the two of white balance. */
 function sliderByRange(container: HTMLElement, min: string, max: string): HTMLInputElement {
   const found = ranges(container).find(el => el.min === min && el.max === max);
   if (!found) throw new Error(`No slider with range ${min}..${max}`);
@@ -168,9 +166,7 @@ describe('PhotoControls — preview / commit / update channels', () => {
   });
 
   it('a quick-zoom preset commits immediately, and is a no-op at the current scale', () => {
-    // The quick-zoom presets live in the panels that own the zoom control;
-    // `sliders` mode has the zoom slider but not the preset row.
-    const { container, onUpdate, onCommit } = renderControls({ mode: 'compact-left' });
+    const { container, onUpdate, onCommit } = renderControls();
 
     fireEvent.click(buttonByText(container, '150%'));
     expect(onUpdate).toHaveBeenCalledTimes(1);
@@ -183,10 +179,10 @@ describe('PhotoControls — preview / commit / update channels', () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
-  it('Reset all commits the full default state through onUpdate', () => {
-    const { container, onUpdate, onCommit } = renderControls({ mode: 'compact-right' });
+  it('"Reset this photo" commits the full default state through onUpdate', () => {
+    const { container, onUpdate, onCommit } = renderControls();
 
-    fireEvent.click(buttonByText(container, 'controls.resetAll'));
+    fireEvent.click(buttonByText(container, 'controls.resetPhoto'));
 
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onUpdate.mock.calls[0][0]).toMatchObject({
@@ -203,7 +199,7 @@ describe('PhotoControls — preview / commit / update channels', () => {
   });
 
   it('circle colour and removal are immediate delta updates', () => {
-    const { container, onUpdate } = renderControls({ mode: 'compact-right', initial: { circle: CIRCLE } });
+    const { container, onUpdate } = renderControls({ initial: { circle: CIRCLE } });
 
     fireEvent.click(buttonByText(container, 'controls.circleMode.white'));
     expect(onUpdate).toHaveBeenCalledWith({ circle: { ...CIRCLE, color: 'white' } });
@@ -214,42 +210,62 @@ describe('PhotoControls — preview / commit / update channels', () => {
   });
 
   it('the label corner is an immediate delta update', () => {
-    const { container, onUpdate, onCommit } = renderControls({ mode: 'compact-right' });
+    const { getByRole, onUpdate, onCommit } = renderControls();
 
-    fireEvent.click(buttonByText(container, '↖ A'));
+    fireEvent.click(getByRole('button', { name: 'controls.corner.top-left' }));
 
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onUpdate).toHaveBeenCalledWith({ labelPosition: 'top-left' });
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('falls back to onUpdate for both channels when neither prop is given', () => {
-    // Backward compatibility: an embedder that knows nothing about the
-    // preview/commit split still gets today's write-on-every-tick behaviour.
-    const { container, onUpdate } = renderControls({ legacy: true });
-    const brightness = sliderByRange(container, '-100', '100');
-
-    fireEvent.keyDown(brightness, { key: 'ArrowRight' });
-
-    expect(onUpdate).toHaveBeenCalledTimes(2);
-    expect(onUpdate.mock.calls.map(c => c[0])).toEqual([{ brightness: 1 }, { brightness: 1 }]);
+  it('has every slider once, each with a name for a screen reader', () => {
+    const { container } = renderControls({ initial: { circle: CIRCLE } });
+    expect(ranges(container).map(el => el.getAttribute('aria-label'))).toEqual([
+      'controls.zoom', 'controls.brightness', 'controls.contrast', 'controls.sharpness',
+      'controls.temperature', 'controls.tint', 'controls.circleMode.radius',
+    ]);
   });
 
-  it('renders every slider site in every mode (none lost its onCommit wiring)', () => {
-    // 16 distinct `SliderWithControls` sites; `full` re-renders the two that
-    // `sidebar` owns, hence 18 inputs across the five modes.
-    const expected: Record<Mode, number> = {
-      full: 8,
-      sidebar: 2,
-      sliders: 6,
-      'compact-left': 1,
-      'compact-right': 1,
-    };
-    for (const [mode, count] of Object.entries(expected) as [Mode, number][]) {
-      const { container } = renderControls({ mode, initial: { circle: CIRCLE } });
-      expect(ranges(container).length, `mode ${mode}`).toBe(count);
-      cleanup();
-    }
+  it('every button has an icon', () => {
+    const { container } = renderControls({ initial: { circle: CIRCLE } });
+    // Except the row of zooms and the numbers to type over, which are values.
+    const without = [...container.querySelectorAll('button')].filter(b => !b.querySelector('svg')).map(b => b.textContent);
+    expect(without.filter(text => !/^[+-]?\d+%?$/.test(text!))).toEqual([]);
+  });
+
+  it('"use on all" hands over the value of its own slider', () => {
+    const { container, onApplyToAll } = renderControls({ initial: { brightness: 40, contrast: 1.2 } });
+    const buttons = [...container.querySelectorAll('button')].filter(b => b.textContent === 'controls.applyToAll');
+    buttons.slice(0, 2).forEach(button => fireEvent.click(button));
+    expect(onApplyToAll.mock.calls).toEqual([['brightness', 40], ['contrast', 1.2]]);
+  });
+
+  it('an edit made while the original is shown brings the edited photo back', () => {
+    const { container, onShowOriginal } = renderControls({ showOriginal: true });
+    fireEvent.keyDown(sliderByRange(container, '-100', '100'), { key: 'ArrowRight' });
+    expect(onShowOriginal).toHaveBeenCalledWith(false);
+  });
+
+  it('the wheel does not change a value: the controls scroll', () => {
+    const { container, onPreview, onCommit } = renderControls();
+    fireEvent.wheel(sliderByRange(container, '-100', '100').closest('.MuiSlider-root')!, { deltaY: 100 });
+    expect(onPreview).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('a typed value is kept in range; Escape leaves the field and changes nothing', () => {
+    const { container, onCommit } = renderControls();
+    const value = () => container.querySelectorAll<HTMLButtonElement>('[data-testid="edit-value"]')[1];
+    fireEvent.click(value());
+    fireEvent.change(document.activeElement!, { target: { value: '250' } });
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    expect(onCommit).toHaveBeenLastCalledWith({ brightness: 100 });
+    fireEvent.click(value());
+    fireEvent.change(document.activeElement!, { target: { value: '5' } });
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(value()).toHaveTextContent('+100');
   });
 });
 

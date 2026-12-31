@@ -65,7 +65,14 @@
   },
   "modal": {
     "prevPhoto": "Previous photo",
-    "nextPhoto": "Next photo"
+    "nextPhoto": "Next photo",
+    "position": "{{name}}, {{index}} of {{count}}",
+    "photoWithoutLabel": "Photo",
+    "appliedToAll": {
+      "one": "{{what}}: set on {{count}} photo on the sheets",
+      "few": "{{what}}: set on {{count}} photos on the sheets",
+      "other": "{{what}}: set on {{count}} photos on the sheets"
+    }
   },
   "photoFormat": {
     "title": "Photo Format",
@@ -195,7 +202,6 @@
     "noPhotoFilename": "No photo"
   },
   "controls": {
-    "imageAdjustments": "Image Adjustments",
     "brightness": "Brightness",
     "contrast": "Contrast",
     "sharpness": "Sharpness",
@@ -206,13 +212,11 @@
     "autoShort": "Auto",
     "labelPosition": "Label Position",
     "syncLabelToAll": "Sync corner to all photos",
-    "resetAll": "Reset All",
     "preview": "Preview",
     "resetBrightness": "Reset brightness",
     "resetContrast": "Reset contrast",
     "resetSharpness": "Reset sharpness",
     "zoom": "Zoom",
-    "basicColor": "Basic Color",
     "resetZoom": "Reset zoom",
     "resetTemperature": "Reset temperature",
     "resetTint": "Reset tint",
@@ -221,7 +225,6 @@
     "showOriginal": "Show Original",
     "showEdited": "Show Edited",
     "photoLabel": "Photo {{label}}",
-    "zoomAndSharpness": "Zoom and Sharpness",
     "closeEditor": "Close editor",
     "circleOverlay": "Circle Overlay",
     "circleMode": {
@@ -233,6 +236,16 @@
       "red": "Red",
       "yellow": "Yellow",
       "removeCircle": "Remove Circle"
+    },
+    "resetPhoto": "Reset this photo",
+    "typeValue": "Click to type a value",
+    "less": "{{what}}: less",
+    "more": "{{what}}: more",
+    "corner": {
+      "top-left": "Top left",
+      "top-right": "Top right",
+      "bottom-left": "Bottom left",
+      "bottom-right": "Bottom right"
     }
   },
   "session": {

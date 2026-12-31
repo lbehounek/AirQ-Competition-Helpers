@@ -704,6 +704,11 @@ function AppApi() {
 
   usePhotoArrowKeys(isEditing, navigateModalPhoto);
 
+  /** What "use on all" changes and a person counts: photos, not the cells left without one. */
+  const photosOnSheets = session
+    ? [...session.sets.set1.photos, ...session.sets.set2.photos].filter(photo => !photo.isPlaceholder).length
+    : 0;
+
   // Tray → slot promotion. The hook handles swap-on-occupied semantics and the
   // capacity clamp for out-of-range indices (PR #62 review C1). Errors are
   // routed through the hook's internal try/catch → global error banner; no
@@ -1737,20 +1742,17 @@ function AppApi() {
         }}
       >
         <Fade in={!!selectedPhoto}>
+          {/* Nearly the whole window: the photo gets whatever the controls leave. On a phone, or in
+              a window as low as one, all of it. */}
           <Box sx={{
             position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            width: { xs: '95vw', sm: '90vw', md: '90vw', lg: '85vw' },
-            maxWidth: '1400px',
-            maxHeight: '98vh', // Even taller modal - utilizing saved header space
+            inset: { xs: 0, sm: 16 },
+            '@media (max-height: 520px)': { inset: 0, borderRadius: 0 },
             bgcolor: 'background.paper',
-            borderRadius: 3,
+            borderRadius: { xs: 0, sm: 2 },
             boxShadow: 24,
             overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
+            outline: 'none', // It takes the focus when it opens; a frame around the whole window says nothing.
           }}>
             {selectedPhoto && (
               /* No `key` on purpose: keying by photo id would remount
@@ -1771,6 +1773,7 @@ function AppApi() {
                 onStartTour={startEditorTour}
                 applySettingToAll={supportsApplyToAll ? applySettingToAll : undefined}
                 applyLabelPositionToAll={supportsApplyLabelPositionToAll ? applyLabelPositionToAll : undefined}
+                photosOnSheets={photosOnSheets}
               />
             )}
           </Box>

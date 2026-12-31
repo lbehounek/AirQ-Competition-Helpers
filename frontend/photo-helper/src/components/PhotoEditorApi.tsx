@@ -15,7 +15,9 @@ import { intelligentResize } from '../utils/highQualityResize';
 import { debugLog } from '../utils/debugLog';
 import {
   canvasSizeFor,
-  resolveCanvasWidth,
+  fitPhoto,
+  resolveGridBackingWidth,
+  resolveLargeBackingWidth,
   GRID_PLACEHOLDER_WIDTH,
   LARGE_CANVAS_WIDTH,
 } from '../utils/canvasSizing';
@@ -42,6 +44,8 @@ interface PhotoEditorApiProps {
   // the user's per-mode preference (track −20%, turning −35%). Optional; absent
   // (e.g. candidate-tray thumbs, which pass label="") keeps the default size.
   mode?: 'track' | 'turningpoint';
+  /** Only for 'large': free space in CSS px that the photo has to fit into; null = not measured yet. */
+  area?: { width: number; height: number } | null;
 }
 
 // UNIFIED RENDERING SYSTEM - Same logic for grid and modal
@@ -541,7 +545,8 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
   setKey,
   showOriginal = false,
   circleMode: externalCircleMode = false,
-  mode
+  mode,
+  area
 }) => {
   const { currentRatio } = useAspectRatio();
   // Everything in this component keys off the numeric ratio, never the option
@@ -613,11 +618,9 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
   // In short: a grid canvas is CSS-sized to its cell, so its backing store now
   // tracks the cell (measured CSS px × DPR, rounded up to a 100 px quantum,
   // clamped to 300–600) instead of being a flat 600 for everything down to a
-  // 144 px tray thumb. The modal stays at exactly LARGE_CANVAS_WIDTH because
-  // its CSS width equals its backing width and the drag / wheel /
-  // canvasToBaseCoords math converts CSS deltas with `canvas.width / BASE_WIDTH`
-  // — do not raise it without switching those four sites to
-  // `rect.width / BASE_WIDTH` first.
+  // 144 px tray thumb. The photo of the dialog fills the `area` it is given; its
+  // backing width differs from its CSS width, so everything that converts a
+  // pointer position divides by `rect.width`, never by `canvas.width`.
   //
   // A callback ref (not a `useRef`) because the wrapper Box is the LAST of four
   // render branches and only exists after the image has loaded asynchronously;
@@ -625,9 +628,19 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
   const [wrapperEl, setWrapperEl] = useState<HTMLDivElement | null>(null);
   const cssWidth = useElementWidth(wrapperEl, size === 'grid');
   const dpr = useDevicePixelRatio();
-  const backingWidth = resolveCanvasWidth(size, cssWidth, dpr);
+  const areaWidth = area?.width;
+  const areaHeight = area?.height;
+  /** CSS size of the photo in the dialog. */
+  const largeCanvasSize = useMemo(
+    () => (areaWidth && areaHeight
+      ? fitPhoto({ width: areaWidth, height: areaHeight }, ratio)
+      : canvasSizeFor(LARGE_CANVAS_WIDTH, ratio)),
+    [areaWidth, areaHeight, ratio],
+  );
+  const backingWidth = size === 'large'
+    ? resolveLargeBackingWidth(largeCanvasSize.width, dpr)
+    : resolveGridBackingWidth(cssWidth, dpr);
   const canvasSize = useMemo(() => canvasSizeFor(backingWidth, ratio), [backingWidth, ratio]);
-  const largeCanvasSize = useMemo(() => canvasSizeFor(LARGE_CANVAS_WIDTH, ratio), [ratio]);
   const gridPlaceholderSize = useMemo(() => canvasSizeFor(GRID_PLACEHOLDER_WIDTH, ratio), [ratio]);
   // Grid draws wait for the measured cell width; without this gate the first
   // draw lands at the 300 px fallback and is immediately followed by a second
@@ -804,7 +817,8 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
 
     // Draw circle overlay if it exists
     if (photo.canvasState.circle && photo.canvasState.circle.visible) {
-      const scaleRatio = canvasSize.width / BASE_WIDTH;
+      // Of the canvas drawn on: while the photo is dragged it has half the size.
+      const scaleRatio = tempCanvas.width / BASE_WIDTH;
       // Use local position during dragging for smooth feedback
       const circleToRender = isDraggingCircle && localCirclePosition 
         ? { ...photo.canvasState.circle, x: localCirclePosition.x, y: localCirclePosition.y }
@@ -897,7 +911,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
         // spreading the possibly-null property would drop every field to
         // optional and violate `Photo['canvasState']['circle']`.
         const circle = photo.canvasState.circle;
-        const scaleRatio = canvas.width / BASE_WIDTH;
+        const scaleRatio = rect.width / BASE_WIDTH;
         const baseX = x / scaleRatio;
         const baseY = y / scaleRatio;
 
@@ -930,7 +944,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
       }
 
       // Convert deltas back to base coordinates for storage
-      const scaleRatio = canvas.width / BASE_WIDTH;
+      const scaleRatio = rect.width / BASE_WIDTH;
       const baseDeltaX = deltaX / scaleRatio;
       const baseDeltaY = deltaY / scaleRatio;
       
@@ -1090,10 +1104,8 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
   // Requiring the press to land inside the circle would break that.
 
   // Helper function to convert canvas coordinates to base coordinates
-  const canvasToBaseCoords = (canvasX: number, canvasY: number) => {
-    // Valid only in large mode, where backing width == CSS width. Every caller
-    // is behind a `size === 'grid'` early return for exactly that reason.
-    const scaleRatio = canvasSize.width / BASE_WIDTH;
+  const canvasToBaseCoords = (canvasX: number, canvasY: number, cssWidth: number) => {
+    const scaleRatio = cssWidth / BASE_WIDTH;
     return {
       x: canvasX / scaleRatio,
       y: canvasY / scaleRatio
@@ -1120,7 +1132,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
 
     // Check if in circle mode
     if (circleMode) {
-      const baseCoords = canvasToBaseCoords(x, y);
+      const baseCoords = canvasToBaseCoords(x, y, rect.width);
       
       // If no circle exists yet, place it immediately
       if (!photo.canvasState.circle) {
@@ -1174,7 +1186,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     
-    const baseCoords = canvasToBaseCoords(x, y);
+    const baseCoords = canvasToBaseCoords(x, y, rect.width);
     setCirclePreview(baseCoords);
   };
   
@@ -1204,7 +1216,7 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
     if (Math.abs(newScale - currentScale) < 0.01) return; // No significant change
 
     // Calculate zoom center in base coordinates
-    const scaleRatio = canvas.width / BASE_WIDTH;
+    const scaleRatio = rect.width / BASE_WIDTH;
     const baseCenterX = mouseX / scaleRatio;
     const baseCenterY = mouseY / scaleRatio;
 
@@ -1280,8 +1292,8 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
         </Box>
       ) : imageError ? (
         <Box sx={{
-          width: size === 'large' ? 400 : '100%',
-          height: size === 'large' ? 300 : '100%',
+          width: size === 'large' ? largeCanvasSize.width : '100%',
+          height: size === 'large' ? largeCanvasSize.height : '100%',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -1293,8 +1305,8 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
         </Box>
       ) : !loadedImage ? (
         <Box sx={{
-          width: size === 'large' ? 400 : '100%',
-          height: size === 'large' ? 300 : '100%',
+          width: size === 'large' ? largeCanvasSize.width : '100%',
+          height: size === 'large' ? largeCanvasSize.height : '100%',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -1322,8 +1334,8 @@ const PhotoEditorApiImpl: React.FC<PhotoEditorApiProps> = ({
             data-set-key={setKey}
             data-label={label}
             style={{
-              width: size === 'grid' ? '100%' : 'auto',
-              height: size === 'grid' ? '100%' : 'auto',
+              width: '100%',
+              height: '100%',
               maxWidth: '100%',
               maxHeight: '100%',
               cursor: size === 'grid' ? 'pointer' : 

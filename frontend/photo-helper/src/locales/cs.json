@@ -65,7 +65,14 @@
   },
   "modal": {
     "prevPhoto": "Předchozí fotka",
-    "nextPhoto": "Další fotka"
+    "nextPhoto": "Další fotka",
+    "position": "{{name}}, {{index}} z {{count}}",
+    "photoWithoutLabel": "Fotografie",
+    "appliedToAll": {
+      "one": "{{what}}: nastaveno na {{count}} fotce na listech",
+      "few": "{{what}}: nastaveno na {{count}} fotkách na listech",
+      "other": "{{what}}: nastaveno na {{count}} fotkách na listech"
+    }
   },
   "photoFormat": {
     "title": "Formát fotografií",
@@ -195,7 +202,6 @@
     "noPhotoFilename": "Bez fotky"
   },
   "controls": {
-    "imageAdjustments": "Úpravy obrázku",
     "brightness": "Jas",
     "contrast": "Kontrast",
     "sharpness": "Ostrost",
@@ -206,13 +212,11 @@
     "autoShort": "Auto",
     "labelPosition": "Pozice popisku",
     "syncLabelToAll": "Sjednotit roh u všech fotek",
-    "resetAll": "Obnovit vše",
     "preview": "Náhled",
     "resetBrightness": "Obnovit jas",
     "resetContrast": "Obnovit kontrast",
     "resetSharpness": "Obnovit ostrost",
     "zoom": "Přiblížení",
-    "basicColor": "Základní barvy",
     "resetZoom": "Obnovit přiblížení",
     "resetTemperature": "Obnovit teplotu",
     "resetTint": "Obnovit odstín",
@@ -221,7 +225,6 @@
     "showOriginal": "Zobrazit originál",
     "showEdited": "Zobrazit upravené",
     "photoLabel": "Fotografie {{label}}",
-    "zoomAndSharpness": "Přiblížení a ostrost",
     "closeEditor": "Zavřít editor",
     "circleOverlay": "Kruhové označení",
     "circleMode": {
@@ -233,6 +236,16 @@
       "red": "Červená",
       "yellow": "Žlutá",
       "removeCircle": "Odstranit kruh"
+    },
+    "resetPhoto": "Obnovit tuto fotku",
+    "typeValue": "Kliknutím zadáte hodnotu",
+    "less": "{{what}}: méně",
+    "more": "{{what}}: více",
+    "corner": {
+      "top-left": "Vlevo nahoře",
+      "top-right": "Vpravo nahoře",
+      "bottom-left": "Vlevo dole",
+      "bottom-right": "Vpravo dole"
     }
   },
   "session": {

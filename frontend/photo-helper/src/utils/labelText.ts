@@ -16,10 +16,10 @@ const LABEL_OUTLINE = '#111111';
 
 /**
  * Outline width as a part of the font size. The stroke is centred on the edge of the
- * glyph and the fill covers its inner half, so 0.16 leaves a visible rim of 8 % of the
- * font size: about 3 px at 38 px type, still a clear line in a small thumbnail.
+ * glyph and the fill covers its inner half, so 0.12 leaves a visible rim of 6 % of the
+ * font size: a bit over 2 px at 38 px type, still a clear line in a small thumbnail.
  */
-const OUTLINE_PER_FONT_SIZE = 0.16;
+const OUTLINE_PER_FONT_SIZE = 0.12;
 
 /** Outline width in canvas pixels for a font size; never under 2, or it disappears. */
 export function outlineWidth(fontSize: number): number {

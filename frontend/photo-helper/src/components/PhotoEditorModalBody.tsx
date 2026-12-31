@@ -1,18 +1,27 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { ChevronLeft, ChevronRight, HelpOutlined } from '@mui/icons-material';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { Alert, Box, Slide } from '@mui/material';
+import { DoneAll } from '@mui/icons-material';
 import { PhotoEditorApi } from './PhotoEditorApi';
 import { PhotoControls } from './PhotoControls';
+import { DialogHeader } from './photoDialog/DialogHeader';
+import { PhotoStage } from './photoDialog/PhotoStage';
+import { formatSetting, settingName } from './photoDialog/editValues';
+import { SIDE_BY_SIDE } from './photoDialog/layout';
 import { useDebouncedCommit } from '../hooks/useDebouncedCommit';
 import { useEditReport } from '../hooks/useEditReport';
+import { usePlural } from '../hooks/usePlural';
+import { useShownFor } from '../hooks/useShownFor';
 import { useI18n } from '../contexts/I18nContext';
 import { reportAppliedToAll } from '../usageReports';
 import type { ApiPhoto } from '../types/api';
 import type { CanvasSetting, CanvasState, LabelPosition } from '../utils/canvasStatePatch';
 
+/** How long "set on 14 photos" stays: long enough to read it, then the photo is free again. */
+const BULK_MESSAGE_MS = 6_000;
+
 /**
- * The photo-editor modal's contents: the canvas, the two control panels, the
- * filename caption and the prev/next pager.
+ * The photo dialog: its header, the photo with previous / next, and the column of
+ * controls. It fills the window it is given; `AppApi` owns only the frame.
  *
  * WHY this is its own component rather than inline JSX in `AppApi`: it owns
  * the LIVE PREVIEW of an in-progress edit. A slider drag fires ~60 updates a
@@ -21,7 +30,7 @@ import type { CanvasSetting, CanvasState, LabelPosition } from '../utils/canvasS
  * redrew, because `AspectRatioContext.getCanvasSize` hands back a fresh object
  * each render and that object sits in `PhotoEditorApi`'s render dependencies.
  * Holding the preview here confines per-pointermove work to this subtree: one
- * canvas plus two panels. Only the COMMIT (debounced, once per interaction)
+ * canvas plus the controls. Only the COMMIT (debounced, once per interaction)
  * reaches `AppApi` and the persistence layer.
  */
 export interface PhotoEditorModalBodyProps {
@@ -40,7 +49,7 @@ export interface PhotoEditorModalBodyProps {
     delta: Partial<CanvasState>,
   ) => void;
   onClose: () => void;
-  /** 0-based position of this photo within `modalCount`, for the "3 / 12" pager. */
+  /** 0-based position of this photo within `modalCount`, for "5 of 8" in the header. */
   modalIndex: number;
   modalCount: number;
   canPrev: boolean;
@@ -51,6 +60,8 @@ export interface PhotoEditorModalBodyProps {
   applySettingToAll?: (setting: CanvasSetting, value: number) => void;
   /** Fan the label corner out to every photo. Absent → the button is hidden. */
   applyLabelPositionToAll?: (position: LabelPosition) => void;
+  /** How many photos such a fan-out changes, for the message after it. */
+  photosOnSheets: number;
 }
 
 export function PhotoEditorModalBody({
@@ -66,8 +77,13 @@ export function PhotoEditorModalBody({
   onStartTour,
   applySettingToAll,
   applyLabelPositionToAll,
+  photosOnSheets,
 }: PhotoEditorModalBodyProps) {
   const { t } = useI18n();
+  const plural = usePlural();
+  const titleId = useId();
+  /** What "use on all" has just done; the other photos are behind the dialog. */
+  const [bulkMessage, showBulkMessage] = useShownFor<string>(BULK_MESSAGE_MS);
 
   // Moved down from AppApi: both flags are read ONLY inside the modal, so
   // toggling them no longer has to re-render the grid.
@@ -126,8 +142,8 @@ export function PhotoEditorModalBody({
    *   sets a value rather than continuing a gesture — so an overlay entry that
    *   disagrees with it is stale by definition, not newer. Under the value
    *   identity rule alone a reset to 0 would leave the old preview (say 42)
-   *   stuck in the overlay for the life of the modal: the editor and both
-   *   control panels would keep showing 42, and the next pan would commit that
+   *   stuck in the overlay for the life of the modal: the editor and the
+   *   controls would keep showing 42, and the next pan would commit that
    *   42 back to storage, silently undoing the reset.
    *
    * Only the discrete action's own keys get that treatment, never the pending
@@ -149,9 +165,8 @@ export function PhotoEditorModalBody({
     onUpdate(selected.setKey, photoId, delta);
   }, [onUpdate, reportEdits, selected.setKey, photoId]);
 
-  // One debounce per MODAL, not per control panel: the two PhotoControls
-  // instances edit the same photo, so a separate timer each would let one
-  // panel's pending delta race the other's commit.
+  // One debounce for all controls and the canvas: they edit the same photo, so a
+  // separate timer each would let one pending delta race the other's commit.
   const { schedule, commitNow, flush } = useDebouncedCommit<Partial<CanvasState>>(commitFn, photoId);
 
   /**
@@ -198,164 +213,77 @@ export function PhotoEditorModalBody({
     flush();
     reportAppliedToAll(setting);
     applySettingToAll?.(setting, value);
-  }, [flush, applySettingToAll]);
+    showBulkMessage(plural('modal.appliedToAll', photosOnSheets, { what: `${t(settingName(setting))} ${formatSetting(setting, value)}` }));
+  }, [flush, applySettingToAll, showBulkMessage, plural, photosOnSheets, t]);
 
   const handleSyncLabelPositionToAll = useCallback((position: LabelPosition) => {
     flush();
     reportAppliedToAll('labelPosition');
     applyLabelPositionToAll?.(position);
-  }, [flush, applyLabelPositionToAll]);
+    showBulkMessage(plural('modal.appliedToAll', photosOnSheets, { what: t('controls.labelPosition') }));
+  }, [flush, applyLabelPositionToAll, showBulkMessage, plural, photosOnSheets, t]);
 
   return (
-    <>
-      {/* In-modal tour trigger — highlights the editor controls in place. */}
-      <Tooltip title={t('tour.help.button')}>
-        <IconButton
-          size="small"
-          onClick={onStartTour}
-          aria-label={t('tour.help.button')}
-          data-tour="editor-help"
-          sx={{ position: 'absolute', top: 8, right: 48, zIndex: 2, color: 'text.secondary' }}
-        >
-          <HelpOutlined />
-        </IconButton>
-      </Tooltip>
-      {/* Modal Content - L-Shape Layout: Photo top-left, Controls wrapping around */}
-      <Box data-tour="editor" sx={{
-        flex: 1,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        height: '90vh', // Much taller content - utilizing saved header space
-        maxHeight: '900px'
+    <Box
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      sx={{ height: '100%', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'auto minmax(0, 1fr)' }}
+    >
+      <DialogHeader
+        titleId={titleId}
+        label={selected.label}
+        filename={selected.photo.filename}
+        index={modalIndex}
+        count={modalCount}
+        onStartTour={onStartTour}
+        onClose={onClose}
+      />
+      <Box sx={{
+        minHeight: 0, display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'auto minmax(0, 1fr)',
+        [SIDE_BY_SIDE]: { gridTemplateColumns: 'minmax(0, 1fr) clamp(300px, 28vw, 400px)', gridTemplateRows: 'minmax(0, 1fr)' },
       }}>
-        {/* Top Row: Photo (left) + Right Controls */}
-        <Box sx={{
-          display: 'flex',
-          flex: '1 1 55%', // Reduced to 55% to give more space to bottom
-          overflow: 'hidden'
-        }}>
-          {/* Photo - Top Left */}
-          <Box data-tour="editor-photo" sx={{
-            flex: '1 1 65%', // Take 65% of width
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            bgcolor: 'grey.50',
-            px: 4, // Horizontal padding
-            py: 10 // Much more vertical padding above and below photo
-          }}>
-            <PhotoEditorApi
-              photo={shownPhoto}
-              label={selected.label}
-              onUpdate={handleEditorUpdate}
-              size="large"
-              setKey={selected.setKey}
-              showOriginal={showOriginal}
-              circleMode={circleMode}
-              mode={sessionMode}
-            />
-            {/* Filename caption under the photo — screen only. */}
-            {selected.photo.filename && (
-              <Typography
-                variant="caption"
-                title={selected.photo.filename}
-                sx={{
-                  mt: 1.5,
-                  fontFamily: 'monospace',
-                  color: 'text.secondary',
-                  userSelect: 'text',
-                  '@media print': { display: 'none' },
-                }}
-              >
-                {selected.photo.filename}
-              </Typography>
+        <Box sx={{ position: 'relative', minWidth: 0, minHeight: 0 }}>
+          <PhotoStage showArrows={modalCount > 1} canPrev={canPrev} canNext={canNext} onNavigate={onNavigate}>
+            {area => (
+              <PhotoEditorApi
+                photo={shownPhoto}
+                label={selected.label}
+                onUpdate={handleEditorUpdate}
+                size="large"
+                area={area}
+                setKey={selected.setKey}
+                showOriginal={showOriginal}
+                circleMode={circleMode}
+                mode={sessionMode}
+              />
             )}
-            {/* Prev/next navigation within the same set/pool. Mirrors
-                the ArrowLeft/ArrowRight keyboard shortcuts; hidden when
-                the set has a single photo. Clamps at both ends. */}
-            {modalCount > 1 && (
-              <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-                <IconButton
-                  size="small"
-                  onClick={() => onNavigate(-1)}
-                  disabled={!canPrev}
-                  aria-label={t('modal.prevPhoto')}
-                  title={t('modal.prevPhoto')}
-                >
-                  <ChevronLeft />
-                </IconButton>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                    minWidth: 48,
-                    textAlign: 'center'
-                  }}>
-                  {modalIndex + 1} / {modalCount}
-                </Typography>
-                <IconButton
-                  size="small"
-                  onClick={() => onNavigate(1)}
-                  disabled={!canNext}
-                  aria-label={t('modal.nextPhoto')}
-                  title={t('modal.nextPhoto')}
-                >
-                  <ChevronRight />
-                </IconButton>
-              </Box>
+          </PhotoStage>
+          {/* Always in the page: a screen reader reads out only what appears in a region it knows. */}
+          <Box role="status" sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+            {bulkMessage && (
+              <Slide in direction="up" key={bulkMessage}>
+                <Alert severity="success" variant="filled" icon={<DoneAll fontSize="inherit" />} sx={{ boxShadow: 4 }}>{bulkMessage}</Alert>
+              </Slide>
             )}
-          </Box>
-
-          {/* Right Controls */}
-          <Box sx={{
-            flex: '0 0 35%', // Take 35% of width
-            borderLeft: '1px solid',
-            borderColor: 'divider',
-            bgcolor: 'background.default',
-            overflow: 'auto'
-          }}>
-            <PhotoControls
-              photo={shownPhoto}
-              label={selected.label}
-              onPreview={handlePreview}
-              onCommit={schedule}
-              onUpdate={commitDiscrete}
-              onClose={onClose}
-              mode="compact-right"
-              showOriginal={showOriginal}
-              onToggleOriginal={() => setShowOriginal(!showOriginal)}
-              circleMode={circleMode}
-              onCircleModeToggle={() => setCircleMode(!circleMode)}
-              onApplyToAll={applySettingToAll ? handleApplyToAll : undefined}
-              onSyncLabelPositionToAll={applyLabelPositionToAll ? handleSyncLabelPositionToAll : undefined}
-            />
           </Box>
         </Box>
-
-        {/* Bottom Row: Controls spanning full width - Taller */}
-        <Box sx={{
-          flex: '0 0 38%', // Reduced to move cards down and give more space to photo
-          borderTop: '1px solid',
-          borderColor: 'divider',
-          bgcolor: 'background.paper',
-          overflow: 'auto'
-        }}>
+        <Box data-tour="editor" sx={{ minHeight: 0, overflowY: 'auto', borderTop: 1, borderColor: 'divider', [SIDE_BY_SIDE]: { borderTop: 0, borderLeft: 1, borderColor: 'divider' } }}>
           <PhotoControls
             photo={shownPhoto}
-            label={selected.label}
             onPreview={handlePreview}
             onCommit={schedule}
             onUpdate={commitDiscrete}
-            onClose={onClose}
-            mode="sliders"
             showOriginal={showOriginal}
-            onToggleOriginal={() => setShowOriginal(!showOriginal)}
+            onShowOriginal={setShowOriginal}
+            circleMode={circleMode}
+            onCircleMode={setCircleMode}
             onApplyToAll={applySettingToAll ? handleApplyToAll : undefined}
+            onSyncLabelPositionToAll={applyLabelPositionToAll ? handleSyncLabelPositionToAll : undefined}
           />
         </Box>
       </Box>
-    </>
+    </Box>
   );
 }

@@ -12,6 +12,7 @@ import { AspectRatioProvider } from '../contexts/AspectRatioContext';
 import { I18nProvider } from '../contexts/I18nContext';
 import { LabelingProvider } from '../contexts/LabelingContext';
 import { LayoutModeProvider } from '../contexts/LayoutModeContext';
+import cs from '../locales/cs.json';
 import { markTourSeen } from '../onboarding/photoHelperTour';
 import { competitionService } from '../services/competitionService';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
@@ -124,7 +125,7 @@ describe('2. an arrow key belongs to the control that has the focus (2026-12-31)
   it('nor in the field of a typed value', async () => {
     await open({ track: sheets(photos('p', 3)) });
     await openPhoto(0);
-    fireEvent.click(within(screen.getByRole('presentation')).getAllByText('100%').find(el => el.tagName !== 'BUTTON')!);
+    fireEvent.click(screen.getAllByTestId('edit-value')[0]);
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     expect(document.activeElement).toHaveProperty('tagName', 'INPUT');
     expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p0=A');
@@ -139,5 +140,52 @@ describe('2. an arrow key belongs to the control that has the focus (2026-12-31)
     expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p1=B');
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
     expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p0=A');
+  });
+});
+
+describe('3, 8, 19. the photo dialog (2026-12-31)', () => {
+  const dialog = () => screen.getByRole('dialog');
+
+  it('says which photo it is, and has the help and the close button next to each other', async () => {
+    await open({ track: sheets(photos('p', 5)) });
+    await openPhoto(3);
+    expect(dialog()).toHaveAccessibleName('Fotografie D, 4 z 5');
+    expect(within(dialog()).getByText('p3.jpg')).toBeInTheDocument();
+    const [help, close] = within(within(dialog()).getByRole('banner')).getAllByRole('button');
+    expect(help).toHaveAccessibleName(cs.tour.help.button);
+    fireEvent.click(within(dialog()).getByRole('button', { name: cs.modal.nextPhoto }));
+    expect(dialog()).toHaveAccessibleName('Fotografie E, 5 z 5');
+    expect(within(dialog()).getByRole('button', { name: cs.modal.nextPhoto })).toBeDisabled();
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByTestId('dialog-photo')).toBeNull());
+  });
+
+  it.each([[1, 'fotce'], [3, 'fotkách'], [6, 'fotkách']])('"use on all" says on how many photos: %i', async (count, word) => {
+    const dir = await open({ track: sheets(photos('p', count)), tray: photos('t', 2) });
+    await openPhoto(0);
+    fireEvent.change(slider(-100, 100), { target: { value: '40' } });
+    fireEvent.click(within(dialog()).getAllByRole('button', { name: cs.controls.applyToAll })[0]);
+    await waitFor(() => expect(within(dialog()).getByRole('status')).toHaveTextContent(`Jas +40: nastaveno na ${count} ${word} na listech`));
+    await waitFor(async () => {
+      const { sets, candidates } = await onDisk(dir);
+      expect(sets.set1.photos.map(p => p.canvasState.brightness)).toEqual(Array(count).fill(40));
+      expect(candidates!.photos.map(p => p.canvasState.brightness)).toEqual([0, 0]);
+    });
+  });
+
+  it('counts photos, not the cells kept free for a missing one', async () => {
+    const none = photo('none', { isPlaceholder: true, filename: '' });
+    await open({ mode: 'turningpoint', discipline: 'precision', turning: sheets([photo('p0'), none, photo('p1')]) });
+    await openPhoto(0);
+    fireEvent.click(within(dialog()).getByRole('button', { name: cs.controls.syncLabelToAll }));
+    await waitFor(() => expect(within(dialog()).getByRole('status')).toHaveTextContent('Pozice popisku: nastaveno na 2 fotkách na listech'));
+  });
+
+  it('"Obnovit tuto fotku" takes back the edits of this photo only', async () => {
+    const edited = { canvasState: makeCanvasState({ brightness: 30, scale: 1.5 }) };
+    const dir = await open({ track: sheets([photo('p0', edited), photo('p1', edited)]) });
+    await openPhoto(0);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Obnovit tuto fotku' }));
+    await waitFor(async () => expect((await onDisk(dir)).sets.set1.photos.map(p => [p.canvasState.brightness, p.canvasState.scale])).toEqual([[0, 1], [30, 1.5]]));
   });
 });

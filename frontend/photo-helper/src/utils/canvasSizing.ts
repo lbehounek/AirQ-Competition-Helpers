@@ -35,13 +35,18 @@ export const GRID_CANVAS_MAX_WIDTH = 600;
  */
 export const GRID_CANVAS_QUANTUM = 100;
 
-/**
- * Modal backing width. MUST stay equal to the modal canvas's CSS width: the
- * drag, wheel and `canvasToBaseCoords` math in PhotoEditorApi converts CSS
- * pixel deltas with `canvas.width / BASE_WIDTH`, which is only correct while
- * backing size == CSS size.
- */
+/** Width of the photo in the dialog while the space for it is not measured yet, and in jsdom. */
 export const LARGE_CANVAS_WIDTH = 600;
+
+/**
+ * Most pixels across for the photo in the dialog. It is redrawn on every tick of a slider
+ * and the cost of the colour passes grows with the square of the width, on laptops without
+ * a graphics card too; above this the browser scales the last bit up, which nobody sees.
+ */
+export const LARGE_CANVAS_MAX_WIDTH = 1200;
+
+/** Smallest useful photo in the dialog; the window is then smaller than any phone. */
+const LARGE_PHOTO_MIN_WIDTH = 120;
 
 /** Width of the "No photo data" placeholder box (was `getCanvasSize(240)`). */
 export const GRID_PLACEHOLDER_WIDTH = 240;
@@ -76,10 +81,23 @@ export function resolveGridBackingWidth(cssWidth: number | null, dpr: number): n
 }
 
 /**
- * Backing-store width for either editor size. `'large'` ignores the
- * measurement entirely and returns `LARGE_CANVAS_WIDTH` (see that constant for
- * why it may not vary); `'grid'` delegates to `resolveGridBackingWidth`.
+ * The largest photo of this ratio that fits the free space, in whole CSS pixels.
+ *
+ * WHY it is computed and not left to CSS (2026-12-31): the photo had a fixed 600 px, so on
+ * a small laptop the row under it, with "previous / next", was cut off, and on a large
+ * screen two thirds of the dialog stayed empty.
  */
-export function resolveCanvasWidth(size: 'grid' | 'large', cssWidth: number | null, dpr: number): number {
-  return size === 'large' ? LARGE_CANVAS_WIDTH : resolveGridBackingWidth(cssWidth, dpr);
+export function fitPhoto(area: { width: number; height: number }, ratio: number): { width: number; height: number } {
+  const width = Math.max(LARGE_PHOTO_MIN_WIDTH, Math.floor(Math.min(area.width, area.height * ratio)));
+  return canvasSizeFor(width, ratio);
+}
+
+/**
+ * Backing-store width of the photo in the dialog for its CSS width: sharp on the display
+ * it is on, in steps like the grid, so that resizing the window does not redraw per pixel.
+ */
+export function resolveLargeBackingWidth(cssWidth: number, dpr: number): number {
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  const quantized = Math.ceil((cssWidth * safeDpr) / GRID_CANVAS_QUANTUM) * GRID_CANVAS_QUANTUM;
+  return Math.min(LARGE_CANVAS_MAX_WIDTH, Math.max(GRID_CANVAS_MIN_WIDTH, quantized));
 }
