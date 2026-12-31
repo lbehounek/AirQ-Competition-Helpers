@@ -38,7 +38,7 @@ export type CourseComparison = {
   /** Photos without a position. Only their names matter. */
   noGpsPhotos?: readonly NoGpsPhoto[]
   signs?: readonly GroundMarker[]
-  /** The point set 2 starts at, from `resolveSetBreakName`: null under precision. */
+  /** The stored name of the point set 2 starts at. Under precision nothing uses it, but it goes along with its point. */
   setBreak?: string | null
   /** The titles of the printed sheets, as the editor stores them. */
   sheetTitles?: readonly string[]
@@ -66,7 +66,11 @@ export type CourseChanges = {
   otherSet: { id: string; photoId: string; from: SetKey | null; to: SetKey | null }[]
   photoNames: PhotoNameChange[]
   titles: TitleChange[]
-  /** The point set 2 starts at in the new course: the same point, under its new name. Null for no split. */
+  /**
+   * The point set 2 starts at in the new course: the same point, under its new name. Null for no
+   * split, and also for a name that said no point of the old course; that one has to be dropped,
+   * or it may name a point of the new one.
+   */
   setBreak: string | null
   /** The old name of the point set 2 started at, when a set can no longer start there; otherwise null. */
   lostSetBreak: string | null

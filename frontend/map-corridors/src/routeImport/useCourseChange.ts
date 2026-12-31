@@ -91,6 +91,12 @@ export function useCourseChange({
     if (needsAnswer(now) && !(agreed && isSameQuestion(now, agreed.question))) return { ask: now }
 
     const { changes } = now
+    const split = back ? { from: back.split, to: back.snapshot.setBreakWaypointName } : {
+      from: session.setBreakWaypointName ?? null,
+      // A name that says no point of the old course is dropped. Nobody sees it, but the new
+      // course may have a point of that name, and set 2 would start there by itself.
+      to: changes?.setBreak ?? (changes?.lostSetBreak ? agreed?.answer.split : null) ?? null,
+    }
     const draft = {
       from: session.drawingDraft ?? null,
       // A file takes the place of the draft; going back brings the old one. A drawing is used up,
@@ -100,29 +106,16 @@ export function useCourseChange({
     }
     let renamed: PhotoRenames = {}
     const outcome = await commitRoute(candidate.route, candidate.originalKml, {
-      drawing: candidate.drawing, draft,
+      drawing: candidate.drawing, draft, split,
+      renames: back ? reverseRenames(back.renames) : changes && agreed?.answer.renames ? renamePatch(changes.photoNames) : {},
       onRenamed: (applied) => { renamed = applied },
-      ...(back ? {
-        renames: reverseRenames(back.renames),
-        split: { from: back.split, to: back.snapshot.setBreakWaypointName },
-      } : {
-        renames: changes && agreed?.answer.renames ? renamePatch(changes.photoNames) : {},
-        // Left alone when it names no point of the old course either.
-        ...(changes && (changes.setBreak !== null || changes.lostSetBreak !== null) && {
-          split: {
-            from: snapshot.setBreakWaypointName,
-            to: changes.setBreak ?? agreed?.answer.split ?? null,
-          },
-        }),
-      }),
     })
     if (outcome === 'rejected') return { outcome }
     const kind = back && back.kind !== 'back' ? 'back' : snapshot.route.geojson ? 'course' : 'draft'
     // Drawing the first course replaces nothing but its own draft.
     const isNothingLost = !snapshot.route.geojson && (candidate.source === 'drawing' || !snapshot.draft)
-    const after = getLiveSession()
-    // The draft is not read from the session: writing takes a while, and the user may have gone on meanwhile.
-    setUndo(isNothingLost ? null : { kind, snapshot, renames: renamed, split: after?.setBreakWaypointName ?? null, draft: draft.to })
+    // Not read from the session: writing takes a while, and the user may have gone on meanwhile.
+    setUndo(isNothingLost ? null : { kind, snapshot, renames: renamed, split: split.to, draft: draft.to })
     return { outcome }
   }, [storage, competitionDir, getRouteSnapshot, getLiveSession, commitRoute, discipline, config])
 

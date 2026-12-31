@@ -335,6 +335,9 @@ the session of the map, rally.
   steps stored after the drawing that is used stay as a draft of the new course.
 - **New rules alone** store only `drawing` and `drawingDraft` (`saveDrawing`). The course and
   its original KML are neither read nor written, so an unreadable file cannot get lost.
+- **The start of set 2 is a name,** so it is mapped to the new name of its point, under precision
+  as well, where nothing shows it. A name that says no point of the replaced course is dropped:
+  the new course may have such a point, and set 2 would start there by itself.
 - **Going back is held in memory** until the page closes. It restores the same fields and
   leaves alone what the user has changed since: photos, renamed photos, a new start of set 2.
 - **The editor's files are only read.** Its sheet titles are compared with the changed course

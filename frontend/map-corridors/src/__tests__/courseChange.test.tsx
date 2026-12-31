@@ -311,6 +311,52 @@ describe('the question about a changed course', () => {
     expect((await storedSession()).setBreakWaypointName).toBe('TP 3')
   })
 
+  // Found by a review on 2026-12-31: the name said nothing before the change, and set 2 began there after it.
+  it('drops a start of set 2 that names no point of the old course, before a new point gets that name', async () => {
+    await openWithPhotos({ setBreakWaypointName: 'TP 6' })
+    await use(withPointIn((await openDrawing()).initial, 1))
+    expect((await asked()).join()).not.toContain('sada')
+    await confirm()
+    const now = await storedSession()
+    expect(namesOf(now)).toContain('TP 6')
+    expect(now.setBreakWaypointName).toBeNull()
+    await click(/Vrátit předchozí trať/)
+    await settle()
+    expect((await storedSession()).setBreakWaypointName).toBe('TP 6')
+  })
+
+  // 2026-12-31: precision flying has one set, so the name stayed behind and meant another point
+  // when the competition was a rally again.
+  it.each([['its point has another number', 'TP 4', 'TP 5'], ['its point is gone', 'TP 2', null]])('under precision the start of set 2 goes along unasked: %s', async (_when, before, after) => {
+    window.history.replaceState(null, '', '/?competitionId=comp-1&discipline=precision')
+    await openWithPhotos({ setBreakWaypointName: before, discipline: 'precision' })
+    const { initial } = await openDrawing()
+    await use(after ? withPointIn(initial, 1) : settled(keepStraight(removePoint(initial, initial.points[2].id), 1))!)
+    expect((await asked()).join()).not.toMatch(/sad[ay]/i)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    await confirm()
+    expect((await storedSession()).setBreakWaypointName ?? null).toBe(after)
+  })
+
+  // 2026-12-31: the change counted a start chosen during its own writing as its own.
+  it('leaves a start of set 2 chosen right after the change alone when going back', async () => {
+    await openWithPhotos({ setBreakWaypointName: 'TP 4' })
+    await use(withPointIn((await openDrawing()).initial, 1))
+    await asked()
+    let release = () => {}
+    const writing = new Promise<void>((done) => { release = done })
+    whenFileIsOpened(async (name, isWriting) => {
+      if (name === 'session.json' && isWriting) await writing
+    })
+    fireEvent.click(button('Použít změnu'))
+    await screen.findByTestId('photo-map')
+    await act(async () => { latest.panel!.onSetBreakChange!('TP 2'); release() })
+    await screen.findByTestId('course-undo')
+    await click(/Vrátit předchozí trať/)
+    await settle(100)
+    expect((await storedSession()).setBreakWaypointName).toBe('TP 2')
+  })
+
   it('is asked again when the photos have changed meanwhile, and only then', async () => {
     await openWithPhotos()
     const [, , near] = await openWithPhotosAgain()

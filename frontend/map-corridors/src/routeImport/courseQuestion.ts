@@ -2,7 +2,7 @@
 // be put together again when he answers, and compared with the one he has read.
 
 import {
-  compareCourses, hasCourseChanges, listRouteTpOptions, buildCourseMatcher, resolveSetBreakName,
+  compareCourses, hasCourseChanges, listRouteTpOptions, buildCourseMatcher,
   type ComputedRoute, type CourseChanges, type DisciplineConfig,
 } from '@airq/shared-route-core'
 import type { Discipline } from '@airq/shared-discipline'
@@ -83,17 +83,21 @@ export function courseQuestion({ candidate, session, hasOriginalKml, discipline,
     photos: session.markers,
     noGpsPhotos: session.noGpsPhotos,
     signs: session.groundMarkers,
-    setBreak: resolveSetBreakName(discipline, session.setBreakWaypointName),
+    // Also under precision, where it is not used: the name has to go along with its point, or it
+    // would mean another one once the competition is a rally again.
+    setBreak: session.setBreakWaypointName,
     sheetTitles,
     renamePhotos,
   })
   const compared = compare(false)
-  // Precision flying has no answer sheet, so nobody has seen those distances.
-  const changes = discipline === 'precision' ? { ...compared, distances: [] } : compared
+  const isPrecision = discipline === 'precision'
+  // Precision flying has no answer sheet and only one set, so nobody has seen those distances
+  // nor a start of set 2, and there is nothing to ask about them.
+  const changes = isPrecision ? { ...compared, distances: [], otherSet: [], lostSetBreak: null } : compared
   return {
     ...question,
     changes,
-    otherSetIfRenamed: changes.photoNames.length > 0 ? compare(true).otherSet : changes.otherSet,
+    otherSetIfRenamed: changes.photoNames.length > 0 && !isPrecision ? compare(true).otherSet : changes.otherSet,
     splitChoices: changes.lostSetBreak === null ? []
       : listRouteTpOptions(buildCourseMatcher(route, config).waypoints).map(({ name }) => name),
   }
