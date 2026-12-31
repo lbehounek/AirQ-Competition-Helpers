@@ -241,6 +241,29 @@ describe('every change of the sheets and Candidates can be undone and made again
   });
 });
 
+describe('"Place on sheets" while the kind of sheets is switched (2026-12-31)', () => {
+  it('places the photos on the sheets that were on screen at the click', async () => {
+    const { result } = await withPhotos(0, 3);
+    const waiting = ids(inTray(result));
+    // Reading when a large photo was taken takes a while.
+    const gate = makeGate();
+    const read = globalThis.fetch;
+    globalThis.fetch = async (...args) => { await gate.opened; return read(...args); };
+    let placing: Promise<unknown> = Promise.resolve();
+    act(() => { placing = result.current.placeAllCandidates(); });
+    await act(async () => { await result.current.updateSessionMode('turningpoint'); });
+    gate.open();
+    await act(async () => { await placing; });
+
+    expect(onSheet(result)).toEqual([]);
+    expect(ids(result.current.session!.setsTrack!.set1.photos).sort()).toEqual([...waiting].sort());
+    // The message can show them: they are on the sheets that are not on screen.
+    expect(result.current.history.undo).toMatchObject({ kind: 'placeAll', count: 3, mode: 'track' });
+    await press(result, 'undo');
+    expect(ids(inTray(result))).toEqual(waiting);
+  });
+});
+
 describe('files of removed photos (2026-12-31)', () => {
   /** A reload: another page over the same storage. */
   async function reload(unmount: () => void) {

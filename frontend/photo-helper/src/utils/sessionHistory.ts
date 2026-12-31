@@ -30,6 +30,8 @@ export interface HistoryStep {
   kind: StepKind;
   /** How many photos it was about, for the message. */
   count?: number;
+  /** The kind of sheets photos were sent to, which may not be the one on screen. */
+  mode?: ApiPhotoSession['mode'];
   /** Steps with the same key made right after each other are one, see `MERGE_WITHIN_MS`. */
   mergeKey?: string;
 }

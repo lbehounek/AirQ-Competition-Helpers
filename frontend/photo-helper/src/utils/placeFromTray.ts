@@ -20,11 +20,11 @@ const bucketOf = (mode: Mode) => (mode === 'track' ? 'setsTrack' as const : 'set
 const emptySheets = (): Sheets => ({ set1: { title: '', photos: [] }, set2: { title: '', photos: [] } });
 
 /**
- * Tray photos "Place on sheets" is about: not the rejected ones, nor those the map means
- * for the other kind of sheet.
+ * Tray photos "Place on sheets" of the kind `mode` is about: not the rejected ones, nor
+ * those the map means for the other kind of sheet.
  */
-export const placeableFromTray = (session: ApiPhotoSession): ApiPhoto[] => {
-  const foreign = session.mode === 'track' ? 'pick-turning' : 'pick-track';
+export const placeableFromTray = (session: ApiPhotoSession, mode: Mode = session.mode): ApiPhoto[] => {
+  const foreign = mode === 'track' ? 'pick-turning' : 'pick-track';
   return (session.candidates?.photos ?? []).filter(p => !p.isPlaceholder && p.flag !== 'reject' && p.flag !== foreign);
 };
 
@@ -80,18 +80,18 @@ export interface PlacedAll {
 }
 
 /**
- * Fill the free cells of the sheets on screen from Candidates, in the order the photos
- * were taken. When there are more photos than cells, those the user has taken off a sheet
- * before give way to the others.
+ * Fill the free cells of the sheets of the kind `mode` from Candidates, in the order the
+ * photos were taken. When there are more photos than cells, those the user has taken off a
+ * sheet before give way to the others.
  */
 export function placeAllFromTray(
-  session: ApiPhotoSession, times: ReadonlyMap<string, string>, isPrecision: boolean,
+  session: ApiPhotoSession, times: ReadonlyMap<string, string>, isPrecision: boolean, mode: Mode = session.mode,
 ): PlacedAll {
-  const all = placeableFromTray(session).sort(byCaptureTime(times));
-  const fits = fill(session, session.mode, [...all.filter(p => !isPutAside(p)), ...all.filter(isPutAside)], isPrecision).placed;
-  const { sheets, placed } = fill(session, session.mode, all.filter(p => fits.has(p.id)), isPrecision);
+  const all = placeableFromTray(session, mode).sort(byCaptureTime(times));
+  const fits = fill(session, mode, [...all.filter(p => !isPutAside(p)), ...all.filter(isPutAside)], isPrecision).placed;
+  const { sheets, placed } = fill(session, mode, all.filter(p => fits.has(p.id)), isPrecision);
   return {
-    session: placed.size === 0 ? session : withPlaced(session, session.mode, sheets, placed),
+    session: placed.size === 0 ? session : withPlaced(session, mode, sheets, placed),
     placed: placed.size,
     left: all.length - placed.size,
     withoutTime: all.filter(p => placed.has(p.id) && !times.has(p.id)).length,

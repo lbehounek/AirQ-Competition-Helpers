@@ -6,7 +6,7 @@ import {
 } from '../utils/sessionHistory';
 
 /** A step as the screen needs it: its name, and an id to tell it from the next one. */
-export type ShownStep = Pick<HistoryEntry, 'id' | 'kind' | 'count'>;
+export type ShownStep = Pick<HistoryEntry, 'id' | 'kind' | 'count' | 'mode'>;
 
 /** What the buttons and the message show. Null = there is nothing to take back or make again. */
 export interface HistoryView {
@@ -15,7 +15,7 @@ export interface HistoryView {
 }
 
 const shown = (entry: HistoryEntry | undefined): ShownStep | null =>
-  (entry ? { id: entry.id, kind: entry.kind, count: entry.count } : null);
+  (entry ? { id: entry.id, kind: entry.kind, count: entry.count, mode: entry.mode } : null);
 
 /**
  * The undo history of the open competition. Returns `view` for the screen and `history`,

@@ -40,7 +40,6 @@ export function UndoMessage({ news, onUndo, onRedo, onClose, placedAll, mode, on
         placedAll.withoutTime > 0 && plural('candidates.placedByName', placedAll.withoutTime),
       ].filter(Boolean).join(' ')
     : '';
-  const sentTo = step.kind === 'toTurning' ? 'turningpoint' : step.kind === 'toTrack' ? 'track' : null;
   const buttonSx = { px: 1.25, py: 0.25, minHeight: 32, whiteSpace: 'nowrap' } as const;
 
   return (
@@ -71,8 +70,8 @@ export function UndoMessage({ news, onUndo, onRedo, onClose, placedAll, mode, on
         >
           {t(isDone ? 'undo.undo' : 'undo.redo')}
         </Button>
-        {isDone && sentTo && sentTo !== mode && (
-          <Button size="small" sx={buttonSx} startIcon={<Visibility />} onClick={() => onShowSheets(sentTo)}>
+        {isDone && step.mode && step.mode !== mode && (
+          <Button size="small" sx={buttonSx} startIcon={<Visibility />} onClick={() => onShowSheets(step.mode!)}>
             {t('undo.show')}
           </Button>
         )}

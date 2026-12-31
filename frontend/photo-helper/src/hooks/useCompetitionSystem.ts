@@ -52,7 +52,7 @@ import { keptOffWhenRemovedFromTray, wasOnSheet } from '../utils/mapWaiting';
 import { invalidateCandidateThumb } from '../utils/candidateThumbs';
 import { changedSettings, type HistoryStep } from '../utils/sessionHistory';
 import { filesToDelete, pictureUrlsOf, withUnusedFiles } from '../utils/removedPhotoFiles';
-import { placeAllFromTray, placeOnOtherKind, placeableFromTray, type PlacedAll } from '../utils/placeFromTray';
+import { otherMode, placeAllFromTray, placeOnOtherKind, placeableFromTray, type PlacedAll } from '../utils/placeFromTray';
 import { readCaptureTimes } from '../utils/captureTime';
 import { useSessionHistory, type HistoryView } from './useSessionHistory';
 import { createPlaceholderPhoto } from '../utils/placeholderPhoto';
@@ -1269,33 +1269,36 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
   const sendCandidateToOtherKind = useCallback(async (candidateId: string): Promise<'done' | 'full'> => {
     let result: 'done' | 'full' = 'done';
-    let kind: HistoryStep['kind'] = 'toTurning';
+    let mode: ApiPhotoSession['mode'] = 'turningpoint';
     await updateCurrentCompetition(session => {
       const next = placeOnOtherKind(session, candidateId, isPrecisionDiscipline);
       if (next === session && session.candidates?.photos.some(p => p.id === candidateId)) result = 'full';
-      kind = session.mode === 'track' ? 'toTurning' : 'toTrack';
+      mode = otherMode(session.mode);
       return next;
-    }, { step: () => ({ kind, count: 1 }) });
+    }, { step: () => ({ kind: mode === 'track' ? 'toTrack' : 'toTurning', count: 1, mode }) });
     return result;
   }, [updateCurrentCompetition, isPrecisionDiscipline]);
 
   /**
    * The times are read first, which takes a while with large files. What is placed is
-   * decided on the session of then, so nothing done meanwhile is lost.
+   * decided on the session of then, so nothing done meanwhile is lost. But the kind of the
+   * sheets is the one on screen at the click: after a switch meanwhile, all the track photos
+   * were on the turning-point sheets (2026-12-31).
    */
   const placeAllCandidates = useCallback(async () => {
     const start = currentCompetitionRef.current;
     let result = { placed: 0, left: 0, withoutTime: 0 };
     if (!start) return result;
+    const { mode } = start.session;
     const times = await readCaptureTimes(placeableFromTray(start.session));
     if (currentCompetitionRef.current?.id !== start.id) return result;
     // The change is on screen at once and its message needs the counts then, not after the
     // save, which reports a failure itself.
     void updateCurrentCompetition(session => {
-      const { session: next, ...counts } = placeAllFromTray(session, times, isPrecisionDiscipline);
+      const { session: next, ...counts } = placeAllFromTray(session, times, isPrecisionDiscipline, mode);
       result = counts;
       return next;
-    }, { step: () => ({ kind: 'placeAll', count: result.placed }) });
+    }, { step: () => ({ kind: 'placeAll', count: result.placed, mode }) });
     return result;
   }, [updateCurrentCompetition, isPrecisionDiscipline]);
 

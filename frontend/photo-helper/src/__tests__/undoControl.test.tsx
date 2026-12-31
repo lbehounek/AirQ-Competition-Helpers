@@ -96,9 +96,16 @@ describe('the message', () => {
   });
 
   it('shows the other sheets a photo was sent to', () => {
-    const { onShowSheets } = show({ news: { what: 'done', step: step(1, 'toTurning', 1) } });
+    const { onShowSheets } = show({ news: { what: 'done', step: { ...step(1, 'toTurning', 1), mode: 'turningpoint' } } });
     fireEvent.click(screen.getByRole('button', { name: cs.undo.show }));
     expect(onShowSheets).toHaveBeenCalledWith('turningpoint');
+    cleanup();
+    // Also after "Place on sheets", when the user has switched the kind meanwhile.
+    show({ mode: 'turningpoint', news: { what: 'done', step: { ...step(2, 'placeAll', 3), mode: 'track' } } });
+    expect(screen.getByRole('button', { name: cs.undo.show })).toBeInTheDocument();
+    cleanup();
+    show({ news: { what: 'done', step: { ...step(3, 'placeAll', 3), mode: 'track' } } });
+    expect(screen.queryByRole('button', { name: cs.undo.show })).toBeNull();
   });
 
   it('has its texts for every kind of step, in both languages', () => {
