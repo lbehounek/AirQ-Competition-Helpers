@@ -50,7 +50,7 @@
     },
     "export": {
       "title": "Vytvořte PDF",
-      "body": "Tlačítko říká, co vytiskne a kolik to bude listů. Fotky trati a otočné body jsou dvě PDF. Než PDF vznikne, editor upozorní na to, co na listech chybí."
+      "body": "Vyberte, co chcete vytisknout: všechno v jednom PDF, jen fotky trati, nebo jen otočné body. Než PDF vznikne, editor upozorní na to, co na listech chybí."
     },
     "help": {
       "title": "Spusťte kdykoli znovu",
@@ -458,7 +458,14 @@
       "saving": "Ukládám…",
       "preparing": "Připravuji PDF…"
     },
+    "create": "Vytvořit PDF",
+    "allOrder": "Nejdřív fotky trati, pak otočné body",
     "button": {
+      "all": {
+        "one": "PDF: vše ({{count}} list)",
+        "few": "PDF: vše ({{count}} listy)",
+        "other": "PDF: vše ({{count}} listů)"
+      },
       "track": {
         "one": "PDF: fotky trati ({{count}} list)",
         "few": "PDF: fotky trati ({{count}} listy)",
@@ -471,18 +478,20 @@
       }
     },
     "buttonEmpty": {
+      "all": "PDF: vše",
       "track": "PDF: fotky trati",
       "turningpoint": "PDF: otočné body"
     },
     "noPhotos": "Na listech ještě nejsou fotky.",
     "done": "PDF je hotové: {{name}}",
     "onlyThisKind": {
-      "track": "Obsahuje jen fotky trati. Otočné body mají vlastní PDF.",
-      "turningpoint": "Obsahuje jen otočné body. Fotky trati mají vlastní PDF."
+      "track": "Obsahuje jen fotky trati. Otočné body v něm nejsou.",
+      "turningpoint": "Obsahuje jen otočné body. Fotky trati v něm nejsou."
     },
     "file": {
       "track": "fotky-trati",
-      "turningPoint": "otocne-body"
+      "turningPoint": "otocne-body",
+      "all": "fotky-trati-a-otocne-body"
     }
   },
   "startup": {
@@ -622,9 +631,9 @@
     "correct": "Opravit",
     "exportAnyway": "Vytvořit i tak",
     "tray": {
-      "one": "V Kandidátech zůstala {{count}} fotka, v PDF nebude",
-      "few": "V Kandidátech zůstaly {{count}} fotky, v PDF nebudou",
-      "other": "V Kandidátech zůstalo {{count}} fotek, v PDF nebudou"
+      "one": "V Nezařazených fotkách zůstala {{count}} fotka, v PDF nebude",
+      "few": "V Nezařazených fotkách zůstaly {{count}} fotky, v PDF nebudou",
+      "other": "V Nezařazených fotkách zůstalo {{count}} fotek, v PDF nebudou"
     },
     "freeCells": {
       "one": "{{first}} má {{count}} prázdné místo, i když {{second}} už má fotky",

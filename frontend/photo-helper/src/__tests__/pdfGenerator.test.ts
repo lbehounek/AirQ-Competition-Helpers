@@ -130,6 +130,8 @@ const flushMicrotasks = async () => {
 const photoSrcs = () =>
   imageProps.filter((p) => typeof p.key === 'string' && p.key.startsWith('photo-')).map((p) => p.src);
 
+type PdfProgressLike = { phase: string; done: number; total: number };
+
 describe('generatePDF', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -480,6 +482,47 @@ describe('generatePDF', () => {
     ])('%s', async (_name, savedPath, expected) => {
       Object.assign(window, { electronAPI: { savePdf: vi.fn(async () => savedPath) } });
       expect(await make('track')).toBe(expected);
+    });
+  });
+
+  describe('one PDF with both kinds (2026-12-31)', () => {
+    const t = (key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], cs) as string;
+    const parts = (onScreen: 'track' | 'turningpoint' = 'track') => [
+      { mode: 'track' as const, set1: makeSet('SP - TP5', 2, 'a'), set2: makeSet('TP5 - FP', 1, 'b'), onScreen: onScreen === 'track' },
+      { mode: 'turningpoint' as const, set1: makeSet('', 2, 'o'), set2: EMPTY_SET, onScreen: onScreen === 'turningpoint' },
+    ];
+    const common = { aspectRatio: 4 / 3, layoutMode: 'landscape' as const, competitionName: 'Pohár', t };
+    /** Photos on the page with their place, without the title. */
+    const places = () => imageProps.filter(p => String(p.key).startsWith('photo-')).map(p => [p.key, p.style]);
+
+    it('has the pages of the two single PDFs one after the other', async () => {
+      const module = await loadModule();
+      await module.generatePDF(parts()[0].set1, parts()[0].set2, 's', 4 / 3, 'Pohár', 'landscape', t, 'track');
+      await module.generatePDF(parts()[1].set1, parts()[1].set2, 's', 4 / 3, 'Pohár', 'landscape', t, 'turningpoint');
+      const single = { places: places(), renders: renderMock.mock.calls.map(call => [call[3], call[13]]) };
+      imageProps.length = 0;
+      renderMock.mockClear();
+      const progress: PdfProgressLike[] = [];
+      const name = await module.generateJointPDF(parts(), { ...common, onProgress: p => progress.push({ ...p }) });
+      expect({ places: places(), renders: renderMock.mock.calls.map(call => [call[3], call[13]]) }).toEqual(single);
+      expect(name).toMatch(/^fotky-trati-a-otocne-body-pohar-/);
+      expect(progress.at(-1)).toEqual({ phase: 'save', done: 5, total: 5 });
+    });
+
+    it('makes no file when a photo of the second half cannot be rendered', async () => {
+      const { generateJointPDF } = await loadModule();
+      renderMock.mockImplementation(async (...args: unknown[]) => { if (args[3] === 'O2') throw new Error('no picture'); });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // The same photo is on the track sheet on screen, with the label of that sheet.
+      const canvas = document.body.appendChild(document.createElement('canvas'));
+      canvas.dataset.photoId = 'o2';
+      try {
+        await expect(generateJointPDF(parts(), common)).rejects.toMatchObject({ renderFailures: [{ photoId: 'o2' }] });
+        expect(pdfMock).not.toHaveBeenCalled();
+      } finally {
+        canvas.remove();
+        renderMock.mockImplementation(async () => {});
+      }
     });
   });
 
