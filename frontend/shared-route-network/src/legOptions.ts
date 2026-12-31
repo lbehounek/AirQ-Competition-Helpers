@@ -2,6 +2,7 @@ import { LAYERS, type Layer } from './classes.ts'
 import { combine } from './combine.ts'
 import { nearestOnLine } from './course/line.ts'
 import type { Line } from './course/types.ts'
+import { distanceM } from './distance.ts'
 import type { LngLat, Network } from './network.ts'
 import { routeAlong, straightLeg, type Leg } from './routeAlong.ts'
 
@@ -24,19 +25,6 @@ const ELSEWHERE = 0.05
 const BESIDE_M = 100
 /** How far apart the places are at which two ways are compared. */
 const SAMPLE_M = 250
-
-/** Length of a line on the sphere in metres. */
-export function distanceM(points: readonly LngLat[]): number {
-  const rad = Math.PI / 180
-  let sum = 0
-  for (let i = 1; i < points.length; i += 1) {
-    const [aLng, aLat] = points[i - 1], [bLng, bLat] = points[i]
-    const h = Math.sin(((bLat - aLat) * rad) / 2) ** 2
-      + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(((bLng - aLng) * rad) / 2) ** 2
-    sum += 2 * 6_371_008.8 * Math.asin(Math.sqrt(h))
-  }
-  return sum
-}
 
 /** The length of a leg in metres, and that length against the straight line (1 when both ends are one place). */
 export function measureLeg(points: readonly LngLat[]): { points: readonly LngLat[]; lengthM: number; detour: number } {

@@ -193,6 +193,19 @@ describe('a leg the user decided about', () => {
     expect(isSameCourse(again, suggested)).toBe(true)
     expect(along(again, 1, 'water')).toBe(again)
   })
+  // 2027-01-01: the search finds the half of a cut leg centimetres beside the line it has.
+  it('that he chooses once more after it was cut in two changes the course in nothing', () => {
+    const [from, bend, to] = suggested.legs[1].line
+    const half: LngLat = [(from[0] + bend[0]) / 2, (from[1] + bend[1]) / 2]
+    const cut = insertPoint(suggested, 2, { id: 'new', at: half })
+    const again = chooseWay(cut, 2, { along: 'water', points: [half, [half[0] + 5e-7, half[1] + 5e-7], bend, to] })
+    expect(isSameCourse(again, cut)).toBe(true)
+    expect(kept(again)).toEqual([false, false, true, false])
+    // A way 7 m beside it is another one, and so is the same one with a piece flown there and back.
+    for (const other of [[half, [bend[0] + 1e-4, bend[1]], to], [half, bend, half, bend, to]] as LngLat[][]) {
+      expect(isSameCourse(chooseWay(cut, 2, { along: 'water', points: other }), cut)).toBe(false)
+    }
+  })
 })
 
 // 2026-12-31: going back to the track of the file gave a leg without a corridor one.

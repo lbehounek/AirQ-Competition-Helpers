@@ -1,5 +1,5 @@
 import type { LngLat } from './network.ts'
-import { distanceM } from './legOptions.ts'
+import { distanceM } from './distance.ts'
 
 export const METRES_PER_NM = 1852
 
