@@ -88,7 +88,8 @@ What follows from it:
   is left out of `session.json` and returned in `unsavedPhotos`; the next save
   tries it again.
 - **Files are deleted last.** The hook deletes the file of a removed photo only
-  after the `session.json` without it is on disk. `deletePhotosByIds` leaves the file of
+  after the `session.json` without it is on disk, so after the save of the newest state only:
+  one that ends late may have written an older list of photos. `deletePhotosByIds` leaves the file of
   a `pm-` photo alone while the map still has it (`services/mapPhotoFiles.ts`).
 - **A file waits for undo** (2026-12-31, `utils/removedPhotoFiles.ts`). The ids of removed
   photos stand in `session.unusedPhotoFiles`, written in the same file as the removal. The
@@ -122,6 +123,14 @@ step. Undo is itself an edit of the live session: it is published and saved like
 empties the history: an older state would undo a newer decision made on the map, and the next
 sync would do it again. When it only notes something, the note goes into every step. Another
 tab cannot interfere, because a competition is open in one tab (below).
+
+A map photo that undo takes off a sheet is marked as one that was placed (`withPlacedMarked`).
+A photo that only waits goes away when the map lets it go, one that was placed stays, and the
+photo of an older state looks as if it had only waited.
+
+`__tests__/undoModel.test.tsx` does random work with undo, the map, overlapping saves, a full
+storage and pages that end in the middle, and checks that no photo or file is lost. After a
+change here run more of it: `UNDO_MODEL="1-200x80" pnpm vitest run src/__tests__/undoModel.test.tsx`.
 
 ### Invariants a change must not break
 
