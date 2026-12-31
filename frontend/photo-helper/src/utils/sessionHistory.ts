@@ -18,6 +18,7 @@
  */
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CanvasState } from './canvasStatePatch';
+import { withPlacedMarked } from './mapWaiting';
 
 /** What was done. Each has a name for the user, `undo.step.<kind>` in the locales. */
 export type StepKind =
@@ -82,7 +83,10 @@ export function recordStep(
   return { undo, redo: [] };
 }
 
-/** `live` with the edited parts of `remembered`, as one more edit. */
+/**
+ * `live` with the edited parts of `remembered`, as one more edit. Map photos this takes off
+ * a sheet into Candidates are marked, see `withPlacedMarked`.
+ */
 export function restoreSession(live: ApiPhotoSession, remembered: ApiPhotoSession): ApiPhotoSession {
   const next: ApiPhotoSession = { ...live, version: live.version + 1, updatedAt: new Date().toISOString() };
   for (const part of EDITED_PARTS) {
@@ -90,7 +94,7 @@ export function restoreSession(live: ApiPhotoSession, remembered: ApiPhotoSessio
     if (remembered[part] === undefined) delete next[part];
     else Object.assign(next, { [part]: remembered[part] });
   }
-  return next;
+  return withPlacedMarked(live, next);
 }
 
 /**

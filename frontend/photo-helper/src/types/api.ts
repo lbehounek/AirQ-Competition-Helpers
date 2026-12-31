@@ -81,6 +81,9 @@ export interface ApiPhoto {
    * (`returnSet2ToTray`). The map sync removes tray photos the map no longer
    * sends; this one was already placed on a sheet, so it must not be thrown away
    * for that. Cleared, like `flag`, when the photo is placed again.
+   *
+   * An undo that takes a map photo off a sheet sets it for the same reason
+   * (`withPlacedMarked`, 2026-12-31). The name stays, because it is stored.
    */
   returnedFromSet2?: boolean;
   /**

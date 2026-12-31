@@ -15,7 +15,7 @@
  * `mapSyncRules`, which uses this.
  */
 import { PM_PHOTO_ID_PREFIX, whereEditorHolds } from '@airq/shared-handoff';
-import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import type { ApiPhoto, ApiPhotoSession, CandidateFlag } from '../types/api';
 
 type Mode = ApiPhotoSession['mode'];
 type SetKey = 'set1' | 'set2';
@@ -44,6 +44,53 @@ export function withoutTrayKeys(photo: ApiPhoto): Omit<ApiPhoto, 'flag' | 'retur
  */
 export const wasOnSheet = (photo: ApiPhoto): boolean =>
   photo.keptOff !== undefined || photo.returnedFromSet2 === true;
+
+/** Ids of the photos on any sheet of either kind. */
+export const onAnySheet = (session: Pick<ApiPhotoSession, 'sets' | 'setsTrack' | 'setsTurning'>): ReadonlySet<string> =>
+  new Set([session.sets, session.setsTrack, session.setsTurning]
+    .flatMap(sets => [...(sets?.set1?.photos ?? []), ...(sets?.set2?.photos ?? [])]).map(p => p.id));
+
+/**
+ * The flag of a tray photo the map does not send any more. Its category came from the map or
+ * from the sheet it lay on. With `pick-turning` kept, the question before the PDF called it a
+ * turning point from the map for good, and nothing on the map could stop that.
+ */
+export const flagWhenUnsent = (flag: CandidateFlag | undefined): CandidateFlag | undefined =>
+  (flag === 'pick-turning' || flag === 'pick-track' ? 'pick' : flag);
+
+/**
+ * `next`, which an undo or a redo made of `live`, with every map photo in Candidates marked
+ * that is on a sheet in `live`, or that was on one before.
+ *
+ * WHY: they come back as they were before they were placed, so nothing said that they had
+ * been on a sheet. The map promises that such a photo stays here when it is un-picked or
+ * deleted there. After "Place on sheets", an un-pick and Ctrl+Z, the next look at the map
+ * took it for one that had only waited: it was gone without a word, and with it the last
+ * copy of its file (2026-12-31).
+ *
+ * Marked also while the map sends the photo: what is known here may be older than what the
+ * user has just done in the other window. The mark is the one of precision's set 2 and not
+ * `keptOff`, which says that the user does not want the photo on that kind of sheet. It
+ * silences the question before the PDF, and here nobody decided that.
+ *
+ * One the map is known not to send gets the flag of the sync, too. Otherwise the sync
+ * would change the photo, which ends the history, and nothing could be made again.
+ */
+export function withPlacedMarked(live: ApiPhotoSession, next: ApiPhotoSession): ApiPhotoSession {
+  if (!next.candidates) return next;
+  // Marked in `live`, because an undo of the next older step brings back a photo without it.
+  const placed = new Set([...onAnySheet(live), ...(live.candidates?.photos ?? []).filter(wasOnSheet).map(p => p.id)]);
+  const unsent = new Set((next.mapPicks ?? []).filter(m => !m.sent).map(m => m.photoId));
+  const photos = next.candidates.photos.map((photo): ApiPhoto => {
+    if (!photo.id.startsWith(PM_PHOTO_ID_PREFIX) || !(placed.has(photo.id) || wasOnSheet(photo))) return photo;
+    return {
+      ...photo,
+      ...(wasOnSheet(photo) ? {} : { returnedFromSet2: true }),
+      ...(unsent.has(photo.id) ? { flag: flagWhenUnsent(photo.flag) } : {}),
+    };
+  });
+  return { ...next, candidates: { photos } };
+}
 
 /**
  * What a removal from Candidates is about. The kind the map means the photo for, except
