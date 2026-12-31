@@ -126,6 +126,17 @@ async function contentOf(response: Response, onMove: () => void): Promise<ArrayB
 const asDataError = (error: unknown, failure: CourseDataFailure, path: string) =>
   error instanceof CourseDataError ? error : new CourseDataError(failure, path, error)
 
+/** Read a file and make something of it, with every failure as a `CourseDataError`; what `make` throws means damaged data. */
+export async function readAs<T>(read: ReadCourseData, path: string, make: (content: ArrayBuffer) => T | Promise<T>): Promise<T> {
+  const content = await read(path).catch((error: unknown) => { throw asDataError(error, 'unreachable', path) })
+  if (isHtml(content)) throw new CourseDataError('missing', path)
+  try {
+    return await make(content)
+  } catch (error) {
+    throw asDataError(error, 'damaged', path)
+  }
+}
+
 /** Both bytes every gzip file begins with. As a tile they would mean a class of lines that does not exist. */
 const isPacked = (bytes: Uint8Array) => bytes[0] === 0x1f && bytes[1] === 0x8b
 
@@ -166,21 +177,11 @@ export interface TileSource {
 
 /** The map data behind `read`. Rejects with a `CourseDataError` when the index cannot be read. */
 export async function createTileSource(read: ReadCourseData): Promise<TileSource> {
-  /** Read a file and make something of it, with every failure as a `CourseDataError`. */
-  const readAs = async <T>(path: string, make: (content: ArrayBuffer) => T | Promise<T>): Promise<T> => {
-    const content = await read(path).catch((error: unknown) => { throw asDataError(error, 'unreachable', path) })
-    if (isHtml(content)) throw new CourseDataError('missing', path)
-    try {
-      return await make(content)
-    } catch (error) {
-      throw asDataError(error, 'damaged', path)
-    }
-  }
-  const index = await readAs('index.json', parseIndex)
+  const index = await readAs(read, 'index.json', parseIndex)
   const networks = new Map(LAYERS.map((layer) => [layer, new Network()]))
   const loaded = new Map<string, Promise<void>>()
   let bytes = 0
-  const loadTile = (layer: Layer, name: string) => readAs(`${layer}/${name}.bin`, async (content) => {
+  const loadTile = (layer: Layer, name: string) => readAs(read, `${layer}/${name}.bin`, async (content) => {
     bytes += content.byteLength
     networks.get(layer)!.add(decodeTile(await unpacked(content)))
   })
