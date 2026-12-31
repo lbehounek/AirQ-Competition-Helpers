@@ -1,4 +1,4 @@
-import { isEditorSession, whereEditorHolds, type EditorHolding } from '@airq/shared-handoff'
+import { editorMayRestore, isEditorSession, whereEditorHolds, type EditorHolding } from '@airq/shared-handoff'
 import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage'
 
 /** Where Photo Editor has a photo; `none` = nowhere, `unknown` = could not be found out. */
@@ -21,7 +21,7 @@ export async function readEditorHolding(
   try {
     const read = await storage.readJSONResult<unknown>(competitionDir, 'session.json')
     if (read.status !== 'ok' || !isEditorSession(read.data)) return 'unknown'
-    return whereEditorHolds(read.data, photoId) ?? 'none'
+    return whereEditorHolds(read.data, photoId) ?? (editorMayRestore(read.data, photoId) ? 'removed' : 'none')
   } catch (err) {
     console.warn('[corridor session] the editor session could not be read', err)
     return 'unknown'
