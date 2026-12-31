@@ -194,6 +194,25 @@ describe('a competition opened while the list was held', () => {
     expect((await page.getIndex()).activeCompetitionId).toBe('comp-1760000000000-dddddd')
   })
 
+  // 2026-12-31: with A gone meanwhile, B took the place of the one the user had just made.
+  it.each(['created', 'opened from a file'] as const)('gives way to a competition %s here after another tab has deleted the one the list named', async (how) => {
+    await openWhileHeld()
+    const { competitions, ...rest } = JSON.parse(three)
+    await opfs.putText(INDEX, JSON.stringify({ ...rest, activeCompetitionId: C, competitions: competitions.filter((c: { id: string }) => c.id !== A) }))
+    const page = await newPage()
+    let id: string
+    if (how === 'created') ({ id } = await page.createCompetition('Zlín'))
+    else {
+      const [{ defaultLocks, storedList }, { initStorage }] = await Promise.all([import('../../../shared-project-file/src/places'), import('@airq/shared-storage')])
+      id = 'comp-1800000000000-eeeeee'
+      await opfs.putText(`competitions/${id}/session.json`, '{}')
+      await storedList(await initStorage(), defaultLocks).add({ ...entry(id, 'Zlín'), discipline: 'rally' })
+    }
+    expect((await page.getIndex()).activeCompetitionId).toBe(id)
+    await page.rename(C, 'Cheb 2027')
+    expect(await activeIn()).toBe(id)
+  })
+
   it('is not offered for cleaning up', async () => {
     await openWhileHeld()
     const old = { ...entry(B, 'Brno'), discipline: 'rally' as const, lastModified: '2020-01-01T00:00:00Z' }
