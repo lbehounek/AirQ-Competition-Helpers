@@ -2,15 +2,17 @@ import { Component, lazy, Suspense, useState, type ReactElement, type ReactNode 
 import { Box, Button, CircularProgress } from '@mui/material'
 import { Flight, Refresh } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
+import { readAirspaceChoice } from '../airspaceChoice/airspaceChoice'
+import { TOUCH, TOUCH_PX } from '../components/deviceShape'
 import type { AirspaceOnMapProps } from './AirspaceOnMap'
 
 // The areas, their patterns and their texts come with the first use; most competitions
 // have their course checked before anybody places a photo.
 const AirspaceOnMap = lazy(() => import('./AirspaceOnMap'))
 
-/** The button in the corner of the photo map. On a phone it is only its icon. */
-export function AirspaceMapButton({ icon, label, isOn = false, ...props }: {
-  icon: ReactElement; label: string; isOn?: boolean; disabled?: boolean; onClick?: (event: { currentTarget: HTMLElement }) => void
+/** A button in the corner of the photo map. On a phone it is only its icon, with `isIconOnly` always. */
+export function AirspaceMapButton({ icon, label, isOn = false, isIconOnly = false, ...props }: {
+  icon: ReactElement; label: string; isOn?: boolean; isIconOnly?: boolean; disabled?: boolean; onClick?: (event: { currentTarget: HTMLElement }) => void
   'aria-haspopup'?: 'dialog'; 'aria-expanded'?: boolean
 }) {
   return (
@@ -19,28 +21,33 @@ export function AirspaceMapButton({ icon, label, isOn = false, ...props }: {
       sx={{
         minWidth: 40, minHeight: 36, px: { xs: 1, sm: 1.5 }, fontSize: 13, boxShadow: 2,
         ...(!isOn && { bgcolor: '#fff', color: 'text.primary', borderColor: 'grey.300', '&:hover': { bgcolor: 'grey.100' }, '&.Mui-disabled': { bgcolor: '#fff' } }),
+        ...(isIconOnly && { px: 1 }),
+        [TOUCH]: { minWidth: TOUCH_PX, minHeight: TOUCH_PX },
         '& svg': { fontSize: 20 },
       }}
     >
       {icon}
-      <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' }, ml: 1 }}>{label}</Box>
+      {!isIconOnly && <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' }, ml: 1 }}>{label}</Box>}
     </Button>
   )
 }
 
 /**
- * Airspace on the photo map: off until somebody asks for it. Goes inside the map. It is only
- * on the screen, never on the print, which is made by a map of its own (utils/mapCapture.ts).
+ * Airspace on the photo map: off until somebody asks for it, here or in the drawing, and then
+ * remembered. Goes inside the map. It is only on the screen, never on the print, which is made
+ * by a map of its own (utils/mapCapture.ts).
  */
-export function PhotoMapAirspace(props: Omit<AirspaceOnMapProps, 'map'> & { map: AirspaceOnMapProps['map'] | null }) {
+export function PhotoMapAirspace(props: Omit<AirspaceOnMapProps, 'map' | 'opensPanel'> & { map: AirspaceOnMapProps['map'] | null }) {
   const { t } = useI18n()
-  const [isWanted, setWanted] = useState(false)
+  const [isAsked, setAsked] = useState(false)
+  const [isRemembered] = useState(() => (readAirspaceChoice() ?? []).length > 0)
+  const isWanted = isAsked || isRemembered
   const label = t('photo.map.airspace')
   const { map, onReload } = props
   return (
-    <Box sx={{ position: 'absolute', top: 12, left: 12, zIndex: 3 }}>
+    <>
       {!isWanted || !map ? (
-        <AirspaceMapButton icon={<Flight />} label={label} disabled={!map} onClick={() => setWanted(true)} />
+        <AirspaceMapButton icon={<Flight />} label={label} disabled={!map} onClick={() => setAsked(true)} />
       ) : (
         <FailureBoundary fallback={(
           // A tab from before a deploy: the part no longer exists under its old name.
@@ -49,11 +56,11 @@ export function PhotoMapAirspace(props: Omit<AirspaceOnMapProps, 'map'> & { map:
           </Button>
         )}>
           <Suspense fallback={<AirspaceMapButton icon={<CircularProgress size={18} color="inherit" />} label={label} disabled />}>
-            <AirspaceOnMap {...props} map={map} />
+            <AirspaceOnMap {...props} map={map} opensPanel={isAsked} />
           </Suspense>
         </FailureBoundary>
       )}
-    </Box>
+    </>
   )
 }
 

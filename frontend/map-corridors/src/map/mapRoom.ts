@@ -1,0 +1,65 @@
+/** A part of the map in pixels from its left upper corner. */
+export interface Room { left: number; top: number; right: number; bottom: number }
+
+/** Marks what lies over the map, with where it lies (Cover). */
+export const COVER = 'data-map-cover'
+/** Marks the area with the map and everything over it. */
+export const MAP_AREA = 'data-map-area'
+
+/** Where a cover lies: a column along the right edge, or something in a corner. */
+export type Cover = 'right' | 'top-left' | 'top-right' | 'bottom-left'
+/** Less than this must stay free, otherwise the covers are not avoided: there is nowhere to go. */
+const MIN_FREE = { width: 160, height: 110 }
+
+/** What covers the map now, of the given kinds. */
+const coversOf = (area: Element, kinds: readonly Cover[]): { cover: Cover; rect: DOMRect }[] =>
+  [...area.querySelectorAll(`[${COVER}]`)]
+    .map((element) => ({ cover: element.getAttribute(COVER) as Cover, rect: element.getBoundingClientRect() }))
+    .filter(({ cover, rect }) => kinds.includes(cover) && rect.width > 0 && rect.height > 0)
+
+/** The ways to stay clear of a cover. Something in a corner leaves free what is beside it, or what is above or below. */
+function waysAround(free: Room, cover: Cover, rect: Room): Room[] {
+  const left = { ...free, left: Math.max(free.left, rect.right) }, right = { ...free, right: Math.min(free.right, rect.left) }
+  if (cover === 'right') return [right]
+  const beside = cover === 'top-right' ? right : left
+  return [cover === 'bottom-left' ? { ...free, bottom: Math.min(free.bottom, rect.top) } : { ...free, top: Math.max(free.top, rect.bottom) }, beside]
+}
+
+/** The largest part of `whole` which is left beside the covers, given in the same coordinates. */
+export function roomBeside(whole: Room, covers: readonly { cover: Cover; rect: Room }[]): Room {
+  const rooms = covers.reduce<Room[]>((all, { cover, rect }) => all.flatMap((free) => waysAround(free, cover, rect)), [whole])
+    .filter(({ left, top, right, bottom }) => right - left >= MIN_FREE.width && bottom - top >= MIN_FREE.height)
+  const size = ({ left, top, right, bottom }: Room) => (right - left) * (bottom - top)
+  // None at all under an open list on a phone, which covers nearly the whole map.
+  return rooms.reduce<Room | null>((best, room) => (best && size(best) >= size(room) ? best : room), null) ?? whole
+}
+
+/** The area with the map and all its covers. */
+const areaOf = (container: HTMLElement): Element => container.closest(`[${MAP_AREA}]`) ?? container
+
+/** The part of the map that nothing covers, of the kinds that matter. */
+export function roomOf(container: HTMLElement, kinds: readonly Cover[] = ['right', 'top-left', 'top-right', 'bottom-left']): Room {
+  const { left, top, right, bottom } = container.getBoundingClientRect()
+  const free = roomBeside({ left, top, right, bottom }, coversOf(areaOf(container), kinds))
+  return { left: free.left - left, top: free.top - top, right: free.right - left, bottom: free.bottom - top }
+}
+
+/**
+ * Call `onChange` whenever a cover comes, goes or changes its size. Returns the way to stop.
+ * The size of the map itself is not watched here, the map library tells about that.
+ */
+export function watchCovers(container: HTMLElement, onChange: () => void): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {}
+  const area = areaOf(container)
+  const sizes = new ResizeObserver(onChange)
+  const observeAll = () => {
+    sizes.disconnect()
+    area.querySelectorAll(`[${COVER}]`).forEach((element) => sizes.observe(element))
+  }
+  // Only the elements directly over the map: the map library changes its own ones all the time.
+  const levels = new Set([area, container.closest('.map-surface') ?? area])
+  const comings = new MutationObserver(() => { observeAll(); onChange() })
+  levels.forEach((level) => comings.observe(level, { childList: true }))
+  observeAll()
+  return () => { sizes.disconnect(); comings.disconnect() }
+}

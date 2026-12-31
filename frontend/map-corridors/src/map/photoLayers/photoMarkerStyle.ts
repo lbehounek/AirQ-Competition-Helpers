@@ -98,11 +98,14 @@ export function photoMarkerDotStyle(s: {
  *
  *   • A fresh `{ zIndex: 2 }` literal per render would re-run that effect on
  *     every render; a shared constant makes the dep genuinely stable.
- *   • The un-raised case must stay `undefined` (never `{}`): today a pin that
- *     was once active keeps `zIndex: 2` in the DOM until unmount, and passing
- *     an empty object would not change that either — but passing `{ zIndex: 0 }`
- *     or similar WOULD change the stacking. Keep `undefined`; see PhotoMarkerPin.
+ *   • Every pin has a zIndex of its own: with none, a pin that was once raised
+ *     kept `zIndex: 2` until it was gone.
  * ────────────────────────────────────────────────────────────────────── */
+
+/** The names of the points of the course lie under all the pins, which have to be caught. */
+export const LABEL_MARKER_STYLE: CSSProperties = { zIndex: 0, pointerEvents: 'none' }
+
+export const PIN_MARKER_STYLE: CSSProperties = { zIndex: 1 }
 
 /** Raised above neighbouring pins — the active (popup open) or compare-selected pin. */
 export const RAISED_MARKER_STYLE: CSSProperties = { zIndex: 2 }

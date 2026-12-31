@@ -6,13 +6,13 @@
 //   • `offset` is never undefined (the "photo drifts off on zoom-out" bug),
 //   • MarkerDragHandle gets the TRUE anchor while <Marker> gets the live
 //     drag override,
-//   • `style` is the shared RAISED_MARKER_STYLE reference, or `undefined`.
+//   • `style` is the shared RAISED_MARKER_STYLE reference, or PIN_MARKER_STYLE.
 
 import { render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { markerRender, reactMapGlMock } from './mocks/reactMapGl'
 import { PhotoMarkerPin, type PhotoMarkerPinProps } from '../map/PhotoMarkerPin'
-import { RAISED_MARKER_STYLE } from '../map/photoLayers/photoMarkerStyle'
+import { PIN_MARKER_STYLE, RAISED_MARKER_STYLE } from '../map/photoLayers/photoMarkerStyle'
 import type { ClickMods, DragHandleConfig, EdgePanDragController } from '../map/useEdgePanDrag'
 
 vi.mock('react-map-gl/maplibre', async () => (await import('./mocks/reactMapGl')).reactMapGlMock)
@@ -138,13 +138,12 @@ describe('PhotoMarkerPin — style contract', () => {
     expect(markerRender.mock.calls.at(-1)![0].style).toBe(RAISED_MARKER_STYLE)
   })
 
-  it('hands <Marker> undefined (not {}) when neither active nor selected', () => {
-    // Documents react-map-gl's applyReactStyle early-return: a falsy style is
-    // ignored, so a once-raised pin keeps its zIndex until unmount. Passing `{}`
-    // instead would be an equally-inert but semantically different contract.
+  it('hands <Marker> the shared PIN_MARKER_STYLE when neither active nor selected', () => {
+    // react-map-gl ignores a falsy style, so a pin that was once raised stayed over the
+    // others until it was unmounted. A style of its own puts it back (2026-12-31).
     const { controller } = recordingController()
     render(<PhotoMarkerPin {...baseProps(controller)} />)
-    expect(markerRender.mock.calls.at(-1)![0].style).toBeUndefined()
+    expect(markerRender.mock.calls.at(-1)![0].style).toBe(PIN_MARKER_STYLE)
   })
 })
 

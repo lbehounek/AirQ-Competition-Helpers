@@ -54,6 +54,13 @@ import { useReload } from './session/useReload'
 import { useSaveEverything } from './session/useSaveEverything'
 import { useSaveStatus } from './session/useSaveStatus'
 import { DrawingMode } from './drawing'
+import { MAP_AREA } from './map/mapRoom'
+import { useOpenWindow } from './openWindow/useOpenWindow'
+import { usePhotoList } from './openWindow/usePhotoList'
+import { useTrayOpen } from './openWindow/useTrayOpen'
+import { PlacingBar } from './placing/PlacingBar'
+import { usePlacing } from './placing/usePlacing'
+import { useSmallScreen, useTouch } from './components/deviceShape'
 import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
 import { MapTools } from './components/MapTools'
 import { CourseChangeDialog } from './components/CourseChangeDialog'
@@ -198,10 +205,12 @@ function App({ recordedDiscipline = null }: AppProps) {
   // One reference for every no-GPS consumer below (preview lookup, provisional
   // pruning, the tray and the panel) so they don't each re-derive an array.
   const noGpsPhotos = session?.noGpsPhotos ?? EMPTY_NO_GPS
-  // Phase 13 — the active photo marker (its map popup is open). Lifted here
-  // from MapProviderView so both the map (marker glow) and the right-side
-  // PhotoListPanel (row highlight) read one source of truth. `null` = none.
-  const [activePhotoMarkerId, setActivePhotoMarkerId] = useState<string | null>(null)
+  // The one open window of the map: of a photo, a point, a sign or a photo being placed.
+  // Its photo is also highlighted in the list.
+  const openWindow = useOpenWindow()
+  const activePhotoMarkerId = openWindow.photo.id
+  const photoList = usePhotoList()
+  const tray = useTrayOpen(session?.noGpsTrayOpen ?? true, persistNoGpsTrayOpen)
   const [isAnswerSheetOpen, setAnswerSheetOpen] = useState(false)
   // User feedback 2026-05-17: the X badge on every photo row deletes
   // without confirmation. The new rename pencil sits adjacent and a
@@ -335,9 +344,11 @@ function App({ recordedDiscipline = null }: AppProps) {
     rememberSourceDir,
     onTrouble: importCounts.noteTrouble,
   })
+  // Optional calls: the drawing has another map, and then there is none of this kind.
+  const showImported = useCallback((photos: readonly PhotoMarker[]) => mapRef.current?.showEverything?.(photos), [])
   const { importProgress, importPhotos, isImportingPhotos, whenPhotosImported } = usePhotoImport({
     storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage: setSnack,
-    onTrouble: importCounts.noteTrouble,
+    onTrouble: importCounts.noteTrouble, onImported: showImported,
   })
 
   const saveEverything = useSaveEverything({
@@ -479,8 +490,8 @@ function App({ recordedDiscipline = null }: AppProps) {
     handlePhotoReject,
     handlePhotoSetFlag,
     handleCompareResolve,
-  } = useMarkerEdits(persistMarkers)
-  const groundMarkerProps = useGroundMarkerProps(groundMarkers, persistGroundMarkers)
+  } = useMarkerEdits(persistMarkers, openWindow.point)
+  const groundMarkerProps = useGroundMarkerProps(groundMarkers, persistGroundMarkers, openWindow.sign)
 
   // Set/clear the set1↔set2 break from the panel's "Set 2 starts at" selector.
   // The selector passes the chosen ROUTE turning point's waypoint name (e.g.
@@ -525,9 +536,17 @@ function App({ recordedDiscipline = null }: AppProps) {
    * below. They exist purely so the two memo boundaries see unchanged props
    * when App re-renders for something neither of them reads (snack, import
    * progress, dialogs, the drop-hint overlay). */
+  const { openFromList, close: closeWindow } = openWindow
+  const { makeRoom, comeBack } = photoList
   const handlePhotoListMarkerClick = useCallback((markerId: string) => {
     mapRef.current?.flyToPhotoMarker(markerId)
-  }, [])
+    openFromList(markerId)
+    makeRoom()
+  }, [openFromList, makeRoom])
+  const handleBackToList = useCallback(() => {
+    closeWindow()
+    comeBack()
+  }, [closeWindow, comeBack])
   // Shared by PhotoListPanel AND NoGpsTray — this was two identical lambdas.
   const handleRequestDeletePhoto = useCallback((photoId: string) => {
     setPendingDeletePhoto(photoId)
@@ -553,7 +572,19 @@ function App({ recordedDiscipline = null }: AppProps) {
     handleProvisionalDrag,
     handleProvisionalCancel,
     handleProvisionalCommit,
-  } = useProvisionalPlacement({ noGpsPhotos, placeNoGpsPhoto, mapRef, showMessage: setSnack })
+  } = useProvisionalPlacement({ window: openWindow.pin, noGpsPhotos, placeNoGpsPhoto, mapRef, showMessage: setSnack })
+  const placing = usePlacing({
+    window: openWindow.placing, noGpsPhotos, mapRef, placePhoto: handleNoGpsPhotoPlaced,
+    addPoint: handleMarkerAdd, addSign: groundMarkerProps.onGroundMarkerAdd, openPhoto: openWindow.photo.show,
+  })
+  // A pin that has to be dragged is for a mouse, and its window needs room beside it.
+  const isTouch = useTouch(), isSmall = useSmallScreen(), usesCrosshair = isTouch || isSmall
+  const { startPhoto: startPlacingPhoto } = placing
+  const handlePlaceFromList = useCallback((photoId: string) => {
+    if (!usesCrosshair) return handleNoGpsPhotoClick(photoId)
+    startPlacingPhoto(photoId)
+    makeRoom()
+  }, [usesCrosshair, handleNoGpsPhotoClick, startPlacingPhoto, makeRoom])
 
   /** Route a drop or a file selection to the route and photo imports. */
   const importFiles = useCallback(async (files: File[]): Promise<void> => {
@@ -656,6 +687,10 @@ function App({ recordedDiscipline = null }: AppProps) {
   const isEmpty = session !== null && !isLoading && !loadError && !drawing && routeLoading === null && importProgress === null
     && !session.geojson && !session.drawingDraft && markers.length + noGpsPhotos.length + groundMarkers.length === 0
 
+  // Where the unfinished drawing is, for a map with no course to show yet.
+  const draftPoints = session?.drawingDraft?.points
+  const draftPlaces = useMemo(() => draftPoints?.map(({ at }) => at), [draftPoints])
+
   // Compared shallowly by the memo boundary of MapProviderView, so it must keep its
   // identity until the course changes.
   const geojsonOverlays = useMemo(
@@ -693,8 +728,10 @@ function App({ recordedDiscipline = null }: AppProps) {
           loading={isLoading}
           onFiles={importFiles}
           fileInputRef={fileInputRef}
-          onDraw={openDrawing}
-          drawWhat={session?.drawingDraft ? 'continue' : session?.geojson ? 'edit' : 'draw'}
+          // Not to come back to a window, or to the crosshair, after the drawing.
+          onDraw={() => { closeWindow(); openDrawing() }}
+          drawWhat={session?.geojson ? 'edit' : 'draw'}
+          onPlace={placing.start}
           onLoadSample={sampleAvailable ? loadSample : undefined}
           mapStyleId={mapStyleId}
           onMapStyleChange={handleMapStyleChange}
@@ -733,8 +770,19 @@ function App({ recordedDiscipline = null }: AppProps) {
         <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw', position: 'relative' }}>
           {importProgress && importProgress.total > 0 && <ImportProgressBar progress={importProgress} />}
           <Box
-            sx={{ height: '100%', width: '100vw', position: 'relative' }}
-            {...dropHandlers}
+            sx={{ height: '100%', width: '100vw', position: 'relative', display: 'flex' }}
+            {...dropHandlers} {...{ [MAP_AREA]: '' }}
+          >
+          {/* The map with everything over it. On a phone held sideways the photo list stands beside it. */}
+          <Box
+            className="map-surface"
+            sx={{
+              flex: 1, minWidth: 0, height: '100%', position: 'relative',
+              // The logo of the map maker is in the left corner and must never be covered (100 px and its margins).
+              '& .maplibregl-ctrl-attrib, & .mapboxgl-ctrl-attrib': { fontSize: 11, maxWidth: { xs: 'calc(100vw - 124px)', sm: 'none' } },
+              // The pins must not catch a finger that moves the map under the crosshair.
+              ...(placing.placed && { '& .maplibregl-marker, & .mapboxgl-marker': { pointerEvents: 'none' } }),
+            }}
           >
             {backendAvailable === false && (
               <Box sx={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 20 }}>
@@ -818,7 +866,13 @@ function App({ recordedDiscipline = null }: AppProps) {
               setBreakWaypointCoord={setBreakWaypointCoord}
               onNoGpsPhotoPlaced={handleNoGpsPhotoPlaced}
               activePhotoMarkerId={activePhotoMarkerId}
-              onActivePhotoMarkerChange={setActivePhotoMarkerId}
+              onActivePhotoMarkerChange={openWindow.photo.show}
+              onBackToList={openWindow.isFromList ? handleBackToList : undefined}
+              onMapClick={openWindow.closeByMapClick}
+              isPlacing={placing.placed !== null}
+              onPhotoRename={handlePhotoRename}
+              onPhotoDelete={handleRequestDeletePhoto}
+              draft={draftPlaces}
               onPhotoPreview={handleOpenPhotoPreview}
               onCompareVariants={handleCompareVariants}
               provisionalPlacement={provisionalPlacement}
@@ -828,18 +882,23 @@ function App({ recordedDiscipline = null }: AppProps) {
               onReload={handleReload}
             />
             {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. */}
-            <NoGpsTray
+            {placing.placed ? (
+              <PlacingBar placed={placing.placed} onPlace={placing.place} onCancel={placing.cancel} />
+            ) : <NoGpsTray
               photos={noGpsPhotos}
-              open={session?.noGpsTrayOpen ?? true}
-              onToggleOpen={() => { void persistNoGpsTrayOpen(!(session?.noGpsTrayOpen ?? true)) }}
+              open={tray.isOpen}
+              onToggleOpen={tray.toggle}
               storage={storage}
               photosDir={photosDir}
               onPhotoDelete={handleRequestDeletePhoto}
               onPreview={handleOpenPhotoPreview}
-            />
+              onPlace={placing.startPhoto}
+            />}
+            </>)}
+          </Box>
             {/* Phase 7 — right-side photo list panel. Auto-hides when there
                 are no imported photos (KML-only sessions look unchanged). */}
-            <PhotoListPanel
+            {!drawing && <PhotoListPanel
               markers={markers}
               noGpsPhotos={noGpsPhotos}
               storage={storage}
@@ -847,7 +906,7 @@ function App({ recordedDiscipline = null }: AppProps) {
               onMarkerClick={handlePhotoListMarkerClick}
               activePhotoId={activePhotoId}
               onPhotoSetFlag={handlePhotoSetFlag}
-              onNoGpsPhotoClick={handleNoGpsPhotoClick}
+              onNoGpsPhotoClick={handlePlaceFromList}
               onSendToEditor={competitionId ? handleSendToEditor : undefined}
               sending={isLeaving}
               onPhotoDelete={handleRequestDeletePhoto}
@@ -862,8 +921,9 @@ function App({ recordedDiscipline = null }: AppProps) {
               // "Set 2 starts at" selector — the sole way to set the break.
               // Omitted for precision so the selector is hidden.
               onSetBreakChange={effectiveDiscipline === 'precision' ? undefined : handleSetBreakChange}
-            />
-            </>)}
+              isOpen={photoList.isOpen}
+              onOpenChange={photoList.setOpen}
+            />}
           </Box>
         </Container>
       </Box>
@@ -935,7 +995,7 @@ function App({ recordedDiscipline = null }: AppProps) {
       <TourOffer
         // It sits where the messages and the photos without GPS appear, and on a
         // phone it would cover them. Whoever has those has already started.
-        open={tourOffered && !drawing && !undo && !session?.drawingDraft && snack === null && noGpsPhotos.length === 0}
+        open={tourOffered && !drawing && !undo && !session?.drawingDraft && snack === null && noGpsPhotos.length === 0 && !openWindow.isOpen}
         locale={locale}
         onStart={() => startTour('auto')}
         onClose={dismissTourOffer}

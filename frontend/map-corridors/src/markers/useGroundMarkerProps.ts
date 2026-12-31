@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { DEFAULT_GROUND_MARKER_TYPE, type GroundMarker, type GroundMarkerType } from '@airq/shared-route-core'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
 import type { GroundMarkerCallbacks } from '../map/MapProviderView'
+import type { WindowOf } from '../openWindow/useOpenWindow'
 import { reportGroundSign, reportMarkerAdded } from '../usageReports'
 
 /**
@@ -15,15 +16,16 @@ import { reportGroundSign, reportMarkerAdded } from '../usageReports'
 export function useGroundMarkerProps(
   groundMarkers: readonly GroundMarker[],
   persistGroundMarkers: CorridorSessionStore['setGroundMarkers'],
+  window: WindowOf,
 ): GroundMarkerCallbacks {
-  const [activeGroundMarkerId, setActiveGroundMarkerId] = useState<string | null>(null)
+  const { id: activeGroundMarkerId, show: setActiveGroundMarkerId, closeFor } = window
 
   const onGroundMarkerAdd = useCallback((lng: number, lat: number) => {
     const id = `gm-${Math.random().toString(36).slice(2)}`
     persistGroundMarkers(prev => [...prev, { id, lng, lat, type: DEFAULT_GROUND_MARKER_TYPE }])
     reportMarkerAdded('ground')
     setActiveGroundMarkerId(id)
-  }, [persistGroundMarkers])
+  }, [persistGroundMarkers, setActiveGroundMarkerId])
 
   const onGroundMarkerDragEnd = useCallback((id: string, lng: number, lat: number) => {
     persistGroundMarkers(prev => prev.map(gm => gm.id === id ? { ...gm, lng, lat } : gm))
@@ -36,8 +38,8 @@ export function useGroundMarkerProps(
 
   const onGroundMarkerDelete = useCallback((id: string) => {
     persistGroundMarkers(prev => prev.filter(gm => gm.id !== id))
-    setActiveGroundMarkerId(current => current === id ? null : current)
-  }, [persistGroundMarkers])
+    closeFor(id)
+  }, [persistGroundMarkers, closeFor])
 
   return useMemo(() => ({
     groundMarkers,
@@ -47,5 +49,5 @@ export function useGroundMarkerProps(
     onGroundMarkerClick: setActiveGroundMarkerId,
     onGroundMarkerTypeChange,
     onGroundMarkerDelete,
-  }), [groundMarkers, activeGroundMarkerId, onGroundMarkerAdd, onGroundMarkerDragEnd, onGroundMarkerTypeChange, onGroundMarkerDelete])
+  }), [groundMarkers, activeGroundMarkerId, setActiveGroundMarkerId, onGroundMarkerAdd, onGroundMarkerDragEnd, onGroundMarkerTypeChange, onGroundMarkerDelete])
 }

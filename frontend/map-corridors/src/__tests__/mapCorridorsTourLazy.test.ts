@@ -61,7 +61,8 @@ describe('mapCorridorsTour — lazy driver.js', () => {
     expect(state.driverEvaluated).toBe(true);
 
     const cfg = captured as Config;
-    expect(cfg.steps).toEqual(tour.buildTourSteps(t));
+    expect(cfg.steps).toEqual(tour.buildTourSteps(t, { isTouch: false, isOnScreen: () => false }));
+    expect(cfg.steps).toHaveLength(1);
     expect(cfg.nextBtnText).toBe('app.tour.next');
     expect(cfg.prevBtnText).toBe('app.tour.prev');
     expect(cfg.doneBtnText).toBe('app.tour.done');

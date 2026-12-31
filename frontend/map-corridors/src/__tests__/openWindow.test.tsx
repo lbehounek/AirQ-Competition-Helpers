@@ -1,0 +1,116 @@
+// 2026-12-31: the windows of a photo and of a sign lay over the course together, and Esc closed neither.
+
+import { act, cleanup, fireEvent, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useOpenWindow } from '../openWindow/useOpenWindow'
+import { usePhotoList } from '../openWindow/usePhotoList'
+import { useTrayOpen } from '../openWindow/useTrayOpen'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const start = () => renderHook(() => useOpenWindow()).result
+
+describe('the open window of the photo map', () => {
+  it('is only one', () => {
+    const windows = start()
+    act(() => windows.current.photo.show('p1'))
+    act(() => windows.current.sign.show('s1'))
+    expect([windows.current.photo.id, windows.current.sign.id]).toEqual([null, 's1'])
+  })
+
+  it('is not closed by a window that is no longer open', () => {
+    const windows = start()
+    act(() => windows.current.sign.show('s1'))
+    act(() => { windows.current.photo.show(null); windows.current.sign.closeFor('another') })
+    expect(windows.current.sign.id).toBe('s1')
+    act(() => windows.current.sign.closeFor('s1'))
+    expect(windows.current.isOpen).toBe(false)
+  })
+
+  it('closes with Esc, unless something over it has used the key', () => {
+    const windows = start()
+    act(() => windows.current.point.show('m1'))
+    const used = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true })
+    used.preventDefault()
+    act(() => { document.body.dispatchEvent(used) })
+    expect(windows.current.point.id).toBe('m1')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(windows.current.point.id).toBeNull()
+  })
+
+  it('closes with a click on the map, but placing goes on', () => {
+    const windows = start()
+    act(() => windows.current.photo.show('p1'))
+    act(() => windows.current.closeByMapClick())
+    expect(windows.current.isOpen).toBe(false)
+    act(() => windows.current.placing.show('sign'))
+    act(() => windows.current.closeByMapClick())
+    expect(windows.current.placing.id).toBe('sign')
+  })
+
+  it('knows the way back to the list only for the photo opened there', () => {
+    const windows = start()
+    act(() => windows.current.openFromList('p1'))
+    expect([windows.current.photo.id, windows.current.isFromList]).toEqual(['p1', true])
+    act(() => windows.current.photo.show('p2'))
+    expect(windows.current.isFromList).toBe(false)
+  })
+
+  it('has functions that stay the same, because they are props of the memoized map', () => {
+    const windows = start(), before = windows.current
+    act(() => windows.current.photo.show('p1'))
+    expect(windows.current.photo.show).toBe(before.photo.show)
+    expect(windows.current.sign.closeFor).toBe(before.sign.closeFor)
+    expect(windows.current.closeByMapClick).toBe(before.closeByMapClick)
+  })
+})
+
+/** A window of this size, for the media queries. */
+const stubScreen = (width: number, height: number) => vi.stubGlobal('matchMedia', (media: string) => ({
+  matches: media.split(',').some((one) => [...one.matchAll(/\((min|max)-(width|height): ([\d.]+)px\)/g)]
+    .every(([, limit, side, px]) => (limit === 'min' ? 1 : -1) * ((side === 'width' ? width : height) - Number(px)) >= 0)),
+  media, addEventListener() {}, removeEventListener() {},
+}))
+
+describe('the photo list', () => {
+  it('is folded on an upright phone, makes room for a photo and comes back after it', () => {
+    stubScreen(390, 844)
+    const list = renderHook(() => usePhotoList()).result
+    expect(list.current.isOpen).toBe(false)
+    act(() => list.current.setOpen(true))
+    act(() => list.current.makeRoom())
+    expect(list.current.isOpen).toBe(false)
+    act(() => list.current.comeBack())
+    expect(list.current.isOpen).toBe(true)
+  })
+
+  it.each([[844, 390], [1366, 768]])('stays open beside a map in a window of %i x %i', (width, height) => {
+    stubScreen(width, height)
+    const list = renderHook(() => usePhotoList()).result
+    act(() => list.current.makeRoom())
+    expect(list.current.isOpen).toBe(true)
+    act(() => list.current.setOpen(false))
+    expect(list.current.isOpen).toBe(false)
+  })
+})
+
+describe('the photos without GPS over the map', () => {
+  it.each([[844, 390], [320, 568]])('are folded in a window of %i x %i, and what is done there is not stored', (width, height) => {
+    stubScreen(width, height)
+    const store = vi.fn()
+    const tray = renderHook(() => useTrayOpen(true, store)).result
+    expect(tray.current.isOpen).toBe(false)
+    act(() => tray.current.toggle())
+    expect(tray.current.isOpen).toBe(true)
+    expect(store).not.toHaveBeenCalled()
+  })
+
+  it('are as they were left elsewhere', () => {
+    stubScreen(390, 844)
+    const store = vi.fn()
+    const tray = renderHook(() => useTrayOpen(true, store)).result
+    expect(tray.current.isOpen).toBe(true)
+    act(() => tray.current.toggle())
+    expect(store).toHaveBeenCalledWith(false)
+  })
+})

@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { applyPhotoFlag, assignLabel, type PhotoFlag } from '@airq/shared-route-core'
 import type { PhotoLabel } from '@airq/shared-discipline'
 import { countBucket, track } from '@airq/shared-usage'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
+import type { WindowOf } from '../openWindow/useOpenWindow'
 import { resolveVariantFlags } from '../photoVariants/resolveVariantFlags'
 import { reportMarkerAdded, reportPhotoFlagged } from '../usageReports'
 
@@ -10,8 +11,8 @@ import { reportMarkerAdded, reportPhotoFlagged } from '../usageReports'
  * Edits of the photos and points on the map, and which point is open. Every handler
  * is stable: they are props of the memoized map and photo panel.
  */
-export function useMarkerEdits(persistMarkers: CorridorSessionStore['setMarkers']) {
-  const [activeMarkerId, setActiveMarkerId] = useState<string | null>(null)
+export function useMarkerEdits(persistMarkers: CorridorSessionStore['setMarkers'], window: WindowOf) {
+  const { id: activeMarkerId, show: setActiveMarkerId, closeFor } = window
 
   // Phase 5 photo-popup action handlers. `flag` lives on PhotoMarker as
   // an intermediate until Phase 8 moves the source of truth to
@@ -67,7 +68,7 @@ export function useMarkerEdits(persistMarkers: CorridorSessionStore['setMarkers'
     persistMarkers(prev => [...prev, { id, lng, lat, name: '' }])
     reportMarkerAdded('photo')
     setActiveMarkerId(id)
-  }, [persistMarkers])
+  }, [persistMarkers, setActiveMarkerId])
 
   const handleMarkerDragEnd = useCallback((id: string, lng: number, lat: number) => {
     persistMarkers(prev => prev.map(m => m.id === id ? { ...m, lng, lat } : m))
@@ -79,8 +80,8 @@ export function useMarkerEdits(persistMarkers: CorridorSessionStore['setMarkers'
 
   const handleMarkerDelete = useCallback((id: string) => {
     persistMarkers(prev => prev.filter(m => m.id !== id))
-    setActiveMarkerId(current => current === id ? null : current)
-  }, [persistMarkers])
+    closeFor(id)
+  }, [persistMarkers, closeFor])
 
   const handleMarkerLabelChange = useCallback((id: string, label: PhotoLabel) => {
     const now = new Date().toISOString()

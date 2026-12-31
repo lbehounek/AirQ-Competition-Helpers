@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import type { PhotoMarker } from '@airq/shared-route-core'
 import type { DirectoryHandle, StorageInterface } from '@airq/shared-storage'
 import type { AppMessage } from '../components/MessageSnackbar'
 import { useI18n } from '../contexts/I18nContext'
@@ -15,13 +16,13 @@ import type { ImportedPhoto } from './types'
  * progress of all queued batches. The result of each batch goes to `showMessage`,
  * which has to be stable. `onTrouble` is called when a file was not imported, which the
  * user has to read. Not when photos were only not saved: saving is tried again and has a
- * message of its own.
+ * message of its own. `onImported` gets the new photos that have a place on the map.
  */
-export function usePhotoImport({ storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage, onTrouble }:
+export function usePhotoImport({ storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage, onTrouble, onImported }:
   Pick<CorridorSessionStore, 'storage' | 'photosDir' | 'getExistingContentHashes' | 'commitImportedPhotos'>
-  & { showMessage: (message: AppMessage) => void; onTrouble: () => void },
+  & { showMessage: (message: AppMessage) => void; onTrouble: () => void; onImported: (photos: readonly PhotoMarker[]) => void },
 ) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   // Drives the LinearProgress bar; null = idle.
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   // One serialized import queue per mounted App. Lazy `useState` initializer
@@ -85,7 +86,9 @@ export function usePhotoImport({ storage, photosDir, getExistingContentHashes, c
         commit: recordImportedPhotos,
       })
       reportPhotoImport(result)
-      showMessage(importMessage(result, files.length, t))
+      showMessage(importMessage(result, files.length, t, locale))
+      const { markers } = toSessionPhotos(result.ok)
+      if (markers.length > 0) onImported(markers)
       if (result.failed.length > 0) onTrouble()
     } catch (err) {
       // importPhotosToStorage shouldn't throw — per-file failures land in
@@ -101,7 +104,7 @@ export function usePhotoImport({ storage, photosDir, getExistingContentHashes, c
     // and clears it only once EVERY queued batch has drained. Clearing it here
     // would blank the bar the moment the first of two queued imports finished,
     // leaving the second running with no visible feedback at all.
-  }, [t, recordImportedPhotos, getExistingContentHashes, showMessage, onTrouble])
+  }, [t, locale, recordImportedPhotos, getExistingContentHashes, showMessage, onTrouble, onImported])
 
   /**
    * Entry point for every photo import (drag-drop, file picker, bundled sample).

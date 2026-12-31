@@ -5,53 +5,41 @@
       "next": "Next",
       "prev": "Back",
       "done": "Got it",
-      "welcome": {
-        "title": "Welcome to Course and photos",
-        "body": "A quick tour of how to get your photos from the map into the printable answer sheets. You can replay it anytime from the ? button."
-      },
       "draw": {
-        "title": "1. Draw the course",
-        "body": "Click the map: SP, turning points, FP. For each leg, choose whether it goes straight or along a road, railway or river. You can change the course here at any time."
+        "title": "Draw the course",
+        "body": "Click the map: SP, turning points, FP. For each leg, choose whether it goes straight or along a road, railway or river.",
+        "bodyTouch": "Tap the map: SP, turning points, FP. For each leg, choose whether it goes straight or along a road, railway or river."
       },
       "import": {
-        "title": "2. Or load it, and add photos",
-        "body": "Use this button to choose a KML/GPX route and your JPG/PNG photos, or drag them straight onto the map. Photos with GPS land on the map; photos without GPS go to the \"No GPS\" tray. Re-dropping the same file is skipped automatically."
+        "title": "Or load it, and add photos",
+        "body": "Choose a KML/GPX route and your JPG/PNG photos, or drag them straight onto the map. Photos with GPS appear in their places. Click a photo to say what it shows.",
+        "bodyTouch": "Choose a KML/GPX route and your JPG/PNG photos. Photos with GPS appear in their places. Tap a photo to say what it shows."
       },
       "nogps": {
-        "title": "3. Photos without GPS",
-        "body": "A photo with no GPS data appears in the \"No GPS\" tray. Drag it from the tray onto its real location on the map (or click its row to drop a movable pin) — that gives it a position. Until you place it, it won't transfer to the Photo Editor."
-      },
-      "categorize": {
-        "title": "4. Sort your photos",
-        "body": "Click a photo on the map to open its popup: mark it as a Track photo (blue), a Turning-point photo (purple), Neutral, or Reject it. They group in the list on the right — drag a row between the two pick groups to switch track ↔ turning without reopening the popup."
-      },
-      "labels": {
-        "title": "5. Answer-sheet labels",
-        "body": "In the same photo popup you can assign the answer-sheet label (A, B, …) used for scoring. A label already used elsewhere is disabled; click the current one again to clear it."
-      },
-      "compare": {
-        "title": "6. Compare variants",
-        "body": "Have several shots of the same point? Ctrl/Cmd-click them (or Shift-click a range) in the photo list, then \"Compare variants\" to view them side by side and pick the best — the winner is kept, the rest are rejected."
-      },
-      "split": {
-        "title": "7. Split the sets (rally)",
-        "body": "In the photo list, use \"Set 2 starts at\" to pick the route turning point where the answer sheet changes to page 2. Track photos from that TP on go to Set 2, the rest to Set 1. Turning-point photos are split by their name, for example \"TP4\"; check their order inside the set in the editor. Precision is a single sheet, so this is hidden."
-      },
-      "maptools": {
-        "title": "8. Map tools",
-        "body": "Switch the base map (Streets / Satellite), drag a photo or ground marker onto the map, double-click a marker for a full-resolution preview, drag a marker to move the subject pin, and open \"Answer sheet\", \"Print Map\" or \"Export KML\" from the toolbar. The printed map and the exported KML carry each photo's name, so renaming a photo in the list (or giving it an answer-sheet label) is what makes the export readable."
+        "title": "Photos without GPS",
+        "body": "Drag them to where they were taken. A photo that is not on the map does not go to the Photo Editor.",
+        "bodyTouch": "Tap a photo and place it on the map. A photo that is not on the map does not go to the Photo Editor."
       },
       "keyboard": {
-        "title": "9. Move the map with the keyboard",
-        "body": "Arrow keys pan the map. Hold Shift (or Ctrl) and press ← / → to rotate, ↑ / ↓ to tilt — the same controls as Google Earth. Page Up / Page Down or + / − zoom, N faces north, U looks straight down, and R resets the view. Hold a key to keep moving. The keys work wherever you last clicked, and never interrupt typing in a text field."
+        "title": "The keyboard moves the map, too",
+        "body": "Arrow keys pan the map, + and − zoom. With Shift the arrows rotate and tilt it, N turns it back to the north."
       },
       "send": {
-        "title": "10. Send to the Photo Editor",
-        "body": "When your selection is ready, send it to the Photo Editor — the sets arrive pre-filled, ready to fine-tune and export to PDF. Unplaced No-GPS photos won't transfer (the panel warns you)."
+        "title": "Send them to the Photo Editor",
+        "body": "The chosen photos arrive there sorted into sheets, ready to be adjusted and printed."
       },
       "help": {
-        "title": "Replay anytime",
-        "body": "Open this tour again whenever you need it from this ? button."
+        "title": "The tour again at any time",
+        "body": "This button starts it."
+      },
+      "photos": {
+        "title": "Choose the photos",
+        "body": "Click a photo, say whether it is a track or a turning-point photo, and give it a letter for the answer sheet. To compare several shots of one place, click them with Ctrl.",
+        "bodyTouch": "Tap a photo, say whether it is a track or a turning-point photo, and give it a letter for the answer sheet."
+      },
+      "results": {
+        "title": "The results",
+        "body": "Here are the answer sheet, the printed map and the KML export."
       }
     },
     "selectKml": "Select KML or photos",
@@ -75,14 +63,13 @@
     "loadSample": "Load sample",
     "loadSampleFailed": "Couldn't load the sample competition.",
     "sampleName": "SAMPLE – {{label}}",
-    "courseWarnings": "Check the following before you print the map:",
-    "unnamedCompetition": "Competition"
+    "unnamedCompetition": "Competition",
+    "placePoint": "Place on the map: photo",
+    "placeSign": "Place on the map: ground marker"
   },
   "photo": {
     "import": {
       "progress": "Importing {{done}} of {{total}} photos…",
-      "success": "Imported {{count}} photos",
-      "successOne": "Imported 1 photo",
       "partial": "Imported {{ok}} of {{total}}.",
       "noCompetition": "Open a competition from the start page before importing photos",
       "duplicatesSkipped": "({{count}} duplicate(s) skipped)",
@@ -97,6 +84,15 @@
         "unsupported": "Not a JPG or PNG photo, nor a KML or GPX route:",
         "storage": "Cannot be saved, check the free space:",
         "read": "The file cannot be opened, try copying it to the computer:"
+      },
+      "onMap": {
+        "one": "{{count}} photo on the map",
+        "other": "{{count}} photos on the map"
+      },
+      "andNoGps": ", {{count}} without GPS",
+      "noGps": {
+        "one": "{{count}} photo without GPS",
+        "other": "{{count}} photos without GPS"
       }
     },
     "popup": {
@@ -108,19 +104,22 @@
       "label": "Label",
       "labelSet": "Set label",
       "labelUsed": "Already used",
-      "labelRejected": "A rejected photo has no label. First return it to the selected or neutral ones."
+      "labelRejected": "A rejected photo has no label. First return it to the selected or neutral ones.",
+      "enlarge": "Enlarge the photo",
+      "kind": "What the photo shows"
     },
     "map": {
       "airspace": "Airspace",
       "airspaceFailed": "Airspace did not load. Save and reload",
-      "resetNorth": "Reset map to north",
       "resetNorthTooltip": "Reset map to north (N)",
       "comparePill": "Compare these photos side-by-side",
       "compareAction": "Compare",
       "replaced": "The chosen map cannot be loaded now. You see another one instead.",
       "blank": "The base map did not load, you are probably offline. The course and the photos are fine.",
       "retry": "Try again",
-      "retrying": "Trying…"
+      "retrying": "Trying…",
+      "showAll": "Show the whole course",
+      "showAllPhotos": "Show all photos"
     },
     "preview": {
       "title": "Photo",
@@ -133,7 +132,8 @@
       "dragHint": "Drag onto the map to place",
       "expand": "Show no-GPS photos",
       "collapse": "Hide no-GPS photos",
-      "placeFailed": "Failed to place photo"
+      "placeFailed": "Failed to place photo",
+      "tapHint": "Tap to place"
     },
     "list": {
       "title": "Photos",
@@ -153,7 +153,10 @@
       "compareSelected": "Compare variants ({{count}})",
       "compareLimitTip": "At most {{max}} variants can be compared at once",
       "clearSelection": "Clear selection",
-      "noGpsNotPlaced": "No-GPS photos ({{count}}) aren't on the map yet — drag them onto the map or they won't transfer to the Photo Editor."
+      "noGpsNotPlaced": "No-GPS photos ({{count}}) aren't on the map yet — drag them onto the map or they won't transfer to the Photo Editor.",
+      "back": "Back to the list",
+      "more": "More options: {{name}}",
+      "noGpsNotPlacedTouch": "No-GPS photos ({{count}}) aren't on the map yet. Tap them and place them, or they won't transfer to the Photo Editor."
     },
     "compare": {
       "title": "Compare variants",
@@ -179,7 +182,9 @@
     },
     "renameTooltip": "Rename photo",
     "renamePlaceholder": "e.g. TP1",
-    "renameSaveAria": "Save name"
+    "renameSaveAria": "Save name",
+    "rename": "Rename",
+    "renameSave": "Save"
   },
   "groundPopup": {
     "type": "Marker type"
@@ -221,7 +226,9 @@
     "cancel": "Cancel",
     "distance": "Distance from previous TP: {{nm}} NM",
     "outside": "Outside corridors",
-    "label": "Label"
+    "label": "Label",
+    "pointTitle": "Photo place",
+    "clearLabel": "Clear the label"
   },
   "sheet": {
     "photoLabel": "Photo label",
@@ -340,7 +347,8 @@
     "empty": {
       "title": "Start with the course",
       "text": "Draw it on the map, or upload a finished KML or GPX file.",
-      "file": "Upload course from a file"
+      "file": "Upload course from a file",
+      "fileShort": "Load a file"
     },
     "draft": {
       "new": "You have an unfinished course.",
@@ -451,5 +459,33 @@
       "titleGone": "A sheet title in the editor says {{mention}}, which is no longer in the course.",
       "splitLost": "Set 2 started at {{name}}, which is gone. Choose the start again."
     }
+  },
+  "placing": {
+    "place": "Place here",
+    "photo": {
+      "title": "Placing a photo",
+      "text": "Move the map until the cross is where the photo {{name}} was taken."
+    },
+    "point": {
+      "title": "Placing a photo",
+      "text": "Move the map until the cross is on the place of the photo."
+    },
+    "sign": {
+      "title": "Placing a ground marker",
+      "text": "Move the map until the cross is on the place of the ground marker."
+    }
+  },
+  "courseWarnings": {
+    "details": "Details",
+    "hide": "Hide",
+    "noGates": {
+      "one": "The file has no gate at 1 point, so its position is approximate.",
+      "other": "The file has no gates at {{count}} points, so their positions are approximate."
+    },
+    "check": {
+      "one": "Check 1 thing before you print the map.",
+      "other": "Check {{count}} things before you print the map."
+    },
+    "noGateLines": "{{names}}: no gate line found within {{limit}} m that crosses the track. The points are on the track nearest to their labels, so they are only as accurate as the labels."
   }
 }

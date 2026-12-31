@@ -1,10 +1,12 @@
-import { Alert, Box, CircularProgress, Typography, useMediaQuery } from '@mui/material'
+import { Alert, Box, CircularProgress, useMediaQuery } from '@mui/material'
 import { Draw } from '@mui/icons-material'
-import { courseWarningText, type CourseWarning } from '@airq/shared-route-core'
+import type { CourseWarning } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
 import type { CourseUndo } from '../routeImport/useCourseChange'
 import type { RouteNotice } from '../routeImport/useRouteImport'
 import { CourseUndoNotice, DraftNotice } from './CourseNotices'
+import { CourseWarnings } from './CourseWarnings'
+import { warningsSummary } from './courseWarningTexts'
 import type { Notice } from './notices'
 import { NoticeStack } from './NoticeStack'
 import { UNDO_TEXTS } from './undoTexts'
@@ -27,7 +29,7 @@ const LOW_WINDOW = '(max-height: 640px)'
 
 /** The banners above the map about its course: a file being loaded, what happened, what is missing, what can go on. */
 export function MapBanners({ loading, notice, onCloseNotice, warnings, onCloseWarnings, undo, draft }: MapBannersProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const isLow = useMediaQuery(LOW_WINDOW)
   const notices: Notice[] = []
   if (loading !== null) {
@@ -40,20 +42,14 @@ export function MapBanners({ loading, notice, onCloseNotice, warnings, onCloseWa
   if (notice) {
     notices.push({
       id: 'route', severity: notice.severity, text: notice.text,
-      node: <Alert severity={notice.severity} onClose={onCloseNotice} sx={{ borderRadius: 0, overflowWrap: 'anywhere' }} data-testid="route-notice">{notice.text}</Alert>,
+      node: <Alert severity={notice.severity} onClose={onCloseNotice} closeText={t('course.undo.close')} sx={{ borderRadius: 0, overflowWrap: 'anywhere' }} data-testid="route-notice">{notice.text}</Alert>,
     })
   }
   if (warnings.length > 0) {
     notices.push({
-      id: 'warnings', severity: 'warning', text: t('app.courseWarnings'),
-      node: (
-        <Alert severity="warning" onClose={onCloseWarnings} sx={{ borderRadius: 0, alignItems: 'flex-start' }} data-testid="course-warnings">
-          <Typography variant="subtitle2" component="div">{t('app.courseWarnings')}</Typography>
-          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-            {warnings.map((w, i) => <li key={i}>{courseWarningText(t, w)}</li>)}
-          </Box>
-        </Alert>
-      ),
+      id: 'warnings', severity: 'warning', text: warningsSummary(t, locale, warnings),
+      // Another course has other warnings, which begin folded again.
+      node: <CourseWarnings key={JSON.stringify(warnings)} warnings={warnings} isOpenedByStack={isLow} onClose={onCloseWarnings} />,
     })
   }
   if (undo) {
