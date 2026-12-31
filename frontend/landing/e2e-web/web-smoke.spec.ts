@@ -56,7 +56,7 @@ async function watch(page: Page, baseURL: string): Promise<Watch> {
       seen.lostReports++
       return route.abort('addressunreachable')
     }
-    if (/\/tile\//.test(url)) seen.tiles.push(url)
+    if (/\/(tile|maptiles)\//.test(url)) seen.tiles.push(url)
     await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG })
   })
 
