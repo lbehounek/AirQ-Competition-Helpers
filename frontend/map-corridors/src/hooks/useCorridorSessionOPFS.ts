@@ -198,7 +198,7 @@ export type CorridorsSession = {
    * See docs/photo-map-culling/set-split-suggestion-plan.md.
    */
   setBreakWaypointName?: string | null
-  /** What the current course was drawn from. Absent for a course from a file; see drawingFields.ts. */
+  /** What the current course was drawn from. A course from a file has one only once rules were set for it (`isReadFromCourse`); see drawingFields.ts. */
   drawing?: CourseDrawing | null
   /** A drawing that is not applied yet, saved while the user draws. */
   drawingDraft?: CourseDrawing | null

@@ -175,19 +175,25 @@ describe('a course from a file, opened for editing', () => {
     expect(screen.queryByTestId('course-undo')).toBeNull()
   })
 
+  /** A drawn course with no leg marked as chosen, opened for editing. */
+  const openDrawn = async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await openDrawing()
+    await use({ ...DRAFT, legs: DRAFT.legs.map(({ chosen: _, ...leg }) => leg) } as SettledDrawing)
+    return openDrawing()
+  }
+  const STRAIGHT = { along: 'straight', points: [] } as const
+
   // Found by a review on 2026-12-31: the choice was forgotten, and a suggestion could replace the leg later.
   it('keeps that a leg was chosen, at once and without an unfinished change', async () => {
-    await putCompetition(RED)
-    await openApp()
-    const before = await storedSession(), { initial, onDraft, onClose } = await openDrawing()
-    const { along, line } = initial.legs[1]
-    const chosen = chooseWay(initial, 1, { along, points: line })
+    const { initial, onDraft, onClose } = await openDrawn(), before = await storedSession()
+    const chosen = chooseWay(initial, 1, STRAIGHT)
     await act(async () => { expect(await onDraft(chosen)).toBe(true) })
     const now = await storedSession()
-    expect(now.drawing!.legs.map((leg) => leg.chosen)).toEqual(initial.legs.map((_, i) => (i === 1 ? true : undefined)))
+    expect(now.drawing!.legs.map((leg) => leg.chosen)).toEqual([undefined, true])
     expect(now.drawingDraft).toBeUndefined()
     expect(now.geojson).toEqual(before.geojson)
-    expect(await storedOriginal()).toBe(RED)
 
     // A step and its undo leave the choice where it is, and no unfinished change either.
     await act(async () => { await onDraft(moved(chosen, 2, 0.01)) })
@@ -199,14 +205,20 @@ describe('a course from a file, opened for editing', () => {
     expect((await openDrawing()).initial.legs[1].chosen).toBe(true)
   })
   it('keeps the choice also when the drawing is used right after it', async () => {
-    await putCompetition(RED)
-    await openApp()
-    const { initial } = await openDrawing(), { along, line } = initial.legs[1]
-    expect((await use(chooseWay(initial, 1, { along, points: line })))()).toBe('done')
+    const { initial } = await openDrawn()
+    expect((await use(chooseWay(initial, 1, STRAIGHT)))()).toBe('done')
     const now = await storedSession()
     expect(now.drawing?.legs[1].chosen).toBe(true)
     expect(now.drawingDraft).toBeUndefined()
-    expect(await storedOriginal()).toBe(RED)
+  })
+  it('writes nothing for a leg of the file, which no suggestion replaces anyway', async () => {
+    await putCompetition(RED)
+    await openApp()
+    const before = await storedText(), { initial, onDraft } = await openDrawing(), { along, line } = initial.legs[1]
+    await act(async () => { await onDraft(chooseWay(initial, 1, { along, points: line })) })
+    await act(async () => { await onDraft(chooseWay(initial, 1, STRAIGHT)) })
+    expect(JSON.parse((await storedText())!).drawing).toBeUndefined()
+    expect(await storedText()).toBe(before)
   })
 
   // Found by a review on 2026-12-31: one failed read of the file took it away for good, and a
@@ -457,6 +469,46 @@ describe('a file over drawn work', () => {
     await confirm()
     await choose(kmlFile('RED.kml'))
     expect(await asked()).toContain('Trať nakreslenou v aplikaci nahradí jiná.')
+  })
+  // Found by a review on 2026-12-31: rules or a chosen leg turned the course of a file into one drawn in the app.
+  it.each(['a file', 'a file the app has written'] as const)('is asked nothing over %s for which only rules were set', async (what) => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await openDrawing()
+    await use(DRAFT)
+    // Such a file declares its legs, like a course that was drawn here.
+    const { drawing: _, ...asFile } = await storedSession()
+    cleanup()
+    if (what === 'a file') await putCompetition(RED)
+    else await putCompetition(null, asFile)
+    await openApp()
+    const { initial } = await openDrawing()
+    await use({ ...initial, rules: { kind: 'fai', discipline: 'rally' } } as SettledDrawing)
+    expect((await storedSession()).drawing!.rules).not.toBeNull()
+    await choose(kmlFile('RED_SC.kml'))
+    await screen.findByTestId('course-undo')
+    expect(isAsking()).toBe(false)
+    expect(namesOf(await storedSession())).toContain('SC 01')
+
+    // Back again, it is still a course from a file.
+    await click(/Vrátit předchozí trať/)
+    await settle()
+    await choose(kmlFile('RED_SC.kml'))
+    await settle(100)
+    expect(isAsking()).toBe(false)
+  })
+  it('asks also over a drawn course of straight legs that has come back', async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await openDrawing()
+    await use(DRAFT)
+    for (const next of [/Vrátit předchozí trať/, null]) {
+      await choose(kmlFile('RED_SC.kml'))
+      expect(await asked()).toContain('Trať nakreslenou v aplikaci nahradí jiná.')
+      await confirm()
+      if (next) await click(next)
+      await settle()
+    }
   })
 
   it('closes the drawing it has replaced, and only then', async () => {

@@ -336,7 +336,10 @@ the session of the map, rally.
 - **New rules alone** store only `drawing` and `drawingDraft` (`saveDrawing`). The course and
   its original KML are neither read nor written, so an unreadable file cannot get lost.
 - **Choosing the way a leg has already** changes only the mark `chosen` of the leg. It is stored
-  the same way and at once, without a draft: there is no unfinished change to remind of.
+  the same way and at once, without a draft: there is no unfinished change to remind of. For a
+  leg of a file nothing is stored, because no suggestion replaces it.
+- **A `drawing` does not mean a drawn course:** one from a file gets it with its first rules.
+  `isReadFromCourse` tells the two apart, and only a drawn one is announced as lost.
 - **The start of set 2 is a name,** so it is mapped to the new name of its point, under precision
   as well, where nothing shows it. A name that says no point of the replaced course is dropped:
   the new course may have such a point, and set 2 would start there by itself.

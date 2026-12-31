@@ -6,7 +6,7 @@ import {
   type ComputedRoute, type CourseChanges, type DisciplineConfig,
 } from '@airq/shared-route-core'
 import type { Discipline } from '@airq/shared-discipline'
-import type { CourseDrawing } from '@airq/shared-route-network'
+import { isReadFromCourse, type CourseDrawing } from '@airq/shared-route-network'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
 import { drawingOfSession, storedCourse } from './currentCourse'
 
@@ -63,7 +63,8 @@ export function courseQuestion({ candidate, session, hasOriginalKml, discipline,
   const question: CourseQuestion = {
     source, hasCourse,
     replaces: {
-      drawing: source === 'file' && Boolean(session.drawing),
+      // The course of a file has a drawing as well once rules were set for it. It was not drawn.
+      drawing: source === 'file' && Boolean(session.drawing && !isReadFromCourse(session.drawing)),
       // Applying a draft is what it was made for.
       draft: source !== 'drawing' && Boolean(session.drawingDraft) && session.drawingDraft !== candidate.knownDraft,
     },

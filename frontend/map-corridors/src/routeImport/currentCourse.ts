@@ -1,5 +1,5 @@
 import { buildCourseMatcher, computeRoute, type DisciplineConfig, type StoredCourse } from '@airq/shared-route-core'
-import { courseChecksum, drawingFromCourse, EMPTY_DRAWING, isSameCourse, type CourseDrawing } from '@airq/shared-route-network'
+import { courseChecksum, drawingFromCourse, EMPTY_DRAWING, isKept, isSameCourse, type CourseDrawing } from '@airq/shared-route-network'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
 
 type Stored = Pick<CorridorsSession, 'geojson' | 'exactPoints' | 'leftSegments' | 'rightSegments' | 'drawing' | 'drawingDraft'>
@@ -39,11 +39,12 @@ export const isSameWork = (a: CourseDrawing, b: CourseDrawing): boolean =>
   isSameCourse(a, b) && JSON.stringify(a.rules) === JSON.stringify(b.rules)
 
 /**
- * Whether two drawings are the same in everything worth storing: the work, and the legs the
- * user has chosen himself, which a suggestion has to leave alone also the next time.
+ * Whether two drawings are the same in everything worth storing: the work, and the legs a
+ * suggestion has to leave alone also the next time. Those of a file it leaves alone anyway,
+ * so choosing one of them again is nothing to store.
  */
 export const isSameDrawing = (a: CourseDrawing, b: CourseDrawing): boolean =>
-  isSameWork(a, b) && a.legs.every(({ chosen }, i) => chosen === b.legs[i].chosen)
+  isSameWork(a, b) && a.legs.every((leg, i) => isKept(leg) === isKept(b.legs[i]))
 
 /**
  * The stored draft when it holds something else than `used`, the drawing that is being made

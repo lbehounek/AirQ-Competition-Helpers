@@ -46,11 +46,22 @@ export function drawingFromCourse({ geojson, waypoints, warnings }: ComputedCour
   return {
     version: 1,
     course,
-    points: waypoints.map((waypoint, i) => ({ id: `${course}-${i}`, at: placeOf(waypoint), name: waypoint.name })),
+    points: waypoints.map((waypoint, i) => ({ id: idOf(course, i), at: placeOf(waypoint), name: waypoint.name })),
     legs,
     rules: null,
     dataVersion: null,
   }
 }
+
+/** The id of point `i` of a course that was read; `course` is its checksum. */
+const idOf = (course: string | null, i: number) => `${course}-${i}`
+
+/**
+ * Whether the course of a drawing was read from a file, and the drawing made of it afterwards:
+ * its points have the ids `drawingFromCourse` gives those of this very course. A course made
+ * from a drawing has another checksum than whatever that drawing began with. The legs cannot
+ * tell: a KML the application has written declares them as well.
+ */
+export const isReadFromCourse = ({ course, points }: CourseDrawing): boolean => points.every(({ id }, i) => id === idOf(course, i))
 
 const placeOf = ({ coord: [lng, lat] }: { readonly coord: LngLat }): LngLat => [lng, lat]

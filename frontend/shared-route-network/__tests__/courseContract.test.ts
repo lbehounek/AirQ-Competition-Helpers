@@ -10,7 +10,7 @@ import { buildCourseMatcher, computeRoute, corridorConfig } from '../../shared-r
 import { findNamedPoints } from '../../shared-route-core/src/corridors/preciseCorridor'
 import { isTpGatePerpendicular } from '../../shared-route-core/src/corridors/segments'
 import {
-  chooseWay, courseChecksum, declaredCourse, declaredLegs, drawingFromCourse, drawingToGeojson, insertPoint, isCoursePointName, isSameCourse,
+  chooseWay, courseChecksum, declaredCourse, declaredLegs, drawingFromCourse, drawingToGeojson, insertPoint, isCoursePointName, isReadFromCourse, isSameCourse,
   keepAllStraight, LEG_PROPERTY, movePoint, OSM_CREDIT, pointNames, removePoint, setScenic, settled, type CourseDrawing, type LngLat,
 } from '../src/index.ts'
 import { along, bent } from './support/drawings.ts'
@@ -56,6 +56,11 @@ describe.each(FILES)('%s opened for drawing', (file) => {
     expect(drawing.legs.flatMap(({ scenic }, i) => (scenic ? [`${names[i]}→${names[i + 1]}`] : []))).toEqual(open)
   })
   it('gives the same ids every time', () => { expect(drawingFromCourse(COURSES[file])).toEqual(drawing) })
+  // 2026-12-31: rules set for the course of a file made it look like one drawn in the application.
+  it('is told from a course made from a drawing, also when nothing of it was changed', () => {
+    expect(isReadFromCourse({ ...drawing, rules: { kind: 'fai', discipline: 'rally' } })).toBe(true)
+    expect(isReadFromCourse({ ...drawing, course: courseChecksum(apply(drawing, file).geojson) })).toBe(false)
+  })
   it('becomes a course with the same waypoints, gates and other points', () => {
     const { geojson: now, leftOutLines } = apply(drawing, file)
     expect(gates(now)).toBe(gates(geojson) - uselessGates)

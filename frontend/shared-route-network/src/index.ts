@@ -41,5 +41,5 @@ export { creditOf, OSM_CREDIT } from './course/credits.ts'
 // Between a drawing and the course the application computes from.
 export { courseChecksum } from './course/checksum.ts'
 export { declaredCourse, declaredLegs, LEG_PROPERTY, type DeclaredLeg } from './course/declaredLegs.ts'
-export { drawingFromCourse, type ComputedCourse } from './course/fromCourse.ts'
+export { drawingFromCourse, isReadFromCourse, type ComputedCourse } from './course/fromCourse.ts'
 export { drawingToGeojson, type CourseFromDrawing, type ReplacedCourse } from './course/toGeojson.ts'
