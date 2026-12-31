@@ -129,7 +129,8 @@ async function readFacts<Dir>(
   try {
     const route = await storage.readJSONResult<{ updatedAt?: unknown } | null>(await openSubdir('corridors'), 'session.json');
     if (route.status === 'ok') routeChangedAt = Date.parse(String(route.data?.updatedAt));
-    isDated = route.status !== 'unreadable';
+    // A file with just `null` tells no more than a damaged one; Windows sees it the same way.
+    isDated = route.status === 'missing' || (route.status === 'ok' && route.data !== null);
   } catch (e) {
     // Without the folder the competition was never opened on the map.
     isDated = (e as { name?: string } | null)?.name === 'NotFoundError';
