@@ -26,6 +26,16 @@ export function drawingOfSession(session: Stored, config: DisciplineConfig): Cou
   }
 }
 
+/**
+ * What is stored with a course from a file: nothing, unless rules for checking the course were
+ * set. They say how the competition is flown, not where, so another file must not switch the
+ * check off without a word (2026-12-31).
+ */
+export function drawingOfFile(route: Stored, rules: CourseDrawing['rules'] | undefined, config: DisciplineConfig): CourseDrawing | null {
+  const drawing = rules ? drawingOfSession(route, config) : null
+  return drawing && rules ? { ...drawing, rules } : null
+}
+
 /** A new drawing beside a course from which nothing can be taken over. */
 export const newDrawingBeside = (geojson: CorridorsSession['geojson']): CourseDrawing =>
   (geojson ? { ...EMPTY_DRAWING, course: courseChecksum(geojson) } : EMPTY_DRAWING)

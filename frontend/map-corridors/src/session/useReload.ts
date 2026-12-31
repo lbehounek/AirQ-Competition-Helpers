@@ -34,6 +34,9 @@ export function useReload({ save }: { save: () => Promise<boolean> }) {
         window.location.reload()
         // While the page goes away, the message about it stays.
         await new Promise((resolve) => { limit.current = setTimeout(resolve, GOING_MS) })
+        // The loading may only be slow. Without this it would take the page away later, in the
+        // middle of work the user has been told he can go on with.
+        window.stop()
       }
       running.current = null
       setReloading(false)

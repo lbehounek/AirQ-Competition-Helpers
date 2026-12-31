@@ -340,6 +340,8 @@ the session of the map, rally.
   leg of a file nothing is stored, because no suggestion replaces it.
 - **A `drawing` does not mean a drawn course:** one from a file gets it with its first rules.
   `isReadFromCourse` tells the two apart, and only a drawn one is announced as lost.
+- **Rules outlive the course:** a file loaded over a course with rules keeps them (`drawingOfFile`),
+  so the check is not switched off without a word.
 - **The start of set 2 is a name,** so it is mapped to the new name of its point, under precision
   as well, where nothing shows it. A name that says no point of the replaced course is dropped:
   the new course may have such a point, and set 2 would start there by itself.

@@ -9,7 +9,7 @@ import {
 import { useSerialQueue } from '../hooks/useSerialQueue'
 import { readSheetTitles } from '../session/editorTitles'
 import { drawingOfCourse } from '../hooks/drawingFields'
-import { draftBeside } from './currentCourse'
+import { draftBeside, drawingOfFile } from './currentCourse'
 import { courseQuestion, isSameQuestion, needsAnswer, type CourseAnswer, type CourseCandidate, type CourseQuestion } from './courseQuestion'
 
 /**
@@ -108,7 +108,8 @@ export function useCourseChange({
     }
     let renamed: PhotoRenames = {}
     const outcome = await commitRoute(candidate.route, candidate.originalKml, {
-      drawing: candidate.drawing, draft, split,
+      drawing: candidate.source === 'file' ? drawingOfFile(candidate.route, session.drawing?.rules, config) : candidate.drawing,
+      draft, split,
       renames: back ? reverseRenames(back.renames) : changes && agreed?.answer.renames ? renamePatch(changes.photoNames) : {},
       onRenamed: (applied) => { renamed = applied },
     })

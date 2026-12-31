@@ -489,6 +489,8 @@ describe('a file over drawn work', () => {
     await screen.findByTestId('course-undo')
     expect(isAsking()).toBe(false)
     expect(namesOf(await storedSession())).toContain('SC 01')
+    // The check was switched off without a word (2026-12-31).
+    expect((await storedSession()).drawing!.rules).toEqual({ kind: 'fai', discipline: 'rally' })
 
     // Back again, it is still a course from a file.
     await click(/Vrátit předchozí trať/)
@@ -496,6 +498,11 @@ describe('a file over drawn work', () => {
     await choose(kmlFile('RED_SC.kml'))
     await settle(100)
     expect(isAsking()).toBe(false)
+    // Nor is the course of the new file one drawn in the app, although it keeps the rules.
+    await choose(kmlFile('RED.kml'))
+    await settle(100)
+    expect(isAsking()).toBe(false)
+    expect((await storedSession()).drawing!.rules).toEqual({ kind: 'fai', discipline: 'rally' })
   })
   it('asks also over a drawn course of straight legs that has come back', async () => {
     await putCompetition(null, { drawingDraft: DRAFT })
