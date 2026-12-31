@@ -26,6 +26,9 @@ export function useLeaving({ save, navigateTo, troubles }: {
   // Set once the user has chosen to leave without saving, so the browser does
   // not ask the same question again (see the `beforeunload` effect in App.tsx).
   const leavingUnsavedRef = useRef(false)
+  // `troubles` before the first try. Kept while the question after a failed save is open:
+  // it covers the message, so that has not been read when saving works on another try.
+  const knownTroublesRef = useRef<number | null>(null)
 
   /**
    * Save, then leave. When saving fails, stay and ask: the editor would open
@@ -34,8 +37,9 @@ export function useLeaving({ save, navigateTo, troubles }: {
    */
   const leaveFor = useCallback(async (target: LeaveTarget) => {
     setLeavingTo(target)
-    const known = troubles()
+    const known = knownTroublesRef.current ?? troubles()
     const saved = await save()
+    knownTroublesRef.current = saved ? null : known
     // Reset even when navigating: the browser may restore this very page from its
     // back/forward cache, and the buttons must work then.
     setLeavingTo(null)
@@ -47,6 +51,7 @@ export function useLeaving({ save, navigateTo, troubles }: {
   const unsavedChoices = leaveTarget && {
     onStay: () => {
       reportLeaveChoice('stay')
+      knownTroublesRef.current = null
       setLeaveTarget(null)
     },
     onRetry: () => {

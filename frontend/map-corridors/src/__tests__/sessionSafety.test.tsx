@@ -19,7 +19,7 @@
  * the map canvas and the photo panels, whose callbacks the tests call directly,
  * and the decoding of image files, which jsdom cannot do.
  */
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
@@ -712,6 +712,39 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
 
     await click(name)
     await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  it('stays for the refused route also after a failed save has worked on the second try (2026-12-31)', async () => {
+    await openMap()
+    refuseWrite = (n) => n.startsWith('original-kml') || n === 'session.json'
+    const release = await startRouteImport()
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await click(/^Foto editor$/)
+    await release()
+    const question = await screen.findByRole('dialog')
+    refuseWrite = () => false
+    await act(async () => { fireEvent.click(within(question).getByRole('button', { name: /Uložit znovu/ })) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/)
+    expect(navigateToApp).not.toHaveBeenCalled()
+
+    await click(/^Foto editor$/)
+    await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1))
+  })
+
+  it('does not stay for photos that leaving itself has saved (2026-12-31)', async () => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    let refusals = 1
+    refuseWrite = (n) => n === 'session.json' && refusals-- > 0
+    await click(/^Foto editor$/)
+    await act(async () => { decoded() })
+    await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1))
+    expect(refusals).toBeLessThan(1)
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
   })
 
   it('waits for a route dropped while it was waiting for photos (2026-12-31)', async () => {

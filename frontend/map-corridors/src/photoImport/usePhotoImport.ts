@@ -13,11 +13,13 @@ import type { ImportedPhoto } from './types'
 /**
  * Import of photos into the open competition, one batch after another, with the
  * progress of all queued batches. The result of each batch goes to `showMessage`,
- * which has to be stable.
+ * which has to be stable. `onTrouble` is called when a file was not imported, which the
+ * user has to read. Not when photos were only not saved: saving is tried again and has a
+ * message of its own.
  */
-export function usePhotoImport({ storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage }:
+export function usePhotoImport({ storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage, onTrouble }:
   Pick<CorridorSessionStore, 'storage' | 'photosDir' | 'getExistingContentHashes' | 'commitImportedPhotos'>
-  & { showMessage: (message: AppMessage) => void },
+  & { showMessage: (message: AppMessage) => void; onTrouble: () => void },
 ) {
   const { t } = useI18n()
   // Drives the LinearProgress bar; null = idle.
@@ -84,6 +86,7 @@ export function usePhotoImport({ storage, photosDir, getExistingContentHashes, c
       })
       reportPhotoImport(result)
       showMessage(importMessage(result, files.length, t))
+      if (result.failed.length > 0) onTrouble()
     } catch (err) {
       // importPhotosToStorage shouldn't throw — per-file failures land in
       // result.failed. A top-level throw means something foundational broke
@@ -92,12 +95,13 @@ export function usePhotoImport({ storage, photosDir, getExistingContentHashes, c
       // and the batches the user dropped behind this one must still import.
       console.error('photo import failed:', err)
       showMessage({ severity: 'error', text: err instanceof Error ? err.message : String(err) })
+      onTrouble()
     }
     // No `finally { setImportProgress(null) }` any more — the queue owns the bar
     // and clears it only once EVERY queued batch has drained. Clearing it here
     // would blank the bar the moment the first of two queued imports finished,
     // leaving the second running with no visible feedback at all.
-  }, [t, recordImportedPhotos, getExistingContentHashes, showMessage])
+  }, [t, recordImportedPhotos, getExistingContentHashes, showMessage, onTrouble])
 
   /**
    * Entry point for every photo import (drag-drop, file picker, bundled sample).

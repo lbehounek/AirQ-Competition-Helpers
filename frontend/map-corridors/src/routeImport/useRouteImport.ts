@@ -16,7 +16,7 @@ export type RouteNotice = Pick<AppMessage, 'severity' | 'text'>
  * Load a route file, and compute the route again when its rules change. Holds what the
  * user is told about it: the file being loaded, the outcome, and the course warnings.
  * `rememberSourceDir` is called with the file of every route that was loaded, `onTrouble`
- * whenever a file was refused or not used, which the user has to read.
+ * whenever a file or a part of it was not loaded, which the user has to read.
  */
 export function useRouteImport({
   geojson, discipline, use1NmAfterSp, config, commitRoute, setComputedData, rememberSourceDir, onTrouble,
@@ -94,8 +94,8 @@ export function useRouteImport({
         ...(ignoredNames ? [t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames })] : []),
         ...(prepared.ignoredPins > 0 ? [t('route.ignoredPins', { name: file.name, count: prepared.ignoredPins })] : []),
       ]
-      if (ignoredNames) onTrouble()
       if (notices.length > 0) {
+        onTrouble()
         setRouteNotice({ severity: ignoredNames ? 'warning' : 'info', text: notices.join(' ') })
       }
       return outcome === 'saved'

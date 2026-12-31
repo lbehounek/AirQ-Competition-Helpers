@@ -356,10 +356,6 @@ function App({ recordedDiscipline = null }: AppProps) {
   const importsStartedRef = useRef(0)
   const importTroublesRef = useRef(0)
   const noteImportTrouble = useCallback(() => { importTroublesRef.current += 1 }, [])
-  const showImportMessage = useCallback((message: AppMessage) => {
-    setSnack(message)
-    if (message.severity === 'error' || message.severity === 'warning') noteImportTrouble()
-  }, [noteImportTrouble])
 
   const {
     importRoute, whenRouteImported, routeLoading, routeNotice, setRouteNotice, courseWarnings, dismissWarnings,
@@ -374,7 +370,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     onTrouble: noteImportTrouble,
   })
   const { importProgress, importPhotos, whenPhotosImported } = usePhotoImport({
-    storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage: showImportMessage,
+    storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage: setSnack, onTrouble: noteImportTrouble,
   })
 
   const saveEverything = useSaveEverything({
@@ -622,6 +618,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         files.push(new File([bytes], f.name, { type: f.type }))
       }
       const { kml, image } = classifyFiles(files)
+      importsStartedRef.current += 1
       const [routeLoaded] = await Promise.all([
         kml.length > 0 ? importRoute(kml) : true,
         importPhotos(image),
