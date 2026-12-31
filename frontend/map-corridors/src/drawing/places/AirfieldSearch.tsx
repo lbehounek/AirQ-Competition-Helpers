@@ -67,7 +67,11 @@ function AirfieldField({ readData, onFound, onClose }: Props & { onClose: () => 
   return (
     <Paper
       {...{ [OVER_MAP]: '' }} elevation={3} role="search"
-      sx={{ position: 'absolute', top: 8, left: 50, width: 300, maxWidth: 'calc(100% - 58px)', zIndex: 4, display: 'flex', alignItems: 'center', p: 0.5, [TOUCH]: { left: FINGER_PX + 16 }, [SMALL_MAP]: { left: 8, right: 8, width: 'auto', maxWidth: 'none' } }}
+      sx={{
+        position: 'absolute', top: 8, left: 50, width: 300, maxWidth: 'calc(100% - 58px)', zIndex: 4, display: 'flex', alignItems: 'center', p: 0.5, [TOUCH]: { left: FINGER_PX + 16 },
+        // Under the choice of the map, and for a finger beside the column of the zoom.
+        [SMALL_MAP]: { top: 60, left: 8, right: 8, width: 'auto', maxWidth: 'none', [TOUCH]: { left: FINGER_PX + 16 } },
+      }}
     >
       <Autocomplete<Airfield>
         fullWidth openOnFocus autoHighlight size="small" options={found} filterOptions={(options) => options} getOptionLabel={airfieldLabel} loading={!file && !failure}
@@ -81,7 +85,9 @@ function AirfieldField({ readData, onFound, onClose }: Props & { onClose: () => 
         getOptionKey={({ at }) => at.join()} isOptionEqualToValue={(one, other) => one.at === other.at}
         inputValue={typed} onInputChange={(_event, value) => setTyped(value)} clearOnBlur={false} value={chosen} onChange={(_event, airfield) => { setChosen(airfield); onFound(airfield) }}
         onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}
-        popupIcon={null} clearText={t('find.clear')}
+        popupIcon={null}
+        // One cross is enough, the one that closes; the text is selected with every focus, so typing replaces it.
+        sx={{ '& .MuiAutocomplete-clearIndicator': { display: 'none' }, '& .MuiInputBase-root.MuiInputBase-root': { pr: 0 } }}
         renderOption={({ key, ...option }, { name, also, code, kind }) => (
           <Stack component="li" key={key} {...option} direction="row" spacing={1} sx={{ alignItems: 'center', '&&': { minHeight: FINGER_PX }, '& svg': { color: 'text.secondary', fontSize: 20 } }}>
             {KIND_ICON[kind]}
