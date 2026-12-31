@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { courseDataReader, createTileSource, encodeTile, hasDataAt, LAYERS, type CourseDataError, type LngLat } from '../src/index.ts'
 
 const tile = encodeTile([{ kind: 1, points: Int32Array.from([1_501_000, 5_001_000, 1_512_300, 5_004_700]) }])
@@ -69,5 +69,74 @@ describe('the map data', () => {
   })
   it('hold no layer the check of the web bundle would refuse', () => {
     expect(LAYERS.filter((layer) => /track|gpx|photo/i.test(layer))).toEqual([])
+  })
+})
+
+// 2026-12-31: a server that accepted the request and never answered left the search waiting for ever.
+describe('a request that hangs', () => {
+  afterEach(() => { vi.useRealTimers() })
+  /** A reader whose answers the test gives by hand: `parts` sends bytes, null ends the file. */
+  function byHand() {
+    vi.useFakeTimers()
+    const sent = new Map<string, { signal: AbortSignal; answer: () => (part: Uint8Array | null) => void }>()
+    const read = courseDataReader('data', (url, { signal }) => new Promise<Response>((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason as Error))
+      sent.set(url, {
+        signal,
+        answer: () => {
+          let push!: (part: Uint8Array | null) => void
+          resolve(new Response(new ReadableStream({ start: (stream) => { push = (part) => { if (part) stream.enqueue(part); else stream.close() } } })))
+          return push
+        },
+      })
+    }), 1000)
+    const outcomeOf = (path: string) => {
+      const outcome = { is: 'waiting' }
+      void failureOf(read(path)).then((failure) => { outcome.is = failure })
+      return outcome
+    }
+    return { sent, outcomeOf }
+  }
+
+  it('without an answer is given up, and the connection with it', async () => {
+    const { sent, outcomeOf } = byHand(), outcome = outcomeOf('a.bin')
+    await vi.advanceTimersByTimeAsync(990)
+    expect(outcome.is).toBe('waiting')
+    await vi.advanceTimersByTimeAsync(20)
+    expect(outcome.is).toBe('CourseDataError unreachable a.bin')
+    expect(sent.get('data/a.bin')!.signal.aborted).toBe(true)
+  })
+  it('in the middle of a file is given up as well', async () => {
+    const { sent, outcomeOf } = byHand(), outcome = outcomeOf('a.bin')
+    const push = sent.get('data/a.bin')!.answer()
+    push(Uint8Array.of(1))
+    await vi.advanceTimersByTimeAsync(1010)
+    expect(outcome.is).toBe('CourseDataError unreachable a.bin')
+  })
+  it('is another thing than a slow one, which gets as long as it needs', async () => {
+    const { sent, outcomeOf } = byHand(), outcome = outcomeOf('a.bin')
+    const push = sent.get('data/a.bin')!.answer()
+    for (let i = 0; i < 20; i += 1) {
+      push(Uint8Array.of(1))
+      await vi.advanceTimersByTimeAsync(900)
+    }
+    expect(outcome.is).toBe('waiting')
+    push(null)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(outcome.is).toBe('none')
+  })
+  it('does not count while other files are still coming: the browser sends only a few at once', async () => {
+    const { sent, outcomeOf } = byHand(), first = outcomeOf('a.bin'), queued = outcomeOf('b.bin')
+    const push = sent.get('data/a.bin')!.answer()
+    for (let i = 0; i < 5; i += 1) {
+      push(Uint8Array.of(1))
+      await vi.advanceTimersByTimeAsync(900)
+    }
+    push(null)
+    await vi.advanceTimersByTimeAsync(0)
+    expect([first.is, queued.is]).toEqual(['none', 'waiting'])
+    sent.get('data/b.bin')!.answer()(null)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(queued.is).toBe('none')
   })
 })

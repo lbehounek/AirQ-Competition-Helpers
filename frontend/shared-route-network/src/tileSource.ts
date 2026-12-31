@@ -55,24 +55,72 @@ function isHtml(content: ArrayBuffer): boolean {
   return start.startsWith('<!doctype') || start.startsWith('<html')
 }
 
+/** For so long nothing at all may come before a request is given up. */
+const STALLED_AFTER_MS = 20_000
+
 /**
  * A reader of the data under `base`, which tells a missing file from an unreachable one.
  * `request` is `fetch`, or something else in a test.
+ *
+ * A request that hangs ends as `unreachable`, or the search would wait for ever and nothing
+ * could be tried again. What counts is that no byte comes, not how long it takes: on a slow
+ * network a long leg needs minutes and still gets there. Anything that comes to this reader
+ * counts for all its requests, because the browser sends only a few at once and the others
+ * wait in a queue without a sign of life of their own.
  */
-export function courseDataReader(base: string, request: (url: string) => Promise<Response>): ReadCourseData {
-  return async (path) => {
-    let response: Response, content: ArrayBuffer
+export function courseDataReader(
+  base: string, request: (url: string, options: { signal: AbortSignal }) => Promise<Response>, stalledAfterMs = STALLED_AFTER_MS,
+): ReadCourseData {
+  let movedAt = 0
+
+  /** What `work` gives, or a rejection and an aborted request once nothing has come for too long. */
+  async function unlessStalled<T>(work: (signal: AbortSignal, onMove: () => void) => Promise<T>): Promise<T> {
+    const controller = new AbortController(), startedAt = Date.now()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stalled = new Promise<never>((_, reject) => {
+      const check = () => {
+        const left = Math.max(movedAt, startedAt) + stalledAfterMs - Date.now()
+        if (left > 0) { timer = setTimeout(check, left); return }
+        const error = new Error(`Nothing came for ${stalledAfterMs} ms`)
+        reject(error)
+        controller.abort(error)
+      }
+      timer = setTimeout(check, stalledAfterMs)
+    })
     try {
-      response = await request(`${base.replace(/\/+$/, '')}/${path}`)
-      if (response.status === 404 || response.status === 410) throw new CourseDataError('missing', path)
-      if (!response.ok) throw new CourseDataError('unreachable', path, new Error(`HTTP ${response.status}`))
-      content = await response.arrayBuffer() // the connection can also break in the middle
+      return await Promise.race([work(controller.signal, () => { movedAt = Date.now() }), stalled])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  return async (path) => {
+    let content: ArrayBuffer
+    try {
+      content = await unlessStalled(async (signal, onMove) => {
+        const response = await request(`${base.replace(/\/+$/, '')}/${path}`, { signal })
+        onMove()
+        if (response.status === 404 || response.status === 410) throw new CourseDataError('missing', path)
+        if (!response.ok) throw new CourseDataError('unreachable', path, new Error(`HTTP ${response.status}`))
+        return contentOf(response, onMove) // the connection can also break in the middle
+      })
     } catch (error) {
       throw asDataError(error, 'unreachable', path)
     }
     if (isHtml(content)) throw new CourseDataError('missing', path)
     return content
   }
+}
+
+/** The whole content of a response, with a call of `onMove` for each part that comes. */
+async function contentOf(response: Response, onMove: () => void): Promise<ArrayBuffer> {
+  if (!response.body) return response.arrayBuffer()
+  const reader = response.body.getReader(), parts: Uint8Array<ArrayBuffer>[] = []
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    onMove()
+    parts.push(part.value)
+  }
+  return new Blob(parts).arrayBuffer()
 }
 
 const asDataError = (error: unknown, failure: CourseDataFailure, path: string) =>
