@@ -33,7 +33,8 @@ export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen,
   const sorted = [...competitions].sort((a, b) => (lastChangeMs(b) ?? 0) - (lastChangeMs(a) ?? 0))
 
   return (
-    <Accordion variant="outlined" disableGutters defaultExpanded={defaultExpanded} sx={{ '&::before': { display: 'none' } }}>
+    // Corners as on the cards around it. `square`, or the first and last item get their own.
+    <Accordion square variant="outlined" disableGutters defaultExpanded={defaultExpanded} sx={{ borderRadius: 3, overflow: 'hidden', '&::before': { display: 'none' } }}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', fontWeight: 600 }}>
           <HistoryIcon fontSize="small" />

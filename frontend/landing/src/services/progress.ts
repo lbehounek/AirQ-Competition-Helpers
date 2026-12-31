@@ -106,8 +106,11 @@ export function editorProgress(session: unknown): EditorProgress | null {
   if (!isObject(session)) return null
   // `sets` is what is open in the editor; the copy of the same kind may be older.
   const openIsTurning = session.mode === 'turningpoint'
-  const track = photosOf(openIsTurning ? session.setsTrack : session.sets)
-  const turning = photosOf(openIsTurning ? session.sets : session.setsTurning)
+  // A cell left without a photo on purpose is not a photo: three photos and one such cell
+  // were "Fotek otočných bodů: 4" (2026-12-31).
+  const realPhotosOf = (sets: unknown) => photosOf(sets).filter((p) => p.isPlaceholder !== true)
+  const track = realPhotosOf(openIsTurning ? session.setsTrack : session.sets)
+  const turning = realPhotosOf(openIsTurning ? session.sets : session.setsTurning)
   const waiting = isObject(session.candidates) ? list(session.candidates.photos) : []
   return {
     track: track.length,
