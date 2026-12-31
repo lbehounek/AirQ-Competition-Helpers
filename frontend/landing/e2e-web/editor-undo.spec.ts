@@ -1,40 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { test, expect, type Page } from '@playwright/test'
+import { NAMES, inTray, message, names, onSheets, openWithPhotos } from './support/editorPage'
 
 // 2026-12-31: the X on a sheet deleted a photo with all its edits, and there was no way
 // back. Here in a real browser, for real keys, real storage and a real reload.
 
-const PHOTO = readFileSync(fileURLToPath(new URL('../../desktop/e2e/fixtures/photo.jpg', import.meta.url)))
-/** Taken in this order; the numbers in the names are the time. */
-const NAMES = ['IMG_20261228_100100.jpg', 'IMG_20261228_100200.jpg', 'IMG_20261228_100300.jpg', 'IMG_20261228_100400.jpg']
-
-/** Open the editor of a new competition with four photos in Candidates. */
-async function openWithPhotos(page: Page, baseURL: string) {
-  const isOwn = (url: string) => new URL(url).origin === new URL(baseURL).origin
-  await page.context().route((url) => /^https?:$/.test(url.protocol) && !isOwn(url.href), (route) => route.abort())
-  // Tours cover the page. Same keys as in web-smoke.spec.ts.
-  await page.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
-  })
-  await page.goto('/')
-  await page.getByRole('textbox').fill('Undo 2026')
-  await page.getByRole('button', { name: /^Začít umístěním fotek$/ }).click()
-  await page.waitForURL((url) => url.pathname === '/map-corridors/')
-  await page.locator('[data-step="editor"]').click()
-  await page.waitForURL((url) => url.pathname === '/photo-helper/')
-  await expect(page.getByTestId('empty-editor')).toBeVisible()
-  // Not in the order they were taken. A byte after the end of the picture makes each file
-  // different: the same photo twice is taken only once.
-  const files = [2, 0, 3, 1].map((i) => ({ name: NAMES[i], mimeType: 'image/jpeg', buffer: Buffer.concat([PHOTO, Buffer.from([i])]) }))
-  await page.locator('[data-tour="import"] input[type="file"]').setInputFiles(files)
-  await expect(inTray(page)).toHaveCount(4)
-}
-const inTray = (page: Page) => page.locator('[data-testid^="candidate-thumb-"]')
-const onSheets = (page: Page) => page.locator('[data-photo-tile]')
-/** Names on the sheets, as a screen reader says them: "Fotka A, IMG_….jpg". */
-const names = (page: Page) => onSheets(page).evaluateAll((tiles) => tiles.map((tile) => /IMG_\w+\.jpg/.exec(tile.getAttribute('aria-label') ?? '')?.[0]))
-const message = (page: Page) => page.getByTestId('undo-message')
 const saved = (page: Page) => expect(page.getByTestId('save-status')).toHaveText('Uloženo')
 
 test('a removed photo comes back by the message, by the button and by the keys', async ({ page, baseURL }) => {
@@ -46,16 +15,16 @@ test('a removed photo comes back by the message, by the button and by the keys',
     await expect(inTray(page)).toHaveCount(0)
   })
 
-  await test.step('X sends a photo to Candidates; the message takes it back', async () => {
-    await page.getByRole('button', { name: 'Vrátit do Kandidátů' }).nth(1).click()
+  await test.step('X takes a photo off the sheet; the message takes it back', async () => {
+    await page.getByRole('button', { name: 'Vrátit mezi nezařazené' }).nth(1).click()
     await expect(inTray(page)).toHaveCount(1)
-    await expect(message(page)).toContainText('Fotka je zpět v Kandidátech.')
+    await expect(message(page)).toContainText('Fotka je zpět mezi nezařazenými.')
     await message(page).getByRole('button', { name: 'Vrátit' }).click()
     await expect.poll(() => names(page)).toEqual(NAMES)
   })
 
   await test.step('the bin deletes; Ctrl+Z brings the photo back with its picture', async () => {
-    await page.getByRole('button', { name: 'Vrátit do Kandidátů' }).nth(1).click()
+    await page.getByRole('button', { name: 'Vrátit mezi nezařazené' }).nth(1).click()
     await page.getByRole('button', { name: 'Smazat fotku' }).click()
     await expect(inTray(page)).toHaveCount(0)
     await expect(message(page)).toContainText('Fotka je smazaná.')
@@ -112,9 +81,9 @@ test('a setting on all photos and "delete all" can be undone too', async ({ page
   await openWithPhotos(page, baseURL!)
   const dialog = page.getByRole('dialog')
 
-  await test.step('all candidates are deleted after one question, and come back', async () => {
+  await test.step('all unplaced photos are deleted after one question, and come back', async () => {
     await page.getByRole('button', { name: 'Smazat všechny' }).click()
-    await expect(dialog).toContainText('Smazat 4 fotky z Kandidátů?')
+    await expect(dialog).toContainText('Smazat 4 nezařazené fotky?')
     await dialog.getByRole('button', { name: 'Smazat 4 fotky' }).click()
     await expect(inTray(page)).toHaveCount(0)
     await message(page).getByRole('button', { name: 'Vrátit' }).click()
