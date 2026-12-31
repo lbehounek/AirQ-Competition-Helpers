@@ -6,8 +6,9 @@
 // button. `sessionStorage` lives as long as the tab does and is not shared with other tabs,
 // which is just what "open here" means. Web only: in the Windows app nobody holds the list.
 //
-// It counts only as long as the list still names the competition that was open then. A
-// later choice, in this tab or another one, wins.
+// It counts as long as the list still names the competition that was open then. A later
+// choice, in this tab or another one, wins. When that competition is gone, the list names
+// another one only because it had to: nobody chose it, so this one stays open.
 
 import { setActive } from './ops';
 import type { CompetitionsIndex } from './types';
@@ -57,9 +58,14 @@ export function rememberOpenedHere(stored: CompetitionsIndex, id: string): void 
 export function withOpenedHere(stored: CompetitionsIndex): CompetitionsIndex {
   const here = noted();
   if (!here) return stored;
-  if (here.insteadOf === stored.activeCompetitionId && stored.competitions.some((c) => c.id === here.id)) {
-    return setActive(stored, here.id);
+  const isListed = (id: string) => stored.competitions.some((c) => c.id === id);
+  const isUnchanged = here.insteadOf === stored.activeCompetitionId;
+  const isGone = here.insteadOf !== null && !isListed(here.insteadOf);
+  if (!isListed(here.id) || !(isUnchanged || isGone)) {
+    forgetOpenedHere();
+    return stored;
   }
-  forgetOpenedHere();
-  return stored;
+  // Note what took its place, or the next choice in another tab would never win.
+  if (isGone) rememberOpenedHere(stored, here.id);
+  return setActive(stored, here.id);
 }

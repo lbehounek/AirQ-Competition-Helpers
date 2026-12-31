@@ -285,7 +285,9 @@ background, also under the lock.
   tools get the id in the address. The start page and the editor note it for this browser tab
   (`sessionStorage`, `competitions/src/openedHere.ts`), so it is still the open one on the way
   back. The next change that gets the lock writes it into the list first. A later choice in
-  the list wins, and a competition that is gone is forgotten.
+  the list wins. A replacement for a deleted competition is no choice: when another tab
+  deletes the one the list named, the one opened here stays open. It is forgotten only when it
+  is gone itself.
 
 - **Web:** the start page (`landingStorage.changeIndex`) and the editor
   (`createWebList` in `services/competitionsList.ts`).
