@@ -34,6 +34,13 @@ const bumpVersion = (s: ApiPhotoSession): ApiPhotoSession => ({
   updatedAt: new Date().toISOString(),
 });
 
+/**
+ * The session with the sheets on screen copied into the stored ones of its mode, or a
+ * change of the mode and back would bring the old state back.
+ */
+export const mirrored = (s: ApiPhotoSession): ApiPhotoSession =>
+  ({ ...s, [s.mode === 'track' ? 'setsTrack' : 'setsTurning']: s.sets });
+
 const getCandidatePhotos = (s: ApiPhotoSession): ApiPhoto[] =>
   s.candidates?.photos ?? [];
 
@@ -133,6 +140,14 @@ export function insertPlaceholderIntoSet(
   const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
   (next as unknown as Record<string, unknown>)[modeKey] = nextSets;
   return next;
+}
+
+/** Take a "no photo" cell off a sheet; the photos behind it move up. */
+export function removePlaceholder(session: ApiPhotoSession, setKey: SetKey, placeholderId: string): ApiPhotoSession {
+  const set = session.sets[setKey];
+  const photos = set.photos.filter(p => p.id !== placeholderId || !p.isPlaceholder);
+  if (photos.length === set.photos.length) return session;
+  return bumpVersion({ ...session, sets: { ...session.sets, [setKey]: { ...set, photos } } });
 }
 
 /**

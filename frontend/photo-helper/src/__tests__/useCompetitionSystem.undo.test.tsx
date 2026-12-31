@@ -1,0 +1,371 @@
+/**
+ * Undo of what the user does with the sheets and Candidates, and what it must never do to
+ * his photos. Regressions of 2026-12-31: the red X deleted a photo for good, nothing could
+ * be taken back, and a mistake with "Apply to all" or "Shuffle" had to be repaired by hand.
+ *
+ * Real hook and service on `OpfsLikeStorage`, whose files behave like OPFS.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import type { DirectoryHandle } from '@airq/shared-storage';
+import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import { HISTORY_LIMIT, MERGE_WITHIN_MS } from '../utils/sessionHistory';
+import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
+import { OpfsLikeStorage, installBlobUrls, makeImageFile, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
+
+let storage: OpfsLikeStorage;
+
+vi.mock('@airq/shared-storage', async () => ({
+  ...(await vi.importActual<typeof import('@airq/shared-storage')>('@airq/shared-storage')),
+  initStorage: vi.fn(async () => storage),
+  getStorage: vi.fn(() => storage),
+}));
+vi.mock('../contexts/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.setConfig({ testTimeout: 60_000 });
+
+/** Drop everything the service remembers, as a page reload does. */
+async function forgetServiceState() {
+  const { competitionService } = await import('../services/competitionService');
+  resetCompetitionServiceCaches(competitionService);
+}
+
+beforeEach(async () => {
+  storage = new OpfsLikeStorage();
+  installBlobUrls(storage);
+  await forgetServiceState();
+});
+afterEach(() => { openAllGates(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+async function setup() {
+  const { useCompetitionSystem } = await import('../hooks/useCompetitionSystem');
+  const { result, unmount } = renderHook(() => useCompetitionSystem());
+  await waitFor(() => {
+    expect(result.current.loading).toBe(false);
+    expect(result.current.session).not.toBeNull();
+  }, { timeout: 15_000 });
+  return { result, unmount };
+}
+type Hook = Awaited<ReturnType<typeof setup>>['result'];
+
+const photosPath = (result: Hook) => `/competitions/${result.current.currentCompetition!.id}/photos`;
+const onDisk = async (result: Hook): Promise<ApiPhotoSession> =>
+  (await storage.readJSON<ApiPhotoSession>(
+    { path: `/competitions/${result.current.currentCompetition!.id}` } as DirectoryHandle, 'session.json',
+  ))!;
+const hasFile = (result: Hook, id: string) => storage.hasPhoto(photosPath(result), id);
+const onSheet = (result: Hook) => result.current.session!.sets.set1.photos;
+const inTray = (result: Hook) => result.current.session!.candidates?.photos ?? [];
+const ids = (photos: readonly ApiPhoto[]) => photos.map(p => p.id);
+
+/** One step back or forward, saved. */
+async function press(result: Hook, direction: 'undo' | 'redo', stepId?: number): Promise<boolean> {
+  let taken = false;
+  await act(async () => {
+    taken = result.current[direction](stepId);
+    await result.current.flushPersistence();
+  });
+  return taken;
+}
+
+/** The editor with photos on the first sheet and in Candidates. */
+async function withPhotos(sheet: number, tray = 0) {
+  const { result, unmount } = await setup();
+  await act(async () => {
+    if (sheet > 0) await result.current.addPhotosToSet(makeImageFiles('s', sheet), 'set1');
+    if (tray > 0) await result.current.addPhotosToCandidates(makeImageFiles('t', tray));
+  });
+  return { result, unmount };
+}
+
+const mapPhoto = (id: string, url = `blob:map/${id}`): ApiPhoto =>
+  ({ id, sessionId: '', filename: `${id}.jpg`, label: '', url, canvasState: makeCanvasState(), flag: 'pick-track' });
+
+describe('removing a photo (2026-12-31)', () => {
+  it('the X on a sheet deletes nothing: the photo goes to Candidates with its edits', async () => {
+    const { result } = await withPhotos(2);
+    const [first, second] = ids(onSheet(result));
+    await act(async () => { await result.current.updatePhotoState(first, { brightness: 40 }); });
+    await act(async () => { await result.current.takeOffSheet('set1', first); });
+    expect(ids(onSheet(result))).toEqual([second]);
+    expect(inTray(result)).toMatchObject([{ id: first, canvasState: { brightness: 40 } }]);
+    expect(hasFile(result, first)).toBe(true);
+    expect((await onDisk(result)).candidates?.photos.map(p => p.id)).toEqual([first]);
+  });
+
+  it('the bin can be undone, with the picture, the edits and the place', async () => {
+    const { result } = await withPhotos(0, 3);
+    const [, middle] = ids(inTray(result));
+    const before = ids(inTray(result));
+    await act(async () => { await result.current.updatePhotoState(middle, { contrast: 1.5 }); });
+    await act(async () => { await result.current.removeCandidate(middle); });
+    expect(ids(inTray(result))).not.toContain(middle);
+    expect(result.current.history.undo).toMatchObject({ kind: 'delete', count: 1 });
+    expect(hasFile(result, middle)).toBe(true);
+
+    expect(await press(result, 'undo')).toBe(true);
+    expect(ids(inTray(result))).toEqual(before);
+    const back = inTray(result).find(p => p.id === middle)!;
+    expect(back.canvasState.contrast).toBe(1.5);
+    await expect(fetch(back.url)).resolves.toBeTruthy();
+    expect((await onDisk(result)).candidates!.photos.map(p => p.id)).toEqual(before);
+
+    expect(await press(result, 'redo')).toBe(true);
+    expect(ids(inTray(result))).not.toContain(middle);
+    expect(hasFile(result, middle)).toBe(true);
+  });
+
+  it('a "no photo" cell disappears and does not end up in Candidates', async () => {
+    const { result } = await setup();
+    await act(async () => { await result.current.updateSessionMode('turningpoint'); });
+    await act(async () => { await result.current.addPlaceholderToSet('set1', 0); });
+    await act(async () => { await result.current.takeOffSheet('set1', onSheet(result)[0].id); });
+    expect(onSheet(result)).toEqual([]);
+    expect(inTray(result)).toEqual([]);
+    expect(result.current.session!.unusedPhotoFiles).toBeUndefined();
+    await press(result, 'undo');
+    expect(onSheet(result)).toMatchObject([{ isPlaceholder: true }]);
+  });
+});
+
+describe('every change of the sheets and Candidates can be undone and made again (2026-12-31)', () => {
+  const content = (s: ApiPhotoSession) => ({
+    mode: s.mode, layout: s.layoutMode,
+    sheets: [s.sets.set1, s.sets.set2].map(({ title, photos }) => ({ title, photos: photos.map(p => ({ id: p.id, canvasState: p.canvasState })) })),
+    tray: (s.candidates?.photos ?? []).map(p => ({ id: p.id, flag: p.flag, canvasState: p.canvasState })),
+  });
+
+  it.each<[string, (h: Hook['current']) => Promise<unknown>]>([
+    ['add', h => h.addPhotosToSet([makeImageFile('new.jpg')], 'set1')],
+    ['move', h => h.reorderPhotos('set1', 0, 2)],
+    ['place', h => h.promoteCandidateToSlot(h.session!.candidates!.photos[0].id, 'set1', 1)],
+    ['place', h => h.sendCandidateToSet(h.session!.candidates!.photos[0].id, 'set2')],
+    ['placeAll', h => h.placeAllCandidates()],
+    ['toTurning', h => h.sendCandidateToOtherKind(h.session!.candidates!.photos[0].id)],
+    ['toTray', h => h.demoteSlotToCandidate('set1', h.session!.sets.set1.photos[1].id)],
+    ['deleteUnused', h => h.deleteCandidates(h.session!.candidates!.photos.map(p => p.id))],
+    ['shuffle', h => h.shufflePhotos('both')],
+    ['layout', h => h.updateLayoutMode('portrait')],
+    ['mode', h => h.updateSessionMode('turningpoint')],
+    ['title', h => h.updateSetTitles({ set1: 'SP - TP4' })],
+    ['applyToAll', h => h.applySettingToAll('brightness', 60)],
+    ['applyToAll', h => h.applyLabelPositionToAll('top-right')],
+    ['edit', h => h.updatePhotoState(h.session!.sets.set1.photos[0].id, { scale: 2 })],
+  ])('%s', async (kind, change) => {
+    const { result } = await withPhotos(4, 2);
+    // A shuffle may come out as the same order.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const before = content(result.current.session!);
+    await act(async () => { await change(result.current); });
+    const after = content(result.current.session!);
+    expect(after).not.toEqual(before);
+    expect(result.current.history.undo?.kind).toBe(kind);
+
+    await press(result, 'undo');
+    expect(content(result.current.session!)).toEqual(before);
+    expect(content(await onDisk(result))).toEqual(before);
+    await press(result, 'redo');
+    expect(content(result.current.session!)).toEqual(after);
+    expect(content(await onDisk(result))).toEqual(after);
+    // Every picture is still there to be shown and printed.
+    for (const photo of [...onSheet(result), ...result.current.session!.sets.set2.photos, ...inTray(result)]) {
+      await expect(fetch(photo.url)).resolves.toBeTruthy();
+    }
+  });
+
+  it('several steps go back one by one, and a new edit ends what could be made again', async () => {
+    const { result } = await withPhotos(3);
+    const start = ids(onSheet(result));
+    await act(async () => { await result.current.reorderPhotos('set1', 0, 2); });
+    await act(async () => { await result.current.takeOffSheet('set1', start[1]); });
+    await press(result, 'undo');
+    expect(ids(onSheet(result))).toEqual([start[1], start[2], start[0]]);
+    await press(result, 'undo');
+    expect(ids(onSheet(result))).toEqual(start);
+    await act(async () => { await result.current.updateSetTitles({ set1: 'Jiný' }); });
+    expect(result.current.history.redo).toBeNull();
+    expect(await press(result, 'redo')).toBe(false);
+  });
+
+  it('a slider moved step by step is one step; another photo or a pause starts a new one', async () => {
+    const { result } = await withPhotos(2);
+    const [first, second] = ids(onSheet(result));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const edit = (id: string, brightness: number) => act(async () => {
+      // The canvas sends whole settings, not just the changed one.
+      await result.current.updatePhotoState(id, { ...makeCanvasState(), brightness });
+    });
+    for (const value of [10, 20, 30]) { await edit(first, value); vi.advanceTimersByTime(MERGE_WITHIN_MS - 100); }
+    await edit(second, 5);
+    vi.advanceTimersByTime(MERGE_WITHIN_MS + 1);
+    await edit(second, 6);
+    const brightness = () => onSheet(result).map(p => p.canvasState.brightness);
+    expect(brightness()).toEqual([30, 6]);
+    await press(result, 'undo');
+    expect(brightness()).toEqual([30, 5]);
+    await press(result, 'undo');
+    expect(brightness()).toEqual([30, 0]);
+    await press(result, 'undo');
+    expect(brightness()).toEqual([0, 0]);
+  });
+
+  it('an edit that changes nothing is no step and keeps what can be made again', async () => {
+    const { result } = await withPhotos(1);
+    const [{ id }] = onSheet(result);
+    await act(async () => { await result.current.updatePhotoState(id, { brightness: 10 }); });
+    await press(result, 'undo');
+    await act(async () => { await result.current.updatePhotoState(id, makeCanvasState()); });
+    expect(result.current.history.redo?.kind).toBe('edit');
+  });
+
+  it('a button in a message takes back only its own step', async () => {
+    const { result } = await withPhotos(2, 1);
+    await act(async () => { await result.current.removeCandidate(inTray(result)[0].id); });
+    const { id } = result.current.history.undo!;
+    await act(async () => { await result.current.shufflePhotos('both'); });
+    expect(await press(result, 'undo', id)).toBe(false);
+    expect(result.current.history.undo?.kind).toBe('shuffle');
+  });
+});
+
+describe('files of removed photos (2026-12-31)', () => {
+  /** A reload: another page over the same storage. */
+  async function reload(unmount: () => void) {
+    unmount();
+    await forgetServiceState();
+    return setup();
+  }
+
+  it('closing the page after a removal loses no other photo, and the next start deletes the file', async () => {
+    const { result, unmount } = await withPhotos(1, 1);
+    const [kept] = ids(onSheet(result));
+    const [removed] = ids(inTray(result));
+    await act(async () => { await result.current.removeCandidate(removed); });
+    expect((await onDisk(result)).unusedPhotoFiles).toEqual([removed]);
+    expect(storage.photoDeletes).toEqual([]);
+
+    const again = await reload(unmount);
+    await waitFor(() => expect(storage.photoDeletes).toEqual([removed]));
+    expect(again.result.current.history).toEqual({ undo: null, redo: null });
+    expect(hasFile(again.result, kept)).toBe(true);
+    // The list is corrected with the next edit; opening alone does not count as one.
+    await act(async () => { await again.result.current.updateSetTitles({ set1: 'x' }); });
+    expect((await onDisk(again.result)).unusedPhotoFiles).toBeUndefined();
+  });
+
+  it('a page that ended before the removal was stored still has the photo', async () => {
+    const { result, unmount } = await withPhotos(0, 1);
+    const [id] = ids(inTray(result));
+    storage.beforeWrite = (w) => { if (w.kind === 'json' && w.name === 'session.json') throw new Error('gone'); };
+    await act(async () => { await result.current.removeCandidate(id); });
+    storage.beforeWrite = null;
+    const again = await reload(unmount);
+    expect(ids(inTray(again.result))).toEqual([id]);
+    await expect(fetch(inTray(again.result)[0].url)).resolves.toBeTruthy();
+    expect(storage.photoDeletes).toEqual([]);
+  });
+
+  it('an undone removal is not in the list, so the next start keeps the file', async () => {
+    const { result, unmount } = await withPhotos(0, 1);
+    const [id] = ids(inTray(result));
+    await act(async () => { await result.current.removeCandidate(id); });
+    await press(result, 'undo');
+    expect((await onDisk(result)).unusedPhotoFiles).toBeUndefined();
+    const again = await reload(unmount);
+    expect(ids(inTray(again.result))).toEqual([id]);
+    expect(storage.photoDeletes).toEqual([]);
+  });
+
+  it('a photo listed by mistake is never deleted while the session has it', async () => {
+    const { result, unmount } = await withPhotos(1);
+    const [id] = ids(onSheet(result));
+    const dir = { path: `/competitions/${result.current.currentCompetition!.id}` } as DirectoryHandle;
+    await storage.writeJSON(dir, 'session.json', { ...await onDisk(result), unusedPhotoFiles: [id] });
+    const again = await reload(unmount);
+    await act(async () => { await again.result.current.updateSetTitles({ set1: 'x' }); });
+    expect(storage.photoDeletes).toEqual([]);
+    expect(hasFile(again.result, id)).toBe(true);
+  });
+
+  it('a file goes when its removal is too old to be undone', async () => {
+    const { result } = await withPhotos(2, 1);
+    const [id] = ids(inTray(result));
+    await act(async () => { await result.current.removeCandidate(id); });
+    for (let i = 1; i < HISTORY_LIMIT; i++) {
+      await act(async () => { await result.current.updateSetTitles({ set1: `${i}` }); });
+    }
+    expect(hasFile(result, id)).toBe(true);
+    await act(async () => { await result.current.updateSetTitles({ set1: 'poslední' }); });
+    expect(hasFile(result, id)).toBe(false);
+    expect(ids(onSheet(result)).every(p => hasFile(result, p))).toBe(true);
+  });
+
+  it('photos added and taken back stay stored while they can be made again', async () => {
+    const { result } = await withPhotos(2);
+    const added = ids(onSheet(result));
+    await press(result, 'undo');
+    expect(onSheet(result)).toEqual([]);
+    expect(added.every(id => hasFile(result, id))).toBe(true);
+    await press(result, 'redo');
+    expect(ids(onSheet(result))).toEqual(added);
+    await press(result, 'undo');
+    await act(async () => { await result.current.updateSetTitles({ set1: 'x' }); });
+    expect(added.some(id => hasFile(result, id))).toBe(false);
+  });
+
+  it('with full storage "Try again" gives up undo and saves the new photo', async () => {
+    const { result } = await withPhotos(0, 1);
+    const [old] = ids(inTray(result));
+    // Room for one photo.
+    storage.beforeWrite = (w) => { if (w.kind === 'photo' && hasFile(result, old)) throw new Error('full'); };
+    await act(async () => { await result.current.removeCandidate(old); });
+    await act(async () => { await result.current.addPhotosToSet([makeImageFile('new.jpg')], 'set1'); });
+    expect(result.current.saveProblem?.photos).toMatchObject([{ filename: 'new.jpg' }]);
+    await act(async () => { await result.current.retrySave(); });
+    expect(result.current.saveProblem).toBeNull();
+    expect((await onDisk(result)).sets.set1.photos).toHaveLength(1);
+  });
+});
+
+describe('changes that came from the map (2026-12-31)', () => {
+  it('a photo from the map ends the history, so an undo cannot take it away', async () => {
+    const { result } = await withPhotos(2, 1);
+    const [removed] = ids(inTray(result));
+    await act(async () => { await result.current.removeCandidate(removed); });
+    await act(async () => { await result.current.importPickToSets(mapPhoto('pm-1'), 'track'); });
+    expect(result.current.history).toEqual({ undo: null, redo: null });
+    expect(await press(result, 'undo')).toBe(false);
+    expect(ids(onSheet(result))).toContain('pm-1');
+    // Nothing can bring the removed photo back now.
+    expect(hasFile(result, removed)).toBe(false);
+  });
+
+  it('new letters from the map stay after an undo', async () => {
+    const { result } = await withPhotos(2);
+    await act(async () => { await result.current.shufflePhotos('both'); });
+    await act(async () => {
+      await result.current.applyMapLabels({ labelOf: () => null, nameOf: () => null, inUse: ['A', 'C'], onMarkers: [], notMeasured: [] });
+    });
+    // Only a note, no photo was touched: the shuffle can still be undone.
+    expect(await press(result, 'undo')).toBe(true);
+    expect(result.current.session!.mapLabels).toEqual(['A', 'C']);
+  });
+
+  it('undoing a removal of a map photo brings it back where it was, also for the next sync', async () => {
+    const { result } = await setup();
+    await act(async () => { await result.current.importPickToSets(mapPhoto('pm-1'), 'track'); });
+    const wish = [{ photoId: 'pm-1', set: 'set1' as const }];
+    await act(async () => { await result.current.applyMapPicks(wish, new Set(['pm-1'])); });
+    await act(async () => { await result.current.takeOffSheet('set1', 'pm-1'); });
+    expect(inTray(result)).toMatchObject([{ id: 'pm-1', keptOff: 'track' }]);
+    await act(async () => { await result.current.removeCandidate('pm-1'); });
+    expect(result.current.session!.removedMapPhotos).toMatchObject([{ id: 'pm-1' }]);
+    await press(result, 'undo');
+    await press(result, 'undo');
+    expect(ids(onSheet(result))).toEqual(['pm-1']);
+    expect(onSheet(result)[0]).not.toHaveProperty('keptOff');
+    expect(result.current.session!.removedMapPhotos ?? []).toEqual([]);
+    // The same wish again is nothing new, and the history goes on.
+    await act(async () => { await result.current.applyMapPicks(wish, new Set(['pm-1'])); });
+    expect(result.current.history.redo?.kind).toBe('toTray');
+  });
+});

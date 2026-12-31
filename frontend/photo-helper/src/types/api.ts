@@ -187,4 +187,10 @@ export interface ApiPhotoSession {
   removedMapPhotos?: ApiPhoto[];
   /** Absent in sessions from before 2026-12-29, until the next sync with the map. */
   mapPicks?: MapPickMemory[];
+  /**
+   * Ids of removed photos whose files are still stored, because the removal can be undone.
+   * They are in no other list of the session. The next start of the editor deletes the
+   * files, see `utils/removedPhotoFiles` (2026-12-31). Absent = none.
+   */
+  unusedPhotoFiles?: string[];
 }

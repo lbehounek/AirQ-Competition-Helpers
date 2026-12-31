@@ -140,7 +140,10 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
     storage.beforeWrite = (w) => { if (w.kind === 'photo') throw quotaError(); };
     await act(async () => { await result.current.addPhotosToSet([makeImageFile('big.jpg')], 'set1'); });
     const id = result.current.session!.sets.set1.photos[0].id;
-    await act(async () => { await result.current.removePhoto('set1', id); });
+    // The X only moves it to Candidates (2026-12-31), where it is still not saved.
+    await act(async () => { await result.current.takeOffSheet('set1', id); });
+    expect(result.current.saveProblem?.photos).toMatchObject([{ id }]);
+    await act(async () => { await result.current.removeCandidate(id); });
     expect(result.current.saveProblem).toBeNull();
     expect(result.current.error).toBeNull();
   });
@@ -249,28 +252,21 @@ describe('failed photo writes are visible and repairable (LPH-02, 2026-12-23)', 
 });
 
 describe('LPH-16: image files outlive the session that lists them (2026-12-23)', () => {
-  it.each([
-    ['a sheet photo', 'set1' as const],
-    ['a tray photo', 'candidates' as const],
-  ])('keeps the file of %s until its removal is saved', async (_name, where) => {
+  it('keeps the file of a photo until its removal is saved', async () => {
     const { result } = await setup();
-    await act(async () => {
-      if (where === 'set1') await result.current.addPhotosToSet([makeImageFile('a.jpg')], 'set1');
-      else await result.current.addPhotosToCandidates([makeImageFile('a.jpg')]);
-    });
-    const session = result.current.session!;
-    const id = (where === 'set1' ? session.sets.set1 : session.candidates!).photos[0].id;
+    await act(async () => { await result.current.addPhotosToCandidates([makeImageFile('a.jpg')]); });
+    const { id } = result.current.session!.candidates!.photos[0];
 
     failSessionWrites();
-    await act(async () => {
-      if (where === 'set1') await result.current.removePhoto('set1', id);
-      else await result.current.removeCandidate(id);
-    });
+    await act(async () => { await result.current.removeCandidate(id); });
     // The session on disk still lists the photo, so its picture must exist.
     expect(JSON.stringify(await onDisk(result))).toContain(id);
     expect(hasBytes(result, id)).toBe(true);
     expect(result.current.saveProblem?.sessionFailed).toBe(true);
 
+    // "Try again" gives up undo to make room (2026-12-31), but not before the save.
+    await act(async () => { await result.current.retrySave(); });
+    expect(hasBytes(result, id)).toBe(true);
     storage.beforeWrite = null;
     await act(async () => { await result.current.retrySave(); });
     expect(hasBytes(result, id)).toBe(false);

@@ -1,0 +1,118 @@
+/**
+ * Photos going from Candidates to the sheets without the user naming a cell: all of them
+ * at once in the order they were taken, or one to the sheets of the OTHER kind, which are
+ * not on screen (2026-12-31).
+ *
+ * Pure. What does not fit stays in Candidates; nothing is ever replaced.
+ */
+import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import { mirrored } from './candidateTransitions';
+import { getGridCapacity } from './getGridCapacity';
+import { settlePlacement } from './mapSyncRules';
+import { placeWaiting, pointsOnRoute } from './mapWaiting';
+
+type Mode = ApiPhotoSession['mode'];
+type Sheets = ApiPhotoSession['sets'];
+
+export const otherMode = (mode: Mode): Mode => (mode === 'track' ? 'turningpoint' : 'track');
+
+const bucketOf = (mode: Mode) => (mode === 'track' ? 'setsTrack' as const : 'setsTurning' as const);
+const emptySheets = (): Sheets => ({ set1: { title: '', photos: [] }, set2: { title: '', photos: [] } });
+
+/**
+ * Tray photos "Place on sheets" is about: not the rejected ones, nor those the map means
+ * for the other kind of sheet.
+ */
+export const placeableFromTray = (session: ApiPhotoSession): ApiPhoto[] => {
+  const foreign = session.mode === 'track' ? 'pick-turning' : 'pick-track';
+  return (session.candidates?.photos ?? []).filter(p => !p.isPlaceholder && p.flag !== 'reject' && p.flag !== foreign);
+};
+
+/** A photo that was on a sheet and was taken off: the last one to get a place again. */
+const isPutAside = (photo: ApiPhoto): boolean => photo.keptOff !== undefined || photo.flag === 'pick';
+
+/**
+ * Order in which the photos were taken. Those without a time come after the others, by
+ * their names, with numbers compared as numbers: `IMG_9` before `IMG_10`.
+ */
+export function byCaptureTime(times: ReadonlyMap<string, string>): (a: ApiPhoto, b: ApiPhoto) => number {
+  return (a, b) => {
+    const [timeA, timeB] = [times.get(a.id), times.get(b.id)];
+    if (timeA && timeB && timeA !== timeB) return timeA < timeB ? -1 : 1;
+    if (Boolean(timeA) !== Boolean(timeB)) return timeA ? -1 : 1;
+    return a.filename.localeCompare(b.filename, undefined, { numeric: true });
+  };
+}
+
+/** Put `photos` into the free cells of the sheets of `mode`, in this order. */
+function fill(
+  session: ApiPhotoSession, mode: Mode, photos: readonly ApiPhoto[], isPrecision: boolean,
+): { sheets: Sheets; placed: ReadonlySet<string> } {
+  const sheets = mode === session.mode ? session.sets : session[bucketOf(mode)] ?? emptySheets();
+  const wishes = new Map((session.mapPicks ?? []).map(m => [m.photoId, m.sent ? m.wanted : undefined]));
+  // Precision has one sheet, whatever the map says. Elsewhere its split holds.
+  const waiting = photos.map(photo => ({ photo, wanted: isPrecision ? 'set1' as const : wishes.get(photo.id) }));
+  const capacity = getGridCapacity({ mode, layoutMode: session.layoutMode }, isPrecision);
+  const { sets, placed } = placeWaiting(sheets, waiting, capacity, mode, pointsOnRoute(session));
+  return { sheets: sets, placed };
+}
+
+/** The session with the filled sheets of `mode` and without the placed photos in the tray. */
+function withPlaced(session: ApiPhotoSession, mode: Mode, sheets: Sheets, placed: ReadonlySet<string>): ApiPhotoSession {
+  const next: ApiPhotoSession = {
+    ...session,
+    ...(mode === session.mode ? { sets: sheets } : { [bucketOf(mode)]: sheets }),
+    candidates: { photos: (session.candidates?.photos ?? []).filter(p => !placed.has(p.id)) },
+    version: session.version + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  // The user has said where they belong, so the split on the map must not move them.
+  return mirrored(settlePlacement(next, [...placed]));
+}
+
+export interface PlacedAll {
+  session: ApiPhotoSession;
+  placed: number;
+  /** Photos that found no free cell and stay in Candidates. */
+  left: number;
+  /** Placed by their name, because their file does not say when they were taken. */
+  withoutTime: number;
+}
+
+/**
+ * Fill the free cells of the sheets on screen from Candidates, in the order the photos
+ * were taken. When there are more photos than cells, those the user has taken off a sheet
+ * before give way to the others.
+ */
+export function placeAllFromTray(
+  session: ApiPhotoSession, times: ReadonlyMap<string, string>, isPrecision: boolean,
+): PlacedAll {
+  const all = placeableFromTray(session).sort(byCaptureTime(times));
+  const fits = fill(session, session.mode, [...all.filter(p => !isPutAside(p)), ...all.filter(isPutAside)], isPrecision).placed;
+  const { sheets, placed } = fill(session, session.mode, all.filter(p => fits.has(p.id)), isPrecision);
+  return {
+    session: placed.size === 0 ? session : withPlaced(session, session.mode, sheets, placed),
+    placed: placed.size,
+    left: all.length - placed.size,
+    withoutTime: all.filter(p => placed.has(p.id) && !times.has(p.id)).length,
+  };
+}
+
+/** Put one tray photo on the sheets of the other kind; the same session when they are full. */
+export function placeOnOtherKind(session: ApiPhotoSession, photoId: string, isPrecision: boolean): ApiPhotoSession {
+  const photo = session.candidates?.photos.find(p => p.id === photoId);
+  if (!photo) return session;
+  const mode = otherMode(session.mode);
+  const target = session[bucketOf(mode)] ?? emptySheets();
+  // One photo can be on the sheets of both kinds. It must not get on one of them twice.
+  if ([...target.set1.photos, ...target.set2.photos].some(p => p.id === photoId)) return session;
+  const { sheets, placed } = fill(session, mode, [photo], isPrecision);
+  return placed.size === 0 ? session : withPlaced(session, mode, sheets, placed);
+}
+
+/** Whether "Place on sheets" has a photo to place and a cell on the sheets on screen for it. */
+export function canPlaceFromTray(session: ApiPhotoSession, isPrecision: boolean): boolean {
+  const capacity = getGridCapacity(session, isPrecision);
+  const sheets = isPrecision ? [session.sets.set1] : [session.sets.set1, session.sets.set2];
+  return sheets.some(set => set.photos.length < capacity) && placeableFromTray(session).length > 0;
+}
