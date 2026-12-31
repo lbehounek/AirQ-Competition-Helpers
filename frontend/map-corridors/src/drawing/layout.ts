@@ -10,7 +10,8 @@ export const ROOM = { containerType: 'size', containerName: 'drawing' } as const
 export const BESIDE = room('((min-width: 900px) or ((orientation: landscape) and (min-width: 560px)))')
 
 /** A phone held upright: the tools need a row of their own. */
-export const NARROW = room('(max-width: 559.95px)')
+export const NARROW_PX = 559.95
+export const NARROW = room(`(max-width: ${NARROW_PX}px)`)
 
 /** The map alone, which is small on a phone held either way. */
 export const MAP_ROOM = { containerType: 'size', containerName: 'course-map' } as const

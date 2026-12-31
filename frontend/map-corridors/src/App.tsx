@@ -668,6 +668,8 @@ function App({ recordedDiscipline = null }: AppProps) {
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100%' }}>
         <ShellBar
           current="map"
+          // While drawing, a phone needs every line for the map; the way out is "Zavřít" in the drawing.
+          hidesStepsOnPhone={drawing !== null}
           // Without a name (still loading, or not in the list) a neutral word: null
           // would mean "no competition yet" and lock the steps.
           competition={competitionId

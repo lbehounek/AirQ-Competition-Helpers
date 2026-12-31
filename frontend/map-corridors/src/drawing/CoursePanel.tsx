@@ -23,11 +23,10 @@ import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breac
 import { LegAreas } from './airspace/LegAreas'
 import { Line } from './Line'
 import { BESIDE, FINGER_PX, TOUCH } from './layout'
-import { clock, headingOf, secondsFor, speedOf } from './legNumbers'
+import { clock, headingOf, secondsFor } from './legNumbers'
 import { LOOK } from './look'
 import { SpeedField } from './SpeedField'
 import { useTexts } from './texts'
-import { useRemembered } from './useRemembered'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
 /** A way to choose for a leg: one that was searched, or the track of the file. */
@@ -56,6 +55,11 @@ interface Props {
   /** What the last change did to the selected leg without being asked. */
   note: string | null
   totalM: number
+  /** The ground speed for the times, null for none. */
+  speed: number | null
+  onSpeed: (speed: number | null) => void
+  /** On a phone the list is a sheet whose handle says the length; folded it only has the messages. */
+  sheet: 'open' | 'folded' | null
   /** The corridors the course will have are on the map. */
   showsCorridors: boolean
   onShowCorridors: (isShown: boolean) => void
@@ -89,33 +93,24 @@ const REASON_ICON: Record<OpenLeg['state'], ReactElement> = {
  * keyboard and for screen readers, too.
  */
 export function CoursePanel(props: Props) {
-  const texts = useTexts(), { t, km, nm } = texts
-  const { drawing, adding, selected, legs, totalM, courseBreaches, messages, airspaceIs } = props
+  const texts = useTexts(), { t } = texts
+  const { drawing, adding, selected, legs, totalM, courseBreaches, messages, airspaceIs, speed, sheet } = props
   const names = pointNames(drawing), problems = applyProblems(drawing)
   const { rules } = drawing
   const isEmpty = drawing.points.length === 0
-  // In this browser and not with the course: a stored drawing has a form of its own that older
-  // versions of the app read as well, and another speed is no change of the course.
-  const [speed, setSpeed] = useRemembered('airq.drawing.speedKt', speedOf)
-  // The length of a leg still being searched is that of a straight line; its time would look like a real one.
-  const totalTime = speed !== null && drawing.legs.every(({ state }) => state === 'done') ? clock(secondsFor(totalM, speed)) : null
+  if (sheet === 'folded') return <Box sx={{ px: 1.5, '&:not(:empty)': { pb: 0.5 } }}>{messages}</Box>
   return (
     <Box sx={{ px: 1.5, py: 1 }}>
       {/* Stays in view: the list is often scrolled down to the leg that was just edited. Several of them scroll, or they would leave nothing of the list on a phone. */}
       <Box data-messages sx={{ position: 'sticky', top: 0, zIndex: 1, mx: -1.5, px: 1.5, bgcolor: '#fff', maxHeight: 'max(96px, 22cqh)', overflowY: 'auto', [BESIDE]: { maxHeight: '50cqh' } }}>{messages}</Box>
-      {drawing.legs.length > 0 && (
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.primary', mb: 0.5 }}>
-          <StraightenIcon fontSize="small" /><Typography sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
-          {totalTime && <Time value={totalTime} />}
-        </Stack>
-      )}
+      {drawing.legs.length > 0 && !sheet && <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />}
       {drawing.legs.length > 0 && (
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1.5, rowGap: 0.75, mt: 1, mb: 0.75 }}>
           <FormControlLabel
             sx={switchSx} control={<Switch size="small" checked={props.showsCorridors} onChange={(_event, checked) => props.onShowCorridors(checked)} />}
             label={<><LayersIcon fontSize="small" />{t('list.corridors')}</>}
           />
-          <SpeedField speed={speed} onChange={setSpeed} />
+          <SpeedField speed={speed} onChange={props.onSpeed} />
         </Stack>
       )}
       {rules && drawing.legs.length > 0 && (courseBreaches
@@ -140,13 +135,42 @@ export function CoursePanel(props: Props) {
           <Box component="li" key={id}>
             <PointRow {...props} id={id} name={names[i]} isSelected={selected?.kind === 'point' && selected.id === id} />
             {drawing.legs[i] && (
-              <LegRow {...props} speed={speed} index={i} id={id} from={names[i]} to={names[i + 1]} isSelected={selected?.kind === 'leg' && selected.id === id} />
+              <LegRow {...props} index={i} id={id} from={names[i]} to={names[i + 1]} isSelected={selected?.kind === 'leg' && selected.id === id} />
             )}
           </Box>
         ))}
       </Box>
       {!isEmpty && adding && <Line icon={<TouchAppIcon />} color="text.secondary">{t('list.nextPoint')}</Line>}
     </Box>
+  )
+}
+
+/** How long the course is and, with a speed, how long it takes. */
+function CourseTotal({ drawing, totalM, speed }: Pick<Props, 'drawing' | 'totalM' | 'speed'>) {
+  const { t, km, nm } = useTexts()
+  // The length of a leg still being searched is that of a straight line; its time would look like a real one.
+  const isWhole = drawing.legs.every(({ state }) => state === 'done')
+  return (
+    <Stack component="span" direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, color: 'text.primary' }}>
+      <StraightenIcon fontSize="small" /><Typography component="span" sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
+      {speed !== null && isWhole && <Time value={clock(secondsFor(totalM, speed))} />}
+    </Stack>
+  )
+}
+
+/** The line of the sheet on a phone: what to do first, then how long the course is, and whether something is left to decide. */
+export function CourseSummary({ drawing, adding, totalM, speed }: Pick<Props, 'drawing' | 'adding' | 'totalM' | 'speed'>) {
+  const { t } = useTexts()
+  if (!drawing.legs.length) {
+    const next = !adding ? 'list.addingOff' : drawing.points.length ? 'list.nextPoint' : 'list.emptyTitle'
+    return <Line icon={<TouchAppIcon color="primary" />} color="text.primary">{t(next)}</Line>
+  }
+  const open = drawing.legs.find(({ state }) => state !== 'done') as OpenLeg | undefined
+  return (
+    <Stack component="span" direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+      <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />
+      {open && <Box component="span" title={t('open.title')} sx={{ display: 'flex', color: open.state === 'searching' ? 'text.secondary' : 'warning.dark' }}>{REASON_ICON[open.state]}</Box>}
+    </Stack>
   )
 }
 
@@ -229,7 +253,7 @@ function PointRow({ id, name, isSelected, onSelect, onMoveToCentre, onDelete, on
 }
 
 /** A leg: what it goes along, its length, what is wrong with it; selected also its ways. */
-function LegRow(props: Props & { speed: number | null; index: number; id: string; from: string; to: string; isSelected: boolean }) {
+function LegRow(props: Props & { index: number; id: string; from: string; to: string; isSelected: boolean }) {
   const { speed, index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
   const texts = useTexts(), { t, km, nm } = texts
   const leg = drawing.legs[index], { lengthM, areas, breaches } = legs[index], look = LOOK[leg.along]

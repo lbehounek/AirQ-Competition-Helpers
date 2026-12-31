@@ -41,6 +41,9 @@
   "list.nextPoint.touch": "Tap the map to place the next point",
   "list.addingOff": "Turn on Add points and click the map.",
   "list.addingOff.touch": "Turn on Add points and tap the map.",
+  "sheet.summary": "Open the list of the course",
+  "sheet.half": "Make the list larger",
+  "sheet.full": "Fold the list",
   "point.move": "Move the point to the centre",
   "point.delete": "Delete",
   "leg.name": "{{from}} → {{to}}",
@@ -162,7 +165,7 @@
   "tour.map.body.touch": "Drag a point to move it. Tap the line of a leg and drag its plus to insert a new point.",
   "tour.legs.title": "3. Choose the way of each leg",
   "tour.legs.body": "Click a leg here or on the map and choose: straight, along a road, a river, a railway or a power line. Each way shows its length at once.",
-  "tour.legs.body.touch": "Tap a leg here or on the map and choose: straight, along a road, a river, a railway or a power line. Each way shows its length at once.",
+  "tour.legs.body.touch": "Tap a leg on the map or in the list and choose: straight, along a road, a river, a railway or a power line. Each way shows its length at once. On a phone, pull the list up by its top line.",
   "tour.use.title": "4. Use the course",
   "tour.use.body": "The app computes the corridors and gates and opens the map with the photos. An unfinished course is saved by itself, so you can finish it another day."
 }

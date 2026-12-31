@@ -41,6 +41,9 @@
   "list.nextPoint.touch": "Klepněte do mapy na další bod",
   "list.addingOff": "Zapněte Přidávat body a klikněte do mapy.",
   "list.addingOff.touch": "Zapněte Přidávat body a klepněte do mapy.",
+  "sheet.summary": "Rozbalit seznam trati",
+  "sheet.half": "Zvětšit seznam trati",
+  "sheet.full": "Složit seznam trati",
   "point.move": "Přesunout bod na střed",
   "point.delete": "Smazat",
   "leg.name": "{{from}} → {{to}}",
@@ -162,7 +165,7 @@
   "tour.map.body.touch": "Bod přesunete tažením. Klepněte na čáru úseku a tažením za plus do něj vložíte nový bod.",
   "tour.legs.title": "3. Vyberte, kudy úsek vede",
   "tour.legs.body": "Klikněte na úsek tady nebo v mapě a vyberte: rovně, po silnici, podél řeky, železnice nebo vedení. U každé cesty hned vidíte délku.",
-  "tour.legs.body.touch": "Klepněte na úsek tady nebo v mapě a vyberte: rovně, po silnici, podél řeky, železnice nebo vedení. U každé cesty hned vidíte délku.",
+  "tour.legs.body.touch": "Klepněte na úsek v mapě nebo v seznamu a vyberte: rovně, po silnici, podél řeky, železnice nebo vedení. U každé cesty hned vidíte délku. Na mobilu seznam vytáhnete za jeho horní řádek.",
   "tour.use.title": "4. Použijte trať",
   "tour.use.body": "Aplikace spočítá koridory a brány a otevře mapu s fotkami. Rozkreslená trať se ukládá sama, takže ji můžete dokončit i jindy."
 }

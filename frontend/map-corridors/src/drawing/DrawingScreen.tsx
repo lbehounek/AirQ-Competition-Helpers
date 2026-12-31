@@ -19,11 +19,15 @@ import { AirspaceChoice, AirspaceIcon, areasAt, FIRST_GROUPS, groupOf, inOrder, 
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
-import { CoursePanel, type LegView, type Offer, type OffersView } from './CoursePanel'
+import { CoursePanel, CourseSummary, type LegView, type Offer, type OffersView } from './CoursePanel'
 import { interpretDrawingKey, type DrawingKey } from './drawingKeys'
 import { BESIDE, FINGER_BUTTONS, ROOM } from './layout'
 import type { LegEnds } from './legSearcher'
+import { speedOf } from './legNumbers'
 import { RulesDialog } from './RulesDialog'
+import { SheetHandle } from './sheet/SheetHandle'
+import { SHARE, type SheetHeight } from './sheet/sheetHeight'
+import { useIsNarrow } from './sheet/useIsNarrow'
 import { changeBy, suggestedWays, withSuggestion, type SuggestedWay } from './suggestion'
 import { useTexts } from './texts'
 import { Tool, ToolBar } from './ToolBar'
@@ -67,7 +71,19 @@ export default function DrawingScreen({
   const airspace = useAirspace(readData)
   const [groups, setGroups] = useState<readonly AirspaceGroup[]>(FIRST_GROUPS)
   const [showsCorridors, setShowsCorridors] = useRemembered('airq.drawing.corridors', (stored) => stored !== 'false')
+  // In this browser and not with the course: a stored drawing has a form of its own that older
+  // versions of the app read as well, and another speed is no change of the course.
+  const [speed, setSpeed] = useRemembered('airq.drawing.speedKt', speedOf)
   const [styleId, setStyleId, styles] = useMapStyle({ preferredId: mapStyleId, onChange: onMapStyleChange ?? (() => {}) })
+  // On a phone the list is a sheet over the lower part of the map, at first only its line.
+  const room = useRef<HTMLDivElement>(null), mapBox = useRef<HTMLDivElement>(null)
+  const isNarrow = useIsNarrow(room)
+  const [listHeight, setListHeight] = useState<SheetHeight>('summary')
+  /** The sheet while a finger pulls it. The map keeps its size until that is over. */
+  const [pulled, setPulled] = useState<{ px: number; mapPx: number } | null>(null)
+  // The choice of airspace needs room, whatever the list has.
+  const sheet = !isNarrow ? null : isAirspaceOpen && listHeight === 'summary' ? 'half' : listHeight
+  const isFolded = sheet === 'summary' && !pulled
   const map = useRef<CourseMapHandle>(null)
   const panel = useRef<HTMLDivElement>(null)
   const airspaceButton = useRef<HTMLButtonElement>(null)
@@ -87,6 +103,16 @@ export default function DrawingScreen({
     if (next) setAirspaceOpen(false)
   }
 
+  /** Picked on the map: what can be done with it is in the list, so that comes up. */
+  const pick = (next: Selected, at: LngLat) => {
+    setNote(null)
+    select(next)
+    if (sheet !== 'summary') return
+    setListHeight('half')
+    // The map gets lower, and what was picked must not end under the list.
+    setTimeout(() => map.current?.keep(at), SHEET_MS + 50)
+  }
+
   // ---- What the panel and the map show about the legs
   const areas = useMemo(() => inOrder(airspace.file?.areas ?? []), [airspace.file])
   /** Only the map can leave some out. A leg that hides one it crosses would be read as a leg that crosses none. */
@@ -96,6 +122,7 @@ export default function DrawingScreen({
   const measured = useMemo(() => drawing.legs.map(({ line }) => measureLeg(line)), [drawing.legs])
   const crossed = useMemo(() => drawing.legs.map(({ line }) => areasOnTheWay(line, areas)), [drawing.legs, areas])
   const allCrossed = useMemo(() => [...new Set(crossed.flat())], [crossed])
+  const totalM = measured.reduce((sum, { lengthM }) => sum + lengthM, 0)
   const isSettled = drawing.legs.every(({ state }) => state === 'done')
   const broken = useMemo(() => {
     const limits = limitsOf(drawing.rules)
@@ -156,7 +183,7 @@ export default function DrawingScreen({
     if (!head || !list) return
     const row = head.parentElement!.getBoundingClientRect(), view = list.getBoundingClientRect()
     if (row.top < view.top || row.bottom > view.bottom) list.scrollTop += head.getBoundingClientRect().top - view.top - list.querySelector('[data-messages]')!.clientHeight - 4
-  }, [selectedRow])
+  }, [selectedRow, isFolded])
 
   // ---- Edits
   /** One step of the user. What was said about the step before it is no longer true. */
@@ -300,7 +327,11 @@ export default function DrawingScreen({
   const apply = async () => {
     const ready = settled(drawing)
     if (busy) return
-    if (!ready) return document.getElementById(OPEN_BOX)?.focus()
+    if (!ready) {
+      // In a folded list there is nothing to lead to yet.
+      if (isFolded) { focusNext.current = OPEN_BOX; setListHeight('half') } else document.getElementById(OPEN_BOX)?.focus()
+      return
+    }
     setBusy('applying')
     setMessage(null)
     // What the user made now would be in the drawing but not in the course, and would go away
@@ -377,7 +408,7 @@ export default function DrawingScreen({
   )
 
   return (
-    <Box sx={{ ...ROOM, ...FINGER_BUTTONS, height: '100%', width: '100%', minHeight: 0, minWidth: 0 }}>
+    <Box ref={room} sx={{ ...ROOM, ...FINGER_BUTTONS, height: '100%', width: '100%', minHeight: 0, minWidth: 0 }}>
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#fff', color: 'text.primary' }}>
         <ToolBar ends={(
           <>
@@ -404,8 +435,8 @@ export default function DrawingScreen({
           />
         </ToolBar>
         {/* The cursor belongs to an element that is not inert itself. */}
-        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', cursor: busy ? 'progress' : undefined, [BESIDE]: { flexDirection: 'row' } }}>
-          <Box inert={busy !== null} data-tour="draw-map" sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' } }}>
+        <Box sx={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', cursor: busy ? 'progress' : undefined, [BESIDE]: { flexDirection: 'row' } }}>
+          <Box ref={mapBox} inert={busy !== null} data-tour="draw-map" sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' }, ...(sheet && { flex: pulled ? `0 0 ${pulled.mapPx}px` : isFolded ? '1 1 0' : `0 0 ${(1 - SHARE.half) * 100}%` }) }}>
             <CourseMap
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
@@ -418,14 +449,26 @@ export default function DrawingScreen({
                 if (areasAt(at, drawnAreas).length) setAskedAt(at)
               }}
               onAddAtCentre={() => { const at = map.current?.centre(); if (at) addPoint(at) }}
-              onPickLeg={(index, at) => { setNote(null); select({ kind: 'leg', id: drawing.points[index].id, at }) }}
-              onPickPoint={(id) => { setNote(null); select({ kind: 'point', id }) }}
+              onPickLeg={(index, at) => pick({ kind: 'leg', id: drawing.points[index].id, at }, at)}
+              onPickPoint={(id) => pick({ kind: 'point', id }, drawing.points[indexOf(id)].at)}
               onMove={move} onInsert={(leg, at) => insertInto(leg, at, false)}
               notices={airspaceNotice ? [airspaceNotice] : []}
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
             />
           </Box>
-          <Box inert={busy !== null} data-tour="draw-list" sx={{ position: 'relative', flex: '43 1 0', minHeight: 0, zIndex: 2, boxShadow: 3, [BESIDE]: { flex: '0 0 min(400px, 46%)' } }}>
+          <Box inert={busy !== null} data-tour="draw-list" sx={{
+            position: 'relative', flex: '43 1 0', minHeight: 0, zIndex: 2, boxShadow: 3, [BESIDE]: { flex: '0 0 min(400px, 46%)' },
+            ...(sheet && {
+              display: 'flex', flexDirection: 'column', flex: '0 0 auto', boxShadow: 8, borderRadius: '12px 12px 0 0', overflow: 'hidden', bgcolor: '#fff',
+              ...(!isFolded && { position: 'absolute', left: 0, right: 0, bottom: 0, height: pulled ? pulled.px : `${SHARE[sheet === 'full' ? 'full' : 'half'] * 100}%` }),
+              ...(!pulled && { transition: `height ${SHEET_MS}ms`, '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }),
+            }),
+          }}>
+            {sheet && (
+              <SheetHandle height={sheet} onHeight={setListHeight} onPull={(px) => setPulled(px === null ? null : { px, mapPx: pulled?.mapPx ?? mapBox.current!.clientHeight })}>
+                <CourseSummary drawing={drawing} adding={adding} totalM={totalM} speed={speed} />
+              </SheetHandle>
+            )}
             {isAirspaceOpen && (
               <Paper
                 square elevation={0} sx={{ ...PANEL, zIndex: 2 }}
@@ -435,14 +478,16 @@ export default function DrawingScreen({
               </Paper>
             )}
             {/* It stays under the choice, so that it is where it was when that is closed. */}
-            <Paper ref={panel} inert={isAirspaceOpen} square elevation={0} sx={PANEL}>
+            <Paper ref={panel} inert={isAirspaceOpen} square elevation={0} sx={sheet ? { position: 'relative', flex: isFolded ? '0 0 auto' : '1 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden' } : PANEL}>
               <CoursePanel
                 drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? 'known' : airspace.failure ? 'missing' : 'loading'}
                 showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}
-                totalM={measured.reduce((sum, { lengthM }) => sum + lengthM, 0)} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
+                totalM={totalM} speed={speed} onSpeed={setSpeed} sheet={sheet && (isFolded ? 'folded' : 'open')} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
                 onSelect={(kind, id) => {
                   setNote(null)
                   select(selected?.kind === kind && selected.id === id ? null : { kind, id })
+                  // Nearly the whole map is under a list that is all the way up.
+                  if (sheet === 'full') setListHeight('half')
                   const index = indexOf(id)
                   map.current?.show(kind === 'point' ? [drawing.points[index].at] : drawing.legs[index].line)
                 }}
@@ -469,6 +514,8 @@ export default function DrawingScreen({
 
 /** The list of the course and the choice of airspace fill the same room and scroll in it. */
 const PANEL: SxProps = { position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden' }
+/** How long the sheet takes to its next height, in milliseconds. */
+const SHEET_MS = 180
 /** The button that asks for a suggestion, for the focus. */
 const SUGGEST_BUTTON = 'course-suggest'
 /** The same empty list every time, or the map would get new data with every render. */

@@ -40,6 +40,8 @@ const LINE_LAYOUT = { 'line-join': 'round', 'line-cap': 'round' } as const
 export interface CourseMapHandle {
   /** The place under the crosshair. */
   centre: () => LngLat | null
+  /** Move the map to a place that is not in view, as near or far as it is. */
+  keep: (place: LngLat) => void
   /** Bring places into view, if any of them is out of it. */
   show: (places: readonly LngLat[]) => void
 }
@@ -134,6 +136,10 @@ export function CourseMap({
     centre: () => {
       const centre = mapRef.current?.getCenter()
       return centre ? [centre.lng, centre.lat] : null
+    },
+    keep: (place) => {
+      const made = mapRef.current
+      if (made && !made.getBounds()?.contains([place[0], place[1]])) made.easeTo({ center: [place[0], place[1]], duration: 300 })
     },
     show,
   }), [show])

@@ -138,6 +138,10 @@ mapa a později tlačítka v liště nad ní.
   celý seznam s výškami uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
   to píše. Slouží jen pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
   Pod výběrem jsou také **Licence mapových dat**.
+- Na telefonu na výšku má mapa skoro celou obrazovku a seznam trati je lišta dole. Táhněte ji
+  nahoru, nebo na ni klepněte: ukáže se do poloviny a pak celý; z klávesnice šipkami. Klepnutí na
+  bod nebo úsek v mapě ho otevře samo. Záložky aplikace jsou při kreslení schované, vrátí se po
+  **Zavřít**.
 - Na malé obrazovce se zprávy složí do jednoho řádku, celé je ukáže **Zobrazit**.
 - Tlačítko **?** v horní liště ukáže při kreslení krátkou prohlídku jen k této obrazovce.
 - Kreslení se ukládá samo. Když ho zavřete, mapa i úvodní stránka připomenou **rozkreslenou

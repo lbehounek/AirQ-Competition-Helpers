@@ -146,6 +146,10 @@ and so do the buttons above it later.
   the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so. It is
   for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
   the map with the photos. The **Licences of the map data** are under the choice.
+- On a phone held upright the map has nearly the whole screen and the list of the course is a line
+  at the bottom. Pull it up or tap it: it opens to a half and then fully; with a keyboard use the
+  arrows. Tapping a point or a leg on the map opens it by itself. The tabs of the app are hidden
+  while you draw and come back after **Close**.
 - On a small screen the messages fold into one line; **Show** opens them.
 - The **?** button in the bar shows a short tour of this screen only while you are drawing.
 - The drawing is saved by itself. When you close it, the map and the start page remind you of

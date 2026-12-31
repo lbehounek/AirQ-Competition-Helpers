@@ -41,10 +41,14 @@ export interface ShellBarProps {
    * has a button for it next to each competition.
    */
   onSaveToFile?: () => void;
+  /** On a phone held upright leaves the row with the steps out, for a page that needs the room and has its own way out. */
+  hidesStepsOnPhone?: boolean;
 }
 
 /** Below this width the three steps get a row of their own under the logo. */
 const PHONE = '@media (max-width: 719.95px)';
+/** A phone held upright. */
+const UPRIGHT_PHONE = '@media (max-width: 559.95px)';
 /** Below this width texts that only repeat an icon are left out. */
 const NARROW = '@media (max-width: 959.95px)';
 /** Shared by the language, help and menu buttons. 40 px is a comfortable tap target. */
@@ -64,7 +68,7 @@ const focusSx = { '&.Mui-focusVisible': { outline: '3px solid #FFFFFF', outlineO
  * product than the apps behind it (Lukáš, 2026-12-28).
  */
 export function ShellBar({
-  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp, onSaveToFile,
+  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp, onSaveToFile, hidesStepsOnPhone = false,
 }: ShellBarProps) {
   const t = (key: Parameters<typeof shellText>[1]) => shellText(locale, key);
   /** The button the menu hangs on; null while it is closed. */
@@ -145,7 +149,7 @@ export function ShellBar({
       <Box
         component="nav"
         aria-label={t('steps')}
-        sx={{ display: 'flex', alignItems: 'stretch', flex: 1, minWidth: 0, [PHONE]: { order: 3, flex: '1 0 100%', bgcolor: 'rgba(0,0,0,0.12)' } }}
+        sx={{ display: 'flex', alignItems: 'stretch', flex: 1, minWidth: 0, [PHONE]: { order: 3, flex: '1 0 100%', bgcolor: 'rgba(0,0,0,0.12)' }, ...(hidesStepsOnPhone && { [UPRIGHT_PHONE]: { display: 'none' } }) }}
       >
         {step('home', competition?.name ?? t(competitionUnknown ? 'competition' : 'newCompetition'))}
         {arrow}
