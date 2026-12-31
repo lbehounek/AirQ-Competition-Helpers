@@ -262,7 +262,7 @@ const runGeneratePdf = async (
   mode: 'track' | 'turningpoint' = 'track',
   competitionId?: string,
   options: GeneratePdfOptions = {},
-): Promise<void> => {
+): Promise<string | null> => {
   // Per-page discriminator drawn in front of `setTitle | competitionName`
   // so a printed sheet identifies which kind of photos it carries
   // (feedback 2026-04-23). Translatable; falls back to English.
@@ -880,7 +880,11 @@ const runGeneratePdf = async (
       // we have one, so a folder containing exports from several events stays
       // self-identifying. The timestamp stays in the suffix because users
       // re-export multiple times during prep and want to disambiguate runs.
-      const filenamePrefix = mode === 'turningpoint' ? 'tp-photos' : 'enroute-photos';
+      // In the language of the page since 2026-12-31: "enroute-photos" said nothing to a
+      // Czech organiser.
+      const [prefixKey, englishPrefix] = mode === 'turningpoint'
+        ? ['pdf.file.turningPoint', 'tp-photos'] : ['pdf.file.track', 'enroute-photos'];
+      const filenamePrefix = t ? slugifyForFilename(t(prefixKey)) : englishPrefix;
       const competitionSlug = competitionName ? slugifyForFilename(competitionName) : '';
       const fileName = competitionSlug
         ? `${filenamePrefix}-${competitionSlug}-${timestamp}.pdf`
@@ -926,13 +930,15 @@ const runGeneratePdf = async (
               });
             }
           }
-          return;
+          // The user may have changed the name in the window, or closed it (null).
+          return savedPath ? savedPath.split(/[\\/]/).pop() || fileName : null;
         } catch (err) {
           console.error('electronAPI.savePdf failed, falling back to browser download:', err);
         }
       }
 
       downloadBlob(blob, fileName);
+      return fileName;
     } catch (error) {
       console.error('PDF generation failed:', error);
       throw error;
@@ -951,12 +957,13 @@ const runGeneratePdf = async (
  * whole-application operation (one save dialog, one working-directory write),
  * not something a component instance owns.
  */
-let exportInFlight: Promise<void> | null = null;
+let exportInFlight: Promise<string | null> | null = null;
 
 /**
  * Clean PDF generation with @react-pdf/renderer.
  *
- * Resolves once the PDF has been saved (Electron) or downloaded (web).
+ * Resolves once the PDF has been saved (Electron) or downloaded (web), to the name of the
+ * file; to null when the user closed the save window without saving.
  * Rejects with an `Error` carrying `renderFailures` when one or more photo
  * cells could not be rendered at all — the caller is expected to surface that.
  *
@@ -983,7 +990,7 @@ export const generatePDF = (
   mode: 'track' | 'turningpoint' = 'track',
   competitionId?: string,
   options: GeneratePdfOptions = {},
-): Promise<void> => {
+): Promise<string | null> => {
   if (exportInFlight) return exportInFlight;
 
   exportInFlight = runGeneratePdf(

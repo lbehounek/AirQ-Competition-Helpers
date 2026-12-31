@@ -58,11 +58,6 @@ export function reportLeaveChoice(choice: 'stay' | 'leave'): void {
   track('leave_unsaved_choice', { choice });
 }
 
-/** What the user did with the photos left over after an export. */
-export function reportLeftovers(choice: 'delete' | 'keep', count: number): void {
-  track('leftovers_choice', { choice, count: countBucket(count) });
-}
-
 /** Whether two stored values are the same; a missing one equals `null`. */
 const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

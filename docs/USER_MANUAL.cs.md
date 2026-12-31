@@ -343,9 +343,20 @@ listech žádná fotka z mapy není, označí se fotky podle pořadí na listech
 
 ### 4.2 Úprava fotky
 
-Klikněte na pozici a upravujte: **jas, kontrast, ostrost, vyvážení bílé**, plus
-ořez/přiblížení/posun. Štítky (čísla TP / písmena) se vypálí do tisku ve
-velikosti vyladěné podle disciplíny. Úpravy jsou nedestruktivní a uloží se.
+Klikněte na fotku. Otevře se přes celé okno: fotka co největší, vedle ní (na telefonu pod ní)
+všechna nastavení. Upravujte **roh štítku, přiblížení, jas, kontrast, ostrost, vyvážení bílé
+a kruhové označení**; fotku v okně posunete tažením.
+
+- Hodnotu nastavíte posuvníkem, tlačítky − a +, nebo na číslo klikněte a napište je.
+- **Předchozí** a **další** fotka jsou velké šipky u fotky, nebo šipky na klávesnici. Když
+  je vybraný posuvník, šipky na klávesnici mění jen jeho hodnotu.
+- **Použít na vše** nastaví hodnotu u všech fotek na listech, řekne, u kolika, a nabídne **Vrátit**.
+- Šipka v kruhu u nastavení vrátí jen toto nastavení, **Obnovit tuto fotku** dole vrátí
+  všechny úpravy otevřené fotky.
+
+Štítky (čísla TP / písmena) se vypálí do tisku ve velikosti vyladěné podle disciplíny. Jsou
+bílé s tmavým obrysem, aby šly přečíst i na světlé fotce, a na obrazovce vypadají stejně jako
+v PDF. Úpravy jsou nedestruktivní a uloží se.
 
 ### 4.3 Zástupné místo „Bez fotky"
 
@@ -359,7 +370,8 @@ označená buňka a nikdy nebrání exportu.
 Pomocí **Přidat fotky** importujete přímo do editoru (duplicity se přeskočí).
 
 **Křížek na fotce** ji vrátí z listu do Kandidátů i s úpravami. Smaže ji až **koš** pod
-fotkou v Kandidátech.
+fotkou v Kandidátech. **Smazat všechny** v záhlaví Kandidátů smaže po jedné otázce všechny
+fotky, které tam jsou; fotky na listech zůstanou.
 
 **Vrátit** a **Znovu** v horní liště vezmou zpět poslední změny listů a Kandidátů: přesun,
 odebrání, smazání, zamíchání, rozložení i úpravy fotek. Na klávesnici **Ctrl+Z** a
@@ -379,8 +391,13 @@ to funguje opačně.
 
 ### 4.5 Export PDF
 
-Klikněte na **Vytvořit PDF** vpravo v horní liště. Mřížky se vytisknou ve zvoleném rozložení
-(na výšku / na šířku) s podporou českých znaků. Pokud některé fotce chybí
+Tlačítko vpravo v horní liště říká, co vytiskne: **PDF: fotky trati (2 listy)**. Fotky trati a
+otočné body jsou dvě PDF. Když máte fotky obojího, je vedle druhé tlačítko, například
+**PDF: otočné body (1 list)**; to nejdřív přepne na své listy a pak je vytiskne. Na telefonu je
+na tlačítku jen **PDF** a to druhé je o řádek níž.
+
+Mřížky se vytisknou ve zvoleném rozložení (na výšku / na šířku) s podporou českých znaků.
+Když je PDF hotové, editor pod lištou napíše název souboru. Pokud některé fotce chybí
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
 
@@ -388,27 +405,35 @@ Těsně před exportem editor znovu načte údaje z mapy. Když se tím na liste
 se zatím nevytvoří: porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export
 spusťte znovu. PDF počká i na fotky, které jste právě přidali, než se zkontrolují a uloží.
 
-**Traťové fotky:** editor se zeptá, když některá traťová fotka vybraná na mapě na listech
-chybí, protože čeká v **Kandidátech** nebo leží na listu otočných bodů. Pak zkontroluje
-štítky. Seznam fotek se zobrazí, když:
+**Jedna kontrola před PDF.** Když by na listech něco chybělo nebo nesedělo, editor to vypíše
+najednou v okně **Než vytvoříte PDF**. Zvolte **Doplnit** (nebo **Opravit**) a vrátíte se k
+fotkám, nebo **Vytvořit i tak**. Vypíše:
 
+- fotky, které zůstaly v **Kandidátech** a v PDF nebudou,
+- prázdná místa na první sadě, i když druhá už má fotky, které jste přidali sami,
+- název listu, ve kterém zůstalo **TPX**.
+
+Tyto tři věci mohou být záměr, proto se na ně po **Vytvořit i tak** znovu nezeptá, dokud se
+nezmění. Na rozpory s mapou se ptá před každým PDF.
+
+U **traťových fotek**:
+
+- traťová fotka vybraná na mapě na listech chybí, protože čeká v **Kandidátech** nebo leží
+  na listu otočných bodů,
 - je stejný štítek na více fotkách nebo některá fotka žádný nemá,
 - štítek z mapy není v odpovědním listu této disciplíny,
 - je na traťovém listu fotka, která je na mapě fotkou otočného bodu, takže pro ni
   odpovědní list nemá vzdálenost,
 - by se na fotku přidanou v editoru vytiskl štítek bodu z mapy.
 
-Tlačítkem **Zpět** se vrátíte a štítky opravíte v aplikaci Umístění fotek, nebo zvolte
-**Exportovat i tak**.
+Štítky opravíte v aplikaci Umístění fotek.
 
-**Fotky otočných bodů:** editor se zeptá, když některá fotka označená na mapě jako otočný
-bod na listu chybí, protože ještě čeká v **Kandidátech** nebo leží na traťovém listu.
-Zeptá se i tehdy, když fotka na listu už na mapě otočný bod není nebo tam není vybraná, a
-takové fotky vypíše.
-Zvolte **Zpět**, nebo **Exportovat i tak**, když jste ji vynechali záměrně.
+U **fotek otočných bodů**:
 
-**Po exportu** editor nabídne smazání kandidátů, které jste nepoužili. Fotky z mapy, které
-patří na druhý druh listů, do nabídky nepočítá: čekají na své PDF.
+- fotka označená na mapě jako otočný bod na listu chybí, protože ještě čeká v
+  **Kandidátech** nebo leží na traťovém listu,
+- fotka na listu už na mapě otočný bod není nebo tam není vybraná,
+- fotka by se vytiskla s jiným popiskem, než říká její název.
 
 Když se mapu načíst nepodaří, PDF se přesto vytvoří podle toho, co editor načetl
 naposledy. Upozornění pak řekne, co máte zkontrolovat.
@@ -507,8 +532,8 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | Místo editoru se ukáže *„Soutěž nenalezena"* nebo *„Soutěž se nepodařilo načíst"* | Klikněte na **Opakovat**. Když to nepomůže, klikněte vlevo v horní liště na soutěž a otevřete ji z úvodní stránky. Nic se nesmaže ani nenahradí prázdnou soutěží. |
 | Upozornění, že je v sadě víc fotek, než se vejde na stránku | Starší verze dovolila sadu přeplnit. Odebírejte fotky nebo je přetahujte do **Kandidátů**, dokud jich nezbude tolik, kolik upozornění uvádí (10, u otočných bodů v přesném létání 9); do té doby je export PDF zablokovaný, aby žádná fotka nechyběla. |
 | *„Fotky ze sady 2 jsme vrátili do Kandidátů“* | Přesné létání má jen jednu sadu a fotky v sadě 2 nebyly vidět ani se netiskly. Teď jsou v **Kandidátech** i s úpravami; ty, které na list patří, na něj přetáhněte. |
-| *„Na stránku otočných bodů se vejde nejvýše 9 fotek…“* (v rally 10), nebo před PDF dotaz *„Na listu chybí fotky z mapy“* | Na mapě je jako otočný bod označených víc fotek, než se vejde na list, a poslední fotka na listu by se vytiskla jako FP. Fotky vyměňte, nebo přebytečným zrušte na mapě označení otočného bodu a vraťte se do editoru. Dotaz přijde i tehdy, když fotka otočného bodu leží na traťovém listu: přetáhněte ji do Kandidátů a pak na list otočných bodů. |
-| *„Na listech chybí traťové fotky z mapy“* před PDF | Některé fotky vybrané na mapě jako traťové nejsou na žádném traťovém listu, nejčastěji proto, že se na něj nevešly. Dotaz říká, kde jsou. Přetáhněte je na list, nebo v Kandidátech smažte ty, které tisknout nechcete. |
+| *„Na stránku otočných bodů se vejde nejvýše 9 fotek…“* (v rally 10), nebo v okně *„Než vytvoříte PDF“* věta *„Na listu chybí fotky z mapy“* | Na mapě je jako otočný bod označených víc fotek, než se vejde na list, a poslední fotka na listu by se vytiskla jako FP. Fotky vyměňte, nebo přebytečným zrušte na mapě označení otočného bodu a vraťte se do editoru. Dotaz přijde i tehdy, když fotka otočného bodu leží na traťovém listu: přetáhněte ji do Kandidátů a pak na list otočných bodů. |
+| *„Na listech chybí traťové fotky z mapy“* v okně *„Než vytvoříte PDF“* | Některé fotky vybrané na mapě jako traťové nejsou na žádném traťovém listu, nejčastěji proto, že se na něj nevešly. Dotaz říká, kde jsou. Přetáhněte je na list, nebo v Kandidátech smažte ty, které tisknout nechcete. |
 | *„Fotky na listech se změnily podle mapy“* a PDF se nevytvoří | Na mapě se mezitím něco změnilo. Porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export spusťte znovu. |
 | *„PDF se zatím nevytvořilo: fotky na listech se mezitím změnily“* | Listy se změnily, zatímco se PDF připravovalo, třeba na ně přibyly fotky, které jste přidali. Zkontrolujte je a export spusťte znovu. |
 | Fotka vybraná na mapě v editoru chybí | Možná jste ji tam odebrali. Podívejte se pod **Kandidáty** na řádek s odebranými fotkami a klikněte na **Vrátit do Kandidátů**. |

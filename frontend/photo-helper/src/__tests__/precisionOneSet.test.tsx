@@ -33,6 +33,7 @@ import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { importResult, makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeImageFile, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
+import { TO_FIX, pdfButton, pdfQuestion } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -41,7 +42,7 @@ vi.mock('@airq/shared-storage', async () => ({
   initStorage: vi.fn(async () => storage),
   getStorage: vi.fn(() => storage),
 }));
-const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn(async (...args: unknown[]) => { void args; }) }));
+const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn(async (...args: unknown[]) => { void args; return 'otocne-body.pdf'; }) }));
 vi.mock('../utils/pdfGenerator', () => ({ generatePDF }));
 // jsdom cannot decode or draw images; the canvas has its own tests. The id shows which cell it is.
 vi.mock('../components/PhotoEditorApi', () => ({ PhotoEditorApi: ({ photo }: { photo: ApiPhoto }) => <i data-testid="canvas">{photo.id}</i> }));
@@ -250,7 +251,7 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
       .replace('{{setName}}', cs.turningpoint.page1).replace('{{count}}', '10')
       .replaceAll('{{limit}}', '9').replace('{{hidden}}', '1');
     expect(await screen.findByText(warning)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+    fireEvent.click(pdfButton());
     expect(await screen.findByText(cs.pdf.error.overfilled)).toBeInTheDocument();
     expect(generatePDF).not.toHaveBeenCalled();
     // Reported, not removed.
@@ -261,7 +262,7 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
 describe('LPH-25 (2026-12-29): turning points from the map that do not fit are announced', () => {
   const waitingText = (count: number, limit: number, texts: typeof cs = cs) =>
     texts.turningWaiting.message.replace('{{count}}', String(count)).replace('{{limit}}', String(limit));
-  const exportPdf = () => fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+  const exportPdf = () => fireEvent.click(pdfButton());
   /** `id:label` of the photos handed to the PDF, per sheet. */
   const printed = () => generatePDF.mock.calls[0].slice(0, 2).map(
     set => (set as Sheets['set1']).photos.map(p => `${p.id}:${p.label}`));
@@ -285,13 +286,13 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
     expect(dialog).toHaveTextContent(cs.turningWaiting.title);
     expect(generatePDF).not.toHaveBeenCalled();
     // Enter must not print a wrong sheet.
-    expect(screen.getByRole('button', { name: cs.turningWaiting.back })).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: cs.turningWaiting.back }));
+    expect(screen.getByRole('button', { name: TO_FIX })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: TO_FIX }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(generatePDF).not.toHaveBeenCalled();
 
     exportPdf();
-    fireEvent.click(await screen.findByRole('button', { name: cs.turningWaiting.exportAnyway }));
+    fireEvent.click(await screen.findByRole('button', { name: cs.pdfCheck.exportAnyway }));
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     expect(printed()[0].slice(-2)).toEqual(['pm-7:TP7', 'pm-8:FP']);
   });
@@ -317,10 +318,9 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
     const message = waitingText(2, 9, texts);
     expect(await screen.findByText(message)).toBeInTheDocument();
     // The track sheet misses nothing, so its PDF is not held back.
-    fireEvent.click(screen.getByRole('button', { name: texts.actions.generatePdf }));
+    fireEvent.click(pdfButton());
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    // Nor does the clean-up after it offer to delete them: their own PDF is still to come.
-    await waitFor(() => expect(screen.getByRole('button', { name: texts.actions.generatePdf })).toBeEnabled());
+    await waitFor(() => expect(pdfButton()).toBeEnabled());
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(within(screen.getByText(message).closest<HTMLElement>('.MuiAlert-root')!).getByRole('button'));
     expect(screen.queryByText(message)).toBeNull();
@@ -367,10 +367,10 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
     address('precision', id);
     await openEditor();
     await screen.findByTestId('candidate-thumb-t0');
-    exportPdf(); // An ordinary photo in the tray is no reason to ask.
+    exportPdf(); // An ordinary photo in the tray is only mentioned.
+    expect(await pdfQuestion('t0.jpg')).not.toHaveTextContent(cs.turningWaiting.title);
+    fireEvent.click(screen.getByRole('button', { name: cs.pdfCheck.exportAnyway }));
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     const cell = screen.getAllByTestId('canvas').find(el => el.textContent === 'pm-8')!;
     const payload = serializeDragPayload({ kind: 'tray', photoId: 't0' });
@@ -412,9 +412,9 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
  * AFTER that reading. None of these tests tells the page that the map has changed.
  */
 describe('the map changed in the window next to the editor, then the PDF (2026-12-29)', () => {
-  const exportPdf = () => fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+  const exportPdf = () => fireEvent.click(pdfButton());
   const exportAnyway = async () =>
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: cs.turningWaiting.exportAnyway }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
   /** `id:label` of both sheets of the last PDF. */
   const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2).flatMap(
     set => (set as Sheets['set1']).photos.map(p => `${p.id}:${p.label}`));
@@ -540,7 +540,7 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
     await openEditor();
     await screen.findByTestId('candidate-thumb-pm-9');
     exportPdf();
-    expect(await screen.findByRole('dialog', { name: cs.labelCheck.title })).toBeInTheDocument();
+    expect(await pdfQuestion(cs.labelCheck.title)).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
@@ -557,8 +557,7 @@ describe('the map changed in the window next to the editor, then the PDF (2026-1
     await sendFromMap(id, turningPicks(2));
     await exportAnyway();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
-    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByTestId('pdf-finished');
     exportPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId('candidate-thumb-pm-b0')).toBeInTheDocument(); // Kept all the same.

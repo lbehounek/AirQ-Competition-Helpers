@@ -16,6 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React from 'react';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
+import cs from '../locales/cs.json';
 import { makeCanvasState } from './support/testHelpers';
 
 // ---------------------------------------------------------------------------
@@ -453,10 +454,32 @@ describe('generatePDF', () => {
       const set1 = makeSet('Set 1', 1);
 
       await expect(generatePDF(set1, EMPTY_SET, 's1')).rejects.toThrow('compose failed');
-      await expect(generatePDF(set1, EMPTY_SET, 's1')).resolves.toBeUndefined();
+      await expect(generatePDF(set1, EMPTY_SET, 's1')).resolves.toMatch(/\.pdf$/);
 
       expect(acquireMock).toHaveBeenCalledTimes(2);
       error.mockRestore();
+    });
+  });
+
+  // 2026-12-31: Czech files were called "enroute-photos-…", and nothing said the name.
+  describe('the name of the file', () => {
+    const inCzech = (key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], cs) as string;
+    const make = async (mode: 'track' | 'turningpoint') => {
+      const { generatePDF } = await loadModule();
+      return generatePDF(makeSet('Set 1', 1), EMPTY_SET, 's1', 4 / 3, 'Pohár Plasy', 'landscape', inCzech, mode, 'c1');
+    };
+    afterEach(() => { delete (window as { electronAPI?: unknown }).electronAPI; });
+
+    it.each([['track', 'fotky-trati'], ['turningpoint', 'otocne-body']] as const)('is in the language of the page and is returned (%s)', async (mode, prefix) => {
+      expect(await make(mode)).toMatch(new RegExp(`^${prefix}-pohar-plasy-[\\d-]+\\.pdf$`));
+    });
+
+    it.each<[string, string | null, string | null]>([
+      ['the one chosen in the Windows window', 'C:\\Soutěže\\moje fotky.pdf', 'moje fotky.pdf'],
+      ['none when that window was closed', null, null],
+    ])('%s', async (_name, savedPath, expected) => {
+      Object.assign(window, { electronAPI: { savePdf: vi.fn(async () => savedPath) } });
+      expect(await make('track')).toBe(expected);
     });
   });
 
@@ -466,7 +489,7 @@ describe('generatePDF', () => {
 
       await expect(
         generatePDF(makeSet('Set 1', 2), EMPTY_SET, 's1', 4 / 3, 'Cup', 'portrait', undefined, 'turningpoint', 'comp-1'),
-      ).resolves.toBeUndefined();
+      ).resolves.toMatch(/\.pdf$/);
     });
 
     it('renders every cell of both pages with the resize cache bypassed', async () => {

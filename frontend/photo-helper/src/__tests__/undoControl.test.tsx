@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { UndoMessage } from '../components/UndoMessage';
 import { MapPhotosLine } from '../components/MapPhotosLine';
-import { PdfStatus } from '../components/toolbar/PdfStatus';
+import { PdfStatus, type PdfToolsProps } from '../components/toolbar/PdfTools';
 import { I18nProvider } from '../contexts/I18nContext';
 import { useUndoControl } from '../hooks/useUndoControl';
 import type { ShownStep } from '../hooks/useSessionHistory';
@@ -129,8 +129,14 @@ describe('photos waiting on the map (2026-12-31)', () => {
 });
 
 describe('the line about the PDF', () => {
-  const show = (props: Partial<React.ComponentProps<typeof PdfStatus>>) =>
-    render(<I18nProvider><PdfStatus readingMap={false} progress={null} waitsForPhotos={false} waitsForChanges={false} {...props} /></I18nProvider>);
+  const show = (props: Partial<PdfToolsProps>) => render(
+    <I18nProvider>
+      <PdfStatus
+        kind="track" sheets={{ track: 1, turningpoint: 0 }} disabled={false} preparing={null} progress={null}
+        notice={null} finished={null} onCloseFinished={() => {}} onExport={() => {}} {...props}
+      />
+    </I18nProvider>,
+  );
 
   it('is not there without a reason', () => {
     expect(show({}).container).toBeEmptyDOMElement();

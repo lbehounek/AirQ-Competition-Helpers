@@ -95,7 +95,6 @@ event for it.
 | `pdf_export_started` | `mode`; `layout`; `format`: `four_three`, `three_two`, `sixteen_nine`; `sets`, `photos`: counts | the export began | What do people really print? | 2026-12-23 |
 | `pdf_export_finished` | `sets`, `photos`: counts; `seconds` | the PDF was created | How long does it take? | 2026-12-23 |
 | `pdf_export_failed` | `reason`: `overfilled`, `app`, `photos`, `other` | the export was refused or broke off | Why do people end up without a PDF? | 2026-12-23 |
-| `leftovers_choice` | `choice`: `delete`, `keep`; `count` | answer to "delete unused photos?" after an export | Is the question useful? | 2026-12-23 |
 | `editor_start_failed` | `kind`: `not_found`, `unreadable`, `unsupported`, `storage` | no competition could be opened | How often does the editor not start? | 2026-12-23 |
 | `editor_start_retried` | none | "Try again" was used there | Does retrying help? | 2026-12-23 |
 

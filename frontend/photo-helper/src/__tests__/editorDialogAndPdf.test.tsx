@@ -1,0 +1,301 @@
+/**
+ * The photo dialog and the PDF as a person meets them: findings of the UX walk of
+ * 2026-12-31. Real app, real hook, real providers and real controls; only the canvas
+ * and the PDF are replaced, because jsdom draws nothing.
+ */
+import '@testing-library/jest-dom/vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { DirectoryHandle } from '@airq/shared-storage';
+import AppApi from '../AppApi';
+import { AspectRatioProvider } from '../contexts/AspectRatioContext';
+import { I18nProvider } from '../contexts/I18nContext';
+import { LabelingProvider } from '../contexts/LabelingContext';
+import { LayoutModeProvider } from '../contexts/LayoutModeContext';
+import cs from '../locales/cs.json';
+import { markTourSeen } from '../onboarding/photoHelperTour';
+import { competitionService } from '../services/competitionService';
+import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import type { CompetitionsIndex } from '../types/competition';
+import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
+import { exportAnyway, goBackToFix, pdfButton, pdfQuestion } from './support/pdfExport';
+import { DRAG_PAYLOAD_MIME, serializeDragPayload } from '../utils/dragPayload';
+import { OpfsLikeStorage, installBlobUrls, makeImageFile, openAllGates } from './support/opfsLikeStorage';
+
+let storage: OpfsLikeStorage;
+
+vi.mock('@airq/shared-storage', async () => ({
+  ...(await vi.importActual<typeof import('@airq/shared-storage')>('@airq/shared-storage')),
+  initStorage: vi.fn(async () => storage),
+  getStorage: vi.fn(() => storage),
+}));
+const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn() }));
+vi.mock('../utils/pdfGenerator', () => ({ generatePDF }));
+vi.mock('../components/PhotoEditorApi', () => ({
+  PhotoEditorApi: ({ photo, label, size }: { photo: ApiPhoto; label: string; size?: string }) => (
+    <i data-testid={size === 'large' ? 'dialog-photo' : 'canvas'} data-brightness={photo.canvasState.brightness}>{`${photo.id}=${label}`}</i>
+  ),
+}));
+
+// The whole app is slow on a busy machine, see startupAndSaveScreens.test.tsx.
+vi.setConfig({ testTimeout: 120_000 });
+configure({ asyncUtilTimeout: 15_000 });
+
+beforeEach(() => {
+  storage = new OpfsLikeStorage();
+  installBlobUrls(storage);
+  resetCompetitionServiceCaches(competitionService);
+  generatePDF.mockReset();
+  generatePDF.mockResolvedValue('fotky-trati-pohar.pdf');
+  window.localStorage.clear();
+  window.localStorage.setItem('app-locale', 'cz');
+  markTourSeen();
+  window.matchMedia ??= ((query: string) => ({
+    matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {},
+    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+});
+afterEach(() => {
+  openAllGates();
+  cleanup();
+  window.history.replaceState(null, '', '/');
+  vi.restoreAllMocks();
+});
+
+type Sets = ApiPhotoSession['sets'];
+const photo = (id: string, extra: Partial<ApiPhoto> = {}): ApiPhoto =>
+  ({ id, sessionId: 's', url: '', filename: `${id}.jpg`, label: '', canvasState: makeCanvasState(), ...extra });
+/** `count` photos `<prefix>0`, `<prefix>1`, … */
+const photos = (prefix: string, count: number): ApiPhoto[] => Array.from({ length: count }, (_, i) => photo(`${prefix}${i}`));
+const sheets = (set1: ApiPhoto[] = [], set2: ApiPhoto[] = [], titles = ['SP - TP5', 'TP5 - FP']): Sets =>
+  ({ set1: { title: titles[0], photos: set1 }, set2: { title: titles[1], photos: set2 } });
+
+interface Stored {
+  mode?: ApiPhotoSession['mode'];
+  discipline?: 'rally' | 'precision';
+  track?: Sets;
+  turning?: Sets;
+  tray?: ApiPhoto[];
+}
+
+/** Store a competition with the files of its photos and open the editor on it. Returns its folder. */
+async function open({ mode = 'track', discipline = 'rally', track = sheets(), turning = sheets(), tray = [] }: Stored) {
+  const { id } = await competitionService.createCompetition('Pohár', {
+    id: 's', version: 1, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+    mode, competition_name: 'Pohár', sets: mode === 'track' ? track : turning, setsTrack: track, setsTurning: turning,
+    candidates: { photos: tray }, layoutMode: 'landscape',
+  });
+  const root: DirectoryHandle = { path: '/' };
+  const dir: DirectoryHandle = { path: `/competitions/${id}` };
+  const index = (await storage.readJSON<CompetitionsIndex>(root, 'competitions-index.json'))!;
+  await storage.writeJSON(root, 'competitions-index.json', { ...index, competitions: index.competitions.map(c => ({ ...c, discipline })) });
+  const photosDir = await storage.getDirectoryHandle(dir, 'photos', { create: true });
+  for (const p of [track, turning].flatMap(s => [...s.set1.photos, ...s.set2.photos]).concat(tray)) {
+    if (!p.isPlaceholder) await storage.savePhotoFile(photosDir, p.id, makeImageFile(p.filename));
+  }
+  window.history.replaceState(null, '', `/?${new URLSearchParams({ discipline, competitionId: id })}`);
+  render(
+    <I18nProvider><AspectRatioProvider><LabelingProvider><LayoutModeProvider><AppApi /></LayoutModeProvider></LabelingProvider></AspectRatioProvider></I18nProvider>,
+  );
+  await screen.findByTestId('tools-row', {}, { timeout: 30_000 });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+  return dir;
+}
+const onDisk = async (dir: DirectoryHandle) => (await storage.readJSON<ApiPhotoSession>(dir, 'session.json'))!;
+
+/** Open the dialog on the photo with this index on the sheets. */
+async function openPhoto(index: number) {
+  fireEvent.click(screen.getAllByTestId('canvas')[index]);
+  return screen.findByTestId('dialog-photo');
+}
+/** The slider whose range is this; the range is unique per control of the dialog. */
+const slider = (min: number, max: number) =>
+  [...document.querySelectorAll<HTMLInputElement>('input[type="range"]')].find(el => el.min === String(min) && el.max === String(max))!;
+
+describe('2. an arrow key belongs to the control that has the focus (2026-12-31)', () => {
+  it('on a slider it changes that photo only, and does not go to the next one', async () => {
+    const dir = await open({ track: sheets(photos('p', 3)) });
+    expect(await openPhoto(0)).toHaveTextContent('p0=A');
+    slider(-100, 100).focus();
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p0=A');
+    // Only the first photo was edited; before, the three presses edited three photos.
+    await waitFor(async () => expect((await onDisk(dir)).sets.set1.photos.map(p => p.canvasState.brightness)).toEqual([3, 0, 0]));
+  });
+
+  it('nor in the field of a typed value', async () => {
+    await open({ track: sheets(photos('p', 3)) });
+    await openPhoto(0);
+    fireEvent.click(screen.getAllByTestId('edit-value')[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(document.activeElement).toHaveProperty('tagName', 'INPUT');
+    expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p0=A');
+  });
+
+  it('elsewhere it goes to the next photo, but not together with Alt, which is Back in the browser', async () => {
+    await open({ track: sheets(photos('p', 3)) });
+    await openPhoto(0);
+    fireEvent.keyDown(document.body, { key: 'ArrowRight', altKey: true });
+    expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p0=A');
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p1=B');
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('dialog-photo')).toHaveTextContent('p0=A');
+  });
+});
+
+describe('3, 8, 19. the photo dialog (2026-12-31)', () => {
+  const dialog = () => screen.getByRole('dialog');
+
+  it('says which photo it is, and has the help and the close button next to each other', async () => {
+    await open({ track: sheets(photos('p', 5)) });
+    await openPhoto(3);
+    expect(dialog()).toHaveAccessibleName('Fotografie D, 4 z 5');
+    expect(within(dialog()).getByText('p3.jpg')).toBeInTheDocument();
+    const [help, close] = within(within(dialog()).getByRole('banner')).getAllByRole('button');
+    expect(help).toHaveAccessibleName(cs.tour.help.button);
+    fireEvent.click(within(dialog()).getByRole('button', { name: cs.modal.nextPhoto }));
+    expect(dialog()).toHaveAccessibleName('Fotografie E, 5 z 5');
+    expect(within(dialog()).getByRole('button', { name: cs.modal.nextPhoto })).toBeDisabled();
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByTestId('dialog-photo')).toBeNull());
+  });
+
+  it.each([[1, 'fotce'], [3, 'fotkách'], [6, 'fotkách']])('"use on all" says on how many photos: %i', async (count, word) => {
+    const dir = await open({ track: sheets(photos('p', count)), tray: photos('t', 2) });
+    await openPhoto(0);
+    fireEvent.change(slider(-100, 100), { target: { value: '40' } });
+    fireEvent.click(within(dialog()).getAllByRole('button', { name: cs.controls.applyToAll })[0]);
+    await waitFor(() => expect(within(dialog()).getByRole('status')).toHaveTextContent(`Jas +40: nastaveno na ${count} ${word} na listech`));
+    await waitFor(async () => {
+      const { sets, candidates } = await onDisk(dir);
+      expect(sets.set1.photos.map(p => p.canvasState.brightness)).toEqual(Array(count).fill(40));
+      expect(candidates!.photos.map(p => p.canvasState.brightness)).toEqual([0, 0]);
+    });
+  });
+
+  it('counts photos, not the cells kept free for a missing one', async () => {
+    const none = photo('none', { isPlaceholder: true, filename: '' });
+    await open({ mode: 'turningpoint', discipline: 'precision', turning: sheets([photo('p0'), none, photo('p1')]) });
+    await openPhoto(0);
+    fireEvent.click(within(dialog()).getByRole('button', { name: cs.controls.syncLabelToAll }));
+    await waitFor(() => expect(within(dialog()).getByRole('status')).toHaveTextContent('Pozice popisku: nastaveno na 2 fotkách na listech'));
+  });
+
+  it('"Obnovit tuto fotku" takes back the edits of this photo only', async () => {
+    const edited = { canvasState: makeCanvasState({ brightness: 30, scale: 1.5 }) };
+    const dir = await open({ track: sheets([photo('p0', edited), photo('p1', edited)]) });
+    await openPhoto(0);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Obnovit tuto fotku' }));
+    await waitFor(async () => expect((await onDisk(dir)).sets.set1.photos.map(p => [p.canvasState.brightness, p.canvasState.scale])).toEqual([[0, 1], [30, 1.5]]));
+  });
+});
+
+/** `id:label` of everything the last PDF was asked to print. */
+const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2)
+  .flatMap(set => (set as Sets['set1']).photos.map(p => `${p.id}:${p.label}`));
+const clickPdf = () => fireEvent.click(pdfButton());
+const pdfMade = (times = 1) => waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(times));
+
+describe('4. one question before the PDF, one message after it (2026-12-31)', () => {
+  it('says together what waits in Candidates, which cells are free and that a title says TPX', async () => {
+    await open({ track: sheets(photos('a', 5), photos('b', 9), ['SP - TPX', 'TPX - FP']), tray: photos('t', 2) });
+    clickPdf();
+    const dialog = await pdfQuestion(
+      'V Kandidátech zůstaly 2 fotky, v PDF nebudou', 't0.jpg', 't1.jpg',
+      'Sada 1 má 4 prázdná místa, i když Sada 2 už má fotky',
+      cs.pdfCheck.titles, 'Sada 1: SP - TPX', 'Sada 2: TPX - FP',
+    );
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(generatePDF).not.toHaveBeenCalled();
+    // Enter must not print it.
+    expect(within(dialog).getByRole('button', { name: cs.pdfCheck.fix })).toHaveFocus();
+    await goBackToFix();
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('agreed to once, the same is not asked again, but a change is', async () => {
+    await open({ track: sheets(photos('a', 2)), tray: photos('t', 1) });
+    clickPdf();
+    await exportAnyway();
+    await pdfMade();
+    await screen.findByTestId('pdf-finished');
+    clickPdf();
+    await pdfMade(2);
+    // One more photo goes back to Candidates.
+    const payload = serializeDragPayload({ kind: 'slot', setKey: 'set1', photoId: 'a1', index: 1 });
+    fireEvent.drop(document.querySelector('[data-tour="tray"]')!.firstElementChild!, {
+      dataTransfer: { types: [DRAG_PAYLOAD_MIME], getData: () => payload, files: [], items: [] },
+    });
+    await screen.findByTestId('candidate-thumb-a1');
+    await waitFor(() => expect(pdfButton()).toBeEnabled());
+    clickPdf();
+    await pdfQuestion('a1.jpg');
+    expect(generatePDF).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, Stored]>([
+    ['a full first sheet and a used second one', { track: sheets(photos('a', 9), photos('b', 2)) }],
+    ['free cells after the last photo', { track: sheets(photos('a', 4)) }],
+    ['a photo marked as rejected', { track: sheets(photos('a', 1)), tray: [photo('t0', { flag: 'reject' })] }],
+    ['TPX on a sheet that is not printed', { track: sheets(photos('a', 1), [], ['SP - TP5', 'TPX - FP']) }],
+    ['what precision keeps on a second sheet', { discipline: 'precision', track: sheets(photos('a', 1), [], ['SP - FP', 'TPX - FP']) }],
+  ])('does not ask about %s', async (_name, stored) => {
+    await open(stored);
+    clickPdf();
+    await pdfMade();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says that the PDF is ready and its name, and offers to delete nothing', async () => {
+    await open({ track: sheets(photos('a', 2)), tray: photos('t', 3) });
+    clickPdf();
+    await exportAnyway();
+    expect(await screen.findByTestId('pdf-finished')).toHaveTextContent('PDF je hotové: fotky-trati-pohar.pdf');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/Smazat nepoužité/)).toBeNull();
+    fireEvent.click(within(screen.getByTestId('pdf-finished')).getByRole('button', { name: cs.common.close }));
+    expect(screen.queryByTestId('pdf-finished')).toBeNull();
+  });
+
+  it('says nothing when the user closed the window for saving', async () => {
+    generatePDF.mockResolvedValue(null);
+    await open({ track: sheets(photos('a', 2)) });
+    clickPdf();
+    await pdfMade();
+    await waitFor(() => expect(pdfButton()).toBeEnabled());
+    expect(screen.queryByTestId('pdf-finished')).toBeNull();
+  });
+});
+
+describe('13. the button says what it prints, and the other half is offered (2026-12-31)', () => {
+  it('names the kind and the number of sheets, and prints the other kind after showing it', async () => {
+    const dir = await open({ track: sheets(photos('a', 9), photos('b', 1)), turning: sheets(photos('o', 3), [], ['', '']) });
+    expect(pdfButton()).toHaveTextContent(/^PDF: fotky trati \(2 listy\)$/);
+    clickPdf();
+    expect(await screen.findByTestId('pdf-finished')).toHaveTextContent('Otočné body mají vlastní PDF.');
+
+    const other = screen.getByTestId('pdf-other-kind');
+    expect(other).toHaveTextContent(/^PDF: otočné body \(1 list\)$/);
+    fireEvent.click(other);
+    await pdfMade(2);
+    expect(printed()).toEqual(['o0:SP', 'o1:TP1', 'o2:FP']);
+    expect(generatePDF.mock.calls[1][7]).toBe('turningpoint');
+    expect(pdfButton()).toHaveTextContent(/^PDF: otočné body \(1 list\)$/);
+    expect((await onDisk(dir)).mode).toBe('turningpoint');
+  });
+
+  it('offers no second button without photos of the other kind, and counts one sheet for precision', async () => {
+    await open({ discipline: 'precision', track: sheets(photos('a', 2), photos('b', 2), ['SP - FP', '']) });
+    expect(pdfButton()).toHaveTextContent(/^PDF: fotky trati \(1 list\)$/);
+    expect(screen.queryByTestId('pdf-other-kind')).toBeNull();
+  });
+
+  it('with nothing on the sheets it says why it does not work', async () => {
+    await open({ turning: sheets(photos('o', 1)) });
+    expect(pdfButton()).toBeDisabled();
+    expect(screen.getByText(cs.pdf.noPhotos)).toBeInTheDocument();
+    expect(screen.getByTestId('pdf-other-kind')).toBeEnabled();
+  });
+});

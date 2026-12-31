@@ -97,7 +97,6 @@ export interface UsageEvents {
   };
   pdf_export_finished: { sets: CountBucket; photos: CountBucket; seconds: SecondsBucket };
   pdf_export_failed: { reason: 'overfilled' | 'app' | 'photos' | 'other' };
-  leftovers_choice: { choice: 'delete' | 'keep'; count: CountBucket };
   editor_start_failed: { kind: 'not_found' | 'unreadable' | 'unsupported' | 'storage' };
   editor_start_retried: None;
 }

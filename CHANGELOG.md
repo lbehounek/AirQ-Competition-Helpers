@@ -30,6 +30,17 @@ new desktop release.
   competition is created. The tour of the old start page is gone.
 - **Windows app:** the question before a delete names the last change and the number of
   photos, so that competitions of the same name can be told apart.
+- **The photo opens over the whole window.** It is as large as the window allows, all settings
+  are in one column beside it (below it on a phone), and the arrows to the previous and next
+  photo are always in sight. "Apply to all" says on how many photos the value was set, and the
+  red "Reset all" is a quiet "Reset this photo".
+- **One check before the PDF** instead of several questions in a row. It also lists photos left
+  in Candidates, empty cells on the first sheet and a title that still says "TPX".
+- **The PDF button says what it prints**, for example "PDF: track photos (2 sheets)", and the
+  turning points have a button of their own next to it. When the PDF is ready, its name is
+  shown. Czech PDF files have Czech names, with the local time instead of UTC. The offer to
+  delete unused photos after an export is gone; "Delete all" in the header of Candidates does
+  it when you want, after one question, and can be undone.
 - **Web version only:** competitions are created, renamed and deleted on the start
   page only; the Photo Editor no longer has its own second set of these controls.
 - **Photo Editor:** the X on a sheet returns the photo to Candidates with its edits. It used
@@ -43,7 +54,8 @@ new desktop release.
 ### Added
 - **Photo Editor: undo and redo** of every change of the sheets and Candidates, by the buttons
   in the bar or Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y. After a removal and after changes of many
-  photos a message offers Undo. The photo files are kept until undo is not possible any more.
+  photos a message offers Undo, also in the photo dialog after "Apply to all" and "Same corner
+  on all photos". The photo files are kept until undo is not possible any more.
 - **Photo Editor: "Place on sheets"** in Candidates fills the free places in the order the
   photos were taken.
 - **Photo Editor:** a line says how many photos on the map have not been sent to the editor yet
@@ -75,6 +87,11 @@ new desktop release.
 - **Start page:** a "no photo" place on a turning-point sheet is no longer counted as a photo.
 - **Photo Editor:** the PDF no longer begins with "photo 0 of 0", and the letters or numbers
   switch is hidden on turning-point sheets, where it changed nothing.
+- **Labels are readable on bright photos:** the white letter has a dark outline, on the
+  screen, in the photo dialog and in the PDF. "No photo" cells are printed with their label;
+  it was missing in the PDF.
+- **An arrow key on a slider in the photo dialog** changed the value and also went to the next
+  photo, so a few presses edited a row of photos.
 - **Leaving Photo Placement while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it,
   and it stays when a file was refused, so that the message can be read.

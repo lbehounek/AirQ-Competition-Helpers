@@ -70,7 +70,6 @@ setLocale('cz'); // Switch to Czech
     }
   },
   "actions": {
-    "generatePdf": "Generate PDF",
     "resetSession": "Reset Session",
     "shuffle": {
       "name": "Shuffle", 

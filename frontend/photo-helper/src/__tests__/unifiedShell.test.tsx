@@ -22,6 +22,7 @@ import type { ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeGate, openAllGates } from './support/opfsLikeStorage';
+import { pdfButton } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -98,10 +99,10 @@ async function openEditor() {
 function storeCompetition(name: string) {
   const sets = {
     set1: {
-      title: 'SP - TPX',
+      title: 'SP - TP5',
       photos: [{ id: 'p0', sessionId: 's', url: '', label: '', filename: 'p0.jpg', canvasState: makeCanvasState() }],
     },
-    set2: { title: 'TPX - FP', photos: [] },
+    set2: { title: 'TP5 - FP', photos: [] },
   };
   const session: ApiPhotoSession = {
     id: 's', version: 1, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
@@ -158,7 +159,7 @@ describe('a rename on the start page reaches the open editor', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await waitFor(() => expect(homeStep().getAttribute('aria-label')).toBe('Nový název'));
 
-    fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+    fireEvent.click(pdfButton());
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     expect(generatePDF.mock.calls[0]).toContain('Nový název');
     expect(generatePDF.mock.calls[0]).not.toContain('Původní');

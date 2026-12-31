@@ -9,13 +9,15 @@ export interface HistoryButtonsProps {
   onRedo: () => void;
   /** Something is running that must not lose the sheets under its hands, such as the PDF. */
   blocked?: boolean;
+  /** Whether there is room for the words next to the arrows. */
+  showText?: boolean;
 }
 
 /**
- * Undo and redo. Each says in its tooltip which step it is about. On a narrow screen only
+ * Undo and redo. Each says in its tooltip which step it is about. Without room only
  * the arrow is left, which everybody knows, with the name for a screen reader.
  */
-export function HistoryButtons({ history, onUndo, onRedo, blocked = false }: HistoryButtonsProps) {
+export function HistoryButtons({ history, onUndo, onRedo, blocked = false, showText = false }: HistoryButtonsProps) {
   const { t } = useI18n();
   const button = (name: 'undo' | 'redo', step: ShownStep | null, keys: string, onClick: () => void) => {
     const label = t(`undo.${name}`);
@@ -34,13 +36,13 @@ export function HistoryButtons({ history, onUndo, onRedo, blocked = false }: His
             onClick={onClick}
             startIcon={<Icon />}
             sx={{
-              minWidth: 40, minHeight: 40, px: { xs: 0.5, sm: 1, lg: 1.5 }, py: 0.5,
-              '& .MuiButton-startIcon': { ml: 0, mr: { xs: 0, lg: 0.75 } },
+              minWidth: 40, minHeight: 40, px: { xs: 0.5, sm: showText ? 1.5 : 1 }, py: 0.5,
+              '& .MuiButton-startIcon': { ml: 0, mr: showText ? 0.75 : 0 },
               // The narrowest phones: the text of the button before must fit.
               '@media (max-width: 359px)': { minWidth: 36 },
             }}
           >
-            <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>{label}</Box>
+            {showText && label}
           </Button>
         </span>
       </Tooltip>

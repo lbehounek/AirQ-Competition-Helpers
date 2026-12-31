@@ -42,6 +42,7 @@ import {
 } from '@mui/icons-material';
 import { useTheme, alpha } from '@mui/material/styles';
 import { CandidateThumbImage } from './CandidateThumbImage';
+import { DeleteAllCandidates } from './DeleteAllCandidates';
 import { useI18n } from '../contexts/I18nContext';
 import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { filterCandidates, countByFlag } from '../utils/candidateFilter';
@@ -75,6 +76,10 @@ export interface CandidateTrayProps {
   onSendToOtherKind: (photoId: string) => void;
   /** Fill the free cells of the sheets from the tray; the button waits for it. */
   onPlaceAll: () => Promise<void>;
+  /** How many of the photos wait for the sheets of the other kind; named before "Delete all". */
+  waitingForOtherKind: number;
+  /** Delete these photos, after the question. */
+  onDeleteAll: (photoIds: string[]) => void;
   /** Whether there is a photo to place and a free cell for it. */
   canPlaceAll: boolean;
   /**
@@ -113,6 +118,8 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
   mode,
   onSendToOtherKind,
   onPlaceAll,
+  waitingForOtherKind,
+  onDeleteAll,
   canPlaceAll,
   onSlotDroppedIn,
   hideSet2,
@@ -304,6 +311,11 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
             sx={{ mr: 1 }}
           />
         )}
+        <DeleteAllCandidates
+          photoIds={photos.map(p => p.id)}
+          forOtherKind={{ kind: mode === 'track' ? 'turningpoint' : 'track', count: waitingForOtherKind }}
+          onDelete={onDeleteAll}
+        />
         <Tooltip title={t(canPlaceAll ? 'candidates.placeAllHint' : 'candidates.placeAllNoRoom')}>
           {/* A disabled button sends no events, so the tooltip needs something around it. */}
           <span>

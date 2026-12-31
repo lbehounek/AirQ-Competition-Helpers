@@ -30,7 +30,7 @@ printed.
 | Drop heuristic | Smart: `>= capacity → candidates`, `< capacity → slots` | No new prompt; today's small-drop UX preserved |
 | Reject state | 3-state: `pick` / `neutral` / `reject` | User asked for it. Rejects stay visible but greyed; filter to hide |
 | Compare view | Out of scope for v1 | User said deferrable |
-| Post-export cleanup | Offer to delete unused candidates after successful PDF | Storage hygiene |
+| Post-export cleanup | Offer to delete unused candidates after successful PDF. Replaced on 2026-12-31 by "Delete all" in the header of the tray | Storage hygiene |
 | Pool scope | Global per session (not per mode) | Simpler; mode-switching while culling is rare. v2 can split if needed |
 | PR strategy | Single feature PR, draft | User asked |
 
@@ -112,7 +112,9 @@ Above Set 1 in `AppApi.tsx`. Hidden when `candidates.photos.length === 0` so
 existing UX is untouched for users who don't use the feature.
 
 **Since 2026-12-31:** the X on a sheet returns a photo here with its edits; only the bin here
-deletes, and undo brings the photo back. "Place on sheets" (`utils/placeFromTray.ts`) fills the
+deletes, and undo brings the photo back. "Delete all" in the header (`DeleteAllCandidates.tsx`)
+asks once, with the count and how many of the photos wait for the other kind of sheets, and is
+one step for undo. "Place on sheets" (`utils/placeFromTray.ts`) fills the
 free cells of the sheets on screen by the time the photos were taken (`utils/captureTime.ts`),
 otherwise by name. Nothing is placed by itself after an upload. In a window of at least
 900 x 700 the tray stays in sight while the sheets scroll, so a photo can be dragged to any row.
@@ -349,13 +351,9 @@ Candidates can return it with its crop and adjustments.
   there without a word, and the photo before it was printed as FP. A photo deleted in
   Candidates was removed as what the map says it is, except when it had been taken off a
   sheet of the kind on screen: that is the same decision in two steps.
-- **The clean-up after a PDF leaves the photos of the other kind alone** (`unusedAfterPdf`,
-  2026-12-30). A turning point waiting in Candidates is not unused after the track PDF, its
-  own PDF is still to come. The offer used to count it, and the deletion was remembered as a
-  decision about the turning points: no message, no question, and the photo before it was
-  printed as FP. Whether a photo is of the other kind is asked again after the click,
-  because a sync may have changed it while the question was open. Deleting such a photo in
-  Candidates one by one is still the user's decision.
+- **A photo of the other kind is not mentioned before a PDF** (`trayWithoutOtherKind`): a
+  turning point waiting in Candidates is not missing in the track PDF, its own PDF is still
+  to come.
 - The sync itself takes photos out of Candidates by `dropUnsentCandidate`, which is not
   a removal by the user.
 
@@ -572,8 +570,8 @@ photo; the grid, the edit dialog and the PDF only show its result.
 
 **What the export button does, in this order** (`handleGeneratePDF` in `AppApi.tsx`).
 Everything after step 1 looks at the session as it is AFTER the sync, never at the
-one on screen when the button was clicked. Each kind of sheet gets at most two
-questions, one after the other.
+one on screen when the button was clicked. There is one question at most, with everything
+in it (`PdfCheckDialog`, 2026-12-31); until then up to two dialogs followed each other.
 
 1. Read `map-picks.json` once more (`useMapPicksSync`). If another tab took the competition
    over meanwhile, stop: this page shows only that (`docs/PERSISTENCE.md`).
@@ -583,14 +581,29 @@ questions, one after the other.
    refuses when the user himself changed the sheets while the map was being read, also by
    photos added before and placed only now. With letters from the map the order of its
    photos is free; the letters of photos added in the editor are compared.
-4. Turning-point sheets: ask when a photo that the map marks as a turning point is
-   not on them, or one it does not mark is, see "Turning points that do not fit are announced".
-5. Track sheets: ask when a track photo of the map is on no track sheet, see "Track photos
-   that are on no sheet are announced too".
-6. Ask about the labels (`utils/findLabelProblems.ts`), see below.
+4. Put the check together (`utils/checkBeforePdf.ts`) and ask once if it found anything that
+   the user has not agreed to.
+   - Turning-point sheets: a photo that the map marks as a turning point is
+     not on them, or one it does not mark is, see "Turning points that do not fit are announced".
+   - Track sheets: a track photo of the map is on no track sheet, see "Track photos
+     that are on no sheet are announced too".
+   - Labels (`utils/findLabelProblems.ts`), see below.
+   - Notes: other photos left in Candidates, except rejected ones, those the user took off a
+     sheet of this kind and those meant for the other kind; empty cells on the first sheet
+     although the second has photos added in the editor (when the map split them, the gap is
+     its decision); "TPX" in the title of a sheet that is printed.
 
-"Export anyway" starts again from step 1 and passes only if the list the user agreed
-to is still the same. If the file cannot be read, the PDF is made and a warning says so.
+"Create anyway" starts again from step 1 and passes only if nothing has been added to what
+the user agreed to (`keysOfCheck`, `needsAnswer`). An agreement is forgotten as soon as the
+thing is gone (`useAgreedNotes`), so an undo that brings it back makes the PDF ask again. The labels count as a whole: another list
+asks again. The notes may be on purpose, so the agreement to them holds until the page is
+loaded again or they change; everything else is asked before each PDF. The question closes by
+itself when a sync has solved it. If the file cannot be read, the PDF is made and the message
+about it says so.
+
+**Two kinds, two PDFs** (2026-12-31): `toolbar/PdfTools` names the kind and the number of sheets on
+each button. The button of the kind that is not on screen switches the mode first and exports
+once the sheets are shown, so that the check speaks about what the user sees.
 
 **Check of the labels, turning points** (2026-12-30): a photo printed with another label
 than its name on the map asks for (`TP4` printed as TP5). Labels go by the place, so a
@@ -615,17 +628,10 @@ the map without a letter the answer sheet has a line for. A dialog lists them an
 offers to go back or to export anyway. Photos added in the editor are not
 reported: they were never on the map, so nobody expects them in the answer sheet.
 
-Post-export, if the export succeeds and the tray is non-empty:
-
-```
-Dialog: "Delete N unused candidate photos?"
-Body:   "You have N candidate photos that aren't in the final set.
-         Removing them frees ~NN MB and keeps storage tidy."
-Buttons: [Keep candidates]  [Delete N candidates]
-```
-
-Estimate ~3 MB per photo. Dialog dismisses if the user closes the PDF preview without
-acting.
+**After the export** the message under the bar says the name of the file. The offer to
+delete unused candidates that used to come here was removed on 2026-12-31: it was the only
+thing said after an export, with a red main button, and nothing said that the PDF was ready.
+Candidates are deleted one by one or all at once in the tray, or with the whole competition.
 
 ---
 
@@ -656,7 +662,7 @@ acting.
 4. Hook surface: `usePhotoSessionOPFS` mirror (legacy path parity)
 5. `CandidateTray` component
 6. `PhotoGridApi` drop-target accepts `kind=tray`; tray accepts `kind=slot`
-7. `AppApi` mounts tray, wires actions, post-export cleanup dialog
+7. `AppApi` mounts tray, wires actions, post-export cleanup dialog (gone since 2026-12-31)
 8. Locales (en + cs with diacritics)
 9. Unit tests (smart-drop, state transitions, persistence roundtrip)
 
@@ -679,7 +685,7 @@ Single PR, single squash on merge.
 3. Drag a slot photo back to tray → label disappears; tray badge shows `★`.
 4. Drag a tray thumb onto an occupied slot → swap; old slot photo back in tray.
 5. Flag a tray photo as reject → greyed, badge `✗`. Toggle "Hide rejects" → vanishes.
-6. Export PDF → only slot photos appear. Dialog offers to delete N candidates.
+6. Export PDF → only slot photos appear. "Delete all" in the tray asks with the count, and undo brings the photos back.
 7. Switch mode track ↔ turningpoint → candidates unchanged; slots swap as today.
 8. Refresh page → tray repopulates from OPFS with flags + canvasState intact.
 

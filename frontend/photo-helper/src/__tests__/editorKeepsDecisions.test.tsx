@@ -37,6 +37,7 @@ import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, openAllGates } from './support/opfsLikeStorage';
+import { TO_FIX, exportAnyway, pdfButton, pdfQuestion } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -174,7 +175,7 @@ const ids = (list: ApiPhoto[] | undefined) => (list ?? []).map(p => p.id);
 const onSheets = async (id: string) => { const { sets } = await onDisk(id); return [ids(sets.set1.photos), ids(sets.set2.photos)]; };
 const inTray = async (id: string) => ids((await onDisk(id)).candidates?.photos);
 
-const clickPdf = () => fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
+const clickPdf = () => fireEvent.click(pdfButton());
 /** `id:label` per sheet of the last PDF. */
 const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2).map(
   set => (set as ApiPhotoSession['sets']['set1']).photos.map(p => `${p.id}:${p.label}`));
@@ -284,12 +285,11 @@ describe('1. a photo removed in the editor stays removed (2026-12-29)', () => {
     expect(printed()[0].at(-1)).toBe('pm-8:FP');
   });
 
-  it('the unused candidates deleted after the PDF do not come back either', async () => {
+  it('all of Candidates deleted at once does not come back either', async () => {
     const id = await store({ mode: 'turningpoint', discipline: 'precision' });
     await sendFromMap(id, picks('turningpoint', 10));
     await openEditor();
-    clickPdf();
-    fireEvent.click(await screen.findByRole('button', { name: cs.turningWaiting.exportAnyway }));
+    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.deleteAll.button }));
     fireEvent.click(await screen.findByRole('button', { name: 'Smazat 1 fotku' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await focusWindow();
@@ -613,7 +613,7 @@ describe('4. placed photos the map no longer marks as turning points (2026-12-29
     expect(dialog).toHaveTextContent('TP2: pm-2.jpg');
     expect(dialog).not.toHaveTextContent('pm-0.jpg');
     expect(generatePDF).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: cs.turningWaiting.exportAnyway }));
+    fireEvent.click(within(dialog).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
     await pdfMade();
     expect(printed()[0]).toEqual(['pm-0:SP', 'pm-1:TP1', 'pm-2:TP2', 'pm-3:FP']);
   });
@@ -753,6 +753,7 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
     expect(await screen.findByText(cs.pdf.error.sheetsChanged)).toBeInTheDocument();
     noNotice(); // Not the map's doing.
     clickPdf();
+    await exportAnyway(); // The first sheet has free cells.
     await pdfMade();
     expect(printed()[1]).toEqual(['own0:C']);
   });
@@ -767,7 +768,7 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
     await wait(300);
     expect(generatePDF).not.toHaveBeenCalled();
     expect(await screen.findByText(cs.pdf.waitsForPhotos)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: cs.actions.generatePdf })).toBeDisabled();
+    expect(pdfButton()).toBeDisabled();
     gate.open();
     await waitFor(() => expect(tiles()).toHaveLength(3));
     await waitFor(() => expect(screen.queryByText(cs.pdf.waitsForPhotos)).toBeNull());
@@ -795,6 +796,8 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
     expect(await names()).toEqual(expected);
     noNotice();
     clickPdf();
+    await pdfQuestion('moje3.jpg', 'moje4.jpg');
+    await exportAnyway();
     await pdfMade();
     expect(printed()[0].at(-1)).toMatch(/:FP$/);
     expect(await names()).toEqual(expected);
@@ -841,7 +844,7 @@ describe('6. files the user adds, together with the sync and the PDF (2026-12-29
     expect(await screen.findByRole('dialog')).toHaveTextContent('pm-0.jpg');
     expect(generatePDF).not.toHaveBeenCalled();
     expect(screen.getByTestId('removed-map-photos')).toHaveTextContent('pm-1.jpg');
-    fireEvent.click(screen.getByRole('button', { name: cs.labelCheck.back }));
+    fireEvent.click(screen.getByRole('button', { name: TO_FIX }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // Returned, it has the letter it won, not the one from before.
     fireEvent.click(within(screen.getByTestId('removed-map-photos')).getByRole('button'));
@@ -954,14 +957,10 @@ describe('7. a photo picked on the map does not get lost in Candidates (2026-12-
     fireEvent.click(within(screen.getByTestId('waiting-track')).getByRole('button', { name: cs.common.close }));
     expect(screen.queryByTestId('waiting-track')).toBeNull();
     clickPdf();
-    let dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('pm-9.jpg');
-    expect(dialog).not.toHaveTextContent('pm-8.jpg');
+    // One question for both, the missing photo and the labels (three in a row until 2026-12-31).
+    const dialog = await pdfQuestion(cs.trackWaiting.title, 'pm-9.jpg', cs.labelCheck.title);
     expect(generatePDF).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: cs.trackWaiting.exportAnyway }));
-    // The answer holds while the labels are asked about.
-    dialog = await screen.findByRole('dialog', { name: cs.labelCheck.title });
-    fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.exportAnyway }));
+    fireEvent.click(within(dialog).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
     await pdfMade();
     expect(printed()[0]).toHaveLength(9);
   });
@@ -1016,7 +1015,7 @@ describe('8. a removal is about one kind of sheet (2026-12-29)', () => {
       clickPdf();
       const dialog = await screen.findByRole('dialog');
       expect(dialog).toHaveTextContent('pm-t2.jpg');
-      fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.back }));
+      fireEvent.click(within(dialog).getByRole('button', { name: TO_FIX }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await removeFromSheet('pm-t2');
     },
@@ -1072,6 +1071,8 @@ describe('8. a removal is about one kind of sheet (2026-12-29)', () => {
     fireEvent.click(screen.getByRole('button', { name: cs.mode.track.name }));
     await confirmChanges();
     clickPdf();
+    await pdfQuestion('SP - TPX'); // The title a new competition starts with.
+    await exportAnyway();
     await pdfMade();
     expect(printed()[0]).toEqual(['pm-t0:A', 'pm-t1:B', 'pm-o1:C']);
   });
@@ -1125,8 +1126,7 @@ describe('9. a photo put aside in Candidates stays there (2026-12-29)', () => {
     // The map does not send it, so nobody says that it is missing on the sheet.
     clickPdf();
     await pdfMade();
-    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
     await trayButton('pm-1', mode === 'track' ? cs.candidates.sendToSet1 : cs.candidates.sendToPage1);
     await focusWindow();
     expect((await onSheets(id))[0]).toEqual(['pm-0', 'pm-1']);
@@ -1150,7 +1150,7 @@ describe('9. a photo put aside in Candidates stays there (2026-12-29)', () => {
   });
 });
 
-describe('10. the clean-up after a PDF leaves the photos of the other kind alone (2026-12-30)', () => {
+describe('10. a PDF leaves the photos of the other kind alone (2026-12-30)', () => {
   /** How many photos of a kind the map picks for one sheet, one more than fits there. */
   const tooMany = (kind: Mode, discipline: Discipline) => (kind === 'track' || discipline === 'precision' ? 10 : 11);
   const other = (mode: Mode): Mode => (mode === 'track' ? 'turningpoint' : 'track');
@@ -1159,10 +1159,6 @@ describe('10. the clean-up after a PDF leaves the photos of the other kind alone
     photoId: `pm-${kind === 'track' ? 'a' : 'o'}${i}`, flag: flagOf(kind), set: 'set1',
     ...(kind === 'track' ? { label: discipline === 'rally' ? 'ABCDEFGHIJKL'[i] : String(i + 1) } : {}),
   }));
-  const deleteLeftovers = async (count: number) => {
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Smazat ${count} fot`) }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  };
 
   /** Three photos of `first`, one too many of the other kind, and an own photo nobody needs. */
   const open = async (first: Mode, discipline: Discipline) => {
@@ -1178,18 +1174,25 @@ describe('10. the clean-up after a PDF leaves the photos of the other kind alone
   it.each(everySheet)('%s printed first (%s): the photo waiting for the other sheet is asked about before its PDF', async (first, discipline) => {
     const { id, second, waiting } = await open(first, discipline);
     clickPdf();
+    // Only the own one is mentioned, the other has its own PDF still to come.
+    expect(await pdfQuestion('own.jpg')).not.toHaveTextContent(waiting);
+    fireEvent.click(screen.getByRole('button', { name: cs.pdfCheck.exportAnyway }));
     await pdfMade();
-    await deleteLeftovers(1); // Only the own one is unused.
-    expect(await inTray(id)).toEqual([waiting]);
+    expect(await inTray(id)).toEqual(['own', waiting]);
+    // "Delete all" says that one of them belongs to the sheets which are not on screen.
+    fireEvent.click(screen.getByRole('button', { name: cs.candidates.deleteAll.button }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(`1 z nich čeká na listy ${second === 'track' ? 'trati' : 'otočných bodů'}.`);
+    fireEvent.click(screen.getByRole('button', { name: cs.common.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     fireEvent.click(screen.getByRole('button', { name: cs.mode[second].name }));
     await wait(200);
     clickPdf();
-    await screen.findByRole('dialog', { name: second === 'track' ? cs.trackWaiting.title : cs.turningWaiting.title });
+    await pdfQuestion(second === 'track' ? cs.trackWaiting.title : cs.turningWaiting.title);
     expect(generatePDF).toHaveBeenCalledTimes(1);
   });
 
-  it('nor does it offer a photo put aside from the other sheet, which would be missing there', async () => {
+  it('nor does it mention a photo put aside from the other sheet', async () => {
     const id = await store({ mode: 'turningpoint', discipline: 'precision' });
     await sendFromMap(id, [...sent('track', 3, 'precision'), ...sent('turningpoint', 4, 'precision')]);
     await openEditor();
@@ -1198,23 +1201,9 @@ describe('10. the clean-up after a PDF leaves the photos of the other kind alone
     await wait(200);
     clickPdf();
     await pdfMade();
-    await waitFor(() => expect(screen.getByRole('button', { name: cs.actions.generatePdf })).toBeEnabled());
+    await waitFor(() => expect(pdfButton()).toBeEnabled());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await inTray(id)).toEqual(['pm-o3']);
-  });
-
-  it('a photo the map gives to the other kind while the question is open is not deleted', async () => {
-    const id = await store({ mode: 'track', discipline: 'precision' });
-    await sendFromMap(id, sent('track', 10, 'precision'));
-    await openEditor();
-    clickPdf();
-    fireEvent.click(await screen.findByRole('button', { name: cs.trackWaiting.exportAnyway }));
-    await screen.findByText(cs.candidates.cleanup.title);
-    await sendFromMap(id, [...sent('track', 9, 'precision'), { photoId: 'pm-a9', flag: 'pick-turning' }]);
-    await focusWindow();
-    await deleteLeftovers(1);
-    expect(await inTray(id)).toEqual(['pm-a9']);
-    expect((await onDisk(id)).removedMapPhotos).toBeUndefined();
   });
 });
 
@@ -1273,11 +1262,11 @@ describe('12. an open photo that the sync moves keeps the edits made after it (2
     await sendFromMap(id, range('track', 0, 4, 'set1'));
     await openEditor();
     fireEvent.click(screen.getByText('pm-2:C'));
-    await screen.findByText('3 / 4');
+    await screen.findByText(/, 3 z 4$/);
     await sendFromMap(id, [...range('track', 0, 2, 'set1'), ...range('track', 2, 2, 'set2')]);
     await focusWindow();
     // The dialog follows as well: the arrows go through the set the photo is in now.
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    expect(screen.getByText(/, 1 z 2$/)).toBeInTheDocument();
     await brighten();
     expect((await stored(id, 'set2', 'pm-2'))?.canvasState.brightness).toBe(40);
   });
@@ -1401,7 +1390,7 @@ describe('14. a turning point printed as another point than its name says is ask
   const open = async () => { view = await openEditor(); };
   /** The user goes to the map; the next `open` is a new page that remembers only what was saved. */
   const leave = () => { view.unmount(); resetCompetitionServiceCaches(competitionService); };
-  const question = () => screen.findByRole('dialog', { name: cs.labelCheck.title });
+  const question = () => pdfQuestion(cs.labelCheck.title);
   /** The line of one photo in the question. */
   const line = (name: string, named: string, label: string) => new RegExp(`${name}.*patří k ${named}, vytiskne se ${label}$`);
 
@@ -1423,7 +1412,7 @@ describe('14. a turning point printed as another point than its name says is ask
     for (const [name, named, label] of wrong) expect(within(dialog).getByText(line(name, named, label))).toBeInTheDocument();
     expect(generatePDF).not.toHaveBeenCalled();
     // The user may know better.
-    fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.exportAnyway }));
+    fireEvent.click(within(dialog).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
     await pdfMade();
   });
 
@@ -1556,7 +1545,7 @@ describe('15. a photo put aside comes back when it is picked on the map again (2
     expect(await inTray(id)).toEqual(['pm-1']);
     expect((await onSheets(id)).map(set => set.length)).toEqual([full, 0]);
     clickPdf();
-    const dialog = await screen.findByRole('dialog', { name: mode === 'track' ? cs.trackWaiting.title : cs.turningWaiting.title });
+    const dialog = await pdfQuestion(mode === 'track' ? cs.trackWaiting.title : cs.turningWaiting.title);
     if (mode === 'track') {
       expect(dialog).toHaveTextContent('pm-1.jpg');
       expect(screen.getByTestId('waiting-track')).toHaveTextContent('pm-1.jpg');
@@ -1667,12 +1656,12 @@ describe('16. a photo of the map whose picture cannot be read is asked about (20
       await openEditor();
       expect(await onSheets(id)).toEqual([['pm-0', 'pm-1'], []]);
       clickPdf();
-      const dialog = await screen.findByRole('dialog', { name: texts(mode).title });
+      const dialog = await pdfQuestion(texts(mode).title);
       expect(dialog).toHaveTextContent(texts(mode).unreadable);
       expect(dialog).toHaveTextContent('Kostel.JPG');
       expect(dialog).not.toHaveTextContent('pm-1.jpg');
       expect(generatePDF).not.toHaveBeenCalled();
-      fireEvent.click(within(dialog).getByRole('button', { name: texts(mode).exportAnyway }));
+      fireEvent.click(within(dialog).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
       await pdfMade();
       expect(printed()[0].map(p => p.split(':')[0])).toEqual(['pm-0', 'pm-1']);
     });
@@ -1684,7 +1673,7 @@ describe('16. a photo of the map whose picture cannot be read is asked about (20
     const failing = failToRead(locked, 'pm-2');
     await openEditor();
     clickPdf();
-    const dialog = await screen.findByRole('dialog', { name: texts(mode).title });
+    const dialog = await pdfQuestion(texts(mode).title);
     failing.mockRestore();
     await focusWindow();
     await waitFor(() => expect(dialog).not.toBeInTheDocument()); // No longer true, so it closes by itself.

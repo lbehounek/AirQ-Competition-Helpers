@@ -1,15 +1,21 @@
 import { Box, Button, useMediaQuery } from '@mui/material';
-import { PictureAsPdf, Shuffle } from '@mui/icons-material';
+import { Shuffle } from '@mui/icons-material';
 import { useI18n } from '../../contexts/I18nContext';
 import type { ApiPhotoSession } from '../../types/api';
 import { ImportPhotosControl, type ImportPhotosControlProps } from '../ImportPhotosControl';
 import { ModeSelector } from '../ModeSelector';
 import { HistoryButtons, type HistoryButtonsProps } from './HistoryButtons';
-import { PdfStatus, type PdfStatusProps } from './PdfStatus';
+import { OtherPdfButton, PdfButton, PdfStatus, type PdfToolsProps } from './PdfTools';
 import { SheetSettings, type SheetSettingsProps } from './SheetSettings';
 
 /** Width at which all tools fit into one row, in Czech, which has the longer words. */
-const ONE_ROW_FROM = 1060;
+const ONE_ROW_FROM = 1300;
+/** Width at which that row also has room for the words "Undo" and "Redo" next to their arrows. */
+const ONE_ROW_WITH_WORDS_FROM = 1440;
+/** Width at which the first of two rows also takes the PDF of the sheets not on screen. */
+const BOTH_PDFS_FROM = 760;
+/** Width at which it has room for the words of undo and redo as well. */
+const WORDS_FROM = 900;
 
 interface EditorToolbarProps {
   photos: ImportPhotosControlProps;
@@ -19,7 +25,7 @@ interface EditorToolbarProps {
   settings: SheetSettingsProps;
   /** Undefined where the order of the photos has a meaning: turning points. */
   shuffle?: { onClick: () => void; disabled: boolean };
-  pdf: { onClick: () => void; disabled: boolean; status: PdfStatusProps };
+  pdf: PdfToolsProps;
 }
 
 /**
@@ -33,6 +39,9 @@ interface EditorToolbarProps {
 export function EditorToolbar({ photos, history, mode, onModeChange, settings, shuffle, pdf }: EditorToolbarProps) {
   const { t } = useI18n();
   const isWide = useMediaQuery(`(min-width: ${ONE_ROW_FROM}px)`);
+  const isWidest = useMediaQuery(`(min-width: ${ONE_ROW_WITH_WORDS_FROM}px)`);
+  const hasRoomForWords = useMediaQuery(`(min-width: ${WORDS_FROM}px)`);
+  const hasRoomForBoth = useMediaQuery(`(min-width: ${BOTH_PDFS_FROM}px)`);
 
   const sheetTools = (
     <>
@@ -69,29 +78,18 @@ export function EditorToolbar({ photos, history, mode, onModeChange, settings, s
       >
         <Box sx={rowSx}>
           <ImportPhotosControl {...photos} />
-          <HistoryButtons {...history} />
+          <HistoryButtons {...history} showText={isWidest || (hasRoomForWords && !isWide)} />
           {isWide && sheetTools}
           <Box sx={{ flex: '1 0 0px' }} />
-          <Button
-            variant="contained"
-            size="small"
-            startIcon={<PictureAsPdf />}
-            onClick={pdf.onClick}
-            disabled={pdf.disabled}
-            aria-label={t('actions.generatePdf')}
-            data-tour="export"
-            sx={{ minHeight: 40, minWidth: 0, px: { xs: 1.25, sm: 2 }, py: 0.5, fontSize: '0.875rem', whiteSpace: 'nowrap', flexShrink: 0 }}
-          >
-            {/* At 320 px the whole name does not fit next to the other buttons. */}
-            <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{t('actions.generatePdf')}</Box>
-            <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>PDF</Box>
-          </Button>
+          {hasRoomForBoth && <OtherPdfButton {...pdf} />}
+          <PdfButton {...pdf} />
         </Box>
-        <PdfStatus {...pdf.status} />
+        <PdfStatus {...pdf} />
       </Box>
       {!isWide && (
         <Box data-print-hide="true" sx={{ ...rowSx, flexWrap: 'wrap', bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'grey.200' }}>
           {sheetTools}
+          {!hasRoomForBoth && <OtherPdfButton {...pdf} />}
         </Box>
       )}
     </>
