@@ -46,6 +46,10 @@ LAYERS = {
 }
 # Sidings and yards are a tangle next to the line itself.
 SKIPPED_RAIL_SERVICE = {'siding', 'yard', 'spur', 'crossover'}
+# A track cannot be a siding and the line itself, but some are tagged as both where the line runs
+# through a station (Kralupy nad Vltavou). Without them the line ends there, so the line wins.
+# Only for sidings: a yard, a spur or a crossover of a main line is still what it says.
+RUNNING_LINE = {'main', 'branch'}
 # A pilot follows the railway over a short tunnel: he sees both ends at once. Without it the
 # line had a hole there, also under a road (a "tunnel" of 9 m), and a leg went a long way round.
 SHORT_TUNNEL_M = 300
@@ -53,6 +57,12 @@ SHORT_TUNNEL_M = 300
 
 def is_tunnel(tags):
     return tags.get('tunnel') in ('yes', 'culvert', 'building_passage')
+
+
+def is_beside_the_line(tags):
+    """Whether a railway is only a track next to the line, by its tags; see RUNNING_LINE."""
+    service = tags.get('service')
+    return service in SKIPPED_RAIL_SERVICE and not (service == 'siding' and tags.get('usage') in RUNNING_LINE)
 
 
 def classify(tags):
@@ -63,7 +73,7 @@ def classify(tags):
     """
     if is_tunnel(tags) and 'highway' not in tags and 'railway' not in tags:
         return None  # not to be seen from the air
-    if 'railway' in tags and tags.get('service') in SKIPPED_RAIL_SERVICE:
+    if 'railway' in tags and is_beside_the_line(tags):
         return None
     for layer, keys in LAYERS.items():
         for key, classes in keys.items():

@@ -46,6 +46,13 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    rule without osmium. Data made before 2026-12-31 (up to `2026-12-30-fe802d2a`) have no
    railway tunnel at all.
 
+   Tracks beside a line (`service` = siding, yard, spur, crossover) are left out, except a
+   siding with `usage=main` or `branch`: that is the line itself inside a station
+   (`RUNNING_LINE`, 2026-12-31). A line that still ends in the middle is mostly not a fault of
+   the rules: look in OpenStreetMap whether the tracks meet there at all. Of 12 real holes
+   under 300 m, 9 were an end of the track, an abandoned piece, a turntable or a line being
+   rebuilt, one a yard, and one a siding that no tag tells from the others.
+
    For new airspace only, use the network and the airfields of the last archive (`tar -xf`)
    and run just the last line. For new roads only, take `airspace.json` from the last archive,
    not from a working directory. `network` must be a new directory: tiles left from an older
@@ -146,6 +153,10 @@ Left out: closed ones (`closed`, `disused` or `abandoned` = `yes`, or a prefix s
 and those whose name does not say where they are. A wrong or missing airfield is corrected
 in OpenStreetMap, not here; it comes with the next refresh. So does a usual name the map
 does not have as `alt_name`: LKPR is not found by "Ruzyně", nor LKMT by "Mošnov".
+
+A heliport called "Letiště …" is still one: LKUHRA is the heliport LKUH of the VFR manual and
+has no runway; the airfield of Uherské Hradiště is Kunovice, LKKU. Checked 2026-12-31: neither
+of the two `aeroway=heliport` of the country has a runway inside, so there is no rule for one.
 
 In the app: `readAirfields(read)` and `findAirfields(airfields, query, limit)` of
 `@airq/shared-route-network`, and the hook `useAirfields()` in `src/drawing/`, which says
