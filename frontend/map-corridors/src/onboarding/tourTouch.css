@@ -1,0 +1,6 @@
+/* The buttons of driver.js are 43 x 24 px. For a finger they are as big as all the others. */
+@media (pointer: coarse) {
+  .driver-popover.airq-tour .driver-popover-footer-btn { min-height: 44px; padding: 0 14px; font-size: 14px; }
+  .driver-popover.airq-tour .driver-popover-close-btn { width: 44px; height: 44px; font-size: 22px; }
+  .driver-popover.airq-tour .driver-popover-title { padding-right: 32px; }
+}

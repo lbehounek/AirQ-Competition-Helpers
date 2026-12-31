@@ -505,7 +505,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     return routeWaypoints.find(w => w.name === effectiveSetBreakName)?.coord ?? null
   }, [effectiveSetBreakName, routeWaypoints])
 
-  const { tourOffered, dismissTourOffer, startTour } = useTour()
+  const { tourOffered, dismissTourOffer, startTour } = useTour(drawing !== null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleCompareVariants = useCallback((selected: readonly PhotoMarker[]) => {
