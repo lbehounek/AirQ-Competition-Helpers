@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { retrySearches, type CourseDrawing, type ReadCourseData } from '@airq/shared-route-network'
 import { createDrawingStore } from './drawingStore'
 import { createLegWorker } from './legWorker'
+import { searcherFor } from './remoteSearcher'
 
 /**
  * The drawing being edited, with its history and the worker that looks for the ways. A
@@ -13,7 +14,7 @@ import { createLegWorker } from './legWorker'
 export function useDrawing(initial: CourseDrawing, read: ReadCourseData, onDraft: (drawing: CourseDrawing) => unknown) {
   const [{ store, worker }] = useState(() => {
     const made = createDrawingStore(retrySearches(initial))
-    return { store: made, worker: createLegWorker(made, read) }
+    return { store: made, worker: createLegWorker(made, searcherFor(read)) }
   })
   const history = useSyncExternalStore(store.subscribe, store.get)
   useSyncExternalStore(worker.subscribe, worker.revision)

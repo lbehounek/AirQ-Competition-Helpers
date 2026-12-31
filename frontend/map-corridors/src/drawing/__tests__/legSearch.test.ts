@@ -1,0 +1,166 @@
+// 2026-12-31: a leg of 300 km was searched in the page, which did not answer for 5 s. Now a
+// web worker does it. There is none in this test environment, so both ends are joined here
+// by a port that copies the messages like a real one; a real worker is in the browser tests.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CourseDataError } from '@airq/shared-route-network'
+import { createDrawingStore } from '../drawingStore'
+import { createLegSearcher, type LegEnds, type LegOffers, type LegSearcher } from '../legSearcher'
+import { createLegWorker } from '../legWorker'
+import { createRemoteSearcher, type SearchPort } from '../remoteSearcher'
+import { hostSearches, type FromSearch, type ToSearch } from '../searchHost'
+import { A, B, C, D, smallNetwork } from './support/smallNetwork'
+import { through } from './support/screen'
+
+const LEG: LegEnds = { from: A, to: B }, OTHER: LegEnds = { from: B, to: C }
+const never = () => new AbortController().signal
+const nextTurn = () => new Promise<void>((resolve) => { setTimeout(resolve) })
+
+/** Workers made for a searcher. `host` says what one does with the messages; the default is the real other end. */
+function workers(network = smallNetwork()) {
+  const started: { got: ToSearch[]; isTerminated: boolean; say: (message: FromSearch) => void; breakDown: () => void }[] = []
+  const real = (say: (message: FromSearch) => void) => hostSearches(() => network.read, say)
+  let host = real
+  const start = (): SearchPort => {
+    const listeners = new Map<string, (event: unknown) => void>()
+    const say = (message: FromSearch) => { const data: unknown = structuredClone(message); setTimeout(() => listeners.get('message')?.({ data })) }
+    const mine = { got: [] as ToSearch[], isTerminated: false, say, breakDown: () => listeners.get('error')?.({ message: 'broken' }) }
+    started.push(mine)
+    const take = host(say)
+    return {
+      addEventListener: ((type: string, listener: (event: unknown) => void) => { listeners.set(type, listener) }) as SearchPort['addEventListener'],
+      postMessage: (message: ToSearch) => { const data = structuredClone(message); mine.got.push(data); setTimeout(() => { if (!mine.isTerminated) take(data) }) },
+      terminate: () => { mine.isTerminated = true },
+    }
+  }
+  return { network, started, start, setHost: (next: typeof real | null) => { host = next ?? real } }
+}
+/** A worker that starts and then works on its first question for ever, without hearing anything. */
+const deaf = (say: (message: FromSearch) => void) => (message: ToSearch) => { if ('open' in message) say({ ready: true }) }
+
+let log: ReturnType<typeof vi.spyOn>
+beforeEach(() => { log = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+afterEach(() => { vi.useRealTimers(); log.mockRestore() })
+
+describe('a search on another thread', () => {
+  it('gives the same answers as one in the page, and is told the full address of the data', async () => {
+    const { network, start, started } = workers()
+    const remote = createRemoteSearcher(start, () => 'https://example.com/data', () => { throw new Error('not in the page') })
+    const direct = createLegSearcher(network.read)
+    for (const leg of [LEG, OTHER, { from: C, to: D }]) expect(await remote.offers(leg, never())).toEqual(await direct.offers(leg, never()))
+    expect(await remote.way('water', LEG, never())).toEqual(await direct.way('water', LEG, never()))
+    expect((await remote.way('water', OTHER, never())).way).toBeNull()
+    expect(started).toHaveLength(1)
+    expect(started[0].got[0]).toEqual({ open: 'https://example.com/data' })
+  })
+  it('says which file could not be read and why, like in the page', async () => {
+    const { network, start } = workers()
+    network.breakFiles('water', 'missing')
+    const error = await createRemoteSearcher(start, () => '', () => createLegSearcher(network.read)).offers(LEG, never()).catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(CourseDataError)
+    expect(error).toMatchObject({ failure: 'missing', path: 'water/75_250.bin' })
+  })
+
+  it('that is cancelled ends at once, and the worker goes on with the next question', async () => {
+    const { network, start, started } = workers(), remote = createRemoteSearcher(start, () => '', () => createLegSearcher(network.read))
+    network.hold()
+    const controller = new AbortController(), cancelled = remote.offers(LEG, controller.signal).catch((reason: unknown) => reason)
+    await nextTurn()
+    controller.abort(new Error('nobody waits'))
+    expect(await cancelled).toMatchObject({ message: 'nobody waits' })
+    network.release()
+    expect((await remote.offers(OTHER, never())).options.map(({ along }) => along)).toEqual(['straight', 'road'])
+    expect(started).toHaveLength(1)
+    expect(started[0].got).toContainEqual({ id: 1, cancel: true })
+  })
+  it('that does not hear it is cancelled is thrown away, and what waits is asked anew', async () => {
+    vi.useFakeTimers()
+    const { network, start, started, setHost } = workers(), remote = createRemoteSearcher(start, () => '', () => createLegSearcher(network.read))
+    setHost(deaf)
+    const controller = new AbortController(), cancelled = remote.offers(LEG, controller.signal).catch(() => 'cancelled')
+    await vi.advanceTimersByTimeAsync(10)
+    setHost(null)
+    controller.abort()
+    let found: LegOffers | null = null
+    void remote.offers(OTHER, never()).then((offers) => { found = offers })
+    expect(await cancelled).toBe('cancelled')
+    await vi.advanceTimersByTimeAsync(300)
+    expect([started.length, found]).toEqual([1, null])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(started.map(({ isTerminated }) => isTerminated)).toEqual([true, false])
+    expect(found!.options.map(({ along }) => along)).toEqual(['straight', 'road'])
+  })
+
+  it.each<[string, (made: ReturnType<typeof workers>) => () => SearchPort]>([
+    ['is refused by the browser', () => () => { throw new DOMException('blocked', 'SecurityError') }],
+    ['cannot be loaded', ({ start, started }) => () => { const port = start(); setTimeout(() => started[0].breakDown()); return port }],
+  ])('is done in the page when the worker %s', async (_name, startOf) => {
+    const made = workers()
+    made.setHost(() => () => {})
+    const remote = createRemoteSearcher(startOf(made), () => '', () => createLegSearcher(made.network.read))
+    expect((await remote.offers(LEG, never())).options.map(({ along }) => along)).toEqual(['straight', 'water'])
+    expect((await remote.offers(OTHER, never())).options.map(({ along }) => along)).toEqual(['straight', 'road'])
+    expect(log).toHaveBeenCalledTimes(1)
+  })
+  it('that breaks down in the middle fails, and the next question gets a new worker', async () => {
+    const { network, start, started, setHost } = workers(), remote = createRemoteSearcher(start, () => '', () => createLegSearcher(network.read))
+    setHost(deaf)
+    const broken = remote.offers(LEG, never()).catch((reason: unknown) => reason)
+    await nextTurn(); await nextTurn()
+    started[0].breakDown()
+    expect(await broken).toBeInstanceOf(Error)
+    setHost(null)
+    expect((await remote.offers(LEG, never())).options).toHaveLength(2)
+    expect(started.map(({ isTerminated }) => isTerminated)).toEqual([true, false])
+    // The course is secret until the competition: nothing of it may get into the log.
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/15\.|50\./)
+  })
+  it('that is closed keeps no worker', async () => {
+    const { network, start, started } = workers(), remote = createRemoteSearcher(start, () => '', () => createLegSearcher(network.read))
+    await remote.offers(LEG, never())
+    remote.close()
+    expect(started[0].isTerminated).toBe(true)
+  })
+})
+
+describe('the work for an open drawing', () => {
+  /** A searcher that never finds anything and remembers who was asked and who was sent away. */
+  function endless() {
+    const asked: { leg: LegEnds; along?: string; signal: AbortSignal }[] = []
+    const wait = (signal: AbortSignal) => new Promise<never>((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason as Error)) })
+    const searcher: LegSearcher = {
+      offers: (leg, signal) => { asked.push({ leg, signal }); return wait(signal) },
+      way: (along, leg, signal) => { asked.push({ leg, along, signal }); return wait(signal) },
+      close: vi.fn(),
+    }
+    return { asked, searcher }
+  }
+
+  it('lets go of a leg nobody looks at any more, and begins the new one at once', async () => {
+    const { asked, searcher } = endless(), worker = createLegWorker(createDrawingStore(through([A, B, C])), searcher)
+    worker.start()
+    worker.want([LEG])
+    worker.want([{ from: [...A], to: [...B] }]) // the same leg, said once more
+    expect(asked.map(({ signal }) => signal.aborted)).toEqual([false])
+    worker.want([OTHER])
+    await nextTurn()
+    expect(asked.map(({ leg, signal }) => [leg, signal.aborted])).toEqual([[LEG, true], [OTHER, false]])
+    expect([worker.failure(), worker.hasFailed(LEG)]).toEqual([null, false])
+    worker.stop()
+    expect(asked[1].signal.aborted).toBe(true)
+    expect(searcher.close).toHaveBeenCalled()
+  })
+  it('lets go of a search whose point has moved', async () => {
+    const water = { along: 'water', state: 'searching', scenic: true } as const
+    const store = createDrawingStore(through([A, B, C], { 0: water })), { asked, searcher } = endless()
+    const worker = createLegWorker(store, searcher)
+    worker.start()
+    store.edit((drawing) => ({ ...drawing, rules: { kind: 'fai', discipline: 'rally' } }))
+    expect(asked[0].signal.aborted).toBe(false)
+    store.edit(() => through([D, B, C], { 0: water }))
+    await nextTurn()
+    expect(asked.map(({ along, leg, signal }) => [along, leg.from, signal.aborted])).toEqual([['water', A, true], ['water', D, false]])
+    expect(store.get().present.legs[0].state).toBe('searching')
+    worker.stop()
+  })
+})
