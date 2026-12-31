@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { settledAt, stepped, tapped } from '../sheet/sheetHeight'
+import { settledAt, stepped, tapped } from '../components/sheet/sheetHeight'
 
 const sizes = { summary: 60, half: 300, full: 550 }
 

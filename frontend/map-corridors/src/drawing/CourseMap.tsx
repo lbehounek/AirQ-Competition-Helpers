@@ -8,13 +8,15 @@ import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import FlightTakeoffIcon from '@mui/icons-material/FlightTakeoff'
 import RemoveIcon from '@mui/icons-material/Remove'
 import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap'
-import { movePoint, OSM_CREDIT, type Airfield, type Airspace, type CourseDrawing, type LngLat, type ReadCourseData } from '@airq/shared-route-network'
+import { movePoint, OSM_CREDIT, pointNames, type Airfield, type Airspace, type CourseDrawing, type LngLat, type ReadCourseData } from '@airq/shared-route-network'
 import { MapCredits } from '../components/MapCredits'
 import type { Notice } from '../components/notices'
 import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
+import { OVER_MAP } from '../map/points/overMap'
+import { PointMarkers } from '../map/points/PointMarkers'
 import { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
 import { AirspaceCard } from './airspace/AirspaceCard'
@@ -23,13 +25,13 @@ import { CorridorLayers, LOWEST_CORRIDOR_LAYER } from './corridors/CorridorLayer
 import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type OfferedLine, type PlacedPhoto } from './courseFeatures'
 import { baseMapNotices } from './baseMapNotices'
 import { InsertPlus } from './InsertPlus'
-import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, OVER_MAP, SMALL_MAP, SMALL_MAP_PX, TINY_MAP, TOUCH } from './layout'
+import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, SMALL_MAP, SMALL_MAP_PX, TINY_MAP, TOUCH } from './layout'
 import { legUnder } from './legUnder'
 import { MapNotices } from './MapNotice'
 import { MouseHints } from './MouseHints'
-import { AirfieldSearch, airfieldLabel } from './places/AirfieldSearch'
+import { airfieldLabel } from './places/airfieldLabel'
+import { AirfieldSearch } from './places/AirfieldSearch'
 import { keepView, lastView } from './places/lastView'
-import { PointMarkers } from './points/PointMarkers'
 import { useTexts } from './texts'
 
 const OSM_LINK = creditHtml(OSM_CREDIT)
@@ -122,6 +124,10 @@ export function CourseMap({
     () => (activeDrag ? movePoint(drawing, activeDrag.id, [activeDrag.lng, activeDrag.lat]) : drawing),
     [drawing, activeDrag],
   )
+  const namedPoints = useMemo(() => {
+    const names = pointNames(shown)
+    return shown.points.map(({ id, at }, i) => ({ id, at, name: names[i] }))
+  }, [shown])
   const lines = useMemo(() => legFeatures(shown, selectedLeg), [shown, selectedLeg])
   const offers = useMemo(() => offerFeatures(activeDrag ? [] : offered), [activeDrag, offered])
   const hint = useMemo(() => offerFeatures(hinted && !activeDrag ? [hinted] : []), [activeDrag, hinted])
@@ -279,7 +285,12 @@ export function CourseMap({
         {insertAt && (
           <InsertPlus id="insert" at={insertAt} title={t('map.insertHere')} {...drag} onClick={() => onInsert(selectedLeg, insertAt)} onInsert={(at) => onInsert(selectedLeg, at)} />
         )}
-        {map && <PointMarkers map={map.getMap()} drawing={shown} selected={selectedPoint} avoid={avoid} controller={controller} onPick={onPickPoint} onMove={onMove} />}
+        {map && (
+          <PointMarkers
+            map={map.getMap()} points={namedPoints} selected={selectedPoint} avoid={avoid} overMapKey={String(adding)}
+            handling={{ controller, onPick: onPickPoint, onMove, handleTitle: (name) => t('map.dragHandle', { name }) }}
+          />
+        )}
         {airfield && (
           // Only a mark: a click on it still adds a point there, and that is often why it was looked for.
           <Marker longitude={airfield.at[0]} latitude={airfield.at[1]} anchor="bottom" style={{ zIndex: 1, pointerEvents: 'none' }}>
@@ -316,7 +327,7 @@ export function CourseMap({
       <Crosshair isVisible={aiming} onTouch={adding || selectedPoint !== null} />
       {adding && (
         <Button
-          variant="contained" size="small" startIcon={<AddLocationAltIcon />} onClick={onAddAtCentre}
+          {...{ [OVER_MAP]: '' }} variant="contained" size="small" startIcon={<AddLocationAltIcon />} onClick={onAddAtCentre}
           onFocus={() => onAiming(true)} onBlur={() => onAiming(false)} onMouseEnter={() => onAiming(true)} onMouseLeave={() => onAiming(false)}
           sx={{
             position: 'absolute', left: '50%', bottom: ABOVE_CREDITS_PX, transform: 'translateX(-50%)', zIndex: 2, whiteSpace: 'nowrap', boxShadow: 3,
