@@ -6,7 +6,7 @@
  */
 import { createMetadata, type CompetitionMetadata } from '@airq/competitions';
 import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
-import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage';
+import { isLockBusy, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
 import type { CheckedProject } from './checkProject';
 import { editorSessionFromDocument, emptyEditorDocument } from './editorDocument';
@@ -56,15 +56,21 @@ export type OpenProjectResult =
   /** `freeBytes` is null when the platform does not say. */
   | { status: 'not-enough-space'; neededBytes: number; freeBytes: number | null; cleanedUp: boolean }
   | { status: 'cancelled'; cleanedUp: boolean }
-  /** The list of competitions cannot be read, so nothing was written. */
-  | { status: 'list-unavailable'; message: string }
+  /**
+   * The list of competitions cannot be read, so nothing was written. `busy`, here and below:
+   * only because another tab holds it.
+   */
+  | { status: 'list-unavailable'; message: string; busy?: true }
   /** The FILE could be read when it was checked and cannot be now. Trying again is no use. */
   | { status: 'unreadable'; message: string; cleanedUp: boolean }
   /**
    * `cleanedUp: false`: something stayed, and `cleanUpInterruptedOpenings` will try
    * again. Nothing that existed before was changed either way.
    */
-  | { status: 'write-failed'; message: string; cleanedUp: boolean };
+  | { status: 'write-failed'; message: string; cleanedUp: boolean; busy?: true };
+
+/** Says that another tab is in the way, and nothing for any other failure. */
+const busyIfLocked = (error: unknown): { busy?: true } => (isLockBusy(error) ? { busy: true } : {});
 
 /** Full disk. Through the bridge of Electron only the text of the error arrives. */
 const isOutOfSpace = (error: unknown): boolean =>
@@ -180,7 +186,7 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
     // Before anything is written: files nobody could list would only take up space.
     taken = (await list.load()).map((c) => c.name);
   } catch (error) {
-    return { status: 'list-unavailable', message: messageOf(error) };
+    return { status: 'list-unavailable', message: messageOf(error), ...busyIfLocked(error) };
   }
 
   const neededBytes = project.totalBytes + SPACE_RESERVE_BYTES;
@@ -240,6 +246,6 @@ export async function openProject(storage: SafeReadStorage, project: CheckedProj
     if (error instanceof CancelledError) return { status: 'cancelled', cleanedUp };
     if (error instanceof SourceLostError) return { status: 'unreadable', message: messageOf(error), cleanedUp };
     if (isOutOfSpace(error)) return { status: 'not-enough-space', neededBytes, freeBytes, cleanedUp };
-    return { status: 'write-failed', message: messageOf(error), cleanedUp };
+    return { status: 'write-failed', message: messageOf(error), cleanedUp, ...busyIfLocked(error) };
   }
 }

@@ -209,15 +209,21 @@ async function photoEntry(
   signal: AbortSignal | undefined,
 ): Promise<ZipInput | PhotoProblem['reason']> {
   if (!dir) return 'missing';
+  let data: ByteSource;
   try {
-    const data = await readPhoto(dir, storedId);
+    data = await readPhoto(dir, storedId);
+  } catch (error) {
+    if (error instanceof CancelledError) throw error;
+    return isNotFound(error) ? 'missing' : 'unreadable';
+  }
+  try {
     if (data.size > MAX_PHOTO_BYTES) return 'too-large';
     const { crc32: crc, head } = await digestBytes(data, signal);
     const type = photoType(head);
     return type ? { name: photoPath(photoId, type), data, crc32: crc } : 'not-a-photo';
   } catch (error) {
     if (error instanceof CancelledError) throw error;
-    return isNotFound(error) ? 'missing' : 'unreadable';
+    return 'unreadable'; // it was there, whatever the error is called
   }
 }
 

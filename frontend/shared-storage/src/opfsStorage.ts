@@ -86,6 +86,39 @@ async function writeFile(
 }
 
 /**
+ * Pauses before another attempt to read a file, in ms; the first attempt is not in it.
+ * In Chromium 153 with a write right after another, at most 3 attempts in a row failed.
+ */
+const READ_AGAIN_MS = [0, 10, 30, 60, 100];
+
+/**
+ * Open one stored file and `read` it. Rejects with a `NotFoundError` only when the file is
+ * CONFIRMED missing, which is what callers take as a permission to create or delete.
+ *
+ * WHY (2026-12-31): while another tab swaps new content in, reading a file that is there
+ * fails for a moment, now with `NotReadableError`, now with `NotFoundError`. Taken for
+ * "missing", that emptied the folder of a finished competition. The look-up of the name
+ * (`getFileHandle`) never failed in 20 000 attempts during such writes, so only it can say
+ * that there is no file. Everything after it is tried again, from the look-up on, because
+ * the file may really be deleted in the meantime.
+ */
+async function readFile<T>(dir: FileSystemDirectoryHandle, name: string, read: (file: File) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const handle = await dir.getFileHandle(name, { create: false });
+    try {
+      return await read(await handle.getFile());
+    } catch (err) {
+      if (attempt < READ_AGAIN_MS.length) {
+        await new Promise((resolve) => setTimeout(resolve, READ_AGAIN_MS[attempt]));
+        continue;
+      }
+      if (!isNotFoundError(err)) throw err;
+      throw Object.assign(new Error('The file is there and could not be read', { cause: err }), { name: 'NotReadableError' });
+    }
+  }
+}
+
+/**
  * OPFS Storage implementation
  *
  * Every method that changes something runs inside `guardedWrite`, so a tab whose
@@ -142,16 +175,14 @@ export class OPFSStorage implements SafeReadStorage {
   async readJSONResult<T>(dir: DirectoryHandle, name: string): Promise<ReadJSONResult<T>> {
     let text: string;
     try {
-      const opfsDir = unwrapOPFSHandle(dir);
-      const fh = await opfsDir.getFileHandle(name, { create: false });
-      const file = await fh.getFile();
-      text = await file.text();
+      text = await readFile(unwrapOPFSHandle(dir), name, (file) => file.text());
     } catch (err) {
-      // NotFoundError is OPFS's only "it is not there" signal. Everything else
-      // (NotReadableError, InvalidStateError, TypeMismatchError for a directory
-      // of that name) leaves open that the user's data still exists.
+      // NotFoundError is the only "it is not there" signal, and `readFile` lets it
+      // through only when it is true. Everything else (NotReadableError,
+      // InvalidStateError, TypeMismatchError for a directory of that name) leaves open
+      // that the user's data still exists.
       if (isNotFoundError(err)) return { status: 'missing' };
-      return { status: 'unreadable', reason: 'io', message: errorMessage(err) };
+      return { status: 'unreadable', reason: 'io', message: errorMessage(err), errorName: (err as { name?: string } | null)?.name };
     }
     try {
       return { status: 'ok', data: JSON.parse(text) as T };
@@ -177,9 +208,7 @@ export class OPFSStorage implements SafeReadStorage {
     if (safeId !== photoId) {
       console.warn(`Sanitized photoId for read: '${photoId}' -> '${safeId}'`);
     }
-    const fh = await opfsDir.getFileHandle(safeId, { create: false });
-    const file = await fh.getFile();
-    return file;
+    return readFile(opfsDir, safeId, async (file) => file);
   }
 
   async deletePhotoFile(photosDir: DirectoryHandle, photoId: string): Promise<void> {

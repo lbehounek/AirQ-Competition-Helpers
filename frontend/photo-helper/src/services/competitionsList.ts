@@ -11,27 +11,42 @@
 // Nothing in here may ask for a competition's lock while it holds the list.
 import {
   initStorage,
+  isLockBusy,
   withIndexLock,
   type DirectoryHandle,
   type SafeReadStorage,
 } from '@airq/shared-storage';
 import { isWindowsApp, type ElectronBridge } from '@airq/shared-platform';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
-import { loadCompetitionsIndex, saveCompetitionsIndex, type IndexLocation } from '../../../competitions/src/indexStore';
+import { loadCompetitionsIndex, loadCompetitionsIndexToShow, saveCompetitionsIndex, type IndexLocation, type LoadedIndex } from '../../../competitions/src/indexStore';
+import { forgetOpenedHere, rememberOpenedHere, withOpenedHere } from '../../../competitions/src/openedHere';
 import { addCompetition, createMetadata, setActive } from '../../../competitions/src/ops';
 import type { CompetitionMetadata, CompetitionsIndex } from '../types/competition';
 import type { Discipline } from '../utils/parseDiscipline';
 
+/**
+ * How long opening a competition waits to note it as the active one. The note only decides
+ * what opens next time; a tab that hangs with the lock must not keep the editor closed
+ * (2026-12-31).
+ */
+const ACTIVE_WAIT_MS = 2000;
+
 /** Everything the editor does with the list. */
 export interface CompetitionsList {
-  /** The list as it is now. Rejects, with nothing changed, when it cannot be read. */
+  /**
+   * The list, for reading only. Rejects, with nothing changed, when it cannot be read. On the
+   * web an intact list is read also while another tab holds its lock.
+   */
   load(): Promise<CompetitionsIndex>;
   /**
    * Add a competition and make it the open one. `write` stores its files; when it
    * fails, the competition is not in the list afterwards.
    */
   create(name: string, discipline: Discipline, write: (id: string) => Promise<void>): Promise<CompetitionMetadata>;
-  /** Make a listed competition the one opened by default. Rejects for an unknown id. */
+  /**
+   * Make a listed competition the one opened by default. Rejects for an unknown id, but not
+   * when another tab holds the list: then it is open in this tab only, see `openedHere.ts`.
+   */
   setActive(id: string): Promise<void>;
   /**
    * The competition was saved and now has this many photos on its sheets. Does
@@ -53,31 +68,47 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
     return { storage, location: { root, competitionsDir } };
   };
 
-  /** Read the list; the caller holds its lock, because reading may repair it. */
-  const read = async ({ storage, location }: Awaited<ReturnType<typeof open>>): Promise<CompetitionsIndex> => {
-    const { index, recovery } = await loadCompetitionsIndex(storage, location);
+  /** The list out of what loading gave; a repair is only logged, the start page reports it. */
+  const indexOf = ({ index, recovery }: LoadedIndex): CompetitionsIndex => {
     if (recovery) console.warn('The list of competitions was rebuilt from their folders:', recovery);
     return index;
   };
 
-  const load = async () => {
-    const place = await open();
-    return withIndexLock(() => read(place));
+  /** Read the list; the caller holds its lock, because reading may repair it. */
+  const read = async ({ storage, location }: Awaited<ReturnType<typeof open>>): Promise<CompetitionsIndex> =>
+    indexOf(await loadCompetitionsIndex(storage, location));
+
+  /** The list as it is in its file, without what is open in this tab only. */
+  const loadStored = async () => {
+    const { storage, location } = await open();
+    return indexOf(await loadCompetitionsIndexToShow(storage, location, withIndexLock));
   };
 
-  /** Apply `change` to the list, with nobody else reading or writing in between. */
-  const change = async (apply: (index: CompetitionsIndex) => CompetitionsIndex): Promise<void> => {
+  /**
+   * Apply `change` to the list, with nobody else reading or writing in between. What this tab
+   * has opened while another one held the list is written with it, see `openedHere.ts`.
+   */
+  const change = async (apply: (index: CompetitionsIndex) => CompetitionsIndex, waitMs?: number): Promise<void> => {
     const place = await open();
     await withIndexLock(async () => {
-      const index = await read(place);
-      const next = apply(index);
-      if (next !== index) await saveCompetitionsIndex(place.storage, place.location, next);
-    });
+      const stored = await read(place);
+      const next = apply(withOpenedHere(stored));
+      if (next !== stored) await saveCompetitionsIndex(place.storage, place.location, next);
+      forgetOpenedHere(); // the list knows by now
+    }, waitMs);
   };
 
   return {
-    load,
-    setActive: (id) => change((index) => setActive(index, id)),
+    // The start page shows the same one as open, and `competitionToOpen` locks the tab for it.
+    load: async () => withOpenedHere(await loadStored()),
+    // The competition is read by now and the user waits for it, so not for long; see
+    // `ACTIVE_WAIT_MS`. Any other failure, an unknown id above all, rejects.
+    setActive: (id) => change((index) => setActive(index, id), ACTIVE_WAIT_MS).catch(async (err: unknown) => {
+      if (!isLockBusy(err)) throw err;
+      console.warn('Another tab holds the list; the competition is open in this tab only:', err);
+      // For the start page, which would show another one when the user goes back to it.
+      await loadStored().then((stored) => rememberOpenedHere(stored, id), (e: unknown) => console.warn('Not noted either:', e));
+    }),
     reportSaved: (id, photoCount) => change((index) => (
       index.competitions.some((c) => c.id === id)
         ? {
@@ -88,8 +119,10 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
         : index)),
     async create(name, discipline, write) {
       // First, because it rejects when the list cannot be read: files written then
-      // would belong to a competition that no list mentions.
-      await load();
+      // would belong to a competition that no list mentions. Inside the lock, unlike
+      // `load`: when another tab keeps it, the list could not be written either.
+      const place = await open();
+      await withIndexLock(() => read(place));
       const entry = createMetadata({ name, discipline });
       // Outside the lock of the list: photos taken over from an old version can
       // take long, and nobody else could open their list meanwhile.

@@ -875,7 +875,8 @@ All questions resolved 2026-04-18 (user created project, accepted defaults):
   - [ ] Language switcher persists
   - [ ] Cleanup banner shows correctly when test data has >10 comps
   - [ ] OPFS-unavailable warning shows in incognito with OPFS disabled
-- **Browser matrix:** Chrome 108+, Edge 108+, Safari 15.2+, Firefox 111+.
+- **Browser matrix:** Chrome 111+, Edge 111+, Safari 26+ (iOS and iPadOS 26+), Firefox 114+.
+  Safari could not write files into its storage before 26.
 - **Mobile?** Out of scope for v1 — the desktop apps are not mobile-
   friendly anyway. Document as a known limitation.
 

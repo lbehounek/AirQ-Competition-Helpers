@@ -63,6 +63,10 @@ export { wasCompetitionDeleted, withSessionLock } from './competitionFolder';
 
 // Every change of the list of competitions, wherever it is made.
 export { withIndexLock } from './indexLock';
+export { isLockBusy } from './lockRequest';
+
+// What a browser must have before any competition can be stored in it.
+export { missingStorageApi, type StorageApi } from './browserSupport';
 
 // One tab per app and competition: the tab of an app, and what the start page
 // needs before it deletes a competition that is open somewhere.

@@ -103,7 +103,8 @@ export function describeOpenFailure(locale: ShellLocale, failure: OpenFailure, {
   const { status } = failure;
   const key = (field: 'title' | 'body') => `openFailed.${status}.${field}` as ProjectTextKey;
   const isSpace = status === 'not-enough-space';
-  const body = status === 'list-unavailable' && isWindows ? t('openFailed.list-unavailable.bodyWindows')
+  const body = 'busy' in failure && failure.busy && !isWindows ? t('openFailed.busy')
+    : status === 'list-unavailable' && isWindows ? t('openFailed.list-unavailable.bodyWindows')
     : status === 'unreadable' ? t('openFailed.unreadable.bodyOpening')
     : t(key('body'));
   return {

@@ -1,4 +1,7 @@
 import { initStorage, type SafeReadStorage } from '@airq/shared-storage';
+// By path, not as `@airq/competitions`: see TECH_DEBT #22.
+import { withOpenedHere } from '../../../competitions/src/openedHere';
+import type { CompetitionsIndex } from '../types/competition';
 
 const COMPETITIONS_INDEX_FILE = 'competitions-index.json';
 
@@ -18,6 +21,9 @@ export const defaultCompetition = <T extends { id: string }>(
  * Id of the competition the editor is going to open, asked before the editor
  * starts so that its tab can be locked. Only reads. Never rejects: whatever goes
  * wrong here goes wrong again in the editor, which has a screen for it.
+ *
+ * It has to choose as the editor's list does (`createWebList`), which includes a competition
+ * opened in this tab only. Otherwise the tab would hold the lock of another one.
  */
 export async function competitionToOpen(
   search: string,
@@ -28,8 +34,8 @@ export async function competitionToOpen(
   try {
     const store = storage ?? await initStorage();
     const { root } = await store.init();
-    const index = await store.readJSON<Parameters<typeof defaultCompetition>[0]>(root, COMPETITIONS_INDEX_FILE);
-    return (index && defaultCompetition(index)?.id) || NEW_COMPETITION;
+    const index = await store.readJSON<CompetitionsIndex>(root, COMPETITIONS_INDEX_FILE);
+    return (index && defaultCompetition(withOpenedHere(index))?.id) || NEW_COMPETITION;
   } catch {
     return NEW_COMPETITION;
   }

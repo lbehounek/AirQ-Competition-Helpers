@@ -128,7 +128,7 @@ describe('the footer', { timeout: 60_000 }, () => {
   it('is there for an unsupported browser too', async () => {
     uninstall()
     uninstall = () => {}
-    await open(<App />, /Nepodporovaný prohlížeč|Unsupported browser/)
+    await open(<App />, /neumí ukládat soutěže|cannot store competitions/)
     expect(container.querySelector('footer')).not.toBeNull()
   })
 })

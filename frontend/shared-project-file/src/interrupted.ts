@@ -9,12 +9,13 @@
  * An older version of the page, open in another tab, still takes them in. So being in
  * the list does not mean finished; only the editor's session, which is written last, does.
  */
-import { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE } from '@airq/competitions';
+import { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE, type JsonReadResult } from '@airq/competitions';
 import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage';
 import {
   COMPETITIONS_DIR,
   CORRIDORS_DIR,
   SESSION_FILE,
+  TRY_MS,
   defaultLocks,
   existingDir,
   storedList,
@@ -69,12 +70,15 @@ export async function listedEntry(storage: SafeReadStorage, root: DirectoryHandl
   return Array.isArray(list) ? list.find((c: ListedEntry | null) => c?.id === id) : null;
 }
 
-/** Is there no list, or an empty one? The next page then rebuilds it from the folders. */
-async function willBeRebuilt(storage: SafeReadStorage, root: DirectoryHandle): Promise<boolean> {
+/**
+ * Is there no list, or an empty one? The next page then rebuilds it from the folders.
+ * `null` when that cannot be told.
+ */
+async function willBeRebuilt(storage: SafeReadStorage, root: DirectoryHandle): Promise<boolean | null> {
   const read = await storage.readJSONResult<{ competitions?: unknown } | null>(root, COMPETITIONS_INDEX_FILE);
   if (read.status === 'missing') return true;
   const list = read.status === 'ok' ? read.data?.competitions : null;
-  return Array.isArray(list) && list.length === 0;
+  return Array.isArray(list) ? list.length === 0 : null;
 }
 
 /** The folder of a competition, or null when there is none. */
@@ -105,23 +109,28 @@ export async function removeOpening(storage: SafeReadStorage, root: DirectoryHan
   }
 }
 
+/** An empty file is what a browser leaves when it dies while creating one. */
+const isEmpty = (read: JsonReadResult<unknown>): boolean => read.status === 'unreadable' && read.reason === 'parse' && read.text === '';
+
 /**
  * How far the writing of a competition got.
- * - `whole`    everything is there, or it cannot be told: then nothing may be deleted
+ * - `whole`     the editor's session, written last, is there
  * - `worked-on` not whole, but somebody has already worked with it on the map
- * - `partial`  what an interrupted opening leaves behind
+ * - `partial`   what an interrupted opening leaves behind
+ * - `unknown`   a file is there and could not be read: then nothing may be deleted
  */
-async function stateOf(storage: SafeReadStorage, root: DirectoryHandle, id: string): Promise<'whole' | 'worked-on' | 'partial'> {
+async function stateOf(storage: SafeReadStorage, root: DirectoryHandle, id: string): Promise<'whole' | 'worked-on' | 'partial' | 'unknown'> {
   const dir = await folderOf(storage, root, id);
   if (!dir) return 'partial';
   const session = await storage.readJSONResult<unknown>(dir, SESSION_FILE);
-  // An empty file is what a browser leaves when it dies while creating one.
-  const written = session.status !== 'missing' && !(session.status === 'unreadable' && session.reason === 'parse' && session.text === '');
-  if (written) return 'whole';
+  if (session.status === 'unreadable' && session.reason === 'io') return 'unknown';
+  if (session.status !== 'missing' && !isEmpty(session)) return 'whole';
   // The editor does not open a competition without its session, the map does. It counts
   // every change in `version`, which is 1 in what is written here.
   const mapDir = await existingDir(storage, dir, CORRIDORS_DIR);
   const map = mapDir ? await storage.readJSONResult<{ version?: unknown } | null>(mapDir, SESSION_FILE) : null;
+  // A damaged one may hold work as well: opening writes it whole or leaves it empty.
+  if (map?.status === 'unreadable' && !isEmpty(map)) return 'unknown';
   return map?.status === 'ok' && Number(map.data?.version) > 1 ? 'worked-on' : 'partial';
 }
 
@@ -135,9 +144,17 @@ export interface CleanUpOptions {
  * is loaded for the first time. Resolves to the number of competitions removed; never
  * rejects, and without any note it reads one small file and ends. For a page that is
  * opening a competition right now it waits a second at most.
+ *
+ * Deletes only what is certainly a leftover. Whatever could not be found out keeps its
+ * files and its note, and the next start looks again (2026-12-31).
  */
 export async function cleanUpInterruptedOpenings(storage: SafeReadStorage, options: CleanUpOptions = {}): Promise<number> {
-  const { locks = defaultLocks, list = storedList(storage, locks) } = options;
+  const given = options.locks ?? defaultLocks;
+  // It waits for the list while it holds a competition, and nobody can save that one
+  // meanwhile. With the usual 10 s a tab that hung with the list blocked it for as long
+  // (2026-12-31). Whatever is not done in time stays noted for the next start.
+  const locks: ProjectLocks = { ...given, withList: (run) => given.withList(run, TRY_MS) };
+  const { list = storedList(storage, locks) } = options;
   let removed = 0;
   try {
     const { root } = await storage.init();
@@ -146,12 +163,18 @@ export async function cleanUpInterruptedOpenings(storage: SafeReadStorage, optio
       // Whoever is opening it holds the lock until it has finished, and settles it itself.
       await locks.tryCompetition(id, async () => {
         const state = await stateOf(storage, root, id);
-        const listed = await listedEntry(storage, root, id);
+        // Under the lock of the list, because it decides about deleting: nobody is just
+        // adding this competition, or replacing the file.
+        const { listed, isListLost } = await locks.withList(async () => ({
+          listed: await listedEntry(storage, root, id),
+          isListLost: await willBeRebuilt(storage, root),
+        }));
+        if (state === 'unknown' || listed === null || isListLost === null) return;
         if (state === 'worked-on' || (state === 'whole' && listed)) settled = true;
         // Complete, and the list is gone: it may be a competition the user has worked in,
         // with a note that could not be removed. Rebuilding the list brings it back.
-        else if (state === 'whole' && (await willBeRebuilt(storage, root))) settled = false;
-        else if (state === 'partial' || listed === undefined) {
+        else if (state === 'whole' && isListLost) settled = false;
+        else {
           settled = await removeOpening(storage, root, list, id);
           if (settled) removed++;
         }

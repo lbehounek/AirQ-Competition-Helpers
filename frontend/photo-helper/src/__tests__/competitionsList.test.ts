@@ -6,11 +6,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeBrowser, installLocks } from '../../../shared-storage/__tests__/support/fakeBrowser';
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs';
+import { rememberOpenedHere, withOpenedHere } from '../../../competitions/src/openedHere';
 import { competitionToOpen, NEW_COMPETITION } from '../utils/competitionToOpen';
 import { makeEmptySession, makeCanvasState } from './support/testHelpers';
 
 const A = 'comp-1790000000000-aaaaaa';
 const B = 'comp-1780000000000-bbbbbb';
+const C = 'comp-1770000000000-cccccc';
 const INDEX = 'competitions-index.json';
 const entry = (id: string, name: string) => ({
   id, name, discipline: 'precision' as const, createdAt: '2026-11-01T00:00:00.000Z', lastModified: '2026-12-01T00:00:00.000Z', photoCount: 0, isActive: id === A,
@@ -35,6 +37,7 @@ const onePhoto = () => {
 };
 
 beforeEach(async () => {
+  sessionStorage.clear();
   opfs = new MemoryDirectory();
   browser = new FakeBrowser();
   undo = [installOpfs(async () => opfs), installLocks(browser.open('page'))];
@@ -102,6 +105,72 @@ describe('on the web', () => {
     // Nothing was forgotten: the count follows with the next chance.
     await service.flushPendingWrites();
     expect((await stored()).competitions[0].photoCount).toBe(1);
+  });
+});
+
+// 2026-12-31: another tab that hung with the list kept the editor closed as well.
+describe('on the web, while another tab holds the list and hangs', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {}));
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('opens a competition, without noting it as the active one', async () => {
+    await opfs.putText(INDEX, JSON.stringify(index()));
+    const service = await newPage();
+    const opened = vi.fn();
+    void (async () => {
+      expect((await service.getCompetitionsIndex()).competitions).toHaveLength(2);
+      await service.setActiveCompetition(B);
+      opened();
+    })();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(opened).toHaveBeenCalled();
+    expect(await stored()).toEqual(index());
+    // The start page in this tab reads it, or it would show another competition as open.
+    expect(withOpenedHere(index()).activeCompetitionId).toBe(B);
+  });
+
+  // Taken from the list itself, or a second one would count as opened instead of the first.
+  it('notes the one opened last, instead of what the list names', async () => {
+    await opfs.putText(INDEX, JSON.stringify(index([entry(A, 'Plzeň'), entry(B, 'Brno'), entry(C, 'Cheb')])));
+    const service = await newPage();
+    void service.setActiveCompetition(B).then(() => service.setActiveCompetition(C));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(withOpenedHere(await stored()).activeCompetitionId).toBe(C);
+  });
+
+  it('creates no files of a competition it could not list', async () => {
+    await opfs.putText(INDEX, JSON.stringify(index()));
+    const service = await newPage();
+    const failed = vi.fn();
+    void service.createCompetition('Nová', makeEmptySession('Nová')).catch(failed);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ name: 'TimeoutError' }));
+    expect([...(await opfs.getDirectoryHandle('competitions')).children.keys()]).toEqual([A, B]);
+  });
+});
+
+// 2026-12-31: the start page showed B, and the editor opened without an id took A from the list.
+describe('with a competition opened in this tab while the list was held', () => {
+  beforeEach(async () => {
+    await opfs.putText(INDEX, JSON.stringify(index()));
+    rememberOpenedHere(index(), B);
+  });
+
+  it('opens that one, and locks the tab for the same one', async () => {
+    const locked = await competitionToOpen('');
+    const list = await (await newPage()).getCompetitionsIndex();
+    expect([locked, list.activeCompetitionId]).toEqual([B, B]);
+    expect(await competitionToOpen(`?competitionId=${A}`)).toBe(A);
+  });
+
+  it('writes it into the list with the next change, whatever that is', async () => {
+    await (await newPage()).updateCompetition({ ...entry(A, 'Plzeň'), session: onePhoto() });
+    expect(await stored()).toMatchObject({ activeCompetitionId: B, competitions: [{ photoCount: 1 }, { id: B }] });
+    expect(sessionStorage).toHaveLength(0);
   });
 });
 
