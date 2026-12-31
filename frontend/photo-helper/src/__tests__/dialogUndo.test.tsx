@@ -9,7 +9,6 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
 import { PhotoEditorModalBody } from '../components/PhotoEditorModalBody';
 import type { ApiPhoto } from '../types/api';
 import type { CanvasState } from '../utils/canvasStatePatch';
@@ -36,23 +35,23 @@ const START = makeCanvasState({
 /** The dialog over a page that stores what it sends. `store` is an undo or a redo. */
 function openDialog() {
   let state = START;
-  let store = (_next: CanvasState) => {};
-  function Page() {
-    const [canvasState, setCanvasState] = useState(START);
-    state = canvasState;
-    store = next => act(() => setCanvasState(next));
-    const photo: ApiPhoto = { id: 'p', sessionId: 's', url: 'blob:x', filename: 'p.jpg', label: '', canvasState };
-    return (
-      <PhotoEditorModalBody
-        selected={{ photo, setKey: 'set1', label: 'A' }} sessionMode="track"
-        onUpdate={(_set, _id, delta) => setCanvasState(prev => ({ ...prev, ...delta }))}
-        onClose={() => {}} modalIndex={0} modalCount={1} canPrev={false} canNext={false} onNavigate={() => {}} onStartTour={() => {}}
-        photosOnSheets={1}
-      />
-    );
-  }
-  render(<Page />);
-  return { stored: () => state, undoTo: (next: CanvasState) => store(next) };
+  const dialog = () => (
+    <PhotoEditorModalBody
+      selected={{
+        photo: { id: 'p', sessionId: 's', url: 'blob:x', filename: 'p.jpg', label: '', canvasState: state } satisfies ApiPhoto,
+        setKey: 'set1', label: 'A',
+      }}
+      sessionMode="track" onUpdate={(_set, _id, delta) => store({ ...state, ...delta })}
+      onClose={() => {}} modalIndex={0} modalCount={1} canPrev={false} canNext={false} onNavigate={() => {}} onStartTour={() => {}}
+      photosOnSheets={1}
+    />
+  );
+  const { rerender } = render(dialog());
+  const store = (next: CanvasState) => {
+    state = next;
+    rerender(dialog());
+  };
+  return { stored: () => state, undoTo: store };
 }
 const slider = (name: string) => screen.getByLabelText(name, { selector: 'input' });
 const settle = () => act(() => { vi.advanceTimersByTime(300); });

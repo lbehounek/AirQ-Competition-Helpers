@@ -7,7 +7,7 @@ import { DialogHeader } from './photoDialog/DialogHeader';
 import { PhotoStage } from './photoDialog/PhotoStage';
 import { formatSetting, settingName } from './photoDialog/editValues';
 import { SIDE_BY_SIDE } from './photoDialog/layout';
-import { MESSAGES_IN_FLOW } from './MessageStack';
+import { MESSAGES_IN_FLOW } from './messagesInFlow';
 import { useDebouncedCommit } from '../hooks/useDebouncedCommit';
 import { useEditReport } from '../hooks/useEditReport';
 import { usePlural } from '../hooks/usePlural';
