@@ -1,6 +1,7 @@
 /** Where a competition lives in the storage, the locks around it, and its list. */
 import {
   addCompetition,
+  forgetOpenedHere,
   loadCompetitionsIndex,
   removeCompetition,
   saveCompetitionsIndex,
@@ -110,6 +111,9 @@ export function storedList(storage: SafeReadStorage, locks: ProjectLocks): Proje
       const competitions = index.competitions.filter((c) => c.id !== entry.id);
       const added = (await beforeWrite?.(competitions.map((c) => c.name))) ?? entry;
       await saveCompetitionsIndex(storage, location, addCompetition({ ...index, competitions }, added));
+      // The one from the file is the later choice. Left noted, a competition opened in this
+      // tab before would take its place on the start page (2026-12-31).
+      forgetOpenedHere();
     }),
     remove: (id) => locks.withList(async () => {
       const { location, index } = await read();

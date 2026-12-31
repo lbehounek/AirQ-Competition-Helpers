@@ -225,6 +225,7 @@ export class LandingStorage implements StartPageStorage {
 
       const next = addCompetition(current, metadata)
       await saveCompetitionsIndex(this.storage!, this.location, next)
+      forgetOpenedHere() // the new one is the later choice
       return next.competitions.find((c) => c.id === metadata.id)!
     })
   }
