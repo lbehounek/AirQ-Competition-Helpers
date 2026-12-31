@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/mapbox'
 import type { GeoJSON } from 'geojson'
-import { boundsOf, boundsOfEverything, boundsOfGeoJson, type Bounds, type Place } from './bounds'
+import { boundsOf, boundsOfEverything, boundsOfGeoJson, boundsOfPlaces, type Bounds, type Place } from './bounds'
 import { roomOf, watchCovers, type Room } from './mapRoom'
 
 /** Room around the course for the names of its points, which are centred on them. */
 const EDGE = { x: 40, y: 28 }
+/** At the bottom the logo of the map maker and the credits lie in the corners, 34 px high; a pin ended up under them. */
+const BOTTOM_EDGE = 48
 /** One point alone, or photos of one place, are shown from this near. */
 const NEAREST = 18
+/** Photos beside the course are shown from no nearer than this, so that the course is seen with them. */
+const NEAREST_WITH_COURSE = 12
 const MOVE_MS = 600
 
 /** The padding with which the bounds end up in the free part of a map of this size. */
 export function paddingFor(size: { width: number; height: number }, free: Room): Room {
   // On a very low map the usual edge would leave nothing.
   const x = Math.min(EDGE.x, (free.right - free.left) * 0.15), y = Math.min(EDGE.y, (free.bottom - free.top) * 0.15)
-  return { left: free.left + x, top: free.top + y, right: size.width - free.right + x, bottom: size.height - free.bottom + y }
+  // What already ends above the corners, such as over the photos without GPS, needs only the usual edge.
+  const bottom = Math.max(size.height - free.bottom + y, Math.min(BOTTOM_EDGE, size.height * 0.2))
+  return { left: free.left + x, top: free.top + y, right: size.width - free.right + x, bottom }
 }
 
 /**
@@ -34,7 +40,7 @@ export function useFitCourse({ mapRef, isMapLoaded, course, draft, photos }: {
   draft: readonly (readonly [number, number])[] | undefined
   photos: readonly Place[]
 }) {
-  const target = useRef<Bounds | null>(null)
+  const target = useRef<{ bounds: Bounds; maxZoom: number } | null>(null)
   /** Nobody has moved the map since it showed everything. */
   const isKept = useRef(true)
   const base = useMemo(() => boundsOfGeoJson(course) ?? boundsOf(draft ?? []), [course, draft])
@@ -47,15 +53,22 @@ export function useFitCourse({ mapRef, isMapLoaded, course, draft, photos }: {
     const container = map.getContainer()
     const size = { width: container.clientWidth, height: container.clientHeight }
     if (!size.width || !size.height) return
-    map.fitBounds(target.current, { padding: paddingFor(size, roomOf(container)), maxZoom: NEAREST, duration })
+    const { bounds, maxZoom } = target.current
+    map.fitBounds(bounds, { padding: paddingFor(size, roomOf(container)), maxZoom, duration })
   }, [mapRef])
 
-  /** Show everything there is now, and `more` that is only on its way into the props. */
-  const showEverything = useCallback((more: readonly Place[] = [], duration = MOVE_MS) => {
-    target.current = boundsOfEverything(latest.current.base, [...latest.current.photos, ...more])
+  /** Move there, and stay with it until the user moves the map. */
+  const aim = useCallback((bounds: Bounds | null, maxZoom: number, duration: number) => {
+    target.current = bounds && { bounds, maxZoom }
     isKept.current = true
     fit(duration)
   }, [fit])
+  /** Show everything there is now, and `more` that is only on its way into the props. */
+  const showEverything = useCallback((more: readonly Place[] = [], duration = MOVE_MS) => {
+    aim(boundsOfEverything(latest.current.base, [...latest.current.photos, ...more]), NEAREST, duration)
+  }, [aim])
+  /** Show just these places, however far they are. */
+  const showPlaces = useCallback((places: readonly Place[]) => aim(boundsOfPlaces(places), NEAREST_WITH_COURSE, MOVE_MS), [aim])
   /** The user went elsewhere: from now on the map stays where it is. */
   const letGo = useCallback(() => { isKept.current = false }, [])
 
@@ -91,5 +104,5 @@ export function useFitCourse({ mapRef, isMapLoaded, course, draft, photos }: {
     }
   }, [mapRef, isMapLoaded, fit, letGo])
 
-  return { showEverything, letGo, hasSomething: base !== null || hasPhotos, hasCourse: base !== null }
+  return { showEverything, showPlaces, letGo, hasSomething: base !== null || hasPhotos, hasCourse: base !== null }
 }

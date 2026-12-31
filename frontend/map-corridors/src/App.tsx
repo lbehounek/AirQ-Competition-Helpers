@@ -52,7 +52,9 @@ import { useReload } from './session/useReload'
 import { useSaveEverything } from './session/useSaveEverything'
 import { useSaveStatus } from './session/useSaveStatus'
 import { DrawingMode } from './drawing'
+import type { Place } from './map/bounds'
 import { MAP_AREA } from './map/mapRoom'
+import { useOutsideCorridor } from './outsideCorridor/useOutsideCorridor'
 import { useOpenWindow } from './openWindow/useOpenWindow'
 import { usePhotoList } from './openWindow/usePhotoList'
 import { useTrayOpen } from './openWindow/useTrayOpen'
@@ -536,6 +538,13 @@ function App({ recordedDiscipline = null }: AppProps) {
     openFromList(markerId)
     makeRoom()
   }, [openFromList, makeRoom])
+  // The photo list of a phone, or an open window, would cover what is to be seen.
+  const showOutside = useCallback((places: readonly Place[]) => {
+    closeWindow()
+    makeRoom()
+    mapRef.current?.showPlaces?.(places)
+  }, [closeWindow, makeRoom])
+  const outside = useOutsideCorridor({ undo, photos: markers, signs: groundMarkers, onShow: showOutside })
   const handleBackToList = useCallback(() => {
     closeWindow()
     comeBack()
@@ -752,7 +761,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           // These are about the stored course, which the drawing is just changing.
           warnings={drawing ? [] : courseWarnings}
           onCloseWarnings={dismissWarnings}
-          undo={undo && !drawing ? { kind: undo.kind, onTakeBack: handleTakeBack, onClose: dismissUndo } : null}
+          undo={undo && !drawing ? { kind: undo.kind, outside: outside.notice, onTakeBack: handleTakeBack, onClose: dismissUndo } : null}
           draft={session?.drawingDraft && !drawing ? {
             kind: draftIsOutdated ? 'outdated' : session.geojson ? 'change' : 'new',
             disabled: isLoading,
@@ -863,6 +872,7 @@ function App({ recordedDiscipline = null }: AppProps) {
               onBackToList={openWindow.isFromList ? handleBackToList : undefined}
               onMapClick={openWindow.closeByMapClick}
               isPlacing={placing.placed !== null}
+              highlighted={outside.highlighted}
               onPhotoRename={handlePhotoRename}
               onPhotoDelete={handleRequestDeletePhoto}
               draft={draftPlaces}

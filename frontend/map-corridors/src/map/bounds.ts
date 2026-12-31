@@ -33,6 +33,9 @@ export function boundsOfGeoJson(data: GeoJSON | null | undefined): Bounds | null
   return boundsOf(positionsOf(data.type === 'Feature' ? data.geometry : data))
 }
 
+/** The bounds of places on the map; null without any. */
+export const boundsOfPlaces = (places: readonly Place[]): Bounds | null => boundsOf(places.map(({ lng, lat }) => [lng, lat] as const))
+
 /** The part of a degree by which photos may lie outside a tiny course, about 10 km. */
 const SMALLEST_REACH = 0.1
 

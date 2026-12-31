@@ -143,6 +143,9 @@ turning points are not counted. It also offers to rename photos after the new po
 - **Photos stay where they are.** Nothing is deleted or moved.
 - Titles of the sheets in the editor are only reported; correct them there yourself.
 - Sheets and PDFs printed before the change are no longer valid, print them again.
+- **Show on the map** in the message after the change moves the map to the photos and signs that
+  are now outside the corridor and highlights them in red. One you move, reject or delete is no
+  longer highlighted.
 - **Restore previous course** works until you close the page.
 
 #### A course from a file

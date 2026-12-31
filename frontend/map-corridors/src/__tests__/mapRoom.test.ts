@@ -58,6 +58,11 @@ describe('the free part of the map', () => {
     const low = paddingFor({ width: 844, height: 120 }, { left: 0, top: 0, right: 844, bottom: 120 })
     expect(low.top + low.bottom).toBeLessThan(60)
   })
+  // 2026-12-31: on a phone held sideways the lowest photo lay under the credits, 34 px high.
+  it('stays clear of the logo and the credits at the bottom', () => {
+    const { bottom } = paddingFor({ width: 556, height: 235 }, { left: 0, top: 60, right: 556, bottom: 235 })
+    expect(bottom).toBeGreaterThan(34 + 8)
+  })
 })
 
 describe('the window of a pin', () => {

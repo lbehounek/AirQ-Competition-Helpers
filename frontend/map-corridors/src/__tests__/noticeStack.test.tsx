@@ -71,16 +71,18 @@ describe('the notices of a map', () => {
 })
 
 describe('the banners above the map', () => {
+  const onToggle = vi.fn()
   const banners = (
     <I18nProvider>
       <MapBanners
         loading={null} notice={null} onCloseNotice={() => {}} warnings={[{ key: 'wrongLegs' }]} onCloseWarnings={() => {}}
-        undo={{ kind: 'back', onTakeBack: async () => {}, onClose: () => {} }} draft={{ kind: 'change', disabled: false, onContinue: () => {}, onDiscard: () => {} }}
+        undo={{ kind: 'back', outside: { photos: 2, signs: 1, isShown: false, onToggle }, onTakeBack: async () => {}, onClose: () => {} }} draft={{ kind: 'change', disabled: false, onContinue: () => {}, onDiscard: () => {} }}
       />
     </I18nProvider>
   )
   it('are all there in a high window', () => {
     render(banners)
+    expect(screen.getByTestId('course-undo')).toHaveTextContent('2 fotky jsou mimo koridor. 1 znak je mimo koridor.')
     for (const id of ['course-warnings', 'course-undo', 'course-draft']) expect(screen.getByTestId(id)).toBeVisible()
   })
   it('are one line in a low window', () => {
@@ -89,5 +91,9 @@ describe('the banners above the map', () => {
     expect(screen.queryByTestId('course-undo')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Zobrazit (3)' }))
     for (const id of ['course-warnings', 'course-undo', 'course-draft']) expect(screen.getByTestId(id)).toBeVisible()
+    // Opened they lie over the map, where the photos are to be seen now.
+    fireEvent.click(screen.getByRole('button', { name: 'Zobrazit na mapě' }))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('course-undo')).toBeNull()
   })
 })

@@ -71,7 +71,8 @@ new desktop release.
   will do: photos and signs outside the corridor or at another point, distances on the answer
   sheet, the start of set 2, names of photos and sheet titles that will no longer fit. Photos are
   named by their labels, and those without one by their leg. Photos stay where they
-  are, and the previous course can be restored.
+  are, and the previous course can be restored. Afterwards **Show on the map** highlights those
+  outside the corridor until you move or reject them.
 - **Suggest** finds a more interesting way through your points and leaves the legs you chose
   yourself and those from a file alone, and **Rules** check the legs
   against rally, precision flying or your own limits. They are off at first.

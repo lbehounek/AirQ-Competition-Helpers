@@ -41,8 +41,9 @@ import { resolveFanOffset } from './photoLayers/markerOffset'
 import { useEdgePanDrag } from './useEdgePanDrag'
 import type { ClickMods } from './useEdgePanDrag'
 import { PhotoMarkerPin } from './PhotoMarkerPin'
+import { placeKey } from '../outsideCorridor/outsidePlaces'
 import { isPhotoMoved } from './photoLayers/captureFeatures'
-import { FAN_PILL_BUTTON_STYLE, FAN_PILL_MARKER_STYLE, HIT_HALO_STYLE, PIN_MARKER_STYLE, RAISED_MARKER_STYLE } from './photoLayers/photoMarkerStyle'
+import { FAN_PILL_BUTTON_STYLE, FAN_PILL_MARKER_STYLE, HIGHLIGHT_SHADOW, HIT_HALO_STYLE, PIN_MARKER_STYLE, RAISED_MARKER_STYLE } from './photoLayers/photoMarkerStyle'
 import { decideCompareOrSelect } from './compareSelection'
 import { MarkerDragHandle } from './MarkerDragHandle'
 import { useSmallScreen } from '../components/deviceShape'
@@ -96,6 +97,8 @@ export type MapProviderViewHandle = {
   getCenter: () => { lng: number; lat: number } | null
   /** Bring the whole course and the photos around it into view, with `more` places that are only on their way in. */
   showEverything: (more?: readonly Place[]) => void
+  /** Bring just these places into view. */
+  showPlaces: (places: readonly Place[]) => void
 }
 
 const NO_DATA = { type: 'FeatureCollection' as const, features: [] }
@@ -211,6 +214,8 @@ export type MapProviderViewProps = {
   onMapClick?: () => void
   /** Something is being placed with the crosshair: the pins must not catch the fingers that move the map. */
   isPlacing?: boolean
+  /** The photos and signs to be highlighted, by `placeKey`. */
+  highlighted?: ReadonlySet<string>
   onPhotoRename?: (photoId: string, name: string) => void
   onPhotoDelete?: (photoId: string) => void
   /** Points of an unfinished drawing, shown when there is no course yet. */
@@ -362,7 +367,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     () => [...(allMarkers ?? []).filter(isMarkerVisibleOnMap), ...(groundMarkerProps?.groundMarkers ?? [])],
     [allMarkers, groundMarkerProps?.groundMarkers],
   )
-  const { showEverything, letGo, hasSomething, hasCourse } = useFitCourse({ mapRef, isMapLoaded, course: uploadedGeojson, draft: props.draft, photos: fitPlaces })
+  const { showEverything, showPlaces, letGo, hasSomething, hasCourse } = useFitCourse({ mapRef, isMapLoaded, course: uploadedGeojson, draft: props.draft, photos: fitPlaces })
   /** The button: an open window would end up partly outside the screen, so it closes. */
   const showWhole = () => {
     onMapClick?.()
@@ -596,7 +601,8 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       return { lng: c.lng, lat: c.lat }
     },
     showEverything: (more) => showEverything(more),
-  }), [geojsonOverlays, props.markers, props.groundMarkerProps?.groundMarkers, mapStyle, mapboxAccessToken, setActivePhotoMarkerId, letGo, showEverything])
+    showPlaces,
+  }), [geojsonOverlays, props.markers, props.groundMarkerProps?.groundMarkers, mapStyle, mapboxAccessToken, setActivePhotoMarkerId, letGo, showEverything, showPlaces])
 
   if (needsToken) {
     return (
@@ -862,6 +868,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
             moved={isPhotoMoved(m)}
             isActive={activePhotoMarkerId === m.id}
             isSelected={selectedIdSet.has(m.id)}
+            isHighlighted={props.highlighted?.has(placeKey({ kind: 'photo', id: m.id })) ?? false}
             isDragging={dragging}
             fanDx={fan ? fan[0] : 0}
             fanDy={fan ? fan[1] : 0}
@@ -903,6 +910,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           return null
         }
         const pos = liveDragPos(gm.id, gm.lng, gm.lat)
+        const isHighlighted = props.highlighted?.has(placeKey({ kind: 'sign', id: gm.id })) ?? false
         return (
           <React.Fragment key={`gm-${gm.id}`}>
             <Marker
@@ -920,12 +928,13 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 onCommit={(lng, lat) => { gmp.onGroundMarkerDragEnd(gm.id, lng, lat); gmp.onGroundMarkerClick(gm.id) }}
                 onClick={() => gmp.onGroundMarkerClick(gm.id)}
               >
-                <div style={{
+                <div data-testid="sign-pin" data-highlighted={isHighlighted || undefined} style={{
                   width: LIVE_MARKER_DOT_PX,
                   height: LIVE_MARKER_DOT_PX,
                   borderRadius: LIVE_MARKER_DOT_BORDER_RADIUS_PX,
                   background: '#FF9800',
                   border: '1px solid #333333',
+                  boxShadow: isHighlighted ? HIGHLIGHT_SHADOW : undefined,
                   cursor: 'pointer',
                   position: 'relative'
                 }}><div style={HIT_HALO_STYLE} /></div>

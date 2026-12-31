@@ -133,6 +133,8 @@ které názvy fotek a nadpisy listů už nebudou sedět. Fotky vypíše podle š
 - **Fotky zůstanou, kde jsou.** Nic se nemaže ani neposouvá.
 - Nadpisy listů v editoru aplikace jen oznámí, opravte je tam sami.
 - Listy a PDF vytištěné před změnou neplatí, vytiskněte je znovu.
+- **Zobrazit na mapě** ve zprávě po změně posune mapu na fotky a znaky, které jsou teď mimo
+  koridor, a červeně je zvýrazní. Co přesunete, odmítnete nebo smažete, přestane být zvýrazněné.
 - **Vrátit předchozí trať** funguje, dokud stránku nezavřete.
 
 #### Trať ze souboru

@@ -306,6 +306,35 @@ describe('the question about a changed course', () => {
     expect(lines).toContain('1 fotce se změní vzdálenost v odpovědním listu: A')
   })
 
+  // 2026-12-31: the summary named them, but afterwards nothing on the map said which they were.
+  it('shows on the map what is outside the corridor afterwards, until it is dealt with', async () => {
+    const points = await openWithPhotos()
+    const [lng, lat] = [(points[1][0] + points[2][0]) / 2, (points[1][1] + points[2][1]) / 2]
+    cleanup()
+    // The sign has the id of a photo, and one photo was outside before already.
+    await putCompetition(RED, {
+      markers: [photo('a', lng, lat, { label: 'A' }), photo('new', lng, lat, { flag: undefined }), photo('far', lng + 1, lat)],
+      groundMarkers: [{ id: 'a', lng, lat, type: 'HOOK' }],
+    })
+    await openApp()
+    await use(moved((await openDrawing()).initial, 1, 0.08))
+    await confirm()
+    const notice = await screen.findByTestId('course-undo')
+    expect(notice).toHaveTextContent('2 fotky jsou mimo koridor. 1 znak je mimo koridor.')
+    expect([...latest.map!.highlighted!]).toEqual([])
+    const before = await storedSession()
+    await click('Zobrazit na mapě')
+    expect([...latest.map!.highlighted!].sort()).toEqual(['photo:a', 'photo:new', 'sign:a'])
+
+    // Looking stores nothing. A photo that was moved is settled.
+    expect(await storedSession()).toEqual(before)
+    await act(async () => { latest.map!.onMarkerDragEnd!('a', lng + 0.01, lat) })
+    await waitFor(() => expect([...latest.map!.highlighted!].sort()).toEqual(['photo:new', 'sign:a']))
+    expect(notice).toHaveTextContent('1 fotka je mimo koridor. 1 znak je mimo koridor.')
+    await click('Zrušit zvýraznění')
+    expect(latest.map!.highlighted!.size).toBe(0)
+  })
+
   it('goes back to the drawing when the user does not agree', async () => {
     await openWithPhotos()
     const before = await storedText()

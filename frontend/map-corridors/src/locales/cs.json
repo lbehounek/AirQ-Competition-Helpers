@@ -364,6 +364,20 @@
       "cancel": "Nechat",
       "confirm": "Zahodit"
     },
+    "outside": {
+      "photos": {
+        "one": "{{count}} fotka je mimo koridor.",
+        "few": "{{count}} fotky jsou mimo koridor.",
+        "other": "{{count}} fotek je mimo koridor."
+      },
+      "signs": {
+        "one": "{{count}} znak je mimo koridor.",
+        "few": "{{count}} znaky jsou mimo koridor.",
+        "other": "{{count}} znaků je mimo koridor."
+      },
+      "show": "Zobrazit na mapě",
+      "hide": "Zrušit zvýraznění"
+    },
     "undo": {
       "course": "Trať je změněná. Už vytištěné listy a PDF neplatí.",
       "draft": "Rozkreslenou trať nahradil soubor.",

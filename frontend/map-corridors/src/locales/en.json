@@ -362,6 +362,18 @@
       "cancel": "Keep it",
       "confirm": "Discard"
     },
+    "outside": {
+      "photos": {
+        "one": "{{count}} photo is outside the corridor.",
+        "other": "{{count}} photos are outside the corridor."
+      },
+      "signs": {
+        "one": "{{count}} sign is outside the corridor.",
+        "other": "{{count}} signs are outside the corridor."
+      },
+      "show": "Show on the map",
+      "hide": "Remove highlight"
+    },
     "undo": {
       "course": "The course has changed. Sheets and PDFs already printed are no longer valid.",
       "draft": "The file has replaced your unfinished course.",
