@@ -31,6 +31,7 @@ import {
   Shuffle,
 } from '@mui/icons-material';
 import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSystem';
+import { usePhotoArrowKeys } from './hooks/usePhotoArrowKeys';
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
@@ -701,16 +702,7 @@ function AppApi() {
   const canPrev = modalIndex > 0;
   const canNext = modalIndex >= 0 && modalIndex < modalPhotoList.length - 1;
 
-  // Arrow-key navigation while the modal is open.
-  useEffect(() => {
-    if (!isEditing) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); navigateModalPhoto(-1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); navigateModalPhoto(1); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isEditing, navigateModalPhoto]);
+  usePhotoArrowKeys(isEditing, navigateModalPhoto);
 
   // Tray → slot promotion. The hook handles swap-on-occupied semantics and the
   // capacity clamp for out-of-range indices (PR #62 review C1). Errors are
