@@ -1,11 +1,11 @@
 # AirQ Competition Helpers — User Manual
 
 A task-oriented guide for **competition organizers** preparing FAI Rally Flying
-(and Precision) photo material. It covers the two tools end-to-end:
+(and precision flying) photo material. It covers the two tools end-to-end:
 
 - **Photo Placement** (Map Corridors) — load the route, locate and cull your photos on the map,
   categorize them, and choose where the answer-sheet pages split.
-- **Photo Editor** (Photo Helper) — lay the selected photos into print sets, fine-tune each
+- **Photo Editor** (Photo Helper) — lay the selected photos onto print sheets, fine-tune each
   image, and export the printable PDF.
 
 The two tools share data automatically, so the natural flow is **Photo Placement →
@@ -84,8 +84,8 @@ A competition is created, renamed and deleted on the start page only, not in the
   you confirm. The selected
   competition is never on the list. Deleting is permanent.
 - A whole competition can be kept in one file, see [5.1](#51-a-competition-in-one-file).
-- Choose the **discipline**: **Rally** (two answer sheets, set 1 / set 2) or
-  **Precision** (a single sheet). The discipline changes which controls appear —
+- Choose the **discipline**: **Rally** (two answer sheets, Sheet 1 / Sheet 2) or
+  **Precision flying** (a single sheet). The discipline changes which controls appear —
   e.g. the set-split selector is Rally-only.
 
 ---
@@ -134,8 +134,8 @@ Click a photo's dot (or its row in the right-side list) to open its popup:
 
 | Action | Meaning |
 |---|---|
-| **Track photo** (blue) | Keep it as an en-route photo → editor's track sets. |
-| **Turning-point photo** (purple) | Keep it as a turning-point photo → editor's TP sets. |
+| **Track photo** (blue) | Keep it as an en-route photo → editor's track sheets. |
+| **Turning-point photo** (purple) | Keep it as a turning-point photo → editor's turning-point sheets. |
 | **Neutral** | Undecided — not sent to the editor. |
 | **Rejected** | Discard — not sent to the editor. Its label is released for another photo and it has no line in the answer sheet. |
 | **Label (A, B, …)** | Assign the answer-sheet label for scoring. Labels are assigned only here; the editor takes them over. A rejected photo cannot have one. |
@@ -159,7 +159,7 @@ selected**, **Neutral**, **Rejected**, **No GPS**. You can:
   follows it into the editor without touching the original filename.
 - **Delete** a photo from the competition (✕). If the Photo Editor has it on a sheet, it
   stays there with its picture, but it has no label from the map any more. If it only
-  waits in Candidates, it disappears from there too; a photo you put there yourself from
+  waits among the unplaced photos, it disappears from there too; a photo you put there yourself from
   a sheet stays. The question before deleting says which of these applies.
 
 ### 3.5 Map keyboard controls
@@ -270,7 +270,7 @@ stacked one under another so they stay readable.
 ### 3.8 Send to the editor
 
 Click **Send to editor (N)** — N is the number of picked photos. The selections
-(and the split) cross to Photo Helper, which opens with the sets pre-filled. If
+(and the split) cross to Photo Helper, which opens with the sheets pre-filled. If
 some no-GPS photos are still in the tray (not placed), the panel warns you,
 because photos left in the tray don't transfer.
 
@@ -278,32 +278,32 @@ because photos left in the tray don't transfer.
 
 ## 4. Photo Helper — lay out, edit, export
 
-### 4.1 The sets
+### 4.1 The sheets
 
-For Rally you get **Set 1** and **Set 2** (the two answer-sheet pages); Precision
-has one, with at most 9 turning-point photos (SP, up to 7 turning points and FP).
+For Rally you get **Sheet 1** and **Sheet 2**, for track photos and for turning points
+separately; precision flying has one, with at most 9 turning-point photos (SP, up to 7 turning points and FP).
 Photos sent from Map Corridors arrive already routed:
 
 - Track vs turning-point by the category you chose.
-- Set 1 vs Set 2 by the split you chose (or the default fill if none).
+- Sheet 1 vs Sheet 2 by the split you chose (or the default fill if none).
   Turning-point photos whose name does not say their point use the default fill
-  even with a split: check them and drag them to the right set.
-- **Check the order of the turning-point photos in every set.** Their labels (SP,
+  even with a split: check them and drag them to the right sheet.
+- **Check the order of the turning-point photos on every sheet.** Their labels (SP,
   TP1 … FP) are printed by position. When a label does not match the name of the photo, the
   editor asks before the PDF.
-- Anything that doesn't fit a full sheet waits in **Candidates** above the sheets —
+- Anything that doesn't fit a full sheet waits among the **unplaced photos** above the sheets —
   drag it into any open slot, or use the button under the photo. On a full sheet the button
-  replaces nothing and says so; drop the photo on the one it should replace.
+  replaces nothing and says so; drop the photo on the middle of the one it should replace.
 
-You can also add photos from the computer: drop them on a sheet, on **Candidates** or
+You can also add photos from the computer: drop them on a sheet, on the **unplaced photos** or
 anywhere in the window, or use **Add photos**. As many as fit go to the sheet and the rest
-to **Candidates**; a message says how many went where. Photos dropped outside the sheets go
-to **Candidates**. Files the editor cannot take (not JPG or PNG, over 20 MB, empty or
+stays unplaced; a message says how many went where. Photos dropped outside the sheets go
+to the **unplaced** ones. Files the editor cannot take (not JPG or PNG, over 20 MB, empty or
 damaged) are listed by name with the reason, and the others are added.
 
-**Place on sheets** in Candidates fills the free places on the sheets you see. The photos go
+**Place on sheets** at the unplaced photos fills the free places on the sheets you see. The photos go
 in the order they were taken; those that do not say when go to the end, by name. Photos
-already on the sheets stay where they are, and what does not fit stays in Candidates.
+already on the sheets stay where they are, and what does not fit stays unplaced.
 
 When there are photos on the map you have not decided about yet, a line at the top says how
 many, and **Go to the map** leads to them. They do not come to the editor by themselves.
@@ -312,20 +312,20 @@ The layout of the sheet, the photo format and the labels are under **Sheet setti
 
 Turning-point photos are labelled by their order, so **the last photo on the sheet
 is always printed as FP**. When turning-point photos from the map do not fit (more
-than 9 in Precision, more than 10 on a page in Rally), a message above the sheets
+than 9 in precision flying, more than 10 on a sheet in Rally), a message above the sheets
 says how many and stays until you close it or solve it. Take off the photo that does
 not belong there and drag the waiting one to its place, or remove the turning-point
 mark of the extra photo on the map.
 
 A message above the sheets also lists **track photos from the map** that are on no sheet.
-Drag them from Candidates onto a sheet, or delete them in Candidates if you do not want to
-print them. Photos you put into Candidates yourself are not listed.
+Drag them from the unplaced photos onto a sheet, or delete them there if you do not want to
+print them. Photos you took off a sheet yourself are not listed.
 
-If you **change the split** back in Map Corridors and return, the photos whose set has
+If you **change the split** back in Map Corridors and return, the photos whose sheet has
 changed move to the other sheet, **with their crop and label**. A photo you placed by
-hand stays where you put it until its set changes on the map. When the other sheet is
+hand stays where you put it until its sheet changes on the map. When the other sheet is
 full, the photo stays where it is and a message names it. When the changed split makes room
-on a sheet, a photo from the map that waited for it in Candidates is added there.
+on a sheet, a photo from the map that waited for it unplaced is added there.
 
 **When the map changes something on the sheets**, a message above them lists it: photos
 added, moved or taken off, and labels that have shifted. Look at the sheets and click
@@ -376,22 +376,40 @@ never block export.
 
 Use **Add photos** to import directly into the editor (duplicates are skipped).
 
-**The X on a photo** returns it from the sheet to Candidates with its edits. Only the **bin**
-under a photo in Candidates deletes it. **Delete all** in the header of Candidates deletes all the
+**Drag** a photo to change its place on a sheet, or to take it to the other sheet or to the
+unplaced photos:
+
+- drop it on the **middle of another photo** and the two **change places**, also between sheets,
+- drop it on the **edge of another photo** and it goes before or after it; the others move on.
+
+The place itself says what will happen before you drop. A letter given to a photo on the map goes
+with the photo, so the answer sheet from the map stays right.
+
+**Several photos at once** are selected by a click with **Ctrl** (Cmd on a Mac), a range with
+**Shift**. Without a keyboard, on a tablet for example, tap **Select** at the unplaced photos and
+then the photos. What can be done with them appears at the bottom: move to Sheet 1 or Sheet 2,
+return to the unplaced photos, move to the sheets of the other kind, **swap** (when two are selected)
+and delete (unplaced photos only). What does not fit stays where it was, and selected. Selected
+photos can be dragged together too. Esc ends the selection.
+
+**The X on a photo** returns it from the sheet to the unplaced photos with its edits. Only the
+**bin** under an unplaced photo deletes it. **Delete all** in the header of the unplaced photos deletes all the
 photos there after one question; photos on the sheets stay.
 
 **Undo** and **Redo** in the bar at the top take back the last changes of the sheets and
-Candidates: moving, removing, deleting, shuffling, the layout and edits of photos. On the
+the unplaced photos: moving, swapping, removing, deleting, shuffling, the layout and edits of photos. On the
 keyboard **Ctrl+Z**, and **Ctrl+Shift+Z** or **Ctrl+Y**. After a removal or a change of many
 photos the message at the bottom offers Undo too. You can undo until you close the page, 50 steps
 at most. When the map changes the photos in the meantime, older steps cannot be undone.
 
 **By the keyboard:** Tab leads to a photo on a sheet, the arrows to the next one, Enter opens
-it and Delete returns it to Candidates.
+it and Delete returns it to the unplaced ones. **Ctrl+Space** selects it, Shift with an arrow
+selects a range; while anything is selected, Space alone does and Enter goes to the buttons at the
+bottom. Two photos can be swapped that way too.
 
-A photo from the map that you remove from a sheet or from Candidates does not come back
-by itself. A line under Candidates says which photos you have removed; **Return to
-Candidates** brings them back with their edits. When you stop sending such a photo from
+A photo from the map that you remove from a sheet or from the unplaced ones does not come back
+by itself. A line below them says which photos you have removed; **Return to unplaced
+photos** brings them back with their edits. When you stop sending such a photo from
 the map and choose it there again later, it comes back as well. A removal is about the kind
 of sheet you removed the photo from: if a track photo is marked as a turning point on the
 map, it moves to the turning-point sheet by itself, with its edits. It works the other way
@@ -419,8 +437,8 @@ checked and saved.
 lists it all at once in **Before you create the PDF**. Choose **Add them** (or **Correct it**)
 to go back to the photos, or **Create anyway**. It lists:
 
-- photos left in **Candidates** that the PDF will not have,
-- empty cells in the first set although the second one already has photos you added yourself,
+- photos left **unplaced** that the PDF will not have,
+- empty cells on the first sheet although the second one already has photos you added yourself,
 - a sheet title that still says **TPX**.
 
 These three may be on purpose, so after **Create anyway** it does not ask about them again until
@@ -428,8 +446,8 @@ they change. It asks about anything that contradicts the map before every PDF.
 
 For **track photos**:
 
-- a track photo chosen on the map is missing on the sheets, because it waits in
-  **Candidates** or lies on a turning-point sheet,
+- a track photo chosen on the map is missing on the sheets, because it waits
+  among the **unplaced photos** or lies on a turning-point sheet,
 - a label is on more than one photo, or a photo has none,
 - a label from the map is not in the answer sheet of this discipline,
 - a photo on a track sheet is a turning-point photo on the map, so the answer sheet has
@@ -441,7 +459,7 @@ Labels are fixed in Photo Placement.
 For **turning-point photos**:
 
 - a photo marked on the map as a turning point is missing on the sheet, because it still
-  waits in **Candidates** or lies on a track sheet,
+  waits among the **unplaced photos** or lies on a track sheet,
 - a photo on the sheet is no longer a turning point on the map, or is not chosen there,
 - a photo would be printed with another label than its name says.
 
@@ -461,8 +479,8 @@ then says what to check.
   the menu or to photo placement, the editor asks first.
 - The two tools hand off through a single `map-picks.json` file per competition
   (one-way, Map Corridors → Photo Helper). **Unpicking** a photo in Map Corridors
-  removes it from Candidates on the next sync. A photo already on a sheet, or put aside
-  from one into Candidates, stays there.
+  removes it from the unplaced photos on the next sync. A photo already on a sheet, or one you
+  took off it, stays there.
 - **Several browser tabs:** you can have the map in one tab and the editor in another. The
   same tool with the same competition works in one tab only, so that the tabs do not
   overwrite each other's changes. The second tab says so, and **Continue here** takes the
@@ -510,7 +528,7 @@ browser may delete its data after some time, the file stays with you.
 | Symptom | Fix |
 |---|---|
 | *"Windows protected your PC"* on launch | Click **More info → Run anyway** (the app is unsigned by design). |
-| "The list of competitions was damaged" | The app rebuilt the list from the saved competitions; your photos and tracks were not changed. If the notice names competitions, check their discipline (Rally / Precision) before you open them. |
+| "The list of competitions was damaged" | The app rebuilt the list from the saved competitions; your photos and tracks were not changed. If the notice names competitions, check their discipline (Rally / Precision flying) before you open them. |
 | "The list of competitions could not be loaded" | Nothing was changed. Press **Try again**; if it does not help, restart the app. |
 | "The saved map data is damaged" | Nothing was changed. Press **Try again**. If it does not help, **Start with an empty map** keeps the damaged file as a copy next to the new one, but you will have to load the route and place the photos again. |
 | "The competition data could not be loaded" | Nothing was changed. Check the free disk space and press **Try again**. |
@@ -535,21 +553,21 @@ browser may delete its data after some time, the file stays with you.
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |
-| The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right set in the editor. In both cases check the order inside the set in the editor: labels go by position. See [3.6](#36-choose-where-the-sheets-split-rally). |
-| "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
+| The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right sheet in the editor. In both cases check the order on the sheet in the editor: labels go by position. See [3.6](#36-choose-where-the-sheets-split-rally). |
+| "Set 2 starts at" selector is missing | You're in **precision flying** (one sheet), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
 | *"The list of competitions … another tab with this app is holding it"* (on the web) | Close the other tabs with the app and press **Try again**. If it does not help, restart the browser. Nothing is deleted. |
 | *"The browser did not open the storage"* (on the web) | Your saved data was not changed. Mostly this is a private window or tab: open the page in a normal one. If you are in a normal one already, restart the browser and check in its settings that the site is allowed to store data. |
 | *"iOS or iPadOS 26 is needed"* | An older iPhone or iPad cannot store competitions in any browser. Update the system in **Settings › General › Software Update**, or use a computer. |
 | *"This browser cannot store competitions"* | Use Chrome or Edge 111 or newer, Firefox 114 or newer, or Safari 26 or newer. On Windows you can also use the Windows app. |
 | *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, click the competition on the left of the top bar and open it from the start page. Nothing is deleted or replaced by an empty competition. |
-| A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until as many are left as the warning says (10, or 9 for turning points in Precision); PDF export is blocked until then so that no photo goes missing. |
-| *"The photos from set 2 were returned to Candidates"* | Precision has only one set, and photos in set 2 were neither visible nor printed. They are now in **Candidates** with their edits; drag onto the sheet those that belong there. |
-| *"A turning-point page takes at most 9 photos …"* (10 in Rally), or *"Photos from the map are missing on the sheet"* in *"Before you create the PDF"* | More photos are marked as turning points on the map than fit on the sheet, and the last photo on the sheet would be printed as FP. Swap the photos, or remove the turning-point mark of the extra ones on the map and return to the editor. The question also comes when a turning-point photo lies on a track sheet: drag it to Candidates and then onto the turning-point sheet. |
-| *"Track photos from the map are missing on the sheets"* in *"Before you create the PDF"* | Some photos chosen on the map as track photos are on no track sheet, mostly because they did not fit. The question says where they are. Drag them onto a sheet, or delete in Candidates those you do not want to print. |
+| A warning says a sheet holds more photos than it has cells | An older version could overfill a sheet. Return photos to the **unplaced** ones until as many are left as the warning says (10, or 9 for turning points in precision flying); PDF export is blocked until then so that no photo goes missing. |
+| *"The photos from the second sheet were returned to the unplaced photos"* | Precision flying has only one sheet, and photos on the second one were neither visible nor printed. They are now **unplaced** with their edits; drag onto the sheet those that belong there. |
+| *"A turning-point sheet takes at most 9 photos …"* (10 in Rally), or *"Photos from the map are missing on the sheet"* in *"Before you create the PDF"* | More photos are marked as turning points on the map than fit on the sheet, and the last photo on the sheet would be printed as FP. Swap the photos, or remove the turning-point mark of the extra ones on the map and return to the editor. The question also comes when a turning-point photo lies on a track sheet: select it (Ctrl and a click) and choose **Turning points** at the bottom. |
+| *"Track photos from the map are missing on the sheets"* in *"Before you create the PDF"* | Some photos chosen on the map as track photos are on no track sheet, mostly because they did not fit. The question says where they are. Drag them onto a sheet, or delete those you do not want to print among the unplaced ones. |
 | *"The photos on the sheets have changed to match the map"* and the PDF is not created | Something was changed on the map in the meantime. Compare the listed changes with the sheets and click **Checked**, then export again. |
 | *"The PDF was not created yet: the photos on the sheets have changed meanwhile"* | The sheets changed while the PDF was being prepared, for example because photos you had added got on them. Check them and export again. |
-| A photo chosen on the map is missing in the editor | You may have removed it there. Look at the line with removed photos under **Candidates** and click **Return to Candidates**. |
+| A photo chosen on the map is missing in the editor | You may have removed it there. Look at the line with removed photos below the **unplaced photos** and click **Return to unplaced photos**. |
 | PDF export reports missing images | Re-import the affected photos in the editor, or remove those cells, then export again. |
 
 ---
@@ -559,9 +577,8 @@ browser may delete its data after some time, the file stays with you.
 - **SP / TP / FP** — Start Point / Turning Point / Finish Point of the route.
 - **Track photo** — an en-route photo (between turning points).
 - **Turning-point photo** — a photo of a turning point.
-- **Set 1 / Set 2** — the two answer-sheet pages (Rally).
-- **The break / set-split** — the route turning point where set 1 ends and set 2
+- **Sheet 1 / Sheet 2** — the two answer-sheet pages (Rally).
+- **The break / set-split** — the route turning point where Sheet 1 ends and Sheet 2
   begins.
-- **Candidate tray** — the holding area in the editor for photos not yet placed
-  in a slot.
+- **Unplaced photos** — photos in the editor that are on no sheet and will not be printed.
 - **Placeholder** — a reserved "no photo" slot for a missing turning point.

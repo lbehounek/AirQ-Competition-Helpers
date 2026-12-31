@@ -98,8 +98,9 @@ All three extend to handle `session.candidates` the same way. The candidate
 photos use the same `photos/` directory in the competition folder — photo IDs
 are unique across slots and candidates, so there's no collision.
 
-`calculatePhotoCount` is **unchanged** — competition metadata's `photoCount`
-is the *slot* count (what the user sees as "ready to print"). Candidate count
+The `photoCount` of the list of competitions is the *slot* count (what the user sees as
+"ready to print") without "no photo" cells (since 2026-12-31): `countPhotosOnSheets` in
+`competitions/src/indexStore.ts`, repeated in `desktop/lib/competitionsIndex.js`. Candidate count
 is shown separately in the tray header.
 
 ---
@@ -110,6 +111,11 @@ is shown separately in the tray header.
 
 Above Set 1 in `AppApi.tsx`. Hidden when `candidates.photos.length === 0` so
 existing UX is untouched for users who don't use the feature.
+
+**On screen the tray is called "Nezařazené fotky" / "Unplaced photos"** and the sheets "List 1/2" /
+"Sheet 1/2" for both kinds of photos (since 2026-12-31; before "Kandidáti", "Sada" and
+"Stránka"). In the code, the stored files and this document they stay `candidates`, `set1` and
+`set2`. It is not the "Neutrální" of the map: such a photo was not chosen and never gets here.
 
 **Since 2026-12-31:** the X on a sheet returns a photo here with its edits; only the bin here
 deletes, and undo brings the photo back. "Delete all" in the header (`DeleteAllCandidates.tsx`)
@@ -154,8 +160,8 @@ otherwise by name. Nothing is placed by itself after an upload. In a window of a
   photo has no bytes at all (placeholder / lost file).
 - Small flag badge: `★` (yellow), no badge (neutral), `✗` (red)
 - Click → opens the same `PhotoEditorApi` modal as slot photos
-- Right-click / long-press → context menu (Pick / Neutral / Reject / Delete / Send to Set 1 / Send to Set 2)
-- Draggable → drag source for slot promotion
+- Buttons under it: to sheet 1, to sheet 2, to the other kind, delete
+- Draggable, alone or with the other selected photos
 
 ### Filter
 
@@ -185,20 +191,38 @@ place; otherwise defer.
 `dataTransfer` payload encodes source via a `kind` field:
 
 ```
-text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
-              or { kind: 'tray', photoId }
+application/x-airq-photo = JSON.stringify({ kind: 'slot', setKey, index, photoId, photoIds? })
+                           or { kind: 'tray', photoId, photoIds? }
 ```
+
+`photoIds` are several selected photos dragged by one of them. What a drop does and the hint shown
+before it come from one function, `planDrop` in `utils/sheetDrop.ts`; the moves themselves are pure
+functions in `utils/movePhotos.ts`.
 
 | Source | Target | Effect |
 |---|---|---|
-| Tray thumb | Empty slot | Promote: insert at slot index, shift others; clear flag |
-| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as a pick; tray photo takes the slot, flag cleared |
-| Buttons "Send to Set 1/2", "Send to TP photos" | A sheet with room | The first free cell |
-| The same buttons | A full sheet | **Nothing moves**, a message says that the sheet is full (see below) |
-| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos, and `keptOff`) |
-| Slot photo | Slot (same set) | Existing reorder behavior, unchanged |
-| Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
-| Tray thumb | Tray | No-op in v1 (manual sort deferred) |
+| One photo, from anywhere | The **middle** of a photo | **Swap**, also between the two sheets. A photo replaced by an unplaced one becomes unplaced itself; a "no photo" cell only disappears |
+| One photo | The **edge** (28 %) of a photo | Gets in before or after it. On a full sheet, or where it would not move, the edge swaps too |
+| Several photos | Left or right half of a photo | Get in before or after it, together; when not all fit, nothing happens and the hint says so |
+| Anything | A free cell | To the end of the sheet |
+| Slot photos | Tray (any drop within tray container) | Off the sheet (category of the sheet for map photos, and `keptOff`) |
+| Buttons to a sheet or to the other kind | Sheets with room | The first free cells, as many as fit |
+| The same buttons | Full sheets | **Nothing moves**, a message says so. When the photo is on the sheets of the other kind already, it says that instead |
+
+### Selecting several photos (2026-12-31)
+
+Ctrl/Cmd + click, Shift + click for a range, the circle in the corner of a photo, "Select" in the
+header of the tray for touch, Ctrl+Space and Shift+arrows by the keyboard. The tools
+(`SelectionBar`) are at the bottom: to a sheet, off the sheets, to the other kind, swap two, delete
+unplaced ones. Each is one edit, so one step for undo. `utils/photoSelection.ts` is the pure part,
+`hooks/usePhotoSelection.ts` the state and `hooks/usePlacement.ts` the tools. A long press does
+**not** select: on tablets it is how the browser begins to drag.
+
+**Letters of the map after a swap:** without letters from the map labels follow the places. A
+letter from the map belongs to its photo and goes with it, so a swap changes neither the map nor
+the answer sheet printed there. Across sheets it counts as a decision of the user
+(`settlePlacement`), as two moves by hand did: the split on the map does not move the photos back
+until it changes for them.
 
 ### Adding files
 
@@ -225,8 +249,8 @@ in `desktop/lib/photoFiles.js` (it cannot import TypeScript), a test keeps the t
 JPG or PNG, up to 20 MB, not empty, and the picture must decode. A photo with a nonstandard
 or missing type is recognised by its content. HEIC is refused with a hint how to get a JPG.
 
-**The message** (`PhotoImportMessage`) says where the photos went ("9 na archu,
-3 v Kandidátech") and names every refused file with the reason, at most five names per
+**The message** (`PhotoImportMessage`) says where the photos went ("9 na listu,
+3 mezi nezařazenými") and names every refused file with the reason, at most five names per
 reason and then a count. It stays until closed when something was refused. Nothing is
 shown when everything went where it was aimed. No zone may filter files on its own
 (`accept` or `maxFiles` of react-dropzone): what a zone filters out never reaches the
@@ -683,7 +707,7 @@ Single PR, single squash on merge.
 1. Drop 30 photos on empty session → all in tray, slots empty.
 2. Drag 5 tray thumbs into set1 → labels A–E appear.
 3. Drag a slot photo back to tray → label disappears; tray badge shows `★`.
-4. Drag a tray thumb onto an occupied slot → swap; old slot photo back in tray.
+4. Drag a tray thumb onto the middle of an occupied slot → swap; old slot photo back in tray. Onto its edge → it gets in between.
 5. Flag a tray photo as reject → greyed, badge `✗`. Toggle "Hide rejects" → vanishes.
 6. Export PDF → only slot photos appear. "Delete all" in the tray asks with the count, and undo brings the photos back.
 7. Switch mode track ↔ turningpoint → candidates unchanged; slots swap as today.
