@@ -2,7 +2,7 @@
 // from the shape of the lines: a short leg would be a decoration, one of three vertices a
 // gate, and two legs could hardly share a road.
 
-import type { Feature, GeoJSON, GeoJsonProperties } from 'geojson'
+import type { Feature, GeoJSON, GeoJsonProperties, Position } from 'geojson'
 import type { LngLat } from '../network.ts'
 
 /** Properties of the line of a leg. In a KML they are ExtendedData, where every value is text. */
@@ -15,7 +15,10 @@ export const LEG_PROPERTY = {
   source: 'airqSource',
 } as const
 
-/** A line that says it is a leg. `order` is null when the property is there but is no such number. */
+/**
+ * A line that says it is a leg. `order` is null when the property is there but is no such
+ * number, or when the line is damaged: then it is no leg to fly, and only its credit counts.
+ */
 export interface DeclaredLeg {
   readonly order: number | null
   readonly scenic: boolean
@@ -33,6 +36,9 @@ export const featuresOf = (geojson: GeoJSON): readonly Feature[] =>
 /** Whether a feature says it is a leg, rightly or not. */
 export const isDeclared = (properties: GeoJsonProperties): boolean => properties?.[LEG_PROPERTY.order] !== undefined
 
+/** Whether a place of a line is one. In a damaged stored course or project file it can be anything. */
+const isPlace = (place: unknown): place is Position => Array.isArray(place) && Number.isFinite(place[0]) && Number.isFinite(place[1])
+
 /**
  * Every line of a course that says it is a leg, in the order of the file. Empty for a course
  * that declares nothing. Whether the declaration is right is another question: `declaredCourse`.
@@ -42,11 +48,14 @@ export function declaredLegs(course: GeoJSON): DeclaredLeg[] {
     if (!isDeclared(properties) || geometry?.type !== 'LineString') return []
     const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value).trim() : '')
     const order = text(properties?.[LEG_PROPERTY.order])
+    // The credits are read from here while the map is drawn, so a damaged place must not throw.
+    const places: readonly unknown[] = Array.isArray(geometry.coordinates) ? geometry.coordinates : [null]
+    const line = places.filter(isPlace).map(([lng, lat]): LngLat => [lng, lat]) // without the altitude a KML adds
     return [{
-      order: /^\d{1,6}$/.test(order) ? Number(order) : null,
+      order: /^\d{1,6}$/.test(order) && line.length === places.length ? Number(order) : null,
       scenic: text(properties?.[LEG_PROPERTY.scenic]).toLowerCase() === 'true',
       source: text(properties?.[LEG_PROPERTY.source]) || null,
-      line: geometry.coordinates.map(([lng, lat]): LngLat => [lng, lat]), // without the altitude a KML adds
+      line,
     }]
   })
 }

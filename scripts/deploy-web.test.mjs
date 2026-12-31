@@ -18,13 +18,16 @@ import { join } from 'node:path';
 import { REPO_ROOT } from './hosting-config.mjs';
 
 const CONFIG = '.firebase-deploy.generated.json';
+const KEY = `made-up-${'k'.repeat(30)}`;
 
 /**
- * Deploy to `live` with the given exit codes of the Firebase CLI and of the
- * verification. Returns `{ status, output, usedConfig, leftConfig }`: whether the
- * generated config existed during the deploy and after the script ended.
+ * Deploy with the given exit codes of the Firebase CLI and of the verification, to
+ * `live` and with a key of the maps unless said otherwise. `envrc` is the text of the
+ * `.envrc` in the folder. Returns `{ status, output, built, usedConfig, leftConfig }`:
+ * whether the build ran, and whether the generated config existed during the deploy and
+ * after the script ended.
  */
-function deploy({ firebaseExit = 0, verifyExit = 0 } = {}) {
+function deploy({ firebaseExit = 0, verifyExit = 0, channel = 'live', env = { MAPYCZ_TOKEN_WEB: KEY }, envrc = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-web-'));
   const scripts = join(root, 'scripts');
   const bin = join(root, 'bin');
@@ -33,20 +36,23 @@ function deploy({ firebaseExit = 0, verifyExit = 0 } = {}) {
     cpSync(join(REPO_ROOT, file), join(root, file));
   }
   writeFileSync(join(root, 'public/index.html'), '<!doctype html>');
-  writeFileSync(join(scripts, 'build-web.sh'), 'exit 0\n');
+  if (envrc !== null) writeFileSync(join(root, '.envrc'), envrc);
+  writeFileSync(join(scripts, 'build-web.sh'), `touch '${join(root, 'built')}'\n`);
   writeFileSync(join(scripts, 'check-web-hosting.mjs'), `process.exit(${verifyExit});\n`);
   // The stub notes whether the config was there when the CLI needed it.
   const pnpm = `#!/bin/sh\n[ -f '${join(root, CONFIG)}' ] && touch '${join(root, 'used')}'\nexit ${firebaseExit}\n`;
   writeFileSync(join(bin, 'pnpm'), pnpm, { mode: 0o755 });
-  // WEB_OUT is set so a value exported in the developer's shell cannot leak in.
-  const { status, stdout, stderr } = spawnSync('bash', [join(scripts, 'deploy-web.sh'), 'live'], {
+  // Only what is named here: neither the output folder nor a key from the developer's
+  // shell may get in.
+  const { status, stdout, stderr } = spawnSync('bash', [join(scripts, 'deploy-web.sh'), channel], {
     cwd: root,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, WEB_OUT: 'public' },
+    env: { HOME: root, PATH: `${bin}:${process.env.PATH}`, WEB_OUT: 'public', ...env },
     encoding: 'utf8',
   });
   return {
     status,
     output: stdout + stderr,
+    built: existsSync(join(root, 'built')),
     usedConfig: existsSync(join(root, 'used')),
     leftConfig: existsSync(join(root, CONFIG)),
   };
@@ -70,5 +76,44 @@ describe('deploy-web.sh removes its generated Hosting config', () => {
     assert.equal(status, 1);
     assert.match(output, /VERIFICATION FAILED/);
     assert.equal(leftConfig, false);
+  });
+});
+
+// Review of 2026-12-31: a deploy without the key went through and said success, while
+// everybody would have got the maps of Esri instead of Mapy.com.
+describe('deploy-web.sh and the key of Mapy.com', () => {
+  for (const [name, options] of Object.entries({
+    'is not set': { env: {} },
+    'is empty': { env: { MAPYCZ_TOKEN_WEB: '' } },
+    'is set but not exported, so the build would not get it': { env: {}, envrc: `MAPYCZ_TOKEN_WEB=${KEY}\n` },
+    'is missing and the opt-out has another value': { env: { LIVE_WITHOUT_MAPY_KEY: '0' } },
+  })) {
+    test(`production stops before the build when the key ${name}`, () => {
+      const { status, output, built, usedConfig } = deploy(options);
+      assert.notEqual(status, 0);
+      assert.match(output, /MAPYCZ_TOKEN_WEB is not set/);
+      assert.match(output, /LIVE_WITHOUT_MAPY_KEY=1/);
+      assert.deepEqual([built, usedConfig], [false, false], 'nothing may be built or published');
+      assert.ok(!output.includes(KEY));
+    });
+  }
+  test('production goes on with a key, also from .envrc, and never prints it', () => {
+    for (const options of [{}, { env: {}, envrc: `export MAPYCZ_TOKEN_WEB=${KEY}\n` }]) {
+      const { status, output, built } = deploy(options);
+      assert.equal(status, 0, output);
+      assert.ok(built);
+      assert.ok(!output.includes(KEY));
+    }
+  });
+  test('production goes on without one when that is asked for, and says so', () => {
+    const { status, output, built } = deploy({ env: { LIVE_WITHOUT_MAPY_KEY: '1' } });
+    assert.equal(status, 0, output);
+    assert.ok(built);
+    assert.match(output, /WITHOUT the key of Mapy\.com on purpose/);
+  });
+  test('a preview needs no key', () => {
+    const { built, output } = deploy({ channel: 'web-preview', env: {} });
+    assert.ok(built, output);
+    assert.doesNotMatch(output, /REFUSING/);
   });
 });

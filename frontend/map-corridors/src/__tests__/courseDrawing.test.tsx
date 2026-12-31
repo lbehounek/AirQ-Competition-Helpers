@@ -86,7 +86,7 @@ describe('a course from the first click to its change', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Rovně/ }))
     await click('Použít změnu')
     const lines = await asked()
-    expect(lines).toContain('1 fotka je teď mimo koridor: A')
+    expect(lines).toContain('Po změně bude 1 fotka mimo koridor: A')
     expect(lines.join()).not.toContain('souboru')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Použít změnu' }))
     await screen.findByTestId('course-undo')

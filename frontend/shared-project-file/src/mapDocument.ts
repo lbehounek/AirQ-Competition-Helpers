@@ -49,6 +49,10 @@ export function mapDocumentFromSession(
  * lines: it would print another course than the one that was drawn. And it would open the
  * file without the draft and lose it with the next save. So both make it version 2, which
  * such an app refuses with "update the app". Every other file stays one that it opens.
+ *
+ * Rules set for a course from a file do not make it version 2: such an app opens the file with
+ * the same course and drops the rules without a word. They only comment on the course and
+ * nothing printed depends on them, so that is better than not opening at all. The manual says it.
  */
 export const formatVersionFor = (map: MapDocument | null): 1 | 2 =>
   (map && (map.drawingDraft || declaresLegs(map.geojson)) ? 2 : 1);

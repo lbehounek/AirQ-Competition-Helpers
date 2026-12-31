@@ -26,7 +26,8 @@
  * Only paths and header values are printed, never a matched token.
  *
  * NOT detected: a Mapy.com key, which has no recognisable shape. Which one gets in is
- * decided at build time: build-web.sh takes it from one variable only.
+ * decided at build time: build-web.sh takes it from one variable only, and checks in which
+ * files it ended up (check-map-key.mjs).
  *
  * Exit codes: 0 all pass, 1 any failure, 2 usage error.
  */

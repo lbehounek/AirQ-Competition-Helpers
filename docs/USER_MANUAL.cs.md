@@ -45,16 +45,17 @@ se nespouští, při první návštěvě se jen nabídne. Pod třemi tečkami je
 
 ### Další mapy (Mapbox token, nepovinné)
 
-Trať a fotky fungují hned, stačí připojení k internetu. Nová soutěž začíná na mapě
-**Mapy.com**; když ji aplikace nemá k dispozici, ukáže se místo ní **ESRI Streets**. Pokud
-chcete v aplikaci pro Windows i mapy Mapbox,
+Trať a fotky fungují hned, stačí připojení k internetu. **Na webu** začíná nová soutěž na
+mapě **Mapy.com**. **Aplikace pro Windows** Mapy.com zatím nemá, a tak začíná na **ESRI Streets**.
+Mapu, kterou si vyberete, si soutěž pamatuje. Když ji aplikace nemá k dispozici, ukáže místo ní
+jinou, ale vaši volbu nepřepíše. Pokud chcete v aplikaci pro Windows i mapy Mapbox,
 vložte jednou v menu **Nastavení → Mapbox Token** svůj přístupový token Mapbox; uloží se
 lokálně a používá se opakovaně.
 
 Pokud máte Trať a fotky zrovna otevřené, zpráva nad mapou nabídne **Načíst znovu**.
 Rozdělaná práce se nejdřív uloží a mapa potom použije nový token. K mapám bez tokenu se
 vrátíte tak, že pole vymažete, uložíte a mapu načtete znovu. Soutěž uložená s mapou Mapbox
-se pak zobrazí na mapě ESRI.
+se pak zobrazí na Mapy.com, a kde nejsou, na mapě ESRI.
 
 ---
 
@@ -125,8 +126,9 @@ mapa a později tlačítka v liště nad ní.
 
 **Upravit trať** otevře i trať z KML nebo GPX. Při první změně trati ze souboru aplikace
 řekne, že v exportu už nebudou jeho barvy a poznámky. Než změnu použije, vypíše, co se s ní
-stane: které fotky jsou teď mimo koridor nebo u jiného bodu, kde začíná druhá sada, které
-názvy fotek a nadpisy listů už nesedí. Nabídne také přejmenování fotek podle nových bodů.
+stane: které fotky a znaky budou mimo koridor nebo u jiného bodu, kde bude začínat druhá sada,
+které názvy fotek a nadpisy listů už nebudou sedět. Fotky vypíše podle štítků; ty, které
+štítek ještě nemají, podle úseku. Odmítnuté fotky a fotky otočných bodů nepočítá. Nabídne také přejmenování fotek podle nových bodů.
 
 - **Fotky zůstanou, kde jsou.** Nic se nemaže ani neposouvá.
 - Nadpisy listů v editoru aplikace jen oznámí, opravte je tam sami.
@@ -501,6 +503,9 @@ připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Ulož
   nesmažete.
 - Když v souboru chybí fotky, aplikace je vypíše a vy rozhodnete, jestli ho otevřít bez nich.
 - Otevírání můžete zrušit, uložené soutěže zůstanou beze změny.
+- Soubor s nakreslenou nebo rozkreslenou tratí starší verze aplikace neotevře a požádá o
+  aktualizaci. Soutěž s tratí ze souboru, u které jste jen nastavili **Pravidla**, otevře, ale
+  pravidla vynechá a nic k tomu nenapíše. Nastavte je tam znovu.
 
 Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč může svoje data
 časem smazat, soubor vám zůstane.

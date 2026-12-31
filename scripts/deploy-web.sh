@@ -19,6 +19,8 @@
 #   WEB_OUT   output dir (default `public`). Point this at a path that does NOT
 #             exist yet when the caller cannot clean `public` — see build-web.sh.
 #   EXPIRES   preview channel lifetime (default 7d). Ignored for `live`.
+#   MAPYCZ_TOKEN_WEB        key of Mapy.com, see build-web.sh. `live` stops without it.
+#   LIVE_WITHOUT_MAPY_KEY   set to 1 to publish `live` without the key, with maps of Esri.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,6 +40,19 @@ FIREBASE="pnpm --dir frontend exec firebase"
 # direnv/.envrc may carry gcloud or firebase context. Tolerate its absence.
 # shellcheck disable=SC1091
 source .envrc 2>/dev/null || true
+
+# Without the key everything works, only with other maps than users have, so a forgotten key
+# would look like a good release. Asked the way the build will see it: a variable that is set
+# but not exported would not get there. The value is never printed.
+if [ "$CHANNEL" = "live" ] && ! bash -c '[ -n "${MAPYCZ_TOKEN_WEB:-}" ]'; then
+  if [ "${LIVE_WITHOUT_MAPY_KEY:-}" != "1" ]; then
+    echo "REFUSING TO CONTINUE — MAPYCZ_TOKEN_WEB is not set, so production would lose Mapy.com." >&2
+    echo "Export the key (.claude/skills/web-deploy, \"Map keys\"), or set" >&2
+    echo "LIVE_WITHOUT_MAPY_KEY=1 to publish with the maps of Esri on purpose." >&2
+    exit 1
+  fi
+  echo "=== WITHOUT the key of Mapy.com on purpose: production gets the maps of Esri ==="
+fi
 
 echo "=== Building (channel: $CHANNEL, out: $WEB_OUT) ==="
 WEB_OUT="$WEB_OUT" bash scripts/build-web.sh

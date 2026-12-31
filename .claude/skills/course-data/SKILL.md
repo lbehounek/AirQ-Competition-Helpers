@@ -38,6 +38,11 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    python scripts/route-network/build_airspace.py CZ airspace.json     # needs OPENAIP_API_KEY in the environment
    ```
 
+   Tunnels are left out, except those of railways up to 300 m from end to end
+   (`SHORT_TUNNEL_M`): a pilot sees both ends, and without them a railway had a hole at every
+   road it passes under. `python3 -B scripts/route-network/test_build_network.py` tests the
+   rule without osmium. Data made before 2026-12-31 have no railway tunnel at all.
+
    For new airspace only, use the network of the last archive (`tar -xf`) and run just the
    last line. `network` must be a new directory: tiles left from an older build are refused.
    Read the end of `build_airspace.py`'s output: types it does not know are listed there and
@@ -83,8 +88,18 @@ old commit can no longer be built.
 
 ## Before the upload
 
-`node scripts/fetch-course-data.mjs --archive out/course-data-$V.tar` unpacks a local archive
-with the same checks, for a build or a dev server on this machine only.
+A build or a dev server on this machine can use the archive before anybody else has it. The
+manifest goes first: the archive is compared with the one in the repository, and with the old
+one it is refused (`not the one the manifest names`).
+
+```bash
+V=$(node -p 'JSON.parse(require("fs").readFileSync("out/course-data.json")).version')
+cp out/course-data.json frontend/map-corridors/course-data.json
+node scripts/fetch-course-data.mjs --archive "out/course-data-$V.tar"
+```
+
+Do not push that manifest before step 3: every other build would look for an archive that is
+not there. Back to the published data: `git checkout -- frontend/map-corridors/course-data.json`.
 
 ## Messages
 
@@ -92,7 +107,7 @@ with the same checks, for a build or a dev server on this machine only.
 |---|---|
 | `have not been published yet` | the manifest names no version (`"version": null`); steps 1 to 4 |
 | `is not on GitHub` | the manifest was committed before the upload, or the release was deleted |
-| `not the one the manifest names` | the asset was replaced or damaged. Do not change the checksum to make it pass; find out why |
+| `not the one the manifest names` | with `--archive`: the new manifest was not copied first, see above. Otherwise the asset was replaced or damaged. Do not change the checksum to make it pass; find out why |
 | `could not be downloaded` | the network; run the build again |
 | `is damaged` | the manifest was edited by hand |
 

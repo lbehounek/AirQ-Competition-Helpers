@@ -2,7 +2,7 @@
 // course for the guess from the shape of the lines, to show what the declaration changes.
 
 import type { Feature, FeatureCollection, GeoJSON, LineString, Point } from 'geojson'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildContinuousTrack, buildCourseMatcher, calculateDistance, computeRoute, corridorConfig, creditsOf } from '../src'
 import { declaredTracks, readDeclaration } from '../src/corridors/declaredCourse'
 import { buildCourse } from './support/courseMatcher'
@@ -271,4 +271,19 @@ describe('the credits of a course', () => {
   it('survive the computation, which stores the course as it is', () => {
     expect(creditsOf(compute(file(...legs, line([0, 0], [8, 0]), waypoint('SP', [0, 0]), waypoint('FP', [16, 0]))).route.geojson)).toEqual([OSM, OTHER])
   })
+})
+
+// Found by a review on 2026-12-31: such a course came through the check of a project file, and
+// the page ended when its map was opened, because the credits are read while it is drawn.
+it('a stored course with a damaged place in a leg keeps its points and credits', () => {
+  const legs: XY[][] = [[[0, 0], [8, 0]], [[8, 0], [8, 6]], [[8, 6], [16, 6]]]
+  const course = file(...waypointsOf(legs), ...legs.map((points, i) => leg(i, points, { source: 'credit' })))
+  const { route } = compute(course)
+  const damaged = structuredClone(route.geojson) as FeatureCollection
+  coordinatesOf(damaged.features.find(f => f.geometry.type === 'LineString')!).splice(1, 0, null as unknown as [number, number])
+  expect(creditsOf(damaged)).toEqual(['credit'])
+  expect(readDeclaration(damaged)).toEqual({ state: 'wrong' })
+  const complaint = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(buildCourseMatcher({ ...route, geojson: damaged }, RALLY).waypoints.map(w => w.name)).toEqual(['SP', 'TP 1', 'TP 2', 'FP'])
+  complaint.mockRestore()
 })

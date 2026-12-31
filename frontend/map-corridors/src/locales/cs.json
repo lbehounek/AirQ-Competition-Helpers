@@ -412,64 +412,67 @@
         "few": "{{count}} další čáry z původního souboru z mapy zmizí.",
         "other": "{{count}} dalších čar z původního souboru z mapy zmizí."
       },
-      "corridorGained": "Úsek {{leg}} má nově koridor",
-      "corridorLost": "Úsek {{leg}} nově nemá koridor",
-      "corridorMoved": "Koridor úseku {{leg}} se posunul",
-      "corridorsGained": "Nově mají koridor úseky {{legs}}",
-      "corridorsLost": "Koridor už nemají úseky {{legs}}",
-      "corridorsMoved": "Posunul se koridor úseků {{legs}}",
-      "renamedPoint": "{{from}} je teď {{to}}",
-      "renamedPoints": "{{from}} až {{last}} jsou teď {{to}} až {{lastTo}}",
+      "corridorGained": "Úsek {{leg}} bude mít nově koridor",
+      "corridorLost": "Úsek {{leg}} už nebude mít koridor",
+      "corridorMoved": "Koridor úseku {{leg}} se posune",
+      "corridorsGained": "Nově budou mít koridor úseky {{legs}}",
+      "corridorsLost": "Koridor už nebudou mít úseky {{legs}}",
+      "corridorsMoved": "Posune se koridor úseků {{legs}}",
+      "renamedPoint": "{{from}} bude nově {{to}}",
+      "renamedPoints": "{{from}} až {{last}} budou nově {{to}} až {{lastTo}}",
       "otherLegPhotos": {
-        "one": "1 fotka patří k jinému úseku: {{list}}",
-        "few": "{{count}} fotky patří k jinému úseku: {{list}}",
-        "other": "{{count}} fotek patří k jinému úseku: {{list}}"
+        "one": "1 fotka bude patřit k jinému úseku: {{list}}",
+        "few": "{{count}} fotky budou patřit k jinému úseku: {{list}}",
+        "other": "{{count}} fotek bude patřit k jinému úseku: {{list}}"
       },
       "otherLegSigns": {
-        "one": "1 znak patří k jinému úseku",
-        "few": "{{count}} znaky patří k jinému úseku",
-        "other": "{{count}} znaků patří k jinému úseku"
+        "one": "1 znak bude patřit k jinému úseku: {{list}}",
+        "few": "{{count}} znaky budou patřit k jinému úseku: {{list}}",
+        "other": "{{count}} znaků bude patřit k jinému úseku: {{list}}"
       },
       "outsidePhotos": {
-        "one": "1 fotka je teď mimo koridor: {{list}}",
-        "few": "{{count}} fotky jsou teď mimo koridor: {{list}}",
-        "other": "{{count}} fotek je teď mimo koridor: {{list}}"
+        "one": "Po změně bude 1 fotka mimo koridor: {{list}}",
+        "few": "Po změně budou {{count}} fotky mimo koridor: {{list}}",
+        "other": "Po změně bude {{count}} fotek mimo koridor: {{list}}"
       },
       "outsideSigns": {
-        "one": "1 znak je teď mimo koridor",
-        "few": "{{count}} znaky jsou teď mimo koridor",
-        "other": "{{count}} znaků je teď mimo koridor"
+        "one": "Po změně bude 1 znak mimo koridor: {{list}}",
+        "few": "Po změně budou {{count}} znaky mimo koridor: {{list}}",
+        "other": "Po změně bude {{count}} znaků mimo koridor: {{list}}"
       },
+      "noLabelLeg": "bez štítku v úseku {{legs}}",
+      "noLabelLegs": "bez štítku v úsecích {{legs}}",
+      "noLabelFar": "bez štítku daleko od trati",
       "distancePhotos": {
-        "one": "1 fotce se změní vzdálenost v odpovědním listu",
-        "few": "{{count}} fotkám se změní vzdálenost v odpovědním listu",
-        "other": "{{count}} fotkám se změní vzdálenost v odpovědním listu"
+        "one": "1 fotce se změní vzdálenost v odpovědním listu: {{list}}",
+        "few": "{{count}} fotkám se změní vzdálenost v odpovědním listu: {{list}}",
+        "other": "{{count}} fotkám se změní vzdálenost v odpovědním listu: {{list}}"
       },
       "distanceSigns": {
-        "one": "1 znaku se změní vzdálenost v odpovědním listu",
-        "few": "{{count}} znakům se změní vzdálenost v odpovědním listu",
-        "other": "{{count}} znakům se změní vzdálenost v odpovědním listu"
+        "one": "1 znaku se změní vzdálenost v odpovědním listu: {{list}}",
+        "few": "{{count}} znakům se změní vzdálenost v odpovědním listu: {{list}}",
+        "other": "{{count}} znakům se změní vzdálenost v odpovědním listu: {{list}}"
       },
       "toSet1": {
-        "one": "1 fotka přejde do první sady; v editoru se přesune na první list",
-        "few": "{{count}} fotky přejdou do první sady; v editoru se přesunou na první list",
-        "other": "{{count}} fotek přejde do první sady; v editoru se přesunou na první list"
+        "one": "1 fotka přejde do první sady ({{list}}); v editoru se přesune na první list",
+        "few": "{{count}} fotky přejdou do první sady ({{list}}); v editoru se přesunou na první list",
+        "other": "{{count}} fotek přejde do první sady ({{list}}); v editoru se přesunou na první list"
       },
       "toSet2": {
-        "one": "1 fotka přejde do druhé sady; v editoru se přesune na druhý list",
-        "few": "{{count}} fotky přejdou do druhé sady; v editoru se přesunou na druhý list",
-        "other": "{{count}} fotek přejde do druhé sady; v editoru se přesunou na druhý list"
+        "one": "1 fotka přejde do druhé sady ({{list}}); v editoru se přesune na druhý list",
+        "few": "{{count}} fotky přejdou do druhé sady ({{list}}); v editoru se přesunou na druhý list",
+        "other": "{{count}} fotek přejde do druhé sady ({{list}}); v editoru se přesunou na druhý list"
       },
       "toNoSet": {
-        "one": "1 fotka nebude patřit do žádné sady; zařadíte ji v editoru",
-        "few": "{{count}} fotky nebudou patřit do žádné sady; zařadíte je v editoru",
-        "other": "{{count}} fotek nebude patřit do žádné sady; zařadíte je v editoru"
+        "one": "1 fotka nebude patřit do žádné sady ({{list}}); zařadíte ji v editoru",
+        "few": "{{count}} fotky nebudou patřit do žádné sady ({{list}}); zařadíte je v editoru",
+        "other": "{{count}} fotek nebude patřit do žádné sady ({{list}}); zařadíte je v editoru"
       },
-      "nameOther": "Název {{name}} teď znamená jiný bod",
-      "nameNone": "Název {{name}} už neodpovídá žádnému bodu",
-      "title": "V editoru je v nadpisu listu {{mention}}, teď je to {{now}}.",
-      "titleGone": "V editoru je v nadpisu listu {{mention}}, ten už v trati není.",
-      "splitLost": "Druhá sada začínala v {{name}}, který už není. Vyberte začátek znovu."
+      "nameOther": "Název {{name}} bude znamenat jiný bod",
+      "nameNone": "Název {{name}} už nebude odpovídat žádnému bodu",
+      "title": "Nadpis listu v editoru zmiňuje {{mention}}, po změně to bude {{now}}.",
+      "titleGone": "Nadpis listu v editoru zmiňuje {{mention}}, ten po změně v trati nebude.",
+      "splitLost": "Druhá sada začíná v {{name}}, který po změně v trati nebude. Vyberte začátek znovu."
     }
   },
   "placing": {

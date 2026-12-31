@@ -93,15 +93,23 @@ const rasterStyle = (id: string, tiles: string, attribution: string): StyleSpeci
   layers: [{ id: `${id}-layer`, type: 'raster', source: id }],
 })
 
-/** The result of the first call for each engine again: another object would make the map load it anew. */
-function oncePerEngine(make: () => StyleSpecification): () => StyleSpecification {
+/**
+ * `make`, whose result is made once for each `key()` and then given again. The map compares
+ * styles as objects: another one of the same content makes it load everything anew, and the
+ * course, the airspace and the photos vanish until that is done. With Mapy.com it happened at
+ * every click and at every step of a drag (2026-12-31).
+ */
+function rememberedBy(key: () => string, make: () => StyleSpecification): () => StyleSpecification {
   const made = new Map<string, StyleSpecification>()
   return () => {
-    const engine = getMapEngineName(), style = made.get(engine) ?? make()
-    made.set(engine, style)
+    const now = key(), style = made.get(now) ?? make()
+    made.set(now, style)
     return style
   }
 }
+
+/** A style that differs only by the map library, see `glyphsOfEngine`. */
+const oncePerEngine = (make: () => StyleSpecification) => rememberedBy(() => getMapEngineName(), make)
 
 const esriSatelliteStyle = oncePerEngine(() => rasterStyle(
   'esri-satellite',
@@ -135,6 +143,9 @@ const esriStreetsStyle = oncePerEngine(() => rasterStyle(
   'Tiles \u00A9 Esri',
 ))
 
+/** No map at all: only what the app draws itself. */
+const noMapStyle = oncePerEngine(() => ({ version: 8, ...glyphsOfEngine(), sources: {}, layers: [] }))
+
 /** Where the tiles of Mapy.com come from. Its older name, api.mapy.cz, is the same service. */
 const MAPY_TILES = 'https://api.mapy.com/v1/maptiles/'
 
@@ -142,12 +153,12 @@ const MAPY_TILES = 'https://api.mapy.com/v1/maptiles/'
 // happens to contain `&`, `#`, `?`, or whitespace cannot escape the `apikey`
 // parameter or corrupt the URL. Mapy.com keys are alphanumeric in practice but
 // defense-in-depth is cheap here.
-const mapyStyle = (kind: 'basic' | 'aerial') => (): StyleSpecification => rasterStyle(
+const mapyStyle = (kind: 'basic' | 'aerial') => rememberedBy(() => `${getMapEngineName()} ${_tokens.mapy ?? ''}`, () => rasterStyle(
   `mapy-${kind}`,
   `${MAPY_TILES}${kind}/256/{z}/{x}/{y}?apikey=${encodeURIComponent(_tokens.mapy ?? '')}`,
   // The logo that belongs to it is in components/MapCredits.tsx.
   '<a href="https://api.mapy.com/copyright" target="_blank" rel="noopener noreferrer">\u00A9 Seznam.cz a.s. a další</a>',
-)
+))
 
 // ---------------------------------------------------------------------------
 // Public style registry
@@ -237,25 +248,34 @@ export function normalizeStyleId(value: unknown): MapStyleId | undefined {
 }
 
 /**
+ * The map to draw for a chosen or stored one: itself when it can be used here, otherwise the
+ * first usable one of the same kind, streets for an unknown one. Mapy.com goes first in
+ * `MAP_STYLES`, so with its key it replaces what cannot be used, above all `mapbox-streets`,
+ * which is stored in all competitions from before 2026-12-31 and was nobody's choice.
+ */
+export function usableStyleId(styleId: unknown): MapStyleId {
+  const wanted = MAP_STYLES.find(({ id }) => id === normalizeStyleId(styleId))
+  const usable = getAvailableStyles()
+  return (usable.find(({ id }) => id === wanted?.id) ?? usable.find(({ category }) => category === (wanted?.category ?? 'Streets')))?.id ?? 'esri-streets'
+}
+
+/**
  * Resolve a style id (including legacy 'streets'/'satellite') to a usable
- * style URL or style object. Falls back to the first available style if the
- * requested one doesn't exist or needs a token that isn't configured.
+ * style URL or style object, see `usableStyleId`. Null while it is not known yet which map
+ * is stored: nothing is drawn then, instead of loading a map that is replaced at once.
  *
  * Distinguishes two fallback reasons and logs only the bug case:
  *  - Unknown style id → `console.warn` (stale persistence / typo)
  *  - Known id but required token not yet loaded → silent (tokens arrive async)
  */
-export function getStyleForId(styleId: string): string | StyleSpecification {
+export function getStyleForId(styleId: string | null): string | StyleSpecification {
+  if (styleId === null) return noMapStyle()
   const resolved = normalizeStyleId(styleId)
   if (resolved === undefined) {
     console.warn(`[mapProviders] Unknown style id "${styleId}" — falling back to first available style`)
   }
-  const def = resolved ? MAP_STYLES.find(s => s.id === resolved) : undefined
-  if (def && (!def.requiredToken || _tokens[def.requiredToken])) {
-    return def.getStyle()
-  }
-  const fallback = getAvailableStyles()[0]
-  return fallback ? fallback.getStyle() : esriStreetsStyle()
+  const usable = usableStyleId(resolved)
+  return (MAP_STYLES.find(({ id }) => id === usable)?.getStyle ?? esriStreetsStyle)()
 }
 
 /**

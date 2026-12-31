@@ -7,7 +7,7 @@ import {
   AltRoute, Assignment, AutoStories, Check, ContentCut, Draw, DriveFileRenameOutline, FormatListNumbered,
   HourglassEmpty, LayersClear, Place, Restore, Timeline, Title, Undo, UploadFile, WrongLocation,
 } from '@mui/icons-material'
-import type { PhotoMarker } from '@airq/shared-route-core'
+import type { GroundMarker, PhotoMarker } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
 import { courseChangeLines, listed, type ChangeKind } from '../routeImport/courseChangeLines'
 import type { CourseAnswer, CourseQuestion } from '../routeImport/courseQuestion'
@@ -27,6 +27,8 @@ const BUTTONS: Record<CourseQuestion['source'], { cancel: ReactElement; confirm:
 interface CourseChangeDialogProps {
   question: CourseQuestion
   photos: readonly PhotoMarker[]
+  /** The signs on the map. */
+  signs: readonly GroundMarker[]
   /** What the user has asked for and what goes on only after the answer; null for nothing. */
   waiting: 'leave' | 'reload' | 'file' | null
   /** Null = leave the course as it is. */
@@ -37,7 +39,7 @@ interface CourseChangeDialogProps {
  * What a changed or replaced course does to the work already done, before it is stored.
  * Mount it per question, so that the choices start anew.
  */
-export function CourseChangeDialog({ question, photos, waiting, onAnswer }: CourseChangeDialogProps) {
+export function CourseChangeDialog({ question, photos, signs, waiting, onAnswer }: CourseChangeDialogProps) {
   const { t, locale } = useI18n()
   const { source, hasCourse, changes, otherSetIfRenamed, splitChoices } = question
   const renamable = changes?.photoNames.filter(({ to }) => to !== null) ?? []
@@ -45,7 +47,7 @@ export function CourseChangeDialog({ question, photos, waiting, onAnswer }: Cour
   const [renames, setRenames] = useState(renamable.length > 0)
   const [split, setSplit] = useState('')
   const otherSet = (renames ? otherSetIfRenamed : changes?.otherSet) ?? []
-  const lines = courseChangeLines(t, locale, question, otherSet, photos)
+  const lines = courseChangeLines(t, locale, question, otherSet, photos, signs)
   const cancel = () => onAnswer(null)
   return (
     <Dialog open onClose={cancel} maxWidth="sm" fullWidth aria-labelledby="course-change-title" slotProps={{ paper: { sx: { mx: { xs: 1.5, sm: 4 } } } }}>
