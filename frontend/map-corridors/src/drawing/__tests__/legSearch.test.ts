@@ -91,6 +91,47 @@ describe('a search on another thread', () => {
     expect(found!.options.map(({ along }) => along)).toEqual(['straight', 'road'])
   })
 
+  // Found by a review on 2026-12-31: on a slow network every quick click threw the worker away
+  // before it had loaded, and began to download it again.
+  it('is not thrown away for a cancelled question while it is still loading', async () => {
+    vi.useFakeTimers()
+    const { network, start, started, setHost } = workers(), remote = createRemoteSearcher(start, () => '', () => createLegSearcher(network.read))
+    // Loads for 5 s, then takes what has been sent meanwhile, as a real worker does.
+    setHost((say) => {
+      const take = hostSearches(() => network.read, say), loaded = new Promise<void>((done) => { setTimeout(done, 5000) })
+      return (message) => { void loaded.then(() => take(message)) }
+    })
+    for (const leg of [LEG, OTHER, LEG]) {
+      const controller = new AbortController(), cancelled = remote.offers(leg, controller.signal).catch(() => 'cancelled')
+      await vi.advanceTimersByTimeAsync(600)
+      controller.abort()
+      expect(await cancelled).toBe('cancelled')
+      await vi.advanceTimersByTimeAsync(600)
+    }
+    let found: LegOffers | null = null
+    void remote.offers(OTHER, never()).then((offers) => { found = offers })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(started.map(({ isTerminated }) => isTerminated)).toEqual([false])
+    expect(found!.options.map(({ along }) => along)).toEqual(['straight', 'road'])
+  })
+  it('is thrown away when it does not hear of a question cancelled before it was ready', async () => {
+    vi.useFakeTimers()
+    const { network, start, started, setHost } = workers(), remote = createRemoteSearcher(start, () => '', () => createLegSearcher(network.read))
+    setHost(() => () => {})
+    const controller = new AbortController()
+    void remote.offers(LEG, controller.signal).catch(() => {})
+    controller.abort()
+    let found: LegOffers | null = null
+    void remote.offers(OTHER, never()).then((offers) => { found = offers })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(started.map(({ isTerminated }) => isTerminated)).toEqual([false])
+    setHost(null)
+    started[0].say({ ready: true })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(started.map(({ isTerminated }) => isTerminated)).toEqual([true, false])
+    expect(found!.options.map(({ along }) => along)).toEqual(['straight', 'road'])
+  })
+
   it.each<[string, (made: ReturnType<typeof workers>) => () => SearchPort]>([
     ['is refused by the browser', () => () => { throw new DOMException('blocked', 'SecurityError') }],
     ['cannot be loaded', ({ start, started }) => () => { const port = start(); setTimeout(() => started[0].breakDown()); return port }],

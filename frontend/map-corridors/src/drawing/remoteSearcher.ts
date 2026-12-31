@@ -12,6 +12,10 @@ export type SearchPort = Pick<Worker, 'postMessage' | 'terminate' | 'addEventLis
  * A worker takes the news that a search is cancelled only between two of its parts, and one
  * part can last 4 s on a long leg. After this long it is replaced by a new one, which has to
  * read the map data again (from the cache of the browser).
+ *
+ * Nothing watches a worker nobody has cancelled anything of. Its silence can be a long search,
+ * or data on their way over a slow network, and the page cannot tell these from a dead one.
+ * The user can: choosing something else cancels the search, and then this time decides.
  */
 const PATIENCE_MS = 500
 /** A worker that has not even started in this time will not. */
@@ -36,8 +40,8 @@ export function createRemoteSearcher(startWorker: () => SearchPort, address: () 
   let lastId = 0
   /** Questions without an answer, by their numbers. */
   const pending = new Map<number, Pending>()
-  /** Cancelled questions the worker has not ended yet, with the clock that replaces it. */
-  const stuck = new Map<number, ReturnType<typeof setTimeout>>()
+  /** Cancelled questions the worker has not ended yet, with the clock that replaces it; none before it is ready. */
+  const stuck = new Map<number, ReturnType<typeof setTimeout> | undefined>()
 
   function letGo() {
     clearTimeout(port?.startTimer)
@@ -58,10 +62,15 @@ export function createRemoteSearcher(startWorker: () => SearchPort, address: () 
     waiting.forEach((question) => question.resolve(askOf(searcher, question)))
   }
 
+  /** Give the worker a while to end the cancelled question `id`, then replace it. */
+  const watch = (id: number) => { stuck.set(id, setTimeout(() => { letGo(); if (pending.size) open() }, PATIENCE_MS)) }
+
   function onMessage(message: FromSearch) {
     if ('ready' in message) {
       clearTimeout(port?.startTimer)
       if (port) port.isReady = true
+      // Only now can it hear what was cancelled while it was loading.
+      ;[...stuck.keys()].forEach(watch)
       return
     }
     clearTimeout(stuck.get(message.id))
@@ -102,7 +111,10 @@ export function createRemoteSearcher(startWorker: () => SearchPort, address: () 
     signal.addEventListener('abort', () => {
       if (!pending.delete(id) || !port) return
       post({ id, cancel: true })
-      stuck.set(id, setTimeout(() => { letGo(); if (pending.size) open() }, PATIENCE_MS))
+      // A worker still loading is not deaf. Replacing it began the download again with every
+      // quick click on a slow network (2026-12-31); one that never loads has `startTimer`.
+      if (port.isReady) watch(id)
+      else stuck.set(id, undefined)
     }, { once: true })
     return unlessAborted(answer, signal)
   }
