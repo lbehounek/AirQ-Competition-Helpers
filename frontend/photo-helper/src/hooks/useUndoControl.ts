@@ -46,24 +46,32 @@ interface UndoControlInput {
  * came in after it.
  */
 export function useUndoControl({ history, undo, redo, blocked, photoOpen, onDone }: UndoControlInput) {
-  const [takenBack, setTakenBack] = useState<ShownStep | null>(null);
+  /** The last thing done was an undo; the step it took back is the next one to be made again. */
+  const [tookBack, setTookBack] = useState(false);
   const [closedId, setClosedId] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  /** Do it now. The step is read before, it is on the other side afterwards. */
-  const perform = useStableCallback((direction: Direction, stepId?: number) => {
-    if (blocked) return;
-    const step = history[direction];
-    if (!(direction === 'undo' ? undo(stepId) : redo(stepId))) return;
-    setTakenBack(direction === 'undo' ? step : null);
-    onDone();
+  /** Presses waiting for the dialog. Every one counts: the second of two quick ones used to replace the first (2026-12-31). */
+  const waiting = useRef<Array<{ direction: Direction; stepId?: number }>>([]);
+
+  /** Do what waits, in the order it was asked for. */
+  const perform = useStableCallback(() => {
+    timer.current = undefined;
+    for (const { direction, stepId } of waiting.current.splice(0)) {
+      if (blocked || !(direction === 'undo' ? undo(stepId) : redo(stepId))) continue;
+      setTookBack(direction === 'undo');
+      onDone();
+    }
   });
 
   const run = useStableCallback((direction: Direction, stepId?: number) => {
-    clearTimeout(timer.current);
-    if (photoOpen) timer.current = setTimeout(() => perform(direction, stepId), DIALOG_SETTLE_MS);
-    else perform(direction, stepId);
+    waiting.current.push({ direction, stepId });
+    if (!photoOpen) {
+      clearTimeout(timer.current);
+      perform();
+    // From the first press on. Started anew by each one, a held key would do nothing until let go.
+    } else timer.current ??= setTimeout(perform, DIALOG_SETTLE_MS);
   });
 
   useHistoryKeys(!blocked, run);
@@ -75,11 +83,11 @@ export function useUndoControl({ history, undo, redo, blocked, photoOpen, onDone
 
   let news: UndoNews | null = null;
   // Any other step ends the news about the one taken back.
-  if (takenBack && takenBack.id === history.redo?.id) news = { what: 'takenBack', step: takenBack };
+  if (tookBack && history.redo) news = { what: 'takenBack', step: history.redo };
   else if (last && last.id >= newestId && last.id !== closedId && ANNOUNCED.has(last.kind)) news = { what: 'done', step: last };
 
   const closeNews = useCallback(() => {
-    setTakenBack(null);
+    setTookBack(false);
     setClosedId(last?.id ?? null);
   }, [last?.id]);
 

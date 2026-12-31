@@ -23,6 +23,14 @@ export function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
   return key === 'y' && !event.shiftKey ? 'redo' : null;
 }
 
+/** The keys of a step for its button, as they are called on this computer, and for a screen reader. */
+export function historyShortcut(direction: 'undo' | 'redo'): { shown: string; aria: string } {
+  const isUndo = direction === 'undo';
+  // Deprecated, but the only way all browsers know; wrong at worst in a tooltip.
+  if (/^(Mac|iP)/.test(navigator.platform)) return isUndo ? { shown: '⌘Z', aria: 'Meta+Z' } : { shown: '⇧⌘Z', aria: 'Meta+Shift+Z' };
+  return isUndo ? { shown: 'Ctrl+Z', aria: 'Control+Z' } : { shown: 'Ctrl+Shift+Z', aria: 'Control+Shift+Z' };
+}
+
 /** Call `onKey` for undo and redo keys pressed anywhere on the page while `enabled`. */
 export function useHistoryKeys(enabled: boolean, onKey: (direction: 'undo' | 'redo') => void): void {
   useEffect(() => {

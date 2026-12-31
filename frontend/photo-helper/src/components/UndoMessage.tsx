@@ -37,7 +37,9 @@ export function UndoMessage({ news, onUndo, onRedo, onClose, placedAll, mode, on
   const notes = isDone && step.kind === 'placeAll' && placedAll?.placed === step.count && placedAll
     ? [
         placedAll.left > 0 && plural('candidates.placedLeft', placedAll.left),
-        placedAll.withoutTime > 0 && plural('candidates.placedByName', placedAll.withoutTime),
+        placedAll.withoutTime > 0 && placedAll.withoutTime < placedAll.placed && plural('candidates.placedByName', placedAll.withoutTime),
+        // "At the end" is wrong about all of them; about a single photo there is nothing to say.
+        placedAll.withoutTime > 1 && placedAll.withoutTime === placedAll.placed && t('candidates.placedAllByName'),
       ].filter(Boolean).join(' ')
     : '';
   const buttonSx = { px: 1.25, py: 0.25, minHeight: 32, whiteSpace: 'nowrap' } as const;

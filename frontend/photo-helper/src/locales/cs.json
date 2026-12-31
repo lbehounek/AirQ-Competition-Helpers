@@ -332,6 +332,7 @@
       "few": "{{count}} nemají čas pořízení, proto jsou na konci podle názvu.",
       "other": "{{count}} jich nemá čas pořízení, proto jsou na konci podle názvu."
     },
+    "placedAllByName": "Žádná nemá čas pořízení, proto jsou seřazené podle názvu.",
     "sendToPage1": "Přesunout na stránku 1",
     "sendToPage2": "Přesunout na stránku 2",
     "sendToTrack": "Přesunout k fotkám trati",

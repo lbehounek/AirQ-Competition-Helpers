@@ -1,6 +1,7 @@
 import { Box, Button, Tooltip } from '@mui/material';
 import { Redo, Undo } from '@mui/icons-material';
 import { useI18n } from '../../contexts/I18nContext';
+import { historyShortcut } from '../../hooks/useHistoryKeys';
 import type { HistoryView, ShownStep } from '../../hooks/useSessionHistory';
 
 export interface HistoryButtonsProps {
@@ -19,19 +20,20 @@ export interface HistoryButtonsProps {
  */
 export function HistoryButtons({ history, onUndo, onRedo, blocked = false, showText = false }: HistoryButtonsProps) {
   const { t } = useI18n();
-  const button = (name: 'undo' | 'redo', step: ShownStep | null, keys: string, onClick: () => void) => {
+  const button = (name: 'undo' | 'redo', step: ShownStep | null, onClick: () => void) => {
+    const keys = historyShortcut(name);
     const label = t(`undo.${name}`);
     const disabled = blocked || !step;
     const Icon = name === 'undo' ? Undo : Redo;
     return (
-      <Tooltip title={step ? `${label}: ${t(`undo.step.${step.kind}`)} (${keys})` : t(`undo.${name}Nothing`)}>
+      <Tooltip title={step ? `${label}: ${t(`undo.step.${step.kind}`)} (${keys.shown})` : t(`undo.${name}Nothing`)}>
         {/* A disabled button sends no events, so the tooltip needs something around it. */}
         <span>
           <Button
             size="small"
             variant="outlined"
             aria-label={label}
-            aria-keyshortcuts={name === 'undo' ? 'Control+Z' : 'Control+Shift+Z'}
+            aria-keyshortcuts={keys.aria}
             disabled={disabled}
             onClick={onClick}
             startIcon={<Icon />}
@@ -50,8 +52,8 @@ export function HistoryButtons({ history, onUndo, onRedo, blocked = false, showT
   };
   return (
     <Box role="group" aria-label={t('undo.title')} data-tour="undo" sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
-      {button('undo', history.undo, 'Ctrl+Z', onUndo)}
-      {button('redo', history.redo, 'Ctrl+Shift+Z', onRedo)}
+      {button('undo', history.undo, onUndo)}
+      {button('redo', history.redo, onRedo)}
     </Box>
   );
 }

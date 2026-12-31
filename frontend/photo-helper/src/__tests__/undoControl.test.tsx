@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { UndoMessage } from '../components/UndoMessage';
+import { HistoryButtons } from '../components/toolbar/HistoryButtons';
 import { MapPhotosLine } from '../components/MapPhotosLine';
 import { PdfStatus, type PdfToolsProps } from '../components/toolbar/PdfTools';
 import { I18nProvider } from '../contexts/I18nContext';
@@ -73,6 +74,28 @@ describe('undo by keys and by the message', () => {
     act(() => { vi.advanceTimersByTime(300); });
     expect(undo).toHaveBeenCalledTimes(1);
   });
+
+  it('2026-12-31: with a photo open two quick presses take back two steps, and the message names the last', () => {
+    vi.useFakeTimers();
+    const { undo, redo, result, stacks } = setup([step(1, 'delete', 1), step(2, 'edit'), step(3, 'edit')], { photoOpen: true });
+    press({ key: 'z', ctrlKey: true });
+    act(() => { vi.advanceTimersByTime(120); });
+    press({ key: 'z', ctrlKey: true });
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(undo).toHaveBeenCalledTimes(2);
+    expect(stacks.undo).toEqual([step(1, 'delete', 1)]);
+    expect(result.current.news).toEqual({ what: 'takenBack', step: step(2, 'edit') });
+
+    // A held key works while it is held, and different ones keep their order.
+    for (let i = 0; i < 10; i++) {
+      press({ key: i % 2 ? 'z' : 'y', ctrlKey: true });
+      act(() => { vi.advanceTimersByTime(40); });
+    }
+    expect(redo).toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(redo).toHaveBeenCalledTimes(5);
+    expect(undo).toHaveBeenCalledTimes(7);
+  });
 });
 
 describe('the message', () => {
@@ -95,6 +118,16 @@ describe('the message', () => {
       '18 fotek je nově na listech. 4 se nevešly a zůstaly v Kandidátech. 1 nemá čas pořízení, proto je na konci podle názvu.');
   });
 
+  it('2026-12-31: does not call all placed photos the last ones when none has a time', () => {
+    const placed = (count: number) =>
+      show({ news: { what: 'done', step: step(count, 'placeAll', count) }, placedAll: { placed: count, left: 0, withoutTime: count } });
+    placed(18);
+    expect(screen.getByTestId('undo-message')).toHaveTextContent('18 fotek je nově na listech. Žádná nemá čas pořízení, proto jsou seřazené podle názvu.');
+    cleanup();
+    placed(1);
+    expect(screen.getByTestId('undo-message')).not.toHaveTextContent('čas');
+  });
+
   it('shows the other sheets a photo was sent to', () => {
     const { onShowSheets } = show({ news: { what: 'done', step: { ...step(1, 'toTurning', 1), mode: 'turningpoint' } } });
     fireEvent.click(screen.getByRole('button', { name: cs.undo.show }));
@@ -113,6 +146,22 @@ describe('the message', () => {
     expect(Object.keys(en.undo.step)).toEqual(kinds);
     for (const kind of Object.keys(cs.undo.done)) expect(kinds).toContain(kind);
     expect(Object.keys(en.undo.done)).toEqual(Object.keys(cs.undo.done));
+  });
+});
+
+describe('the buttons in the bar', () => {
+  it.each([
+    ['Win32', 'Ctrl+Z', 'Control+Z', 'Control+Shift+Z'],
+    ['MacIntel', '⌘Z', 'Meta+Z', 'Meta+Shift+Z'],
+  ])('name the keys of the computer: %s (2026-12-31)', async (platform, shown, undoKeys, redoKeys) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    render(<I18nProvider><HistoryButtons history={{ undo: step(1, 'move'), redo: null }} onUndo={vi.fn()} onRedo={vi.fn()} /></I18nProvider>);
+    const undo = screen.getByRole('button', { name: cs.undo.undo });
+    expect(undo).toHaveAttribute('aria-keyshortcuts', undoKeys);
+    expect(screen.getByRole('button', { name: cs.undo.redo })).toHaveAttribute('aria-keyshortcuts', redoKeys);
+    fireEvent.mouseOver(undo);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(`(${shown})`);
+    vi.restoreAllMocks();
   });
 });
 

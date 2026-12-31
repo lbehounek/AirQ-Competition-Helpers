@@ -332,6 +332,7 @@
       "few": "{{count}} do not say when they were taken, so they are at the end, by name.",
       "other": "{{count}} do not say when they were taken, so they are at the end, by name."
     },
+    "placedAllByName": "None of them says when it was taken, so they are in the order of their names.",
     "sendToPage1": "Move to page 1",
     "sendToPage2": "Move to page 2",
     "sendToTrack": "Move to track photos",
