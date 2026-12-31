@@ -48,13 +48,16 @@ new desktop release.
   whether it goes straight or along a road, farm track, railway, river, power line or a
   combination of them. Lengths are shown at once. The data cover Czechia, and the Windows app
   has them inside. The drawing is saved with every step and can be finished another day.
-- **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Also on the
-  map with the photos. For planning only.
+  The ways are searched beside the page, so you can go on drawing while a long leg is searched.
+- **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
+  checked against all airspace, also the kinds switched off on the map, and the app says when it
+  is still loading or missing. Also on the map with the photos. For planning only.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change
   does: photos outside the corridor or at another point, distances on the answer sheet, the
   start of set 2, names of photos and sheet titles that no longer fit. Photos stay where they
   are, and the previous course can be restored.
-- **Suggest** finds a more interesting way through your points, and **Rules** check the legs
+- **Suggest** finds a more interesting way through your points and leaves the legs you chose
+  yourself and those from a file alone, and **Rules** check the legs
   against rally, precision flying or your own limits. They are off at first.
 - **A drawn course in a KML** comes back the same when it is loaded again, including the legs
   without a corridor, which are now dashed on the map and on the print.
@@ -81,6 +84,12 @@ new desktop release.
 
 ### Fixed
 - **Print Map** shows that the map is being prepared and cannot be started twice.
+- **A map opened without the internet** loads as soon as the connection is back, or with "Try
+  again". The Windows app with a Mapbox token now also says when its map did not load.
+- **Windows app with a Mapbox token:** the names of the points no longer vanish after a change
+  from a Mapbox map to another one. Names on Mapbox maps are in another font now.
+- **On a phone** the messages about the map and the course fold into one line, so the map stays
+  in view.
 - **Leaving Course and photos while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it.
 - **After the update,** open each competition you still work on once in Course and photos and

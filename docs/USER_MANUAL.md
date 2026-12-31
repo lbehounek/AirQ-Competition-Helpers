@@ -105,7 +105,7 @@ and so do the buttons above it later.
 2. Click a leg and choose what it goes along: **Straight**, **Road**, **Farm track**,
    **Railway**, **River**, **Power line** or **Combination**. All the choices are drawn on the
    map together, each with its length. There is data for Czechia only; elsewhere a leg is
-   straight.
+   straight. For legs over 100 km the search takes several seconds; you can go on drawing.
 3. A leg along a road or a river starts with **no corridor**. The switch at the leg turns the
    corridor on; along a very winding river its edges come out jagged.
 4. Drag a point to move it. On a phone or with the keyboard, move the map and use **Add a
@@ -114,14 +114,18 @@ and so do the buttons above it later.
 5. Press **Use this course**. The app computes the corridors and gates and opens the map with
    the photos.
 
-- **Suggest** finds a more interesting course through your points and respects the legs you
-  have chosen yourself. Take it back with **Undo**.
+- **Suggest** finds a more interesting course through your points. Legs you have chosen
+  yourself and legs from a file stay as they are, also a leg where you confirmed **Straight**.
+  Take the suggestion back with **Undo**.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
   precision flying or your own values. They are off at first, and they only comment on the
   course, they never forbid it.
-- **Airspace** is on the map from the start, and each leg says which airspace it crosses. It is
+- **Airspace** is on the map from the start. The button chooses what the map shows. Legs are
+  always checked against all of it: each leg says which airspace it crosses, and when there is
+  a lot, click the leg to see the whole list. Until airspace has loaded, the app says so. It is
   for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
-  the map with the photos.
+  the map with the photos. The **Licences of the map data** are under the choice.
+- On a small screen the messages fold into one line; **Show** opens them.
 - The drawing is saved by itself. When you close it, the map and the start page remind you of
   the **unfinished course**, and you can go on another day.
 
@@ -536,7 +540,7 @@ browser may delete its data after some time, the file stays with you.
 | "Map data did not load" while drawing | Check the connection and press **Try again**, or keep the leg straight. |
 | "The chosen map cannot be loaded now" | You see the ESRI map instead and can go on. Your choice of the map stays saved. |
 | "Before you use the course" appears instead of using it | Below it is what is missing: another point, or a leg for which no way was found. Choose another way for it, or **Keep straight**. |
-| Map background is blank | Check the internet connection; the ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
+| Map background is blank | Check the internet connection. When it is back, the map loads by itself, or press **Try again**. The ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
 | "The map could not be printed: the graphics card did not keep up" | No file was saved, because it would be blank. Close other demanding programs and print the map again. |
 | "HEIC format from an iPhone" | The tools cannot open HEIC. On the iPhone set **Settings › Camera › Formats › Most Compatible**, then new photos are JPG. For photos you already have, export them as JPG and add them again. |
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
