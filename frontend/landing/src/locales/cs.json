@@ -46,7 +46,7 @@
     "cleanupClose": "Zavřít",
     "loadFailed": "Seznam soutěží se nepodařilo načíst. Uložená data zůstala beze změny. Zkuste to znovu; pokud to nepomůže, zavřete ostatní karty s touto aplikací a restartujte prohlížeč. V anonymním okně nemusí být úložiště dostupné.",
     "loadBusy": "Seznam soutěží je potřeba opravit nebo založit, ale drží ho jiná karta s touto aplikací. Zavřete ostatní karty a zkuste to znovu. Uložená data zůstala beze změny.",
-    "loadRefused": "Prohlížeč této stránce neotevřel úložiště, do kterého se soutěže ukládají. Otevřete ji v běžném okně nebo panelu, ne v anonymním, a zkontrolujte, že má web povoleno ukládat data.",
+    "loadRefused": "Prohlížeč této stránce neotevřel úložiště, do kterého se soutěže ukládají. Uložená data zůstala beze změny. Z anonymního okna nebo panelu přejděte do běžného. Pokud už v běžném jste, restartujte prohlížeč a zkontrolujte, že má web povoleno ukládat data.",
     "actionBusy": "Změnu se nepodařilo uložit, protože seznam soutěží drží jiná karta s touto aplikací. Zavřete ostatní karty a zkuste to znovu.",
     "deleteBusy": "Soutěž se nepodařilo smazat, protože ji nebo seznam soutěží drží jiná karta s touto aplikací. Zavřete ostatní karty a zkuste to znovu.",
     "retry": "Zkusit znovu",

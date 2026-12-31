@@ -55,6 +55,13 @@ describe('withIndexLock (STO-10, 2026-12-29)', () => {
     undo = installLocks(browser.open('A'));
     const own = await withIndexLock(async () => { throw new DOMException('of a file', 'TimeoutError'); }).catch((e: unknown) => e);
     expect(isLockBusy(own)).toBe(false);
+    // Nor when it fails only after the time for waiting is over: it had the lock.
+    const late = await withIndexLock(async () => {
+      await new Promise((done) => setTimeout(done, 40));
+      throw new Error('disk');
+    }, 10).catch((e: unknown) => e);
+    expect(late).toMatchObject({ message: 'disk' });
+    expect(isLockBusy(late)).toBe(false);
     void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {}));
     const run = vi.fn(async () => {});
     expect(isLockBusy(await withIndexLock(run, 10).catch((e: unknown) => e))).toBe(true);

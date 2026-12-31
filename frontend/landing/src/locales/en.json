@@ -46,7 +46,7 @@
     "cleanupClose": "Close",
     "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, close other tabs with this app and restart the browser. Storage may be unavailable in a private window.",
     "loadBusy": "The list of competitions has to be repaired or created, but another tab with this app is holding it. Close the other tabs and try again. Your saved data was not changed.",
-    "loadRefused": "The browser did not open the storage where competitions are kept. Open this page in a normal window or tab, not a private one, and check that the site is allowed to store data.",
+    "loadRefused": "The browser did not open the storage where competitions are kept. Your saved data was not changed. From a private window or tab, move to a normal one. If you are in a normal one already, restart the browser and check that the site is allowed to store data.",
     "actionBusy": "The change could not be saved because another tab with this app is holding the list of competitions. Close the other tabs and try again.",
     "deleteBusy": "The competition could not be deleted because another tab with this app is holding it or the list of competitions. Close the other tabs and try again.",
     "retry": "Try again",

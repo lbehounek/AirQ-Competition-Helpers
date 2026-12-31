@@ -58,6 +58,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   localStorage.clear()
+  sessionStorage.clear()
   opfs = new MemoryDirectory()
   browser = new FakeBrowser()
   undo = [installOpfs(async () => opfs), installLocks(browser.open('start page'))]
@@ -136,6 +137,72 @@ describe('while another tab holds the list and hangs', { timeout: 60_000 }, () =
   })
 })
 
+// 2026-12-31: it was remembered by the page only, so on the way back from a tool another
+// competition was the open one again, with its Delete button.
+describe('a competition opened while the list was held', () => {
+  const C = 'comp-1770000000000-cccccc'
+  const three = JSON.stringify({ competitions: [entry(A, 'Plzeň'), entry(B, 'Brno'), { ...entry(C, 'Cheb'), lastModified: '2099-01-01T00:00:00Z' }], activeCompetitionId: A, version: 1 })
+  const activeIn = async () => (JSON.parse((await opfs.text(INDEX))!) as { activeCompetitionId: string }).activeCompetitionId
+  /** The storage as a page just loaded in this tab has it. */
+  const newPage = async () => {
+    vi.resetModules()
+    return new (await import('../services/landingStorage')).LandingStorage()
+  }
+  /** Open B while another tab holds the list for a while. */
+  const openWhileHeld = async () => {
+    await opfs.putText(INDEX, three)
+    await opfs.putText(`competitions/${C}/session.json`, '{}')
+    let release!: () => void
+    void browser.open('slow tab').locks.request(LOCK, () => new Promise<void>((done) => { release = done }))
+    await (await newPage()).setActive(B)
+    release()
+    expect(await activeIn()).toBe(A)
+  }
+
+  it('is still the open one on the way back from a tool', async () => {
+    await openWhileHeld()
+    expect((await (await newPage()).getIndex()).activeCompetitionId).toBe(B)
+    // Reading writes nothing; the next change does.
+    expect(await activeIn()).toBe(A)
+    await (await newPage()).setDiscipline(C, 'precision')
+    expect(await activeIn()).toBe(B)
+    expect(sessionStorage).toHaveLength(0)
+  })
+
+  it('stays open when the one the list named is deleted, without a jump to a third one', async () => {
+    await openWhileHeld()
+    expect(await (await newPage()).deleteCompetition(A)).toEqual({ activeCompetitionId: B })
+    expect(await activeIn()).toBe(B)
+  })
+
+  it('is not offered for cleaning up', async () => {
+    await openWhileHeld()
+    const old = { ...entry(B, 'Brno'), discipline: 'rally' as const, lastModified: '2020-01-01T00:00:00Z' }
+    await opfs.putText(INDEX, JSON.stringify({ competitions: [entry(A, 'Plzeň'), old], activeCompetitionId: A, version: 1 }))
+    const page = await newPage()
+    const candidate = { competition: old, changedAt: Date.parse(old.lastModified), reason: 'age' as const }
+    await expect(page.cleanUpCompetition(candidate)).rejects.toMatchObject({ name: 'CandidateSparedError' })
+    expect(await opfs.text(`competitions/${B}/session.json`)).toBe('{}')
+  })
+
+  it('gives way to a later choice, here or in another tab', async () => {
+    await openWhileHeld()
+    await opfs.putText(INDEX, JSON.stringify({ ...JSON.parse(three), activeCompetitionId: C }))
+    expect((await (await newPage()).getIndex()).activeCompetitionId).toBe(C)
+
+    await openWhileHeld()
+    await (await newPage()).setActive(A)
+    expect((await (await newPage()).getIndex()).activeCompetitionId).toBe(A)
+  })
+
+  it('is forgotten when it is deleted', async () => {
+    await openWhileHeld()
+    await opfs.putText(INDEX, list.replaceAll(B, C))
+    expect((await (await newPage()).getIndex()).activeCompetitionId).toBe(A)
+    expect(sessionStorage).toHaveLength(0)
+  })
+})
+
 describe('a loaded list stays on the page', { timeout: 60_000 }, () => {
   it.each(['getProgress', 'withRealDates', 'getCleanupCandidates'] as const)('when %s fails', async (step) => {
     await opfs.putText(INDEX, list)
@@ -206,6 +273,9 @@ describe('says what is wrong', { timeout: 60_000 }, () => {
     await openPage()
     await until(() => expect(text()).toContain(cs.competition.loadRefused))
     expect(text()).toContain('open-storage / SecurityError')
+    // Not only a private window can be the reason (review of 2026-12-31).
+    expect(text()).toContain('Uložená data zůstala beze změny.')
+    expect(text()).toContain('Pokud už v běžném jste, restartujte prohlížeč')
     expect(text()).not.toContain('Plzeň')
   })
 

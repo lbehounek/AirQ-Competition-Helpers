@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeBrowser, installLocks } from '../../../shared-storage/__tests__/support/fakeBrowser';
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs';
+import { withOpenedHere } from '../../../competitions/src/openedHere';
 import { competitionToOpen, NEW_COMPETITION } from '../utils/competitionToOpen';
 import { makeEmptySession, makeCanvasState } from './support/testHelpers';
 
@@ -35,6 +36,7 @@ const onePhoto = () => {
 };
 
 beforeEach(async () => {
+  sessionStorage.clear();
   opfs = new MemoryDirectory();
   browser = new FakeBrowser();
   undo = [installOpfs(async () => opfs), installLocks(browser.open('page'))];
@@ -126,6 +128,8 @@ describe('on the web, while another tab holds the list and hangs', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(opened).toHaveBeenCalled();
     expect(await stored()).toEqual(index());
+    // The start page in this tab reads it, or it would show another competition as open.
+    expect(withOpenedHere(index()).activeCompetitionId).toBe(B);
   });
 
   it('creates no files of a competition it could not list', async () => {

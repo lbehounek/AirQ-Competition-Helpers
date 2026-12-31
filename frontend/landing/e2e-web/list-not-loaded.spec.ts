@@ -51,6 +51,31 @@ test('a hung tab does not keep the list from the others', async ({ page, context
   })
 })
 
+test('a competition opened meanwhile is still the open one on the way back from a tool', async ({ page, context }) => {
+  await createCompetition(page, 'Older')
+  await page.goto('/')
+  await page.locator('[data-action="new"]').click()
+  await page.getByRole('textbox').fill(NAME)
+  await page.getByRole('button', { name: CREATE }).click()
+  await page.waitForURL((url) => url.pathname === '/map-corridors/')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeVisible()
+  const hung = await context.newPage()
+  await hung.goto('/icon.svg')
+  await hung.evaluate(() => new Promise<void>((held) => {
+    void navigator.locks.request('airq-competitions-index', () => { held(); return new Promise(() => {}) })
+  }))
+
+  await page.getByRole('button', { name: 'Starší soutěže (1)' }).click()
+  await page.getByRole('button', { name: 'Otevřít soutěž Older' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Older' })).toBeVisible()
+  await page.locator('[data-card="map"]').click()
+  await page.waitForURL((url) => url.pathname === '/map-corridors/')
+  await hung.close()
+  await page.locator('[data-step="home"]').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Older' })).toBeVisible()
+})
+
 test('a refused storage is named, with a retry', async ({ page }) => {
   await page.addInitScript(() => {
     navigator.storage.getDirectory = () => Promise.reject(new DOMException('denied', 'SecurityError'))

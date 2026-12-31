@@ -3,15 +3,18 @@ import {
   createMetadata,
   CandidateSparedError,
   findCleanupCandidates,
+  forgetOpenedHere,
   isStillCandidate,
   loadCompetitionsIndex,
   loadCompetitionsIndexToShow,
+  rememberOpenedHere,
   removeCompetition,
   renameCompetition,
   saveCompetitionsIndex,
   setActive,
   setDiscipline,
   withFactsFromDisk,
+  withOpenedHere,
 } from '@airq/competitions'
 import type {
   CleanupCandidate,
@@ -101,11 +104,6 @@ export class LandingStorage implements StartPageStorage {
   private competitionsDir: DirectoryHandle | null = null
   /** The last repair the user has not been told about yet; see `takeRecovery`. */
   private recovery: IndexRecovery | null = null
-  /**
-   * Opened on this page while another tab held the list, so the list does not know. It
-   * counts only as long as the list still names `insteadOf`: a later choice wins.
-   */
-  private openedHere: { id: string; insteadOf: string | null } | null = null
 
   /** Open the storage, once. Rejects with a `StorageOpenError` when the browser does not let us. */
   async initialize(): Promise<void> {
@@ -140,13 +138,13 @@ export class LandingStorage implements StartPageStorage {
    * that rejects with `CompetitionsIndexUnavailableError` (STO-N02, SEC-N01).
    */
   async getIndex(): Promise<CompetitionsIndex> {
+    return withOpenedHere(await this.getStoredIndex())
+  }
+
+  /** `getIndex` as it is in the file, without what is open in this tab only. */
+  private async getStoredIndex(): Promise<CompetitionsIndex> {
     await this.initialize()
-    const index = this.noteRecovery(await loadCompetitionsIndexToShow(this.storage!, this.location, withIndexLock))
-    const { openedHere } = this
-    const isOpenHere = openedHere
-      && openedHere.insteadOf === index.activeCompetitionId
-      && index.competitions.some((c) => c.id === openedHere.id)
-    return isOpenHere ? setActive(index, openedHere.id) : index
+    return this.noteRecovery(await loadCompetitionsIndexToShow(this.storage!, this.location, withIndexLock))
   }
 
   /**
@@ -156,7 +154,7 @@ export class LandingStorage implements StartPageStorage {
    */
   private async getIndexForDeletion(): Promise<CompetitionsIndex> {
     await this.initialize()
-    return withIndexLock(() => this.loadIndex())
+    return withOpenedHere(await withIndexLock(() => this.loadIndex()))
   }
 
   /** Read the index, and repair it when needed; the caller holds the index lock. */
@@ -177,13 +175,18 @@ export class LandingStorage implements StartPageStorage {
    * Returns the new list. Read and written under one lock; with a lock around each
    * of the two, a change made by another tab in between would be lost (STO-10). `waitMs`:
    * how long to wait for the lock; see `withIndexLock`.
+   *
+   * What was opened while another tab held the list is written first. Otherwise deleting
+   * the competition the list still named as the open one would choose a third one, instead
+   * of the one the user has open (2026-12-31).
    */
   private async changeIndex(change: (index: CompetitionsIndex) => CompetitionsIndex, waitMs?: number): Promise<CompetitionsIndex> {
     await this.initialize()
     return withIndexLock(async () => {
-      const current = await this.loadIndex()
-      const next = change(current)
-      if (next !== current) await saveCompetitionsIndex(this.storage!, this.location, next)
+      const stored = await this.loadIndex()
+      const next = change(withOpenedHere(stored))
+      if (next !== stored) await saveCompetitionsIndex(this.storage!, this.location, next)
+      forgetOpenedHere() // the list knows by now
       return next
     }, waitMs)
   }
@@ -350,20 +353,18 @@ export class LandingStorage implements StartPageStorage {
   }
 
   /**
-   * Open another competition. While another tab holds the list it is open on this page only:
+   * Open another competition. While another tab holds the list it is open in this tab only:
    * the tools get its id in the address, so the user can work, and a hung tab must not lock
-   * them out of it (2026-12-31).
+   * them out of it (2026-12-31). The next change that gets the lock puts it into the list.
    */
   async setActive(id: string): Promise<void> {
     try {
       await this.changeIndex((index) => setActive(index, id), ACTIVE_WAIT_MS)
-      this.openedHere = null
     } catch (e) {
       if (!isLockBusy(e)) throw e
-      this.openedHere = null // so that the next line sees what the list itself says
-      const shown = await this.getIndex()
-      setActive(shown, id) // throws for one that is not in the list any more
-      this.openedHere = { id, insteadOf: shown.activeCompetitionId }
+      const stored = await this.getStoredIndex()
+      setActive(stored, id) // throws for one that is not in the list any more
+      rememberOpenedHere(stored, id)
     }
   }
 

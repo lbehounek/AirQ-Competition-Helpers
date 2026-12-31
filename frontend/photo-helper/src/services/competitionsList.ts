@@ -19,6 +19,7 @@ import {
 } from '@airq/shared-storage';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
 import { loadCompetitionsIndex, loadCompetitionsIndexToShow, saveCompetitionsIndex, type IndexLocation, type LoadedIndex } from '../../../competitions/src/indexStore';
+import { forgetOpenedHere, rememberOpenedHere, withOpenedHere } from '../../../competitions/src/openedHere';
 import { addCompetition, createMetadata, setActive } from '../../../competitions/src/ops';
 import type { CompetitionMetadata, CompetitionsIndex } from '../types/competition';
 import type { Discipline } from '../utils/parseDiscipline';
@@ -44,7 +45,7 @@ export interface CompetitionsList {
   create(name: string, discipline: Discipline, write: (id: string) => Promise<void>): Promise<CompetitionMetadata>;
   /**
    * Make a listed competition the one opened by default. Rejects for an unknown id, but not
-   * when another tab holds the list: then the default stays as it was.
+   * when another tab holds the list: then it is open in this tab only, see `openedHere.ts`.
    */
   setActive(id: string): Promise<void>;
   /**
@@ -82,13 +83,17 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
     return indexOf(await loadCompetitionsIndexToShow(storage, location, withIndexLock));
   };
 
-  /** Apply `change` to the list, with nobody else reading or writing in between. */
+  /**
+   * Apply `change` to the list, with nobody else reading or writing in between. What this tab
+   * has opened while another one held the list is written with it, see `openedHere.ts`.
+   */
   const change = async (apply: (index: CompetitionsIndex) => CompetitionsIndex, waitMs?: number): Promise<void> => {
     const place = await open();
     await withIndexLock(async () => {
-      const index = await read(place);
-      const next = apply(index);
-      if (next !== index) await saveCompetitionsIndex(place.storage, place.location, next);
+      const stored = await read(place);
+      const next = apply(withOpenedHere(stored));
+      if (next !== stored) await saveCompetitionsIndex(place.storage, place.location, next);
+      forgetOpenedHere(); // the list knows by now
     }, waitMs);
   };
 
@@ -96,9 +101,11 @@ export function createWebList(getStorage: () => Promise<SafeReadStorage> = initS
     load,
     // The competition is read by now and the user waits for it, so not for long; see
     // `ACTIVE_WAIT_MS`. Any other failure, an unknown id above all, rejects.
-    setActive: (id) => change((index) => setActive(index, id), ACTIVE_WAIT_MS).catch((err: unknown) => {
+    setActive: (id) => change((index) => setActive(index, id), ACTIVE_WAIT_MS).catch(async (err: unknown) => {
       if (!isLockBusy(err)) throw err;
-      console.warn('Another tab holds the list; the competition is open, but not noted as the active one:', err);
+      console.warn('Another tab holds the list; the competition is open in this tab only:', err);
+      // For the start page, which would show another one when the user goes back to it.
+      await load().then((stored) => rememberOpenedHere(stored, id), (e: unknown) => console.warn('Not noted either:', e));
     }),
     reportSaved: (id, photoCount) => change((index) => (
       index.competitions.some((c) => c.id === id)
