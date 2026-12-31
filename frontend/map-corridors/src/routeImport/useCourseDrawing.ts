@@ -4,7 +4,7 @@ import type { DisciplineConfig } from '@airq/shared-route-core'
 import { drawingToGeojson, isSameCourse, type CourseDrawing, type SettledDrawing } from '@airq/shared-route-network'
 import type { DrawingModeProps } from '../drawing'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
-import { draftBeside, drawingOfSession, drawingToOpen, isSameDrawing, newDrawingBeside } from './currentCourse'
+import { draftBeside, drawingOfSession, drawingToOpen, isSameDrawing, isSameWork, newDrawingBeside } from './currentCourse'
 import { prepareCourse } from './prepareRoute'
 import type { useCourseChange } from './useCourseChange'
 
@@ -43,13 +43,19 @@ export function useCourseDrawing({
   if (isStale) setOpened(null)
 
   const onDraft = useCallback(async (drawing: CourseDrawing): Promise<boolean> => {
+    const live = getLiveSession()
     // The last search may end just after the course was replaced; its draft is no longer wanted.
-    if (!opened || (getLiveSession()?.geojson ?? null) !== opened.geojson) return true
+    if (!opened || (live?.geojson ?? null) !== opened.geojson) return true
     // Taking every step back leaves nothing to go on with. Beside a line without a start that
     // is an empty drawing: it names that line, so it does not look empty to the storage.
     const untouched = opened.current ?? newDrawingBeside(opened.geojson)
-    return saveDrawingDraft(isSameDrawing(drawing, untouched) ? null : drawing)
-  }, [opened, getLiveSession, saveDrawingDraft])
+    if (!isSameWork(drawing, untouched)) return saveDrawingDraft(drawing)
+    // The way a leg has already, chosen by the user: no change of the course to be used or thrown
+    // away, so it goes right to the drawing of the course. The newest one, because `untouched`
+    // is from the opening and may lack a choice stored since then.
+    const isChoiceNew = opened.current !== null && !isSameDrawing(drawing, live?.drawing ?? opened.current)
+    return isChoiceNew ? saveDrawing(drawing, null) : saveDrawingDraft(null)
+  }, [opened, getLiveSession, saveDrawing, saveDrawingDraft])
 
   /** Use the drawing as the course. Rejects when it cannot be; the drawing then goes on. */
   const onApply = useCallback(async (drawing: SettledDrawing): Promise<void> => {
@@ -58,8 +64,8 @@ export function useCourseDrawing({
       if (!live) throw new Error('No competition is open')
       const current = drawingOfSession(live, config)
       if (current && isSameCourse(drawing, current)) {
-        // The course stays exactly as it is, with its file. Only the rules may be new. What could
-        // not be stored is still in the session and the map says so, as after any other edit.
+        // The course stays exactly as it is, with its file. Only the rules and the legs chosen
+        // by the user may be new. What could not be stored is still in the session and the map says so, as after any other edit.
         const newer = draftBeside(live.drawingDraft, drawing)
         if (!isSameDrawing(drawing, current)) await saveDrawing(drawing, newer)
         else if (live.drawingDraft && !newer) await saveDrawingDraft(null)

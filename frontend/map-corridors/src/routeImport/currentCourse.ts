@@ -30,9 +30,20 @@ export function drawingOfSession(session: Stored, config: DisciplineConfig): Cou
 export const newDrawingBeside = (geojson: CorridorsSession['geojson']): CourseDrawing =>
   (geojson ? { ...EMPTY_DRAWING, course: courseChecksum(geojson) } : EMPTY_DRAWING)
 
-/** Whether two drawings are the same work: they give the same course and are checked against the same rules. */
-export const isSameDrawing = (a: CourseDrawing, b: CourseDrawing): boolean =>
+/**
+ * Whether two drawings are the same work: they give the same course and are checked against the
+ * same rules. Which legs the user has chosen himself does not count: that alone is nothing
+ * unfinished, so it must not make a draft. For storing there is `isSameDrawing`.
+ */
+export const isSameWork = (a: CourseDrawing, b: CourseDrawing): boolean =>
   isSameCourse(a, b) && JSON.stringify(a.rules) === JSON.stringify(b.rules)
+
+/**
+ * Whether two drawings are the same in everything worth storing: the work, and the legs the
+ * user has chosen himself, which a suggestion has to leave alone also the next time.
+ */
+export const isSameDrawing = (a: CourseDrawing, b: CourseDrawing): boolean =>
+  isSameWork(a, b) && a.legs.every(({ chosen }, i) => chosen === b.legs[i].chosen)
 
 /**
  * The stored draft when it holds something else than `used`, the drawing that is being made
@@ -40,7 +51,7 @@ export const isSameDrawing = (a: CourseDrawing, b: CourseDrawing): boolean =>
  * user has gone on, and his steps must not go away with the drawing he has used.
  */
 export const draftBeside = (draft: CourseDrawing | null | undefined, used: CourseDrawing): CourseDrawing | null =>
-  (draft && !isSameDrawing(draft, used) ? draft : null)
+  (draft && !isSameWork(draft, used) ? draft : null)
 
 /** What the drawing opens with: unfinished work first, then the current course, or nothing. */
 export const drawingToOpen = (session: Stored, config: DisciplineConfig): CourseDrawing =>

@@ -7,7 +7,7 @@
 import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  declaredLegs, insertPoint, keepAllStraight, keepStraight, movePoint, pointNames, removePoint, settled, type CourseDrawing, type LngLat, type SettledDrawing,
+  chooseWay, declaredLegs, insertPoint, keepAllStraight, keepStraight, movePoint, pointNames, removePoint, settled, type CourseDrawing, type LngLat, type SettledDrawing,
 } from '@airq/shared-route-network'
 import type { DrawingModeProps } from '../drawing'
 import type { MapProviderView } from '../map/MapProviderView'
@@ -173,6 +173,40 @@ describe('a course from a file, opened for editing', () => {
     expect(now.geojson).toEqual(before.geojson)
     expect(await storedOriginal()).toBe(RED)
     expect(screen.queryByTestId('course-undo')).toBeNull()
+  })
+
+  // Found by a review on 2026-12-31: the choice was forgotten, and a suggestion could replace the leg later.
+  it('keeps that a leg was chosen, at once and without an unfinished change', async () => {
+    await putCompetition(RED)
+    await openApp()
+    const before = await storedSession(), { initial, onDraft, onClose } = await openDrawing()
+    const { along, line } = initial.legs[1]
+    const chosen = chooseWay(initial, 1, { along, points: line })
+    await act(async () => { expect(await onDraft(chosen)).toBe(true) })
+    const now = await storedSession()
+    expect(now.drawing!.legs.map((leg) => leg.chosen)).toEqual(initial.legs.map((_, i) => (i === 1 ? true : undefined)))
+    expect(now.drawingDraft).toBeUndefined()
+    expect(now.geojson).toEqual(before.geojson)
+    expect(await storedOriginal()).toBe(RED)
+
+    // A step and its undo leave the choice where it is, and no unfinished change either.
+    await act(async () => { await onDraft(moved(chosen, 2, 0.01)) })
+    expect((await storedSession()).drawingDraft).toBeDefined()
+    await act(async () => { await onDraft(chosen) })
+    expect((await storedSession()).drawingDraft).toBeUndefined()
+    await act(async () => { onClose() })
+    expect(screen.queryByTestId('course-draft')).toBeNull()
+    expect((await openDrawing()).initial.legs[1].chosen).toBe(true)
+  })
+  it('keeps the choice also when the drawing is used right after it', async () => {
+    await putCompetition(RED)
+    await openApp()
+    const { initial } = await openDrawing(), { along, line } = initial.legs[1]
+    expect((await use(chooseWay(initial, 1, { along, points: line })))()).toBe('done')
+    const now = await storedSession()
+    expect(now.drawing?.legs[1].chosen).toBe(true)
+    expect(now.drawingDraft).toBeUndefined()
+    expect(await storedOriginal()).toBe(RED)
   })
 
   // Found by a review on 2026-12-31: one failed read of the file took it away for good, and a
