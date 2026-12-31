@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
  * For so long at most is the page taken for one that is going away. The user can stop the
  * loading of the next page, which nothing tells this one, and it has to work again then.
  */
-const GOING_MS = 15_000
+export const GOING_MS = 15_000
 
 /**
  * Whether the page is just being replaced by another one. On a slow network it stays on screen

@@ -305,7 +305,7 @@
   },
   "reload": {
     "saving": "Saving your work and reloading the page…",
-    "failed": "Your work could not be saved, so the page was not reloaded."
+    "failed": "The page was not reloaded: your work could not be saved, or the loading stopped."
   },
   "mapToken": {
     "changed": "The Mapbox token has changed. The map uses it once the page is loaded again; your work is saved first.",

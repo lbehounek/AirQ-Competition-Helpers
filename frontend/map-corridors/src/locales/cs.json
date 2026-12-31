@@ -305,7 +305,7 @@
   },
   "reload": {
     "saving": "Ukládám práci a načítám stránku znovu…",
-    "failed": "Práci se nepodařilo uložit, proto stránku nenačítám znovu."
+    "failed": "Stránka se znovu nenačetla: práci se nepodařilo uložit, nebo se načítání zastavilo."
   },
   "mapToken": {
     "changed": "Mapbox token se změnil. Mapa ho použije po novém načtení stránky, rozdělaná práce se předtím uloží.",

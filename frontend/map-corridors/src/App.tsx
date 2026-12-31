@@ -353,7 +353,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   const { isReloading, saveAndReload } = useReload({ save: finishToReload })
   /** From the photo map. The drawing has a place of its own to say that the page stays. */
   const handleReload = useCallback(() => {
-    void saveAndReload().then(isSaved => { if (!isSaved) setSnack({ severity: 'error', text: t('reload.failed') }) })
+    void saveAndReload().then(() => setSnack({ severity: 'error', text: t('reload.failed') }))
   }, [saveAndReload, t])
   /** The dialog for saving the competition to a file is open. */
   const [savingToFile, setSavingToFile] = useState(false)
@@ -703,7 +703,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
         )}
-        <MapTokenNotice onSave={finishToReload} busy={importProgress !== null || routeLoading !== null} />
+        <MapTokenNotice onReload={saveAndReload} busy={importProgress !== null || routeLoading !== null} />
         <MapBanners
           loading={question ? null : routeLoading}
           notice={routeNotice}

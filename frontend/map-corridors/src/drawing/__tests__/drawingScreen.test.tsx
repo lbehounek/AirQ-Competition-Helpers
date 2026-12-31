@@ -421,7 +421,7 @@ describe('map data that do not come', () => {
     clickMap(D)
     expect(rows()).toHaveLength(5)
     await act(async () => end(false))
-    expect(screen.getByText('Práci se nepodařilo uložit, proto stránku nenačítám znovu.')).toBeVisible()
+    expect(screen.getByText('Stránka se znovu nenačetla: práci se nepodařilo uložit, nebo se načítání zastavilo.')).toBeVisible()
     expect(button('Uložit a načíst znovu')).toBeEnabled()
   })
 

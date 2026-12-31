@@ -6,7 +6,7 @@ export const OPENING_TEXTS = {
     why: 'Aplikace byla nejspíš mezitím aktualizována. Rozkreslená trať je uložená.',
     reload: 'Načíst znovu',
     reloading: 'Ukládám…',
-    notSaved: 'Práci se nepodařilo uložit, proto stránku nenačítám znovu.',
+    notSaved: 'Stránka se znovu nenačetla: práci se nepodařilo uložit, nebo se načítání zastavilo.',
     close: 'Zavřít',
   },
   en: {
@@ -15,7 +15,7 @@ export const OPENING_TEXTS = {
     why: 'The app has probably been updated in the meantime. Your unfinished course is saved.',
     reload: 'Reload',
     reloading: 'Saving…',
-    notSaved: 'Your work could not be saved, so the page was not reloaded.',
+    notSaved: 'The page was not reloaded: your work could not be saved, or the loading stopped.',
     close: 'Close',
   },
 }

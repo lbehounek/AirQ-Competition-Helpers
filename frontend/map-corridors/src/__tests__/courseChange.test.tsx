@@ -737,6 +737,30 @@ describe('loading the page anew after an update', () => {
     expect((await storedSession()).markers.map(({ photoId }) => photoId)).toEqual(['pm-late.jpg'])
   })
 
+  const NOT_RELOADED = 'Stránka se znovu nenačetla: práci se nepodařilo uložit, nebo se načítání zastavilo.'
+  // 2026-12-31: the message stayed for ever, the drawing was held and another press did nothing.
+  it.each(['drawing', 'photo map'] as const)('from the %s ends the wait when the user stops it in the browser', async (from) => {
+    const wait = globalThis.setTimeout
+    // The limit for a page that is going away, made short.
+    vi.stubGlobal('setTimeout', (run: () => void, ms?: number) => wait(run, ms === 15_000 ? 60 : ms))
+    await putCompetition(RED)
+    await openApp()
+    if (from === 'drawing') await openDrawing()
+    for (const times of [1, 2]) {
+      let answer: unknown = 'none yet'
+      await act(async () => {
+        if (from === 'drawing') void (latest.drawing!.reload!() as Promise<unknown>).then((given) => { answer = given })
+        else latest.map!.onReload()
+      })
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(times))
+      if (from === 'drawing') await waitFor(() => expect(answer).toBe(false))
+      else {
+        await waitFor(() => expect(screen.queryByTestId('reloading')).toBeNull())
+        expect(await screen.findByText(NOT_RELOADED)).toBeInTheDocument()
+      }
+    }
+  })
+
   it.each(['drawing', 'photo map'] as const)('from the %s stays when the work cannot be saved, and ends the wait', async (from) => {
     await putCompetition(RED)
     await openApp()
@@ -752,7 +776,7 @@ describe('loading the page anew after an update', () => {
     } else {
       await act(async () => { latest.drawing!.onClose() })
       await act(async () => { latest.map!.onReload() })
-      expect(await screen.findByText('Práci se nepodařilo uložit, proto stránku nenačítám znovu.')).toBeInTheDocument()
+      expect(await screen.findByText(NOT_RELOADED)).toBeInTheDocument()
       expect(screen.queryByTestId('reloading')).toBeNull()
     }
     expect(reload).not.toHaveBeenCalled()

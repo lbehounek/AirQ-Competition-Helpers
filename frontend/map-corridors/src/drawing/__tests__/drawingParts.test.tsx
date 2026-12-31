@@ -172,7 +172,7 @@ describe('the way in', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Načíst znovu' }))
     expect(screen.getByRole('button', { name: 'Ukládám…' })).toBeDisabled()
     await act(async () => end(false))
-    expect(screen.getByRole('alert')).toHaveTextContent('Práci se nepodařilo uložit, proto stránku nenačítám znovu.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Stránka se znovu nenačetla: práci se nepodařilo uložit, nebo se načítání zastavilo.')
     expect(screen.getByRole('button', { name: 'Načíst znovu' })).toBeEnabled()
   })
 })

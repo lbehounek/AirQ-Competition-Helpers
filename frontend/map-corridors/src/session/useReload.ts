@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { GOING_MS } from './useGoingAway'
 
 /**
  * Loading the page anew after everything is stored: for the parts of the app and the map data
@@ -12,8 +13,11 @@ export function useReload({ save }: { save: () => Promise<boolean> }) {
   const running = useRef<Promise<boolean> | null>(null)
 
   /**
-   * Resolves false when something could not be stored. The page then stays, and the caller says
-   * so. Never rejects. Pressed again during the wait it gives the same answer.
+   * Resolves only when the page stays, always with false: something could not be stored, or the
+   * page is still here `GOING_MS` after it was to go. The user can stop the loading in the
+   * browser, which nothing tells the page, and the wait must not stay on screen for ever then
+   * (2026-12-31). The caller says so. Never rejects. Pressed again during the wait it gives the
+   * same answer.
    */
   const saveAndReload = useCallback((): Promise<boolean> => {
     running.current ??= (async () => {
@@ -22,13 +26,14 @@ export function useReload({ save }: { save: () => Promise<boolean> }) {
         console.error('[reload] saving failed:', error)
         return false
       })
-      // While the page goes away, the message about it stays.
-      if (isSaved) window.location.reload()
-      else {
-        running.current = null
-        setReloading(false)
+      if (isSaved) {
+        window.location.reload()
+        // While the page goes away, the message about it stays.
+        await new Promise((resolve) => { setTimeout(resolve, GOING_MS) })
       }
-      return isSaved
+      running.current = null
+      setReloading(false)
+      return false
     })()
     return running.current
   }, [save])

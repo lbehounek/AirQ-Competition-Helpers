@@ -33,8 +33,8 @@ export interface DrawingModeProps {
   readData?: ReadCourseData
   /**
    * Stores everything that is not stored yet, waits for running imports, and loads the page
-   * anew. `false` or a rejected promise means that something could not be stored; then the
-   * page stays and the user is told. Without it the page is only loaded anew.
+   * anew. `false` or a rejected promise means that something could not be stored, or that the
+   * loading was stopped; then the page stays and the user is told. Without it the page is only loaded anew.
    */
   reload?: () => unknown
 }
