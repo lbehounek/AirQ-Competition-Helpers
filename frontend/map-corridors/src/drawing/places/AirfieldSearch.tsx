@@ -9,16 +9,15 @@ import ParaglidingIcon from '@mui/icons-material/Paragliding'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import SearchIcon from '@mui/icons-material/Search'
 import { findAirfields, type Airfield, type AirfieldKind, type ReadCourseData } from '@airq/shared-route-network'
-import { FINGER_PX, OVER_MAP, SMALL_MAP, TOUCH } from '../layout'
+import { OVER_MAP } from '../../map/points/overMap'
+import { FINGER_PX, SMALL_MAP, TOUCH } from '../layout'
 import { useTexts } from '../texts'
 import { useAirfields } from '../useAirfields'
+import { airfieldLabel } from './airfieldLabel'
 
 const KIND_ICON: Record<AirfieldKind, ReactElement> = {
   airport: <LocalAirportIcon />, airfield: <FlightTakeoffIcon />, military: <MilitaryTechIcon />, ultralight: <ParaglidingIcon />, strip: <GrassIcon />,
 }
-
-/** What an airfield is called for a person: its name, and its code when it has one. */
-export const airfieldLabel = ({ name, code }: Airfield) => (code ? `${name} (${code})` : name)
 
 interface Props {
   readData: ReadCourseData

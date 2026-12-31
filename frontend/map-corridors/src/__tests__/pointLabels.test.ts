@@ -2,7 +2,7 @@
 // very place it named, and names of near points lay over one another.
 
 import { describe, expect, it } from 'vitest'
-import { DOT_R, offsetOf, placeLabels, type Box, type Named, type Side } from '../points/placeLabels'
+import { DOT_R, offsetOf, placeLabels, type Box, type Named, type Side } from '../map/points/placeLabels'
 
 const named = (id: string, x: number, y: number, towards: Named['towards'] = []): Named => ({ id, x, y, width: 46, height: 22, towards })
 const boxOf = (point: Named, side: Side): Box => {
