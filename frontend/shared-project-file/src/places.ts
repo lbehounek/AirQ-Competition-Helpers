@@ -25,14 +25,15 @@ export interface ProjectLocks {
    * first one writes a competition.
    */
   tryCompetition(id: string, run: () => Promise<void>): Promise<boolean>;
-  withList<T>(run: () => Promise<T>): Promise<T>;
+  /** Rejects when another page keeps the list for longer than `waitMs`, or 10 s when left out. */
+  withList<T>(run: () => Promise<T>, waitMs?: number): Promise<T>;
 }
 
 /**
  * How long the clean-up waits. Not zero: after a reload the browser needs a moment to
  * free the lock of the page that is gone, and that is just when there is work to do.
  */
-const TRY_MS = 1000;
+export const TRY_MS = 1000;
 
 /** `withSessionLock` with a short wait. It has no such form, so the name of its lock is here again. */
 async function trySessionLock(id: string, run: () => Promise<void>): Promise<boolean> {

@@ -15,6 +15,7 @@ import {
   COMPETITIONS_DIR,
   CORRIDORS_DIR,
   SESSION_FILE,
+  TRY_MS,
   defaultLocks,
   existingDir,
   storedList,
@@ -148,7 +149,12 @@ export interface CleanUpOptions {
  * files and its note, and the next start looks again (2026-12-31).
  */
 export async function cleanUpInterruptedOpenings(storage: SafeReadStorage, options: CleanUpOptions = {}): Promise<number> {
-  const { locks = defaultLocks, list = storedList(storage, locks) } = options;
+  const given = options.locks ?? defaultLocks;
+  // It waits for the list while it holds a competition, and nobody can save that one
+  // meanwhile. With the usual 10 s a tab that hung with the list blocked it for as long
+  // (2026-12-31). Whatever is not done in time stays noted for the next start.
+  const locks: ProjectLocks = { ...given, withList: (run) => given.withList(run, TRY_MS) };
+  const { list = storedList(storage, locks) } = options;
   let removed = 0;
   try {
     const { root } = await storage.init();
