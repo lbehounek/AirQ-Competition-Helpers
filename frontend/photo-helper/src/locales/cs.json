@@ -144,8 +144,7 @@
     "title": "Akce",
     "shuffle": {
       "name": "Zamíchat"
-    },
-    "generatePdf": "Vytvořit PDF"
+    }
   },
   "sets": {
     "set1": "Sada 1",
@@ -297,14 +296,6 @@
     "sendToSet2": "Přesunout do sady 2",
     "sendToTP": "Poslat do fotek otočných bodů",
     "sheetFull": "{{sheet}}: není tu volné místo, fotka zůstala v Kandidátech. Přetáhněte ji na fotku, kterou má nahradit, nebo nejdřív na listu uvolněte místo.",
-    "cleanup": {
-      "title": "Smazat nepoužité kandidáty?",
-      "message": "Máte {{count}} kandidátských fotografií, které nejsou v žádné sadě. Smazat je a uvolnit přibližně {{size}} MB úložiště?",
-      "keep": "Ponechat kandidáty",
-      "delete": "Smazat {{count}} kandidátů",
-      "error": "Smazání kandidátů selhalo. Některé soubory mohou stále zabírat úložiště.",
-      "allPromoted": "Nic se nesmazalo (vybraných fotek: {{count}}). Než jste mazání potvrdili, dostaly se na listy, nebo je mapa určila pro druhý typ listů."
-    },
     "handoff": {
       "unavailable": "Synchronizace s mapou není k dispozici — výběry provedené v mapě se zde neobjeví, dokud nebude úložiště obnoveno."
     }
@@ -326,9 +317,7 @@
     "otherPoint": "Podle názvu na mapě patří k jinému bodu:",
     "placeOfPoint": "{{sheet}}, {{position}}. fotka: {{name}} patří k {{named}}, vytiskne se {{label}}",
     "place": "{{sheet}}, {{position}}. fotka: {{name}} (vytiskne se {{label}})",
-    "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}",
-    "back": "Zpět",
-    "exportAnyway": "Exportovat i tak"
+    "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}"
   },
   "turningWaiting": {
     "message": "Na stránku otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají v Kandidátech a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
@@ -338,8 +327,6 @@
     "removed": "Některé fotky jste odebrali z traťového listu a na mapě jsou teď označené jako otočné body. Počet: {{count}}. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list otočných bodů.",
     "unreadable": "Obrázek těchto otočných bodů z mapy se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
     "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
-    "back": "Zpět",
-    "exportAnyway": "Exportovat i tak",
     "titleUnmarked": "Na listu jsou fotky, které na mapě nejsou otočné body",
     "unmarked": "Tyto fotky už na mapě nejsou označené jako otočné body, ale v PDF budou mít jejich popisky:",
     "unmarkedHint": "Pokud na list nepatří, odeberte je z něj nebo je přetáhněte do Kandidátů."
@@ -351,9 +338,7 @@
     "inTray": "Čekají v Kandidátech. Přetáhněte je odtud na list, nebo je tam smažte:",
     "onTurningSheets": "Leží na listech otočných bodů. Přetáhněte je odtud do Kandidátů a pak na traťový list:",
     "removed": "Odebrali jste je z listu otočných bodů. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list:",
-    "unreadable": "Jejich obrázek se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
-    "back": "Zpět",
-    "exportAnyway": "Exportovat i tak"
+    "unreadable": "Jejich obrázek se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:"
   },
   "mapChanges": {
     "title": "Fotky na listech se změnily podle mapy",
@@ -401,7 +386,34 @@
       "readingMap": "Načítám údaje z mapy…",
       "rendering": "Vykresluji fotku {{done}} z {{total}}…",
       "composing": "Sestavuji PDF…",
-      "saving": "Ukládám…"
+      "saving": "Ukládám…",
+      "preparing": "Připravuji PDF…"
+    },
+    "button": {
+      "track": {
+        "one": "PDF: fotky trati ({{count}} list)",
+        "few": "PDF: fotky trati ({{count}} listy)",
+        "other": "PDF: fotky trati ({{count}} listů)"
+      },
+      "turningpoint": {
+        "one": "PDF: otočné body ({{count}} list)",
+        "few": "PDF: otočné body ({{count}} listy)",
+        "other": "PDF: otočné body ({{count}} listů)"
+      }
+    },
+    "buttonEmpty": {
+      "track": "PDF: fotky trati",
+      "turningpoint": "PDF: otočné body"
+    },
+    "noPhotos": "Na listech ještě nejsou fotky.",
+    "done": "PDF je hotové: {{name}}",
+    "onlyThisKind": {
+      "track": "Obsahuje jen fotky trati. Otočné body mají vlastní PDF.",
+      "turningpoint": "Obsahuje jen otočné body. Fotky trati mají vlastní PDF."
+    },
+    "file": {
+      "track": "fotky-trati",
+      "turningPoint": "otocne-body"
     }
   },
   "startup": {
@@ -435,5 +447,23 @@
     "body": "Něco se nepodařilo uložit a zůstalo to jen v paměti. Když teď odejdete, přijdete o to.",
     "stay": "Zůstat v editoru",
     "leave": "Odejít bez uložení"
+  },
+  "pdfCheck": {
+    "title": "Než vytvoříte PDF",
+    "fix": "Doplnit",
+    "correct": "Opravit",
+    "exportAnyway": "Vytvořit i tak",
+    "tray": {
+      "one": "V Kandidátech zůstala {{count}} fotka, v PDF nebude",
+      "few": "V Kandidátech zůstaly {{count}} fotky, v PDF nebudou",
+      "other": "V Kandidátech zůstalo {{count}} fotek, v PDF nebudou"
+    },
+    "freeCells": {
+      "one": "{{first}} má {{count}} prázdné místo, i když {{second}} už má fotky",
+      "few": "{{first}} má {{count}} prázdná místa, i když {{second}} už má fotky",
+      "other": "{{first}} má {{count}} prázdných míst, i když {{second}} už má fotky"
+    },
+    "titles": "V názvu listu zůstalo TPX, tak se i vytiskne",
+    "titleOf": "{{sheet}}: {{title}}"
   }
 }

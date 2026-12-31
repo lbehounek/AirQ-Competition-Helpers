@@ -341,9 +341,20 @@ sheets and you can choose letters or numbers. Turning-point sheets are always SP
 
 ### 4.2 Edit a photo
 
-Click a slot to edit: **brightness, contrast, sharpness, white balance**, plus
-crop/zoom/pan. Labels (TP numbers / letters) are burned into the print at a
-size tuned per discipline. Adjustments are non-destructive and persist.
+Click a photo. It opens over the whole window: the photo as large as possible, with all
+settings beside it (below it on a phone). Adjust the **label corner, zoom, brightness,
+contrast, sharpness, white balance and the circle**; drag the photo to move it in its frame.
+
+- Set a value with the slider, with − and +, or click the number and type it.
+- **Previous** and **next** are the large arrows at the photo, or the arrow keys. While a
+  slider is selected, the arrow keys change only its value.
+- **Apply to all** sets the value on all photos of the sheets and says on how many.
+- The round arrow at a setting returns that setting only; **Reset this photo** at the
+  bottom returns all edits of the open photo.
+
+Labels (TP numbers / letters) are burned into the print at a size tuned per discipline. They
+are white with a dark outline, so that they can be read on a bright photo too, and look the
+same on the screen and in the PDF. Adjustments are non-destructive and persist.
 
 ### 4.3 "No photo" placeholders
 
@@ -365,37 +376,49 @@ round too.
 
 ### 4.5 Export the PDF
 
-Click **Export PDF**. The grids print at the chosen layout (portrait/landscape)
-with Czech characters supported. If any photo's image data is missing, the export
-shows a clear, actionable message (re-import or remove the affected cells) rather
-than a raw error.
+The button under the sheets says what it prints: **PDF: track photos (2 sheets)**. Track photos
+and turning points are two PDFs. When you have photos of both, there is a second button, for
+example **PDF: turning points (1 sheet)**; it switches to its sheets first and then prints them.
+
+The grids print at the chosen layout (portrait/landscape) with Czech characters supported. When
+the PDF is ready, the editor shows the name of the file under the button. If any photo's image
+data is missing, the export shows a clear, actionable message (re-import or remove the affected
+cells) rather than a raw error.
 
 Right before the export the editor reads the map again. If that changes something on the
 sheets, the PDF is not made yet: compare the listed changes with the sheets, click
 **Checked** and export again. The PDF also waits while photos you have just added are being
 checked and saved.
 
-**Track photos:** the editor asks when a track photo chosen on the map is missing on the
-sheets, because it waits in **Candidates** or lies on a turning-point sheet. Then it checks
-the labels. A list of photos appears when:
+**One check before the PDF.** When something would be missing or would not match, the editor
+lists it all at once in **Before you create the PDF**. Choose **Add them** (or **Correct it**)
+to go back to the photos, or **Create anyway**. It lists:
 
+- photos left in **Candidates** that the PDF will not have,
+- empty cells in the first set although the second one already has photos you added yourself,
+- a sheet title that still says **TPX**.
+
+These three may be on purpose, so after **Create anyway** it does not ask about them again until
+they change. It asks about anything that contradicts the map before every PDF.
+
+For **track photos**:
+
+- a track photo chosen on the map is missing on the sheets, because it waits in
+  **Candidates** or lies on a turning-point sheet,
 - a label is on more than one photo, or a photo has none,
 - a label from the map is not in the answer sheet of this discipline,
 - a photo on a track sheet is a turning-point photo on the map, so the answer sheet has
   no distance for it,
 - a photo added in the editor would print the label of a marker on the map.
 
-**Go back** and fix the labels in Photo Placement, or choose **Export anyway**.
+Labels are fixed in Photo Placement.
 
-**Turning-point photos:** the editor asks when a photo marked on the map as a turning point
-is missing on the sheet, because it still waits in **Candidates** or lies on a track sheet.
-It also asks when a photo on the sheet is no longer a turning point on the map, or is not
-chosen there any more, and lists such photos.
-Choose **Go back**, or **Export anyway** when you left it out on purpose.
+For **turning-point photos**:
 
-**After the export** the editor offers to delete the candidates you have not used. Photos
-from the map that belong to the other kind of sheets are not counted: they wait for their
-own PDF.
+- a photo marked on the map as a turning point is missing on the sheet, because it still
+  waits in **Candidates** or lies on a track sheet,
+- a photo on the sheet is no longer a turning point on the map, or is not chosen there,
+- a photo would be printed with another label than its name says.
 
 If the map cannot be read, the PDF is still made from what the editor read last. A warning
 then says what to check.
@@ -497,8 +520,8 @@ browser may delete its data after some time, the file stays with you.
 | *"Competition not found"* or *"could not be read"* instead of the editor | Click **Retry**. If it stays, click the competition on the left of the top bar and open it from the start page. Nothing is deleted or replaced by an empty competition. |
 | A warning says a set holds more photos than its page has cells | An older version could overfill a set. Remove photos or drag them to **Candidates** until as many are left as the warning says (10, or 9 for turning points in Precision); PDF export is blocked until then so that no photo goes missing. |
 | *"The photos from set 2 were returned to Candidates"* | Precision has only one set, and photos in set 2 were neither visible nor printed. They are now in **Candidates** with their edits; drag onto the sheet those that belong there. |
-| *"A turning-point page takes at most 9 photos …"* (10 in Rally), or the question *"Photos from the map are missing on the sheet"* before the PDF | More photos are marked as turning points on the map than fit on the sheet, and the last photo on the sheet would be printed as FP. Swap the photos, or remove the turning-point mark of the extra ones on the map and return to the editor. The question also comes when a turning-point photo lies on a track sheet: drag it to Candidates and then onto the turning-point sheet. |
-| *"Track photos from the map are missing on the sheets"* before the PDF | Some photos chosen on the map as track photos are on no track sheet, mostly because they did not fit. The question says where they are. Drag them onto a sheet, or delete in Candidates those you do not want to print. |
+| *"A turning-point page takes at most 9 photos …"* (10 in Rally), or *"Photos from the map are missing on the sheet"* in *"Before you create the PDF"* | More photos are marked as turning points on the map than fit on the sheet, and the last photo on the sheet would be printed as FP. Swap the photos, or remove the turning-point mark of the extra ones on the map and return to the editor. The question also comes when a turning-point photo lies on a track sheet: drag it to Candidates and then onto the turning-point sheet. |
+| *"Track photos from the map are missing on the sheets"* in *"Before you create the PDF"* | Some photos chosen on the map as track photos are on no track sheet, mostly because they did not fit. The question says where they are. Drag them onto a sheet, or delete in Candidates those you do not want to print. |
 | *"The photos on the sheets have changed to match the map"* and the PDF is not created | Something was changed on the map in the meantime. Compare the listed changes with the sheets and click **Checked**, then export again. |
 | *"The PDF was not created yet: the photos on the sheets have changed meanwhile"* | The sheets changed while the PDF was being prepared, for example because photos you had added got on them. Check them and export again. |
 | A photo chosen on the map is missing in the editor | You may have removed it there. Look at the line with removed photos under **Candidates** and click **Return to Candidates**. |

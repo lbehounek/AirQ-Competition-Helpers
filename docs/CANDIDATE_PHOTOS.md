@@ -343,13 +343,9 @@ Candidates can return it with its crop and adjustments.
   there without a word, and the photo before it was printed as FP. A photo deleted in
   Candidates was removed as what the map says it is, except when it had been taken off a
   sheet of the kind on screen: that is the same decision in two steps.
-- **The clean-up after a PDF leaves the photos of the other kind alone** (`unusedAfterPdf`,
-  2026-12-30). A turning point waiting in Candidates is not unused after the track PDF, its
-  own PDF is still to come. The offer used to count it, and the deletion was remembered as a
-  decision about the turning points: no message, no question, and the photo before it was
-  printed as FP. Whether a photo is of the other kind is asked again after the click,
-  because a sync may have changed it while the question was open. Deleting such a photo in
-  Candidates one by one is still the user's decision.
+- **A photo of the other kind is not mentioned before a PDF** (`trayWithoutOtherKind`): a
+  turning point waiting in Candidates is not missing in the track PDF, its own PDF is still
+  to come.
 - The sync itself takes photos out of Candidates by `dropUnsentCandidate`, which is not
   a removal by the user.
 
@@ -566,8 +562,8 @@ photo; the grid, the edit dialog and the PDF only show its result.
 
 **What the export button does, in this order** (`handleGeneratePDF` in `AppApi.tsx`).
 Everything after step 1 looks at the session as it is AFTER the sync, never at the
-one on screen when the button was clicked. Each kind of sheet gets at most two
-questions, one after the other.
+one on screen when the button was clicked. There is one question at most, with everything
+in it (`PdfCheckDialog`, 2026-12-31); until then up to two dialogs followed each other.
 
 1. Read `map-picks.json` once more (`useMapPicksSync`). If another tab took the competition
    over meanwhile, stop: this page shows only that (`docs/PERSISTENCE.md`).
@@ -577,14 +573,28 @@ questions, one after the other.
    refuses when the user himself changed the sheets while the map was being read, also by
    photos added before and placed only now. With letters from the map the order of its
    photos is free; the letters of photos added in the editor are compared.
-4. Turning-point sheets: ask when a photo that the map marks as a turning point is
-   not on them, or one it does not mark is, see "Turning points that do not fit are announced".
-5. Track sheets: ask when a track photo of the map is on no track sheet, see "Track photos
-   that are on no sheet are announced too".
-6. Ask about the labels (`utils/findLabelProblems.ts`), see below.
+4. Put the check together (`utils/checkBeforePdf.ts`) and ask once if it found anything that
+   the user has not agreed to.
+   - Turning-point sheets: a photo that the map marks as a turning point is
+     not on them, or one it does not mark is, see "Turning points that do not fit are announced".
+   - Track sheets: a track photo of the map is on no track sheet, see "Track photos
+     that are on no sheet are announced too".
+   - Labels (`utils/findLabelProblems.ts`), see below.
+   - Notes: other photos left in Candidates, except rejected ones, those the user took off a
+     sheet of this kind and those meant for the other kind; empty cells on the first sheet
+     although the second has photos added in the editor (when the map split them, the gap is
+     its decision); "TPX" in the title of a sheet that is printed.
 
-"Export anyway" starts again from step 1 and passes only if the list the user agreed
-to is still the same. If the file cannot be read, the PDF is made and a warning says so.
+"Create anyway" starts again from step 1 and passes only if nothing has been added to what
+the user agreed to (`keysOfCheck`, `needsAnswer`). The labels count as a whole: another list
+asks again. The notes may be on purpose, so the agreement to them holds until the page is
+loaded again or they change; everything else is asked before each PDF. The question closes by
+itself when a sync has solved it. If the file cannot be read, the PDF is made and the message
+about it says so.
+
+**Two kinds, two PDFs** (2026-12-31): `PdfPanel` names the kind and the number of sheets on
+each button. The button of the kind that is not on screen switches the mode first and exports
+once the sheets are shown, so that the check speaks about what the user sees.
 
 **Check of the labels, turning points** (2026-12-30): a photo printed with another label
 than its name on the map asks for (`TP4` printed as TP5). Labels go by the place, so a
@@ -609,17 +619,10 @@ the map without a letter the answer sheet has a line for. A dialog lists them an
 offers to go back or to export anyway. Photos added in the editor are not
 reported: they were never on the map, so nobody expects them in the answer sheet.
 
-Post-export, if the export succeeds and the tray is non-empty:
-
-```
-Dialog: "Delete N unused candidate photos?"
-Body:   "You have N candidate photos that aren't in the final set.
-         Removing them frees ~NN MB and keeps storage tidy."
-Buttons: [Keep candidates]  [Delete N candidates]
-```
-
-Estimate ~3 MB per photo. Dialog dismisses if the user closes the PDF preview without
-acting.
+**After the export** the message under the button says the name of the file. The offer to
+delete unused candidates that used to come here was removed on 2026-12-31: it was the only
+thing said after an export, with a red main button, and nothing said that the PDF was ready.
+Candidates are deleted one by one in the tray, or with the whole competition.
 
 ---
 

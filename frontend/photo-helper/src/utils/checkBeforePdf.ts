@@ -1,0 +1,129 @@
+import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
+import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import { findLabelProblems, type LabelCheckInput, type LabelProblems } from './findLabelProblems';
+import { allWaitingTrack, findWaitingTrackPhotos, type WaitingTrackPhotos } from './findWaitingTrackPhotos';
+import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './findWaitingTurningPhotos';
+import { getGridCapacity } from './getGridCapacity';
+import { trayWithoutOtherKind } from './mapWaiting';
+
+/** Free cells on the first sheet although the second one is in use. */
+export interface FreeCells {
+  count: number;
+}
+
+/** A title that still has the placeholder in it. */
+export interface UnfinishedTitle {
+  setKey: 'set1' | 'set2';
+  title: string;
+}
+
+/**
+ * Everything the user is asked about before a PDF, in one question.
+ *
+ * Two weights. `turning`, `track` and `labels` are contradictions between the sheets and
+ * the map or the answer sheet: they are asked before every PDF. `tray`, `freeCells` and
+ * `titles` may well be on purpose, so once accepted they are not asked again until they
+ * change; a question that always comes is a question that is clicked away.
+ */
+export interface PdfCheck {
+  /** Turning points that are missing or that the map does not know; null = nothing. */
+  turning: WaitingTurningPhotos | null;
+  /** Track photos of the map that are missing; null = nothing. */
+  track: WaitingTrackPhotos | null;
+  labels: LabelProblems | null;
+  /** Other photos in Candidates that this PDF will not have. */
+  tray: ApiPhoto[];
+  freeCells: FreeCells | null;
+  titles: UnfinishedTitle[];
+}
+
+/** What stands in a new competition for the point where the route is split. */
+const TITLE_PLACEHOLDER = /\bTPX\b/i;
+
+/** Ids of all photos the part about turning points is about. */
+const questionedTurning = ({ ids, onTrackSheets, removed, unreadable, unmarked }: WaitingTurningPhotos): string[] =>
+  [...ids, ...onTrackSheets, ...removed, ...unreadable.map(p => p.id), ...unmarked];
+
+/**
+ * Photos in Candidates that nobody has decided about: neither put aside by hand (marked
+ * as rejected, or a photo of the map taken off a sheet of this kind), nor listed already
+ * as missing, nor meant for the other kind of sheet, whose PDF is still to come.
+ */
+function leftInTray(session: ApiPhotoSession, listed: ReadonlySet<string>): ApiPhoto[] {
+  return trayWithoutOtherKind(session, session.mode)
+    .filter(p => p.flag !== 'reject' && p.keptOff !== session.mode && !listed.has(p.id));
+}
+
+/**
+ * Empty cells in the middle of the printed route. Cells after the last photo are normal;
+ * the first sheet followed by a used second one is where a photo was probably forgotten.
+ * When the map has split the photos between the sheets, the gap is its decision.
+ */
+function findFreeCells(session: ApiPhotoSession, isPrecision: boolean): FreeCells | null {
+  if (isPrecision) return null; // Has one sheet only.
+  const { set1, set2 } = session.sets;
+  const splitByHand = set2.photos.some(p => !p.id.startsWith(PM_PHOTO_ID_PREFIX));
+  const count = getGridCapacity(session, isPrecision) - set1.photos.length;
+  return splitByHand && count > 0 ? { count } : null;
+}
+
+/** The whole check of `session` as it would be printed now; `input` is what its labels come from. */
+export function checkBeforePdf(session: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput): PdfCheck {
+  const turningPoints = session.mode === 'turningpoint';
+  const turning = turningPoints ? findWaitingTurningPhotos(session, isPrecision) : null;
+  const track = turningPoints ? null : findWaitingTrackPhotos(session, isPrecision);
+  const turningIds = turning ? questionedTurning(turning) : [];
+  const trackIds = track ? allWaitingTrack(track).map(p => p.id) : [];
+  return {
+    turning: turningIds.length > 0 ? turning : null,
+    track: trackIds.length > 0 ? track : null,
+    labels: findLabelProblems(input),
+    tray: leftInTray(session, new Set([...turningIds, ...trackIds])),
+    freeCells: findFreeCells(session, isPrecision),
+    // An empty sheet is not printed, and precision has no second one.
+    titles: (isPrecision ? ['set1'] as const : ['set1', 'set2'] as const)
+      .filter(key => session.sets[key].photos.length > 0 && TITLE_PLACEHOLDER.test(session.sets[key].title))
+      .map(setKey => ({ setKey, title: session.sets[setKey].title })),
+  };
+}
+
+/**
+ * One key per thing in the check. An answer agrees to these keys and nothing beyond them,
+ * so whatever turns up later is asked about again.
+ * `notes` are the keys that stay agreed to for the next PDF, `warnings` the others.
+ */
+export function keysOfCheck(check: PdfCheck, session: Pick<ApiPhotoSession, 'id' | 'mode'>): { warnings: string[]; notes: string[] } {
+  const note = (what: string) => `${session.id}/${session.mode}/${what}`;
+  return {
+    warnings: [
+      ...(check.turning ? questionedTurning(check.turning).map(id => `turning/${id}`) : []),
+      ...(check.track ? allWaitingTrack(check.track).map(p => `track/${p.id}`) : []),
+      // As a whole: agreed to a list of labels that is no longer the same, ask again. Plain
+      // data built by one function, so the order of its keys is always the same.
+      ...(check.labels ? [`labels/${JSON.stringify(check.labels)}`] : []),
+    ],
+    notes: [
+      // Whoever agreed that a photo of the map stays in Candidates has agreed to the photo:
+      // when the map stops sending it, it is an ordinary one there and no news.
+      ...[...check.tray.map(p => p.id), ...(check.turning?.ids ?? []), ...(check.track?.inTray ?? []).map(p => p.id)]
+        .map(id => note(`tray/${id}`)),
+      ...(check.freeCells ? [note(`free/${check.freeCells.count}`)] : []),
+      ...check.titles.map(({ setKey, title }) => note(`title/${setKey}/${title}`)),
+    ],
+  };
+}
+
+/** Whether something in the check is not among what the user has agreed to. */
+export function needsAnswer(keys: ReturnType<typeof keysOfCheck>, agreed: ReadonlySet<string>): boolean {
+  return [...keys.warnings, ...keys.notes].some(key => !agreed.has(key));
+}
+
+/** Where "Add them" leads: to Candidates when something waits there, else to the sheets. */
+export function placeToFix({ turning, track, tray }: PdfCheck): 'tray' | 'sheets' {
+  return tray.length > 0 || Boolean(track?.inTray.length) || Boolean(turning?.ids.length) ? 'tray' : 'sheets';
+}
+
+/** True when nothing is missing and the user can only correct what is on the sheets. */
+export const isOnlyToCorrect = ({ turning, track, tray, freeCells }: PdfCheck): boolean =>
+  track === null && tray.length === 0 && freeCells === null
+  && (turning === null || turning.ids.length + turning.onTrackSheets.length + turning.removed.length + turning.unreadable.length === 0);

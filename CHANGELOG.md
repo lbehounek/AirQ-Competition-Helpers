@@ -30,6 +30,16 @@ new desktop release.
   competition is created. The tour of the old start page is gone.
 - **Windows app:** the question before a delete names the last change and the number of
   photos, so that competitions of the same name can be told apart.
+- **The photo opens over the whole window.** It is as large as the window allows, all settings
+  are in one column beside it (below it on a phone), and the arrows to the previous and next
+  photo are always in sight. "Apply to all" says on how many photos the value was set, and the
+  red "Reset all" is a quiet "Reset this photo".
+- **One check before the PDF** instead of several questions in a row. It also lists photos left
+  in Candidates, empty cells on the first sheet and a title that still says "TPX".
+- **The PDF button says what it prints**, for example "PDF: track photos (2 sheets)", and the
+  turning points have a button of their own next to it. When the PDF is ready, its name is
+  shown. The offer to delete unused photos after an export is gone, and Czech PDF files have
+  Czech names.
 - **Web version only:** competitions are created, renamed and deleted on the start
   page only; the Photo Editor no longer has its own second set of these controls.
 
@@ -56,6 +66,11 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Labels are readable on bright photos:** the white letter has a dark outline, on the
+  screen, in the photo dialog and in the PDF. "No photo" cells are printed with their label;
+  it was missing in the PDF.
+- **An arrow key on a slider in the photo dialog** changed the value and also went to the next
+  photo, so a few presses edited a row of photos.
 - **Leaving Photo Placement while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it,
   and it stays when a file was refused, so that the message can be read.

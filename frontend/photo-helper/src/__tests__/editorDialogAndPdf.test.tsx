@@ -18,6 +18,8 @@ import { competitionService } from '../services/competitionService';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
+import { exportAnyway, goBackToFix, pdfButton, pdfQuestion } from './support/pdfExport';
+import { DRAG_PAYLOAD_MIME, serializeDragPayload } from '../utils/dragPayload';
 import { OpfsLikeStorage, installBlobUrls, makeImageFile, openAllGates } from './support/opfsLikeStorage';
 
 let storage: OpfsLikeStorage;
@@ -187,5 +189,113 @@ describe('3, 8, 19. the photo dialog (2026-12-31)', () => {
     await openPhoto(0);
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Obnovit tuto fotku' }));
     await waitFor(async () => expect((await onDisk(dir)).sets.set1.photos.map(p => [p.canvasState.brightness, p.canvasState.scale])).toEqual([[0, 1], [30, 1.5]]));
+  });
+});
+
+/** `id:label` of everything the last PDF was asked to print. */
+const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2)
+  .flatMap(set => (set as Sets['set1']).photos.map(p => `${p.id}:${p.label}`));
+const clickPdf = () => fireEvent.click(pdfButton());
+const pdfMade = (times = 1) => waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(times));
+
+describe('4. one question before the PDF, one message after it (2026-12-31)', () => {
+  it('says together what waits in Candidates, which cells are free and that a title says TPX', async () => {
+    await open({ track: sheets(photos('a', 5), photos('b', 9), ['SP - TPX', 'TPX - FP']), tray: photos('t', 2) });
+    clickPdf();
+    const dialog = await pdfQuestion(
+      'V Kandidátech zůstaly 2 fotky, v PDF nebudou', 't0.jpg', 't1.jpg',
+      'Sada 1 má 4 prázdná místa, i když Sada 2 už má fotky',
+      cs.pdfCheck.titles, 'Sada 1: SP - TPX', 'Sada 2: TPX - FP',
+    );
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(generatePDF).not.toHaveBeenCalled();
+    // Enter must not print it.
+    expect(within(dialog).getByRole('button', { name: cs.pdfCheck.fix })).toHaveFocus();
+    await goBackToFix();
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('agreed to once, the same is not asked again, but a change is', async () => {
+    await open({ track: sheets(photos('a', 2)), tray: photos('t', 1) });
+    clickPdf();
+    await exportAnyway();
+    await pdfMade();
+    await screen.findByTestId('pdf-finished');
+    clickPdf();
+    await pdfMade(2);
+    // One more photo goes back to Candidates.
+    const payload = serializeDragPayload({ kind: 'slot', setKey: 'set1', photoId: 'a1', index: 1 });
+    fireEvent.drop(document.querySelector('[data-tour="tray"]')!.firstElementChild!, {
+      dataTransfer: { types: [DRAG_PAYLOAD_MIME], getData: () => payload, files: [], items: [] },
+    });
+    await screen.findByTestId('candidate-thumb-a1');
+    await waitFor(() => expect(pdfButton()).toBeEnabled());
+    clickPdf();
+    await pdfQuestion('a1.jpg');
+    expect(generatePDF).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, Stored]>([
+    ['a full first sheet and a used second one', { track: sheets(photos('a', 9), photos('b', 2)) }],
+    ['free cells after the last photo', { track: sheets(photos('a', 4)) }],
+    ['a photo marked as rejected', { track: sheets(photos('a', 1)), tray: [photo('t0', { flag: 'reject' })] }],
+    ['TPX on a sheet that is not printed', { track: sheets(photos('a', 1), [], ['SP - TP5', 'TPX - FP']) }],
+    ['what precision keeps on a second sheet', { discipline: 'precision', track: sheets(photos('a', 1), [], ['SP - FP', 'TPX - FP']) }],
+  ])('does not ask about %s', async (_name, stored) => {
+    await open(stored);
+    clickPdf();
+    await pdfMade();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says that the PDF is ready and its name, and offers to delete nothing', async () => {
+    await open({ track: sheets(photos('a', 2)), tray: photos('t', 3) });
+    clickPdf();
+    await exportAnyway();
+    expect(await screen.findByTestId('pdf-finished')).toHaveTextContent('PDF je hotové: fotky-trati-pohar.pdf');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/Smazat nepoužité/)).toBeNull();
+    fireEvent.click(within(screen.getByTestId('pdf-finished')).getByRole('button', { name: cs.common.close }));
+    expect(screen.queryByTestId('pdf-finished')).toBeNull();
+  });
+
+  it('says nothing when the user closed the window for saving', async () => {
+    generatePDF.mockResolvedValue(null);
+    await open({ track: sheets(photos('a', 2)) });
+    clickPdf();
+    await pdfMade();
+    await waitFor(() => expect(pdfButton()).toBeEnabled());
+    expect(screen.queryByTestId('pdf-finished')).toBeNull();
+  });
+});
+
+describe('13. the button says what it prints, and the other half is offered (2026-12-31)', () => {
+  it('names the kind and the number of sheets, and prints the other kind after showing it', async () => {
+    const dir = await open({ track: sheets(photos('a', 9), photos('b', 1)), turning: sheets(photos('o', 3), [], ['', '']) });
+    expect(pdfButton()).toHaveTextContent(/^PDF: fotky trati \(2 listy\)$/);
+    clickPdf();
+    expect(await screen.findByTestId('pdf-finished')).toHaveTextContent('Otočné body mají vlastní PDF.');
+
+    const other = screen.getByTestId('pdf-other-kind');
+    expect(other).toHaveTextContent(/^PDF: otočné body \(1 list\)$/);
+    fireEvent.click(other);
+    await pdfMade(2);
+    expect(printed()).toEqual(['o0:SP', 'o1:TP1', 'o2:FP']);
+    expect(generatePDF.mock.calls[1][7]).toBe('turningpoint');
+    expect(pdfButton()).toHaveTextContent(/^PDF: otočné body \(1 list\)$/);
+    expect((await onDisk(dir)).mode).toBe('turningpoint');
+  });
+
+  it('offers no second button without photos of the other kind, and counts one sheet for precision', async () => {
+    await open({ discipline: 'precision', track: sheets(photos('a', 2), photos('b', 2), ['SP - FP', '']) });
+    expect(pdfButton()).toHaveTextContent(/^PDF: fotky trati \(1 list\)$/);
+    expect(screen.queryByTestId('pdf-other-kind')).toBeNull();
+  });
+
+  it('with nothing on the sheets it says why it does not work', async () => {
+    await open({ turning: sheets(photos('o', 1)) });
+    expect(pdfButton()).toBeDisabled();
+    expect(screen.getByText(cs.pdf.noPhotos)).toBeInTheDocument();
+    expect(screen.getByTestId('pdf-other-kind')).toBeEnabled();
   });
 });

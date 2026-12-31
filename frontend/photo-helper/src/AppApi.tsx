@@ -13,20 +13,11 @@ import {
   useMediaQuery,
   useTheme,
   Link,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
   Snackbar,
-  LinearProgress
 } from '@mui/material';
 import {
   FlightTakeoff,
   Close,
-  DeleteOutlined,
-  PhotoLibrary,
-  PictureAsPdf,
   Refresh,
   Shuffle,
 } from '@mui/icons-material';
@@ -42,7 +33,7 @@ import type { RefusedFile } from './photoImport/checkPhotoFiles';
 import { SaveProjectDialog } from '@airq/shared-project-file/screens';
 import { ShellBar, TourOffer, type ShellLocale, type ShellSaveStatus, type ShellStep } from '@airq/shared-shell';
 import { countBucket, saveFailureReporter, track, type TourStart, type UsageEvents } from '@airq/shared-usage';
-import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
+import { reportLeaveChoice, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { getLabelingMode } from '@airq/shared-discipline';
@@ -60,9 +51,9 @@ import { ImportPhotosControl } from './components/ImportPhotosControl';
 import { PhotoImportMessage } from './components/PhotoImportMessage';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
-import { LabelCheckDialog } from './components/LabelCheckDialog';
-import { WaitingTurningDialog } from './components/WaitingTurningDialog';
-import { WaitingTrackAlert, WaitingTrackDialog } from './components/WaitingTrackPhotos';
+import { PdfCheckDialog } from './components/PdfCheckDialog';
+import { PdfPanel, type FinishedPdf } from './components/PdfPanel';
+import { WaitingTrackAlert } from './components/WaitingTrackAlert';
 import { StartupScreen } from './components/StartupScreen';
 import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
@@ -74,16 +65,17 @@ import { resolveDiscipline } from './utils/parseDiscipline';
 import type { Discipline } from './utils/parseDiscipline';
 import { buildPdfSets } from './utils/buildPdfSets';
 import { computeSheetLabels, isMapPhoto, type SheetLabels } from './utils/sheetLabels';
-import { findLabelProblems, sameLabelProblems, type LabelCheckInput, type LabelProblems } from './utils/findLabelProblems';
+import type { LabelCheckInput } from './utils/findLabelProblems';
+import { checkBeforePdf, keysOfCheck, needsAnswer, placeToFix } from './utils/checkBeforePdf';
 import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
-import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
-import { allWaitingTrack, findWaitingTrackPhotos } from './utils/findWaitingTrackPhotos';
+import { findWaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
+import { findWaitingTrackPhotos } from './utils/findWaitingTrackPhotos';
 import { blockedMapMoves, removedMapPhotos } from './utils/mapSyncRules';
 import { findPhoto } from './utils/candidateTransitions';
-import { removedAs, unusedAfterPdf } from './utils/mapWaiting';
+import { removedAs } from './utils/mapWaiting';
 import { printedSheets, samePrinted } from './utils/mapChanges';
 import { useMapChanges } from './hooks/useMapChanges';
 import { MapChangesNotice } from './components/MapChangesNotice';
@@ -95,18 +87,15 @@ import { goToStart } from '@airq/shared-platform';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto, ApiPhotoSession } from './types/api';
 
-/** What the user agreed to with "Export anyway". Anything beyond it is asked again. */
-interface ExportConsent {
-  labels?: LabelProblems;
-  /** Ids of the photos in the question about turning points, see `questionedTurningIds`. */
-  waitingTurning?: readonly string[];
-  /** The same for the question about track photos. */
-  waitingTrack?: readonly string[];
+/** Bring the place where something can be added before the PDF into view. */
+function showPlaceToFix(place: 'tray' | 'sheets'): void {
+  // After the dialog has closed: it gives the focus back to the PDF button, which scrolls.
+  window.setTimeout(() => {
+    const target = document.querySelector(place === 'tray' ? '[data-tour="tray"]' : '[data-set-key]');
+    // jsdom has no scrolling.
+    target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, 0);
 }
-
-/** Ids of all photos the question about turning points lists. */
-const questionedTurning = ({ ids, onTrackSheets, removed, unreadable, unmarked }: WaitingTurningPhotos): string[] =>
-  [...ids, ...onTrackSheets, ...removed, ...unreadable.map(p => p.id), ...unmarked];
 
 function AppApi() {
   // Desktop launcher passes `?discipline=precision|rally` when opening this app
@@ -154,7 +143,6 @@ function AppApi() {
     demoteSlotToCandidate,
     setCandidateFlag,
     applyMapLabels,
-    deleteCandidates,
     // Drains the persistence queue. Fired at every point where the page (or
     // the desktop shell) is about to stop running this renderer.
     flushPersistence,
@@ -468,12 +456,8 @@ function AppApi() {
     [session, isPrecision],
   );
   const waitingTurningIds = waitingTurning?.ids ?? [];
-  // What the question before the PDF is about: those, those on a track sheet or taken off
-  // one, those whose picture could not be read, and those on the turning-point sheet that
-  // are not turning points on the map any more.
-  // The message above the sheets is only about the first kind, which did not fit.
-  const questionedTurningIds = waitingTurning ? questionedTurning(waitingTurning) : [];
-  // The label tells which cell it is: a file name is not visible on the sheet.
+  // For the question before the PDF. The label tells which cell it is: a file name is not
+  // visible on the sheet.
   const unmarkedTurning = !session ? [] : (['set1', 'set2'] as const).flatMap(setKey =>
     session.sets[setKey].photos.flatMap((p, i) => (session.mode === 'turningpoint' && waitingTurning?.unmarked.includes(p.id)
       ? `${sheetLabels?.[setKey][i] ?? ''}: ${p.filename}`
@@ -497,27 +481,19 @@ function AppApi() {
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
   
-  // Post-export cleanup dialog (offers to delete unused candidates after a
-  // successful PDF generation). Snapshots BOTH the count AND the specific
-  // candidate ids at export time so adding more candidates between dialog
-  // open and confirm doesn't sweep them away (PR #62 review IMP-4).
-  // `printed` is the kind of sheet that PDF was of, see `unusedAfterPdf`.
-  const [cleanupCandidatesDialog, setCleanupCandidatesDialog] = useState<{
-    count: number; sizeMB: number; ids: string[]; printed: ApiPhotoSession['mode'];
-  } | null>(null);
-
-  // The question asked before the export. ONE state for both dialogs, so that they
-  // can never stand on top of each other. What they list is derived, not stored: a
-  // sync from the map may solve it while the dialog is open, and then it closes by
-  // itself instead of listing what is no longer true.
-  const labelProblems = useMemo(() => labelsInput && findLabelProblems(labelsInput), [labelsInput]);
-  const [exportQuestion, setExportQuestion] = useState<'labels' | 'waitingTurning' | 'waitingTrack' | null>(null);
-  if (exportQuestion === 'labels' && !labelProblems) setExportQuestion(null);
-  if (exportQuestion === 'waitingTurning' && questionedTurningIds.length === 0) setExportQuestion(null);
-  if (exportQuestion === 'waitingTrack' && (!waitingTrack || allWaitingTrack(waitingTrack).length === 0)) setExportQuestion(null);
-  // A track PDF can bring two questions. The answer to the first one must hold while the
-  // second is asked, or they would take turns for ever.
-  const givenConsent = useRef<ExportConsent>({});
+  // The one question before the export. What it lists is derived, not stored: a sync from
+  // the map may solve it while the dialog is open, and then it closes by itself instead of
+  // listing what is no longer true.
+  const pdfCheck = useMemo(
+    () => (session && labelsInput ? checkBeforePdf(session, isPrecision, labelsInput) : null),
+    [session, isPrecision, labelsInput],
+  );
+  const pdfCheckKeys = session && pdfCheck && keysOfCheck(pdfCheck, session);
+  const [askingBeforePdf, setAskingBeforePdf] = useState(false);
+  // What may be on purpose (photos left in Candidates, an unfinished title) is asked about
+  // once and not again until it changes. Contradictions with the map come every time.
+  const [agreedNotes, setAgreedNotes] = useState<ReadonlySet<string>>(new Set());
+  if (askingBeforePdf && !(pdfCheckKeys && needsAnswer(pdfCheckKeys, agreedNotes))) setAskingBeforePdf(false);
 
   // Every import of files runs through this, and it holds the one message about
   // what became of them.
@@ -551,18 +527,15 @@ function AppApi() {
     mapChangesRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     mapChangesRef.current?.focus({ preventScroll: true });
   }, [heldExports]);
-  const exportBusy = readingMap || pdfProgress !== null;
-  // A PDF of this kind was made although the map could not be read again.
-  const [mapNotRead, setMapNotRead] = useState<'track' | 'turningpoint' | null>(null);
+  // The other kind of sheets is being shown so that its PDF can be made.
+  const [pendingPdf, setPendingPdf] = useState<ApiPhotoSession['mode'] | null>(null);
+  const exportBusy = readingMap || pendingPdf !== null || pdfProgress !== null;
+  // The last PDF that was made, for the message under the button.
+  const [finishedPdf, setFinishedPdf] = useState<FinishedPdf | null>(null);
 
   // Hint snackbar for cross-set slot→slot drags (out of scope in v1 per
   // docs/CANDIDATE_PHOTOS.md). Previously a silent no-op (PR #62 review I4).
   const [crossSetHintOpen, setCrossSetHintOpen] = useState(false);
-
-  // Error snackbar for cleanup-dialog failures (PR #62 review IMP-5). The
-  // hook's `deleteCandidates` rethrows on OPFS partial failure (CRIT-3); the
-  // snackbar replaces the previous blocking `alert()` and is i18n-friendly.
-  const [cleanupErrorToast, setCleanupErrorToast] = useState<string | null>(null);
 
   // The three ways files get in. `refused` are files the Windows app turned down
   // already; the hook checks the rest, places them, and says what it did.
@@ -925,23 +898,23 @@ function AppApi() {
 
   /**
    * Export button: read the map once more, then refuse, ask, or export right away.
-   * `accepted` = what the user has just agreed to print. The order of the steps is
-   * described in docs/CANDIDATE_PHOTOS.md, "PDF export".
+   * `agreed` = the keys of what the user has just agreed to print, see `keysOfCheck`. The
+   * order of the steps is described in docs/CANDIDATE_PHOTOS.md, "PDF export".
    *
    * WHY the map first: with the map and the editor in two windows side by side, a
    * letter changed on the map was printed with its old value and the check saw
    * nothing wrong (review of 2026-12-29).
    */
-  const handleGeneratePDF = async (accepted: ExportConsent = {}) => {
+  const handleGeneratePDF = async (agreed: ReadonlySet<string> = agreedNotes) => {
     if (!session || !sessionId) {
       console.error('No session available for PDF generation');
       return;
     }
     // Already exporting — ignore the click rather than queueing a second run. While
     // photos are being added, the line under the button says why nothing happens.
-    if (exportBusy || savingPhotos) return;
+    if (readingMap || pdfProgress !== null || savingPhotos) return;
 
-    givenConsent.current = accepted;
+    setFinishedPdf(null);
     setReadingMap(true);
     // Changes that come from here on were not on screen at the click, not even those of
     // the first sync after opening, which is not announced otherwise.
@@ -988,40 +961,53 @@ function AppApi() {
       return;
     }
 
-    // Asked whenever such a photo waits, also when a place on the sheet is free:
-    // taking one photo off is the natural first step after "it does not fit", and
-    // until the waiting one is placed the last photo is still printed as FP.
-    if (input.mode === 'turningpoint'
-      && questionedTurning(findWaitingTurningPhotos(live.session, isPrecision)).some(id => !accepted.waitingTurning?.includes(id))) {
-      setExportQuestion('waitingTurning');
-      return;
-    }
-    // Before the labels: the answer may be to put the photo on the sheet, which changes them.
-    if (input.mode === 'track'
-      && allWaitingTrack(findWaitingTrackPhotos(live.session, isPrecision)).some(p => !accepted.waitingTrack?.includes(p.id))) {
-      setExportQuestion('waitingTrack');
-      return;
-    }
-    const problems = findLabelProblems(input);
-    // Agreed to a list that is no longer the same: ask again with the new one.
-    if (problems && !sameLabelProblems(problems, accepted.labels ?? null)) {
-      setExportQuestion('labels');
+    // Asked whenever a photo waits, also when a place on the sheet is free: taking one
+    // photo off is the natural first step after "it does not fit", and until the waiting
+    // one is placed the last turning point is still printed as FP. The answer holds for
+    // what was shown; whatever the map has brought since is asked about again.
+    if (needsAnswer(keysOfCheck(checkBeforePdf(live.session, isPrecision, input), live.session), agreed)) {
+      setAskingBeforePdf(true);
       return;
     }
     // An unreadable file must not stop the export, but old letters, or a turning point
     // that was added on the map and is missing here, must not pass in silence either.
     // Sheets without a photo from the map do not depend on it.
     const sheets = isPrecision ? [input.set1] : [input.set1, input.set2];
-    setMapNotRead(!mapRead && sheets.some(set => set.photos.some(isMapPhoto)) ? input.mode : null);
-    await exportPdf(live.session, labels);
+    await exportPdf(live.session, labels, !mapRead && sheets.some(set => set.photos.some(isMapPhoto)));
   };
+
+  /**
+   * A click on one of the PDF buttons. The kind that is not on screen is shown first, so
+   * that the user sees what is printed and the check speaks about the sheets he sees.
+   */
+  const handleExportClick = async (kind: ApiPhotoSession['mode']) => {
+    if (exportBusy || savingPhotos) return;
+    if (session?.mode === kind) {
+      await handleGeneratePDF();
+      return;
+    }
+    setPendingPdf(kind);
+    try {
+      await updateSessionMode(kind);
+    } finally {
+      // Another click on the mode won, or the switch failed: nobody waits for this PDF.
+      if (getLiveCompetition()?.session.mode !== kind) setPendingPdf(null);
+    }
+  };
+  useEffect(() => {
+    if (!pendingPdf || session?.mode !== pendingPdf) return;
+    setPendingPdf(null);
+    void handleGeneratePDF();
+  // The switch of the mode is the trigger, as for `pendingTPSend` above.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.mode, pendingPdf]);
 
   /**
    * Make and store the PDF of `session` with these labels. Only for
    * `handleGeneratePDF`, which does the checks. The parameter hides the `session` of
    * the render on purpose: that one may be older.
    */
-  const exportPdf = async (session: ApiPhotoSession, labels: SheetLabels) => {
+  const exportPdf = async (session: ApiPhotoSession, labels: SheetLabels, mapNotRead: boolean) => {
     // Seed a zero-total 'render' tick so the indicator appears immediately;
     // `generatePDF` overwrites it with real counts on the first photo.
     setPdfProgress({ phase: 'render', done: 0, total: 0 });
@@ -1046,23 +1032,10 @@ function AppApi() {
         labels,
       });
 
-      await generatePDF(set1WithLabels, set2WithLabels, session.id, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
+      const name = await generatePDF(set1WithLabels, set2WithLabels, session.id, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
       report.finished();
-
-      // Post-export prompt: offer to clean up unused candidate photos so the
-      // user doesn't accumulate them across competitions. ~3 MB per photo
-      // is a rough estimate.
-      // Snapshot the specific candidate ids so adding more candidates between
-      // dialog open and confirm doesn't sweep them away (PR #62 review IMP-4).
-      const leftovers = unusedAfterPdf(session, session.mode);
-      if (leftovers.length > 0) {
-        setCleanupCandidatesDialog({
-          count: leftovers.length,
-          sizeMB: Math.round(leftovers.length * 3),
-          ids: leftovers.map((p) => p.id),
-          printed: session.mode,
-        });
-      }
+      // No name = the user closed the "save as" window of Windows, so there is no PDF.
+      if (name) setFinishedPdf({ name, kind: session.mode, mapNotRead });
     } catch (error) {
       // Surface to the user — previously this was a TODO ("Could add user
       // notification here") and a generatePDF render failure produced a
@@ -1095,45 +1068,6 @@ function AppApi() {
       // abort, or a throw from the save dialog.
       setPdfProgress(null);
     }
-  };
-
-  const handleCleanupCandidatesConfirm = async () => {
-    const dialog = cleanupCandidatesDialog;
-    if (!dialog || !deleteCandidates) return;
-    try {
-      // Targeted delete using the snapshot ids (PR #62 review IMP-4). The
-      // hook rethrows on OPFS partial failure so the dialog stays open and
-      // the user knows it didn't complete (PR #62 review CRIT-3 — previously
-      // `clearAllCandidates` swallowed failures internally, making the
-      // outer try/catch unreachable dead code).
-      // Asked again on the live session: while the dialog was open, a sync may have made
-      // one of them a photo of the other kind (2026-12-30).
-      const live = getLiveCompetition();
-      const unused = new Set(live ? unusedAfterPdf(live.session, dialog.printed).map(p => p.id) : []);
-      const result = await deleteCandidates(dialog.ids.filter(id => unused.has(id)));
-      reportLeftovers('delete', result.deleted);
-      setCleanupCandidatesDialog(null);
-      // PR #62 review I6: when every snapshot id was promoted to a slot
-      // between dialog-open and confirm, the dialog used to close with a
-      // silent success — the user believed 5 photos of storage were freed
-      // but 0 were. Surface the snapshot-drift via the same Snackbar so
-      // expectations match reality.
-      if (result.deleted === 0) {
-        setCleanupErrorToast(t('candidates.cleanup.allPromoted', { count: dialog.count }));
-      }
-    } catch (err) {
-      // PR #62 review IMP-5: replaced blocking `alert()` with a Snackbar
-      // consistent with the rest of the candidate-flow UX, and routed
-      // through `t()` so the message picks up the active locale rather than
-      // shipping an English exception message in the Czech UI.
-      console.error('handleCleanupCandidatesConfirm failed:', err);
-      const message = err instanceof Error ? err.message : t('candidates.cleanup.error');
-      setCleanupErrorToast(message);
-    }
-  };
-  const handleCleanupCandidatesDecline = () => {
-    if (cleanupCandidatesDialog) reportLeftovers('keep', cleanupCandidatesDialog.count);
-    setCleanupCandidatesDialog(null);
   };
 
   // Helper: safely apply a setting to all photos with sane defaults
@@ -1173,6 +1107,19 @@ function AppApi() {
     session.mode === 'turningpoint'
       ? t(setKey === 'set1' ? 'turningpoint.page1' : 'turningpoint.page2')
       : t(`sets.${setKey}`);
+
+  // How many sheets each PDF has: an empty one is not printed.
+  const sheetsOf = (sets: ApiPhotoSession['sets'] | undefined): number =>
+    (isPrecision ? [sets?.set1] : [sets?.set1, sets?.set2]).filter(set => (set?.photos.length ?? 0) > 0).length;
+  const sheetsToPrint = {
+    track: sheetsOf(session.mode === 'track' ? session.sets : session.setsTrack),
+    turningpoint: sheetsOf(session.mode === 'turningpoint' ? session.sets : session.setsTurning),
+  };
+  // Why the PDF button does not work, or why the PDF will wait.
+  const pdfNotice = mapChanges.changes.length > 0 ? t('mapChanges.pdfWaits')
+    : stats.totalPhotos === 0 ? t('pdf.noPhotos')
+      : savingPhotos ? t('pdf.waitsForPhotos')
+        : null;
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
@@ -1603,85 +1550,19 @@ function AppApi() {
           })()
         )}
 
-        {/* Action Buttons - Centered and Prominent */}
-        <Paper elevation={1} sx={{ p: 4, mb: 4, borderRadius: 3 }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <Box sx={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap' }}>
-            {/* The "Reset session" control was removed 2026-07-28. It was gated on
-                `sessionHookResult.resetSession`, which `useCompetitionSystem` has
-                never returned — only the two now-deleted legacy hooks defined it —
-                so it rendered permanently disabled and could not be clicked. If the
-                feature is wanted, it needs implementing on the competition system
-                first (deciding what "reset" means when a competition, not a session,
-                is the unit of work); re-adding the button alone brings back dead
-                chrome. */}
-            <Button
-              variant="contained"
-              color="success"
-              startIcon={<PictureAsPdf />}
-              onClick={() => void handleGeneratePDF()}
-              // Photos on their way to the sheet: without them the last turning point
-              // would be printed as FP in place of the one being added (2026-12-29).
-              disabled={stats.totalPhotos === 0 || exportBusy || savingPhotos}
-              size="large"
-              data-tour="export"
-              sx={{
-                py: 1.5,
-                px: 4,
-                fontSize: '1.1rem',
-                minWidth: 180,
-                fontWeight: 600,
-                boxShadow: stats.totalPhotos > 0 ? 4 : 1,
-                '&:hover': { boxShadow: 6 }
-              }}
-            >
-              {t('actions.generatePdf')}
-            </Button>
-          </Box>
-
-          {mapChanges.changes.length > 0 && !readingMap && (
-            <Typography variant="caption" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-              {t('mapChanges.pdfWaits')}
-            </Typography>
-          )}
-
-          {savingPhotos && stats.totalPhotos > 0 && !exportBusy && (
-            <Typography variant="caption" role="status" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-              {t('pdf.waitsForPhotos')}
-            </Typography>
-          )}
-
-          {readingMap && (
-            <Box sx={{ width: '100%', maxWidth: 360 }} role="status">
-              <LinearProgress sx={{ height: 6, borderRadius: 3 }} />
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', color: 'text.secondary' }}>
-                {t('pdf.progress.readingMap')}
-              </Typography>
-            </Box>
-          )}
-
-          {/* Export progress. Only rendered while an export runs. The bar is
-              indeterminate until `generatePDF` reports a real photo total —
-              the seeded first tick has total 0, and a determinate bar at 0 %
-              reads as "stuck" rather than "starting". */}
-          {pdfProgress && (
-            <Box sx={{ width: '100%', maxWidth: 360 }} data-testid="pdf-progress">
-              <LinearProgress
-                variant={pdfProgress.total > 0 ? 'determinate' : 'indeterminate'}
-                value={pdfProgress.total > 0 ? (pdfProgress.done / pdfProgress.total) * 100 : 0}
-                sx={{ height: 6, borderRadius: 3 }}
-              />
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', color: 'text.secondary' }}>
-                {pdfProgress.phase === 'render'
-                  ? t('pdf.progress.rendering', { done: pdfProgress.done, total: pdfProgress.total })
-                  : pdfProgress.phase === 'compose'
-                    ? t('pdf.progress.composing')
-                    : t('pdf.progress.saving')}
-              </Typography>
-            </Box>
-          )}
-          </Box>
-        </Paper>
+        <PdfPanel
+          kind={session.mode === 'turningpoint' ? 'turningpoint' : 'track'}
+          sheets={sheetsToPrint}
+          // Photos on their way to the sheet: without them the last turning point
+          // would be printed as FP in place of the one being added (2026-12-29).
+          disabled={savingPhotos}
+          preparing={readingMap ? 'readingMap' : pendingPdf ? 'switching' : null}
+          progress={pdfProgress}
+          notice={pdfNotice}
+          finished={finishedPdf}
+          onCloseFinished={() => setFinishedPdf(null)}
+          onExport={(kind) => { void handleExportClick(kind); }}
+        />
 
         {/* Welcome Instructions - present but hidden by default for cleaner UX */}
         <Box sx={{ display: SHOW_WELCOME_INSTRUCTIONS ? 'block' : 'none' }}>
@@ -1726,7 +1607,7 @@ function AppApi() {
       </Box>
 
       {/* On a phone it would lie under the messages at the bottom. */}
-      <TourOffer open={tourOffer && !(importReport || pdfError || fullSheet || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      <TourOffer open={tourOffer && !(importReport || pdfError || fullSheet || crossSetHintOpen)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal
@@ -1802,15 +1683,6 @@ function AppApi() {
         </Alert>
       </Snackbar>
 
-      {/* Stays until closed: whoever prints this PDF has to know. */}
-      {mapNotRead && (
-        <Snackbar open anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-          <Alert severity="warning" variant="filled" onClose={() => setMapNotRead(null)} sx={{ maxWidth: 560 }}>
-            {t(mapNotRead === 'turningpoint' ? 'pdf.mapNotReadTurning' : 'pdf.mapNotRead')}
-          </Alert>
-        </Snackbar>
-      )}
-
       {/* The button under a candidate named a sheet with no free cell. */}
       <Snackbar
         open={fullSheet !== null}
@@ -1831,17 +1703,6 @@ function AppApi() {
         onClose={() => setCrossSetHintOpen(false)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={t('candidates.crossSetHint')}
-      />
-
-      {/* Cleanup-dialog failure surface (PR #62 review IMP-5). Replaces a
-          blocking `alert()`; consistent with the `crossSetHint`
-          snackbars elsewhere in this view. */}
-      <Snackbar
-        open={Boolean(cleanupErrorToast)}
-        autoHideDuration={8000}
-        onClose={() => setCleanupErrorToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={cleanupErrorToast ?? ''}
       />
 
       {/* Clipboard-paste failure surface — partial reads (some files rejected
@@ -1883,77 +1744,24 @@ function AppApi() {
         />
       )}
 
-      {exportQuestion === 'labels' && labelProblems && (
-        <LabelCheckDialog
-          problems={labelProblems}
+      {askingBeforePdf && pdfCheck && pdfCheckKeys && (
+        <PdfCheckDialog
+          check={pdfCheck}
           sheetName={setLabel}
-          onBack={() => setExportQuestion(null)}
-          onExport={() => {
-            setExportQuestion(null);
-            void handleGeneratePDF({ ...givenConsent.current, labels: labelProblems });
-          }}
-        />
-      )}
-
-      {exportQuestion === 'waitingTurning' && (
-        <WaitingTurningDialog
-          waiting={waitingTurningIds.length}
-          onTrackSheets={waitingTurning?.onTrackSheets.length ?? 0}
-          removed={waitingTurning?.removed.length ?? 0}
-          unreadable={waitingTurning?.unreadable.map(p => p.filename) ?? []}
           unmarked={unmarkedTurning}
-          onBack={() => setExportQuestion(null)}
+          onClose={() => setAskingBeforePdf(false)}
+          onFix={() => {
+            setAskingBeforePdf(false);
+            showPlaceToFix(placeToFix(pdfCheck));
+          }}
           onExport={() => {
-            setExportQuestion(null);
-            void handleGeneratePDF({ waitingTurning: questionedTurningIds });
+            setAskingBeforePdf(false);
+            const notes = new Set([...agreedNotes, ...pdfCheckKeys.notes]);
+            setAgreedNotes(notes);
+            void handleGeneratePDF(new Set([...notes, ...pdfCheckKeys.warnings]));
           }}
         />
       )}
-
-      {exportQuestion === 'waitingTrack' && waitingTrack && (
-        <WaitingTrackDialog
-          waiting={waitingTrack}
-          onBack={() => setExportQuestion(null)}
-          onExport={() => {
-            setExportQuestion(null);
-            void handleGeneratePDF({ waitingTrack: allWaitingTrack(waitingTrack).map(p => p.id) });
-          }}
-        />
-      )}
-
-      {/* Post-export candidate cleanup dialog */}
-      <Dialog
-        open={Boolean(cleanupCandidatesDialog)}
-        onClose={handleCleanupCandidatesDecline}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>{t('candidates.cleanup.title')}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {cleanupCandidatesDialog && t('candidates.cleanup.message', {
-              count: cleanupCandidatesDialog.count,
-              size: cleanupCandidatesDialog.sizeMB,
-            })}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCleanupCandidatesDecline} startIcon={<PhotoLibrary />}>
-            {t('candidates.cleanup.keep')}
-          </Button>
-          <Button
-            onClick={handleCleanupCandidatesConfirm}
-            color="error"
-            variant="contained"
-            startIcon={<DeleteOutlined />}
-            disabled={loading}
-          >
-            {cleanupCandidatesDialog
-              ? t('candidates.cleanup.delete', { count: cleanupCandidatesDialog.count })
-              : t('candidates.cleanup.delete', { count: 0 })}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

@@ -144,8 +144,7 @@
     "title": "Actions",
     "shuffle": {
       "name": "Shuffle"
-    },
-    "generatePdf": "Generate PDF"
+    }
   },
   "sets": {
     "set1": "Set 1",
@@ -297,14 +296,6 @@
     "sendToSet2": "Send to Set 2",
     "sendToTP": "Send to TP photos",
     "sheetFull": "{{sheet}}: there is no free place, so the photo stayed in Candidates. Drop it on the photo it should replace, or make room on the sheet first.",
-    "cleanup": {
-      "title": "Delete unused candidates?",
-      "message": "You have {{count}} candidate photos that aren't in the final set. Delete them to free ~{{size}} MB of storage?",
-      "keep": "Keep candidates",
-      "delete": "Delete {{count}} candidates",
-      "error": "Failed to delete candidates. Some files may still occupy storage.",
-      "allPromoted": "Nothing was deleted (photos chosen: {{count}}). Before you confirmed, they got on the sheets or the map gave them to the other kind of sheets."
-    },
     "handoff": {
       "unavailable": "Cross-app sync with the map view is unavailable — picks made in the map won't appear here until storage is restored."
     }
@@ -326,9 +317,7 @@
     "otherPoint": "By the name on the map they belong to another point:",
     "placeOfPoint": "{{sheet}}, photo {{position}}: {{name}} belongs to {{named}}, prints as {{label}}",
     "place": "{{sheet}}, photo {{position}}: {{name}} (prints as {{label}})",
-    "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}",
-    "back": "Go back",
-    "exportAnyway": "Export anyway"
+    "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}"
   },
   "turningWaiting": {
     "message": "A turning-point page takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait in Candidates and will not be printed. Labels follow the order, so the last photo on the sheet is printed as FP. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
@@ -338,8 +327,6 @@
     "removed": "You removed some photos from a track sheet, and the map now marks them as turning points. Number of photos: {{count}}. Under Candidates, click Return to Candidates and then drag them onto the turning-point sheet.",
     "unreadable": "The pictures of these turning points from the map could not be read, so they are neither on the sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
     "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
-    "back": "Go back",
-    "exportAnyway": "Export anyway",
     "titleUnmarked": "Photos on the sheet are not turning points on the map",
     "unmarked": "These photos are no longer marked as turning points on the map, but the PDF will label them as such:",
     "unmarkedHint": "If they do not belong on the sheet, remove them or drag them to Candidates."
@@ -351,9 +338,7 @@
     "inTray": "They wait in Candidates. Drag them from there onto a sheet, or delete them there:",
     "onTurningSheets": "They are on the turning-point sheets. Drag them from there to Candidates and then onto a track sheet:",
     "removed": "You removed them from a turning-point sheet. Under Candidates, click Return to Candidates and then drag them onto a sheet:",
-    "unreadable": "Their pictures could not be read, so they are neither on a sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
-    "back": "Go back",
-    "exportAnyway": "Export anyway"
+    "unreadable": "Their pictures could not be read, so they are neither on a sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:"
   },
   "mapChanges": {
     "title": "The photos on the sheets have changed to match the map",
@@ -401,7 +386,34 @@
       "readingMap": "Reading the map…",
       "rendering": "Rendering photo {{done}} of {{total}}…",
       "composing": "Composing PDF…",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "preparing": "Preparing the PDF…"
+    },
+    "button": {
+      "track": {
+        "one": "PDF: track photos ({{count}} sheet)",
+        "few": "PDF: track photos ({{count}} sheets)",
+        "other": "PDF: track photos ({{count}} sheets)"
+      },
+      "turningpoint": {
+        "one": "PDF: turning points ({{count}} sheet)",
+        "few": "PDF: turning points ({{count}} sheets)",
+        "other": "PDF: turning points ({{count}} sheets)"
+      }
+    },
+    "buttonEmpty": {
+      "track": "PDF: track photos",
+      "turningpoint": "PDF: turning points"
+    },
+    "noPhotos": "There are no photos on the sheets yet.",
+    "done": "The PDF is ready: {{name}}",
+    "onlyThisKind": {
+      "track": "It has the track photos only. Turning points have a PDF of their own.",
+      "turningpoint": "It has the turning points only. Track photos have a PDF of their own."
+    },
+    "file": {
+      "track": "enroute-photos",
+      "turningPoint": "tp-photos"
     }
   },
   "startup": {
@@ -435,5 +447,23 @@
     "body": "Something could not be saved and exists only in memory. If you leave now, it will be lost.",
     "stay": "Stay in the editor",
     "leave": "Leave without saving"
+  },
+  "pdfCheck": {
+    "title": "Before you create the PDF",
+    "fix": "Add them",
+    "correct": "Correct it",
+    "exportAnyway": "Create anyway",
+    "tray": {
+      "one": "{{count}} photo is left in Candidates and will not be in the PDF",
+      "few": "{{count}} photos are left in Candidates and will not be in the PDF",
+      "other": "{{count}} photos are left in Candidates and will not be in the PDF"
+    },
+    "freeCells": {
+      "one": "{{first}} has {{count}} empty cell although {{second}} already has photos",
+      "few": "{{first}} has {{count}} empty cells although {{second}} already has photos",
+      "other": "{{first}} has {{count}} empty cells although {{second}} already has photos"
+    },
+    "titles": "The title of a sheet still says TPX and will be printed like that",
+    "titleOf": "{{sheet}}: {{title}}"
   }
 }

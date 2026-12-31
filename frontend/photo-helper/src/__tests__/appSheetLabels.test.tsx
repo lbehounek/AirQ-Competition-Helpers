@@ -21,6 +21,7 @@ import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { InMemoryStorage } from './support/inMemoryStorage';
 import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, openAllGates } from './support/opfsLikeStorage';
+import { TO_FIX, pdfButton, pdfQuestion } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -30,7 +31,7 @@ vi.mock('@airq/shared-storage', async () => ({
   getStorage: vi.fn(() => storage),
 }));
 type Printed = { photos: ApiPhoto[] };
-const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn(async (..._args: unknown[]) => {}) }));
+const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn(async (..._args: unknown[]) => 'fotky-trati.pdf') }));
 vi.mock('../utils/pdfGenerator', () => ({ generatePDF }));
 // jsdom cannot draw; show what would be drawn into the photo instead. The dialog
 // renders its canvas in 'large', the grid in a small size.
@@ -94,7 +95,7 @@ async function open(set1: string[], set2: string[], picks: Record<string, string
   render(
     <I18nProvider><AspectRatioProvider><LabelingProvider><LayoutModeProvider><AppApi /></LayoutModeProvider></LabelingProvider></AspectRatioProvider></I18nProvider>,
   );
-  await screen.findByRole('button', { name: exportName }, { timeout: 30_000 });
+  await waitFor(() => expect(pdfButton()).toBeInTheDocument(), { timeout: 30_000 });
   // The sync of the opening has to be over, or a test about a LATER one could be
   // served by it. The screen cannot tell: the saved letters are often the same.
   await waitFor(() => expect(reads.count).toBe(1), { timeout: 30_000 });
@@ -132,11 +133,10 @@ const watchMapReads = ({ fail = false } = {}) => {
 };
 /** The labels on screen are these. */
 const synced = (...shown: string[]) => waitFor(() => expect(onScreen()).toEqual(shown));
-const checkDialog = () => screen.findByRole('dialog', { name: cs.labelCheck.title });
+const checkDialog = () => pdfQuestion(cs.labelCheck.title);
 const exportAnyway = (dialog: HTMLElement) =>
-  fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.exportAnyway }));
+  fireEvent.click(within(dialog).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
 
-const exportName = cs.actions.generatePdf;
 const onScreen = () => screen.getAllByTestId('canvas').map(canvas => canvas.textContent);
 /** What the last PDF was asked to print. */
 const printed = () => {
@@ -144,7 +144,10 @@ const printed = () => {
   return [...set1.photos, ...set2.photos].map(p => `${p.id}=${p.label}`);
 };
 /** Waits: right after a dialog closes, the page behind it is still hidden from roles. */
-const clickExport = async () => fireEvent.click(await screen.findByRole('button', { name: exportName }));
+const clickExport = async () => {
+  await waitFor(() => expect(pdfButton()).toBeEnabled());
+  fireEvent.click(pdfButton());
+};
 
 describe('labels from the map to the paper', () => {
   it('UX-02 2026-12-29: a swap on the map reaches placed photos, with one save and no duplicate on the way', async () => {
@@ -179,6 +182,9 @@ describe('labels from the map to the paper', () => {
     await waitFor(() => expect(onScreen()).toEqual(expected));
 
     await clickExport();
+    // The gap on the first sheet is mentioned, the labels are not.
+    expect(await pdfQuestion()).not.toHaveTextContent(cs.labelCheck.title);
+    exportAnyway(screen.getByRole('dialog'));
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
     expect(printed()).toEqual(expected);
   });
@@ -205,18 +211,18 @@ describe('the check before the PDF', () => {
     await open(['pm-1:A', 'pm-3:D'], [], { 'pm-1': 'A', 'pm-3': '' });
     await waitFor(() => expect(onScreen()).toEqual(['pm-1=A', 'pm-3=']));
     await clickExport();
-    const dialog = await screen.findByRole('dialog', { name: cs.labelCheck.title });
+    const dialog = await pdfQuestion(cs.labelCheck.title);
     expect(within(dialog).getByText(cs.labelCheck.unlabelled)).toBeInTheDocument();
     expect(within(dialog).getByText('Sada 1, 2. fotka: pm-3.jpg')).toBeInTheDocument();
     expect(within(dialog).queryByText(/pm-1\.jpg/)).toBeNull();
     expect(generatePDF).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: cs.labelCheck.back }));
+    fireEvent.click(within(dialog).getByRole('button', { name: TO_FIX }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(generatePDF).not.toHaveBeenCalled();
 
     await clickExport();
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: cs.labelCheck.exportAnyway }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     expect(printed()).toEqual(['pm-1=A', 'pm-3=']);
   });
@@ -262,6 +268,9 @@ describe('letters of markers without a photo (2026-12-29)', () => {
   it('changes nothing for sheets with only photos added in the editor', async () => {
     await open(['own-1', 'own-2'], ['own-3'], {}, { markerLabels: ['A', 'B', 'C'] });
     await clickExport();
+    // The gap on the first sheet is mentioned, the labels are not.
+    expect(await pdfQuestion()).not.toHaveTextContent(cs.labelCheck.title);
+    exportAnyway(screen.getByRole('dialog'));
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
     expect(printed()).toEqual(['own-1=A', 'own-2=B', 'own-3=C']);
     expect(screen.queryByRole('dialog')).toBeNull();

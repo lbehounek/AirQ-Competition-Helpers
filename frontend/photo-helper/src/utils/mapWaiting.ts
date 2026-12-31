@@ -109,14 +109,10 @@ export const unreadablePicks = (
     .map(m => ({ id: m.photoId, filename: m.filename ?? m.photoId }));
 
 /**
- * Candidates nobody needs once the PDF of `printed` is made; the clean-up offers these.
- *
- * Not the photos the map means for the OTHER kind of sheet, whoever left them in
- * Candidates. That PDF is still to come, and deleting them here counts as the user's
- * decision about it: the photo was then missing there without a question, and with
- * turning points the one before it was printed as FP (2026-12-30).
+ * Candidates without the photos the map means for the OTHER kind of sheet than `printed`,
+ * whoever left them there: they are not missing in this PDF, theirs is still to come.
  */
-export const unusedAfterPdf = (session: ApiPhotoSession, printed: Mode): ApiPhoto[] =>
+export const trayWithoutOtherKind = (session: ApiPhotoSession, printed: Mode): ApiPhoto[] =>
   (session.candidates?.photos ?? []).filter(p => !isPickFor(p, printed === 'track' ? 'turningpoint' : 'track'));
 
 /**

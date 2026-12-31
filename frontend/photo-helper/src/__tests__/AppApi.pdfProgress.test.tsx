@@ -68,7 +68,6 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
     promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
     setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(),
-    deleteCandidates: vi.fn(),
     flushPersistence: vi.fn(async () => null),
   }),
 }));
@@ -125,9 +124,9 @@ vi.mock('../onboarding/photoHelperTour', () => ({
 }));
 
 import AppApi from '../AppApi';
+import { pdfButton } from './support/pdfExport';
 
-/** The export button, found by the translated (echoed) label key. */
-const exportButton = () => screen.getByRole('button', { name: 'actions.generatePdf' });
+const exportButton = pdfButton;
 
 describe('AppApi PDF export progress', () => {
   beforeEach(() => {
@@ -153,10 +152,10 @@ describe('AppApi PDF export progress', () => {
       button.click();
     });
 
-    // Busy: button locked, indicator present, caption seeded at 0/0.
+    // Busy: button locked, indicator present. No "photo 0 of 0" before the first one (2026-12-31).
     expect(exportButton()).toBeDisabled();
     expect(screen.getByTestId('pdf-progress')).toBeInTheDocument();
-    expect(screen.getByText('pdf.progress.rendering:{"done":0,"total":0}')).toBeInTheDocument();
+    expect(screen.getByText('pdf.progress.preparing')).toBeInTheDocument();
 
     // A render tick from the export updates the caption.
     await act(async () => {

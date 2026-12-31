@@ -52,7 +52,7 @@ async function loadImpl(): Promise<typeof GeneratePdfImpl> {
 /**
  * Generate the answer-sheet PDF. Same positional signature as the
  * implementation (nine positional args + an optional `options` object) and the
- * same return shape: a promise resolving to `void`.
+ * same return shape: the name of the file, or null when the user closed the save window.
  *
  * Rejects with EXACTLY what the implementation rejects with — including the
  * `renderFailures` array that `AppApi.handleGeneratePDF` inspects in its catch
@@ -63,7 +63,7 @@ async function loadImpl(): Promise<typeof GeneratePdfImpl> {
  * implementation module, which is evaluated once and cached by the ESM loader,
  * so two concurrent calls through this facade still coalesce onto one export.
  */
-export async function generatePDF(...args: PdfArgs): Promise<void> {
+export async function generatePDF(...args: PdfArgs): Promise<string | null> {
   const impl = await loadImpl();
   return impl(...args);
 }
