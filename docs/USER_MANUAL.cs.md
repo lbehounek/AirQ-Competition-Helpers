@@ -284,7 +284,7 @@ bodů a FP). Fotky odeslané z Map Corridors přijdou už rozřazené:
 - **V každé sadě zkontrolujte pořadí fotek otočných bodů.** Jejich popisky (SP,
   TP1 … FP) se tisknou podle pořadí. Když popisek nesedí s názvem fotky, editor se před
   PDF zeptá.
-- Co se nevejde na plnou stránku, čeká v **zásobníku kandidátů** dole —
+- Co se nevejde na plnou stránku, čeká v **Kandidátech** nad listy —
   přetáhněte to do libovolného volného místa, nebo použijte tlačítko pod fotkou. Na plném
   listu tlačítko nic nevymění a řekne to; fotku přetáhněte na tu, kterou má nahradit.
 
@@ -293,6 +293,16 @@ okna, nebo použijte **Načíst fotky**. Na arch se dá tolik, kolik se vejde, z
 **Kandidátů**; zpráva řekne, kolik jich kam přišlo. Fotky puštěné mimo archy jdou do
 **Kandidátů**. Soubory, které editor nemůže vzít (nejsou JPG ani PNG, mají přes 20 MB, jsou
 prázdné nebo poškozené), zpráva vypíše jménem i s důvodem a ostatní se přidají.
+
+**Rozmístit na listy** v Kandidátech doplní volná místa na listech, které jsou zrovna na
+obrazovce. Fotky seřadí podle času pořízení; ty, které ho v sobě nemají, dá na konec podle
+názvu. Fotky, které už na listech jsou, zůstanou na svých místech. Co se nevejde, zůstane
+v Kandidátech.
+
+Když jsou na mapě fotky, o kterých jste tam ještě nerozhodli, řádek nahoře řekne, kolik jich
+je, a tlačítkem **Přejít na mapu** se k nim dostanete. Samy se do editoru nepřenesou.
+
+Rozložení listu, formát fotografií a jejich popisky jsou pod tlačítkem **Nastavení listu**.
 
 Fotky otočných bodů se popisují podle pořadí, takže **poslední fotka na listu se
 vždy vytiskne jako FP**. Když se fotky otočných bodů z mapy nevejdou (v přesném
@@ -347,6 +357,19 @@ označená buňka a nikdy nebrání exportu.
 ### 4.4 Ruční přidání nebo odebrání fotek
 
 Pomocí **Přidat fotky** importujete přímo do editoru (duplicity se přeskočí).
+
+**Křížek na fotce** ji vrátí z listu do Kandidátů i s úpravami. Smaže ji až **koš** pod
+fotkou v Kandidátech.
+
+**Vrátit** a **Znovu** v horní liště vezmou zpět poslední změny listů a Kandidátů: přesun,
+odebrání, smazání, zamíchání, rozložení i úpravy fotek. Na klávesnici **Ctrl+Z** a
+**Ctrl+Shift+Z** nebo **Ctrl+Y**. Po smazání a hromadných změnách nabídne Vrátit i zpráva dole. Vracet
+se dá, dokud stránku nezavřete, nejvýš 50 kroků. Když mezitím fotky změní mapa, starší kroky
+už vrátit nejde.
+
+**Klávesnicí:** tabulátorem přejdete na fotku na listu, šipkami na další, Enter ji otevře a
+Delete ji vrátí do Kandidátů.
+
 Fotka z mapy, kterou odeberete z listu nebo z Kandidátů, se sama nevrátí. Řádek pod
 Kandidáty říká, které fotky jste odebrali; **Vrátit do Kandidátů** je vrátí i s úpravami.
 Vrátí se i tehdy, když takové fotce na mapě zrušíte výběr a později ji tam vyberete znovu.
@@ -356,7 +379,7 @@ to funguje opačně.
 
 ### 4.5 Export PDF
 
-Klikněte na **Export PDF**. Mřížky se vytisknou ve zvoleném rozložení
+Klikněte na **Vytvořit PDF** vpravo v horní liště. Mřížky se vytisknou ve zvoleném rozložení
 (na výšku / na šířku) s podporou českých znaků. Pokud některé fotce chybí
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.

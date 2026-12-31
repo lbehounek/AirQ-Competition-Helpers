@@ -111,6 +111,12 @@ is shown separately in the tray header.
 Above Set 1 in `AppApi.tsx`. Hidden when `candidates.photos.length === 0` so
 existing UX is untouched for users who don't use the feature.
 
+**Since 2026-12-31:** the X on a sheet returns a photo here with its edits; only the bin here
+deletes, and undo brings the photo back. "Place on sheets" (`utils/placeFromTray.ts`) fills the
+free cells of the sheets on screen by the time the photos were taken (`utils/captureTime.ts`),
+otherwise by name. Nothing is placed by itself after an upload. In a window of at least
+900 x 700 the tray stays in sight while the sheets scroll, so a photo can be dragged to any row.
+
 ```
 ┌─ Candidates (23 total) ──────────────────────────────────── [collapse] ┐
 │ Filter: [All ▼] · Sort: [Upload time ▼]                                 │

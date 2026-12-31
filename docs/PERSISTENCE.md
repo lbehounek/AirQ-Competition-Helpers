@@ -90,6 +90,14 @@ What follows from it:
 - **Files are deleted last.** The hook deletes the file of a removed photo only
   after the `session.json` without it is on disk. `deletePhotosByIds` leaves the file of
   a `pm-` photo alone while the map still has it (`services/mapPhotoFiles.ts`).
+- **A file waits for undo** (2026-12-31, `utils/removedPhotoFiles.ts`). The ids of removed
+  photos stand in `session.unusedPhotoFiles`, written in the same file as the removal. The
+  file goes once no session in the undo history has the photo. The history lives in the page
+  only, so after a reload or a crash the next start deletes the listed files. A photo
+  is therefore always either in its place or in that list, and at worst a file is left over
+  until the next start. Only listed files are deleted, never "all files nobody knows": the map
+  may just be adding one. The map asks the same list before it deletes a photo file
+  (`editorMayRestore`).
 - **The index leaves the hot path.** The editor reports only `photoCount`, through
   `services/competitionsList.ts`; the owner of the list adds `lastModified`. The name
   belongs to the start page: the editor would put an old one back after a rename. The
@@ -102,6 +110,18 @@ What follows from it:
   then applies the owed index patches. Per-entry isolation: one failure never
   blocks the others, a `NotFoundError` (directory gone) drops that payload for
   good, and the first error is rethrown at the end.
+
+### Undo and redo (2026-12-31)
+
+`utils/sessionHistory.ts` (pure) and `hooks/useSessionHistory.ts`. An edit of the user goes
+through `updateCurrentCompetition(updater, { step })`; the step keeps the session from before,
+which shares all unchanged photos. Edits of one photo by the same control within 1 s are one
+step. Undo is itself an edit of the live session: it is published and saved like any other.
+
+**An update without a `step` is a change from outside** (the map). When it touches a photo, it
+empties the history: an older state would undo a newer decision made on the map, and the next
+sync would do it again. When it only notes something, the note goes into every step. Another
+tab cannot interfere, because a competition is open in one tab (below).
 
 ### Invariants a change must not break
 

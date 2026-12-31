@@ -32,8 +32,24 @@ new desktop release.
   photos, so that competitions of the same name can be told apart.
 - **Web version only:** competitions are created, renamed and deleted on the start
   page only; the Photo Editor no longer has its own second set of these controls.
+- **Photo Editor:** the X on a sheet returns the photo to Candidates with its edits. It used
+  to delete it for good. Only the bin in Candidates deletes, and that can be undone too.
+- **Photo Editor:** all tools are in one bar that stays in sight, with the PDF button always
+  there; the layout, photo format and labels are under "Sheet settings". An empty editor says
+  how to begin and shows small previews of the sheets instead of two large empty boxes.
+- **Photo Editor:** dragging shows what will happen before you drop: insert before or after,
+  replace, or move to the end. Candidates stay in sight while you scroll the sheets.
 
 ### Added
+- **Photo Editor: undo and redo** of every change of the sheets and Candidates, by the buttons
+  in the bar or Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y. After a removal and after changes of many
+  photos a message offers Undo. The photo files are kept until undo is not possible any more.
+- **Photo Editor: "Place on sheets"** in Candidates fills the free places in the order the
+  photos were taken.
+- **Photo Editor:** a line says how many photos on the map have not been sent to the editor yet
+  and leads to the map.
+- **Photo Editor by the keyboard:** Tab and the arrows go from photo to photo, Enter opens one
+  and Delete returns it to Candidates. An empty editor has its own short tour.
 - **A competition in one file:** save the route, photos, sheets and settings to one ZIP
   file, as a backup or for another computer, and open it again. Files from the web open
   in the Windows app and the other way round. Saving is on the start page next to every
@@ -56,6 +72,9 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Start page:** a "no photo" place on a turning-point sheet is no longer counted as a photo.
+- **Photo Editor:** the PDF no longer begins with "photo 0 of 0", and the letters or numbers
+  switch is hidden on turning-point sheets, where it changed nothing.
 - **Leaving Photo Placement while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it,
   and it stays when a file was refused, so that the message can be read.

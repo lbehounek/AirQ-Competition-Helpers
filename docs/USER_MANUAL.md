@@ -291,7 +291,7 @@ Photos sent from Map Corridors arrive already routed:
 - **Check the order of the turning-point photos in every set.** Their labels (SP,
   TP1 … FP) are printed by position. When a label does not match the name of the photo, the
   editor asks before the PDF.
-- Anything that doesn't fit a full sheet waits in the **candidate tray** below —
+- Anything that doesn't fit a full sheet waits in **Candidates** above the sheets —
   drag it into any open slot, or use the button under the photo. On a full sheet the button
   replaces nothing and says so; drop the photo on the one it should replace.
 
@@ -300,6 +300,15 @@ anywhere in the window, or use **Add photos**. As many as fit go to the sheet an
 to **Candidates**; a message says how many went where. Photos dropped outside the sheets go
 to **Candidates**. Files the editor cannot take (not JPG or PNG, over 20 MB, empty or
 damaged) are listed by name with the reason, and the others are added.
+
+**Place on sheets** in Candidates fills the free places on the sheets you see. The photos go
+in the order they were taken; those that do not say when go to the end, by name. Photos
+already on the sheets stay where they are, and what does not fit stays in Candidates.
+
+When there are photos on the map you have not decided about yet, a line at the top says how
+many, and **Go to the map** leads to them. They do not come to the editor by themselves.
+
+The layout of the sheet, the photo format and the labels are under **Sheet settings**.
 
 Turning-point photos are labelled by their order, so **the last photo on the sheet
 is always printed as FP**. When turning-point photos from the map do not fit (more
@@ -355,6 +364,19 @@ never block export.
 ### 4.4 Add or remove photos manually
 
 Use **Add photos** to import directly into the editor (duplicates are skipped).
+
+**The X on a photo** returns it from the sheet to Candidates with its edits. Only the **bin**
+under a photo in Candidates deletes it.
+
+**Undo** and **Redo** in the bar at the top take back the last changes of the sheets and
+Candidates: moving, removing, deleting, shuffling, the layout and edits of photos. On the
+keyboard **Ctrl+Z**, and **Ctrl+Shift+Z** or **Ctrl+Y**. After a removal or a change of many
+photos the message at the bottom offers Undo too. You can undo until you close the page, 50 steps
+at most. When the map changes the photos in the meantime, older steps cannot be undone.
+
+**By the keyboard:** Tab leads to a photo on a sheet, the arrows to the next one, Enter opens
+it and Delete returns it to Candidates.
+
 A photo from the map that you remove from a sheet or from Candidates does not come back
 by itself. A line under Candidates says which photos you have removed; **Return to
 Candidates** brings them back with their edits. When you stop sending such a photo from
