@@ -18,6 +18,7 @@ import {
   CompetitionsIndexUnavailableError,
   findCompetition,
   loadCompetitionsIndex,
+  loadCompetitionsIndexToShow,
   saveCompetitionsIndex,
 } from '../src/index.ts';
 
@@ -306,6 +307,55 @@ describe('the backup of the index', () => {
     const index = { competitions: [entry(RALLY, 'Plzeň')], activeCompetitionId: RALLY, version: 1 };
     await expect(saveCompetitionsIndex(storage, location, index)).resolves.toBeUndefined();
     expect(await stored()).toEqual(index);
+  });
+});
+
+// 2026-12-31: a tab that hung with the lock kept everybody out of a list in perfect order.
+describe('loadCompetitionsIndexToShow', () => {
+  const index = { competitions: [entry(RALLY, 'Plzeň')], activeCompetitionId: RALLY, version: 1 };
+  const busy = vi.fn(async () => { throw new Error('busy'); });
+  const free = vi.fn((run) => run());
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('reads an intact list without the lock and writes nothing', async () => {
+    await saveCompetitionsIndex(storage, location, index);
+    const write = vi.spyOn(storage, 'writeJSON');
+    expect(await loadCompetitionsIndexToShow(storage, location, busy)).toEqual({ index, recovery: null });
+    expect(busy).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['cut short', JSON.stringify(index).slice(0, -1)],
+    ['just being created', ''],
+    ['with an unusable entry', JSON.stringify({ ...index, competitions: [...index.competitions, { id: 1 }] })],
+    ['empty', JSON.stringify({ ...index, competitions: [] })],
+    ['missing', null],
+  ])('asks for the lock when the list is %s, and changes nothing without it', async (_kind, text) => {
+    if (text !== null) await root.putText(COMPETITIONS_INDEX_FILE, text);
+    await expect(loadCompetitionsIndexToShow(storage, location, busy)).rejects.toThrow('busy');
+    expect(busy).toHaveBeenCalledTimes(1);
+    expect(await root.text(COMPETITIONS_INDEX_FILE)).toBe(text);
+  });
+
+  it('repairs a damaged list inside the lock', async () => {
+    await putTwoCompetitions();
+    await root.putText(COMPETITIONS_INDEX_FILE, '{"compet');
+    const loaded = await loadCompetitionsIndexToShow(storage, location, free);
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(loaded.recovery).toMatchObject({ cause: 'damaged', competitionCount: 2 });
+  });
+
+  it('makes a missing backup inside the lock, from the list as it is then', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await root.putText(COMPETITIONS_INDEX_FILE, JSON.stringify(index));
+    expect((await loadCompetitionsIndexToShow(storage, location, busy)).index).toEqual(index);
+    expect(await root.text(COMPETITIONS_INDEX_BACKUP_FILE)).toBeNull();
+
+    const newer = { ...index, competitions: [entry(RALLY, 'Plzeň 2027')] };
+    const late = async (run) => { await root.putText(COMPETITIONS_INDEX_FILE, JSON.stringify(newer)); return run(); };
+    await loadCompetitionsIndexToShow(storage, location, late);
+    await vi.waitFor(async () => expect(await stored(COMPETITIONS_INDEX_BACKUP_FILE)).toEqual(newer));
   });
 });
 

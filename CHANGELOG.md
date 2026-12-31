@@ -224,6 +224,18 @@ new desktop release.
 
 *Everything else*
 
+- **Web version, list of competitions:** another tab that hung no longer keeps you out. The
+  list is shown at once and any competition can be opened. A change that has to wait for the
+  other tab says so after a while.
+- **Web version:** when the list cannot be loaded, the page says why and what helps: another
+  tab is in the way, or the browser does not allow storage (typically a private window). A
+  small line with the technical name of the error can be sent to us.
+- **Web version, iPhone and iPad:** before system version 26 the browser cannot store
+  competitions. The page now says so and advises an update of the system or a computer; it used
+  to say only that the list could not be loaded. The browser versions in this message were
+  wrong and are corrected: Chrome and Edge 111, Firefox 114, Safari 26.
+- **Start page:** one competition with unreadable progress or dates, or a clean-up that does
+  not finish, no longer hides the whole list.
 - **Web version:** after the discipline was changed on the start page, a tool started from an
   older address, for example a bookmark, still worked by the old one: other labels, sheets and
   corridors. It now starts with the discipline set on the start page. The same goes for the

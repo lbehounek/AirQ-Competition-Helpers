@@ -30,7 +30,7 @@ export type JsonReadResult<T> =
   | { status: 'ok'; data: T }
   | { status: 'missing' }
   | { status: 'unreadable'; reason: 'parse'; message: string; text: string }
-  | { status: 'unreadable'; reason: 'io'; message: string };
+  | { status: 'unreadable'; reason: 'io'; message: string; errorName?: string };
 
 /**
  * The part of `SafeReadStorage` this module needs, generic in the directory
@@ -79,6 +79,12 @@ export interface LoadedIndex {
 /** The index could not be read or repaired. Nothing was overwritten; retry. */
 export class CompetitionsIndexUnavailableError extends Error {
   override name = 'CompetitionsIndexUnavailableError';
+  /** Whether reading the stored data failed, or writing the list. */
+  readonly step: 'read' | 'write';
+  constructor(message: string, step: 'read' | 'write', cause: unknown) {
+    super(message, { cause });
+    this.step = step;
+  }
 }
 
 /** Narrow `unknown` to an indexable object, or `undefined`. */
@@ -127,11 +133,9 @@ const entriesById = (raw: unknown): Map<string, Record<string, unknown>> => {
   );
 };
 
-const unavailable = (what: string, cause: unknown): CompetitionsIndexUnavailableError =>
-  new CompetitionsIndexUnavailableError(
-    `${what}: ${cause instanceof Error ? cause.message : String(cause)}`,
-    { cause },
-  );
+/** The error for the caller, with the original one as its cause. */
+const unavailable = (what: string, step: 'read' | 'write', cause: unknown): CompetitionsIndexUnavailableError =>
+  new CompetitionsIndexUnavailableError(`${what}: ${cause instanceof Error ? cause.message : String(cause)}`, step, cause);
 
 /**
  * Build one index entry from what is stored in a competition's own directory.
@@ -355,7 +359,9 @@ export async function loadCompetitionsIndex<TDir>(
   const read = await storage.readJSONResult<unknown>(location.root, COMPETITIONS_INDEX_FILE);
 
   if (read.status === 'unreadable' && read.reason === 'io') {
-    throw unavailable('The competitions index could not be read', read.message);
+    // The storage hands the failure over as text; an error again, so that its name is not lost.
+    const cause = Object.assign(new Error(read.message), { name: read.errorName ?? 'Error' });
+    throw unavailable('The competitions index could not be read', 'read', cause);
   }
 
   const intact = read.status === 'ok' && isIntactIndex(read.data);
@@ -370,13 +376,19 @@ export async function loadCompetitionsIndex<TDir>(
   try {
     index = await rebuildIndex(storage, location, raw, now);
   } catch (e) {
-    throw unavailable('The competitions could not be listed', e);
+    throw unavailable('The competitions could not be listed', 'read', e);
   }
 
   const damaged = !intact && read.status !== 'missing';
   if (!damaged && index.competitions.length === 0) {
     // Genuinely nothing there: a fresh storage, or everything was deleted.
-    if (read.status === 'missing') await saveCompetitionsIndex(storage, location, index);
+    if (read.status === 'missing') {
+      try {
+        await saveCompetitionsIndex(storage, location, index);
+      } catch (e) {
+        throw unavailable('The first competitions index could not be saved', 'write', e);
+      }
+    }
     return { index, recovery: null };
   }
 
@@ -404,8 +416,55 @@ export async function loadCompetitionsIndex<TDir>(
       },
     };
   } catch (e) {
-    throw unavailable('The rebuilt competitions index could not be saved', e);
+    throw unavailable('The rebuilt competitions index could not be saved', 'write', e);
   }
+}
+
+/** The list when its file is intact and names some competition; null in every other case. */
+async function readIntactIndex<TDir>(
+  storage: Pick<IndexStorage<TDir>, 'readJSONResult'>,
+  root: TDir,
+): Promise<CompetitionsIndex | null> {
+  const read = await storage.readJSONResult<unknown>(root, COMPETITIONS_INDEX_FILE);
+  if (read.status !== 'ok' || !isIntactIndex(read.data)) return null;
+  const index = validateIndex(read.data);
+  return index.competitions.length > 0 ? index : null;
+}
+
+/**
+ * Load the list only to SHOW it. An intact one is read without the lock, at once and
+ * without writing anything; `withLock` is asked for only when the list has to be repaired.
+ *
+ * WHY (2026-12-31): a tab that hung or was stopped with the lock kept everybody out of
+ * competitions that were in perfect order, after 10 s of waiting.
+ *
+ * WHY it is safe: a write swaps the whole file in at its end, so a read gets the old list
+ * or the new one, never a mixture. A file that is only being created is empty and one cut
+ * short is no valid JSON; neither counts as intact, and neither does one the browser cannot
+ * read at that very moment. An empty list does not either: it may have to be rebuilt.
+ *
+ * The result may be a moment older than what another tab is just writing. So never change
+ * or delete anything by it: a change reads again inside the lock (STO-10), by
+ * `loadCompetitionsIndex`.
+ */
+export async function loadCompetitionsIndexToShow<TDir>(
+  storage: IndexStorage<TDir>,
+  location: IndexLocation<TDir>,
+  withLock: <T>(run: () => Promise<T>) => Promise<T>,
+): Promise<LoadedIndex> {
+  const index = await readIntactIndex(storage, location.root);
+  if (!index) return withLock(() => loadCompetitionsIndex(storage, location));
+
+  const backup = await storage.readJSONResult<unknown>(location.root, COMPETITIONS_INDEX_BACKUP_FILE);
+  if (backup.status !== 'ok') {
+    // A write, so inside the lock and from the list as it is then. Nobody waits for it:
+    // the list is on the screen meanwhile, and the next load or change tries again.
+    void withLock(async () => {
+      const current = await readIntactIndex(storage, location.root);
+      if (current) await ensureBackup(storage, location, current);
+    }).catch((e: unknown) => console.warn('The backup of the competitions index has to wait:', e));
+  }
+  return { index, recovery: null };
 }
 
 /**

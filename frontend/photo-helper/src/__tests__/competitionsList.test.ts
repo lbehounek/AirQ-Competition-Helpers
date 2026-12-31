@@ -105,6 +105,40 @@ describe('on the web', () => {
   });
 });
 
+// 2026-12-31: another tab that hung with the list kept the editor closed as well.
+describe('on the web, while another tab holds the list and hangs', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {}));
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('opens a competition, without noting it as the active one', async () => {
+    await opfs.putText(INDEX, JSON.stringify(index()));
+    const service = await newPage();
+    const opened = vi.fn();
+    void (async () => {
+      expect((await service.getCompetitionsIndex()).competitions).toHaveLength(2);
+      await service.setActiveCompetition(B);
+      opened();
+    })();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(opened).toHaveBeenCalled();
+    expect(await stored()).toEqual(index());
+  });
+
+  it('creates no files of a competition it could not list', async () => {
+    await opfs.putText(INDEX, JSON.stringify(index()));
+    const service = await newPage();
+    const failed = vi.fn();
+    void service.createCompetition('Nová', makeEmptySession('Nová')).catch(failed);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ name: 'TimeoutError' }));
+    expect([...(await opfs.getDirectoryHandle('competitions')).children.keys()]).toEqual([A, B]);
+  });
+});
+
 describe('in the Windows app', () => {
   /** The bridge of the main process; the files are the same fake ones. */
   function installBridge() {

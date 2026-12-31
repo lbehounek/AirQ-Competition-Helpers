@@ -1,10 +1,14 @@
 {
   "app": {
     "title": "Navigation Flying Tools",
+    "supportDetail": "For support: {{detail}}",
     "browserUnsupported": {
-      "title": "Unsupported browser",
-      "body": "This application requires a modern browser with OPFS (Origin Private File System) support. Please use Chrome 108+, Edge 108+, Safari 15.2+, or Firefox 111+, or download the desktop version.",
-      "downloadDesktop": "Download desktop version"
+      "title": "This browser cannot store competitions",
+      "titleIos": "iOS or iPadOS 26 is needed",
+      "computer": "Competitions are stored right in the browser. Use Chrome or Edge 111 or newer, Firefox 114 or newer, or Safari 26 or newer, or download the Windows app.",
+      "ios": "Competitions are stored right in the browser, and an iPhone or iPad can do that only from system version 26. Update the system in Settings › General › Software Update. If that is not possible, open the page on a computer. Another browser on this device will not help.",
+      "android": "Competitions are stored right in the browser. Update it (Chrome 111 or newer, Firefox 114 or newer), or open the page on a computer.",
+      "downloadDesktop": "Download the Windows app"
     },
     "documentTitle": "Competition preparation · AirQ",
     "intro": "Place competition photos on the route, arrange them and print them. The photos stay in your browser.",
@@ -41,6 +45,10 @@
     "cleanupDone": "Clean-up finished",
     "cleanupClose": "Close",
     "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, close other tabs with this app and restart the browser. Storage may be unavailable in a private window.",
+    "loadBusy": "The list of competitions has to be repaired or created, but another tab with this app is holding it. Close the other tabs and try again. Your saved data was not changed.",
+    "loadRefused": "The browser did not open the storage where competitions are kept. Open this page in a normal window or tab, not a private one, and check that the site is allowed to store data.",
+    "actionBusy": "The change could not be saved because another tab with this app is holding the list of competitions. Close the other tabs and try again.",
+    "deleteBusy": "The competition could not be deleted because another tab with this app is holding it or the list of competitions. Close the other tabs and try again.",
     "retry": "Try again",
     "retrying": "Loading…",
     "actionFailed": "The change could not be saved: {{error}}",

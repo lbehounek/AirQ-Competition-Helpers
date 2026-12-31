@@ -138,6 +138,13 @@ describe('opening', () => {
     const failure: OpenFailure = { status: 'not-enough-space', neededBytes: MB, freeBytes: 0, cleanedUp: true };
     expect(say((locale) => describeOpenFailure(locale, failure, web))).toContain('Smažte soutěž, kterou už nepotřebujete');
   });
+  // 2026-12-31: it asked for another try, which could not help while the other tab was open.
+  it.each<OpenFailure>([
+    { status: 'list-unavailable', message: 'internal', busy: true },
+    { status: 'write-failed', message: 'internal', cleanedUp: true, busy: true },
+  ])('says that another tab is in the way: %o', (failure) => {
+    expect(say((locale) => describeOpenFailure(locale, failure, web))).toMatch(/drží jiná karta.*Zavřete ostatní karty/);
+  });
   it('does not mention tabs and a browser on Windows', () => {
     const failure: OpenFailure = { status: 'list-unavailable', message: 'internal' };
     expect(say((locale) => describeOpenFailure(locale, failure, windows))).toMatch(/restartujte aplikaci/);

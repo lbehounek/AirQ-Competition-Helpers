@@ -257,11 +257,30 @@ earlier one is being asked for, so two tabs cannot wait for each other.
 
 Nobody waits for 2 and 3 longer than 10 s (`lockRequest.ts`). Then the save, delete or
 change of the list fails like any other failed write: it is reported and can be repeated.
+The error is a `LockBusyError` (`isLockBusy`), so that the message can name the other tab.
+
+**Work done inside `withIndexLock` must be short and need nobody else:** reading and writing
+the storage only, never the user, the network, another lock, or photos. The longest is the
+rebuild of a damaged list, which looks into every competition once. A tab can still keep the
+lock when it hangs or the system suspends it in the middle, so showing the list must not
+depend on the lock (next section).
 
 ### Who changes the list of competitions
 
 Reading the list, changing it and writing it back is one step under the index lock;
 without it, of two changes made at once one was lost (STO-10).
+
+**Showing the list needs no lock** (`loadCompetitionsIndexToShow`, 2026-12-31). OPFS swaps the
+content in at `close()`, so a read gets the old list or the new one, never half of it. An
+intact list that is not empty is shown at once; nothing is written. A damaged, missing or empty
+one may be another tab's work in progress, so it is read again, and repaired, under the lock.
+When the lock does not come, the page says that another tab is in the way. A missing backup is
+made in the background, also under the lock.
+
+- **What the unlocked list must not decide:** a deletion. It takes the lock and reads again
+  before the first file is gone.
+- **Opening an older competition** waits 2 s for the lock and then goes on without it: the
+  tools get the id in the address. Only the list does not remember it as the last one opened.
 
 - **Web:** the start page (`landingStorage.changeIndex`) and the editor
   (`createWebList` in `services/competitionsList.ts`).
@@ -327,6 +346,21 @@ the session of the map, rally.
   longer comes. The desktop menu shortcuts have only this last, best-effort step.
   In a browser, `beforeunload` asks while something is unsaved; not on desktop, where
   Electron would silently refuse to close the window.
+
+---
+
+## A browser that cannot store (2026-12-31)
+
+Files are written by `createWritable` only. Safari has it from version 26, although it opens
+the storage (`getDirectory`) from 15.2; every browser on iOS follows the system. So both are
+checked before the start page is shown (`missingStorageApi`, `BrowserSupportGate`). A browser
+that has both and still refuses, typically in a private window, is not unsupported: the page
+says so and offers a retry.
+
+Every such message ends with a line for support, `<step> / <name of the error>`, made in
+`landing/src/services/loadFailure.ts`. The steps: `browser` (something is missing),
+`open-storage`, `read-list`, `write-list`, `lock`. It never holds the message of an error,
+because that may name a file.
 
 ---
 
@@ -527,6 +561,9 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   crash, hung tab, Back button, deletion, no Web Locks, phones.
   `shared-storage/__tests__/competitionTab.test.ts`, `indexLock.test.ts` and
   `landing/src/__tests__/locks.test.tsx` — the same rules and the order of locks.
+- `landing/src/__tests__/listNotLoaded.test.tsx`, `landing/e2e-web/list-not-loaded.spec.ts` —
+  the start page while another tab holds the list, with a refused storage, and in a browser
+  that cannot write files.
 - `desktop/e2e/oneWriter.spec.ts` — the second start of the Windows app, and the
   editor's report to the list.
 - `src/__tests__/competitionsList.test.ts`, `rebuiltIndex.test.ts` — the editor's side

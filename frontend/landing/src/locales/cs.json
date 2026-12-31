@@ -1,10 +1,14 @@
 {
   "app": {
     "title": "Nástroje pro navigační soutěže",
+    "supportDetail": "Údaj pro podporu: {{detail}}",
     "browserUnsupported": {
-      "title": "Nepodporovaný prohlížeč",
-      "body": "Tato aplikace potřebuje moderní prohlížeč s podporou OPFS (Origin Private File System). Použijte prosím Chrome 108+, Edge 108+, Safari 15.2+ nebo Firefox 111+, nebo si stáhněte desktopovou verzi.",
-      "downloadDesktop": "Stáhnout desktopovou verzi"
+      "title": "Tento prohlížeč neumí ukládat soutěže",
+      "titleIos": "Je potřeba iOS nebo iPadOS 26",
+      "computer": "Soutěže se ukládají přímo do prohlížeče. Použijte Chrome nebo Edge od verze 111, Firefox od verze 114 nebo Safari od verze 26, nebo si stáhněte aplikaci pro Windows.",
+      "ios": "Soutěže se ukládají přímo do prohlížeče a na iPhonu a iPadu to jde až od systému verze 26. Aktualizujte systém v Nastavení › Obecné › Aktualizace softwaru. Pokud to nejde, otevřete stránku na počítači. Jiný prohlížeč na tomto zařízení nepomůže.",
+      "android": "Soutěže se ukládají přímo do prohlížeče. Aktualizujte ho (Chrome od verze 111, Firefox od verze 114), nebo otevřete stránku na počítači.",
+      "downloadDesktop": "Stáhnout aplikaci pro Windows"
     },
     "documentTitle": "Příprava soutěže · AirQ",
     "intro": "Umístěte soutěžní fotky na trať, seřaďte je a vytiskněte. Fotky zůstávají ve vašem prohlížeči.",
@@ -41,6 +45,10 @@
     "cleanupDone": "Vyčištění dokončeno",
     "cleanupClose": "Zavřít",
     "loadFailed": "Seznam soutěží se nepodařilo načíst. Uložená data zůstala beze změny. Zkuste to znovu; pokud to nepomůže, zavřete ostatní karty s touto aplikací a restartujte prohlížeč. V anonymním okně nemusí být úložiště dostupné.",
+    "loadBusy": "Seznam soutěží je potřeba opravit nebo založit, ale drží ho jiná karta s touto aplikací. Zavřete ostatní karty a zkuste to znovu. Uložená data zůstala beze změny.",
+    "loadRefused": "Prohlížeč této stránce neotevřel úložiště, do kterého se soutěže ukládají. Otevřete ji v běžném okně nebo panelu, ne v anonymním, a zkontrolujte, že má web povoleno ukládat data.",
+    "actionBusy": "Změnu se nepodařilo uložit, protože seznam soutěží drží jiná karta s touto aplikací. Zavřete ostatní karty a zkuste to znovu.",
+    "deleteBusy": "Soutěž se nepodařilo smazat, protože ji nebo seznam soutěží drží jiná karta s touto aplikací. Zavřete ostatní karty a zkuste to znovu.",
     "retry": "Zkusit znovu",
     "retrying": "Načítám…",
     "actionFailed": "Změnu se nepodařilo uložit: {{error}}",

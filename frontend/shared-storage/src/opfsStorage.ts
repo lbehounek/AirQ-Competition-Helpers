@@ -151,7 +151,7 @@ export class OPFSStorage implements SafeReadStorage {
       // (NotReadableError, InvalidStateError, TypeMismatchError for a directory
       // of that name) leaves open that the user's data still exists.
       if (isNotFoundError(err)) return { status: 'missing' };
-      return { status: 'unreadable', reason: 'io', message: errorMessage(err) };
+      return { status: 'unreadable', reason: 'io', message: errorMessage(err), errorName: (err as { name?: string } | null)?.name };
     }
     try {
       return { status: 'ok', data: JSON.parse(text) as T };

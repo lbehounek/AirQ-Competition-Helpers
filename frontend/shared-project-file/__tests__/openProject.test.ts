@@ -1,6 +1,7 @@
 /** What happens when opening does not go through. The data that was there must survive all of it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SafeReadStorage } from '@airq/shared-storage';
+import { FakeBrowser, installLocks } from '../../shared-storage/__tests__/support/fakeBrowser';
 import {
   cleanUpInterruptedOpenings,
   openProject,
@@ -188,6 +189,24 @@ describe.each(BACKENDS)('opening on $name', ({ create }) => {
     const list = { load: async () => { throw new Error('locked'); }, add: vi.fn(), remove: vi.fn() };
     expect(await openProject(storage, project, { ...options, list })).toEqual({ status: 'list-unavailable', message: 'locked' });
     expect(list.add).not.toHaveBeenCalled();
+    expect(await allFiles(storage)).toEqual(before);
+  });
+
+  // Opening changes the list, so unlike the start page it does not go on without its lock.
+  it('writes nothing while another tab holds the list, and says so (2026-12-31)', async () => {
+    const browser = new FakeBrowser();
+    const undo = installLocks(browser.open('start page'));
+    void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      const ended = vi.fn();
+      void openProject(storage, project, { ...options, locks: undefined }).then(ended);
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(ended).toHaveBeenCalledWith(expect.objectContaining({ status: 'list-unavailable', busy: true }));
+    } finally {
+      vi.useRealTimers();
+      undo();
+    }
     expect(await allFiles(storage)).toEqual(before);
   });
 

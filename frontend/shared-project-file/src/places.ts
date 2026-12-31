@@ -71,7 +71,11 @@ export const defaultLocks: ProjectLocks = {
  * is asked instead (`windowsList`); `storedList` would be refused.
  */
 export interface ProjectList {
-  /** Names in the list with their ids. Rejects when the list cannot be read. */
+  /**
+   * Names in the list with their ids. Rejects when the list cannot be read, or on the web
+   * when another tab keeps its lock: the competition could not be added to it then either,
+   * and it is better to say so before gigabytes of photos are written.
+   */
   load(): Promise<Array<Pick<CompetitionMetadata, 'id' | 'name'>>>;
   /**
    * Add the finished competition and make it the open one. `beforeWrite` is called at the
