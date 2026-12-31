@@ -15,6 +15,7 @@ import { getImageCache } from './imageCache';
 import { BASE_WIDTH, drawCircle, renderPhotoOnCanvas } from '../components/PhotoEditorApi';
 import { drawLabel } from './canvasUtils';
 import { acquireDedicatedWebGLContext } from './webglContextManager';
+import { fileTimestamp } from './fileTimestamp';
 import { yieldToEventLoop } from './yieldToEventLoop';
 
 // Hi-res target width for photos embedded in the PDF.
@@ -871,7 +872,7 @@ const runGeneratePdf = async (
       await yieldToEventLoop();
 
       const blob = await pdf(pdfDocument).toBlob();
-      const timestamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      const timestamp = fileTimestamp(new Date());
 
       // Mode-aware download name so a folder of exports stays sortable —
       // feedback 2026-04-23: distinguish enroute (track) PDFs from
