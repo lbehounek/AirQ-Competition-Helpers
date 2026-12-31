@@ -45,6 +45,9 @@ const FIXTURES = {
     [`competitions/${A}/session.json`]: session(),
     [`competitions/${B}/session.json`]: session({ updatedAt: '2026-11-09T08:00:00.000Z' }),
   },
+  'a sheet with a "no photo" cell': {
+    [`competitions/${A}/session.json`]: session({ sets: { set1: { photos: [{ id: 'a' }, { id: 'b', isPlaceholder: true }] }, set2: { photos: [] } } }),
+  },
   'a truncated index with a backup': {
     'competitions-index.json': '{"competitions":[{"id"',
     'competitions-index.bak.json': index([entry(A), entry(B, { workingDir: 'C:/x' }), entry('sample-plasy-blue')], B),
