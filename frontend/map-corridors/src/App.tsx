@@ -889,6 +889,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           key={JSON.stringify(question)}
           question={question}
           photos={markers}
+          signs={groundMarkers}
           waiting={isLeaving ? 'leave' : isReloading ? 'reload' : savingToFile ? 'file' : null}
           onAnswer={answerQuestion}
         />

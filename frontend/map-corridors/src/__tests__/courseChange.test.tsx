@@ -279,13 +279,31 @@ describe('the question about a changed course', () => {
     const before = await storedSession()
     await use(moved((await openDrawing()).initial, 1, 0.08))
     const lines = await asked()
-    expect(lines).toContain('1 fotka je teď mimo koridor: A')
+    expect(lines).toContain('Po změně bude 1 fotka mimo koridor: A')
     expect(lines.join()).toMatch(/vzdálenost v odpovědním listu/)
     expect(screen.getByRole('dialog')).toHaveTextContent('Fotky zůstanou, kde jsou.')
     // Nothing is stored before the answer.
     expect((await storedSession()).geojson).toEqual(before.geojson)
     await confirm()
     expect((await storedSession()).markers).toEqual(before.markers)
+  })
+
+  // Found by a walk through the app on 2026-12-31: photos just put on the map have no letter
+  // yet, and the summary did not say that they fell out of the corridor.
+  it('names also the photos without a label, by their leg, and the signs', async () => {
+    const points = await openWithPhotos()
+    const [lng, lat] = [(points[1][0] + points[2][0]) / 2, (points[1][1] + points[2][1]) / 2]
+    cleanup()
+    await putCompetition(RED, {
+      markers: [photo('a', lng, lat, { label: 'A', flag: undefined }), photo('new', lng, lat, { flag: undefined }), photo('chosen', lng, lat), photo('no', lng, lat, { flag: 'reject' })],
+      groundMarkers: [{ id: 's', lng, lat, type: 'HOOK' }],
+    })
+    await openApp()
+    await use(moved((await openDrawing()).initial, 1, 0.08))
+    const lines = await asked()
+    expect(lines).toContain('Po změně budou 3 fotky mimo koridor: A; bez štítku v úseku TP 1 → TP 2 (2)')
+    expect(lines).toContain('Po změně bude 1 znak mimo koridor: Háček')
+    expect(lines).toContain('1 fotce se změní vzdálenost v odpovědním listu: A')
   })
 
   it('goes back to the drawing when the user does not agree', async () => {
@@ -305,9 +323,9 @@ describe('the question about a changed course', () => {
     const editor = await editorText()
     await use(withPointIn((await openDrawing()).initial, 1))
     const lines = await asked()
-    expect(lines).toContain('TP 2 až TP 5 jsou teď TP 3 až TP 6')
-    expect(lines).toContain('Název tp4.jpg teď znamená jiný bod')
-    expect(lines).toContain('V editoru je v nadpisu listu TP4, teď je to TP 5.')
+    expect(lines).toContain('TP 2 až TP 5 budou nově TP 3 až TP 6')
+    expect(lines).toContain('Název tp4.jpg bude znamenat jiný bod')
+    expect(lines).toContain('Nadpis listu v editoru zmiňuje TP4, po změně to bude TP 5.')
     // The older copy of the same sheets is not what is printed.
     expect(lines.join()).not.toContain('TP 1')
     expect(screen.getByRole('checkbox', { name: /tp4\.jpg → tp5/ })).toBeChecked()
@@ -348,7 +366,7 @@ describe('the question about a changed course', () => {
     await openWithPhotos({ setBreakWaypointName: 'TP 2' })
     const { initial } = await openDrawing()
     await use(settled(keepStraight(removePoint(initial, initial.points[2].id), 1))!)
-    expect(await asked()).toContain('Druhá sada začínala v TP 2, který už není. Vyberte začátek znovu.')
+    expect(await asked()).toContain('Druhá sada začíná v TP 2, který po změně v trati nebude. Vyberte začátek znovu.')
     fireEvent.mouseDown(screen.getByRole('combobox'))
     const choices = within(screen.getByRole('listbox')).getAllByRole('option').map(({ textContent }) => textContent)
     expect(choices).toEqual(['Vybrat později', 'TP 1', 'TP 2', 'TP 3', 'TP 4'])
@@ -407,11 +425,11 @@ describe('the question about a changed course', () => {
     await openWithPhotos()
     const [, , near] = await openWithPhotosAgain()
     await use(moved(latest.drawing!.initial, 2, 0.08))
-    expect(await asked()).toContain('1 fotka je teď mimo koridor: A')
+    expect(await asked()).toContain('Po změně bude 1 fotka mimo koridor: A')
     // Another tab of the same page cannot do this, but an import still running can.
     await act(async () => { await addPhoto(near) })
     await confirm()
-    expect(await asked()).toContain('2 fotky jsou teď mimo koridor: A, C')
+    expect(await asked()).toContain('Po změně budou 2 fotky mimo koridor: A, C')
     await confirm()
     expect(isAsking()).toBe(false)
     expect((await storedSession()).markers).toHaveLength(4)

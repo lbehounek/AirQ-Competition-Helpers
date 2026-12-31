@@ -1,4 +1,4 @@
-import { heldLabel, photoMarkerDisplayName, type CourseChanges, type LegName, type PhotoMarker, type Placed } from '@airq/shared-route-core'
+import { heldLabel, photoMarkerDisplayName, type CourseChanges, type GroundMarker, type LegName, type PhotoMarker, type Placed } from '@airq/shared-route-core'
 import type { ShellLocale } from '@airq/shared-shell/texts'
 import type { CourseQuestion } from './courseQuestion'
 
@@ -25,12 +25,14 @@ export function listed(t: Translate, names: readonly string[]): string {
   return [...names.slice(0, MAX_NAMES), ...(rest > 0 ? [t('course.question.more', { count: rest })] : [])].join(', ')
 }
 
+/** A leg as the drawing and the list of legs write it. */
+const legName = ({ from, to }: LegName) => `${from} → ${to}`
+
 /** Lines about the corridors of legs that nobody touched. */
 function corridorLines(t: Translate, { gained, lost, moved }: CourseChanges['corridors']): string[] {
-  const named = ({ from, to }: LegName) => `${from} – ${to}`
   const about = (legs: readonly LegName[], one: string, many: string) => (legs.length > MAX_LEG_LINES
-    ? [t(`course.change.${many}`, { legs: listed(t, legs.map(named)) })]
-    : legs.map(leg => t(`course.change.${one}`, { leg: named(leg) })))
+    ? [t(`course.change.${many}`, { legs: listed(t, legs.map(legName)) })]
+    : legs.map(leg => t(`course.change.${one}`, { leg: legName(leg) })))
   return [
     ...about(lost, 'corridorLost', 'corridorsLost'),
     ...about(gained, 'corridorGained', 'corridorsGained'),
@@ -61,31 +63,60 @@ function renumberedLines(t: Translate, renumbered: CourseChanges['renumbered']):
     : t('course.change.renamedPoints', { from: run[0].from, last: run.at(-1)!.from, to: run[0].to, lastTo: run.at(-1)!.to })))
 }
 
+/** How often each text is there, in the order of the first one: "TP 6 → TP 7 (2)". */
+function tallied(texts: readonly string[]): string[] {
+  const counts = new Map<string, number>()
+  for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1)
+  return [...counts].map(([text, count]) => (count > 1 ? `${text} (${count})` : text))
+}
+
 /**
- * The question as the lines the user reads. `photos` are the photos on the map, for their
+ * The question as the lines the user reads, all of them about what WILL be: nothing has
+ * happened yet, and he may still say no. `photos` and `signs` are those on the map, for their
  * letters and names. `otherSet` is given apart because it depends on whether they are renamed.
  */
 export function courseChangeLines(
   t: Translate, locale: ShellLocale, { replaces, fileLoss, changes }: CourseQuestion,
-  otherSet: CourseChanges['otherSet'], photos: readonly PhotoMarker[],
+  otherSet: CourseChanges['otherSet'], photos: readonly PhotoMarker[], signs: readonly GroundMarker[],
 ): ChangeLine[] {
   const lines = (kind: ChangeKind, texts: readonly string[]): ChangeLine[] => texts.map(text => ({ kind, text }))
+  const letterOf = (id: string) => {
+    const photo = photos.find(m => m.id === id)
+    return photo && heldLabel(photo)
+  }
   const nameOf = (id: string): string => {
     const photo = photos.find(m => m.id === id)
-    return photo ? heldLabel(photo) ?? photoMarkerDisplayName(photo) : ''
+    return letterOf(id) ?? (photo ? photoMarkerDisplayName(photo) : '')
   }
-  /** Photos by their names, signs only by their number: they have no names. */
-  const placed = (kind: ChangeKind, key: string, all: readonly Placed[]): ChangeLine[] => {
-    const names = all.filter(one => one.kind === 'photo').map(({ id }) => nameOf(id)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    const signs = all.length - names.length
+  const sorted = (names: readonly string[]) => [...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  const signNames = (all: readonly Placed[]) => sorted(all.map(({ id }) => {
+    const sign = signs.find(one => one.id === id)
+    return sign ? t(`groundTypes.${sign.type}`) : ''
+  }))
+  /** Photos and signs apart, each with a list of which they are. */
+  const placed = <T extends Placed>(kind: ChangeKind, key: string, all: readonly T[], listPhotos = (some: readonly T[]) => listed(t, sorted(some.map(({ id }) => nameOf(id))))): ChangeLine[] => {
+    const [ofPhotos, ofSigns] = (['photo', 'sign'] as const).map(what => all.filter(one => one.kind === what))
     return lines(kind, [
-      ...(names.length > 0 ? [counted(t, locale, `${key}Photos`, names.length, { list: listed(t, names) })] : []),
-      ...(signs > 0 ? [counted(t, locale, `${key}Signs`, signs)] : []),
+      ...(ofPhotos.length > 0 ? [counted(t, locale, `${key}Photos`, ofPhotos.length, { list: listPhotos(ofPhotos) })] : []),
+      ...(ofSigns.length > 0 ? [counted(t, locale, `${key}Signs`, ofSigns.length, { list: listed(t, tallied(signNames(ofSigns))) })] : []),
     ])
   }
+  /**
+   * Photos that will be outside the corridor: by their letters, those without one by the leg
+   * where the user finds them. Their file names say nothing on the map.
+   */
+  const outsidePhotos = (all: Readonly<CourseChanges['outside']>): string => {
+    const letters = sorted(all.flatMap(({ id }) => letterOf(id) ?? [])), others = all.filter(({ id }) => !letterOf(id))
+    const legs = tallied(others.flatMap(({ leg }) => (leg ? [legName(leg)] : []))), isFar = others.some(({ leg }) => !leg)
+    return [
+      ...(letters.length > 0 ? [listed(t, letters)] : []),
+      ...(legs.length > 0 ? [t(`course.change.${legs.length > 1 ? 'noLabelLegs' : 'noLabelLeg'}`, { legs: listed(t, legs) })] : []),
+      ...(isFar ? [t('course.change.noLabelFar')] : []),
+    ].join('; ')
+  }
   const toSet = (key: string, to: string | null) => {
-    const count = otherSet.filter(photo => photo.to === to).length
-    return count > 0 ? [counted(t, locale, key, count)] : []
+    const names = otherSet.filter(photo => photo.to === to).map(({ id }) => nameOf(id))
+    return names.length > 0 ? [counted(t, locale, key, names.length, { list: listed(t, sorted(names)) })] : []
   }
   return [
     ...lines('work', [
@@ -98,7 +129,7 @@ export function courseChangeLines(
     ] : []),
     ...(changes ? [
       ...lines('split', changes.lostSetBreak !== null ? [t('course.change.splitLost', { name: changes.lostSetBreak })] : []),
-      ...placed('outside', 'outside', changes.outside),
+      ...placed('outside', 'outside', changes.outside, outsidePhotos),
       ...placed('leg', 'otherLeg', changes.otherLeg),
       ...placed('distance', 'distance', changes.distances),
       ...lines('set', [...toSet('toSet1', 'set1'), ...toSet('toSet2', 'set2'), ...toSet('toNoSet', null)]),

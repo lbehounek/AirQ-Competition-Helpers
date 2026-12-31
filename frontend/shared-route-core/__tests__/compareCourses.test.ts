@@ -112,15 +112,34 @@ describe('photos and signs', () => {
   it('that are outside the corridor now are listed, those that were outside before are not', () => {
     const drawing = movePoint(DRAWING, 'c', at([12.6, 6])) // the second leg turns away by up to 0.6 NM
     const more = [...photos, photo('D', [11, 4], { label: 'D' })]
-    expect(compare(drawing, { photos: more }).outside).toEqual([{ kind: 'photo', id: 'B' }])
+    expect(compare(drawing, { photos: more }).outside).toEqual([{ kind: 'photo', id: 'B', leg: { from: 'TP 1', to: 'TP 2' } }])
+  })
+  // 2026-12-31: only photos with a letter or chosen for the track were looked at, so two photos
+  // just put on the map fell out of the corridor and the summary did not mention them.
+  it('that are outside the corridor now are listed also without a letter and before they are chosen', () => {
+    const place: XY = [12.05, 4.5]
+    const moved = movePoint(insertPoint(DRAWING, 1, { id: 'new', at: at([6, 0]) }), 'c', at([12.6, 6]))
+    const { outside, otherLeg } = compare(moved, {
+      photos: [
+        photo('chosen', place), photo('candidate', place, { flag: undefined }), photo('pin', place, { flag: undefined, photoId: undefined }),
+        photo('lettered', place, { flag: undefined, label: 'A' }), photo('rejected', place, { flag: 'reject' }), turning('tp', 'tp1.JPG', { lng: at(place)[0], lat: at(place)[1] }),
+      ],
+      signs: [sign('s', place)],
+    })
+    // The leg is named as in the new course, where TP 1 is TP 2.
+    const leg = { from: 'TP 2', to: 'TP 3' }
+    expect(outside).toEqual([
+      ...['chosen', 'candidate', 'pin', 'lettered'].map(id => ({ kind: 'photo', id, leg })), { kind: 'sign', id: 's', leg },
+    ])
+    expect(otherLeg).toEqual([])
   })
   it('in the first mile after a moved point are outside', () => {
     const near = photo('A', [10.5, 6], { label: 'A' }) // 1.5 NM behind TP 2, then 0.9
-    expect(compare(movePoint(DRAWING, 'c', at([11.4, 6])), { photos: [near] }).outside).toEqual([{ kind: 'photo', id: 'A' }])
+    expect(compare(movePoint(DRAWING, 'c', at([11.4, 6])), { photos: [near] }).outside).toMatchObject([{ kind: 'photo', id: 'A' }])
   })
   it('beyond a point that moved back are outside', () => {
     const last = photo('A', [11.95, 12], { label: 'A' }) // just before FP, then 185 m behind it
-    expect(compare(movePoint(DRAWING, 'f', at([11.85, 12])), { photos: [last] }).outside).toEqual([{ kind: 'photo', id: 'A' }])
+    expect(compare(movePoint(DRAWING, 'f', at([11.85, 12])), { photos: [last] }).outside).toMatchObject([{ kind: 'photo', id: 'A' }])
   })
   it('beside a leg that only lost its corridor are not outside', () => {
     expect(compare(setScenic(DRAWING, 1, true), { photos })).toEqual(NOTHING)
@@ -129,14 +148,14 @@ describe('photos and signs', () => {
     const bent = applied({ ...DRAWING, legs: DRAWING.legs.map((leg, i) => (i === 1 ? { ...leg, line: [at([12, 0]), at([13.5, 3]), at([12, 6])] } : leg)) }, null)
     const outer = photo('A', [13.64, 3], { label: 'A' }) // 260 m from the bend, on its outer side
     expect(compare(bent, { photos: [outer] }, bent).outside).toEqual([])
-    expect(compare(DRAWING, { photos: [outer] }, bent).outside).toEqual([{ kind: 'photo', id: 'A' }])
+    expect(compare(DRAWING, { photos: [outer] }, bent).outside).toMatchObject([{ kind: 'photo', id: 'A' }])
   })
   it('get another distance also when only the start of their leg moved', () => {
     const changes = compare(movePoint(DRAWING, 'b', at([12, 0.5])), { photos: [photos[1]], signs: [sign('s', [12, 4])] })
     expect(changes.otherLeg).toEqual([])
     expect(changes.distances).toEqual([{ kind: 'photo', id: 'B', from: 4.5, to: 4 }, { kind: 'sign', id: 's', from: 4, to: 3.5 }])
   })
-  it('without a letter have no printed distance, and mere candidates count for nothing', () => {
+  it('without a letter have no printed distance, and mere candidates count for no leg', () => {
     const place: XY = [12.05, 4.5]
     const { otherLeg, distances } = compare(INSERTED, { photos: [
       photo('plain', place), photo('candidate', place, { flag: undefined }), photo('rejected', place, { flag: 'reject', label: 'A' }),
@@ -155,7 +174,7 @@ describe('photos and signs', () => {
     const rules = corridorConfig('precision', false)
     const [before, after] = [DRAWING, movePoint(DRAWING, 'c', at([11.9, 6]))].map(d => applied(d, null, rules))
     const on = photo('on', [12 + 0.5 / 1852, 3], { label: 'A' }) // on the track but for half a metre, then 90 m right of it
-    expect(compareCourses({ before, after, rules, photos: [on] }).outside).toEqual([{ kind: 'photo', id: 'on' }])
+    expect(compareCourses({ before, after, rules, photos: [on] }).outside).toMatchObject([{ kind: 'photo', id: 'on' }])
     expect(compareCourses({ before: after, after: before, rules, photos: [on] }).outside).toEqual([])
   })
 })
@@ -247,7 +266,7 @@ it('every finding alone opens the summary', () => {
   const leg = { from: 'SP', to: 'TP 1' }
   const each: Partial<CourseChanges>[] = [
     { corridors: { ...NOTHING.corridors, gained: [leg] } }, { corridors: { ...NOTHING.corridors, lost: [leg] } }, { corridors: { ...NOTHING.corridors, moved: [leg] } },
-    { renumbered: [leg] }, { otherLeg: [{ ...placed, from: null, to: null }] }, { outside: [placed] }, { distances: [{ ...placed, from: 1, to: 2 }] },
+    { renumbered: [leg] }, { otherLeg: [{ ...placed, from: null, to: null }] }, { outside: [{ ...placed, leg: null }] }, { distances: [{ ...placed, from: 1, to: 2 }] },
     { otherSet: [{ id: 'A', photoId: 'p', from: null, to: null }] }, { photoNames: [{ photoId: 'p', from: 'tp1', point: 'TP 1', now: null, to: null }] },
     { titles: [{ title: 'x', mention: 'TP1', now: null }] }, { lostSetBreak: 'TP 1' },
   ]
