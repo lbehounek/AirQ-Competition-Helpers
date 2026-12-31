@@ -54,7 +54,7 @@ Will be used to generate relay instructions for construction, which is feasible 
 └── README.md
 ```
 
-The data for drawing a course (18 MB: roads, railways, rivers and airspace of Czechia) are not
+The data for drawing a course (18 MB: roads, railways, rivers, airspace and airfields of Czechia) are not
 in git. The build of `map-corridors` downloads them from a release of this repository and
 checks them against `frontend/map-corridors/course-data.json`; by hand it is
 `node scripts/fetch-course-data.mjs`. Sources and licences: [NOTICE.md](./NOTICE.md).
