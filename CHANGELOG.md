@@ -16,9 +16,10 @@ new desktop release.
 - **Photo Placement is now called "Course and photos"** ("Trať a fotky" in Czech), because the
   course can be made there too. The start page says when the course is ready and when an
   unfinished one is waiting.
-- **The map of a new competition is Mapy.com.** When it cannot be loaded, the ESRI map takes its
-  place with a message, and your choice stays saved. Competitions you already have keep
-  their map.
+- **Web version: the map is Mapy.com** in a new competition, and in older ones whose saved map
+  the web does not have. A map you chose and which works stays. When Mapy.com cannot be loaded,
+  the ESRI map takes its place with a message, and your choice stays saved. **The Windows app
+  does not have Mapy.com yet** and stays on the ESRI maps.
 - **The printed map never uses Mapy.com,** ESRI takes its place. The credit of
   OpenStreetMap is printed with a course that goes along roads or rivers.
 - **A route file asks before it replaces** a course drawn in the app or an unfinished drawing.
@@ -53,8 +54,9 @@ new desktop release.
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change
-  does: photos outside the corridor or at another point, distances on the answer sheet, the
-  start of set 2, names of photos and sheet titles that no longer fit. Photos stay where they
+  will do: photos and signs outside the corridor or at another point, distances on the answer
+  sheet, the start of set 2, names of photos and sheet titles that will no longer fit. Photos are
+  named by their labels, and those without one by their leg. Photos stay where they
   are, and the previous course can be restored.
 - **Suggest** finds a more interesting way through your points and leaves the legs you chose
   yourself and those from a file alone, and **Rules** check the legs
