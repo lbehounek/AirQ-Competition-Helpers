@@ -14,7 +14,7 @@ import { useShownFor } from '../hooks/useShownFor';
 import { useI18n } from '../contexts/I18nContext';
 import { reportAppliedToAll } from '../usageReports';
 import type { ApiPhoto } from '../types/api';
-import type { CanvasSetting, CanvasState, LabelPosition } from '../utils/canvasStatePatch';
+import { sameSetting, type CanvasSetting, type CanvasState, type LabelPosition } from '../utils/canvasStatePatch';
 
 /** How long "set on 14 photos" stays: long enough to read it and reach "Undo", then the photo is free again. */
 const BULK_MESSAGE_MS = 8_000;
@@ -116,6 +116,23 @@ export function PhotoEditorModalBody({
   const [preview, setPreview] = useState<{ photoId: string; patch: Partial<CanvasState> } | null>(null);
 
   const photoId = selected.photo.id;
+
+  /** What this dialog has stored last, to tell its own changes of the photo from those made elsewhere. */
+  const [sent, setSent] = useState<{ photoId: string; patch: Partial<CanvasState> } | null>(null);
+  const [stored, setStored] = useState(selected.photo);
+  // The stored photo has changed to something this dialog did not send: an undo, a redo or
+  // "use on all". That is newer than what the overlay still holds of these settings.
+  if (stored !== selected.photo) {
+    setStored(selected.photo);
+    const overlaid = preview && preview.photoId === photoId && stored.id === photoId ? preview.patch : {};
+    const mine = sent?.photoId === photoId ? sent.patch : {};
+    const rest = Object.fromEntries(Object.entries(overlaid).filter(([name]) => {
+      const key = name as keyof CanvasState;
+      const now = selected.photo.canvasState[key];
+      return sameSetting(now, stored.canvasState[key]) || (key in mine && sameSetting(now, mine[key]));
+    })) as Partial<CanvasState>;
+    if (Object.keys(rest).length < Object.keys(overlaid).length) setPreview(Object.keys(rest).length > 0 ? { photoId, patch: rest } : null);
+  }
   const reportEdits = useEditReport(selected.photo);
 
   /**
@@ -151,9 +168,11 @@ export function PhotoEditorModalBody({
    *   step followed by a drag) lets the timer fire mid-drag. Dropping the whole
    *   overlay there would discard the live value and snap the thumb and the
    *   canvas back to the just-committed one until the next pointermove — plus
-   *   one wasted redraw. Value identity is the right test for the nested
-   *   sub-objects too (`whiteBalance`, `circle`): `schedule` captures the same
-   *   reference the overlay holds.
+   *   one wasted redraw. Compared by content (`sameSetting`): the controls build
+   *   the nested ones (`whiteBalance`, `circle`) anew for the preview and for the
+   *   commit. Compared as objects they never matched, the overlay stayed for the
+   *   life of the dialog, and after an undo it went on showing the undone value and
+   *   stored it again with the next pan (2026-12-31).
    *
    * - DISCRETE (`commitNow`: ↻ reset, global Reset, quick-zoom preset, auto or
    *   reset white balance, label corner, circle colour/remove): retire the
@@ -176,10 +195,11 @@ export function PhotoEditorModalBody({
       const committed = delta as Record<string, unknown>;
       const rest = Object.fromEntries(
         Object.entries(p.patch).filter(([key, value]) =>
-          !(key in committed) || (!authoritative?.has(key) && value !== committed[key])),
+          !(key in committed) || (!authoritative?.has(key) && !sameSetting(value, committed[key]))),
       ) as Partial<CanvasState>;
       return Object.keys(rest).length > 0 ? { photoId, patch: rest } : null;
     });
+    setSent(prev => ({ photoId, patch: { ...(prev?.photoId === photoId ? prev.patch : {}), ...delta } }));
     reportEdits(photoId, delta);
     onUpdate(selected.setKey, photoId, delta);
   }, [onUpdate, reportEdits, selected.setKey, photoId]);

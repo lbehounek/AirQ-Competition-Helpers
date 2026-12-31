@@ -167,6 +167,19 @@ describe('PhotoEditorModalBody', () => {
     expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '99');
   });
 
+  it('2026-12-31: a change made elsewhere, an undo above all, wins over a value that is only shown', () => {
+    const { rerender, props } = renderBody();
+    fireEvent.click(screen.getByTestId('preview'));
+    // Another setting has changed: the value being set stays on the screen.
+    const undone = (canvasState: Partial<CanvasState>) =>
+      rerender(<PhotoEditorModalBody {...props} selected={{ ...props.selected, photo: makePhoto('photo-1', canvasState) }} />);
+    undone({ contrast: 1.2 });
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '42');
+    undone({ contrast: 1.2, brightness: 7 });
+    expect(screen.getByTestId('controls')).toHaveAttribute('data-brightness', '7');
+    expect(screen.getByTestId('editor')).toHaveAttribute('data-brightness', '7');
+  });
+
   it('a discrete action clears an overlay that disagrees with it', () => {
     // Regression: the mid-drag rule above (retire only where the overlay still
     // holds the committed value) is wrong for a DISCRETE action, which sets a

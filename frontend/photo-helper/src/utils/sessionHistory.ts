@@ -17,7 +17,7 @@
  * Pure. `useSessionHistory` holds the state; `removedPhotoFiles` looks after the files.
  */
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
-import type { CanvasState } from './canvasStatePatch';
+import { sameSetting, type CanvasState } from './canvasStatePatch';
 import { withPlacedMarked } from './mapWaiting';
 
 /** What was done. Each has a name for the user, `undo.step.<kind>` in the locales. */
@@ -158,6 +158,6 @@ export const rememberedSessions = (history: SessionHistory): ApiPhotoSession[] =
 /** The settings of a photo an edit really changes, in a fixed order; none = nothing to undo. */
 export function changedSettings(before: CanvasState | undefined, patch: Partial<CanvasState>): string[] {
   return (Object.keys(patch) as Array<keyof CanvasState>)
-    .filter(key => JSON.stringify(before?.[key]) !== JSON.stringify(patch[key]))
+    .filter(key => !sameSetting(before?.[key], patch[key]))
     .sort();
 }

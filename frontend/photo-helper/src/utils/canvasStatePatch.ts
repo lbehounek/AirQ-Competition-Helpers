@@ -24,6 +24,9 @@ const makeDefaultCanvasState = (): CanvasState => ({
   labelPosition: 'bottom-left',
 });
 
+/** Whether two values of one setting are the same. White balance and the circle are objects, made anew by every edit. */
+export const sameSetting = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 // Frozen at top level and nested so accidental in-place mutation throws
 // (modules run in strict mode). Consumers still spread it to get a mutable copy.
 export const DEFAULT_CANVAS_STATE: CanvasState = (() => {
