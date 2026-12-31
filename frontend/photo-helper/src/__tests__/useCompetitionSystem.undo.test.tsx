@@ -11,7 +11,7 @@ import type { DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import { HISTORY_LIMIT, MERGE_WITHIN_MS } from '../utils/sessionHistory';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
-import { OpfsLikeStorage, installBlobUrls, makeImageFile, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
+import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
 
 let storage: OpfsLikeStorage;
 
@@ -324,6 +324,36 @@ describe('files of removed photos (2026-12-31)', () => {
     await press(result, 'undo');
     await act(async () => { await result.current.updateSetTitles({ set1: 'x' }); });
     expect(added.some(id => hasFile(result, id))).toBe(false);
+  });
+
+  it('2026-12-31: an older save that ends late does not free a file the stored session still lists', async () => {
+    const { result } = await withPhotos(1);
+    // Every write of the session waits for the test, so three states are on their way.
+    const gates: Array<ReturnType<typeof makeGate>> = [];
+    storage.beforeWrite = (w) => {
+      if (w.kind !== 'json' || w.name !== 'session.json') return;
+      const gate = makeGate();
+      gates.push(gate);
+      return gate.opened;
+    };
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    act(() => { void result.current.addPhotosToSet([makeImageFile('late.jpg')], 'set1'); });
+    await waitFor(() => expect(gates).toHaveLength(1));
+    const added = onSheet(result)[1].id;
+    act(() => { result.current.undo(); });
+    // A new edit: the added photo cannot be made again, so its file is not needed any more.
+    act(() => { void result.current.updateSetTitles({ set1: 'nový název' }); });
+    gates[0].open();
+    await settle();
+    // The page could end now. What it left behind must be whole.
+    expect(ids((await onDisk(result)).sets.set1.photos)).toContain(added);
+    expect(hasFile(result, added)).toBe(true);
+
+    storage.beforeWrite = null;
+    openAllGates();
+    await act(async () => { await result.current.flushPersistence(); });
+    expect(ids((await onDisk(result)).sets.set1.photos)).not.toContain(added);
+    expect(hasFile(result, added)).toBe(false);
   });
 
   it('with full storage "Try again" gives up undo and saves the new photo', async () => {

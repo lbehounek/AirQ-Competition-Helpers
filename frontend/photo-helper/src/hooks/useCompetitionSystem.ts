@@ -748,7 +748,11 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       const photos = unsavedPhotos.filter(p => isPhotoReferencedInSession(live.session, p.id));
       publishSaveProblem(photos.length > 0 ? { sessionFailed: false, photos } : null);
       setSavedInVisit(true);
-      await freeUnusedFiles(competition.id);
+      // Only when what is on disk now is what is in memory. After an older, slower save the
+      // file on disk may still list a photo that was taken back or deleted since, and with
+      // its picture gone a page that ended just then opened with a dead photo (2026-12-31).
+      // The save of the newer state follows and frees the files.
+      if (live === competition) await freeUnusedFiles(competition.id);
       return true;
     } catch (err) {
       console.error('Failed to save competition:', err);
