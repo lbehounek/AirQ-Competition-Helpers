@@ -122,6 +122,36 @@ describe('drawing a course', () => {
     expect(button('Zpět')).toBeDisabled()
   })
 
+  // 2026-12-31: "Navrhnout" replaced legs chosen by hand, although the manual says it does not.
+  it('suggests only for the legs the user has not chosen himself', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C, D]) })
+    fireEvent.click(row('SP → TP 1'))
+    await offered(RIVER)
+    press(/^Rovně/) // straight already, and now by his choice
+    expect(button('Zpět')).toBeDisabled()
+    press('Navrhnout')
+    expect(await screen.findByText(/^Návrh je hotový.*Vámi vybrané úseky a úseky ze souboru zůstaly\.$/)).toBeVisible()
+    expect(latest().legs.map(({ along, chosen }) => [along, chosen])).toEqual([['straight', true], ['road', undefined], ['straight', undefined]])
+  })
+  it('does not search at all when every leg is chosen, and says why', () => {
+    const { network } = openDrawing({ initial: through([A, B, C], { 0: { along: 'own' }, 1: { chosen: true } }) })
+    const before = network.read.mock.calls.length
+    press('Navrhnout')
+    expect(screen.getByText(/není co navrhovat/)).toBeVisible()
+    expect(network.read.mock.calls.length).toBe(before)
+  })
+
+  // 2026-12-31: the track of the file, chosen again, came back with a corridor it never had.
+  it('gives a leg of the file back as the file had it', async () => {
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: { along: 'own', scenic: true } }) })
+    fireEvent.click(row('SP → TP 1'))
+    fireEvent.click(await offered(RIVER))
+    fireEvent.click(button(/^Rovně/))
+    expect(latest().legs[0]).toMatchObject({ along: 'straight', scenic: false })
+    fireEvent.click(button(/^Jak je v souboru/))
+    expect(latest().legs[0]).toMatchObject({ along: 'own', scenic: true })
+  })
+
   it('does not let a stopped suggestion change the course', async () => {
     const network = smallNetwork()
     network.hold()

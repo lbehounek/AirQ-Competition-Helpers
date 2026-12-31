@@ -16,14 +16,15 @@ import TouchAppIcon from '@mui/icons-material/TouchApp'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import WrongLocationIcon from '@mui/icons-material/WrongLocation'
 import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breach, type CourseDrawing, type LegOption, type LngLat, type OpenLeg } from '@airq/shared-route-network'
-import { GROUPS, groupOf, limitsOf } from './airspace'
+import { LegAreas } from './airspace/LegAreas'
+import { Line } from './Line'
 import { LOOK } from './look'
 import { TOUCH } from './CourseMap'
 import { useTexts } from './texts'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
 /** A way to choose for a leg: one that was searched, or the track of the file. */
-export type Offer = Omit<LegOption, 'along' | 'points'> & { along: LegOption['along'] | 'own'; points: readonly LngLat[]; source?: string }
+export type Offer = Omit<LegOption, 'along' | 'points'> & { along: LegOption['along'] | 'own'; points: readonly LngLat[]; source?: string; scenic?: boolean }
 
 /** What the panel shows about one leg besides the leg itself. */
 export interface LegView {
@@ -67,15 +68,6 @@ interface Props {
 
 const REASON_ICON: Record<OpenLeg['state'], ReactElement> = {
   searching: <CircularProgress size={18} />, noData: <CloudOffIcon fontSize="small" />, lost: <WrongLocationIcon fontSize="small" />,
-}
-
-/** One line of a row: an icon and a short text. */
-function Line({ icon, color, children }: { icon: ReactElement; color: string; children: ReactNode }) {
-  return (
-    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', color, my: 0.25, '& svg': { fontSize: 19, flexShrink: 0 } }}>
-      {icon}<Typography variant="body2" sx={{ color: 'inherit', lineHeight: 1.4, minWidth: 0, overflowWrap: 'anywhere' }}>{children}</Typography>
-    </Stack>
-  )
 }
 
 /**
@@ -221,10 +213,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
           </>
         )}
         {breaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)}
-        {areas.map((area) => {
-          const { icon, color } = GROUPS[groupOf(area)]
-          return <Line key={`${area.name} ${area.from}`} icon={icon} color={color}><b>{area.name}</b> {limitsOf(area)}</Line>
-        })}
+        <LegAreas areas={areas} isWhole={isSelected} />
       </Box>
     </Box>
   )
