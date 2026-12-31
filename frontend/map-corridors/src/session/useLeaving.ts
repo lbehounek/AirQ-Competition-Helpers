@@ -61,6 +61,8 @@ export function useLeaving({ save, navigateTo, troubles }: {
     onLeave: () => {
       reportLeaveChoice('leave')
       leavingUnsavedRef.current = true
+      // The browser may bring this very page back; a message read since then would keep it.
+      knownTroublesRef.current = null
       setLeaveTarget(null)
       navigateTo(leaveTarget)
     },

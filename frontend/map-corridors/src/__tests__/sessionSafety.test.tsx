@@ -67,6 +67,7 @@ vi.mock('../photoImport/importPhotoFiles', () => ({
 
 import { competitionTab } from '@airq/shared-storage'
 import App from '../App'
+import { createKmlExport } from '../kmlExport/createKmlExport'
 import { I18nProvider } from '../contexts/I18nContext'
 import cs from '../locales/cs.json'
 import en from '../locales/en.json'
@@ -721,6 +722,45 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     await waitFor(() => expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/))
     await waitFor(() => expect(latest.panel!.sending).toBe(false))
     expect(opened).not.toHaveBeenCalled()
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  it.each(destinations)('stays when the only photo was refused meanwhile, and opens %s on the next click (2026-12-31)', async (_where, name, opened) => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('bad.jpg'))
+    await until(() => decoded !== undefined)
+    await click(name)
+    await act(async () => { decoded() })
+    expect(await screen.findByText(/bad\.jpg/)).toBeInTheDocument()
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+    expect((await readJson(SESSION)).markers).toHaveLength(1)
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  // The course is loaded, but the user has to read that the photos in its file were not.
+  it.each(destinations)('stays when the pins of the file were ignored, and opens %s on the next click (2026-12-31)', async (_where, name, opened) => {
+    await openMap()
+    const { kml: withPins } = await createKmlExport({
+      originalKml: kml('NEW'), route: route('NEW') as unknown as Parameters<typeof createKmlExport>[0]['route'], corridorLines: [],
+      markers: [marker('pm-9')] as Parameters<typeof createKmlExport>[0]['markers'], groundMarkers: [], docName: 'NEW',
+    })
+    let release: (() => void) | null = null
+    holdWrite = (n) => (n.startsWith('original-kml') ? new Promise((r) => { release = r }) : undefined)
+    await startPicking(file('new.kml', withPins))
+    await until(() => release !== null)
+    await click(name)
+    await act(async () => { release!() })
+    await waitFor(() => expect(screen.getByTestId('route-notice')).toHaveTextContent(/fotky a znaky z dřívějšího exportu \(1\)/))
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
 
     await click(name)
     await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
