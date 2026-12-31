@@ -62,7 +62,7 @@
   "data.updated": "The app has been updated in the meantime.",
   "data.reload": "Save and reload",
   "data.reloading": "Saving…",
-  "data.saveFailed": "The course could not be saved, so the page was not reloaded.",
+  "data.saveFailed": "Your work could not be saved, so the page was not reloaded.",
   "apply.failed": "The course could not be used. Your drawing is unchanged.",
   "suggest.working": "Finding an interesting course… {{done}} of {{all}}",
   "suggest.stop": "Cancel",

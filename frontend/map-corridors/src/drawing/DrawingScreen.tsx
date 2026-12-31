@@ -241,13 +241,18 @@ export default function DrawingScreen({
     setBusy(null)
   }
   const saveAndReload = async () => {
+    if (busy) return
     setBusy('reloading')
+    store.hold(true)
+    stopSuggesting()
     try {
-      // What was opened and not changed is stored already, or was never meant to be.
-      if (drawing === initial || await onDraft(drawing) !== false) return reload()
+      // What was opened and not changed is stored already, or was never meant to be. Held until
+      // the page is gone, unless something could not be stored.
+      if ((drawing === initial || await onDraft(drawing) !== false) && await reload() !== false) return
     } catch (error) {
-      console.error('[drawing] the draft was not saved:', error)
+      console.error('[drawing] the page was not loaded anew:', error)
     }
+    store.hold(false)
     setBusy(null)
     tellUser('error', t('data.saveFailed'))
   }

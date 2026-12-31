@@ -361,11 +361,28 @@ describe('map data that do not come', () => {
     expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull()
     onDraft.mockResolvedValueOnce(false)
     press('Uložit a načíst znovu')
-    expect(await screen.findByText(/^Trať se nepodařilo uložit/)).toBeVisible()
+    expect(await screen.findByText(/^Práci se nepodařilo uložit/)).toBeVisible()
     expect(reload).not.toHaveBeenCalled()
     press('Uložit a načíst znovu')
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
     expect(onDraft.mock.lastCall![0].points).toHaveLength(4)
+  })
+
+  // 2026-12-31: the page was loaded over photos that were still being imported.
+  it('wait with the new page until the app has stored everything, and stay when it cannot', async () => {
+    const network = smallNetwork()
+    network.breakFiles('water', 'missing')
+    let end: (isSaved: boolean) => void = () => {}
+    openDrawing({ initial: through([A, B, C]), reload: () => new Promise<boolean>((resolve) => { end = resolve }) }, network)
+    fireEvent.click(row('SP → TP 1'))
+    await screen.findByText('Aplikace byla mezitím aktualizována.')
+    press('Uložit a načíst znovu')
+    await waitFor(() => expect(button('Ukládám…')).toBeDisabled())
+    clickMap(D)
+    expect(rows()).toHaveLength(5)
+    await act(async () => end(false))
+    expect(screen.getByText('Práci se nepodařilo uložit, proto stránku nenačítám znovu.')).toBeVisible()
+    expect(button('Uložit a načíst znovu')).toBeEnabled()
   })
 
   it('make no unhandled error of a draft that cannot be stored', async () => {

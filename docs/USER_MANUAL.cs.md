@@ -514,7 +514,7 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | KML exportované ve starší verzi nemá start (SP) nebo koridory | Verze 2.1 až 2.31 přepsaly název startu názvem soutěže. Načtěte původní soubor trati a exportujte ho znovu, nebo bod v Google Earth přejmenujte zpět na `SP`. Soubory z verzí před 2.1 můžete načíst tak, jak jsou; aplikace jen upozorní na bod s neznámým názvem (`corridors_export`). |
 | Po exportu se ukáže „Původní soubor trati se nepodařilo přečíst“ | Exportované KML obsahuje celou trať, ale ne barvy, složky a poznámky z vašeho souboru. Pokud je chcete zachovat, načtěte původní soubor trati znovu a export zopakujte. |
 | „Soubor … je poškozený nebo to není platný soubor KML/GPX“ | Dosavadní trať se nezměnila. Vyexportujte trať znovu z programu, ve kterém vznikla. |
-| „Aplikace byla mezitím aktualizována“ při kreslení | Stiskněte **Uložit a načíst znovu**. Trať zůstane, jak je; do té doby můžete kreslit rovné úseky. |
+| „Aplikace byla mezitím aktualizována“ při kreslení | Stiskněte **Uložit a načíst znovu**. Trať zůstane, jak je, a stránka počká i na fotky, které se právě importují; do té doby můžete kreslit rovné úseky. |
 | „Mapová data se nenačetla“ při kreslení | Zkontrolujte připojení a stiskněte **Zkusit znovu**, nebo nechte úsek rovně. |
 | „Vybraná mapa se teď nedá načíst“ | Vidíte náhradní mapu ESRI a můžete pracovat dál. Vaše volba mapy zůstává uložená. |
 | Místo **Použít trať** se ukáže „Než trať použijete“ | Pod nadpisem je, co chybí: další bod, nebo úsek, kterému se nenašla cesta. U něj vyberte jinou cestu, nebo **Nechat rovně**. |

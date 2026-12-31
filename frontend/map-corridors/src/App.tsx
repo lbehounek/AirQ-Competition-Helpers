@@ -47,6 +47,7 @@ import { useRouteImport } from './routeImport/useRouteImport'
 import { useSample } from './sample/useSample'
 import { useCompetitionName } from './session/useCompetitionName'
 import { useLeaving, type LeaveTarget } from './session/useLeaving'
+import { useReload } from './session/useReload'
 import { useSaveEverything } from './session/useSaveEverything'
 import { useSaveStatus } from './session/useSaveStatus'
 import { DrawingMode } from './drawing'
@@ -345,10 +346,11 @@ function App({ recordedDiscipline = null }: AppProps) {
     return saveEverything()
   }, [whenCourseChanged, whenPhotosImported, saveEverything])
   useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
-  /** For parts of the app that an update has replaced meanwhile. When saving fails, the page stays. */
+  const { isReloading, saveAndReload } = useReload({ save: finishAndSave })
+  /** From the photo map. The drawing has a place of its own to say that the page stays. */
   const handleReload = useCallback(() => {
-    void finishAndSave().then(saved => { if (saved) window.location.reload() })
-  }, [finishAndSave])
+    void saveAndReload().then(isSaved => { if (!isSaved) setSnack({ severity: 'error', text: t('reload.failed') }) })
+  }, [saveAndReload, t])
   /** The dialog for saving the competition to a file is open. */
   const [savingToFile, setSavingToFile] = useState(false)
 
@@ -731,6 +733,12 @@ function App({ recordedDiscipline = null }: AppProps) {
                 </Alert>
               </Box>
             )}
+            {/* Waiting for an import can take minutes. The drawing shows the wait in its button. */}
+            {isReloading && !drawing && (
+              <Box sx={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 20 }}>
+                <Alert severity="info" icon={<CircularProgress size={18} />} data-testid="reloading">{t('reload.saving')}</Alert>
+              </Box>
+            )}
             {isDragOver && (
               <Box sx={{
                 position: 'absolute', inset: 0, zIndex: 10,
@@ -754,6 +762,7 @@ function App({ recordedDiscipline = null }: AppProps) {
                 discipline={effectiveDiscipline}
                 mapStyleId={mapStyleId}
                 onMapStyleChange={handleMapStyleChange}
+                reload={saveAndReload}
               />
             ) : (<>
             <MapProviderView

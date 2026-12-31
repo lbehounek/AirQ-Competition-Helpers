@@ -330,7 +330,7 @@ the session of the map, rally.
   say something else. `commitRoute` stores the course, the KML it is exported from, both
   drawings, the start of set 2 and the new photo names in one write of the session.
 - **What the user does during a change stays.** The drawing takes no step while its course is
-  being used (`DrawingStore.hold`). `commitRoute` replaces
+  being used or the page is about to load anew (`DrawingStore.hold`). `commitRoute` replaces
   the draft and the start of set 2 only while they still are the ones the change began with;
   steps stored after the drawing that is used stay as a draft of the new course.
 - **New rules alone** store only `drawing` and `drawingDraft` (`saveDrawing`). The course and
@@ -350,6 +350,9 @@ the session of the map, rally.
   longer comes. The desktop menu shortcuts have only this last, best-effort step.
   In a browser, `beforeunload` asks while something is unsaved; not on desktop, where
   Electron would silently refuse to close the window.
+- **Loading the page anew after an update** (`session/useReload.ts`) stores the same as leaving
+  and waits for running imports, from the photo map and from the drawing alike. When
+  something cannot be stored, the page stays and says so.
 
 ---
 

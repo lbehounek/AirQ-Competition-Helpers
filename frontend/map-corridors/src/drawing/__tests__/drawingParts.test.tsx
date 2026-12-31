@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appendPoint, distanceM, EMPTY_DRAWING, movePoint, type LngLat } from '@airq/shared-route-network'
 import { I18nProvider } from '../../contexts/I18nContext'
@@ -160,8 +160,18 @@ describe('the way in', () => {
     // A drawing nobody can show stands for a part of the app that is gone: both end in the same boundary.
     open({ initial: { points: null }, reload, onClose })
     expect(await screen.findByRole('alert')).toHaveTextContent('Kreslení se nepodařilo otevřít')
-    screen.getByRole('button', { name: 'Načíst znovu' }).click()
     screen.getByRole('button', { name: 'Zavřít' }).click()
+    screen.getByRole('button', { name: 'Načíst znovu' }).click()
     expect([reload.mock.calls.length, onClose.mock.calls.length]).toEqual([1, 1])
+  })
+  it('shows the wait for that, and says when the page stays because something was not saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let end: (isSaved: boolean) => void = () => {}
+    open({ initial: { points: null }, reload: () => new Promise<boolean>((resolve) => { end = resolve }) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Načíst znovu' }))
+    expect(screen.getByRole('button', { name: 'Ukládám…' })).toBeDisabled()
+    await act(async () => end(false))
+    expect(screen.getByRole('alert')).toHaveTextContent('Práci se nepodařilo uložit, proto stránku nenačítám znovu.')
+    expect(screen.getByRole('button', { name: 'Načíst znovu' })).toBeEnabled()
   })
 })

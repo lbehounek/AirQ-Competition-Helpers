@@ -293,6 +293,10 @@
     "stay": "Zůstat",
     "anyway": "Odejít bez uložení"
   },
+  "reload": {
+    "saving": "Ukládám práci a načítám stránku znovu…",
+    "failed": "Práci se nepodařilo uložit, proto stránku nenačítám znovu."
+  },
   "mapToken": {
     "changed": "Mapbox token se změnil. Mapa ho použije po novém načtení stránky, rozdělaná práce se předtím uloží.",
     "reload": "Načíst znovu",

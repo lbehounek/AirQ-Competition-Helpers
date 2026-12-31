@@ -532,7 +532,7 @@ browser may delete its data after some time, the file stays with you.
 | A KML exported by an older version has no start point (SP) or corridors | Versions 2.1 to 2.31 wrote the name of the competition over the start point. Load the original route file and export it again, or rename that point back to `SP` in Google Earth. Files from versions before 2.1 can be loaded as they are; the app only reports a point with an unknown name (`corridors_export`). |
 | "The original route file could not be read" after an export | The exported KML contains the whole route, but not the colours, folders and notes of your file. To get them back, load the original route file again and repeat the export. |
 | "The file … is damaged or is not a valid KML/GPX file" | The current route was not changed. Export the route again from the program it was made in. |
-| "The app has been updated in the meantime" while drawing | Press **Save and reload**. The course stays as it is; until then you can draw straight legs. |
+| "The app has been updated in the meantime" while drawing | Press **Save and reload**. The course stays as it is, and the page also waits for photos still being imported; until then you can draw straight legs. |
 | "Map data did not load" while drawing | Check the connection and press **Try again**, or keep the leg straight. |
 | "The chosen map cannot be loaded now" | You see the ESRI map instead and can go on. Your choice of the map stays saved. |
 | "Before you use the course" appears instead of using it | Below it is what is missing: another point, or a leg for which no way was found. Choose another way for it, or **Keep straight**. |

@@ -19,8 +19,10 @@ vi.mock('../map/MapProviderView', () => ({ MapProviderView: (props: Parameters<t
 vi.mock('../components/PhotoListPanel', () => ({ PhotoListPanel: (props: Parameters<typeof PhotoListPanel>[0]) => { latest.panel = props; return null } }))
 vi.mock('../components/NoGpsTray', () => ({ NoGpsTray: () => null }))
 vi.mock('../onboarding/mapCorridorsTour', () => ({ startMapCorridorsTour: () => {}, markTourSeen: () => {}, scheduleAutoStartTour: () => () => {} }))
+/** Holds the import of photos while it is set. */
+const importing = vi.hoisted(() => ({ held: null as Promise<void> | null }))
 vi.mock('../photoImport/importPhotoFiles', () => ({
-  importPhotoFiles: async (files: File[]) => ({
+  importPhotoFiles: async (files: File[]) => (await importing.held, {
     ok: files.map((file) => ({
       photoId: `pm-${file.name}`, file, thumbnail: new Blob(['thumb']), contentHash: `hash-${file.name}`,
       exif: { capturedAt: { lng: 14, lat: 50 } },
@@ -45,6 +47,7 @@ afterEach(() => {
   cleanup()
   tearDownDisk()
   track.mockReset()
+  importing.held = null
   for (const key of Object.keys(latest)) delete latest[key as keyof typeof latest]
 })
 
@@ -547,6 +550,59 @@ describe('a step made while the drawing is being used', () => {
     const now = await storedSession()
     expect(now.drawing!.rules).toEqual({ kind: 'fai', discipline: 'rally' })
     expect(now.drawingDraft).toEqual(newer)
+  })
+})
+
+/** Found by a review on 2026-12-31: the drawing loaded the page anew at once and lost the photos on their way in. */
+describe('loading the page anew after an update', () => {
+  const reload = vi.fn()
+  beforeEach(() => {
+    reload.mockReset()
+    // jsdom does not let `location.reload` be replaced.
+    const { href, search, pathname, origin, hash } = window.location
+    vi.stubGlobal('location', { href, search, pathname, origin, hash, reload })
+  })
+  /** Begin importing a photo and leave it in the middle. */
+  const holdImport = async () => {
+    let release = () => {}
+    importing.held = new Promise<void>((done) => { release = done })
+    await choose(new File(['image'], 'late.jpg', { type: 'image/jpeg' }))
+    return release
+  }
+
+  it.each(['drawing', 'photo map'] as const)('from the %s waits for a running import', async (from) => {
+    await putCompetition(RED)
+    await openApp()
+    const release = await holdImport()
+    if (from === 'drawing') await openDrawing()
+    await act(async () => { void (from === 'drawing' ? latest.drawing!.reload!() : latest.map!.onReload()) })
+    await settle(100)
+    expect(reload).not.toHaveBeenCalled()
+    if (from === 'photo map') expect(screen.getByTestId('reloading')).toHaveTextContent('Ukládám práci a načítám stránku znovu…')
+    await act(async () => release())
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect((await storedSession()).markers.map(({ photoId }) => photoId)).toEqual(['pm-late.jpg'])
+  })
+
+  it.each(['drawing', 'photo map'] as const)('from the %s stays when the work cannot be saved, and ends the wait', async (from) => {
+    await putCompetition(RED)
+    await openApp()
+    const { onDraft } = await openDrawing()
+    whenFileIsOpened((name, isWriting) => {
+      if (name === 'session.json' && isWriting) throw new DOMException('full', 'QuotaExceededError')
+    })
+    await act(async () => { await onDraft(DRAFT) })
+    if (from === 'drawing') {
+      let isSaved: unknown = null
+      await act(async () => { isSaved = await latest.drawing!.reload!() })
+      expect(isSaved).toBe(false)
+    } else {
+      await act(async () => { latest.drawing!.onClose() })
+      await act(async () => { latest.map!.onReload() })
+      expect(await screen.findByText('Práci se nepodařilo uložit, proto stránku nenačítám znovu.')).toBeInTheDocument()
+      expect(screen.queryByTestId('reloading')).toBeNull()
+    }
+    expect(reload).not.toHaveBeenCalled()
   })
 })
 

@@ -5,6 +5,8 @@ export const OPENING_TEXTS = {
     failed: 'Kreslení se nepodařilo otevřít',
     why: 'Aplikace byla nejspíš mezitím aktualizována. Rozkreslená trať je uložená.',
     reload: 'Načíst znovu',
+    reloading: 'Ukládám…',
+    notSaved: 'Práci se nepodařilo uložit, proto stránku nenačítám znovu.',
     close: 'Zavřít',
   },
   en: {
@@ -12,6 +14,8 @@ export const OPENING_TEXTS = {
     failed: 'Course drawing could not be opened',
     why: 'The app has probably been updated in the meantime. Your unfinished course is saved.',
     reload: 'Reload',
+    reloading: 'Saving…',
+    notSaved: 'Your work could not be saved, so the page was not reloaded.',
     close: 'Close',
   },
 }

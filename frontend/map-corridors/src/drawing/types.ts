@@ -31,6 +31,10 @@ export interface DrawingModeProps {
   onMapStyleChange?: (id: MapStyleId) => void
   /** Reads the map data and the airspace; for tests. */
   readData?: ReadCourseData
-  /** Loads the page anew; for tests. */
-  reload?: () => void
+  /**
+   * Stores everything that is not stored yet, waits for running imports, and loads the page
+   * anew. `false` or a rejected promise means that something could not be stored; then the
+   * page stays and the user is told. Without it the page is only loaded anew.
+   */
+  reload?: () => unknown
 }

@@ -62,7 +62,7 @@
   "data.updated": "Aplikace byla mezitím aktualizována.",
   "data.reload": "Uložit a načíst znovu",
   "data.reloading": "Ukládám…",
-  "data.saveFailed": "Trať se nepodařilo uložit, proto stránku nenačítám znovu.",
+  "data.saveFailed": "Práci se nepodařilo uložit, proto stránku nenačítám znovu.",
   "apply.failed": "Trať se nepodařilo použít. Kresba zůstala, jak byla.",
   "suggest.working": "Hledám zajímavou trať… {{done}} z {{all}}",
   "suggest.stop": "Zrušit",

@@ -293,6 +293,10 @@
     "stay": "Stay",
     "anyway": "Leave without saving"
   },
+  "reload": {
+    "saving": "Saving your work and reloading the page…",
+    "failed": "Your work could not be saved, so the page was not reloaded."
+  },
   "mapToken": {
     "changed": "The Mapbox token has changed. The map uses it once the page is loaded again; your work is saved first.",
     "reload": "Load again",

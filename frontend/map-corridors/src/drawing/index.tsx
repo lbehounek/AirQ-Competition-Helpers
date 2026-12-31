@@ -1,7 +1,7 @@
 // The only way from the app into course drawing. The drawing itself, with the search and its
 // texts, is loaded when it is first opened, so nothing else here may import from this folder
 // (the airspace for the photo map is in ./airspace).
-import { Component, lazy, Suspense, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useState, type ReactNode } from 'react'
 import { Button, CircularProgress, Stack, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import RefreshIcon from '@mui/icons-material/Refresh'
@@ -19,16 +19,32 @@ const DrawingScreen = lazy(() => import('./DrawingScreen'))
 export function DrawingMode(props: DrawingModeProps) {
   const texts = OPENING_TEXTS[useI18n().locale]
   const { onClose, reload = () => window.location.reload() } = props
+  const [reloading, setReloading] = useState<'no' | 'waiting' | 'failed'>('no')
+  /** The drawing is stored with every change, but photos may still be on their way in; `reload` waits for them. */
+  const onReload = async () => {
+    setReloading('waiting')
+    try {
+      if (await reload() !== false) return
+    } catch (error) {
+      console.error('[drawing] the page was not loaded anew:', error)
+    }
+    setReloading('failed')
+  }
   return (
     <FailureBoundary fallback={(
       <Centred role="alert">
         <SystemUpdateAltIcon color="primary" sx={{ fontSize: 40 }} />
         <Typography sx={{ fontWeight: 600, color: 'text.primary' }}>{texts.failed}</Typography>
         <Typography variant="body2">{texts.why}</Typography>
+        {reloading === 'failed' && <Typography variant="body2" color="error">{texts.notSaved}</Typography>}
         <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-          {/* Nothing to save here: every change is stored by `onDraft` as soon as it is made. */}
-          <Button variant="contained" startIcon={<RefreshIcon />} onClick={reload}>{texts.reload}</Button>
-          <Button variant="outlined" startIcon={<CloseIcon />} onClick={onClose}>{texts.close}</Button>
+          <Button
+            variant="contained" disabled={reloading === 'waiting'} onClick={() => void onReload()}
+            startIcon={reloading === 'waiting' ? <CircularProgress size={18} color="inherit" /> : <RefreshIcon />}
+          >
+            {reloading === 'waiting' ? texts.reloading : texts.reload}
+          </Button>
+          <Button variant="outlined" disabled={reloading === 'waiting'} startIcon={<CloseIcon />} onClick={onClose}>{texts.close}</Button>
         </Stack>
       </Centred>
     )}>
