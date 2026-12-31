@@ -399,13 +399,18 @@ round too.
 
 ### 4.5 Export the PDF
 
-The button on the right of the bar at the top says what it prints: **PDF: track photos
-(2 sheets)**. Track photos and turning points are two PDFs. When you have photos of both, there
-is a second button next to it, for example **PDF: turning points (1 sheet)**; it switches to its
-sheets first and then prints them. On a phone the button says only **PDF** and the second one is
-a row lower.
+The button **Create PDF** on the right of the bar at the top offers:
 
-The grids print at the chosen layout (portrait/landscape) with Czech characters supported. When
+- **PDF: everything (3 sheets)**: one file, track photos first, then turning points,
+- **PDF: track photos (2 sheets)**,
+- **PDF: turning points (1 sheet)**.
+
+With photos of one kind only, the button says right away what it prints and opens no menu. On a
+phone it says only **PDF**.
+
+The grids print at the chosen layout (portrait/landscape) with Czech characters supported. Every
+sheet has an empty margin of 5 mm, so that a common printer does not cut the photos. Print at
+actual size (100%). When
 the PDF is ready, the editor shows the name of the file under the bar. If any photo's image
 data is missing, the export shows a clear, actionable message (re-import or remove the affected
 cells) rather than a raw error.
@@ -417,10 +422,12 @@ checked and saved.
 
 **One check before the PDF.** When something would be missing or would not match, the editor
 lists it all at once in **Before you create the PDF**. Choose **Add them** (or **Correct it**)
-to go back to the photos, or **Create anyway**. It lists:
+to go back to the photos, or **Create anyway**. For a PDF with everything it says whether each
+finding is about the track photos or the turning points, and **Add them** switches to those
+sheets. It lists:
 
-- photos left in **Candidates** that the PDF will not have,
-- empty cells in the first set although the second one already has photos you added yourself,
+- photos left in **Unplaced photos** that the PDF will not have,
+- empty cells on the first sheet although the second one already has photos you added yourself,
 - a sheet title that still says **TPX**.
 
 These three may be on purpose, so after **Create anyway** it does not ask about them again until

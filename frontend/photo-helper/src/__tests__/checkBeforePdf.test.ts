@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkBeforePdf, isOnlyToCorrect, keysOfCheck, needsAnswer, placeToFix, stillAgreed } from '../utils/checkBeforePdf';
+import { checkBeforePdf, checkPart, isOnlyToCorrect, keysOfCheck, needsAnswer, placeToFix, stillAgreed, trayOf, whereToFix } from '../utils/checkBeforePdf';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 
 // The rules of the one question before the PDF; how it looks is in editorDialogAndPdf.test.tsx.
@@ -68,5 +68,23 @@ describe('checkBeforePdf', () => {
     const title = check(session(photos('a', 9), [], [], ['SP - TPX', '']));
     expect([placeToFix(waiting), isOnlyToCorrect(waiting)]).toEqual(['tray', false]);
     expect([placeToFix(title), isOnlyToCorrect(title)]).toEqual(['sheets', true]);
+  });
+
+  it('of a PDF with both kinds lists the tray once and leads to the sheets with the problem (2026-12-31)', () => {
+    /** The check of one kind; `free` = the first sheet has free cells while the second is used. */
+    const part = (mode: 'track' | 'turningpoint', free: boolean, tray: ApiPhoto[] = []) => {
+      const s = { ...session(photos('a', free ? 2 : 9), free ? photos('b', 1) : [], tray, ['', '']), mode };
+      return checkPart(s, false, { mode, isPrecision: false, ...s.sets, chosen: 'letters', onMap: 'letters' });
+    };
+    const left = [photo('x')];
+    expect(trayOf([part('track', false, left), part('turningpoint', false, left)]).map(p => p.id)).toEqual(['x']);
+    // The same leftover is agreed to for each kind on its own.
+    expect(part('track', false, left).keys.notes).not.toEqual(part('turningpoint', false, left).keys.notes);
+
+    const lead = (track: boolean, turning: boolean, onScreen: 'track' | 'turningpoint', tray: ApiPhoto[] = []) =>
+      whereToFix([part('track', track, tray), part('turningpoint', turning, tray)], onScreen);
+    expect(lead(true, false, 'turningpoint')).toEqual({ kind: 'track', place: 'sheets' });
+    expect(lead(true, true, 'turningpoint')).toEqual({ kind: 'turningpoint', place: 'sheets' });
+    expect(lead(false, false, 'turningpoint', left)).toEqual({ kind: 'turningpoint', place: 'tray' });
   });
 });

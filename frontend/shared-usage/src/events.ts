@@ -89,7 +89,7 @@ export interface UsageEvents {
   photo_edited: { tool: EditTool };
   setting_applied_to_all: { tool: EditTool };
   pdf_export_started: {
-    mode: 'track' | 'turning';
+    mode: 'track' | 'turning' | 'both';
     layout: 'landscape' | 'portrait';
     format: 'four_three' | 'three_two' | 'sixteen_nine';
     sets: CountBucket;

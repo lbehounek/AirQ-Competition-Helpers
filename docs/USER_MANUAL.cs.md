@@ -391,12 +391,18 @@ to funguje opačně.
 
 ### 4.5 Export PDF
 
-Tlačítko vpravo v horní liště říká, co vytiskne: **PDF: fotky trati (2 listy)**. Fotky trati a
-otočné body jsou dvě PDF. Když máte fotky obojího, je vedle druhé tlačítko, například
-**PDF: otočné body (1 list)**; to nejdřív přepne na své listy a pak je vytiskne. Na telefonu je
-na tlačítku jen **PDF** a to druhé je o řádek níž.
+Tlačítko **Vytvořit PDF** vpravo v horní liště nabídne:
 
-Mřížky se vytisknou ve zvoleném rozložení (na výšku / na šířku) s podporou českých znaků.
+- **PDF: vše (3 listy)**: jeden soubor, nejdřív fotky trati, pak otočné body,
+- **PDF: fotky trati (2 listy)**,
+- **PDF: otočné body (1 list)**.
+
+Když máte fotky jen jednoho druhu, tlačítko rovnou říká, co vytiskne, a nabídku neotvírá. Na
+telefonu je na něm jen **PDF**.
+
+Mřížky se vytisknou ve zvoleném rozložení (na výšku / na šířku) s podporou českých znaků. Kolem
+každého listu je prázdný okraj 5 mm, aby běžná tiskárna fotky neořízla. Tiskněte ve skutečné
+velikosti (100 %).
 Když je PDF hotové, editor pod lištou napíše název souboru. Pokud některé fotce chybí
 obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
 nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
@@ -407,10 +413,11 @@ spusťte znovu. PDF počká i na fotky, které jste právě přidali, než se zk
 
 **Jedna kontrola před PDF.** Když by na listech něco chybělo nebo nesedělo, editor to vypíše
 najednou v okně **Než vytvoříte PDF**. Zvolte **Doplnit** (nebo **Opravit**) a vrátíte se k
-fotkám, nebo **Vytvořit i tak**. Vypíše:
+fotkám, nebo **Vytvořit i tak**. U PDF se vším je u každého nálezu napsané, zda patří k fotkám
+trati, nebo k otočným bodům, a **Doplnit** přepne na listy, kterých se týká. Vypíše:
 
-- fotky, které zůstaly v **Kandidátech** a v PDF nebudou,
-- prázdná místa na první sadě, i když druhá už má fotky, které jste přidali sami,
+- fotky, které zůstaly v **Nezařazených fotkách** a v PDF nebudou,
+- prázdná místa na prvním listu, i když druhý už má fotky, které jste přidali sami,
 - název listu, ve kterém zůstalo **TPX**.
 
 Tyto tři věci mohou být záměr, proto se na ně po **Vytvořit i tak** znovu nezeptá, dokud se

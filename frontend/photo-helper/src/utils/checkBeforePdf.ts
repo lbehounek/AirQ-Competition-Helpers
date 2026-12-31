@@ -5,6 +5,7 @@ import { allWaitingTrack, findWaitingTrackPhotos, type WaitingTrackPhotos } from
 import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './findWaitingTurningPhotos';
 import { getGridCapacity } from './getGridCapacity';
 import { trayWithoutOtherKind } from './mapWaiting';
+import { computeSheetLabels } from './sheetLabels';
 
 /** Free cells on the first sheet although the second one is in use. */
 export interface FreeCells {
@@ -100,7 +101,7 @@ export function keysOfCheck(check: PdfCheck, session: Pick<ApiPhotoSession, 'id'
       ...(check.track ? allWaitingTrack(check.track).map(p => `track/${p.id}`) : []),
       // As a whole: agreed to a list of labels that is no longer the same, ask again. Plain
       // data built by one function, so the order of its keys is always the same.
-      ...(check.labels ? [`labels/${JSON.stringify(check.labels)}`] : []),
+      ...(check.labels ? [`labels/${session.mode}/${JSON.stringify(check.labels)}`] : []),
     ],
     notes: [
       // Whoever agreed that a photo of the map stays in Candidates has agreed to the photo:
@@ -112,6 +113,37 @@ export function keysOfCheck(check: PdfCheck, session: Pick<ApiPhotoSession, 'id'
     ],
   };
 }
+
+/** The check of the sheets of one kind, with what the question needs to show it. */
+export interface PdfCheckPart {
+  kind: ApiPhotoSession['mode'];
+  check: PdfCheck;
+  keys: ReturnType<typeof keysOfCheck>;
+  /** Photos of `check.turning.unmarked` as the user can find them, e.g. `TP2: a.jpg`. */
+  unmarked: string[];
+}
+
+/** The check of the sheets on screen in `session`; for the other kind pass `sessionShowing`. */
+export function checkPart(session: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput): PdfCheckPart {
+  const check = checkBeforePdf(session, isPrecision, input);
+  const labels = computeSheetLabels(input);
+  const unknown = new Set(check.turning?.unmarked);
+  return {
+    kind: session.mode,
+    check,
+    keys: keysOfCheck(check, session),
+    // The label tells which cell it is: a file name is not visible on the sheet.
+    unmarked: (['set1', 'set2'] as const).flatMap(setKey =>
+      session.sets[setKey].photos.flatMap((p, i) => (unknown.has(p.id) ? [`${labels[setKey][i] ?? ''}: ${p.filename}`] : []))),
+  };
+}
+
+/**
+ * Photos left over in the tray for a PDF with these parts. The tray is one for both kinds
+ * of sheets, so a photo missing in both parts is listed once.
+ */
+export const trayOf = (parts: readonly PdfCheckPart[]): ApiPhoto[] =>
+  [...new Map(parts.flatMap(({ check }) => check.tray).map(p => [p.id, p])).values()];
 
 /** Whether something in the check is not among what the user has agreed to. */
 export function needsAnswer(keys: ReturnType<typeof keysOfCheck>, agreed: ReadonlySet<string>): boolean {
@@ -136,6 +168,20 @@ export function stillAgreed(
 /** Where "Add them" leads: to Candidates when something waits there, else to the sheets. */
 export function placeToFix({ turning, track, tray }: PdfCheck): 'tray' | 'sheets' {
   return tray.length > 0 || Boolean(track?.inTray.length) || Boolean(turning?.ids.length) ? 'tray' : 'sheets';
+}
+
+/**
+ * The same for a PDF with several parts: also which sheets to show. The ones on screen
+ * when there is something to do on them, else those with the finding. Leftovers in the
+ * tray belong to no kind and move nobody away from his sheets.
+ */
+export function whereToFix(
+  parts: readonly PdfCheckPart[], onScreen: PdfCheckPart['kind'],
+): { kind: PdfCheckPart['kind']; place: ReturnType<typeof placeToFix> } {
+  const found = parts.filter(({ check }) => check.turning || check.track || check.labels || check.freeCells || check.titles.length > 0);
+  const part = found.find(({ kind }) => kind === onScreen) ?? found[0];
+  if (!part) return { kind: onScreen, place: 'tray' };
+  return { kind: part.kind, place: placeToFix(part.check) };
 }
 
 /** True when nothing is missing and the user can only correct what is on the sheets. */

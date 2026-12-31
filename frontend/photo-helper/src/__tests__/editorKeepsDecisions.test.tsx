@@ -37,7 +37,7 @@ import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, openAllGates } from './support/opfsLikeStorage';
-import { TO_FIX, exportAnyway, pdfButton, pdfQuestion } from './support/pdfExport';
+import { TO_FIX, clickPdf, exportAnyway, pdfButton, pdfQuestion } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -175,7 +175,6 @@ const ids = (list: ApiPhoto[] | undefined) => (list ?? []).map(p => p.id);
 const onSheets = async (id: string) => { const { sets } = await onDisk(id); return [ids(sets.set1.photos), ids(sets.set2.photos)]; };
 const inTray = async (id: string) => ids((await onDisk(id)).candidates?.photos);
 
-const clickPdf = () => fireEvent.click(pdfButton());
 /** `id:label` per sheet of the last PDF. */
 const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2).map(
   set => (set as ApiPhotoSession['sets']['set1']).photos.map(p => `${p.id}:${p.label}`));

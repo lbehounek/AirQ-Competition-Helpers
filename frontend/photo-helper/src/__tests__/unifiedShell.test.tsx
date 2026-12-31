@@ -22,7 +22,7 @@ import type { ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeGate, openAllGates } from './support/opfsLikeStorage';
-import { pdfButton } from './support/pdfExport';
+import { clickPdf } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -159,7 +159,7 @@ describe('a rename on the start page reaches the open editor', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await waitFor(() => expect(homeStep().getAttribute('aria-label')).toBe('Nový název'));
 
-    fireEvent.click(pdfButton());
+    clickPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     expect(generatePDF.mock.calls[0]).toContain('Nový název');
     expect(generatePDF.mock.calls[0]).not.toContain('Původní');

@@ -36,15 +36,18 @@ new desktop release.
   red "Reset all" is a quiet "Reset this photo".
 - **One check before the PDF** instead of several questions in a row. It also lists photos left
   in Candidates, empty cells on the first sheet and a title that still says "TPX".
-- **The PDF button says what it prints**, for example "PDF: track photos (2 sheets)", and the
-  turning points have a button of their own next to it. When the PDF is ready, its name is
-  shown. Czech PDF files have Czech names, with the local time instead of UTC. The offer to
-  delete unused photos after an export is gone; "Delete all" in the header of Candidates does
-  it when you want, after one question, and can be undone.
+- **The PDF button says what it prints**, for example "PDF: track photos (2 sheets)". With track
+  photos and turning points it offers each of them, or **everything in one PDF**, track photos
+  first. The check before such a PDF covers both. When the PDF is ready, its name is shown.
+  Czech PDF files have Czech names, with the local time instead of UTC. The offer to delete
+  unused photos after an export is gone; "Delete all" in the header of Candidates does it when
+  you want, after one question, and can be undone.
 - **Web version only:** competitions are created, renamed and deleted on the start
   page only; the Photo Editor no longer has its own second set of these controls.
 - **Photo Editor:** the X on a sheet returns the photo to Candidates with its edits. It used
   to delete it for good. Only the bin in Candidates deletes, and that can be undone too.
+- **Every PDF page has an empty margin of 5 mm**, so that a common printer does not cut the
+  photos. They are a little smaller; their shape, crop and order are the same.
 - **Photo Editor:** all tools are in one bar that stays in sight, with the PDF button always
   there; the layout, photo format and labels are under "Sheet settings". An empty editor says
   how to begin and shows small previews of the sheets instead of two large empty boxes.

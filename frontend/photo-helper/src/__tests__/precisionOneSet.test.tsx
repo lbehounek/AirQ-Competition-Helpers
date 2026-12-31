@@ -33,7 +33,7 @@ import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { importResult, makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeImageFile, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
-import { TO_FIX, pdfButton, pdfQuestion } from './support/pdfExport';
+import { TO_FIX, clickPdf, pdfButton, pdfQuestion } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -251,7 +251,7 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
       .replace('{{setName}}', cs.turningpoint.page1).replace('{{count}}', '10')
       .replaceAll('{{limit}}', '9').replace('{{hidden}}', '1');
     expect(await screen.findByText(warning)).toBeInTheDocument();
-    fireEvent.click(pdfButton());
+    clickPdf();
     expect(await screen.findByText(cs.pdf.error.overfilled)).toBeInTheDocument();
     expect(generatePDF).not.toHaveBeenCalled();
     // Reported, not removed.
@@ -262,7 +262,7 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
 describe('LPH-25 (2026-12-29): turning points from the map that do not fit are announced', () => {
   const waitingText = (count: number, limit: number, texts: typeof cs = cs) =>
     texts.turningWaiting.message.replace('{{count}}', String(count)).replace('{{limit}}', String(limit));
-  const exportPdf = () => fireEvent.click(pdfButton());
+  const exportPdf = () => clickPdf();
   /** `id:label` of the photos handed to the PDF, per sheet. */
   const printed = () => generatePDF.mock.calls[0].slice(0, 2).map(
     set => (set as Sheets['set1']).photos.map(p => `${p.id}:${p.label}`));
@@ -318,7 +318,7 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
     const message = waitingText(2, 9, texts);
     expect(await screen.findByText(message)).toBeInTheDocument();
     // The track sheet misses nothing, so its PDF is not held back.
-    fireEvent.click(pdfButton());
+    clickPdf();
     await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(pdfButton()).toBeEnabled());
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -412,7 +412,7 @@ describe('LPH-25 (2026-12-29): turning points from the map that do not fit are a
  * AFTER that reading. None of these tests tells the page that the map has changed.
  */
 describe('the map changed in the window next to the editor, then the PDF (2026-12-29)', () => {
-  const exportPdf = () => fireEvent.click(pdfButton());
+  const exportPdf = () => clickPdf();
   const exportAnyway = async () =>
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: cs.pdfCheck.exportAnyway }));
   /** `id:label` of both sheets of the last PDF. */

@@ -92,7 +92,7 @@ event for it.
 | `set_overfilled` | `sets`: count | the "too many photos" warning appeared | How often do sets not fit? | 2026-12-23 |
 | `photo_edited` | `tool`: `position`, `zoom`, `brightness`, `contrast`, `sharpness`, `white_balance`, `circle`, `label_position` | a tool changed a photo; once per photo while the editor is open. Going back to the default value, also with a reset button, does not count | Which tools are worth improving? | 2026-12-23 |
 | `setting_applied_to_all` | `tool` | a value was copied to all photos | Is editing in bulk needed? | 2026-12-23 |
-| `pdf_export_started` | `mode`; `layout`; `format`: `four_three`, `three_two`, `sixteen_nine`; `sets`, `photos`: counts | the export began | What do people really print? | 2026-12-23 |
+| `pdf_export_started` | `mode`: `track`, `turning`, `both` in one PDF; `layout`; `format`: `four_three`, `three_two`, `sixteen_nine`; `sets`, `photos`: counts | the export began | What do people really print? | 2026-12-23 |
 | `pdf_export_finished` | `sets`, `photos`: counts; `seconds` | the PDF was created | How long does it take? | 2026-12-23 |
 | `pdf_export_failed` | `reason`: `overfilled`, `app`, `photos`, `other` | the export was refused or broke off | Why do people end up without a PDF? | 2026-12-23 |
 | `editor_start_failed` | `kind`: `not_found`, `unreadable`, `unsupported`, `storage` | no competition could be opened | How often does the editor not start? | 2026-12-23 |
