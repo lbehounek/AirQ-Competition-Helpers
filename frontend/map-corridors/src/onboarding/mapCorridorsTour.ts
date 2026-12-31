@@ -9,7 +9,7 @@ import type { Config, Driver, DriveStep } from 'driver.js';
 // The stylesheet stays EAGER (≈3 kB): keeping it in `index-*.css` avoids a
 // runtime <style> injection from an async chunk under Electron's `app://`.
 import 'driver.js/dist/driver.css';
-import './tour.css';
+import './tourTouch.css';
 
 /** Bumped if the tour changes materially → re-shows once for returning users.
  *  v2: added the keyboard-navigation step (client asked for the map rotation
@@ -56,7 +56,7 @@ export function buildTourSteps(t: T, { isTouch, isOnScreen }: { isTouch: boolean
 export type DriverFactory = (options?: Config) => Driver;
 
 /** Load driver.js (≈26 kB) on demand — one `import()` → one async chunk. */
-const loadDriver = (): Promise<DriverFactory> => import('driver.js').then((m) => m.driver);
+export const loadDriver = (): Promise<DriverFactory> => import('driver.js').then((m) => m.driver);
 
 /**
  * Swallow-and-log a tour start failure. A tour is started from an onClick or a
@@ -64,7 +64,7 @@ const loadDriver = (): Promise<DriverFactory> => import('driver.js').then((m) =>
  * an optional nicety, so a missing chunk (web build, tab open across a deploy)
  * must never break the click that triggered it.
  */
-const onTourFailure = (err: unknown): void => {
+export const onTourFailure = (err: unknown): void => {
   console.error(
     '[onboarding] tour failed to start — on the web build a new version was probably deployed; reload the page',
     err,
@@ -80,14 +80,22 @@ export function runMapCorridorsTour(
   driver: DriverFactory, t: T, locale: ShellLocale, start: TourStart = 'manual',
 ): Driver {
   const steps = buildTourSteps(t, { isTouch: window.matchMedia?.('(pointer: coarse)').matches ?? false, isOnScreen: isInPage });
-  const report = reportTour('main', start, steps.length);
+  return runTour(driver, { tour: 'main', steps, t, locale, start, popoverClass: 'airq-tour' });
+}
+
+/** Show the steps of a tour with the buttons, the progress and the reports every tour of this app has. */
+export function runTour(
+  driver: DriverFactory,
+  { tour, steps, t, locale, start, ...look }: { tour: Parameters<typeof reportTour>[0]; steps: DriveStep[]; t: T; locale: ShellLocale; start: TourStart } & Pick<Config, 'popoverClass'>,
+): Driver {
+  const report = reportTour(tour, start, steps.length);
   const d: Driver = driver({
+    ...look,
     showProgress: true,
     // Without it driver.js says "1 of 11" in the Czech app too (2026-12-28).
     progressText: tourProgressText(locale),
     allowClose: true,
     overlayOpacity: 0.6,
-    popoverClass: 'airq-tour',
     nextBtnText: t('app.tour.next'),
     prevBtnText: t('app.tour.prev'),
     doneBtnText: t('app.tour.done'),

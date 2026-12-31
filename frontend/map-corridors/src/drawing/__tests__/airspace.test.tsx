@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Airspace } from '@airq/shared-route-network'
+import { readAirspaceChoice } from '../../airspaceChoice/airspaceChoice'
 import { groupOf, inOrder, isOldAirspace } from '../airspace'
 import { offerPatterns, patternOf } from '../airspace/patterns'
-import { fakeMap, resetFakeMap } from './support/fakeMap'
+import { clickMap, fakeMap, resetFakeMap } from './support/fakeMap'
 import { openDrawing, press, row, through } from './support/screen'
 import { A, airspaceOf, B, C, smallNetwork } from './support/smallNetwork'
 
@@ -28,6 +29,53 @@ describe('airspace', () => {
     fireEvent.click(within(picker).getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' }))
     expect(areasOnMap()).toEqual(['DROP TEST\nGND – FL 95'])
     expect(screen.queryByText(/Letecké prostory jsou staré/)).toBeNull()
+  })
+
+  // 2026-12-31: every opening began with the usual kinds again, and the map with photos knew nothing of the choice.
+  it('is the same the next time, and on the map with photos', async () => {
+    openDrawing({ initial: through([A, B, C]) })
+    await waitFor(() => expect(areasOnMap()).toHaveLength(1))
+    press('Letecké prostory')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' }))
+    expect(readAirspaceChoice()).toEqual(['controlled', 'temporary', 'airfield'])
+    cleanup()
+    openDrawing({ initial: through([A, B, C]) })
+    press('Letecké prostory')
+    expect(screen.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' })).not.toBeChecked()
+  })
+
+  // 2026-12-31: over one another on the map, and no telling which name belongs to which.
+  it('at a clicked place is listed in a card, but a click still adds a point while adding', async () => {
+    const at: [number, number] = [15.085, 50.065]
+    const { onDraft } = openDrawing({ initial: { ...through([A, B, C]), course: 'abc' } })
+    await waitFor(() => expect(areasOnMap()).toHaveLength(1))
+    clickMap(at)
+    const card = screen.getByRole('region', { name: 'Letecké prostory zde' })
+    // Both of them, also the kind the map does not show at first.
+    expect(within(card).getAllByRole('listitem').map((one) => one.textContent)).toEqual(['LKR99 TESTGND – 4000 ft', 'DROP TESTGND – FL 95'])
+    // A place without any closes it, as does its button and Escape.
+    clickMap([15.5, 50.5])
+    expect(screen.queryByTestId('airspace-card')).toBeNull()
+    clickMap(at)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByTestId('airspace-card')).toBeNull()
+    // On a leg a click means the leg.
+    clickMap(at, 0)
+    expect(screen.queryByTestId('airspace-card')).toBeNull()
+    expect(onDraft).not.toHaveBeenCalled()
+    press('Přidávat body')
+    clickMap(at)
+    expect(screen.queryByTestId('airspace-card')).toBeNull()
+    expect(onDraft).toHaveBeenCalled()
+  })
+
+  it('that the map does not show opens no card', async () => {
+    openDrawing({ initial: { ...through([A, B, C]), course: 'abc' } })
+    await waitFor(() => expect(areasOnMap()).toHaveLength(1))
+    press('Letecké prostory')
+    for (const box of within(screen.getByRole('dialog')).getAllByRole('checkbox', { checked: true })) fireEvent.click(box)
+    clickMap([15.085, 50.065])
+    expect(screen.queryByTestId('airspace-card')).toBeNull()
   })
 
   // 2026-12-31: groups switched off on the map vanished from the legs, too.
@@ -59,7 +107,7 @@ describe('airspace', () => {
     // The point goes to the other side of the area, so the leg no longer touches it.
     fireEvent.click(row('SP'))
     fakeMap.centre = C
-    press('Posunout na střed mapy')
+    press('Přesunout bod na střed')
     expect(leg()).not.toHaveTextContent('LKR99')
     expect(errors.mock.calls.filter(([text]) => String(text).includes('same key'))).toEqual([])
   })

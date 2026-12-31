@@ -103,31 +103,36 @@ and so do the buttons above it later.
 #### Drawing a course
 
 1. Press **Draw course** and click the map: SP, the turning points, FP. The app names the
-   points itself.
+   points itself. With a mouse you see how long the next leg will be before you click. End
+   adding with **Enter** or **Esc**, or with the **Add points** button.
 2. Click a leg and choose what it goes along: **Straight**, **Road**, **Farm track**,
    **Railway**, **River**, **Power line** or **Combination**. All the choices are drawn on the
-   map together, each with its length. There is data for Czechia only; elsewhere a leg is
+   map together, each with its length; point at one with the mouse and it stands out. There is data for Czechia only; elsewhere a leg is
    straight. For legs over 100 km the search takes several seconds; you can go on drawing.
 3. A leg along a road or a river starts with **no corridor**. The switch at the leg turns the
    corridor on; along a very winding river its edges come out jagged.
-4. Drag a point to move it. On a phone or with the keyboard, move the map and use **Add a
-   point at the map centre** and **Move to the map centre**. **Undo** (Ctrl+Z) takes back
-   every step.
+4. Drag a point to move it; **Esc** during the drag leaves it where it was. To insert a point,
+   drag the plus that appears when the mouse is over a leg; on a phone tap the leg first.
+   **Delete** removes the selected point. On a phone or with the keyboard you can also move the
+   map and use **Add a point at the map centre** and **Move the point to the centre**. **Undo**
+   (Ctrl+Z) takes back every step.
 5. Press **Use this course**. The app computes the corridors and gates and opens the map with
    the photos.
 
 - **Suggest** finds a more interesting course through your points. Legs you have chosen
   yourself and legs from a file stay as they are, also a leg where you confirmed **Straight**.
-  Take the suggestion back with **Undo**.
+  Take the suggestion back with **Take back** in the message, or with **Undo**.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
   precision flying or your own values. They are off at first, and they only comment on the
   course, they never forbid it.
-- **Airspace** is on the map from the start. The button chooses what the map shows. Legs are
+- **Airspace** is on the map from the start. The button chooses what the map shows. While you
+  are not adding points, a click on airspace lists all of it at that place, with the heights. Legs are
   always checked against all of it: each leg says which airspace it crosses, and when there is
   a lot, click the leg to see the whole list. Until airspace has loaded, the app says so. It is
   for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
   the map with the photos. The **Licences of the map data** are under the choice.
 - On a small screen the messages fold into one line; **Show** opens them.
+- The **?** button in the bar shows a short tour of this screen only while you are drawing.
 - The drawing is saved by itself. When you close it, the map and the start page remind you of
   the **unfinished course**, and you can go on another day.
 

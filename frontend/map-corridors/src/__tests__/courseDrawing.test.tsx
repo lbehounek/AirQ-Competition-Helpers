@@ -79,7 +79,7 @@ describe('a course from the first click to its change', () => {
     expect((fakeMap.sources['course-photos'] as { features: unknown[] }).features).toHaveLength(1)
     fakeMap.centre = [15.3, 50.2]
     fireEvent.click(leg('TP 2'))
-    await click('Posunout na střed mapy')
+    await click('Přesunout bod na střed')
     fireEvent.click(leg('TP 1 → TP 2'))
     fireEvent.click(await screen.findByRole('button', { name: /^Rovně/ }))
     fireEvent.click(leg('TP 2 → FP'))

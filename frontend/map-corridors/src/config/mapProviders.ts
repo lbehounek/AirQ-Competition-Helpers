@@ -333,6 +333,9 @@ let _misses = { source: '', count: 0 }
 let _hasHoles = false
 /** The user has asked for the map that is not there, and it is not known yet how it goes. */
 let _isRetrying = false
+let _retryTimer: ReturnType<typeof setTimeout> | undefined
+/** A tile that has said nothing for so long will not come. Then the user may ask again. */
+export const RETRY_LIMIT_MS = 15_000
 /** The user has closed the message about the replacement; it is said once, not in every window. */
 let _isTold = false
 
@@ -415,7 +418,19 @@ export function retryMissingBaseMap({ byUser = false } = {}): boolean {
   if (!_hasHoles) return false
   _hasHoles = false
   _misses = { source: '', count: 0 }
-  if (byUser) { _isRetrying = true; _notify() }
+  if (byUser) {
+    _isRetrying = true
+    _notify()
+    // Without an end the button said "Trying" for ever when a server took the requests and
+    // never answered (2026-12-31).
+    clearTimeout(_retryTimer)
+    _retryTimer = setTimeout(() => {
+      if (!_isRetrying) return
+      _isRetrying = false
+      _hasHoles = true
+      _notify()
+    }, RETRY_LIMIT_MS)
+  }
   return true
 }
 

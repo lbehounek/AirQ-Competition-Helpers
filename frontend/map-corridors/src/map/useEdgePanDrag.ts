@@ -100,6 +100,29 @@ export function edgeVelocity(px: number, size: number): number {
 
 type ActiveDrag = { id: string; lng: number; lat: number } | null
 
+/**
+ * Swallow the click a browser makes when the button of a finished drag is let go. The marker
+ * is no longer under the cursor after a cancelled drag (nor always after a quick one), so that
+ * click went to the map, and in course drawing it added a point nobody wanted (2026-12-31).
+ *
+ * It waits until the next press, not for some time: after Escape the button can be held for as
+ * long as the user likes. A "click" made by a key has no `detail` and belongs to its button.
+ */
+function swallowNextClick(): void {
+  const stop = () => {
+    window.removeEventListener('click', onClick, true)
+    window.removeEventListener('pointerdown', stop, true)
+  }
+  const onClick = (e: MouseEvent) => {
+    if (!e.detail) return
+    e.stopPropagation()
+    e.preventDefault()
+    stop()
+  }
+  window.addEventListener('click', onClick, true)
+  window.addEventListener('pointerdown', stop, true)
+}
+
 // Builds the stable drag controller once. Every handler closes over the same
 // `state` + `mapRef`, so add/removeEventListener stays symmetric. The mutable
 // drag state is a plain closure variable (not a React ref) so it's never read
@@ -176,7 +199,7 @@ export function createEdgePanController(
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerCancel)
       window.removeEventListener('blur', onBlur)
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
     }
 
     const endDrag = (commit: boolean) => {
@@ -188,6 +211,8 @@ export function createEdgePanController(
       }
       if (st.raf != null) cancelAnimationFrame(st.raf)
       state = null
+      // Only a tap may end as a click.
+      if (!commit || st.moved) swallowNextClick()
       if (commit) {
         if (st.moved) st.cfg.onCommit(st.curLng, st.curLat)
         else st.cfg.onClick?.(st.mods)
@@ -212,7 +237,10 @@ export function createEdgePanController(
       endDrag(false)
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') endDrag(false)
+      if (e.key !== 'Escape') return
+      // This Escape is used up: whoever else listens must not clear a selection by it, too.
+      e.preventDefault()
+      endDrag(false)
     }
 
     const startDrag = (e: PointerEvent, cfg: DragHandleConfig) => {
@@ -246,7 +274,8 @@ export function createEdgePanController(
       window.addEventListener('pointerup', onPointerUp)
       window.addEventListener('pointercancel', onPointerCancel)
       window.addEventListener('blur', onBlur)
-      window.addEventListener('keydown', onKeyDown)
+      // Before all the others, so that they see that it was used.
+      window.addEventListener('keydown', onKeyDown, true)
     }
 
     return { startDrag, destroy: () => endDrag(false) }

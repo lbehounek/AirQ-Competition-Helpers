@@ -27,7 +27,7 @@ export const useLowScreen = (): boolean => useQuery(LOW_QUERY)
 /** Whether what is unfolded over the map should begin folded. */
 export const useShortScreen = (): boolean => useQuery(SHORT_QUERY)
 /** Whether the user points with a finger: no dragging from the toolbar, no double click, no keys. */
-export const useTouch = (): boolean => useQuery(TOUCH_QUERY)
+export { useIsTouch as useTouch } from './useIsTouch'
 
 /**
  * Whether a click came from a mouse. The chips and the thumbnails are dragged with it, so its

@@ -1,14 +1,10 @@
 import type { Airspace } from '@airq/shared-route-network'
 import { Line } from '../Line'
 import { useTexts } from '../texts'
-import { ALL_GROUPS, GROUPS, groupOf, limitsOf } from './groups'
+import { ALL_GROUPS, distinct, GROUPS, groupOf, limitsOf, textOf } from './groups'
 
 /** So many areas of a group are named at a leg that is not selected; a long leg can lie on more than ten. */
 const NAMED = 2
-
-const textOf = (area: Airspace) => `${area.name} ${limitsOf(area)}`
-/** Each area once: one can consist of two parts with the same name and limits, such as LKPN ATZ. */
-const distinct = (areas: readonly Airspace[]) => [...new Map(areas.map((area) => [textOf(area), area])).values()]
 
 /**
  * The airspace a leg lies on, one line for each group with its icon and colour. The selected

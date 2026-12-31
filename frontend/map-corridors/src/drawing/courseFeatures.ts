@@ -1,5 +1,5 @@
 import type { FeatureCollection, GeoJSON, Geometry, LineString, Point } from 'geojson'
-import { distanceM, type CourseDrawing, type LegOption, type Line, type LngLat } from '@airq/shared-route-network'
+import { distanceM, type Along, type CourseDrawing, type Line, type LngLat } from '@airq/shared-route-network'
 import { LOOK } from './look'
 
 /** A photo that is already placed, shown while the course is changed. */
@@ -9,6 +9,12 @@ export interface PlacedPhoto { readonly id: string; readonly lng: number; readon
 const OPEN_COLOR = '#616161'
 
 const places = (line: readonly LngLat[]) => line.map(([lng, lat]) => [lng, lat])
+
+/** Bare lines for the map. */
+export const lineFeatures = (lines: readonly (readonly LngLat[])[]): FeatureCollection<LineString> => ({
+  type: 'FeatureCollection',
+  features: lines.map((line) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: places(line) } })),
+})
 
 /** The legs as lines for the map. `look` says which layer draws them, see CourseMap. */
 export function legFeatures({ legs }: CourseDrawing, selected: number): FeatureCollection<LineString> {
@@ -27,8 +33,11 @@ export function legFeatures({ legs }: CourseDrawing, selected: number): FeatureC
   }
 }
 
+/** A way a leg could go: what it goes along gives its colour. */
+export interface OfferedLine { readonly along: Along; readonly points: readonly LngLat[] }
+
 /** The ways offered for the selected leg. */
-export const offerFeatures = (options: readonly LegOption[]): FeatureCollection<LineString> => ({
+export const offerFeatures = (options: readonly OfferedLine[]): FeatureCollection<LineString> => ({
   type: 'FeatureCollection',
   features: options.map(({ along, points }) => ({
     type: 'Feature', properties: { color: LOOK[along].color }, geometry: { type: 'LineString', coordinates: places(points) },
@@ -69,8 +78,5 @@ export function linesOf(course: GeoJSON | null | undefined): FeatureCollection<L
     return lines.map((line) => line.map(([lng, lat]): LngLat => [lng, lat]))
   }
   const geometries = !course ? [] : course.type === 'FeatureCollection' ? course.features.map(({ geometry }) => geometry) : [course.type === 'Feature' ? course.geometry : course]
-  return {
-    type: 'FeatureCollection',
-    features: geometries.flatMap(inside).map((line) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: places(line) } })),
-  }
+  return lineFeatures(geometries.flatMap(inside))
 }

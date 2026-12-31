@@ -6,20 +6,22 @@ import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered'
 import GavelIcon from '@mui/icons-material/Gavel'
 import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule'
 import NotInterestedIcon from '@mui/icons-material/NotInterested'
-import SportsScoreIcon from '@mui/icons-material/SportsScore'
+import FlagIcon from '@mui/icons-material/OutlinedFlag'
 import StraightenIcon from '@mui/icons-material/Straighten'
-import TimerIcon from '@mui/icons-material/Timer'
+import TargetIcon from '@mui/icons-material/TrackChanges'
 import TuneIcon from '@mui/icons-material/Tune'
 import TurnSharpRightIcon from '@mui/icons-material/TurnSharpRight'
 import type { Discipline } from '@airq/shared-discipline'
 import { FAI_RULES, limitsOf, type ChosenRules, type CourseRules } from '@airq/shared-route-network'
+import { FINGER_BUTTONS } from './layout'
 import { useTexts, type TextKey } from './texts'
 import { setOf, type RuleSet } from './wording'
 
+/** The disciplines have the icons they have on the start page. */
 const SETS: ReadonlyArray<{ set: RuleSet; icon: ReactElement }> = [
   { set: 'off', icon: <NotInterestedIcon fontSize="small" /> },
-  { set: 'rally', icon: <SportsScoreIcon fontSize="small" /> },
-  { set: 'precision', icon: <TimerIcon fontSize="small" /> },
+  { set: 'rally', icon: <FlagIcon fontSize="small" /> },
+  { set: 'precision', icon: <TargetIcon fontSize="small" /> },
   { set: 'own', icon: <TuneIcon fontSize="small" /> },
 ]
 
@@ -57,7 +59,7 @@ export function RulesDialog({ rules, discipline, onClose }: Props) {
   }
 
   return (
-    <Dialog open onClose={() => onClose(chosen)} fullWidth maxWidth="xs" aria-labelledby={title} slotProps={{ paper: { sx: { m: 2, width: 'calc(100% - 32px)', maxHeight: 'calc(100% - 32px)' } } }}>
+    <Dialog open onClose={() => onClose(chosen)} fullWidth maxWidth="xs" aria-labelledby={title} slotProps={{ paper: { sx: { m: 2, width: 'calc(100% - 32px)', maxHeight: 'calc(100% - 32px)', ...FINGER_BUTTONS } } }}>
       <DialogTitle id={title} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><GavelIcon color="primary" />{t('rules.title')}</DialogTitle>
       <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
         <ToggleButtonGroup

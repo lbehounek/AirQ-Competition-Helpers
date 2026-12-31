@@ -1,31 +1,18 @@
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { writeGpsJpeg } from '../../desktop/e2e/gpsPhoto'
 import { button, overflow } from '../../map-corridors/e2e/support/drawing'
+import { createCompetition, prepare } from './support'
 
 // The photo map with a finger and with a mouse (2026-12-31). On a phone its windows lay under
 // each other, nothing could be put on the map without dragging, and the course ended up
 // under the photo list. Only a real browser knows what lies over what.
 
-const BLANK_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64',
-)
 const POINTS = { SP: [15.3, 49.5], TP1: [15.42, 49.53], TP2: [15.5, 49.48], FP: [15.38, 49.44] } as const
 /** A course through these points, as a file. */
 const kml = (points: Record<string, readonly [number, number]>) => `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${
   Object.entries(points).map(([name, at]) => `<Placemark><name>${name}</name><Point><coordinates>${at.join(',')},0</coordinates></Point></Placemark>`).join('')
 }<Placemark><name>trat</name><LineString><coordinates>${Object.values(points).map((at) => `${at.join(',')},0`).join(' ')}</coordinates></LineString></Placemark></Document></kml>`
 const courseFile = (points: Record<string, readonly [number, number]>) => ({ name: 'trat.kml', mimeType: 'application/xml', buffer: Buffer.from(kml(points)) })
-
-/** Answer everything outside with a blank picture and keep the tours away. */
-async function prepare(context: BrowserContext, baseURL: string): Promise<void> {
-  await context.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin, (route) =>
-    route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG }))
-  await context.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
-    window.localStorage.setItem('app-locale', 'cz')
-  })
-}
 
 /** The files a user has: a course, five photos along it and two without GPS. */
 function files(outputPath: (name: string) => string) {
@@ -45,11 +32,7 @@ function files(outputPath: (name: string) => string) {
 /** From the start page to the map with the course and all seven photos. */
 async function openWithPhotos(page: Page, context: BrowserContext, baseURL: string, outputPath: (name: string) => string): Promise<string> {
   await prepare(context, baseURL)
-  await page.goto('/')
-  await page.getByRole('textbox').fill('Fotky 2026')
-  await button(page, 'Začít tratí').click()
-  await page.waitForURL((url) => url.pathname === '/map-corridors/')
-  await expect(page.getByTestId('empty-map')).toBeVisible()
+  const id = await createCompetition(page)
   const { course, photos } = files(outputPath)
   const input = page.getByTestId('map-tools').locator('input[type="file"]')
   await input.setInputFiles(course)
@@ -57,7 +40,7 @@ async function openWithPhotos(page: Page, context: BrowserContext, baseURL: stri
   await input.setInputFiles(photos)
   await expect(page.getByText('5 fotek na mapě, 2 bez GPS')).toBeVisible({ timeout: 60_000 })
   await expect(pins(page)).toHaveCount(5)
-  return new URL(page.url()).searchParams.get('competitionId')!
+  return id
 }
 
 /** The stored session of the map. Asked again when the app is just putting a new file in its place. */
