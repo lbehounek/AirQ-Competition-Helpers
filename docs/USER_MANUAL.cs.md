@@ -105,7 +105,8 @@ mapa a později tlačítka v liště nad ní.
    sekund; mezitím můžete kreslit dál.
 3. Úsek podél silnice nebo řeky je na začátku **bez koridoru**. Koridor mu zapnete
    přepínačem u úseku; u hodně klikaté řeky vyjde koridor s roztřepenými okraji.
-4. Bod posunete tažením, klávesa **Esc** při tažení ho nechá, kde byl. Nový bod vložíte do
+4. Bod je tečka přesně na svém místě a vedle ní název. Kde by se názvy překrývaly, ukáže se název
+   až po přiblížení. Bod posunete tažením, klávesa **Esc** při tažení ho nechá, kde byl. Nový bod vložíte do
    úseku tažením za plus, které se ukáže po najetí myší na čáru; na telefonu na úsek nejdřív
    klepněte. Vybraný bod smaže klávesa **Delete**. Na telefonu nebo klávesnicí můžete také
    posunout mapu a použít **Přidat bod doprostřed mapy** a **Přesunout bod na střed**. Každý

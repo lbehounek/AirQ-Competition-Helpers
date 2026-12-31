@@ -111,7 +111,8 @@ and so do the buttons above it later.
    straight. For legs over 100 km the search takes several seconds; you can go on drawing.
 3. A leg along a road or a river starts with **no corridor**. The switch at the leg turns the
    corridor on; along a very winding river its edges come out jagged.
-4. Drag a point to move it; **Esc** during the drag leaves it where it was. To insert a point,
+4. A point is a dot exactly at its place with the name beside it. Where names would cover each
+   other, a name appears when you zoom in. Drag a point to move it; **Esc** during the drag leaves it where it was. To insert a point,
    drag the plus that appears when the mouse is over a leg; on a phone tap the leg first.
    **Delete** removes the selected point. On a phone or with the keyboard you can also move the
    map and use **Add a point at the map centre** and **Move the point to the centre**. **Undo**

@@ -5,29 +5,28 @@ import type { MapRef, MapMouseEvent } from 'react-map-gl/mapbox'
 import { Box, Button, IconButton, Paper } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
-import OpenWithIcon from '@mui/icons-material/OpenWith'
 import RemoveIcon from '@mui/icons-material/Remove'
 import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap'
-import { movePoint, OSM_CREDIT, pointNames, type Airspace, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
+import { movePoint, OSM_CREDIT, type Airspace, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
 import { MapCredits } from '../components/MapCredits'
 import type { Notice } from '../components/notices'
 import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
-import { MarkerDragHandle } from '../map/MarkerDragHandle'
 import { useEdgePanDrag } from '../map/useEdgePanDrag'
-import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
+import { gl, Layer, MapGL, Source } from '../mapEngine'
 import { AirspaceCard } from './airspace/AirspaceCard'
 import { AirspaceLayers } from './airspace/AirspaceLayers'
 import { CorridorLayers, LOWEST_CORRIDOR_LAYER } from './corridors/CorridorLayers'
 import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type OfferedLine, type PlacedPhoto } from './courseFeatures'
 import { baseMapNotices } from './baseMapNotices'
 import { InsertPlus } from './InsertPlus'
-import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, SMALL_MAP, SMALL_MAP_PX, TINY_MAP, TOUCH } from './layout'
+import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, OVER_MAP, SMALL_MAP, SMALL_MAP_PX, TINY_MAP, TOUCH } from './layout'
 import { legUnder } from './legUnder'
 import { MapNotices } from './MapNotice'
 import { MouseHints } from './MouseHints'
+import { PointMarkers } from './points/PointMarkers'
 import { useTexts } from './texts'
 
 /** The whole of Czechia, for a competition without anything on the map yet. */
@@ -118,7 +117,6 @@ export function CourseMap({
     () => (activeDrag ? movePoint(drawing, activeDrag.id, [activeDrag.lng, activeDrag.lat]) : drawing),
     [drawing, activeDrag],
   )
-  const names = pointNames(shown)
   const lines = useMemo(() => legFeatures(shown, selectedLeg), [shown, selectedLeg])
   const offers = useMemo(() => offerFeatures(activeDrag ? [] : offered), [activeDrag, offered])
   const hint = useMemo(() => offerFeatures(hinted && !activeDrag ? [hinted] : []), [activeDrag, hinted])
@@ -186,8 +184,7 @@ export function CourseMap({
   // tools take: SP lay under the scale and the logo (2026-12-31). Before any tile is asked for.
   useEffect(() => { if (map) show(start, { always: true, maxZoom: 12, duration: 0 }) }, [map, show, start])
   const isMapy = mapStyleId === 'mapy-basic' || mapStyleId === 'mapy-aerial'
-  /** The handle goes to the side of the point where the map has more room. */
-  const handleSide = (at: LngLat) => (map && map.project([at[0], at[1]]).x > map.getContainer().clientWidth / 2 ? -1 : 1)
+  const avoid = useMemo(() => (insertAt ? [insertAt] : []), [insertAt])
 
   return (
     <Box
@@ -261,36 +258,12 @@ export function CourseMap({
         {insertAt && (
           <InsertPlus id="insert" at={insertAt} title={t('map.insertHere')} {...drag} onClick={() => onInsert(selectedLeg, insertAt)} onInsert={(at) => onInsert(selectedLeg, at)} />
         )}
-        {shown.points.map(({ id, at: [lng, lat] }, i) => {
-          const isSelected = id === selectedPoint, held = { controller, id, lng, lat, onCommit: (x: number, y: number) => onMove(id, [x, y]) }
-          return [
-            <Marker key={id} longitude={lng} latitude={lat} style={{ zIndex: isSelected ? 3 : 2 }}>
-              <MarkerDragHandle {...held} onClick={() => onPickPoint(id)}>
-                <Box aria-hidden data-point={id} sx={{
-                  bgcolor: isSelected ? '#1565c0' : '#fff', color: isSelected ? '#fff' : '#0d47a1', border: '3px solid #1565c0', borderRadius: '16px', px: 1, py: '2px',
-                  font: '700 13px Inter, Roboto, Arial, sans-serif', whiteSpace: 'nowrap', cursor: 'grab', boxShadow: '0 1px 4px #0006', touchAction: 'none',
-                }}>
-                  {names[i]}
-                </Box>
-              </MarkerDragHandle>
-            </Marker>,
-            isSelected && (
-              // Beside the point, so that a finger does not hide where the point is going.
-              <Marker key={`${id} handle`} longitude={lng} latitude={lat} offset={[handleSide([lng, lat]) * 62, 0]} style={{ zIndex: 4 }}>
-                <MarkerDragHandle {...held}>
-                  <Box aria-hidden title={t('map.dragHandle', { name: names[i] })} sx={{ display: 'none', [TOUCH]: { display: 'grid' }, placeItems: 'center', width: FINGER_PX, height: FINGER_PX, borderRadius: '50%', bgcolor: '#1565c0', color: '#fff', border: '2px solid #fff', boxShadow: 3, touchAction: 'none' }}>
-                    <OpenWithIcon />
-                  </Box>
-                </MarkerDragHandle>
-              </Marker>
-            ),
-          ]
-        })}
+        {map && <PointMarkers map={map.getMap()} drawing={shown} selected={selectedPoint} avoid={avoid} controller={controller} onPick={onPickPoint} onMove={onMove} />}
         {map && asked && <AirspaceCard map={map.getMap() as unknown as Parameters<typeof AirspaceCard>[0]['map']} at={asked.at} areas={asked.areas} onClose={onCloseAsked} />}
       </MapGL>
 
       <MapCredits mapStyleId={mapStyleId} />
-      <Paper elevation={2} sx={{
+      <Paper elevation={2} {...{ [OVER_MAP]: '' }} sx={{
         position: 'absolute', top: 8, left: 8, zIndex: 1, display: 'flex', flexDirection: 'column', '& .MuiIconButton-root': { width: 34, height: 34, borderRadius: 1 },
         // One under another for a finger: in a row, big enough for it, they leave no room for the choice of the map.
         [SMALL_MAP]: { flexDirection: 'row', '& .MuiIconButton-root': { width: 36, height: 36 }, [TOUCH]: { flexDirection: 'column' } },
@@ -302,7 +275,7 @@ export function CourseMap({
           <IconButton aria-label={t('map.fit')} title={t('map.fit')} onClick={() => show(everything(), { always: true })}><ZoomOutMapIcon fontSize="small" /></IconButton>
         )}
       </Paper>
-      {tools && <Box sx={{
+      {tools && <Box {...{ [OVER_MAP]: '' }} sx={{
         position: 'absolute', top: 8, right: 8, zIndex: 1, '& .MuiButtonGroup-root': { bgcolor: '#fff', boxShadow: 2 },
         [SMALL_MAP]: { '& .map-provider': { display: 'none' } },
         // Beside the buttons of the zoom, with two maps to choose from in each group.

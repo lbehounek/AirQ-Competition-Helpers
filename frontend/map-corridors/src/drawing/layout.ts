@@ -14,6 +14,8 @@ export const NARROW = room('(max-width: 559.95px)')
 
 /** The map alone, which is small on a phone held either way. */
 export const MAP_ROOM = { containerType: 'size', containerName: 'course-map' } as const
+/** Marks what lies over the map: the names of the points keep away from it. */
+export const OVER_MAP = 'data-over-map'
 /** Up to this width the tools of the map have to share its edges closely. */
 export const SMALL_MAP_PX = 640
 export const SMALL_MAP = `@container course-map (max-width: ${SMALL_MAP_PX}px)`
@@ -33,8 +35,8 @@ export const FINGER_BUTTONS = { [TOUCH]: { '& .MuiButton-root, & .MuiIconButton-
 
 /**
  * How far from the edges of a map of this size the course has to stay when it is fitted in,
- * so that no point ends under the zoom, the choice of the map, the scale or the logo. A
- * point is a label about 50 x 26 px around its place. On a low map less is left free, or
+ * so that no point ends under the zoom, the choice of the map, the scale or the logo. Its
+ * name goes to whichever side has room for it (points/placeLabels.ts). On a low map less is left free, or
  * nothing would remain for the course.
  */
 export function fitPadding(width: number, height: number): { top: number; bottom: number; left: number; right: number } {
