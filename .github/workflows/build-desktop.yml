@@ -98,7 +98,7 @@ jobs:
         run: pnpm --filter @airq/photo-helper build
 
       # The key of Mapy.com for the Windows app, restricted to it. Empty while the secret
-      # does not exist: the app then draws the maps of Esri, or uses the user's own key.
+      # does not exist: the app then draws the maps of Esri, and a release warns about it below.
       # This step also downloads the map data of course drawing and fails without them.
       - name: Build Map Corridors
         working-directory: frontend
@@ -106,6 +106,23 @@ jobs:
           VITE_DESKTOP_BUILD: 'true'
           VITE_MAPYCZ_TOKEN: ${{ secrets.MAPYCZ_TOKEN_WINDOWS }}
         run: pnpm --filter @airq/map-corridors build
+
+      # Not a failure: the app works on the maps of Esri. But nobody would notice a key that
+      # was lost, so a release says it, also on its summary page. Only whether there is one.
+      - name: Warn when the release has no key of Mapy.com
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.MAPYCZ_TOKEN_WINDOWS != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then
+            echo "This release has a key of Mapy.com."
+            exit 0
+          fi
+          text="This Windows release has no key of Mapy.com (secret MAPYCZ_TOKEN_WINDOWS is empty): its maps are those of ESRI."
+          echo "::warning title=No key of Mapy.com::$text"
+          echo "> [!WARNING]
+          > $text" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Get version
         id: get_version

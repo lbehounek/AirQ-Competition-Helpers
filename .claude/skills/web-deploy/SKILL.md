@@ -120,8 +120,11 @@ uncached 404, every shipped asset (the worker included) has its own content type
 and the immutable header, and no Mapbox token is in **any** served page or script.
 Of the map data it checks the index, the airspace, one tile, one tile that does not
 exist and one version that does not exist; not every file, because of the transfer limit.
-A Mapy.com key has no recognisable shape, so which one gets in is decided at build time
-(see "Map keys").
+A Mapy.com key has no recognisable shape, so which one gets in is decided and checked at
+build time, where it is known (see "Map keys").
+
+4. **The key of Mapy.com, when there is one**, is in the map tool and nowhere else
+   (`check-map-key.mjs`, see "Map keys").
 
 **Every guard must fail CLOSED.** This bit us twice in review. Under
 `set -euo pipefail` a non-matching `grep` inside `$(...)` kills the script
@@ -339,8 +342,18 @@ Hosting → Release history → menu ⋮ → *Release storage settings*.
 | web | `MAPYCZ_TOKEN_WEB` | environment of the machine that runs `deploy-web.sh` |
 | Windows release | `MAPYCZ_TOKEN_WINDOWS` | secret of the GitHub repository, used by one step of `build-desktop.yml` |
 
-- Each build takes only its own; without it the maps are those of Esri. `build-web.sh`
-  says "set" or "not set", never the value. `VITE_MAPYCZ_TOKEN` in the shell or in `.env`
+- Each build takes only its own; without it the maps are those of Esri.
+- **`deploy-web.sh live` stops without `MAPYCZ_TOKEN_WEB`**, before it builds anything: the
+  release would look good and everybody would have another map. Publishing without the key on
+  purpose: `LIVE_WITHOUT_MAPY_KEY=1 bash scripts/deploy-web.sh live`. A preview needs no key.
+- With a key, `build-web.sh` looks for it in the finished files (`scripts/check-map-key.mjs`)
+  and fails unless it is in a script of `map-corridors/` and nowhere else. It prints yes or no
+  and names of files, never the value.
+- **The Windows app has no key for now, by decision** (as of 2026-12-31): its maps are those of
+  ESRI, or the user puts in a key of their own. A release build then shows the warning "No key
+  of Mapy.com" on the page of its run; it is not a failure. Once the secret is set the next
+  release has Mapy.com, and the manual and the changelog have to say so.
+- `VITE_MAPYCZ_TOKEN` in the shell or in `.env`
   is for work on a developer's machine and never gets into the web.
 - A key in a build **can be read by every visitor**. What protects it is its restriction
   in the Mapy.com console: map tiles only, for the web the addresses

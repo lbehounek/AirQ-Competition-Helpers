@@ -19,8 +19,9 @@
 #   MAPYCZ_TOKEN_WEB   optional key of Mapy.com restricted to the web's addresses. It ends
 #                      up readable in the shipped JS, because Vite inlines
 #                      `import.meta.env.VITE_*`; the restriction is what protects it.
-#                      Without it the maps are those of Esri. No other map token is ever
-#                      taken from the environment or from a .env file.
+#                      Without it the maps are those of Esri, and deploy-web.sh refuses to
+#                      publish them to production. No other map token is ever taken from the
+#                      environment or from a .env file.
 #   WEB_OUT            output directory, see below.
 set -euo pipefail
 
@@ -153,6 +154,12 @@ echo "MapLibre worker asset present."
 # which stops this script (set -e).
 echo "=== Checking the page tag, the search worker and the map data ==="
 node scripts/check-web-bundle.mjs "$WEB_OUT"
+
+# What the shell had set says nothing about the files, and maps of Esri look like a success.
+if [ -n "${MAPYCZ_TOKEN_WEB:-}" ]; then
+  echo "=== Checking where the key of Mapy.com is ==="
+  MAP_KEY="$MAPYCZ_TOKEN_WEB" node scripts/check-map-key.mjs "$WEB_OUT"
+fi
 
 echo "=== Web bundle ready at $REPO_ROOT/$WEB_OUT ==="
 du -sh "$WEB_OUT"/* 2>/dev/null | sort
