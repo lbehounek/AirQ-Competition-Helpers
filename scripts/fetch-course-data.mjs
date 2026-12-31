@@ -42,7 +42,7 @@ const DOWNLOAD_MS = 5 * 60_000;
 const ATTEMPTS = 3;
 
 /** Every name a file of the data can have; nothing else is ever written or served. */
-const FILE_NAME = /^(?:index\.json|airspace\.json|LICENCES\.txt|[a-z]{1,20}\/\d{1,6}_\d{1,6}\.bin)$/;
+const FILE_NAME = /^(?:index\.json|airspace\.json|airfields\.json|LICENCES\.txt|[a-z]{1,20}\/\d{1,6}_\d{1,6}\.bin)$/;
 export const isDataFile = (name) => FILE_NAME.test(name);
 
 /** A problem whose message is all a person needs; it is shown without a stack. */
@@ -199,11 +199,15 @@ export function contentProblems(files) {
   const tiles = Object.entries(layers).flatMap(([layer, sizes]) =>
     Object.entries(sizes ?? {}).map(([tile, size]) => [`${layer}/${tile}.bin`, size]));
   const expected = new Set(['index.json', 'airspace.json', 'LICENCES.txt', ...tiles.map(([name]) => name)]);
+  // Archives made before 2026-12-31 have no airfields and stay usable; the packer asks for them.
+  const airfields = files.has('airfields.json') ? jsonOf(files, 'airfields.json') : null;
+  if (files.has('airfields.json')) expected.add('airfields.json');
   const airspace = jsonOf(files, 'airspace.json');
   return [
     ...(tiles.length ? [] : ['index.json: lists no tiles']),
     // An empty list would look exactly like a country without any airspace.
     ...(airspace?.format === 1 && Array.isArray(airspace.areas) && airspace.areas.length ? [] : ['airspace.json: missing or unusable']),
+    ...(!files.has('airfields.json') || (airfields?.format === 1 && Array.isArray(airfields.airfields) && airfields.airfields.length) ? [] : ['airfields.json: unusable']),
     ...(files.get('LICENCES.txt')?.length ? [] : ['LICENCES.txt: missing']),
     ...tiles.filter(([name]) => !files.has(name)).map(([name]) => `${name}: missing`),
     ...tiles.filter(([name, size]) => files.has(name) && files.get(name).length !== size).map(([name]) => `${name}: size differs from index.json`),
