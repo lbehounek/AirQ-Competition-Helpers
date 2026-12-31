@@ -57,7 +57,8 @@ new desktop release.
 
 ### Fixed
 - **Leaving Photo Placement while photos or a route were still being imported** opened the next
-  page at once and the rest of the import was lost without a word. The page now waits for it.
+  page at once and the rest of the import was lost without a word. The page now waits for it,
+  and it stays when a file was refused, so that the message can be read.
 - **After the update,** open each competition you still work on once in Photo Placement and
   then in the Photo Editor. The labels and the split into sets are then passed on by the new
   rules. If its course has curved or dashed legs, crosses itself or uses the split into sets,

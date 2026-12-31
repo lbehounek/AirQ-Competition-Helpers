@@ -56,11 +56,11 @@ vi.mock('../photoImport/importPhotoFiles', () => ({
     await decodeGate?.(files[0].name)
     opts.onProgress?.(files.length, files.length)
     return {
-      ok: files.map((file) => ({
+      ok: files.filter((file) => !file.name.startsWith('bad')).map((file) => ({
         photoId: `pm-${file.name}`, file, thumbnail: new Blob(['thumb']), contentHash: `hash-${file.name}`,
         exif: { capturedAt: { lng: 14, lat: 50 } },
       })),
-      failed: [],
+      failed: files.filter((file) => file.name.startsWith('bad')).map((file) => ({ filename: file.name, reason: 'corrupt' })),
     }
   },
 }))
@@ -679,6 +679,56 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
 
     await release()
     await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+  })
+
+  // Review, 2026-12-31: the page waited, but opened the next one over the message.
+  it.each(destinations)('stays when photos were refused meanwhile, and opens %s on the next click', async (_where, name, opened) => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'), file('bad.jpg'))
+    await until(() => decoded !== undefined)
+    await click(name)
+    await act(async () => { decoded() })
+    expect(await screen.findByText(/bad\.jpg/)).toBeInTheDocument()
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+    expect((await readJson(SESSION)).markers).toHaveLength(2)
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  it.each(destinations)('stays when the route was refused meanwhile, and opens %s on the next click (2026-12-31)', async (_where, name, opened) => {
+    await openMap()
+    refuseWrite = (n) => n.startsWith('original-kml')
+    const release = await startRouteImport()
+    await click(name)
+    await release()
+    await waitFor(() => expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/))
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  it('waits for a route dropped while it was waiting for photos (2026-12-31)', async () => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('late.jpg'))
+    await until(() => decoded !== undefined)
+    await click(/^Foto editor$/)
+    await settle()
+    const release = await startRouteImport()
+    await act(async () => { decoded() })
+    await settle(50)
+    expect(navigateToApp).not.toHaveBeenCalled()
+
+    await release()
+    await waitFor(() => expect(navigateToApp).toHaveBeenCalledTimes(1))
     expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
   })
 

@@ -15,10 +15,11 @@ export type RouteNotice = Pick<AppMessage, 'severity' | 'text'>
 /**
  * Load a route file, and compute the route again when its rules change. Holds what the
  * user is told about it: the file being loaded, the outcome, and the course warnings.
- * `rememberSourceDir` is called with the file of every route that was loaded.
+ * `rememberSourceDir` is called with the file of every route that was loaded, `onTrouble`
+ * whenever a file was refused or not used, which the user has to read.
  */
 export function useRouteImport({
-  geojson, discipline, use1NmAfterSp, config, commitRoute, setComputedData, rememberSourceDir,
+  geojson, discipline, use1NmAfterSp, config, commitRoute, setComputedData, rememberSourceDir, onTrouble,
 }: Pick<CorridorSessionStore, 'commitRoute' | 'setComputedData'> & {
   /** The stored route, as it came from the file. */
   geojson: GeoJSON | null | undefined
@@ -27,6 +28,7 @@ export function useRouteImport({
   /** The rules for the discipline and the option above. */
   config: DisciplineConfig
   rememberSourceDir: (file: File) => void
+  onTrouble: () => void
 }) {
   const { t } = useI18n()
 
@@ -62,6 +64,7 @@ export function useRouteImport({
     const ignoredNames = ignored.map(f => f.name).join(', ')
     const fail = (reason: RouteFailureReason | 'storage') => {
       reportRouteRefused(file, reason)
+      onTrouble()
       setRouteNotice({
         severity: 'error',
         text: t(`route.failed.${reason}`, { name: file.name })
@@ -91,6 +94,7 @@ export function useRouteImport({
         ...(ignoredNames ? [t('route.ignoredLoaded', { name: file.name, ignored: ignoredNames })] : []),
         ...(prepared.ignoredPins > 0 ? [t('route.ignoredPins', { name: file.name, count: prepared.ignoredPins })] : []),
       ]
+      if (ignoredNames) onTrouble()
       if (notices.length > 0) {
         setRouteNotice({ severity: ignoredNames ? 'warning' : 'info', text: notices.join(' ') })
       }
@@ -98,7 +102,7 @@ export function useRouteImport({
     } finally {
       setRouteLoading(null)
     }
-  }), [enqueueRouteImport, commitRoute, config, rememberSourceDir, t])
+  }), [enqueueRouteImport, commitRoute, config, rememberSourceDir, onTrouble, t])
 
   // Recompute when discipline or the rally 1NM toggle changes
   useEffect(() => {

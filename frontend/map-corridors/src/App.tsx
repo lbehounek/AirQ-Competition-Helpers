@@ -350,6 +350,17 @@ function App({ recordedDiscipline = null }: AppProps) {
     } catch { /* non-fatal */ }
   }, [competitionId])
 
+  // What leaving has to know about imports: how many have been started, and how many
+  // messages they left that the user has to read, such as names of refused files. Refs,
+  // because a wait that has already begun has to see the newest numbers.
+  const importsStartedRef = useRef(0)
+  const importTroublesRef = useRef(0)
+  const noteImportTrouble = useCallback(() => { importTroublesRef.current += 1 }, [])
+  const showImportMessage = useCallback((message: AppMessage) => {
+    setSnack(message)
+    if (message.severity === 'error' || message.severity === 'warning') noteImportTrouble()
+  }, [noteImportTrouble])
+
   const {
     importRoute, whenRouteImported, routeLoading, routeNotice, setRouteNotice, courseWarnings, dismissWarnings,
   } = useRouteImport({
@@ -360,9 +371,10 @@ function App({ recordedDiscipline = null }: AppProps) {
     commitRoute,
     setComputedData,
     rememberSourceDir,
+    onTrouble: noteImportTrouble,
   })
   const { importProgress, importPhotos, whenPhotosImported } = usePhotoImport({
-    storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage: setSnack,
+    storage, photosDir, getExistingContentHashes, commitImportedPhotos, showMessage: showImportMessage,
   })
 
   const saveEverything = useSaveEverything({
@@ -370,11 +382,18 @@ function App({ recordedDiscipline = null }: AppProps) {
   })
 
   // Another tab takes this competition over (competitionTab.ts, 2026-12-29). Running
-  // imports are waited for as well: what they bring is in no file yet.
+  // imports are waited for as well: what they bring is in no file yet. Files can be dropped
+  // during the wait too, so it starts over until nothing new has come.
   const finishAndSave = useCallback(async () => {
-    await whenRouteImported()
-    await whenPhotosImported()
-    return saveEverything()
+    let started: number
+    let saved: boolean
+    do {
+      started = importsStartedRef.current
+      await whenRouteImported()
+      await whenPhotosImported()
+      saved = await saveEverything()
+    } while (importsStartedRef.current !== started)
+    return saved
   }, [whenRouteImported, whenPhotosImported, saveEverything])
   useEffect(() => competitionTab.onHandOver(finishAndSave), [finishAndSave])
   /** The dialog for saving the competition to a file is open. */
@@ -396,7 +415,9 @@ function App({ recordedDiscipline = null }: AppProps) {
       .catch((err: unknown) => console.error('Failed to open the editor:', err))
   }, [competitionId, effectiveDiscipline, getLiveSession])
 
-  const { leavingTo, leaveFor, unsavedChoices, leavesUnsaved } = useLeaving({ save: finishAndSave, navigateTo })
+  const { leavingTo, leaveFor, unsavedChoices, leavesUnsaved } = useLeaving({
+    save: finishAndSave, navigateTo, troubles: useCallback(() => importTroublesRef.current, []),
+  })
   const isLeaving = leavingTo !== null
 
   // Phase 9 — Send-to-editor button of the photo panel.
@@ -573,6 +594,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     // Mixed batches: parse the KML and import photos in parallel. Neither
     // path blocks the other (ADR-021 implicit routing).
     const tasks: Promise<unknown>[] = []
+    importsStartedRef.current += 1
     if (kml.length) tasks.push(importRoute(kml))
     if (image.length) tasks.push(importPhotos(image))
     await Promise.all(tasks)
