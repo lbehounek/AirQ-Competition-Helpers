@@ -51,6 +51,7 @@ const session = {
 
 vi.mock('../hooks/useCompetitionSystem', () => ({
   useCompetitionSystem: () => ({
+    history: { undo: null, redo: null },
     session,
     sessionId: 'sess-1',
     loading: false,
@@ -156,7 +157,8 @@ describe('AppApi PDF export progress', () => {
     // Busy: button locked, indicator present, caption seeded at 0/0.
     expect(exportButton()).toBeDisabled();
     expect(screen.getByTestId('pdf-progress')).toBeInTheDocument();
-    expect(screen.getByText('pdf.progress.rendering:{"done":0,"total":0}')).toBeInTheDocument();
+    // It said "photo 0 of 0" until the first photo was ready (2026-12-31).
+    expect(screen.getByText('pdf.progress.preparing')).toBeInTheDocument();
 
     // A render tick from the export updates the caption.
     await act(async () => {

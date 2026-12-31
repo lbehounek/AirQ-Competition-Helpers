@@ -4,6 +4,7 @@ import React from 'react';
 import { render, fireEvent, cleanup, act, waitFor } from '@testing-library/react';
 import { PhotoGridApi } from '../components/PhotoGridApi';
 import { serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
+import { setCurrentDrag } from '../utils/currentDrag';
 import { makeCanvasState } from './support/testHelpers';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 
@@ -238,7 +239,7 @@ describe('PhotoGridApi preserved behaviours', () => {
     const onPhotoClick = vi.fn();
     const { getAllByLabelText } = render(<PhotoGridApi {...baseProps({ onPhotoRemove, onPhotoClick })} />);
 
-    fireEvent.click(getAllByLabelText('photo.deleteTooltip')[2]);
+    fireEvent.click(getAllByLabelText('photo.toCandidates')[2]);
 
     expect(onPhotoRemove).toHaveBeenCalledWith('c');
     expect(onPhotoClick).not.toHaveBeenCalled();
@@ -394,5 +395,54 @@ describe('PhotoGridApi memo comparator', () => {
 
     rerender(<PhotoGridApi {...shared} onPhotoUpdate={vi.fn()} />);
     expect(gridImplRenders).toBeGreaterThan(rendersAfterMount);
+  });
+});
+
+describe('PhotoGridApi by the keyboard (2026-12-31: a photo on a sheet could not be reached)', () => {
+  const tile = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-photo-tile="${id}"]`)!;
+
+  it('opens a photo with Enter and Space, and sends it to Candidates with Delete', () => {
+    const onPhotoClick = vi.fn();
+    const onPhotoRemove = vi.fn();
+    const { container } = render(<PhotoGridApi {...baseProps({ photoSet: set([photo('a'), photo('b')]), onPhotoClick, onPhotoRemove })} />);
+    for (const key of ['Enter', ' ']) fireEvent.keyDown(tile(container, 'b'), { key });
+    expect(onPhotoClick.mock.calls.map(([opened]) => opened.id)).toEqual(['b', 'b']);
+    // Ctrl+Backspace and the like belong to the browser.
+    fireEvent.keyDown(tile(container, 'b'), { key: 'Backspace', ctrlKey: true });
+    expect(onPhotoRemove).not.toHaveBeenCalled();
+    fireEvent.keyDown(tile(container, 'b'), { key: 'Delete' });
+    expect(onPhotoRemove).toHaveBeenCalledWith('b');
+  });
+
+  it('the arrows go from photo to photo', () => {
+    const { container } = render(<PhotoGridApi {...baseProps({ photoSet: set(['a', 'b', 'c', 'd'].map(id => photo(id))) })} />);
+    tile(container, 'a').focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tile(container, 'b'));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(tile(container, 'd'));
+  });
+
+  it('the focus stays on the sheet after a removal, on the photo that took the place', () => {
+    const { container, rerender } = render(<PhotoGridApi {...baseProps({ photoSet: set(['a', 'b', 'c'].map(id => photo(id))) })} />);
+    tile(container, 'b').focus();
+    fireEvent.keyDown(tile(container, 'b'), { key: 'Delete' });
+    rerender(<PhotoGridApi {...baseProps({ photoSet: set(['a', 'c'].map(id => photo(id))) })} />);
+    expect(document.activeElement).toBe(tile(container, 'c'));
+  });
+});
+
+describe('PhotoGridApi says what a drop will do', () => {
+  it('the hint goes with the drag, also when the cell was never left (2026-12-31)', () => {
+    const { container } = render(<PhotoGridApi {...baseProps({ photoSet: set([photo('a')]), labels: ['A'] })} />);
+    const cell = container.querySelector('[data-photo-tile="a"]')!;
+    const dataTransfer = makeDataTransfer({ [DRAG_PAYLOAD_MIME]: serializeDragPayload({ kind: 'tray', photoId: 't' }) });
+    act(() => setCurrentDrag({ kind: 'tray', photoId: 't' }));
+    fireEvent.dragOver(cell, { dataTransfer });
+    expect(container.querySelector('[data-hint]')).toHaveAttribute('data-hint', 'replace');
+    // Esc over the cell: the photo gets `dragend`, the cell gets nothing.
+    act(() => { window.dispatchEvent(new Event('dragend')); });
+    expect(container.querySelector('[data-hint]')).toBeNull();
   });
 });

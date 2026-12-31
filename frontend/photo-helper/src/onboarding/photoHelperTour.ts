@@ -82,6 +82,19 @@ export function buildTourSteps(t: T, isPrecision = false): DriveStep[] {
 }
 
 /**
+ * The tour of an editor without photos: load, kind of photos, sheets, PDF. All of it is on
+ * the screen. Of the long tour, eight steps out of eleven had nothing to point at there,
+ * and one promised to open a photo which was not there (2026-12-31).
+ */
+export function buildEmptyTourSteps(t: T): DriveStep[] {
+  const step = (key: string, anchor: string, align: 'start' | 'end' = 'start'): DriveStep => ({
+    element: `[data-tour="${anchor}"]`,
+    popover: { title: t(`tour.empty.${key}.title`), description: t(`tour.empty.${key}.body`), side: 'bottom', align },
+  });
+  return [step('load', 'import'), step('mode', 'mode'), step('sheets', 'sheets'), step('pdf', 'export', 'end')];
+}
+
+/**
  * Steps for the in-modal editor tour — runs WHILE the editing modal is open
  * (launched from the modal's "?"), so it anchors on the real, visible editor
  * elements. Pure + exported for tests.
@@ -177,6 +190,8 @@ export function startEditorModalTour(t: T, locale: ShellLocale): void {
 }
 
 export interface PhotoHelperTourOpts {
+  /** No photo anywhere: the short tour. */
+  isEmpty?: boolean;
   isPrecision?: boolean;
   /** What started it: the offer on the first visit, or the Help button (default). */
   start?: TourStart;
@@ -205,8 +220,8 @@ export function runPhotoHelperTour(
 ): Driver {
   // Back-compat: a bare boolean was the old `isPrecision` arg.
   const o: PhotoHelperTourOpts = typeof opts === 'boolean' ? { isPrecision: opts } : opts;
-  const { isPrecision = false, start = 'manual', locale = 'cz', openEditor, closeEditor } = o;
-  const steps = buildTourSteps(t, isPrecision);
+  const { isPrecision = false, isEmpty = false, start = 'manual', locale = 'cz', openEditor, closeEditor } = o;
+  const steps = isEmpty ? buildEmptyTourSteps(t) : buildTourSteps(t, isPrecision);
   const report = reportTour('main', start, steps.length);
   const photoIdx = steps.findIndex((s) => s.element === '[data-tour="editor-photo"]');
   const controlsIdx = steps.findIndex((s) => s.element === '[data-tour="editor"]');

@@ -153,7 +153,7 @@ const addPhotos = () => screen.getByTitle(cs.importControl.tooltip);
 /** The empty sheet, or the first empty slot of a sheet with photos. */
 const emptyPlace = () =>
   screen.getAllByText(cs.upload.clickOrDrop)[0].closest('[role=presentation]')!;
-const occupiedSlot = () => screen.getAllByLabelText(cs.photo.deleteTooltip)[0];
+const occupiedSlot = () => screen.getAllByLabelText(cs.photo.toCandidates)[0];
 const tray = () => screen.getByText(cs.candidates.addMore).closest('[role=presentation]')!;
 const emptyTray = () => screen.getByText(cs.candidates.poolLabel).closest('[role=presentation]')!;
 
@@ -284,12 +284,13 @@ describe('LPH-12 (2026-12-29): more photos than free places', () => {
     await openEditor({ onSheet: 1 });
     drop(emptyPlace(), twelve());
     await waitFor(async () => { expect((await saved()).tray).toHaveLength(4); });
-    fireEvent.click(screen.getAllByLabelText(cs.photo.deleteTooltip)[0]);
+    fireEvent.click(screen.getAllByLabelText(cs.photo.toCandidates)[0]);
     await waitFor(async () => { expect((await saved()).set1).toHaveLength(8); });
     drop(emptyPlace(), twelve());
     await waitFor(async () => { expect((await message()).textContent).toContain('Už v soutěži je: a0.jpg'); });
     const { set1, tray: waiting } = await saved();
-    expect([...set1, ...waiting].sort()).toEqual(names(0, 12).sort());
+    // And the one taken off the sheet, which waits in Candidates since 2026-12-31.
+    expect([...set1, ...waiting].sort()).toEqual([...names(0, 12), 's0.jpg'].sort());
   });
 
   it('what fits goes to the sheet also between files that are refused', async () => {

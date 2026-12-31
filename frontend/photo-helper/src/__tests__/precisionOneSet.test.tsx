@@ -162,20 +162,25 @@ async function openEditor() {
   await screen.findByTestId('tools-row');
 }
 
+/** Names of the buttons to the two sheets, called as the sheets on screen are. */
+const sendTo = (mode: Mode) => (mode === 'track'
+  ? [cs.candidates.sendToSet1, cs.candidates.sendToSet2]
+  : [cs.candidates.sendToPage1, cs.candidates.sendToPage2]);
+
 describe.each<Mode>(['track', 'turningpoint'])('LPH-14 (2026-12-29): no way into set 2 of precision, %s', (mode) => {
   it('the tray does not offer it', async () => {
     address('precision', await store({ mode, tray: photos('t', 1), discipline: 'precision' }));
     await openEditor();
     await screen.findByTestId('candidate-thumb-t0');
-    expect(screen.queryAllByLabelText(cs.candidates.sendToSet1).length).toBeGreaterThan(0);
-    expect(screen.queryAllByLabelText(cs.candidates.sendToSet2)).toHaveLength(0);
+    expect(screen.queryAllByLabelText(sendTo(mode)[0]).length).toBeGreaterThan(0);
+    expect(screen.queryAllByLabelText(sendTo(mode)[1])).toHaveLength(0);
   });
 
   it('rally still offers it', async () => {
     address('rally', await store({ mode, tray: photos('t', 1), discipline: 'rally' }));
     await openEditor();
     await screen.findByTestId('candidate-thumb-t0');
-    expect(screen.queryAllByLabelText(cs.candidates.sendToSet2).length).toBeGreaterThan(0);
+    expect(screen.queryAllByLabelText(sendTo(mode)[1]).length).toBeGreaterThan(0);
   });
 
   it('the session refuses it and every photo stays visible', async () => {

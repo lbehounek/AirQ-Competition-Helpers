@@ -1,0 +1,40 @@
+import { useEffect } from 'react';
+
+/** Inputs in which nothing is typed: Ctrl+Z has no meaning of its own there. */
+const NOT_TYPED = ['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color', 'image'];
+
+/** Whether the key is pressed where text is written, and so belongs to that text. */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const field = target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+  return field !== null && !(field instanceof HTMLInputElement && NOT_TYPED.includes(field.type));
+}
+
+/**
+ * What a key press asks for: Ctrl+Z back, Ctrl+Shift+Z or Ctrl+Y again, on a Mac with Cmd.
+ *
+ * By `key`, not `code`: on a Czech keyboard Z and Y have changed places, and the user goes
+ * by what is printed on them.
+ */
+export function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
+  if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || isTyping(event.target)) return null;
+  const key = event.key.toLowerCase();
+  if (key === 'z') return event.shiftKey ? 'redo' : 'undo';
+  return key === 'y' && !event.shiftKey ? 'redo' : null;
+}
+
+/** Call `onKey` for undo and redo keys pressed anywhere on the page while `enabled`. */
+export function useHistoryKeys(enabled: boolean, onKey: (direction: 'undo' | 'redo') => void): void {
+  useEffect(() => {
+    if (!enabled) return;
+    const listener = (event: KeyboardEvent) => {
+      const direction = historyKey(event);
+      if (!direction) return;
+      // Firefox would undo the last text field instead.
+      event.preventDefault();
+      onKey(direction);
+    };
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, [enabled, onKey]);
+}

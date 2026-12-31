@@ -113,8 +113,15 @@ function storeCompetition(name: string) {
 const homeStep = () => document.querySelector<HTMLButtonElement>('[data-step="home"]')!;
 const statusText = () => screen.queryByTestId('save-status')?.textContent ?? null;
 /** One small edit that writes only `session.json`. */
-const chooseLayout = (layout: 'landscape' | 'portrait') =>
-  fireEvent.click(screen.getByText(`${cs.layout[layout].name} ${cs.layout[layout].short}`));
+const chooseLayout = (layout: 'landscape' | 'portrait') => {
+  if (!screen.queryByRole('dialog', { name: cs.sheetSettings.title })) {
+    fireEvent.click(screen.getByRole('button', { name: cs.sheetSettings.title }));
+  }
+  const option = screen.getByText(`${cs.layout[layout].name} ${cs.layout[layout].short}`);
+  fireEvent.click(option);
+  // While the settings are open, the rest of the page is hidden from a screen reader.
+  fireEvent.keyDown(option, { key: 'Escape' });
+};
 
 describe('the editor does not manage competitions (PAR-PH-12, PAR-PH-N03)', () => {
   it('offers no list, no create, rename or delete, and no clean-up of old ones', async () => {
@@ -251,7 +258,7 @@ describe('a competition deleted on the start page while the editor is open', () 
   };
 
   it.each([
-    ['on return to the page', () => { document.dispatchEvent(new Event('visibilitychange')); }],
+    ['on return to the page', () => act(() => { document.dispatchEvent(new Event('visibilitychange')); })],
     ['on the next edit', () => { chooseLayout('portrait'); }],
   ])('is closed %s and stays deleted', async (_when, trigger) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -260,7 +267,8 @@ describe('a competition deleted on the start page while the editor is open', () 
     window.history.replaceState(null, '', `/?competitionId=${id}`);
     await openEditor();
     await deleteElsewhere(id);
-    await act(async () => { trigger(); });
+    trigger();
+    await act(async () => {});
     expect(await screen.findByText(cs.startup.notFound.title)).toBeTruthy();
     expect(await storage.readJSON(await folderOf(id), 'session.json')).toBeNull();
     await competitionService.flushPendingWrites();

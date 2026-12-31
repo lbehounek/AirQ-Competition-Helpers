@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo } from 'react';
-import { Box, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { GridSizedDropZone } from './GridSizedDropZone';
 import { PhotoGridApi } from './PhotoGridApi';
+import { SheetCard } from './sheets/SheetCard';
 import { useI18n } from '../contexts/I18nContext';
 import { computeSheetLabels } from '../utils/sheetLabels';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
@@ -152,19 +153,21 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
       </Typography>
     );
 
+  /** Heading of a sheet. Its name is given, unlike the titles of the track sheets. */
+  const heading = (text: string) => (
+    <Typography variant="h5" component="h2" color="primary">{text}</Typography>
+  );
+
   return (
     <Box>
       {shownPhotoCount === 0 ? (
         /* Empty - Show Grid-Sized DropZone in Grid 1 position */
-        <Paper elevation={3} sx={{ p: 4, mb: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="h6" color="primary" sx={{ fontWeight: 600, textAlign: 'center' }}>
-              {t('turningpoint.photos')}
-            </Typography>
-          </Box>
+        <SheetCard heading={heading(t('turningpoint.photos'))}>
           <GridSizedDropZone
             onFilesDropped={handleInitialFiles}
             maxPhotos={initialDropMax}
+            columns={layoutMode === 'portrait' ? 2 : maxPerSet > 9 ? 5 : 3}
+            sheets={isPrecision ? 1 : 2}
             loading={loading}
             processing={processing}
             error={error}
@@ -173,17 +176,12 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
             setKey="set1"
             onCandidateDropped={handleInitialCandidate}
           />
-        </Paper>
+        </SheetCard>
       ) : (
         /* Has photos - Show both grids */
         (() => {
           const Set1 = (
-            <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="h6" color="primary" sx={{ fontWeight: 600, textAlign: 'center' }}>
-                  {t('turningpoint.page1')}
-                </Typography>
-              </Box>
+            <SheetCard heading={heading(t('turningpoint.page1'))}>
               <PhotoGridApi
                 photoSet={set1}
                 setKey="set1"
@@ -200,16 +198,11 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 columnsOverride={set1Grid.columns}
               />
               {roomForOneMore(set1.photos.length, set1Grid.slots)}
-            </Paper>
+            </SheetCard>
           );
 
           const Set2 = (
-            <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="h6" color="primary" sx={{ fontWeight: 600, textAlign: 'center' }}>
-                  {t('turningpoint.page2')}
-                </Typography>
-              </Box>
+            <SheetCard heading={heading(t('turningpoint.page2'))}>
               <PhotoGridApi
                 photoSet={set2}
                 setKey="set2"
@@ -226,7 +219,7 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 columnsOverride={set2Grid.columns}
               />
               {roomForOneMore(set2.photos.length, set2Grid.slots)}
-            </Paper>
+            </SheetCard>
           );
 
           // Precision: only ever render the first set (no second page).

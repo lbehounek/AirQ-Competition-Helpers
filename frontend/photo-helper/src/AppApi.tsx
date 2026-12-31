@@ -3,32 +3,26 @@ import {
   Container,
   Typography,
   Box,
-  Paper,
   Alert,
   Button,
   IconButton,
   Modal,
   Backdrop,
   Fade,
-  useMediaQuery,
-  useTheme,
   Link,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogContentText,
   DialogActions,
-  Snackbar,
-  LinearProgress
+  Snackbar
 } from '@mui/material';
 import {
   FlightTakeoff,
   Close,
   DeleteOutlined,
   PhotoLibrary,
-  PictureAsPdf,
   Refresh,
-  Shuffle,
 } from '@mui/icons-material';
 import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSystem';
 import { useClipboardPaste } from './hooks/useClipboardPaste';
@@ -36,6 +30,9 @@ import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useDropAnywhere } from './hooks/useDropAnywhere';
 import { useImportMessage } from './hooks/useImportMessage';
+import { usePhotosOnMap } from './hooks/usePhotosOnMap';
+import { usePlural } from './hooks/usePlural';
+import { useUndoControl } from './hooks/useUndoControl';
 import type { OnPhotoFiles } from './hooks/usePhotoDropZone';
 import type { RefusedFile } from './photoImport/checkPhotoFiles';
 import { SaveProjectDialog } from '@airq/shared-project-file/screens';
@@ -45,17 +42,15 @@ import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, 
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { getLabelingMode } from '@airq/shared-discipline';
-import { GridSizedDropZone } from './components/GridSizedDropZone';
-import { PhotoGridApi } from './components/PhotoGridApi';
-import { EditableHeading } from './components/EditableHeading';
 import { PhotoEditorModalBody } from './components/PhotoEditorModalBody';
-import { AspectRatioSelector } from './components/AspectRatioSelector';
-import { LabelingSelector } from './components/LabelingSelector';
-import { ModeSelector } from './components/ModeSelector';
+import { EditorToolbar } from './components/toolbar/EditorToolbar';
+import { EmptyEditorStart } from './components/sheets/EmptyEditorStart';
+import { TrackLayout } from './components/sheets/TrackLayout';
 import { TurningPointLayout } from './components/TurningPointLayout';
-import { LayoutModeSelector } from './components/LayoutModeSelector';
 import { CandidateTray } from './components/CandidateTray';
-import { ImportPhotosControl } from './components/ImportPhotosControl';
+import { MapPhotosLine } from './components/MapPhotosLine';
+import { MessageStack } from './components/MessageStack';
+import { UndoMessage } from './components/UndoMessage';
 import { PhotoImportMessage } from './components/PhotoImportMessage';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
@@ -63,7 +58,6 @@ import { LabelCheckDialog } from './components/LabelCheckDialog';
 import { WaitingTurningDialog } from './components/WaitingTurningDialog';
 import { WaitingTrackAlert, WaitingTrackDialog } from './components/WaitingTrackPhotos';
 import { StartupScreen } from './components/StartupScreen';
-import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
 import { useLabeling } from './contexts/LabelingContext';
 import { useI18n } from './contexts/I18nContext';
@@ -74,7 +68,6 @@ import type { Discipline } from './utils/parseDiscipline';
 import { buildPdfSets } from './utils/buildPdfSets';
 import { computeSheetLabels, isMapPhoto, type SheetLabels } from './utils/sheetLabels';
 import { findLabelProblems, sameLabelProblems, type LabelCheckInput, type LabelProblems } from './utils/findLabelProblems';
-import { gridShapeFor } from './utils/gridShapeFor';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
@@ -89,6 +82,7 @@ import { MapChangesNotice } from './components/MapChangesNotice';
 import { BlockedMapMovesAlert } from './components/BlockedMapMovesAlert';
 import { RemovedMapPhotosLine } from './components/RemovedMapPhotosLine';
 import { getGridCapacity } from './utils/getGridCapacity';
+import { canPlaceFromTray, otherMode } from './utils/placeFromTray';
 import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from '@airq/shared-platform';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
@@ -125,9 +119,8 @@ function AppApi() {
     loading,
     error,
     addPhotosToSet,
-    removePhoto,
+    takeOffSheet,
     updatePhotoState,
-    updateSetTitle,
     updateSessionMode,
     updateLayoutMode,
     getSessionStats,
@@ -149,6 +142,11 @@ function AppApi() {
     returnRemovedMapPhotos,
     promoteCandidateToSlot,
     sendCandidateToSet,
+    sendCandidateToOtherKind,
+    placeAllCandidates,
+    history,
+    undo,
+    redo,
     addPlaceholderToSet,
     demoteSlotToCandidate,
     setCandidateFlag,
@@ -169,6 +167,7 @@ function AppApi() {
   // i18n — declared near the top: a callback below that lists `t` in its deps
   // array would hit the temporal dead zone and crash on render if `t` came later.
   const { t, locale, setLocale } = useI18n();
+  const plural = usePlural();
   const handleLocaleChange = useCallback((next: ShellLocale) => {
     setLocale(next);
     track('language_changed', { language: next });
@@ -194,7 +193,10 @@ function AppApi() {
   // the photo sources + setSelectedPhoto exist); the tour reads them at runtime.
   const openEditorForTourRef = useRef<() => boolean>(() => false);
   const closeEditorForTourRef = useRef<() => void>(() => {});
+  /** A tour of an editor without photos only shows what is on screen. */
+  const hasPhotosRef = useRef(false);
   const tourOpts = () => ({
+    isEmpty: !hasPhotosRef.current,
     isPrecision: isPrecisionRef.current,
     locale: localeRef.current,
     openEditor: () => openEditorForTourRef.current(),
@@ -336,6 +338,7 @@ function AppApi() {
     applyMapLabels: watchMapWrite(applyMapLabels),
   }), [candidatePhotos, placedPmIds, removedPhotos, session?.mode, addExistingCandidate, watchMapWrite, importPickToSets, applyMapPicks, dropUnsentCandidate, setCandidateFlag, applyMapLabels]);
 
+  const photosOnMap = usePhotosOnMap(pmcCompetitionDir, session);
   const syncWithMap = useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi, pmcSyncUnavailable, syncDone);
 
   // Last-chance drains. `pagehide` covers tab close / navigation;
@@ -428,7 +431,7 @@ function AppApi() {
   const storageQuotaBytes = storageStats?.quotaBytes;
   const updateStorageEstimate = updateStorageStats;
   const addPhotosToTurningPoint = sessionHookResult.addPhotosToTurningPoint || addPhotosToSet;
-  const updateSetTitles = sessionHookResult.updateSetTitles || updateSetTitle;
+  const { updateSetTitles } = sessionHookResult;
   // Feature support flags (default false) and function refs when supported
   const supportsReorder = Boolean(sessionHookResult.reorderPhotos);
   const reorderPhotos = supportsReorder ? sessionHookResult.reorderPhotos : undefined;
@@ -493,9 +496,6 @@ function AppApi() {
   const [dismissedTrack, setDismissedTrack] = useState<readonly string[]>([]);
   const newWaitingTrack = waitingTrack?.inTray.some(p => !dismissedTrack.includes(p.id)) ?? false;
 
-  const theme = useTheme();
-  const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
-  
   // Post-export cleanup dialog (offers to delete unused candidates after a
   // successful PDF generation). Snapshots BOTH the count AND the specific
   // candidate ids at export time so adding more candidates between dialog
@@ -607,8 +607,27 @@ function AppApi() {
   if (openedPhoto && session && !openedPlace) setSelectedPhoto(null);
   const isEditing = selectedPhoto !== null;
 
+  const undoControl = useUndoControl({
+    history,
+    undo,
+    redo,
+    // Behind a question, or while the PDF is being made, the sheets must stay as they are.
+    blocked: exportBusy || leavingTo !== null || savingToFile || heldExit !== null
+      || exportQuestion !== null || cleanupCandidatesDialog !== null,
+    photoOpen: isEditing,
+    // The dialog keeps its own copy of the open photo, which is now older than the session.
+    onDone: () => setSelectedPhoto(prev => {
+      const live = getLiveCompetition()?.session;
+      const place = prev && live && findPhoto(live, prev.photo.id);
+      if (!prev || !live || !place) return null;
+      const photos = place === 'candidates' ? live.candidates?.photos ?? [] : live.sets[place].photos;
+      return { photo: photos.find(p => p.id === prev.photo.id) ?? prev.photo, setKey: place };
+    }),
+  });
+
   const stats = getSessionStats();
-  const SHOW_WELCOME_INSTRUCTIONS = false;
+  const isEmpty = stats.totalPhotos === 0 && candidatePhotos.length === 0;
+  hasPhotosRef.current = !isEmpty;
 
   // Humanize bytes
   const formatBytes = (b?: number | null) => {
@@ -727,45 +746,24 @@ function AppApi() {
     await demoteSlotToCandidate(payload.setKey, payload.photoId);
   };
 
-  /** The sheet a photo did not get on by the button under it, for the message. */
-  const [fullSheet, setFullSheet] = useState<'set1' | 'set2' | null>(null);
+  /** The sheet, or all sheets of a kind, a photo did not get on by a button under it. */
+  const [fullSheet, setFullSheet] = useState<'set1' | 'set2' | ApiPhotoSession['mode'] | null>(null);
   // "Send to Set X" from the tray toolbar: the first free cell, or a message when there
   // is none. Which photo to replace is for the user to say, by dropping on it.
   const handleSendCandidateToSet = async (photoId: string, setKey: 'set1' | 'set2') => {
-    if (!sendCandidateToSet) return;
     setFullSheet(await sendCandidateToSet(photoId, setKey) === 'full' ? setKey : null);
   };
-
-  // "Send to TP photos": route a tray candidate into the turning-point set.
-  // There is no always-on TP container — turning-point photos ARE set1/set2
-  // while the editor is in turning-point mode. So: if already in TP mode, place
-  // directly; otherwise switch mode first and let the effect below finish the
-  // placement once `session.mode` has actually flipped (updateSessionMode is async).
-  const [pendingTPSend, setPendingTPSend] = useState<string | null>(null);
-
-  const handleSendCandidateToTP = async (photoId: string) => {
+  // To the sheets that are not on screen. The screen stays as it is, and the message with
+  // "Show" says where the photo went.
+  const handleSendToOtherKind = async (photoId: string) => {
     if (!session) return;
-    if (session.mode === 'turningpoint') {
-      await handleSendCandidateToSet(photoId, 'set1');
-      return;
-    }
-    setPendingTPSend(photoId);
-    if (updateSessionMode) await updateSessionMode('turningpoint');
+    const target = otherMode(session.mode);
+    setFullSheet(await sendCandidateToOtherKind(photoId) === 'full' ? target : null);
   };
 
-  useEffect(() => {
-    if (!pendingTPSend) return;
-    if (session?.mode !== 'turningpoint') return;
-    const photoId = pendingTPSend;
-    setPendingTPSend(null);
-    // Only place if the candidate is still in the pool (it may have been moved
-    // or deleted between the mode switch and this effect firing).
-    if (session.candidates?.photos?.some((p: ApiPhoto) => p.id === photoId)) {
-      void handleSendCandidateToSet(photoId, 'set1');
-    }
-  // Keying on session.mode + pendingTPSend is the intended trigger.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.mode, pendingTPSend]);
+  /** What the last "Place on sheets" did, for its message. */
+  const [placedAll, setPlacedAll] = useState<Awaited<ReturnType<typeof placeAllCandidates>> | null>(null);
+  const handlePlaceAll = async () => setPlacedAll(await placeAllCandidates());
 
   /**
    * Store an edit of a photo. The sheet the editor names is where the photo was when it
@@ -809,7 +807,7 @@ function AppApi() {
     if (setKey === 'candidates') {
       if (removeCandidate) void removeCandidate(photoId);
     } else {
-      void removePhoto(setKey, photoId);
+      void takeOffSheet(setKey, photoId);
     }
   };
 
@@ -878,6 +876,7 @@ function AppApi() {
   );
   const set1Handlers = useMemo(() => makeSetHandlers('set1'), [makeSetHandlers]);
   const set2Handlers = useMemo(() => makeSetHandlers('set2'), [makeSetHandlers]);
+  const trackHandlers = useMemo(() => ({ set1: set1Handlers, set2: set2Handlers }), [set1Handlers, set2Handlers]);
 
   // Turning-point layout takes the (setKey, …) shape directly, so it only needs
   // the dispatchers stabilized — it fans them out per set itself.
@@ -916,14 +915,9 @@ function AppApi() {
   // `TP<N> - FP` so the print header stays coherent without a separate
   // edit. The placeholder `SP - TPX` does NOT trigger derivation — see
   // `deriveSet2FromSet1` for the contract.
-  const handleSet1TitleUpdate = async (title: string) => {
-    console.log('Set1 title updated to:', title);
-    const derivedSet2 = deriveSet2FromSet1(title);
-    if (derivedSet2 !== null) {
-      await updateSetTitles({ set1: title, set2: derivedSet2 });
-    } else {
-      await updateSetTitles({ set1: title });
-    }
+  const handleTitleChange = (setKey: 'set1' | 'set2', title: string) => {
+    const derivedSet2 = setKey === 'set1' ? deriveSet2FromSet1(title) : null;
+    void updateSetTitles({ [setKey]: title, ...(derivedSet2 !== null && { set2: derivedSet2 }) });
   };
 
   /**
@@ -1171,6 +1165,7 @@ function AppApi() {
   // Sets saved by an older version with more photos than their page can show.
   const overfilledSets = findOverfilledSets(session, layoutMode, isPrecision);
   const blockedMoves = blockedMapMoves(session, isPrecision);
+  const usesMapLetters = Boolean(sheetLabels?.usesMapLetters);
   // Named as on screen: turning-point sheets are "pages", track sheets "sets".
   const setLabel = (setKey: 'set1' | 'set2'): string =>
     session.mode === 'turningpoint'
@@ -1198,75 +1193,39 @@ function AppApi() {
         {t('app.title')}
       </Typography>
 
-      {/* Tools row: full width, directly under the bar, as on the map. */}
-      <Box
-        data-testid="tools-row"
-        sx={{
-          display: 'flex', flexWrap: 'wrap', alignItems: 'center',
-          columnGap: { xs: 2, md: 3 }, rowGap: 1,
-          px: { xs: 2, sm: 3 }, py: 1.25, bgcolor: 'background.paper', borderBottom: '1px solid #E2E8F0',
+      <EditorToolbar
+        photos={{ onFilesPicked: (files, refused) => { void handleAddCandidates(files, refused, 'import'); }, processing: savingPhotos }}
+        history={{ history, onUndo: () => undoControl.run('undo'), onRedo: () => undoControl.run('redo'), blocked: exportBusy || leavingTo !== null }}
+        mode={session.mode || 'track'}
+        onModeChange={(mode) => { void updateSessionMode(mode); }}
+        settings={{
+          portraitMax: getGridCapacity({ mode: session.mode, layoutMode: 'portrait' }, isPrecision),
+          onLayoutChange: (layout) => {
+            void updateLayoutMode(layout);
+            track('layout_changed', { layout });
+          },
+          labelsChoice: !isPrecision && session.mode === 'track',
+          labelsLockedTo: usesMapLetters ? getLabelingMode(discipline) : undefined,
         }}
-      >
-        {/* First, as on the map: loading files is where the work starts.
-            Import is always visible (mirrors map-corridors' "Select KML"
-            button) so the user has a click-or-drop entry point regardless of
-            grid state (feedback M., 2026-05-15). Shuffle stays track-only since
-            it's mode-specific. */}
-        <ToolGroup label={t('actions.title')} labelHidden>
-          <ImportPhotosControl
-            onFilesPicked={(files, refused) => { void handleAddCandidates(files, refused, 'import'); }}
-            processing={savingPhotos}
-          />
-          {session.mode === 'track' && (
-            <Button
-              onClick={handleShuffle}
-              disabled={
-                loading ||
-                !supportsShuffle ||
-                (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1)
-              }
-              variant="outlined"
-              size="small"
-              startIcon={<Shuffle />}
-              sx={{ fontSize: '0.75rem', px: 1.5, py: 0.5, minWidth: 'auto' }}
-            >
-              {t('actions.shuffle.name')}
-            </Button>
-          )}
-        </ToolGroup>
+        shuffle={session.mode === 'track' ? {
+          onClick: () => void handleShuffle(),
+          disabled: loading || !supportsShuffle || (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1),
+        } : undefined}
+        pdf={{
+          onClick: () => void handleGeneratePDF(),
+          // Photos on their way to the sheet: without them the last turning point would be
+          // printed as FP in place of the one being added (2026-12-29).
+          disabled: stats.totalPhotos === 0 || exportBusy || savingPhotos,
+          status: {
+            readingMap,
+            progress: pdfProgress,
+            waitsForPhotos: savingPhotos && stats.totalPhotos > 0,
+            waitsForChanges: mapChanges.changes.length > 0,
+          },
+        }}
+      />
 
-        <ToolGroup label={t('mode.title')}>
-          <ModeSelector currentMode={session.mode || 'track'} onModeChange={updateSessionMode} compact />
-        </ToolGroup>
-
-        {/* Portrait / landscape */}
-        <ToolGroup label={t('layout.title')} tour="layout">
-          <LayoutModeSelector
-            compact
-            portraitMax={getGridCapacity({ mode: session.mode, layoutMode: 'portrait' }, isPrecision)}
-            onModeChangeComplete={(newMode) => {
-              // Sync with session when layout mode changes
-              updateLayoutMode(newMode);
-              track('layout_changed', { layout: newMode });
-            }}
-          />
-        </ToolGroup>
-
-        <ToolGroup label={t('photoFormat.title')}>
-          <AspectRatioSelector compact />
-        </ToolGroup>
-
-        {/* Hidden for precision: rules mandate numbers, so there is no valid
-            alternative to expose. */}
-        {!isPrecision && (
-          <ToolGroup label={t('photoLabels.title')}>
-            <LabelingSelector compact lockedTo={sheetLabels?.usesMapLetters ? getLabelingMode(discipline) : undefined} />
-          </ToolGroup>
-        )}
-
-      </Box>
-
-      <Container maxWidth={false} sx={{ pt: 3, px: { xs: 2, sm: 3, md: 4, lg: 5 } }}>
+      <Container maxWidth={false} sx={{ pt: 2, px: { xs: 1.5, sm: 3 } }}>
         {isStorageLow && (
           <Alert severity="warning" sx={{ mb: 3 }}>
             {t('storage.warning', {
@@ -1363,16 +1322,21 @@ function AppApi() {
           </Alert>
         )}
 
-        {/* Candidate tray — slotless pool above the print layout. We render
-            it whenever EITHER candidates exist OR slots have photos. The
-            empty-state branch in CandidateTray itself shows a "drop more
-            here" dropzone — the only entry point for adding files once all
-            slots are full (otherwise the user gets stuck on a maxed-out
-            grid with no dropzone, first dev test 2026-05-12). Stays hidden
-            only on the truly-fresh empty state (no slots, no candidates)
-            so the initial DropZone hero remains unobstructed. */}
-        {(candidatePhotos.length > 0 || stats.totalPhotos > 0) && (
-          <Box data-tour="tray">
+        {photosOnMap.length > 0 && (
+          <MapPhotosLine photoIds={photosOnMap} onGoToMap={() => handleNavigate('map')} leaving={leavingTo !== null} />
+        )}
+
+        {isEmpty && (
+          <EmptyEditorStart onFiles={(files, refused) => { void handleAddCandidates(files, refused, 'import'); }} processing={savingPhotos} />
+        )}
+
+        {/* The tray is there whenever there is any photo: without photos of its own it is a
+            place to put one off the sheet, and the way in for files once the sheets are
+            full. On a computer it stays under the bar, with a scrollbar of its own: with
+            many photos the sheets were below the fold, and a photo could not be dragged
+            there without scrolling past the first one (2026-12-31). */}
+        {!isEmpty && (
+          <Box data-tour="tray" sx={{ zIndex: 'mobileStepper', '@media (min-width: 900px) and (min-height: 700px)': { position: 'sticky', top: 57 } }}>
           <CandidateTray
             photos={candidatePhotos}
             onAddFiles={(files, refused) => { void handleAddCandidates(files, refused, 'tray'); }}
@@ -1380,10 +1344,10 @@ function AppApi() {
             onSetFlag={(photoId, flag) => { if (setCandidateFlag) void setCandidateFlag(photoId, flag); }}
             onDelete={(photoId) => { if (removeCandidate) void removeCandidate(photoId); }}
             onSendToSet={handleSendCandidateToSet}
-            // Track mode only — in turning-point mode set1/set2 ARE the TP photos,
-            // so the extra button would be redundant (CandidateTray hides it when
-            // onSendToTP is undefined).
-            onSendToTP={session?.mode === 'turningpoint' ? undefined : handleSendCandidateToTP}
+            mode={session.mode}
+            onSendToOtherKind={(photoId) => void handleSendToOtherKind(photoId)}
+            onPlaceAll={handlePlaceAll}
+            canPlaceAll={canPlaceFromTray(session, isPrecision)}
             onSlotDroppedIn={handleSlotDroppedToTray}
             hideSet2={isPrecision}
             // Tri-state for the thumbnail tier: a handle = read/persist thumbs
@@ -1399,6 +1363,7 @@ function AppApi() {
         {removedPhotos.length > 0 && <RemovedMapPhotosLine photos={removedPhotos} onReturn={returnRemovedMapPhotos} />}
 
         {/* Conditional Layout based on mode */}
+        <Box data-tour="sheets">
         {session?.mode === 'turningpoint' ? (
           <TurningPointLayout
             set1={session.sets.set1}
@@ -1419,301 +1384,17 @@ function AppApi() {
             isPrecision={isPrecision}
           />
         ) : (
-          /* Track Mode - Responsive Layout */
-          (() => {
-            // Determine if we should show side-by-side layout
-            const shouldShowSideBySide = isLargeScreen && layoutMode === 'portrait';
-
-            // Grid shape per set, so a set holding 10 photos in landscape
-            // renders 5×2 exactly as the PDF prints it (see gridShapeFor).
-            const set1Grid = gridShapeFor(session?.sets.set1.photos.length ?? 0, layoutMode);
-            const set2Grid = gridShapeFor(session?.sets.set2.photos.length ?? 0, layoutMode);
-
-            // Create reusable set components
-            const Set1Component = (
-              <Box sx={{ width: '100%' }}>
-                {stats.set1Photos === 0 ? (
-                  /* Empty Set 1 - Show Grid-Sized DropZone */
-                  <Paper elevation={3} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'primary.light', height: '100%' }}>
-                    <Box sx={{ p: 4, pb: 2 }}>
-                      <Typography variant="h4" color="primary" sx={{ fontWeight: 600, mb: 4, textAlign: 'center' }}>
-                        {t('sets.set1')}
-                      </Typography>
-                    </Box>
-                    <GridSizedDropZone
-                      onFilesDropped={set1Handlers.onFilesDropped}
-                      // Cap follows the layout, for precision too. The old
-                      // precision-track exception advertised 10 in landscape on
-                      // the strength of an auto-flip to portrait that was
-                      // removed with feedback 2026-05-12 ("layout choice is now
-                      // fully manual") — leaving the dropzone promising a slot
-                      // the router would send to the candidate tray instead.
-                      maxPhotos={layoutMode === 'portrait' ? 10 : 9}
-                      loading={loading}
-                      processing={savingPhotos}
-                      error={error}
-                      setKey="set1"
-                      onCandidateDropped={set1Handlers.onCandidateDroppedAtZero}
-                      onCrossSetDropRejected={handleCrossSetDropRejected}
-                    />
-                  </Paper>
-                ) : (
-                  /* Set 1 has photos - Show normal grid */
-                  session && (
-                    <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-                      <Box sx={{ mb: 4 }}>
-                        <EditableHeading
-                          value={session.sets.set1.title}
-                          defaultValue={t('sets.set1')}
-                          onChange={handleSet1TitleUpdate}
-                          variant="h4"
-                          color="primary"
-                        />
-                      </Box>
-                      <PhotoGridApi
-                        photoSet={session.sets.set1}
-                        setKey="set1"
-                        onPhotoUpdate={set1Handlers.onPhotoUpdate}
-                        onPhotoRemove={set1Handlers.onPhotoRemove}
-                        onPhotoClick={set1Handlers.onPhotoClick}
-                        onPhotoMove={set1Handlers.onPhotoMove}
-                        onFilesDropped={set1Handlers.onFilesDropped}
-                        onCandidateDropped={set1Handlers.onCandidateDropped}
-                        onCrossSetDropRejected={handleCrossSetDropRejected}
-                        // Render every photo the set actually holds. A set can
-                        // legitimately carry 10 in landscape (a full portrait
-                        // set switched over), and the PDF prints all 10 as
-                        // 5×2 — so a fixed 3×3 here hid the 10th photo on screen
-                        // right up until it appeared on the printed sheet.
-                        labels={sheetLabels?.set1 ?? []}
-                        labelMode="track"
-                        slotsOverride={set1Grid.slots}
-                        columnsOverride={set1Grid.columns}
-                      />
-                    </Paper>
-                  )
-                )}
-              </Box>
-            );
-
-            const Set2Component = (
-              <Box sx={{ width: '100%' }}>
-                {stats.set2Photos === 0 ? (
-                  /* Empty Set 2 - Show Grid-Sized DropZone */
-                  <Paper elevation={3} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'primary.light', height: '100%' }}>
-                    <Box sx={{ p: 4, pb: 2 }}>
-                      <Typography variant="h4" color="primary" sx={{ fontWeight: 600, mb: 4, textAlign: 'center' }}>
-                        {t('sets.set2')}
-                      </Typography>
-                    </Box>
-                    <GridSizedDropZone
-                      onFilesDropped={set2Handlers.onFilesDropped}
-                      maxPhotos={layoutMode === 'portrait' ? 10 : 9}
-                      loading={loading}
-                      processing={savingPhotos}
-                      error={error}
-                      setKey="set2"
-                      onCandidateDropped={set2Handlers.onCandidateDroppedAtZero}
-                      onCrossSetDropRejected={handleCrossSetDropRejected}
-                    />
-                  </Paper>
-                ) : (
-                  /* Set 2 has photos - Show normal grid */
-                  session && (
-                    <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-                      <Box sx={{ mb: 4 }}>
-                        <EditableHeading
-                          value={session.sets.set2.title}
-                          defaultValue={t('sets.set2')}
-                          onChange={(title) => updateSetTitle('set2', title)}
-                          variant="h4"
-                          color="primary"
-                        />
-                      </Box>
-                      <PhotoGridApi
-                        photoSet={session.sets.set2}
-                        setKey="set2"
-                        onPhotoUpdate={set2Handlers.onPhotoUpdate}
-                        onPhotoRemove={set2Handlers.onPhotoRemove}
-                        onPhotoClick={set2Handlers.onPhotoClick}
-                        onPhotoMove={set2Handlers.onPhotoMove}
-                        onFilesDropped={set2Handlers.onFilesDropped}
-                        onCandidateDropped={set2Handlers.onCandidateDropped}
-                        onCrossSetDropRejected={handleCrossSetDropRejected}
-                        labels={sheetLabels?.set2 ?? []}
-                        labelMode="track"
-                        slotsOverride={set2Grid.slots}
-                        columnsOverride={set2Grid.columns}
-                      />
-                    </Paper>
-                  )
-                )}
-              </Box>
-            );
-
-            // Precision track mode: single-set layout (no Set 2). The
-            // "Add 10th photo" affordance was removed with the auto-flip
-            // (first dev-test feedback 2026-05-12) — overflow now lands in
-            // the candidate tray, and users flip to portrait themselves
-            // when they want a 10-slot layout.
-            if (isPrecision) {
-              return (
-                <Box sx={{ mb: 6 }}>
-                  {Set1Component}
-                </Box>
-              );
-            }
-
-            // Render based on layout mode
-            if (shouldShowSideBySide) {
-              // Side-by-side layout for large screens in portrait mode
-              return (
-                <Box sx={{
-                  display: 'flex',
-                  gap: 2, // Reduced gap from 3 to 2
-                  mb: 6,
-                  alignItems: 'flex-start'
-                }}>
-                  {/* Set 1 - Left Side */}
-                  <Box sx={{ flex: 1 }}>
-                    {Set1Component}
-                  </Box>
-
-                  {/* Set 2 - Right Side */}
-                  <Box sx={{ flex: 1 }}>
-                    {Set2Component}
-                  </Box>
-                </Box>
-              );
-            } else {
-              // Stacked layout for small screens or landscape mode
-              return (
-                <>
-                  {/* Set 1 Section */}
-                  <Box sx={{ mb: 6 }}>
-                    {Set1Component}
-                  </Box>
-
-                  {/* Removed horizontal divider for cleaner look */}
-
-                  {/* Set 2 Section */}
-                  <Box sx={{ mb: 6 }}>
-                    {Set2Component}
-                  </Box>
-                </>
-              );
-            }
-          })()
+          <TrackLayout
+            sets={session.sets}
+            handlers={trackHandlers}
+            onTitleChange={handleTitleChange}
+            labels={sheetLabels}
+            isPrecision={isPrecision}
+            loading={loading}
+            processing={savingPhotos}
+            error={error}
+          />
         )}
-
-        {/* Action Buttons - Centered and Prominent */}
-        <Paper elevation={1} sx={{ p: 4, mb: 4, borderRadius: 3 }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <Box sx={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap' }}>
-            {/* The "Reset session" control was removed 2026-07-28. It was gated on
-                `sessionHookResult.resetSession`, which `useCompetitionSystem` has
-                never returned — only the two now-deleted legacy hooks defined it —
-                so it rendered permanently disabled and could not be clicked. If the
-                feature is wanted, it needs implementing on the competition system
-                first (deciding what "reset" means when a competition, not a session,
-                is the unit of work); re-adding the button alone brings back dead
-                chrome. */}
-            <Button
-              variant="contained"
-              color="success"
-              startIcon={<PictureAsPdf />}
-              onClick={() => void handleGeneratePDF()}
-              // Photos on their way to the sheet: without them the last turning point
-              // would be printed as FP in place of the one being added (2026-12-29).
-              disabled={stats.totalPhotos === 0 || exportBusy || savingPhotos}
-              size="large"
-              data-tour="export"
-              sx={{
-                py: 1.5,
-                px: 4,
-                fontSize: '1.1rem',
-                minWidth: 180,
-                fontWeight: 600,
-                boxShadow: stats.totalPhotos > 0 ? 4 : 1,
-                '&:hover': { boxShadow: 6 }
-              }}
-            >
-              {t('actions.generatePdf')}
-            </Button>
-          </Box>
-
-          {mapChanges.changes.length > 0 && !readingMap && (
-            <Typography variant="caption" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-              {t('mapChanges.pdfWaits')}
-            </Typography>
-          )}
-
-          {savingPhotos && stats.totalPhotos > 0 && !exportBusy && (
-            <Typography variant="caption" role="status" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-              {t('pdf.waitsForPhotos')}
-            </Typography>
-          )}
-
-          {readingMap && (
-            <Box sx={{ width: '100%', maxWidth: 360 }} role="status">
-              <LinearProgress sx={{ height: 6, borderRadius: 3 }} />
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', color: 'text.secondary' }}>
-                {t('pdf.progress.readingMap')}
-              </Typography>
-            </Box>
-          )}
-
-          {/* Export progress. Only rendered while an export runs. The bar is
-              indeterminate until `generatePDF` reports a real photo total —
-              the seeded first tick has total 0, and a determinate bar at 0 %
-              reads as "stuck" rather than "starting". */}
-          {pdfProgress && (
-            <Box sx={{ width: '100%', maxWidth: 360 }} data-testid="pdf-progress">
-              <LinearProgress
-                variant={pdfProgress.total > 0 ? 'determinate' : 'indeterminate'}
-                value={pdfProgress.total > 0 ? (pdfProgress.done / pdfProgress.total) * 100 : 0}
-                sx={{ height: 6, borderRadius: 3 }}
-              />
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', color: 'text.secondary' }}>
-                {pdfProgress.phase === 'render'
-                  ? t('pdf.progress.rendering', { done: pdfProgress.done, total: pdfProgress.total })
-                  : pdfProgress.phase === 'compose'
-                    ? t('pdf.progress.composing')
-                    : t('pdf.progress.saving')}
-              </Typography>
-            </Box>
-          )}
-          </Box>
-        </Paper>
-
-        {/* Welcome Instructions - present but hidden by default for cleaner UX */}
-        <Box sx={{ display: SHOW_WELCOME_INSTRUCTIONS ? 'block' : 'none' }}>
-          <Alert
-            severity="info"
-            sx={{
-              p: 4,
-              mb: 4,
-              borderRadius: 3,
-              border: '1px solid',
-              borderColor: 'info.light'
-            }}
-          >
-            <Typography variant="h5" component="h3" sx={{ mb: 3, color: 'info.main', fontWeight: 600 }}>
-              {t('session.instructions.title')}
-            </Typography>
-            <Typography variant="h6" sx={{ mb: 2, color: 'info.dark', fontWeight: 500 }}>
-              {t('session.instructions.subtitle')}
-            </Typography>
-            <Box component="ul" sx={{ m: 0, pl: 3, fontSize: '1.1rem', '& li': { mb: 1.5, color: 'info.dark' } }}>
-              <li>{t('session.instructions.step1')}</li>
-              <li>{t('session.instructions.step2')}</li>
-              <li>{t('session.instructions.step3')}</li>
-              <li>{t('session.instructions.step4')}</li>
-            </Box>
-            <Typography variant="body1" sx={{ mt: 2, color: 'info.dark', fontStyle: 'italic' }}>
-              {t('session.instructions.tips')}
-            </Typography>
-          </Alert>
         </Box>
       </Container>
 
@@ -1729,7 +1410,7 @@ function AppApi() {
       </Box>
 
       {/* On a phone it would lie under the messages at the bottom. */}
-      <TourOffer open={tourOffer && !(importReport || pdfError || fullSheet || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      <TourOffer open={tourOffer && !(importReport || pdfError || fullSheet || crossSetHintOpen || cleanupErrorToast || undoControl.news)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal
@@ -1785,6 +1466,17 @@ function AppApi() {
         </Fade>
       </Modal>
 
+      <MessageStack>
+      <UndoMessage
+        news={exportBusy ? null : undoControl.news}
+        onUndo={(stepId) => undoControl.run('undo', stepId)}
+        onRedo={(stepId) => undoControl.run('redo', stepId)}
+        onClose={undoControl.closeNews}
+        placedAll={placedAll}
+        mode={session.mode}
+        onShowSheets={(mode) => { void updateSessionMode(mode); }}
+      />
+
       {importReport && (
         <PhotoImportMessage
           report={importReport}
@@ -1824,7 +1516,9 @@ function AppApi() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert severity="info" variant="filled" onClose={() => setFullSheet(null)} sx={{ maxWidth: 560 }} data-testid="sheet-full">
-          {fullSheet && t('candidates.sheetFull', { sheet: setLabel(fullSheet) })}
+          {fullSheet === 'set1' || fullSheet === 'set2'
+            ? t('candidates.sheetFull', { sheet: setLabel(fullSheet) })
+            : fullSheet && t(`candidates.otherKindFull.${fullSheet}`)}
         </Alert>
       </Snackbar>
 
@@ -1860,6 +1554,8 @@ function AppApi() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={pasteError ?? ''}
       />
+
+      </MessageStack>
 
       {savingToFile && currentCompetition && (
         <SaveProjectDialog
@@ -1936,8 +1632,7 @@ function AppApi() {
         <DialogTitle>{t('candidates.cleanup.title')}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {cleanupCandidatesDialog && t('candidates.cleanup.message', {
-              count: cleanupCandidatesDialog.count,
+            {cleanupCandidatesDialog && plural('candidates.cleanup.message', cleanupCandidatesDialog.count, {
               size: cleanupCandidatesDialog.sizeMB,
             })}
           </DialogContentText>
@@ -1953,9 +1648,7 @@ function AppApi() {
             startIcon={<DeleteOutlined />}
             disabled={loading}
           >
-            {cleanupCandidatesDialog
-              ? t('candidates.cleanup.delete', { count: cleanupCandidatesDialog.count })
-              : t('candidates.cleanup.delete', { count: 0 })}
+            {plural('candidates.cleanup.delete', cleanupCandidatesDialog?.count ?? 0)}
           </Button>
         </DialogActions>
       </Dialog>

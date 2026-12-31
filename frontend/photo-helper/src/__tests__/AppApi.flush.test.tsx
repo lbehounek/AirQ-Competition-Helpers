@@ -43,6 +43,7 @@ const makePhoto = (id: string): ApiPhoto => ({
 
 vi.mock('../hooks/useCompetitionSystem', () => ({
   useCompetitionSystem: () => ({
+    history: { undo: null, redo: null },
     session: {
       id: 'sess-1',
       competition_name: currentCompetition.name,

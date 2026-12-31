@@ -69,6 +69,10 @@ function renderTray(overrides: Partial<CandidateTrayProps> = {}) {
     onSetFlag: vi.fn(),
     onDelete: vi.fn(),
     onSendToSet: vi.fn(),
+    mode: 'track',
+    onSendToOtherKind: vi.fn(),
+    onPlaceAll: vi.fn(async () => {}),
+    canPlaceAll: true,
     onSlotDroppedIn: vi.fn(),
     photosDir: testPhotosDir,
     ...overrides,
@@ -202,19 +206,46 @@ describe('CandidateTray — populated state', () => {
     expect(onSendToSet).toHaveBeenCalledWith('photo-X', 'set1');
   });
 
-  // "Send to TP photos" — only rendered when onSendToTP is provided (AppApi
-  // passes it in track mode; in turning-point mode set1/set2 are already TP).
-  it('does not render the "Send to TP" button when onSendToTP is absent', () => {
-    renderTray({ photos: [p('photo-X')] });
-    expect(screen.queryByLabelText('candidates.sendToTP')).not.toBeInTheDocument();
+  // Until 2026-12-31 the third button was only there for track photos, so after the switch
+  // to turning points the same place held another button.
+  it.each([
+    ['track', 'candidates.sendToTP'],
+    ['turningpoint', 'candidates.sendToTrack'],
+  ] as const)('the third button on %s sheets sends the photo to the other kind', (mode, name) => {
+    const onSendToOtherKind = vi.fn();
+    renderTray({ photos: [p('photo-X')], mode, onSendToOtherKind });
+    const buttons = screen.getByTestId('candidate-thumb-photo-X').closest('[draggable]')!.querySelectorAll('button');
+    expect(buttons).toHaveLength(4);
+    expect(buttons[2]).toHaveAccessibleName(name);
+    fireEvent.click(buttons[2]);
+    expect(onSendToOtherKind).toHaveBeenCalledWith('photo-X');
   });
 
-  it('fires onSendToTP when the "Send to TP" toolbar button is clicked', () => {
-    const onSendToTP = vi.fn();
-    renderTray({ photos: [p('photo-X')], onSendToTP });
-    const tpButtons = screen.getAllByLabelText('candidates.sendToTP');
-    fireEvent.click(tpButtons[tpButtons.length - 1]);
-    expect(onSendToTP).toHaveBeenCalledWith('photo-X');
+  it('"Place on sheets" shows that it is working and cannot be pressed twice', async () => {
+    let finish = () => {};
+    const onPlaceAll = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    renderTray({ photos: [p('a')], onPlaceAll });
+    fireEvent.click(screen.getByRole('button', { name: 'candidates.placeAll' }));
+    const busy = screen.getByRole('button', { name: 'candidates.placingAll' });
+    expect(busy).toBeDisabled();
+    expect(busy.querySelector('.MuiCircularProgress-root')).not.toBeNull();
+    finish();
+    expect(await screen.findByRole('button', { name: 'candidates.placeAll' })).toBeEnabled();
+    expect(onPlaceAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Place on sheets" is off when there is no free cell', () => {
+    renderTray({ photos: [p('a')], canPlaceAll: false });
+    expect(screen.getByRole('button', { name: 'candidates.placeAll' })).toBeDisabled();
+  });
+
+  it('a photo opens by Enter and is deleted by Delete', () => {
+    const { props } = renderTray({ photos: [p('a')] });
+    const tile = screen.getByRole('button', { name: /photo\.trayTile/ });
+    fireEvent.keyDown(tile, { key: 'Enter' });
+    expect(props.onPhotoClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+    fireEvent.keyDown(tile, { key: 'Delete' });
+    expect(props.onDelete).toHaveBeenCalledWith('a');
   });
 
   // Per-thumb star (pick) / block (reject) buttons are intentionally hidden
@@ -234,7 +265,7 @@ describe('CandidateTray — populated state', () => {
   it('fires onDelete when delete button is clicked, and does NOT invalidate the thumb itself', () => {
     const onDelete = vi.fn();
     renderTray({ photos: [p('photo-X')], onDelete });
-    const deleteButtons = screen.getAllByLabelText('common.delete');
+    const deleteButtons = screen.getAllByLabelText('candidates.delete');
     fireEvent.click(deleteButtons[deleteButtons.length - 1]);
     expect(onDelete).toHaveBeenCalledWith('photo-X');
     // The epoch bump belongs to `useCompetitionSystem`, which owns EVERY

@@ -44,7 +44,8 @@ export const EditableHeading: React.FC<EditableHeadingProps> = ({
   };
 
   const handleSave = () => {
-    onChange(tempValue.trim());
+    // Leaving the field without a change is no step, or undo would seem to do nothing.
+    if (tempValue.trim() !== value.trim()) onChange(tempValue.trim());
     setIsEditing(false);
   };
 

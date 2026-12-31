@@ -185,6 +185,7 @@ describe('labels from the map to the paper', () => {
 
   it('locks letters / numbers while the map gives the letters, and says why', async () => {
     const { dir } = await open(['pm-1:A'], [], { 'pm-1': 'A' });
+    fireEvent.click(await screen.findByRole('button', { name: cs.sheetSettings.title }));
     const numbers = () => screen.getByRole('button', { name: cs.photoLabels.types.numbers.name });
     await waitFor(() => expect(numbers()).toBeDisabled());
     expect(screen.getByText(cs.photoLabels.fromMap)).toBeInTheDocument();
@@ -265,6 +266,7 @@ describe('letters of markers without a photo (2026-12-29)', () => {
     await waitFor(() => expect(generatePDF).toHaveBeenCalled());
     expect(printed()).toEqual(['own-1=A', 'own-2=B', 'own-3=C']);
     expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: cs.sheetSettings.title }));
     expect(screen.getByRole('button', { name: cs.photoLabels.types.numbers.name })).toBeEnabled();
   });
 });

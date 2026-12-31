@@ -154,6 +154,12 @@ async function openEditor() {
   await wait(60);
   return view;
 }
+/** Close the page and open the same competition again. */
+async function openAgain() {
+  cleanup();
+  resetCompetitionServiceCaches(competitionService);
+  return openEditor();
+}
 /** The user comes back to the window of the editor; the map is read again. */
 async function focusWindow() {
   const before = mapReads;
@@ -174,11 +180,11 @@ const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2).map(
   set => (set as ApiPhotoSession['sets']['set1']).photos.map(p => `${p.id}:${p.label}`));
 const pdfMade = (times = 1) => waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(times));
 
-/** The ✕ of a photo on a sheet. */
-const removeFromSheet = async (photoId: string) => {
+/** The ✕ of a photo on a sheet: it goes back to Candidates (since 2026-12-31). */
+const takeOffSheet = async (photoId: string) => {
   const tiles = screen.getAllByTestId('canvas');
   const index = tiles.findIndex(tile => tile.textContent!.startsWith(`${photoId}:`));
-  fireEvent.click(screen.getAllByRole('button', { name: cs.photo.deleteTooltip })[index]);
+  fireEvent.click(screen.getAllByRole('button', { name: cs.photo.toCandidates })[index]);
   await waitFor(() => expect(screen.queryAllByTestId('canvas')).toHaveLength(tiles.length - 1));
   await wait(30);
 };
@@ -188,6 +194,12 @@ const trayButton = async (photoId: string, name: string) => {
   while (card && !within(card).queryByRole('button', { name })) card = card.parentElement;
   fireEvent.click(within(card!).getByRole('button', { name }));
   await wait(60);
+};
+/** Remove a photo of a sheet for good: off the sheet, then the bin in Candidates. */
+const removeFromSheet = async (photoId: string) => {
+  await takeOffSheet(photoId);
+  await trayButton(photoId, cs.candidates.delete);
+  await waitFor(() => expect(screen.queryByTestId(`candidate-thumb-${photoId}`)).toBeNull());
 };
 /** Drag a photo from a sheet into Candidates. */
 const dragToTray = async (photoId: string, setKey: SetKey) => {
@@ -263,7 +275,7 @@ describe('1. a photo removed in the editor stays removed (2026-12-29)', () => {
     const id = await store({ mode: 'turningpoint', discipline: 'precision' });
     await sendFromMap(id, picks('turningpoint', 10));
     await openEditor();
-    await trayButton('pm-9', cs.common.delete);
+    await trayButton('pm-9', cs.candidates.delete);
     await focusWindow();
     expect(await inTray(id)).toEqual([]);
     expect(screen.getByTestId('removed-map-photos')).toHaveTextContent('pm-9.jpg');
@@ -278,7 +290,7 @@ describe('1. a photo removed in the editor stays removed (2026-12-29)', () => {
     await openEditor();
     clickPdf();
     fireEvent.click(await screen.findByRole('button', { name: cs.turningWaiting.exportAnyway }));
-    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.delete.replace('{{count}}', '1') }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Smazat 1 fotku' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await focusWindow();
     expect(await inTray(id)).toEqual([]);
@@ -348,7 +360,7 @@ describe('2. a photo placed by hand stays where the user put it (2026-12-29)', (
     const id = await store({ mode: 'turningpoint', discipline: 'rally' });
     await sendFromMap(id, picks('turningpoint', 11, 'set1'));
     await openEditor();
-    await trayButton('pm-10', cs.candidates.sendToSet2);
+    await trayButton('pm-10', cs.candidates.sendToPage2);
     clickPdf();
     await pdfMade();
     expect(printed()[0].at(-1)).toBe('pm-9:TP9');
@@ -360,7 +372,7 @@ describe('2. a photo placed by hand stays where the user put it (2026-12-29)', (
     await sendFromMap(id, picks(mode, 3, 'set1'));
     const view = await openEditor();
     await dragToTray('pm-2', 'set1');
-    await trayButton('pm-2', cs.candidates.sendToSet2);
+    await trayButton('pm-2', mode === 'track' ? cs.candidates.sendToSet2 : cs.candidates.sendToPage2);
     await focusWindow();
     clickPdf();
     await pdfMade();
@@ -630,8 +642,12 @@ describe('STO-12, LPH-06 (2026-12-29): the file of a photo goes with its last ho
     const id = await orphan(mode);
     expect(hasFile(id, 'pm-1')).toBe(true);
     await removeFromSheet('pm-1');
+    expect(screen.queryByTestId('removed-map-photos')).toBeNull(); // Undo returns it, not this line.
+    // Undo can still bring it back, so the file goes only when the page opens again.
+    await wait(100);
+    expect(hasFile(id, 'pm-1')).toBe(true);
+    await openAgain();
     await waitFor(() => expect(hasFile(id, 'pm-1')).toBe(false));
-    expect(screen.queryByTestId('removed-map-photos')).toBeNull(); // Nothing left to return.
     // The one the map still has keeps its file, whatever happens here.
     await removeFromSheet('pm-0');
     await wait(100);
@@ -1013,7 +1029,7 @@ describe('8. a removal is about one kind of sheet (2026-12-29)', () => {
       await sendFromMap(id, changed(discipline));
       await focusWindow();
       await dragToTray('pm-t2', 'set1');
-      await trayButton('pm-t2', cs.common.delete);
+      await trayButton('pm-t2', cs.candidates.delete);
     },
   };
 
@@ -1111,11 +1127,12 @@ describe('9. a photo put aside in Candidates stays there (2026-12-29)', () => {
     await pdfMade();
     fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.keep }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await trayButton('pm-1', cs.candidates.sendToSet1);
+    await trayButton('pm-1', mode === 'track' ? cs.candidates.sendToSet1 : cs.candidates.sendToPage1);
     await focusWindow();
     expect((await onSheets(id))[0]).toEqual(['pm-0', 'pm-1']);
-    // Deleted here as well, it is gone for good, and its file with it.
+    // Deleted here as well, it is gone for good, and its file with it at the next start.
     await removeFromSheet('pm-1');
+    await openAgain();
     await waitFor(() => expect(hasFile(id, 'pm-1')).toBe(false));
   });
 
@@ -1143,7 +1160,7 @@ describe('10. the clean-up after a PDF leaves the photos of the other kind alone
     ...(kind === 'track' ? { label: discipline === 'rally' ? 'ABCDEFGHIJKL'[i] : String(i + 1) } : {}),
   }));
   const deleteLeftovers = async (count: number) => {
-    fireEvent.click(await screen.findByRole('button', { name: cs.candidates.cleanup.delete.replace('{{count}}', String(count)) }));
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Smazat ${count} fot`) }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   };
 
@@ -1221,8 +1238,9 @@ describe('11. the buttons under a candidate push no photo off a full sheet (2026
     await sendFromMap(id, picks('turningpoint', 10));
     await openEditor();
     await trayButton('pm-9', cs.candidates.sendToTP);
-    expect(await screen.findByTestId('sheet-full')).toHaveTextContent('Stránka 1');
-    expect((await onSheets(id))[0]).toEqual(idsOf(picks('turningpoint', 9)));
+    expect(await screen.findByTestId('sheet-full')).toHaveTextContent(cs.candidates.otherKindFull.turningpoint);
+    // The screen stays on the track sheets (2026-12-31), so look at the others on disk.
+    expect(ids((await onDisk(id)).setsTurning!.set1.photos)).toEqual(idsOf(picks('turningpoint', 9)));
     expect(await inTray(id)).toEqual(['pm-9']);
   });
 

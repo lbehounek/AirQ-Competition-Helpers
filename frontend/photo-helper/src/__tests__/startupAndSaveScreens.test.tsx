@@ -257,11 +257,13 @@ describe('sets and their capacity', () => {
     window.history.replaceState(null, '', `/?discipline=${discipline}&competitionId=${id}`);
     show(<AppApi />);
     await screen.findByTestId('tools-row', {}, { timeout: 15000 });
+    fireEvent.click(screen.getByRole('button', { name: cs.sheetSettings.title }));
     const landscape = document.querySelector('button[value="landscape"]')!;
     await waitFor(() => expect(landscape).toHaveAttribute('aria-pressed', 'false'));
 
     fireEvent.click(landscape);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // Only the settings themselves, no question.
+    expect(screen.getAllByRole('dialog')).toEqual([screen.getByRole('dialog', { name: cs.sheetSettings.title })]);
     expect(landscape).toHaveAttribute('aria-pressed', 'true');
     for (const photo of sets.set1.photos) expect(screen.getByText(photo.filename)).toBeInTheDocument();
   });
@@ -303,9 +305,7 @@ describe('sets and their capacity', () => {
       </Providers>
     );
     // One line together with the file-size limit, hence the regular expression.
-    const offered = (count: number) => new RegExp(
-      `\\b${cs.upload.slotsAvailable.replace('{{count}}', String(count)).replace('{{slotText}}', cs.upload.slots)}`,
-    );
+    const offered = (count: number) => new RegExp(`\\b${cs.upload.places.other.replace('{{count}}', String(count))}`);
     const { rerender } = render(empty(true));
     expect(await screen.findByText(offered(9))).toBeInTheDocument();
     rerender(empty(false));
