@@ -439,9 +439,11 @@ async function readIntactIndex<TDir>(
  * competitions that were in perfect order, after 10 s of waiting.
  *
  * WHY it is safe: a write swaps the whole file in at its end, so a read gets the old list
- * or the new one, never a mixture. A file that is only being created is empty and one cut
- * short is no valid JSON; neither counts as intact, and neither does one the browser cannot
- * read at that very moment. An empty list does not either: it may have to be rebuilt.
+ * or the new one, never a mixture. During the swap itself a read can FAIL, in Chromium also
+ * with an error that says "not found" (2026-12-31); the storage then tries again and never
+ * calls such a file missing. A file that is only being created is empty and one cut short is
+ * no valid JSON. None of these counts as intact, so the lock is asked for. An empty list
+ * does not either: it may have to be rebuilt.
  *
  * The result may be a moment older than what another tab is just writing. So never change
  * or delete anything by it: a change reads again inside the lock (STO-10), by

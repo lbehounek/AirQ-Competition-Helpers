@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SafeReadStorage } from '@airq/shared-storage';
 import { FakeBrowser, installLocks } from '../../shared-storage/__tests__/support/fakeBrowser';
+import { installOpfs, MemoryDirectory } from '../../shared-storage/__tests__/support/inMemoryOpfs';
+import { OPFSStorage } from '../../shared-storage/src/opfsStorage';
 import {
   cleanUpInterruptedOpenings,
   openProject,
@@ -376,5 +378,69 @@ describe.each(BACKENDS)('cleaning up on $name', ({ create }) => {
       const { [NOTE]: _note, ...files } = await allFiles(backend.storage);
       expect(files).toEqual(before);
     }
+  });
+});
+
+// 2026-12-31: a file another tab was just replacing looked missing for a moment. A note left
+// behind and one such read of the list emptied the folder of a finished competition.
+describe('cleaning up while another tab replaces a file', () => {
+  const ID = 'comp-1-a';
+  const LIST = 'competitions-index.json';
+  const SESSION = `competitions/${ID}/session.json`;
+  const MAP = `competitions/${ID}/corridors/session.json`;
+  const listOf = (...ids: string[]) => JSON.stringify({ version: 1, activeCompetitionId: ids[0], competitions: ids.map((id) => ({ id, name: 'x', createdAt: '2026-12-01', lastModified: '2026-12-01' })) });
+  let opfs: MemoryDirectory;
+  let browser: FakeBrowser;
+  let undo: Array<() => void>;
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    opfs = new MemoryDirectory();
+    browser = new FakeBrowser();
+    undo = [installOpfs(async () => opfs), installLocks(browser.open('page'))];
+    await opfs.putText(NOTE, JSON.stringify({ ids: [ID] }));
+  });
+  afterEach(() => { undo.forEach((run) => run()); vi.useRealTimers(); vi.restoreAllMocks(); });
+  const noted = async () => (JSON.parse((await opfs.text(NOTE))!) as { ids: string[] }).ids;
+
+  it.each([['once', 1, []], ['for good', Infinity, [ID]]])('keeps a finished competition when the list is swapped %s', async (_how, swaps, note) => {
+    await opfs.putText(SESSION, '{"a":1}');
+    (await opfs.putText(LIST, listOf(ID))).swapsLeft = swaps;
+    expect(await cleanUpInterruptedOpenings(new OPFSStorage())).toBe(0);
+    expect(await opfs.text(SESSION)).toBe('{"a":1}');
+    expect(await noted()).toEqual(note); // not found out: the next start looks again
+  });
+
+  it.each([['the session', SESSION, '{"a":1}'], ['the map', MAP, '{"version":1}']])('keeps the files when %s cannot be read', async (_what, path, text) => {
+    await opfs.putText(LIST, listOf('comp-2-b'));
+    (await opfs.putText(path, text)).swapsLeft = Infinity;
+    expect(await cleanUpInterruptedOpenings(new OPFSStorage())).toBe(0);
+    expect(await opfs.text(path)).toBe(text);
+    expect(await noted()).toEqual([ID]);
+  });
+
+  it('keeps a map that is damaged but not empty', async () => {
+    await opfs.putText(LIST, listOf('comp-2-b'));
+    await opfs.putText(MAP, '{"version":7,"mark');
+    expect(await cleanUpInterruptedOpenings(new OPFSStorage())).toBe(0);
+    expect(await opfs.text(MAP)).toBe('{"version":7,"mark');
+  });
+
+  it('keeps an unfinished one while the list cannot be read', async () => {
+    (await opfs.putText(LIST, listOf(ID))).readError = new DOMException('locked', 'NotReadableError');
+    await opfs.putText(MAP, '{"version":1}');
+    expect(await cleanUpInterruptedOpenings(new OPFSStorage())).toBe(0);
+    expect(await opfs.text(MAP)).toBe('{"version":1}');
+  });
+
+  it('does not decide by a list that another tab holds', async () => {
+    await opfs.putText(LIST, listOf('comp-2-b'));
+    await opfs.putText(SESSION, '{"a":1}');
+    void browser.open('hung').locks.request('airq-competitions-index', () => new Promise(() => {}));
+    vi.useFakeTimers();
+    const ended = vi.fn();
+    void cleanUpInterruptedOpenings(new OPFSStorage()).then(ended);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(ended).toHaveBeenCalledWith(0);
+    expect(await opfs.text(SESSION)).toBe('{"a":1}');
   });
 });

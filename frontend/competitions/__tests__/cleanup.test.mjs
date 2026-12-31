@@ -23,8 +23,10 @@ const treeStorage = {
     if (!child) throw Object.assign(new Error(`missing ${name}`), { name: 'NotFoundError' });
     return child;
   },
-  async readJSON(dir, name) {
-    return dir.files?.[name] ?? null;
+  async readJSONResult(dir, name) {
+    const data = dir.files?.[name];
+    if (data === 'swapped') return { status: 'unreadable', reason: 'io', message: 'swapped' };
+    return data ? { status: 'ok', data } : { status: 'missing' };
   },
   async listDirectory(dir) {
     return [
@@ -58,6 +60,18 @@ describe('findCleanupCandidates — last change across both apps', () => {
     expect(result[0].competition.lastModified).toBe(daysAgo(40));
   });
 
+  // 2026-12-31: the date of the list stood in for a map that was just being saved, so the
+  // competition being worked on was offered, and passed the check right before the delete.
+  it('spares a competition whose map is there and cannot be read', async () => {
+    const competitionsDir = {
+      dirs: { 'route-edited': { dirs: { corridors: { files: { 'session.json': 'swapped' } } } }, stale: { dirs: {} } },
+    };
+    const result = await ops.findCleanupCandidates(index, treeStorage, competitionsDir, { now: NOW_MS });
+    expect(summarize(result)).toEqual([['stale', 'age', 50]]);
+    const listed = { competition: index.competitions[0], reason: 'age', daysOld: 50 };
+    expect(await ops.isStillCandidate(listed, index, treeStorage, competitionsDir)).toBe(false);
+  });
+
   it('counts the photo files on disk, not the editor grid count in the index', async () => {
     const competitionsDir = {
       dirs: { stale: { dirs: { photos: { files: { a: 1, b: 1, c: 1, d: 1 }, dirs: { thumbs: {} } } } } },
@@ -80,7 +94,7 @@ describe('findCleanupCandidates — last change across both apps', () => {
   it('does not touch the disk when nothing is a candidate', async () => {
     const untouchable = {
       getDirectoryHandle: () => { throw new Error('disk read'); },
-      readJSON: () => { throw new Error('disk read'); },
+      readJSONResult: () => { throw new Error('disk read'); },
       listDirectory: () => { throw new Error('disk read'); },
     };
     const fresh = { ...index, competitions: [entry('fresh', 60, 1)] };

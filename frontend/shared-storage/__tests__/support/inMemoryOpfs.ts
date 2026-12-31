@@ -20,9 +20,19 @@ class MemoryFile {
   content: Blob = new Blob([]);
   /** When set, `getFile()` rejects with it: the file exists but cannot be read. */
   readError: Error | null = null;
+  /**
+   * This many reads of the content fail as in Chromium while another tab swaps it: the file
+   * is there and opens, and its content is gone. `Infinity` for a swap that never ends.
+   */
+  swapsLeft = 0;
 
   async getFile(): Promise<Blob> {
     if (this.readError) throw this.readError;
+    if (this.swapsLeft > 0) {
+      this.swapsLeft--;
+      const gone = async () => { throw domError('NotFoundError', 'The file changed while it was being read'); };
+      return Object.assign(new Blob([]), { text: gone, arrayBuffer: gone });
+    }
     return this.content;
   }
 

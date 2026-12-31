@@ -270,6 +270,22 @@ describe('loadCompetitionsIndex: storage that cannot be read', () => {
     expect((await load()).recovery).toBeNull();
   });
 
+  // 2026-12-31: a session just being saved by the editor looked missing.
+  it('keeps a competition whose session is being replaced while the list is rebuilt', async () => {
+    (await root.putText(`competitions/${RALLY}/session.json`, session('Plzeň', '2026-12-01T08:00:00.000Z', [0, 0]))).swapsLeft = 2;
+    expect((await load()).index.competitions.map((c) => c.name)).toEqual(['Plzeň']);
+    // For ever: still listed, only its name is not known.
+    root.children.delete(COMPETITIONS_INDEX_FILE);
+    (await root.putText(`competitions/${RALLY}/session.json`, '{}')).swapsLeft = Infinity;
+    expect((await load()).index.competitions.map((c) => c.id)).toEqual([RALLY]);
+  });
+
+  it('does not rebuild a list that is only being replaced', async () => {
+    const index = { competitions: [entry(RALLY, 'Plzeň')], activeCompetitionId: RALLY, version: 1 };
+    (await root.putText(COMPETITIONS_INDEX_FILE, JSON.stringify(index))).swapsLeft = 2;
+    expect(await load()).toEqual({ index, recovery: null });
+  });
+
   it('does not mistake "could not list the directories" for "no competitions"', async () => {
     await putTwoCompetitions();
     await root.putText(COMPETITIONS_INDEX_FILE, '{"compet');

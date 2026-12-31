@@ -35,6 +35,15 @@ describe.each(BACKENDS)('saving on $name', ({ create }) => {
     expect(await allFiles(backend.storage)).toEqual(before);
   });
 
+  // 2026-12-31: "missing" was said of a photo that is there and only changed while being read.
+  it('does not call a photo missing whose content cannot be read', async () => {
+    await store(backend.storage, rally());
+    const changed = async () => { throw new DOMException('changed', 'NotFoundError'); };
+    const source = { size: 10, slice: () => source, arrayBuffer: changed };
+    const saved = await save(replacing(backend.storage, 'getPhotoBlob', (id) => (id.startsWith('pm-2222') ? source : undefined)), ID);
+    expect(saved.photoProblems.map((p) => p.reason)).toEqual(['unreadable']);
+  });
+
   it('reports every photo that is not in the file', async () => {
     const original = rally();
     const { 'photo-1767000000003-rejected': _gone, ...photos } = original.photos;
