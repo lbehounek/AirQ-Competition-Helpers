@@ -583,13 +583,14 @@ function AppApi() {
   if (openedPhoto && session && !openedPlace) setSelectedPhoto(null);
   const isEditing = selectedPhoto !== null;
 
+  const [askingDeleteAll, setAskingDeleteAll] = useState(false);
   const undoControl = useUndoControl({
     history,
     undo,
     redo,
     // Behind a question, or while the PDF is being made, the sheets must stay as they are.
     blocked: exportBusy || leavingTo !== null || savingToFile || heldExit !== null
-      || askingBeforePdf,
+      || askingBeforePdf || askingDeleteAll,
     photoOpen: isEditing,
     // The dialog keeps its own copy of the open photo, which is now older than the session.
     onDone: () => setSelectedPhoto(prev => {
@@ -645,12 +646,15 @@ function AppApi() {
   // just grid columns within landscape — but can be re-evaluated if it also
   // feels confusing.)
 
+  // A message about what was done on the page is not carried into the dialog.
   const handlePhotoClick = (photo: ApiPhoto, setKey: 'set1' | 'set2') => {
+    undoControl.closeNews();
     setSelectedPhoto({ photo, setKey });
   };
 
   // Click handler for tray thumbs — opens the same editor modal.
   const handleCandidateClick = (photo: ApiPhoto) => {
+    undoControl.closeNews();
     setSelectedPhoto({ photo, setKey: 'candidates' });
   };
 
@@ -1106,6 +1110,19 @@ function AppApi() {
 
   // Sets saved by an older version with more photos than their page can show.
   const overfilledSets = findOverfilledSets(session, layoutMode, isPrecision);
+  // On the page, or in the dialog while a photo is open. The dialog says itself what "Use on
+  // all" has done, and has the button there.
+  const undoMessage = (
+    <UndoMessage
+      news={exportBusy || (isEditing && bulkStep) ? null : undoControl.news}
+      onUndo={(stepId) => undoControl.run('undo', stepId)}
+      onRedo={(stepId) => undoControl.run('redo', stepId)}
+      onClose={undoControl.closeNews}
+      placedAll={placedAll}
+      mode={session.mode}
+      onShowSheets={(mode) => { void updateSessionMode(mode); }}
+    />
+  );
   const blockedMoves = blockedMapMoves(session, isPrecision);
   const usesMapLetters = Boolean(sheetLabels?.usesMapLetters);
   // Named as on screen: turning-point sheets are "pages", track sheets "sets".
@@ -1306,6 +1323,7 @@ function AppApi() {
             onPlaceAll={handlePlaceAll}
             waitingForOtherKind={candidatePhotos.length - trayWithoutOtherKind(session, session.mode).length}
             onDeleteAll={(photoIds) => { void deleteCandidates(photoIds); }}
+            onAskingDeleteAll={setAskingDeleteAll}
             canPlaceAll={canPlaceFromTray(session, isPrecision)}
             onSlotDroppedIn={handleSlotDroppedToTray}
             hideSet2={isPrecision}
@@ -1418,6 +1436,7 @@ function AppApi() {
                 applyLabelPositionToAll={supportsApplyLabelPositionToAll ? applyLabelPositionToAll : undefined}
                 photosOnSheets={photosOnSheets}
                 bulkStep={bulkStep}
+                message={undoMessage}
               />
             )}
           </Box>
@@ -1425,16 +1444,7 @@ function AppApi() {
       </Modal>
 
       <MessageStack>
-      <UndoMessage
-        // The photo dialog says itself what "Use on all" has done, and has the button there.
-        news={exportBusy || (isEditing && bulkStep) ? null : undoControl.news}
-        onUndo={(stepId) => undoControl.run('undo', stepId)}
-        onRedo={(stepId) => undoControl.run('redo', stepId)}
-        onClose={undoControl.closeNews}
-        placedAll={placedAll}
-        mode={session.mode}
-        onShowSheets={(mode) => { void updateSessionMode(mode); }}
-      />
+      {!isEditing && undoMessage}
 
       {importReport && (
         <PhotoImportMessage

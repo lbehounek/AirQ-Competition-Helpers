@@ -80,6 +80,8 @@ export interface CandidateTrayProps {
   waitingForOtherKind: number;
   /** Delete these photos, after the question. */
   onDeleteAll: (photoIds: string[]) => void;
+  /** The question before it is open. */
+  onAskingDeleteAll: (asking: boolean) => void;
   /** Whether there is a photo to place and a free cell for it. */
   canPlaceAll: boolean;
   /**
@@ -120,6 +122,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
   onPlaceAll,
   waitingForOtherKind,
   onDeleteAll,
+  onAskingDeleteAll,
   canPlaceAll,
   onSlotDroppedIn,
   hideSet2,
@@ -315,6 +318,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
           photoIds={photos.map(p => p.id)}
           forOtherKind={{ kind: mode === 'track' ? 'turningpoint' : 'track', count: waitingForOtherKind }}
           onDelete={onDeleteAll}
+          onAsking={onAskingDeleteAll}
         />
         <Tooltip title={t(canPlaceAll ? 'candidates.placeAllHint' : 'candidates.placeAllNoRoom')}>
           {/* A disabled button sends no events, so the tooltip needs something around it. */}

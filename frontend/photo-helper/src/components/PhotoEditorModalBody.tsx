@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, Slide } from '@mui/material';
 import { DoneAll, Undo } from '@mui/icons-material';
 import { PhotoEditorApi } from './PhotoEditorApi';
@@ -7,6 +7,7 @@ import { DialogHeader } from './photoDialog/DialogHeader';
 import { PhotoStage } from './photoDialog/PhotoStage';
 import { formatSetting, settingName } from './photoDialog/editValues';
 import { SIDE_BY_SIDE } from './photoDialog/layout';
+import { MESSAGES_IN_FLOW } from './MessageStack';
 import { useDebouncedCommit } from '../hooks/useDebouncedCommit';
 import { useEditReport } from '../hooks/useEditReport';
 import { usePlural } from '../hooks/usePlural';
@@ -67,6 +68,12 @@ export interface PhotoEditorModalBodyProps {
    * message after the fan-out offers it. Null when something else is the newest.
    */
   bulkStep?: { id: number; undo: () => void } | null;
+  /**
+   * What was taken back or made again while the photo is open. Shown over the photo: at the
+   * bottom of the window it covered the controls, and the page behind the dialog is hidden
+   * from a screen reader (2026-12-31).
+   */
+  message?: ReactNode;
 }
 
 /** The message after a fan-out. */
@@ -91,6 +98,7 @@ export function PhotoEditorModalBody({
   applyLabelPositionToAll,
   photosOnSheets,
   bulkStep = null,
+  message,
 }: PhotoEditorModalBodyProps) {
   const { t } = useI18n();
   const plural = usePlural();
@@ -307,7 +315,8 @@ export function PhotoEditorModalBody({
             )}
           </PhotoStage>
           {/* Always in the page: a screen reader reads out only what appears in a region it knows. */}
-          <Box role="status" sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+          <Box role="status" sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, display: 'flex', justifyContent: 'center', pointerEvents: 'none', ...MESSAGES_IN_FLOW }}>
+            {(!bulkMessage || isTakenBack) && message}
             {bulkMessage && !isTakenBack && (
               <Slide in direction="up" key={bulkMessage.text}>
                 <Alert

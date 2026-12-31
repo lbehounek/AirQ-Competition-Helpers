@@ -145,6 +145,42 @@ describe('2. an arrow key belongs to the control that has the focus (2026-12-31)
   });
 });
 
+describe('undo in and behind a dialog (review of 2026-12-31)', () => {
+  const pressUndo = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'z', ctrlKey: true });
+
+  it('with a photo open the message is in the dialog, and one from the page is not carried there', async () => {
+    await open({ track: sheets(photos('p', 3)) });
+    fireEvent.click(screen.getAllByRole('button', { name: cs.photo.toCandidates })[2]);
+    expect(await screen.findByTestId('undo-message')).toBeInTheDocument();
+    await openPhoto(0);
+    expect(screen.queryByTestId('undo-message')).toBeNull();
+
+    fireEvent.keyDown(slider(-100, 100), { key: 'ArrowRight' });
+    await waitFor(() => expect(screen.getAllByTestId('canvas')[0]).toHaveAttribute('data-brightness', '1'));
+    pressUndo();
+    // Behind the dialog the page is hidden from a screen reader, and the message lay over its controls.
+    const message = await within(screen.getByRole('dialog')).findByTestId('undo-message');
+    expect(message.closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getAllByTestId('undo-message')).toHaveLength(1);
+    expect(slider(-100, 100)).toHaveValue('0');
+  });
+
+  it('Ctrl+Z does nothing behind the question before "delete all", and works again after it', async () => {
+    await open({ track: sheets(photos('p', 2)), tray: photos('t', 2) });
+    fireEvent.click(screen.getAllByRole('button', { name: cs.photo.toCandidates })[0]);
+    await waitFor(() => expect(screen.getAllByTestId(/^candidate-thumb-/)).toHaveLength(3));
+    fireEvent.click(screen.getByRole('button', { name: cs.candidates.deleteAll.button }));
+    const question = await screen.findByRole('dialog');
+    pressUndo();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
+    expect(screen.getAllByTestId(/^candidate-thumb-/)).toHaveLength(3);
+    fireEvent.click(within(question).getByRole('button', { name: cs.common.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    pressUndo();
+    await waitFor(() => expect(screen.getAllByTestId(/^candidate-thumb-/)).toHaveLength(2));
+  });
+});
+
 describe('3, 8, 19. the photo dialog (2026-12-31)', () => {
   const dialog = () => screen.getByRole('dialog');
 
@@ -325,8 +361,9 @@ describe('undo covers what is done in the dialog (2026-12-31)', () => {
     fireEvent.click(button);
     await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([40, 20, 30]));
     expect(screen.getByTestId('dialog-photo')).toHaveAttribute('data-brightness', '40');
-    // "Set on 3 photos" is not true any more.
-    expect(within(dialog()).getByRole('status')).toBeEmptyDOMElement();
+    // "Set on 3 photos" is not true any more; what is, is that it was taken back.
+    expect(within(dialog()).getByRole('status')).not.toHaveTextContent('nastaveno');
+    expect(undoButton()).toHaveTextContent(cs.undo.redo);
 
     // One move of the slider is one step before it.
     undoByKey();
@@ -344,7 +381,7 @@ describe('undo covers what is done in the dialog (2026-12-31)', () => {
     await undoOffered();
     undoByKey();
     await waitFor(async () => expect(await cornersOnDisk(dir)).toEqual(['top-left', 'bottom-right', 'top-right']));
-    expect(undoButton()).toBeNull();
+    await waitFor(() => expect(undoButton()).toHaveTextContent(cs.undo.redo));
   });
 
   it('a second "use on all" that changes nothing offers no undo, it would take back the first one', async () => {

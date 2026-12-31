@@ -74,6 +74,7 @@ function renderTray(overrides: Partial<CandidateTrayProps> = {}) {
     onPlaceAll: vi.fn(async () => {}),
     waitingForOtherKind: 0,
     onDeleteAll: vi.fn(),
+    onAskingDeleteAll: vi.fn(),
     canPlaceAll: true,
     onSlotDroppedIn: vi.fn(),
     photosDir: testPhotosDir,

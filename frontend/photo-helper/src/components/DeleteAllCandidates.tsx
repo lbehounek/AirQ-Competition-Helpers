@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { Close, DeleteOutlined } from '@mui/icons-material';
 import { useI18n } from '../contexts/I18nContext';
@@ -12,6 +12,8 @@ interface DeleteAllCandidatesProps {
   forOtherKind: { kind: ApiPhotoSession['mode']; count: number };
   /** Gets the photos the question was about; one added while it was open stays. */
   onDelete: (photoIds: string[]) => void;
+  /** The question has been opened or closed: undo must not change the photos behind it. Must not change its identity. */
+  onAsking: (asking: boolean) => void;
 }
 
 /**
@@ -21,12 +23,17 @@ interface DeleteAllCandidatesProps {
  * the print and deleted photos he still wanted (2026-12-31). Quiet on purpose: next to it
  * is the button most people are looking for.
  */
-export function DeleteAllCandidates({ photoIds, forOtherKind, onDelete }: DeleteAllCandidatesProps) {
+export function DeleteAllCandidates({ photoIds, forOtherKind, onDelete, onAsking }: DeleteAllCandidatesProps) {
   const { t } = useI18n();
   const plural = usePlural();
   /** The photos of the open question; kept while the dialog fades out, or it would say 0. */
   const [asked, setAsked] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
+  // Also when it goes away while open, with the last photo: the map may take it meanwhile.
+  useEffect(() => {
+    onAsking(open);
+    return () => onAsking(false);
+  }, [open, onAsking]);
 
   return (
     <>
