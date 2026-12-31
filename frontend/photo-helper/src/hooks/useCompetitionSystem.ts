@@ -1459,7 +1459,9 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
           set2: session.sets?.set2 || { title: '', photos: [] },
         },
       };
-      return applySettingToAllInSession(normalized, setting, value, excludePhotoId);
+      // Nothing changed is no step for undo, so it must be the very session that came in.
+      const next = applySettingToAllInSession(normalized, setting, value, excludePhotoId);
+      return next === normalized ? session : next;
     }, { step: { kind: 'applyToAll' } });
   }, [updateCurrentCompetition]);
 
@@ -1484,7 +1486,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
           set2: session.sets?.set2 || { title: '', photos: [] },
         },
       };
-      return applyLabelPositionToAllInSession(normalized, position, excludePhotoId);
+      const next = applyLabelPositionToAllInSession(normalized, position, excludePhotoId);
+      return next === normalized ? session : next;
     }, { step: { kind: 'applyToAll' } });
   }, [updateCurrentCompetition, t]);
 
@@ -1496,7 +1499,10 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       const photos = place === null ? [] : (place === 'candidates' ? session.candidates : session.sets[place])?.photos ?? [];
       changed = changedSettings(photos.find(p => p.id === photoId)?.canvasState, canvasState);
       return changed.length === 0 ? session : updateCanvasStatePure(session, photoId, canvasState);
-    }, { step: () => ({ kind: 'edit', count: 1, mergeKey: `${photoId}:${changed.join()}` }) });
+    // What was sent is in the key next to what has changed: "Reset this photo" right after a
+    // slider changes the same one setting, but it is a step of its own. As one with the
+    // slider, its undo would lead back to where the photo already is.
+    }, { step: () => ({ kind: 'edit', count: 1, mergeKey: `${photoId}:${changed.join()}:${Object.keys(canvasState).join()}` }) });
   }, [updateCurrentCompetition]);
 
   const updateSetTitle = useCallback(async (setKey: 'set1' | 'set2', title: string) => {

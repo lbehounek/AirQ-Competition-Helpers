@@ -87,11 +87,16 @@ export function applySettingToAllPhotos<T extends { id: string; canvasState: Can
   excludePhotoId?: string,
 ): T[] {
   if (!photos) return [];
-  return photos.map(p =>
-    p.id === excludePhotoId
-      ? p
-      : { ...p, canvasState: applySettingPatch(p.canvasState, setting, value) }
-  );
+  return photos.map(p => (p.id === excludePhotoId ? p : withCanvasState(p, applySettingPatch(p.canvasState, setting, value))));
+}
+
+/**
+ * `photo` with this canvas state; the very same photo when it has it already. Whoever
+ * compares photos by identity (undo, the memo of the tiles) then sees that nothing changed.
+ */
+function withCanvasState<T extends { canvasState: CanvasState }>(photo: T, canvasState: CanvasState): T {
+  const isSame = JSON.stringify(canvasState) === JSON.stringify(photo.canvasState);
+  return isSame ? photo : { ...photo, canvasState };
 }
 
 export interface PhotoSetShape<P extends { id: string; canvasState: CanvasState }> {
@@ -107,8 +112,8 @@ export interface PhotoSessionShape<P extends { id: string; canvasState: CanvasSt
 
 /**
  * Session-level transformer used by every hook's `applySettingToAll` wiring.
- * Returns a new session with both sets patched, `version` bumped and
- * `updatedAt` refreshed. Shared helper + signature means a regression to a
+ * Returns a new session with both sets patched, or the same one when no photo has
+ * changed (`withSheetPhotos`). Shared helper + signature means a regression to a
  * silent no-op is immediately visible at the hook's single call site.
  */
 export function applySettingToAllInSession<
@@ -120,22 +125,11 @@ export function applySettingToAllInSession<
   value: number,
   excludePhotoId?: string,
 ): S {
-  return {
-    ...session,
-    version: session.version + 1,
-    updatedAt: new Date().toISOString(),
-    sets: {
-      ...session.sets,
-      set1: {
-        ...session.sets.set1,
-        photos: applySettingToAllPhotos(session.sets.set1.photos, setting, value, excludePhotoId),
-      },
-      set2: {
-        ...session.sets.set2,
-        photos: applySettingToAllPhotos(session.sets.set2.photos, setting, value, excludePhotoId),
-      },
-    },
-  };
+  return withSheetPhotos(
+    session,
+    applySettingToAllPhotos(session.sets.set1.photos, setting, value, excludePhotoId),
+    applySettingToAllPhotos(session.sets.set2.photos, setting, value, excludePhotoId),
+  );
 }
 
 /**
@@ -154,11 +148,27 @@ export function applyLabelPositionToAllPhotos<
   excludePhotoId?: string,
 ): T[] {
   if (!photos) return [];
-  return photos.map(p =>
-    p.id === excludePhotoId
-      ? p
-      : { ...p, canvasState: { ...p.canvasState, labelPosition: position } }
-  );
+  return photos.map(p => (p.id === excludePhotoId ? p : withCanvasState(p, { ...p.canvasState, labelPosition: position })));
+}
+
+/**
+ * `session` with these photos on its two sheets, `version` bumped and `updatedAt`
+ * refreshed. The same session when every photo is the same: a fan-out that changes nothing
+ * is no step for undo. "Undo" after it seemed not to work (2026-12-31).
+ */
+function withSheetPhotos<
+  P extends { id: string; canvasState: CanvasState },
+  S extends PhotoSessionShape<P>,
+>(session: S, set1: P[], set2: P[]): S {
+  const isSame = (['set1', 'set2'] as const).every(key =>
+    (key === 'set1' ? set1 : set2).every((photo, i) => photo === session.sets[key].photos[i]));
+  if (isSame) return session;
+  return {
+    ...session,
+    version: session.version + 1,
+    updatedAt: new Date().toISOString(),
+    sets: { ...session.sets, set1: { ...session.sets.set1, photos: set1 }, set2: { ...session.sets.set2, photos: set2 } },
+  };
 }
 
 export function applyLabelPositionToAllInSession<
@@ -169,20 +179,9 @@ export function applyLabelPositionToAllInSession<
   position: LabelPosition,
   excludePhotoId?: string,
 ): S {
-  return {
-    ...session,
-    version: session.version + 1,
-    updatedAt: new Date().toISOString(),
-    sets: {
-      ...session.sets,
-      set1: {
-        ...session.sets.set1,
-        photos: applyLabelPositionToAllPhotos(session.sets.set1.photos, position, excludePhotoId),
-      },
-      set2: {
-        ...session.sets.set2,
-        photos: applyLabelPositionToAllPhotos(session.sets.set2.photos, position, excludePhotoId),
-      },
-    },
-  };
+  return withSheetPhotos(
+    session,
+    applyLabelPositionToAllPhotos(session.sets.set1.photos, position, excludePhotoId),
+    applyLabelPositionToAllPhotos(session.sets.set2.photos, position, excludePhotoId),
+  );
 }

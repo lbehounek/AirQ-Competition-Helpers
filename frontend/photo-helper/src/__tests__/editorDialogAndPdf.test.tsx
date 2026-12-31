@@ -299,3 +299,137 @@ describe('13. the button says what it prints, and the other half is offered (202
     expect(screen.getByTestId('pdf-other-kind')).toBeEnabled();
   });
 });
+
+describe('undo covers what is done in the dialog (2026-12-31)', () => {
+  const dialog = () => screen.getByRole('dialog');
+  const brightnessOnDisk = async (dir: DirectoryHandle) => (await onDisk(dir)).sets.set1.photos.map(p => p.canvasState.brightness);
+  const cornersOnDisk = async (dir: DirectoryHandle) => (await onDisk(dir)).sets.set1.photos.map(p => p.canvasState.labelPosition);
+  const undoByKey = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+  /** The button in the message. Not by its role: that search takes seconds on a busy machine, and the message leaves after 8. */
+  const undoButton = () => document.querySelector<HTMLButtonElement>('[role="dialog"] [role="status"] button');
+  const undoOffered = () => waitFor(() => { expect(undoButton()).toHaveTextContent(cs.undo.undo); return undoButton()!; });
+  const applyBrightnessToAll = () =>
+    fireEvent.click(within(dialog()).getAllByRole('button', { name: cs.controls.applyToAll })[0]);
+
+  it('"use on all" is taken back by the button in its message, and the own value of the photo stays', async () => {
+    const own = [10, 20, 30].map((brightness, i) => photo(`p${i}`, { canvasState: makeCanvasState({ brightness }) }));
+    const dir = await open({ track: sheets(own) });
+    await openPhoto(0);
+    fireEvent.change(slider(-100, 100), { target: { value: '40' } });
+    applyBrightnessToAll();
+    await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([40, 40, 40]));
+    const button = await undoOffered();
+    // One message, not two on top of each other.
+    expect(screen.queryByTestId('undo-message')).toBeNull();
+
+    fireEvent.click(button);
+    await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([40, 20, 30]));
+    expect(screen.getByTestId('dialog-photo')).toHaveAttribute('data-brightness', '40');
+    // "Set on 3 photos" is not true any more.
+    expect(within(dialog()).getByRole('status')).toBeEmptyDOMElement();
+
+    // One move of the slider is one step before it.
+    undoByKey();
+    await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([10, 20, 30]));
+    expect(screen.getByTestId('dialog-photo')).toHaveAttribute('data-brightness', '10');
+  });
+
+  it('the same corner on all is taken back by the keyboard', async () => {
+    const corners = (['top-left', 'bottom-right', 'top-right'] as const)
+      .map((labelPosition, i) => photo(`p${i}`, { canvasState: makeCanvasState({ labelPosition }) }));
+    const dir = await open({ track: sheets(corners) });
+    await openPhoto(0);
+    fireEvent.click(within(dialog()).getByRole('button', { name: cs.controls.syncLabelToAll }));
+    await waitFor(async () => expect(await cornersOnDisk(dir)).toEqual(['top-left', 'top-left', 'top-left']));
+    await undoOffered();
+    undoByKey();
+    await waitFor(async () => expect(await cornersOnDisk(dir)).toEqual(['top-left', 'bottom-right', 'top-right']));
+    expect(undoButton()).toBeNull();
+  });
+
+  it('a second "use on all" that changes nothing offers no undo, it would take back the first one', async () => {
+    const dir = await open({ track: sheets(photos('p', 2)) });
+    await openPhoto(0);
+    fireEvent.change(slider(-100, 100), { target: { value: '40' } });
+    applyBrightnessToAll();
+    await undoOffered();
+    applyBrightnessToAll();
+    await waitFor(() => expect(undoButton()).toBeNull());
+    expect(within(dialog()).getByRole('status')).toHaveTextContent('nastaveno na 2 fotkách');
+    expect(await brightnessOnDisk(dir)).toEqual([40, 40]);
+  });
+
+  it('"Obnovit tuto fotku" is one step, also right after a slider', async () => {
+    const dir = await open({ track: sheets([photo('p0'), photo('p1')]) });
+    await openPhoto(0);
+    fireEvent.change(slider(-100, 100), { target: { value: '40' } });
+    await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([40, 0]));
+    fireEvent.click(within(dialog()).getByRole('button', { name: cs.controls.resetPhoto }));
+    await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([0, 0]));
+    // As one step with the slider, the undo led from 0 to 0 and the 40 was lost.
+    undoByKey();
+    await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([40, 0]));
+    undoByKey();
+    await waitFor(async () => expect(await brightnessOnDisk(dir)).toEqual([0, 0]));
+  });
+
+  it('closed right after it, the sheets do not repeat what the dialog has said', async () => {
+    await open({ track: sheets(photos('p', 2)) });
+    await openPhoto(0);
+    fireEvent.change(slider(-100, 100), { target: { value: '40' } });
+    applyBrightnessToAll();
+    await undoOffered();
+    fireEvent.click(within(dialog()).getByRole('button', { name: cs.controls.closeEditor }));
+    await waitFor(() => expect(screen.queryByTestId('dialog-photo')).toBeNull());
+    expect(screen.queryByTestId('undo-message')).toBeNull();
+    // The undo itself is still there, in the bar.
+    expect(await screen.findByRole('button', { name: cs.undo.undo })).toBeEnabled();
+  });
+});
+
+describe('an undo that brings a problem back makes the PDF ask again (2026-12-31)', () => {
+  it('after the photo in Candidates was placed and taken back', async () => {
+    await open({ track: sheets(photos('a', 2)), tray: [photo('t0')] });
+    clickPdf();
+    await exportAnyway();
+    await pdfMade();
+    await screen.findByTestId('pdf-finished');
+
+    fireEvent.click(screen.getByRole('button', { name: cs.candidates.sendToSet1 }));
+    await waitFor(() => expect(screen.queryByTestId('candidate-thumb-t0')).toBeNull());
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    await screen.findByTestId('candidate-thumb-t0');
+
+    clickPdf();
+    await pdfQuestion('t0.jpg');
+    expect(generatePDF).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('"Smazat všechny" in Candidates (2026-12-31)', () => {
+  const button = () => screen.queryByRole('button', { name: cs.candidates.deleteAll.button });
+  const trayOnDisk = async (dir: DirectoryHandle) => (await onDisk(dir)).candidates!.photos.map(p => p.id);
+
+  it('asks once with the count, deletes, and can be undone', async () => {
+    const dir = await open({ track: sheets(photos('a', 1)), tray: photos('t', 3) });
+    fireEvent.click(button()!);
+    const question = await screen.findByRole('dialog', { name: 'Smazat 3 fotky z Kandidátů?' });
+    // Enter must not delete.
+    expect(within(question).getByRole('button', { name: cs.common.cancel })).toHaveFocus();
+    fireEvent.click(within(question).getByRole('button', { name: cs.common.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await trayOnDisk(dir)).toEqual(['t0', 't1', 't2']);
+
+    fireEvent.click(button()!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Smazat 3 fotky' }));
+    await waitFor(async () => expect(await trayOnDisk(dir)).toEqual([]));
+    await waitFor(() => expect(button()).toBeNull());
+    expect((await onDisk(dir)).sets.set1.photos.map(p => p.id)).toEqual(['a0']);
+
+    const message = await screen.findByTestId('undo-message');
+    expect(message).toHaveTextContent('3 nepoužité fotky jsou smazané.');
+    fireEvent.click(within(message).getByRole('button', { name: cs.undo.undo }));
+    await waitFor(async () => expect(await trayOnDisk(dir)).toEqual(['t0', 't1', 't2']));
+    expect(button()).toBeInTheDocument();
+  });
+});
