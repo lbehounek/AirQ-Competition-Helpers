@@ -48,16 +48,18 @@ visit. The three dots hold the command that saves the competition to a file.
 
 ### More maps (Mapbox token, optional)
 
-Course and photos works right away, it only needs an internet connection. A new
-competition starts on the **Mapy.com** map; when the app does not have it, **ESRI Streets**
-is shown instead. To add the Mapbox maps in the Windows
+Course and photos works right away, it only needs an internet connection. **On the web** a new
+competition starts on the **Mapy.com** map. **The Windows app** does not have Mapy.com yet and
+starts on **ESRI Streets**. The competition remembers the map you choose. When the app does not
+have that one, it shows another in its place and keeps your choice. To add the Mapbox maps in the Windows
 app, open **Mapbox Token** in the **Settings** menu and paste your Mapbox access token
 once; it is stored locally and reused.
 
 If Course and photos is open at that moment, a message above the map offers **Load
 again**. It saves your work first, and the map uses the new token after that. To go back
 to the maps without a token, clear the field, save it and load the map again. A
-competition saved with a Mapbox map is then shown on the ESRI one.
+competition saved with a Mapbox map is then shown on Mapy.com, or on the ESRI map where there
+is none.
 
 ---
 
@@ -138,9 +140,10 @@ and so do the buttons above it later.
 
 **Edit course** also opens a course from a KML or GPX. With the first change of a course from
 a file the app says that the export will no longer have its colours and notes. Before a change
-is used, the app lists what it does: which photos are now outside the corridor or at another
-point, where set 2 starts, which photo names and sheet titles no longer fit. It also offers to
-rename photos after the new points.
+is used, the app lists what it will do: which photos and signs will be outside the corridor or at
+another point, where set 2 will start, which photo names and sheet titles will no longer fit.
+Photos are listed by their labels, those without one by their leg. Rejected photos and photos of
+turning points are not counted. It also offers to rename photos after the new points.
 
 - **Photos stay where they are.** Nothing is deleted or moved.
 - Titles of the sheets in the editor are only reported; correct them there yourself.
@@ -511,6 +514,9 @@ you click **Save the file**.
 - When photos are missing in the file, the app lists them and you decide whether to open it
   without them.
 - Opening can be cancelled; your stored competitions stay as they were.
+- An older version of the app does not open a file with a drawn or unfinished course and asks for
+  an update. A competition with a course from a file for which you only set the **Rules** does open
+  there, but without the rules, and nothing says so. Set them there again.
 
 On the web, **Start a new competition** offers to save the current one to a file as well. A
 browser may delete its data after some time, the file stays with you.

@@ -401,55 +401,58 @@
         "one": "1 other line of the original file will disappear from the map.",
         "other": "{{count}} other lines of the original file will disappear from the map."
       },
-      "corridorGained": "Leg {{leg}} now has a corridor",
-      "corridorLost": "Leg {{leg}} no longer has a corridor",
-      "corridorMoved": "The corridor of leg {{leg}} has moved",
-      "corridorsGained": "Legs with a new corridor: {{legs}}",
-      "corridorsLost": "Legs without a corridor now: {{legs}}",
-      "corridorsMoved": "Legs with a moved corridor: {{legs}}",
-      "renamedPoint": "{{from}} is now {{to}}",
-      "renamedPoints": "{{from}} to {{last}} are now {{to}} to {{lastTo}}",
+      "corridorGained": "Leg {{leg}} will have a corridor",
+      "corridorLost": "Leg {{leg}} will no longer have a corridor",
+      "corridorMoved": "The corridor of leg {{leg}} will move",
+      "corridorsGained": "Legs that will have a corridor: {{legs}}",
+      "corridorsLost": "Legs that will lose their corridor: {{legs}}",
+      "corridorsMoved": "Legs whose corridor will move: {{legs}}",
+      "renamedPoint": "{{from}} will be {{to}}",
+      "renamedPoints": "{{from}} to {{last}} will be {{to}} to {{lastTo}}",
       "otherLegPhotos": {
-        "one": "1 photo belongs to another leg: {{list}}",
-        "other": "{{count}} photos belong to another leg: {{list}}"
+        "one": "1 photo will belong to another leg: {{list}}",
+        "other": "{{count}} photos will belong to another leg: {{list}}"
       },
       "otherLegSigns": {
-        "one": "1 sign belongs to another leg",
-        "other": "{{count}} signs belong to another leg"
+        "one": "1 sign will belong to another leg: {{list}}",
+        "other": "{{count}} signs will belong to another leg: {{list}}"
       },
       "outsidePhotos": {
-        "one": "1 photo is now outside the corridor: {{list}}",
-        "other": "{{count}} photos are now outside the corridor: {{list}}"
+        "one": "After the change, 1 photo will be outside the corridor: {{list}}",
+        "other": "After the change, {{count}} photos will be outside the corridor: {{list}}"
       },
       "outsideSigns": {
-        "one": "1 sign is now outside the corridor",
-        "other": "{{count}} signs are now outside the corridor"
+        "one": "After the change, 1 sign will be outside the corridor: {{list}}",
+        "other": "After the change, {{count}} signs will be outside the corridor: {{list}}"
       },
+      "noLabelLeg": "without a label on leg {{legs}}",
+      "noLabelLegs": "without a label on legs {{legs}}",
+      "noLabelFar": "without a label, far from the course",
       "distancePhotos": {
-        "one": "1 photo gets another distance in the answer sheet",
-        "other": "{{count}} photos get another distance in the answer sheet"
+        "one": "1 photo will get another distance in the answer sheet: {{list}}",
+        "other": "{{count}} photos will get another distance in the answer sheet: {{list}}"
       },
       "distanceSigns": {
-        "one": "1 sign gets another distance in the answer sheet",
-        "other": "{{count}} signs get another distance in the answer sheet"
+        "one": "1 sign will get another distance in the answer sheet: {{list}}",
+        "other": "{{count}} signs will get another distance in the answer sheet: {{list}}"
       },
       "toSet1": {
-        "one": "1 photo goes to set 1; the editor moves it to the first sheet",
-        "other": "{{count}} photos go to set 1; the editor moves them to the first sheet"
+        "one": "1 photo will go to set 1 ({{list}}); the editor moves it to the first sheet",
+        "other": "{{count}} photos will go to set 1 ({{list}}); the editor moves them to the first sheet"
       },
       "toSet2": {
-        "one": "1 photo goes to set 2; the editor moves it to the second sheet",
-        "other": "{{count}} photos go to set 2; the editor moves them to the second sheet"
+        "one": "1 photo will go to set 2 ({{list}}); the editor moves it to the second sheet",
+        "other": "{{count}} photos will go to set 2 ({{list}}); the editor moves them to the second sheet"
       },
       "toNoSet": {
-        "one": "1 photo will belong to no set; you place it in the editor",
-        "other": "{{count}} photos will belong to no set; you place them in the editor"
+        "one": "1 photo will belong to no set ({{list}}); you place it in the editor",
+        "other": "{{count}} photos will belong to no set ({{list}}); you place them in the editor"
       },
-      "nameOther": "The name {{name}} now means another point",
-      "nameNone": "The name {{name}} no longer matches any point",
-      "title": "A sheet title in the editor says {{mention}}, which is now {{now}}.",
-      "titleGone": "A sheet title in the editor says {{mention}}, which is no longer in the course.",
-      "splitLost": "Set 2 started at {{name}}, which is gone. Choose the start again."
+      "nameOther": "The name {{name}} will mean another point",
+      "nameNone": "The name {{name}} will no longer match any point",
+      "title": "A sheet title in the editor says {{mention}}, which will be {{now}}.",
+      "titleGone": "A sheet title in the editor says {{mention}}, which will no longer be in the course.",
+      "splitLost": "Set 2 starts at {{name}}, which will no longer be in the course. Choose the start again."
     }
   }
 }

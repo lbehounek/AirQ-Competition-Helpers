@@ -64,12 +64,16 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      # No map tokens are passed in, deliberately. build-web.sh strips
+      # No REAL map token is passed in, deliberately. build-web.sh strips
       # VITE_MAPBOX_TOKEN / VITE_MAPYCZ_TOKEN from the environment regardless,
       # because Vite inlines them at build time and anything set here would ship
       # as plain text in a world-readable bundle. The script's own guard then
       # greps the built artifact and fails if a token got in by any other route.
+      # The key of Mapy.com is made up: this bundle is never published, and the browser
+      # tests answer all requests for tiles themselves (e2e-web/baseMaps.spec.ts).
       - name: Build web bundle
+        env:
+          MAPYCZ_TOKEN_WEB: made-up-key-for-browser-tests
         run: bash scripts/build-web.sh
 
       - name: Install Chromium for the browser tests

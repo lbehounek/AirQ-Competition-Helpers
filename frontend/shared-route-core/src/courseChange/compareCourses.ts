@@ -58,8 +58,13 @@ export type CourseChanges = {
   renumbered: { from: string; to: string }[]
   /** Belongs to a leg that starts in another point; `from` and `to` name it, each by its own course. Null for no leg. */
   otherLeg: (Placed & { from: string | null; to: string | null })[]
-  /** Was within the corridor width of its leg and is not any more. */
-  outside: Placed[]
+  /**
+   * Was within the corridor width of its leg and is not any more. `leg` is the one it belongs to
+   * then, by the names of the new course, null for none. Also photos nobody has chosen yet:
+   * most photos have no letter while the course is being changed, and those that fell out of the
+   * corridor were not mentioned at all (2026-12-31).
+   */
+  outside: (Placed & { leg: LegName | null })[]
   /** Another distance in the answer sheet, in NM as printed; null for an empty cell. */
   distances: (Placed & { from: number | null; to: number | null })[]
   /** Goes to another set; null when it is left to the editor. Empty while `lostSetBreak` is set. */
@@ -137,7 +142,8 @@ function corridorChanges(old: Side, now: Side): CourseChanges['corridors'] {
   return changes
 }
 
-type Point = Placed & { lng: number; lat: number; isPrinted: boolean }
+/** `isChosen`: for the competition, not only a candidate. `isPrinted`: with a line in the answer sheet. */
+type Point = Placed & { lng: number; lat: number; isChosen: boolean; isPrinted: boolean }
 
 /** The leg, the corridor and the printed distance of every photo and sign of one kind, in both courses. */
 function placedChanges(points: readonly Point[], old: Side, now: Side): Pick<CourseChanges, 'otherLeg' | 'outside' | 'distances'> {
@@ -148,7 +154,7 @@ function placedChanges(points: readonly Point[], old: Side, now: Side): Pick<Cou
       const found = matches[point.id]
       const leg = found ? matchedLegIndex(found, waypoints) : -1
       return {
-        key: keys[leg] ?? null, name: names[leg] ?? null, distance: distances[point.id],
+        key: keys[leg] ?? null, name: names[leg] ?? null, next: names[leg + 1], distance: distances[point.id],
         isInside: leg >= 0 && isBesideLeg([point.lng, point.lat], waypoints, leg),
       }
     }
@@ -157,8 +163,8 @@ function placedChanges(points: readonly Point[], old: Side, now: Side): Pick<Cou
   for (const point of points) {
     const [before, after] = [was(point), is(point)]
     const { kind, id } = point
-    if (before.key !== after.key) changes.otherLeg.push({ kind, id, from: before.name, to: after.name })
-    if (before.isInside && !after.isInside) changes.outside.push({ kind, id })
+    if (point.isChosen && before.key !== after.key) changes.otherLeg.push({ kind, id, from: before.name, to: after.name })
+    if (before.isInside && !after.isInside) changes.outside.push({ kind, id, leg: after.name === null ? null : { from: after.name, to: after.next } })
     if (point.isPrinted && before.distance !== after.distance) changes.distances.push({ kind, id, from: before.distance, to: after.distance })
   }
   return changes
@@ -195,21 +201,21 @@ function setChanges(
 /**
  * Everything the user has to know before `after` takes the place of `before`.
  *
- * Track photos count once they are chosen for the track or hold a letter; the others are
- * only candidates. The printed distance concerns those with a letter, and all signs.
+ * Track photos count once they are chosen for the track or hold a letter. The others are only
+ * candidates: of them it is said when they fall out of the corridor, nothing else. The printed
+ * distance concerns those with a letter, and all signs. A rejected photo counts for nothing.
  */
 export function compareCourses(input: CourseComparison): CourseChanges {
   const { photos, noGpsPhotos = [], signs = [], setBreak, sheetTitles = [], renamePhotos = false } = input
   const [old, now] = sidesOf(input)
-  const chosen = photos.flatMap((m): Point[] => {
-    const isPrinted = heldLabel(m) !== undefined // never for a rejected one
-    const isChosen = isMeasurablePhoto(m.flag) && (isPrinted || m.flag === 'pick-track')
-    return isChosen ? [{ kind: 'photo', id: m.id, lng: m.lng, lat: m.lat, isPrinted }] : []
+  const measured = photos.filter(({ flag }) => isMeasurablePhoto(flag) && flag !== 'reject').map((m): Point => {
+    const isPrinted = heldLabel(m) !== undefined
+    return { kind: 'photo', id: m.id, lng: m.lng, lat: m.lat, isPrinted, isChosen: isPrinted || m.flag === 'pick-track' }
   })
   // One after the other: a photo and a sign could have the same id.
   const placed = [
-    placedChanges(chosen, old, now),
-    placedChanges(signs.map(({ id, lng, lat }) => ({ kind: 'sign', id, lng, lat, isPrinted: true })), old, now),
+    placedChanges(measured, old, now),
+    placedChanges(signs.map(({ id, lng, lat }) => ({ kind: 'sign', id, lng, lat, isChosen: true, isPrinted: true })), old, now),
   ]
   const photoNames = photoNameChanges(photos, noGpsPhotos, old, now)
   const start = setBreakNow(setBreak, old, now)

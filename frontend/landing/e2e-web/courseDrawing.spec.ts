@@ -72,7 +72,7 @@ test('a course is drawn, used, changed, taken back, exported and loaded again', 
     await expect(row(page, 'TP 3 → FP')).toBeVisible()
     for (const leg of ['TP 1 → TP 2', 'TP 2 → TP 3']) await chooseWay(page, leg, /^Rovně/)
     await button(page, 'Použít změnu').click()
-    await expect(question(page)).toContainText('TP 2 je teď TP 3')
+    await expect(question(page)).toContainText('TP 2 bude nově TP 3')
     await expect(question(page)).toContainText('Fotky zůstanou, kde jsou.')
     await button(question(page), 'Použít změnu').click()
     await expect(page.getByTestId('course-undo')).toBeVisible()
@@ -167,10 +167,61 @@ test('the page stays usable while the ways of a leg of 300 km are searched', asy
 })
 
 // 2026-12-31: messages covered one another on a phone, or left nothing of the map.
+/** Put photos and a sign beside the middle of a leg, as if they had been imported and placed there. */
+const putBesideLeg = (page: Page, id: string, leg: number, photos: readonly (string | null)[]) => page.evaluate(async ([competition, at, labels]) => {
+  let dir = await navigator.storage.getDirectory()
+  for (const part of ['competitions', competition as string, 'corridors']) dir = await dir.getDirectoryHandle(part)
+  const file = await dir.getFileHandle('session.json')
+  const stored = JSON.parse(await (await file.getFile()).text())
+  const [[aLng, aLat], [bLng, bLat]] = stored.drawing.legs[at as number].line
+  const place = { lng: (aLng + bLng) / 2, lat: (aLat + bLat) / 2 }
+  stored.markers = (labels as (string | null)[]).map((label, i) => ({ id: `m${i}`, photoId: `p${i}`, name: `IMG_20260614_10${i}.jpg`, ...place, ...(label && { label }) }))
+  stored.groundMarkers = [{ id: 's', ...place, type: 'LETTER_A' }]
+  const writing = await file.createWritable()
+  await writing.write(JSON.stringify(stored))
+  await writing.close()
+}, [id, leg, photos] as const)
+
+// Found by a walk through the app on 2026-12-31: the summary of a change spoke only of photos
+// with a label, and as if everything had already happened.
+test('the question before a change names every photo that will leave the corridor, and fits', async ({ page, context, baseURL }, testInfo) => {
+  test.setTimeout(180_000)
+  await prepare(context, baseURL!)
+  const id = await createCompetition(page)
+  await drawFourPoints(page)
+  for (const leg of ['SP → TP 1', 'TP 1 → TP 2', 'TP 2 → FP']) await chooseWay(page, leg, /^Rovně/)
+  await button(page, 'Použít trať').click()
+  await expect(photoMap(page)).toHaveText('Upravit trať')
+  await page.goto('/')
+  await putBesideLeg(page, id, 1, ['A', 'B', null, null, null])
+  await page.goto(`/map-corridors/?competitionId=${id}`)
+  await photoMap(page).click()
+  await expect(row(page, 'TP 1 → TP 2')).toBeVisible()
+
+  const point = map(page).locator('.maplibregl-marker').filter({ hasText: 'TP 2' }).first()
+  const box = (await point.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 10; i += 1) await page.mouse.move(box.x + box.width / 2 + 6 * i, box.y + box.height / 2 + 20 * i)
+  await page.mouse.up()
+  await button(page, 'Použít změnu').click()
+  await expect(question(page)).toContainText('Po změně bude 5 fotek mimo koridor: A, B; bez štítku v úseku TP 1 → TP 2 (3)')
+  await expect(question(page)).toContainText('Po změně bude 1 znak mimo koridor: Písmeno A')
+
+  for (const [width, height] of [[320, 568], [390, 844], [440, 956], [844, 390], [820, 1180], [1366, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width, height })
+    await expect(button(question(page), 'Použít změnu')).toBeInViewport({ ratio: 1 })
+    const wide = await question(page).evaluate((dialog) => [...dialog.querySelectorAll('*')].filter((one) => one.getBoundingClientRect().right > innerWidth || one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline' && !one.closest('svg')).map((one) => one.className))
+    expect(wide, `${width} x ${height}`).toEqual([])
+    expect(await overflow(page)).toBe(0)
+    await page.screenshot({ path: testInfo.outputPath(`${width}x${height}.png`) })
+  }
+})
+
 for (const [width, height] of [[320, 568], [568, 320], [390, 700]]) {
   test(`leaves the map in view beside its messages at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
     await prepare(context, baseURL!)
-    await context.route(/arcgisonline\.com/, (route) => route.abort())
+    await context.route(/arcgisonline\.com|api\.mapy\.com/, (route) => route.abort())
     await context.route('**/airspace.json', (route) => route.abort())
     const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`) })
     await page.setViewportSize({ width, height })
@@ -199,7 +250,7 @@ for (const [width, height] of [[320, 568], [568, 320], [390, 700]]) {
     expect(await overflow(page)).toBe(0)
     await shot('photo-map')
     // The missing tiles come by themselves when the network is back.
-    await context.unroute(/arcgisonline\.com/)
+    await context.unroute(/arcgisonline\.com|api\.mapy\.com/)
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await expect(page.getByText(/^Mapový podklad se nenačetl/)).toHaveCount(0)
   })

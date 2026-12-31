@@ -39,6 +39,7 @@ function expectAllFrom(engine: typeof import('../mapEngine'), parts: Record<stri
 beforeEach(() => {
   vi.resetModules()
   vi.stubEnv('VITE_MAPBOX_TOKEN', '')
+  vi.stubEnv('VITE_MAPYCZ_TOKEN', '')
 })
 
 afterEach(() => {
@@ -46,6 +47,21 @@ afterEach(() => {
   vi.doUnmock('../mapEngine/mapboxEngine')
   vi.restoreAllMocks()
   delete window.electronAPI
+})
+
+// 2026-12-31: the key was read after the first render, so every opening began with a screen of
+// tiles of the Esri map.
+describe('the key of Mapy.com', () => {
+  it('is known when the start is over, so that its map is the first one drawn', async () => {
+    vi.stubEnv('VITE_MAPYCZ_TOKEN', 'made-up')
+    const { providers } = await start()
+    expect(providers.isStyleAvailable('mapy-basic')).toBe(true)
+    expect(JSON.stringify(providers.getStyleForId('mapy-basic'))).toContain('made-up')
+  })
+  it('leaves the Esri map when there is none', async () => {
+    const { providers } = await start()
+    expect(providers.usableStyleId('mapy-basic')).toBe('esri-streets')
+  })
 })
 
 describe('the desktop app', () => {
@@ -63,8 +79,8 @@ describe('the desktop app', () => {
     expectAllFrom(engine, await import('react-map-gl/maplibre'))
     expect(typeof (engine.gl as unknown as { setWorkerUrl?: unknown }).setWorkerUrl).toBe('function')
     expect(providers.getMapboxAccessToken()).toBeUndefined()
-    // A competition saved with a Mapbox style falls back to Esri.
-    expect(providers.getStyleForId('mapbox-satellite')).toBe(providers.getStyleForId('esri-streets'))
+    // A competition saved with a Mapbox style falls back to Esri, a satellite map to a satellite map.
+    expect(providers.getStyleForId('mapbox-satellite')).toBe(providers.getStyleForId('esri-satellite'))
   })
 
   it('draws with Mapbox GL and offers its styles with a token', async () => {

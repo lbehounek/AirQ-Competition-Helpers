@@ -18,8 +18,9 @@
 > - **Map tokens:** the web build never has a Mapbox token. Since 2026-12-30 it may
 >   have a key of Mapy.com restricted to the web's addresses, from the variable
 >   `MAPYCZ_TOKEN_WEB`; the Windows release has its own from the secret
->   `MAPYCZ_TOKEN_WINDOWS`. Both builds work without one. The names in §4.5 and §7
->   were never used.
+>   `MAPYCZ_TOKEN_WINDOWS`. Both builds work without one, with the maps of Esri, but
+>   `deploy-web.sh live` stops without it (2026-12-31). As of 2026-12-31 the Windows secret
+>   does not exist, and its releases use Esri. The names in §4.5 and §7 were never used.
 > - **Hosting rewrites and cache headers** differ from §4.2 (2026-12-23): `assets/`
 >   is excluded from the rewrites, and the immutable cache rules are generated per
 >   build by `scripts/hosting-config.mjs`. The same holds for the map data of course
@@ -64,8 +65,8 @@ cheap, easy, and good for testing via preview channels.
    - PR opened/updated → preview channel, URL commented on PR
    - Merge to `main` → production channel
 5. Preserve desktop build entirely — no regressions to the `.exe` path.
-6. Separate Mapbox/Mapy tokens for desktop (unrestricted, baked into `.exe`)
-   and web (URL-restricted, in GH Actions secrets).
+6. Separate Mapbox/Mapy tokens for desktop (baked into `.exe`; that of Mapy.com restricted
+   to the User-Agent of the app, see §4.5) and web (URL-restricted, in GH Actions secrets).
 
 ## 3. Non-goals
 
@@ -268,7 +269,7 @@ Confirmed decision from chat review:
 |---|---|---|
 | `AirQ Desktop` (Mapbox) | Local `.env` → baked into `.exe` | Public scopes only (`styles:tiles`, `styles:read`, `fonts:read`, `datasets:read`), **no URL allowlist** |
 | `AirQ Web – Firebase` (Mapbox) | GH Actions secret | Same scopes + URL-restricted to `*.web.app`, `*.firebaseapp.com`, + custom domain |
-| `AirQ Desktop` (Mapy.com) | Local `.env` | Unrestricted, IP rate-limit only |
+| `AirQ Desktop` (Mapy.com) | Secret `MAPYCZ_TOKEN_WINDOWS` of the repository → baked into the released `.exe` | Map tiles only, and only with the User-Agent that the app sends (corrected 2026-12-31; until then this said "unrestricted"). The setup and the replacing of a key: `.claude/skills/web-deploy/SKILL.md`, "Map keys" |
 | `AirQ Web – Firebase` (Mapy.com) | GH Actions secret | Domain-restricted to Firebase hosts |
 
 Rationale: the desktop `.exe` cannot use URL restriction because Electron
