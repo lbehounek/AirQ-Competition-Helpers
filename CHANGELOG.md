@@ -23,6 +23,20 @@ new desktop release.
   OpenStreetMap is printed with a course that goes along roads or rivers.
 - **A route file asks before it replaces** a course drawn in the app or an unfinished drawing.
   A replaced course can be brought back until the page is closed.
+- **Course and photos on a phone:** a photo, a ground marker or a point opens as a sheet over
+  everything, and **Back to the list** returns to the same place in the photo list. A photo
+  without GPS, a photo place and a ground marker are placed with a cross in the middle of the
+  map and **Place here**. Held sideways, the tools are one row and the list stands beside the
+  map. Buttons are large enough for a finger, and a photo is renamed in a window of its own.
+- **Course and photos:** one window at a time, always whole on the screen, closed with Esc or
+  with a click on the map. The names of the points look as they do while drawing.
+- **Show the whole course** is a button on the map with the photos too. After an import the map
+  shows the course with the photos, and the message says how many are on the map and how many
+  have no GPS.
+- **Warnings about a course** are one line with the details on demand.
+- **Airspace** chosen on the map with the photos is remembered.
+- **The tour of Course and photos** is shorter, points only at what is on the screen and speaks
+  about tapping on a touch screen.
 - **One bar in both tools:** competition › Course and photos › Photo Editor, then the
   save state, language and help. It replaces two different headers. The competition
   name is now visible in Course and photos too, and the language can be switched in
@@ -83,6 +97,12 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Course and photos:** the end of the course stayed under the photo list or outside the
+  screen, because the map did not count with what lies over it and stopped half way when its
+  size changed.
+- **Course and photos:** a photo without GPS still counted as not placed until its kind was
+  chosen.
+- **On a phone** the credits of the map no longer cover the logo of its maker.
 - **Print Map** shows that the map is being prepared and cannot be started twice.
 - **A map opened without the internet** loads as soon as the connection is back, or with "Try
   again". The Windows app with a Mapbox token now also says when its map did not load.

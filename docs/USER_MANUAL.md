@@ -158,6 +158,11 @@ course the app cannot follow the drawn legs and takes each one as a straight lin
 says so above the map; a photo beside a curved leg may then be measured from the wrong
 turning point.
 
+Warnings about the course are one line above the map. **Details** shows all of them.
+
+**Show the whole course** in the left upper corner of the map shows the course and the photos
+around it at once. Beside it you turn on **Airspace**, the same as while drawing.
+
 The top bar shows whether your changes are **saved**. Going to the start page or the editor
 waits for the last save.
 
@@ -166,11 +171,14 @@ waits for the last save.
 Drag a batch of **JPG/PNG** photos onto the same dropzone (routing is by file
 type — no mode toggle):
 
-- Photos **with GPS EXIF** drop as grey dots at their capture location; the map
-  fits-bounds to show them all. A progress indicator appears for large batches.
+- Photos **with GPS EXIF** drop as grey dots at their capture location, and the map
+  shows the course together with them. A progress indicator appears for large batches. The
+  message then says how many photos are on the map and how many have no GPS.
 - Photos **without GPS** collect in a **"No GPS" tray** at the edge of the map.
-  Drag each onto its real location to place it (or click a tray row to drop a
+  Drag each onto its real location to place it (or click its row in the list to drop a
   provisional pin you then move).
+  **On a phone or tablet** tap the photo, move the map under the cross and choose **Place
+  here**. A photo place and a ground marker from the bar above the map are placed the same way.
 
 Re-importing the same file is skipped automatically (content-hash dedup), so you
 can safely re-drop a folder without creating duplicates.
@@ -181,7 +189,10 @@ see [Troubleshooting](#6-troubleshooting).
 
 ### 3.3 Decide on each photo
 
-Click a photo's dot (or its row in the right-side list) to open its popup:
+Click a photo's dot (or its row in the right-side list) to open its window. On a phone it is
+at the bottom over the full width, and **Back to the list** returns to the photo list. Only one
+window is open at a time; the cross, Esc or a click elsewhere on the map closes it, and the
+changes made in it are already saved.
 
 | Action | Meaning |
 |---|---|
@@ -191,7 +202,7 @@ Click a photo's dot (or its row in the right-side list) to open its popup:
 | **Rejected** | Discard — not sent to the editor. Its label is released for another photo and it has no line in the answer sheet. |
 | **Label (A, B, …)** | Assign the answer-sheet label for scoring. Labels are assigned only here; the editor takes them over. A rejected photo cannot have one. |
 
-- **Double-click** the thumbnail for a full-resolution preview.
+- **Double-click** a photo, or click the picture in its window, for a full-resolution preview.
 - **Move the subject pin**: drag the dot to the actual subject if the capture
   point isn't where the feature is.
 - **Compare variants**: Ctrl/Cmd-click (or Shift-click a range) several photos
@@ -208,6 +219,8 @@ selected**, **Neutral**, **Rejected**, **No GPS**. You can:
 - **Drag a row between the two pick groups** to re-flag turning ↔ track.
 - **Rename** a photo (pencil) to a workflow name like `TP1` — the custom name
   follows it into the editor without touching the original filename.
+  On a phone, renaming and deleting are under the three dots of the row and in the window of
+  the photo.
 - **Delete** a photo from the competition (✕). If the Photo Editor has it on a sheet, it
   stays there with its picture, but it has no label from the map any more. If it only
   waits in Candidates, it disappears from there too; a photo you put there yourself from
@@ -543,7 +556,7 @@ browser may delete its data after some time, the file stays with you.
 | Map background is blank | Check the internet connection. When it is back, the map loads by itself, or press **Try again**. The ESRI maps need nothing else. If you have set a **Mapbox token**, it may be wrong or expired, and then not even the ESRI map is drawn: open **Settings → Mapbox Token**, enter a valid token or clear the field, save it and press **Load again** above the map. |
 | "The map could not be printed: the graphics card did not keep up" | No file was saved, because it would be blank. Close other demanding programs and print the map again. |
 | "HEIC format from an iPhone" | The tools cannot open HEIC. On the iPhone set **Settings › Camera › Formats › Most Compatible**, then new photos are JPG. For photos you already have, export them as JPG and add them again. |
-| A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map to place it, then re-send. |
+| A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map (on a phone tap it) to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |
 | The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right set in the editor. In both cases check the order inside the set in the editor: labels go by position. See [3.6](#36-choose-where-the-sheets-split-rally). |
