@@ -401,7 +401,7 @@ describe('map data that do not come', () => {
     expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull()
     onDraft.mockResolvedValueOnce(false)
     press('Uložit a načíst znovu')
-    expect(await screen.findByText(/^Práci se nepodařilo uložit/)).toBeVisible()
+    expect(await screen.findByText(/^Stránka se znovu nenačetla: práci se nepodařilo uložit/)).toBeVisible()
     expect(reload).not.toHaveBeenCalled()
     press('Uložit a načíst znovu')
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
