@@ -4,6 +4,12 @@ export type LngLat = readonly [lng: number, lat: number]
 
 const SCALE = 100_000
 const METRES_PER_DEGREE = 111_195
+/**
+ * The latitude all distances of the search are measured at, the middle of the Czech Republic
+ * (48.55 to 51.06). One for all of them and not that of the first tile: tiles come in any order
+ * and stay for the legs searched later, so the same leg got another way each time (2027-01-01).
+ */
+const LATITUDE = 49.8
 /** Edges are found by position in cells of this size, about 1.4 x 2.2 km. */
 const CELL = 2000
 
@@ -14,9 +20,10 @@ export interface Snap { edge: number; segment: number; x: number; y: number; alo
 /**
  * The lines of one layer as a graph. Tiles are added as they arrive.
  *
- * Distances are planar around the latitude of the first tile. Over one course (100 km)
- * that is within a few tenths of a percent, far below what the choice of a way needs; the
- * length shown to the user is measured on the sphere (legOptions.ts).
+ * Distances are planar, at LATITUDE. At the northern and southern border of the country those
+ * to the east are up to 2.6 % off. That is far below what the choice of a way needs, and it is
+ * the same for every way compared; what the user sees is measured on the sphere (distance.ts).
+ * A country at another latitude needs another one.
  */
 export class Network {
   readonly edges: Edge[] = []
@@ -27,12 +34,11 @@ export class Network {
   readonly at: number[][] = []
   private readonly nodes = new Map<number, number>()
   private readonly cells = new Map<string, number[]>()
-  private kx = 0
+  private readonly kx = (METRES_PER_DEGREE / SCALE) * Math.cos(LATITUDE * (Math.PI / 180))
   private readonly ky = METRES_PER_DEGREE / SCALE
 
   add(tile: readonly TileEdge[]) {
     for (const { kind, points } of tile) {
-      this.kx ||= this.ky * Math.cos((points[1] / SCALE) * (Math.PI / 180))
       const index = this.edges.length
       const last = points.length - 2
       const edge: Edge = { a: this.node(points[0], points[1]), b: this.node(points[last], points[last + 1]), kind, points, lengthM: 0 }
@@ -64,7 +70,6 @@ export class Network {
    * Several, because the nearest line may be a blind alley and the next one the right way.
    */
   nearest(place: LngLat, limitM: number, count: number): Snap[] {
-    if (!this.kx) return []
     const px = place[0] * SCALE, py = place[1] * SCALE
     const cx = Math.floor(px / CELL), cy = Math.floor(py / CELL)
     const rx = Math.ceil(limitM / this.kx / CELL), ry = Math.ceil(limitM / this.ky / CELL)
