@@ -20,9 +20,19 @@ class MemoryFile {
   content: Blob = new Blob([]);
   /** When set, `getFile()` rejects with it: the file exists but cannot be read. */
   readError: Error | null = null;
+  /**
+   * This many reads of the content fail as in Chromium while another tab swaps it: the file
+   * is there and opens, and its content is gone. `Infinity` for a swap that never ends.
+   */
+  swapsLeft = 0;
 
   async getFile(): Promise<Blob> {
     if (this.readError) throw this.readError;
+    if (this.swapsLeft > 0) {
+      this.swapsLeft--;
+      const gone = async () => { throw domError('NotFoundError', 'The file changed while it was being read'); };
+      return Object.assign(new Blob([]), { text: gone, arrayBuffer: gone });
+    }
     return this.content;
   }
 
@@ -102,9 +112,16 @@ export class MemoryDirectory {
   }
 }
 
-/** Make `navigator.storage` serve this file system. Returns a function that undoes it. */
-export function installOpfs(getDirectory: () => Promise<MemoryDirectory>): () => void {
+/**
+ * Make `navigator.storage` serve this file system, in a browser that can write files
+ * (`canWrite: false`: Safari before 26). Returns a function that undoes it.
+ */
+export function installOpfs(getDirectory: () => Promise<MemoryDirectory>, { canWrite = true } = {}): () => void {
   const original = Object.getOwnPropertyDescriptor(navigator, 'storage');
+  const handleClass = Object.getOwnPropertyDescriptor(globalThis, 'FileSystemFileHandle');
+  Object.defineProperty(globalThis, 'FileSystemFileHandle', {
+    configurable: true, writable: true, value: canWrite ? class { createWritable() {} } : class {},
+  });
   Object.defineProperty(navigator, 'storage', {
     configurable: true,
     value: { getDirectory, estimate: async () => ({ usage: 0, quota: 1 }) },
@@ -112,5 +129,7 @@ export function installOpfs(getDirectory: () => Promise<MemoryDirectory>): () =>
   return () => {
     if (original) Object.defineProperty(navigator, 'storage', original);
     else Reflect.deleteProperty(navigator, 'storage');
+    if (handleClass) Object.defineProperty(globalThis, 'FileSystemFileHandle', handleClass);
+    else Reflect.deleteProperty(globalThis, 'FileSystemFileHandle');
   };
 }

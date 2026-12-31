@@ -231,5 +231,7 @@ test('the page script never asks the session storage, and the notice fits a phon
     }
   }
   await expect.poll(() => reports.length).toBeGreaterThanOrEqual(4)
-  expect(asked).toEqual([])
+  // The start page itself looks for the competition opened in this tab, see
+  // `competitions/src/openedHere.ts`. That one key is ours; the script may ask for none.
+  expect(asked.filter((key) => key !== 'airq-opened-competition')).toEqual([])
 })

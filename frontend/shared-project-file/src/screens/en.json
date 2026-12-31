@@ -106,6 +106,7 @@
     "finishing": "Finishing…"
   },
   "openFailed": {
+    "busy": "Another tab with this app is holding the list of competitions. Close the other tabs and try again.",
     "nothingChanged": "Your saved competitions have not changed.",
     "leftovers": "Some unfinished data could not be deleted. We will try again when the start page opens next time.",
     "not-a-project": {

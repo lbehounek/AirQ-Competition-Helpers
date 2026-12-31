@@ -257,6 +257,21 @@ describe('an unreadable session.json (STO-01, LMC-07, PAR-MC-06, SEC-02, ARC-01)
     await markersAreLoaded()
   })
 
+  // 2026-12-31: for a moment it looked missing, and an empty map was written over it.
+  it.each([['for a moment', 2], ['for good', Infinity]])('is not replaced while another tab swaps it %s', async (_how, swaps) => {
+    const handle = await opfs.putText(SESSION, JSON.stringify(storedSession()))
+    handle.swapsLeft = swaps
+    await openMap()
+    if (swaps === Infinity) {
+      await screen.findByText('Data soutěže se nepodařilo načíst')
+      handle.swapsLeft = 0
+      expect((await readJson(SESSION)).markers).toHaveLength(1)
+      await click(/Zkusit znovu/)
+    }
+    await markersAreLoaded()
+    expect((await readJson(SESSION)).markers).toHaveLength(1)
+  })
+
   it('reports a storage that does not open, instead of showing an empty map', async () => {
     storageError = new DOMException('Denied', 'SecurityError')
     await openMap()

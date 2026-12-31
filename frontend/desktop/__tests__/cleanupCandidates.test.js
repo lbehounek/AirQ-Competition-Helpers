@@ -44,7 +44,6 @@ describe('findCleanupCandidates (desktop, real files)', () => {
 
   it('uses the route file for the last change and the photo folder for the count', async () => {
     write('route-edited/corridors/session.json', JSON.stringify({ updatedAt: daysAgo(2) }));
-    write('stale/corridors/session.json', '{ truncated');
     write('stale/photos/a');
     write('stale/photos/b');
     write('stale/photos/thumbs/a.jpg');
@@ -58,6 +57,18 @@ describe('findCleanupCandidates (desktop, real files)', () => {
       ['stale', 2],
       ['no-folder', 3],
     ]);
+  });
+
+  // 2026-12-31: the date of the list stood in for a map that could not be read, so a
+  // competition worked on yesterday could be offered for deletion.
+  it.each([
+    ['damaged', () => write('worked-on/corridors/session.json', '{ truncated')],
+    ['locked', () => fs.mkdirSync(path.join(competitionsDir, 'worked-on/corridors/session.json'), { recursive: true })],
+  ])('spares a competition whose map is %s', async (_kind, make) => {
+    make();
+    const index = { competitions: [entry('worked-on', 60, 50), entry('stale', 60, 50)], activeCompetitionId: null, version: 1 };
+    const result = await desktopRule.findCleanupCandidates(index, competitionsDir, { now: NOW_MS });
+    expect(result.map((c) => c.competition.id)).toEqual(['stale']);
   });
 
   // 2026-12-29: "Photos: 0" was shown for a competition whose folder could not be read.

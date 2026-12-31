@@ -226,6 +226,29 @@ new desktop release.
 
 *Everything else*
 
+- **Web version, list of competitions:** another tab that hung no longer keeps you out. The
+  list is shown at once and any competition can be opened. A change that has to wait for the
+  other tab says so after a while.
+- **Web version:** when the list cannot be loaded, the page says why and what helps: another
+  tab is in the way, or the browser does not allow storage (typically a private window). A
+  small line with the technical name of the error can be sent to us.
+- **Web version, iPhone and iPad:** before system version 26 the browser cannot store
+  competitions. The page now says so and advises an update of the system or a computer; it used
+  to say only that the list could not be loaded. The browser versions in this message were
+  wrong and are corrected: Chrome and Edge 111, Firefox 114, Safari 26.
+- **Web version, two tabs:** a file that another tab was just saving could look missing for a
+  moment. In rare cases a finished competition opened from a file was then emptied, or an empty
+  map was saved over the real one. Such a file is now read again, and nothing is deleted or
+  replaced until it is certain.
+- **Start page:** an older competition opened while another tab held the list stays the open
+  one on the way back from a tool, and after another competition is deleted. Another one used
+  to be shown in its place.
+- **Start page:** when the browser refuses its storage, the message now also says that the
+  saved data was not changed, and what to do in a normal window.
+- **Clean-up:** a competition whose map cannot be read is no longer suggested for deletion by
+  the older date in the list.
+- **Start page:** one competition with unreadable progress or dates, or a clean-up that does
+  not finish, no longer hides the whole list.
 - **Web version:** after the discipline was changed on the start page, a tool started from an
   older address, for example a bookmark, still worked by the old one: other labels, sheets and
   corridors. It now starts with the discipline set on the start page. The same goes for the
