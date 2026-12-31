@@ -9,15 +9,18 @@ import RemoveIcon from '@mui/icons-material/Remove'
 import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap'
 import { movePoint, OSM_CREDIT, pointNames, type Airspace, type CourseDrawing, type LegOption, type LngLat } from '@airq/shared-route-network'
 import { MapCredits } from '../components/MapCredits'
-import { getMapboxAccessToken, getStyleForId, labelOptions, type MapStyleId } from '../config/mapProviders'
+import type { Notice } from '../components/notices'
+import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
+import { creditHtml } from '../map/creditHtml'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
 import { MarkerDragHandle } from '../map/MarkerDragHandle'
 import { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
 import { AirspaceLayers } from './airspace/AirspaceLayers'
 import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type PlacedPhoto } from './courseFeatures'
-import { MapNotice, MapNotices } from './MapNotice'
+import { baseMapNotices } from './baseMapNotices'
+import { MapNotices } from './MapNotice'
 import { MAP_ROOM, SMALL_MAP, SMALL_MAP_PX, TINY_MAP } from './layout'
 import { useTexts } from './texts'
 
@@ -25,6 +28,7 @@ import { useTexts } from './texts'
 export const TOUCH = '@media (pointer: coarse)'
 /** The whole of Czechia, for a competition without anything on the map yet. */
 const START = { longitude: 15.4, latitude: 49.85, zoom: 6.6 }
+const OSM_LINK = creditHtml(OSM_CREDIT)
 /** Room for the tools above and below what is brought into view. It has to leave some of a map 180 px high. */
 const PADDING = { top: 58, bottom: 66, left: 40, right: 40 }
 /** A click this near to a leg means the leg, in pixels. */
@@ -71,7 +75,7 @@ interface Props {
   onMove: (id: string, at: LngLat) => void
   onInsert: (at: LngLat) => void
   /** Notices that belong over the map. */
-  notices: ReactNode
+  notices: readonly Notice[]
   /** Tools of the map in its corner, such as the choice of the base map. */
   tools?: ReactNode
 }
@@ -91,8 +95,8 @@ export function CourseMap({
   const [map, setMap] = useState<MapRef | null>(null)
   const takeMap = useCallback((made: MapRef | null) => { mapRef.current = made; setMap(made) }, [])
   const { activeDrag, controller } = useEdgePanDrag(mapRef)
-  const { events, trouble, dismiss } = useBaseMapWatch()
   const style = getStyleForId(mapStyleId)
+  const baseMap = useBaseMapWatch(mapRef, style), { events } = baseMap
   // What the library says to screen readers; each of the two knows some of the names only.
   const words: Record<string, string> = { 'Map.Title': t('map.label'), 'Marker.Title': t('map.marker'), 'AttributionControl.ToggleAttribution': t('map.credits') }
 
@@ -190,7 +194,7 @@ export function CourseMap({
       <MapGL
         ref={takeMap} mapStyle={style} mapboxAccessToken={getMapboxAccessToken() || undefined}
         // Mapbox GL reads this one, and its type is the only thing about it both wrappers do not share.
-        {...labelOptions(style) as object}
+        {...LABEL_OPTIONS as object}
         initialViewState={startBounds
           ? { bounds: startBounds as [[number, number], [number, number]], fitBoundsOptions: { padding: PADDING, maxZoom: 12 } } : START}
         style={{ width: '100%', height: '100%' }}
@@ -208,7 +212,7 @@ export function CourseMap({
         <Source id="course-offers" type="geojson" data={offers}>
           <Layer id="course-offers-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.5, 'line-dasharray': [1, 1.6] }} />
         </Source>
-        <Source id="course" type="geojson" data={lines} attribution={OSM_CREDIT}>
+        <Source id="course" type="geojson" data={lines} attribution={OSM_LINK}>
           <Layer id="course-casing" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': ['case', ['get', 'selected'], '#ffd54f', '#fff'], 'line-width': ['case', ['get', 'selected'], 12, 8] }} />
           <Layer id="course-line" type="line" filter={['==', ['get', 'look'], 'corridor']} layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
           {/* Dashed as in the files of the organisers: a leg without a corridor. */}
@@ -293,11 +297,7 @@ export function CourseMap({
           {t('map.addHere')}
         </Button>
       )}
-      <MapNotices>
-        {notices}
-        {trouble === 'replaced' && <MapNotice severity="info" onClose={dismiss}>{t('map.replaced')}</MapNotice>}
-        {trouble === 'blank' && <MapNotice severity="warning">{t('map.blank')}</MapNotice>}
-      </MapNotices>
+      <MapNotices notices={[...notices, ...baseMapNotices(baseMap, { replaced: t('map.replaced'), blank: t('map.blank'), retry: t('data.retry'), retrying: t('map.retrying') })]} />
     </Box>
   )
 }

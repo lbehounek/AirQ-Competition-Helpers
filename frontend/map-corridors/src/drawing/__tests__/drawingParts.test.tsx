@@ -4,6 +4,7 @@ import { appendPoint, distanceM, EMPTY_DRAWING, movePoint, type LngLat } from '@
 import { I18nProvider } from '../../contexts/I18nContext'
 import { createDrawingStore } from '../drawingStore'
 import { boundsOf, legFeatures, middleOf, photoFeatures } from '../courseFeatures'
+import { createLegSearcher } from '../legSearcher'
 import { createLegWorker } from '../legWorker'
 import { drawingLocales } from '../texts'
 import { OPENING_TEXTS } from '../openingTexts'
@@ -69,7 +70,7 @@ describe('the worker', () => {
 
   it('first finds what the drawing waits for, then the offers, and asks for each file once', async () => {
     const network = smallNetwork(), store = createDrawingStore(through([A, B, C], { 0: water }))
-    const worker = createLegWorker(store, network.read)
+    const worker = createLegWorker(store, createLegSearcher(network.read))
     worker.want([{ from: B, to: C }])
     expect(network.read).not.toHaveBeenCalled()
     worker.start()
@@ -83,7 +84,7 @@ describe('the worker', () => {
   })
   it('does nothing more once it is stopped', async () => {
     const network = smallNetwork(), store = createDrawingStore(through([A, B, C], { 0: water }))
-    const worker = createLegWorker(store, network.read)
+    const worker = createLegWorker(store, createLegSearcher(network.read))
     network.hold()
     worker.start()
     worker.stop()
@@ -97,7 +98,7 @@ describe('the worker', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const network = smallNetwork(), store = createDrawingStore(through([A, B, C], { 0: water }))
     network.files['water/75_250.bin'] = 'nonsense'
-    const worker = createLegWorker(store, network.read)
+    const worker = createLegWorker(store, createLegSearcher(network.read))
     worker.start()
     await waitFor(() => expect(store.get().present.legs[0].state).toBe('noData'))
     expect(worker.failure()).toBe('damaged')

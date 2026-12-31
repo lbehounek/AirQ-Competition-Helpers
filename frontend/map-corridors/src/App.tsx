@@ -54,11 +54,10 @@ import { DrawingMode } from './drawing'
 import { isMarkerVisibleOnMap } from './map/photoLayers/markerVisibility'
 import { MapTools } from './components/MapTools'
 import { CourseChangeDialog } from './components/CourseChangeDialog'
-import { CourseUndoNotice, DraftNotice } from './components/CourseNotices'
 import { EmptyMap } from './components/EmptyMap'
 import { ImportProgressBar } from './components/ImportProgressBar'
 import { MessageSnackbar, type AppMessage } from './components/MessageSnackbar'
-import { RouteMessages } from './components/RouteMessages'
+import { MapBanners } from './components/MapBanners'
 import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
 import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
@@ -693,25 +692,21 @@ function App({ recordedDiscipline = null }: AppProps) {
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
         )}
         <MapTokenNotice onSave={saveEverything} busy={importProgress !== null || routeLoading !== null} />
-        <RouteMessages
+        <MapBanners
           loading={question ? null : routeLoading}
           notice={routeNotice}
           onCloseNotice={() => setRouteNotice(null)}
-          // About the stored course, which the drawing is just changing.
+          // These are about the stored course, which the drawing is just changing.
           warnings={drawing ? [] : courseWarnings}
           onCloseWarnings={dismissWarnings}
+          undo={undo && !drawing ? { kind: undo.kind, onTakeBack: handleTakeBack, onClose: dismissUndo } : null}
+          draft={session?.drawingDraft && !drawing ? {
+            kind: draftIsOutdated ? 'outdated' : session.geojson ? 'change' : 'new',
+            disabled: isLoading,
+            onContinue: openDrawing,
+            onDiscard: () => { void saveDrawingDraft(null) },
+          } : null}
         />
-        {undo && !drawing && (
-          <CourseUndoNotice kind={undo.kind} onTakeBack={handleTakeBack} onClose={dismissUndo} />
-        )}
-        {session?.drawingDraft && !drawing && (
-          <DraftNotice
-            kind={draftIsOutdated ? 'outdated' : session.geojson ? 'change' : 'new'}
-            disabled={isLoading}
-            onContinue={openDrawing}
-            onDiscard={() => { void saveDrawingDraft(null) }}
-          />
-        )}
         <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw', position: 'relative' }}>
           {importProgress && importProgress.total > 0 && <ImportProgressBar progress={importProgress} />}
           <Box

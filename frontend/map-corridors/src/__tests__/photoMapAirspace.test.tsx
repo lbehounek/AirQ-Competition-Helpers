@@ -10,12 +10,17 @@ vi.mock('../mapEngine', async () => (await import('../drawing/__tests__/support/
 const network = vi.hoisted(() => ({ read: null as ((path: string) => Promise<ArrayBuffer>) | null }))
 vi.mock('../drawing/courseData', () => ({ readCourseData: (path: string) => network.read!(path) }))
 
+import { createNoticeBoard } from '../components/notices'
+import { MapNotices } from '../drawing/MapNotice'
 import { PhotoMapAirspace } from '../map/PhotoMapAirspace'
 import { I18nProvider } from '../contexts/I18nContext'
 
 const map = { hasImage: () => false, addImage: vi.fn(), setMissingStyleImageResolver: vi.fn(), on: vi.fn(), off: vi.fn() } as never
 const onReload = vi.fn()
-const open = (loaded = true) => render(<I18nProvider><PhotoMapAirspace map={loaded ? map : null} onReload={onReload} /></I18nProvider>)
+const open = (loaded = true) => {
+  const board = createNoticeBoard()
+  render(<I18nProvider><PhotoMapAirspace map={loaded ? map : null} onReload={onReload} board={board} /><MapNotices place="top" notices={[]} board={board} /></I18nProvider>)
+}
 const button = () => screen.getByRole('button', { name: 'Letecké prostory' })
 const shown = () => (fakeMap.sources.airspace as { features: unknown[] } | undefined)?.features.length
 
@@ -38,6 +43,17 @@ describe('airspace on the photo map', () => {
   it('waits for the map', () => {
     open(false)
     expect(button()).toBeDisabled()
+  })
+
+  // 2026-12-31: while the areas were on their way, the map looked like one without any.
+  it('says that it is being loaded until it is drawn', async () => {
+    files.hold({ airspace: true })
+    open()
+    fireEvent.click(button())
+    expect(await screen.findByText('Načítám letecké prostory…', {}, { timeout: 10_000 })).toBeVisible()
+    files.release()
+    await waitFor(() => expect(screen.queryByText('Načítám letecké prostory…')).toBeNull())
+    expect(shown()).toBe(1)
   })
 
   it('says that it is missing, and after an update of the app loads the page anew', async () => {

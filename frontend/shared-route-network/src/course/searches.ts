@@ -1,6 +1,6 @@
 import type { LegOption } from '../legOptions.ts'
 import type { LngLat } from '../network.ts'
-import { chooseWay } from './edit.ts'
+import { foundWay } from './edit.ts'
 import { samePlace } from './line.ts'
 import type { CourseDrawing, DrawnLeg, Followed } from './types.ts'
 
@@ -47,9 +47,9 @@ export function answerSearch(drawing: CourseDrawing, { along, from, to }: LegSea
   const at = legs.findIndex(isAsked)
   if (at < 0) return drawing
   const withState = (now: DrawnLeg): CourseDrawing => ({ ...drawing, legs: legs.map((leg, i) => (i === at ? now : leg)) })
-  const { line, scenic, state } = legs[at]
-  if (answer === 'noData') return state === 'noData' ? drawing : withState({ along, state: 'noData', scenic, line })
-  if (!answer.way) return { ...withState({ along, state: 'lost', scenic: false, line }), dataVersion: answer.dataVersion }
+  const { line, scenic, state, chosen } = legs[at], decided = chosen && { chosen }
+  if (answer === 'noData') return state === 'noData' ? drawing : withState({ along, state: 'noData', scenic, line, ...decided })
+  if (!answer.way) return { ...withState({ along, state: 'lost', scenic: false, line, ...decided }), dataVersion: answer.dataVersion }
   // Named again: an answer about another way must not change what the user chose.
-  return chooseWay(drawing, at, { along, points: answer.way.points }, answer.dataVersion)
+  return foundWay(drawing, at, { along, points: answer.way.points }, answer.dataVersion)
 }

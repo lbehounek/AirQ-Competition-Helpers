@@ -61,6 +61,7 @@ test('a course is drawn, used, changed, taken back, exported and loaded again', 
     await drawFourPoints(page)
     await chooseWay(page, 'SP → TP 1', /^Silnice/)
     await expect(row(page, 'SP → TP 1')).toContainText('Bez koridoru')
+    await expect(map(page).locator('a[href="https://www.openstreetmap.org/copyright"]')).toHaveText('© OpenStreetMap contributors')
     await expect.poll(async () => (await session(page, id)).drawingDraft?.legs[0].along).toBe('road')
   })
 
@@ -160,5 +161,74 @@ for (const width of [390, 320]) {
     await button(page, 'Použít trať').click()
     await expect(photoMap(page)).toHaveText('Upravit trať')
     expect(await overflow(page)).toBe(0)
+  })
+}
+
+// 2026-12-31: the search ran in the page itself, which stood still for seconds with a long leg.
+test('the page stays usable while the ways of a leg of 300 km are searched', async ({ page, context, baseURL }) => {
+  await prepare(context, baseURL!)
+  await createCompetition(page)
+  await button(page.getByTestId('empty-map'), 'Nakreslit trať').click()
+  await map(page).locator('canvas').waitFor()
+  await clickMap(page, 0.17, 0.5)
+  // The longest time the page did not get to anything else.
+  await page.evaluate(() => {
+    const seen = window as unknown as { longestPause: number }
+    let last = performance.now()
+    seen.longestPause = 0
+    setInterval(() => {
+      const now = performance.now()
+      seen.longestPause = Math.max(seen.longestPause, now - last)
+      last = now
+    }, 20)
+  })
+  const start = Date.now()
+  await clickMap(page, 0.83, 0.5)
+  const ways = page.getByRole('group', { name: 'Kudy povede úsek SP → FP' })
+  await expect(ways.getByText('Hledám cesty…')).toBeVisible()
+  expect(page.workers().some((worker) => worker.url().includes('/legSearch.worker-'))).toBe(true)
+  await expect(ways.getByRole('button', { name: /^Kombinace/ })).toBeVisible({ timeout: 60_000 })
+  const pause = await page.evaluate(() => (window as unknown as { longestPause: number }).longestPause)
+  console.log(`searched in ${Date.now() - start} ms, longest pause of the page ${Math.round(pause)} ms`)
+  // The combination alone takes about 3 s and cannot be interrupted.
+  expect(pause).toBeLessThan(1500)
+})
+
+// 2026-12-31: messages covered one another on a phone, or left nothing of the map.
+for (const [width, height] of [[320, 568], [568, 320], [390, 700]]) {
+  test(`leaves the map in view beside its messages at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
+    await prepare(context, baseURL!)
+    await context.route(/arcgisonline\.com/, (route) => route.abort())
+    await context.route('**/airspace.json', (route) => route.abort())
+    const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`) })
+    await page.setViewportSize({ width, height })
+    await createCompetition(page)
+    await button(page.getByTestId('empty-map'), 'Nakreslit trať').click()
+    await map(page).locator('canvas').waitFor()
+    await clickMap(page, 0.4, 0.45) // clear of the tools and of the messages
+    const stack = page.getByTestId('notice-stack')
+    await expect(stack).toBeVisible()
+    await expect(stack).toHaveText(/Letecké prostory se nezobrazují.*Zobrazit \(2\)/)
+    const room = (await map(page).boundingBox())!
+    expect((await stack.boundingBox())!.height).toBeLessThan(room.height * 0.35)
+    await shot('one-line')
+    await button(stack, /^Zobrazit/).click()
+    await expect(stack).toContainText('Mapový podklad se nenačetl')
+    const opened = (await stack.boundingBox())!
+    expect(opened.y).toBeGreaterThanOrEqual(room.y)
+    expect(opened.y + opened.height).toBeLessThanOrEqual(room.y + room.height)
+    expect(await overflow(page)).toBe(0)
+    await shot('opened')
+    await button(page, 'Zavřít').first().click()
+    await expect(photoMap(page)).toBeVisible()
+    const mapBox = (await page.locator('.maplibregl-map').boundingBox())!
+    // The bars of the app alone take 147 px of a phone held sideways.
+    expect(mapBox.height).toBeGreaterThan(height * 0.4)
+    expect(await overflow(page)).toBe(0)
+    await shot('photo-map')
+    // The missing tiles come by themselves when the network is back.
+    await context.unroute(/arcgisonline\.com/)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(page.getByText(/^Mapový podklad se nenačetl/)).toHaveCount(0)
   })
 }

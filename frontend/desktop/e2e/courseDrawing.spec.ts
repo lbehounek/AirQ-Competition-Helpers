@@ -23,6 +23,8 @@ test('offline: a course along a road is drawn, used and still there after a rest
   await expect(page.getByText(/^Mapový podklad se nenačetl/)).toBeVisible();
   await chooseWay(page, 'SP → TP 1', /^Silnice/);
   await expect(row(page, 'SP → TP 1')).toContainText('Bez koridoru');
+  // The search runs beside the page here, too (2026-12-31).
+  expect(page.workers().some((worker) => /^app:.*\/legSearch\.worker-/.test(worker.url()))).toBe(true);
   // Airspace comes from the disk as well: nothing says that it is missing.
   await button(page, 'Letecké prostory').click();
   await expect(page.getByRole('dialog', { name: 'Letecké prostory' })).toContainText(/Letecké prostory k \d/);

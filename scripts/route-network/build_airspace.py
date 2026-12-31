@@ -63,6 +63,20 @@ def words(limit):
     return f"{limit['value']} ft" + (' AGL' if DATUM[limit['referenceDatum']] == 'GND' else '')
 
 
+def outline(item):
+    """The outline of an area as [longitude, latitude] places; a metre is enough, and the file is a third of the size.
+
+    Stops the build for anything but one ring. The app knows no holes, and an area drawn
+    without its hole would forbid a place where flying is allowed (2026-12-31).
+    """
+    geometry = item['geometry']
+    if geometry['type'] != 'Polygon':
+        raise SystemExit(f"{item['name']}: a {geometry['type']} is not handled")
+    if len(geometry['coordinates']) != 1:
+        raise SystemExit(f"{item['name']}: an area of {len(geometry['coordinates'])} rings is not handled")
+    return [[round(x, 5), round(y, 5)] for x, y in geometry['coordinates'][0]]
+
+
 def main(country, target):
     areas, unknown = [], {}
     for item in fetch(country, os.environ['OPENAIP_API_KEY']):
@@ -72,14 +86,11 @@ def main(country, target):
                 unknown.setdefault(item['type'], []).append(item['name'])
             continue
         lower, upper = item['lowerLimit'], item['upperLimit']
-        if feet(lower) >= 5000 or item['geometry']['type'] != 'Polygon':
-            if item['geometry']['type'] != 'Polygon':
-                raise SystemExit(f"{item['name']}: a {item['geometry']['type']} is not handled")
+        if feet(lower) >= 5000:
             continue
         areas.append({
             'name': item['name'].strip(), 'kind': kind, 'from': words(lower), 'to': words(upper), 'ground': feet(lower) == 0,
-            # A metre is enough, and the file is a third of the size.
-            'ring': [[round(x, 5), round(y, 5)] for x, y in item['geometry']['coordinates'][0]],
+            'ring': outline(item),
         })
     areas.sort(key=lambda area: (area['kind'], area['name']))
     with open(target, 'w', encoding='utf-8') as out:

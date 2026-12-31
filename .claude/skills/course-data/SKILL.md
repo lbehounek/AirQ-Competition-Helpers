@@ -110,6 +110,13 @@ versions in `.course-data/` are never shipped and may be deleted, like leftovers
 - A file that is not there is a real 404 on the web, in the Windows app, on the dev server
   and in `vite preview`. The web rules name each shipped file
   (`scripts/hosting-config.mjs`), so a 404 is never cached.
+- The ways of a leg are searched in a Web Worker (`src/drawing/legSearch.worker.ts`, started by
+  `remoteSearcher.ts`): a leg of 300 km takes seconds and the page has to stay usable. The
+  worker reads the data by itself, from the full address of the data. When it cannot start, and
+  in tests, the same search runs in the page. `scripts/check-web-bundle.mjs` fails when the
+  bundle has no worker.
+- A request without a single byte for 20 s is given up as if there were no network; one that
+  is slow but moving is not (`courseDataReader`).
 - `pnpm dev` does not download. Without the data everything but drawing works and the
   terminal says what to run.
 - Names of layers must not contain words that `scripts/check-web-bundle.mjs` refuses; hence
@@ -117,6 +124,7 @@ versions in `.course-data/` are never shipped and may be deleted, like leftovers
 
 ## Licences
 
-`LICENCES.txt` travels with the data. OpenStreetMap: ODbL, credit visible in the app.
+`LICENCES.txt` travels with the data and the app shows it under the airspace button.
+OpenStreetMap: ODbL, credit visible in the app with a link, on the print without it.
 openAIP: CC BY-NC 4.0, credit visible, **no commercial use**, so the app has to stay free. The
 airspace is a help for preparing a course, never a replacement of the AIP and NOTAM.

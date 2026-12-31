@@ -118,7 +118,9 @@
       "comparePill": "Compare these photos side-by-side",
       "compareAction": "Compare",
       "replaced": "The chosen map cannot be loaded now. You see another one instead.",
-      "blank": "The base map did not load, you are probably offline. The course and the photos are fine."
+      "blank": "The base map did not load, you are probably offline. The course and the photos are fine.",
+      "retry": "Try again",
+      "retrying": "Trying…"
     },
     "preview": {
       "title": "Photo",
@@ -239,6 +241,11 @@
     "exportFailed": "The KML could not be saved. Check the free disk space and try again.",
     "printFailed": "Map print failed",
     "someGroundMarkersFailed": "Some ground-marker shapes could not be exported to KML and will appear as default yellow dots: {{types}}"
+  },
+  "notices": {
+    "title": "Messages",
+    "show": "Show",
+    "hide": "Hide"
   },
   "opfs": {
     "warning": "Your browser does not fully support local storage (OPFS). Changes will not persist after refresh. Consider using Chrome or Edge."

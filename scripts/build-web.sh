@@ -148,9 +148,10 @@ fi
 echo "MapLibre worker asset present."
 
 # Without the tag every app works and only the usage numbers are missing, and without the
-# map data only the offers for a drawn leg, so nobody would notice either. Exits non-zero,
+# map data only the offers for a drawn leg, and without its worker the search only stops
+# the page for seconds, so nobody would notice either. Exits non-zero,
 # which stops this script (set -e).
-echo "=== Checking the page tag and the map data ==="
+echo "=== Checking the page tag, the search worker and the map data ==="
 node scripts/check-web-bundle.mjs "$WEB_OUT"
 
 echo "=== Web bundle ready at $REPO_ROOT/$WEB_OUT ==="

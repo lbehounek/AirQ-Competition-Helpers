@@ -35,6 +35,8 @@ function bundle(changes = {}) {
     write(`${app}index.html`, PAGE());
     write(`${app}assets/a.js`, 'export const pixelRatio = 2');
   }
+  write('map-corridors/assets/legSearch.worker-Ab_1.js', 'onmessage = null');
+  write('map-corridors/assets/DrawingScreen.js', 'new Worker(new URL("legSearch.worker-Ab_1.js", import.meta.url))');
   write('t.js', pageScript());
   writeFiles(join(dir, DATA, manifest.version), files);
   for (const [path, content] of Object.entries(changes)) {
@@ -72,6 +74,9 @@ describe('one broken thing is reported', () => {
     'a missing sub-app page': [{ 'photo-helper/index.html': null }, /^photo-helper\/index\.html: missing$/m],
     'a missing start page': [{ 'index.html': null }, /^index\.html: missing$/m],
     'a second copy in a sub-app': [{ 'photo-helper/t.js': '' }, /t\.js: expected once/],
+    // Without the worker the page itself searches and stands still, 2026-12-31.
+    'no worker for the search': [{ 'map-corridors/assets/legSearch.worker-Ab_1.js': null }, /legSearch\.worker-\*\.js: expected once.*nowhere/],
+    'a worker nobody starts': [{ 'map-corridors/assets/DrawingScreen.js': '' }, /legSearch\.worker-\*\.js: expected once and used/],
     // Map data of course drawing, 2026-12-30.
     'a missing tile': [{ [`${DATA}/${manifest.version}/road/75_240.bin`]: null }, /^map-corridors\/course-data\/.*road\/75_240\.bin: missing$/m],
     'a tile that is not in the index': [{ [`${DATA}/${manifest.version}/road/1_1.bin`]: 'x' }, /road\/1_1\.bin: not in index\.json/],

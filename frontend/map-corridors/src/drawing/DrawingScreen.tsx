@@ -10,18 +10,18 @@ import RefreshIcon from '@mui/icons-material/Refresh'
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt'
 import UndoIcon from '@mui/icons-material/Undo'
 import {
-  appendPoint, applyProblems, areasOnTheWay, breaches, chooseWay, insertPoint, keepAllStraight, keepStraight, limitsOf, measureLeg, movePoint,
-  nearestOnLine, newPointId, pointNames, removePoint, setScenic, settled, suggest, type CourseDrawing, type LngLat,
+  appendPoint, applyProblems, areasOnTheWay, breaches, chooseWay, insertPoint, isKept, isSameCourse, keepAllStraight, keepStraight, limitsOf,
+  measureLeg, movePoint, nearestOnLine, newPointId, pointNames, removePoint, setScenic, settled, suggest, suggestWay, type CourseDrawing, type LngLat,
 } from '@airq/shared-route-network'
 import { MapStyleSelector } from '../components/MapStyleSelector'
 import { useMapStyle } from '../hooks/useMapStyle'
-import { AirspaceButton, AirspaceWarning, FIRST_GROUPS, groupOf, inOrder, useAirspace, type AirspaceGroup } from './airspace'
+import { AirspaceButton, FIRST_GROUPS, groupOf, inOrder, useAirspace, useAirspaceNotice, type AirspaceGroup } from './airspace'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
 import { CoursePanel, type LegView, type Offer, type OffersView } from './CoursePanel'
 import { BESIDE, ROOM } from './layout'
-import type { LegEnds } from './legWorker'
+import type { LegEnds } from './legSearcher'
 import { RulesDialog } from './RulesDialog'
 import { useTexts } from './texts'
 import { Tool, ToolBar } from './ToolBar'
@@ -66,7 +66,9 @@ export default function DrawingScreen({
   const leg = drawing.legs[selectedLeg] as CourseDrawing['legs'][number] | undefined
 
   // ---- What the panel and the map show about the legs
-  const areas = useMemo(() => inOrder(airspace.file?.areas ?? []).filter((area) => groups.includes(groupOf(area))), [airspace.file, groups])
+  const areas = useMemo(() => inOrder(airspace.file?.areas ?? []), [airspace.file])
+  /** Only the map can leave some out. A leg that hides one it crosses would be read as a leg that crosses none. */
+  const drawnAreas = useMemo(() => areas.filter((area) => groups.includes(groupOf(area))), [areas, groups])
   const measured = useMemo(() => drawing.legs.map(({ line }) => measureLeg(line)), [drawing.legs])
   const crossed = useMemo(() => drawing.legs.map(({ line }) => areasOnTheWay(line, areas)), [drawing.legs, areas])
   const isSettled = drawing.legs.every(({ state }) => state === 'done')
@@ -158,8 +160,14 @@ export default function DrawingScreen({
     if (neighbour) focusNext.current = rowId('point', neighbour.id)
   }
   const choose = (offer: Offer) => {
-    const wasScenic = leg?.scenic
-    if (!edit((now) => chooseWay(now, selectedLeg, offer, found?.dataVersion))) return
+    const { present } = store.get(), wasScenic = leg?.scenic
+    const take = (now: CourseDrawing) => chooseWay(now, selectedLeg, offer, found?.dataVersion)
+    if (offer.along === leg?.along && isSameCourse(take(present), present)) {
+      // The way it has already. Nothing to undo, but from now on it is the user's own choice.
+      store.settle((now) => (now === present ? take(now) : now))
+      return
+    }
+    if (!edit(take)) return
     const isScenic = store.get().present.legs[selectedLeg]?.scenic
     const change = isScenic === wasScenic ? '' : t(isScenic ? 'leg.scenicNow' : 'leg.corridorNow')
     setNote(change || null)
@@ -199,24 +207,30 @@ export default function DrawingScreen({
   const suggestion = useRef<object | null>(null)
   const stopSuggesting = () => { suggestion.current = null; setSuggesting(null) }
   const suggestCourse = async () => {
-    const { points } = drawing, legs = drawing.legs.map((_, i) => endsOf(drawing, i)), run = { legs }
+    const { points } = drawing, ends = drawing.legs.map((_, i) => endsOf(drawing, i))
+    /** What the legs the user decided about go along; null for those to suggest something for. */
+    const kept = drawing.legs.map((one) => (isKept(one) ? one.along : null))
+    const legs = ends.filter((_, i) => !kept[i]), run = { legs }
     setMessage(null)
+    if (!legs.length) return tellUser('info', t('suggest.allKept'))
     suggestion.current = run
     setSuggesting(run)
     worker.retry() // what failed before may work now
     await worker.whenFound(legs)
     if (suggestion.current !== run) return // stopped, or closed in the meantime
     stopSuggesting()
-    const known = legs.map((ends) => worker.offers(ends))
+    const known = ends.map((leg, i) => (kept[i] ? undefined : worker.offers(leg)))
     if (!known.some(Boolean)) return tellUser('error', t('suggest.failed'))
-    const ways = suggest(known.map((one) => one?.options ?? []))
-    // The user may have gone on drawing: only legs that still go between the same places get their way.
+    const ways = suggest(known.map((one) => one?.options ?? []), kept)
+    // The user may have gone on drawing: only legs that still go between the same places get
+    // their way, and `suggestWay` leaves out those he has decided about in the meantime.
     const isChanged = edit((now) => ways.reduce((made, way, i) => {
       const at = made.points.findIndex(({ id }) => id === points[i].id), from = made.points[at], to = made.points[at + 1]
-      const isThere = way && from && to?.id === points[i + 1].id && isSamePlace(from.at, legs[i].from) && isSamePlace(to.at, legs[i].to)
-      return isThere ? chooseWay(made, at, way, known[i]?.dataVersion) : made
+      const isThere = way && from && to?.id === points[i + 1].id && isSamePlace(from.at, ends[i].from) && isSamePlace(to.at, ends[i].to)
+      return isThere ? suggestWay(made, at, way, known[i]?.dataVersion) : made
     }, now))
-    tellUser('info', t(isChanged ? 'suggest.done' : 'suggest.same'))
+    const outcome = t(isChanged ? 'suggest.done' : 'suggest.same')
+    tellUser('info', kept.some(Boolean) ? `${outcome} ${t('suggest.kept')}` : outcome)
   }
   useEffect(() => () => { suggestion.current = null }, [])
 
@@ -257,6 +271,7 @@ export default function DrawingScreen({
     tellUser('error', t('data.saveFailed'))
   }
 
+  const airspaceNotice = useAirspaceNotice(airspace, () => void saveAndReload())
   const failure = worker.failure()
   const isOutdated = failure === 'missing' || airspace.failure === 'missing'
   const messages = (
@@ -298,7 +313,7 @@ export default function DrawingScreen({
           <Tool icon={<UndoIcon />} label={t('bar.undo')} title="Ctrl+Z" disabled={!canUndo || busy !== null} onClick={() => step('undo')} />
           <Tool icon={<RedoIcon />} label={t('bar.redo')} title="Ctrl+Shift+Z" disabled={!canRedo || busy !== null} onClick={() => step('redo')} />
           <Tool icon={<AutoAwesomeIcon />} label={t('bar.suggest')} disabled={!drawing.legs.length || suggesting !== null || busy !== null} onClick={() => void suggestCourse()} />
-          <AirspaceButton airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} button={(props) => <Tool {...props} />} />
+          <AirspaceButton airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} button={(props) => <Tool {...props} />} />
           <Tool
             icon={<GavelIcon />} label={t('bar.rules')} detail={drawing.rules ? `: ${rulesName(drawing.rules, t)}` : undefined}
             isOn={drawing.rules !== null} aria-haspopup="dialog" disabled={busy !== null} onClick={() => setRulesOpen(true)}
@@ -311,19 +326,19 @@ export default function DrawingScreen({
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? []} airspace={areas} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              offered={found?.options ?? []} airspace={drawnAreas} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
               onPlace={(at) => { if (adding) addPoint(at); else setSelected(null) }}
               onAddAtCentre={() => { const at = map.current?.centre(); if (at) addPoint(at) }}
               onPickLeg={(index, at) => { setNote(null); setSelected({ kind: 'leg', id: drawing.points[index].id, at }) }}
               onPickPoint={(id) => { setNote(null); setSelected({ kind: 'point', id }) }}
               onMove={move} onInsert={(at) => insertInto(selectedLeg, at, false)}
-              notices={<AirspaceWarning airspace={airspace} onReload={() => void saveAndReload()} />}
+              notices={airspaceNotice ? [airspaceNotice] : []}
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
             />
           </Box>
           <Paper ref={panel} inert={busy !== null} square elevation={3} sx={{ position: 'relative', flex: '43 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', zIndex: 2, borderRadius: 0, [BESIDE]: { flex: '0 0 min(400px, 46%)' } }}>
             <CoursePanel
-              drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages}
+              drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? 'known' : airspace.failure ? 'missing' : 'loading'}
               totalM={measured.reduce((sum, { lengthM }) => sum + lengthM, 0)} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
               onSelect={(kind, id) => {
                 setNote(null)
@@ -373,7 +388,8 @@ function offersOf({ points, legs }: CourseDrawing, leg: number, initial: CourseD
   const at = initial.points.findIndex(({ id }) => id === from.id), filed = initial.legs[at]
   if (filed?.along === 'own' && filed.state === 'done' && initial.points[at + 1].id === to.id
     && isSamePlace(initial.points[at].at, from.at) && isSamePlace(initial.points[at + 1].at, to.at)) {
-    offers.push({ ...measureLeg(filed.line), along: 'own', gapM: 0, source: filed.source })
+    // With the corridor it had there, or a scenic leg would come back as another one.
+    offers.push({ ...measureLeg(filed.line), along: 'own', gapM: 0, source: filed.source, scenic: filed.scenic })
   }
   if (now.state === 'done' && !offers.some(({ along }) => along === now.along)) offers.push({ ...measureLeg(now.line), along: now.along, gapM: 0, ...('source' in now && { source: now.source }) })
   return offers

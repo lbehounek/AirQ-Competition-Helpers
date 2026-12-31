@@ -8,6 +8,7 @@ import type { FeatureCollection, LineString } from 'geojson'
 import { drawingFromCourse, drawingToGeojson, EMPTY_DRAWING, LEG_PROPERTY, OSM_CREDIT, type LngLat, type SettledDrawing } from '@airq/shared-route-network'
 import { buildCourseMatcher, corridorConfig, creditsOf, type ComputedRoute } from '@airq/shared-route-core'
 import { createKmlExport } from '../kmlExport/createKmlExport'
+import { creditHtml } from '../map/creditHtml'
 import { courseOverlays } from '../map/courseOverlays'
 import { lineLayers } from '../map/lineLayers'
 import { prepareCourse, prepareRoute } from '../routeImport/prepareRoute'
@@ -85,6 +86,14 @@ describe('the course on the map and on the print', () => {
 
   it('credits its lines', () => {
     expect(track.credit).toBe(`${OSM_CREDIT}, Somebody & Co. <maps>`)
+  })
+
+  // 2026-12-31: the licence of OpenStreetMap asks for a link where one can be clicked.
+  it('links OpenStreetMap on the screen, and lets nothing from a file be read as HTML', () => {
+    const shown = document.createElement('div')
+    shown.innerHTML = creditHtml(track.credit!)
+    expect(shown.textContent).toBe(track.credit)
+    expect(Array.from(shown.children, (one) => [one.tagName, one.getAttribute('href'), one.textContent])).toEqual([['A', 'https://www.openstreetmap.org/copyright', OSM_CREDIT]])
   })
 
   it('draws every leg once, the scenic ones dashed, also after a KML turned their mark into a text', () => {

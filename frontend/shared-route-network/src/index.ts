@@ -15,7 +15,7 @@ export {
 // Ways for one leg, and which of them to take.
 export { routeAlong, straightLeg, type Leg } from './routeAlong.ts'
 export { combine } from './combine.ts'
-export { distanceM, legOptions, measureLeg, wayAlong, type LegOption } from './legOptions.ts'
+export { distanceM, legOptions, measureLeg, offeredWays, SEARCHED, wayAlong, type LegOption } from './legOptions.ts'
 export { suggest } from './suggest.ts'
 
 // Warnings about a course.
@@ -29,8 +29,8 @@ export {
   type OpenLeg, type SettledDrawing,
 } from './course/types.ts'
 export {
-  appendPoint, chooseWay, FOLLOWED_LEGS_START_SCENIC, insertPoint, keepAllStraight, keepStraight, movePoint, newPointId,
-  removePoint, setScenic, startsScenic, type OfferedWay,
+  appendPoint, chooseWay, FOLLOWED_LEGS_START_SCENIC, insertPoint, isKept, keepAllStraight, keepStraight, movePoint, newPointId,
+  removePoint, setScenic, startsScenic, suggestWay, type OfferedWay,
 } from './course/edit.ts'
 export { nearestOnLine } from './course/line.ts'
 export { isCoursePointName, nameMap, pointNames, type NameMap } from './course/names.ts'

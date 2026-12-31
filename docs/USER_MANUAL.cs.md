@@ -99,19 +99,25 @@ mapa a později tlačítka v liště nad ní.
 2. Klikněte na úsek a vyberte, kudy vede: **Rovně**, **Silnice**, **Polní cesta**,
    **Železnice**, **Řeka**, **Vysoké napětí** nebo **Kombinace**. Všechny možnosti vidíte
    najednou v mapě a u každé hned délku. Data máme jen pro Česko, jinde vede úsek rovně.
+   U úseků nad 100 km trvá hledání několik sekund; mezitím můžete kreslit dál.
 3. Úsek podél silnice nebo řeky je na začátku **bez koridoru**. Koridor mu zapnete
    přepínačem u úseku; u hodně klikaté řeky vyjde koridor s roztřepenými okraji.
 4. Bod posunete tažením. Na telefonu nebo klávesnicí posuňte mapu a použijte **Přidat bod
    doprostřed mapy** a **Posunout na střed mapy**. Každý krok vrátí **Zpět** (Ctrl+Z).
 5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
 
-- **Navrhnout** najde pro vaše body zajímavější trať a respektuje úseky, které jste vybrali
-  sami. Návrh vrátíte tlačítkem **Zpět**.
+- **Navrhnout** najde pro vaše body zajímavější trať. Úseky, které jste vybrali sami, a
+  úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého jste potvrdili **Rovně**.
+  Návrh vrátíte tlačítkem **Zpět**.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
   nikdy nezakážou.
-- **Letecké prostory** jsou v mapě od začátku, u úseku stojí, kterými prochází. Slouží jen
+- **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže. Úseky se
+  kontrolují vždy proti všem: u úseku stojí, kterými prochází, a když jich je hodně, celý
+  seznam uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace to píše. Slouží jen
   pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
+  Pod výběrem jsou také **Licence mapových dat**.
+- Na malé obrazovce se zprávy složí do jednoho řádku, celé je ukáže **Zobrazit**.
 - Kreslení se ukládá samo. Když ho zavřete, mapa i úvodní stránka připomenou **rozkreslenou
   trať** a můžete pokračovat jindy.
 
@@ -518,7 +524,7 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | „Mapová data se nenačetla“ při kreslení | Zkontrolujte připojení a stiskněte **Zkusit znovu**, nebo nechte úsek rovně. |
 | „Vybraná mapa se teď nedá načíst“ | Vidíte náhradní mapu ESRI a můžete pracovat dál. Vaše volba mapy zůstává uložená. |
 | Místo **Použít trať** se ukáže „Než trať použijete“ | Pod nadpisem je, co chybí: další bod, nebo úsek, kterému se nenašla cesta. U něj vyberte jinou cestu, nebo **Nechat rovně**. |
-| Mapový podklad je prázdný | Zkontrolujte připojení k internetu; mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
+| Mapový podklad je prázdný | Zkontrolujte připojení k internetu. Až se vrátí, mapa se načte sama, nebo stiskněte **Zkusit znovu**. Mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
 | „Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla“ | Soubor se neuložil, protože by byl prázdný. Zavřete ostatní náročné programy a vytiskněte mapu znovu. |
 | „Formát HEIC z iPhonu“ | HEIC nástroje neumějí otevřít. V iPhonu nastavte **Nastavení › Fotoaparát › Formáty › Nejkompatibilnější**, nové fotky pak budou JPG. Fotky, které už máte, vyexportujte jako JPG a přidejte znovu. |
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |

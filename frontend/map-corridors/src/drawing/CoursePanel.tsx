@@ -16,14 +16,16 @@ import TouchAppIcon from '@mui/icons-material/TouchApp'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import WrongLocationIcon from '@mui/icons-material/WrongLocation'
 import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breach, type CourseDrawing, type LegOption, type LngLat, type OpenLeg } from '@airq/shared-route-network'
-import { GROUPS, groupOf, limitsOf } from './airspace'
+import { LegAreas } from './airspace/LegAreas'
+import { Line } from './Line'
+import { BESIDE } from './layout'
 import { LOOK } from './look'
 import { TOUCH } from './CourseMap'
 import { useTexts } from './texts'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
 /** A way to choose for a leg: one that was searched, or the track of the file. */
-export type Offer = Omit<LegOption, 'along' | 'points'> & { along: LegOption['along'] | 'own'; points: readonly LngLat[]; source?: string }
+export type Offer = Omit<LegOption, 'along' | 'points'> & { along: LegOption['along'] | 'own'; points: readonly LngLat[]; source?: string; scenic?: boolean }
 
 /** What the panel shows about one leg besides the leg itself. */
 export interface LegView {
@@ -50,6 +52,8 @@ interface Props {
   totalM: number
   /** Breaches of the course as a whole; null while it cannot be checked. */
   courseBreaches: readonly Breach[] | null
+  /** Until the airspace is known, a leg without any must not look like a leg that crosses none. */
+  airspaceIs: 'known' | 'loading' | 'missing'
   /** Messages about the whole drawing, above the list. */
   messages: ReactNode
   onSelect: (kind: 'point' | 'leg', id: string) => void
@@ -69,29 +73,20 @@ const REASON_ICON: Record<OpenLeg['state'], ReactElement> = {
   searching: <CircularProgress size={18} />, noData: <CloudOffIcon fontSize="small" />, lost: <WrongLocationIcon fontSize="small" />,
 }
 
-/** One line of a row: an icon and a short text. */
-function Line({ icon, color, children }: { icon: ReactElement; color: string; children: ReactNode }) {
-  return (
-    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', color, my: 0.25, '& svg': { fontSize: 19, flexShrink: 0 } }}>
-      {icon}<Typography variant="body2" sx={{ color: 'inherit', lineHeight: 1.4, minWidth: 0, overflowWrap: 'anywhere' }}>{children}</Typography>
-    </Stack>
-  )
-}
-
 /**
  * The course as an ordered list of points and legs. It can do everything the map can, by the
  * keyboard and for screen readers, too.
  */
 export function CoursePanel(props: Props) {
   const texts = useTexts(), { t, km, nm } = texts
-  const { drawing, adding, selected, legs, totalM, courseBreaches, messages } = props
+  const { drawing, adding, selected, legs, totalM, courseBreaches, messages, airspaceIs } = props
   const names = pointNames(drawing), problems = applyProblems(drawing)
   const { rules } = drawing
   const isEmpty = drawing.points.length === 0
   return (
     <Box sx={{ px: 1.5, py: 1 }}>
-      {/* Stays in view: the list is often scrolled down to the leg that was just edited. */}
-      <Box data-messages sx={{ position: 'sticky', top: 0, zIndex: 1, mx: -1.5, px: 1.5, bgcolor: '#fff' }}>{messages}</Box>
+      {/* Stays in view: the list is often scrolled down to the leg that was just edited. Several of them scroll, or they would leave nothing of the list on a phone. */}
+      <Box data-messages sx={{ position: 'sticky', top: 0, zIndex: 1, mx: -1.5, px: 1.5, bgcolor: '#fff', maxHeight: 'max(96px, 22cqh)', overflowY: 'auto', [BESIDE]: { maxHeight: '50cqh' } }}>{messages}</Box>
       {drawing.legs.length > 0 && (
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.primary', mb: 0.5 }}>
           <StraightenIcon fontSize="small" /><Typography sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
@@ -103,6 +98,8 @@ export function CoursePanel(props: Props) {
       {rules && courseBreaches?.length === 0 && drawing.legs.length > 0 && legs.every(({ breaches }) => !breaches.length) && (
         <Line icon={<TaskAltIcon />} color="success.dark">{t('rules.kept', { name: rulesName(rules, t) })}</Line>
       )}
+      {drawing.legs.length > 0 && airspaceIs === 'loading' && <Line icon={<CircularProgress size={18} />} color="text.secondary">{t('list.airspaceLoading')}</Line>}
+      {drawing.legs.length > 0 && airspaceIs === 'missing' && <Line icon={<WarningAmberIcon />} color="warning.dark">{t('list.airspaceMissing')}</Line>}
       {!isEmpty && problems.length > 0 && <OpenBox {...props} problems={problems} />}
 
       {isEmpty && (
@@ -221,10 +218,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
           </>
         )}
         {breaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)}
-        {areas.map((area) => {
-          const { icon, color } = GROUPS[groupOf(area)]
-          return <Line key={`${area.name} ${area.from}`} icon={icon} color={color}><b>{area.name}</b> {limitsOf(area)}</Line>
-        })}
+        <LegAreas areas={areas} isWhole={isSelected} />
       </Box>
     </Box>
   )

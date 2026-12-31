@@ -62,7 +62,7 @@ export function getProviderToken(providerId: ProviderId): string | null {
 
 // Mapbox GL refuses any layer with `text-field` in a style without `glyphs`. The file
 // behind this address is never asked for, because the letters are drawn on this computer
-// (`labelOptions`); it only has to look like an address.
+// (`LABEL_OPTIONS`); it only has to look like an address.
 const UNUSED_GLYPHS_URL = 'https://example.com/{fontstack}/{range}.pbf'
 
 /**
@@ -75,12 +75,15 @@ const glyphsOfEngine = (): Pick<StyleSpecification, 'glyphs'> =>
   (getMapEngineName() === 'mapbox' ? { glyphs: UNUSED_GLYPHS_URL } : {})
 
 /**
- * What a map with this style has to be created with, so that its labels need no network
- * and have all Czech letters. Mapbox GL reads it, MapLibre does so without being told.
- * Empty for a style behind an address: that one brings its own fonts.
+ * What every map has to be created with, so that its labels need no network and have all
+ * Czech letters. Mapbox GL reads it, MapLibre does so without being told.
+ *
+ * Also a map that starts with a style of Mapbox, which has fonts of its own: the library
+ * reads this only once, and after a change to an Esri map or Mapy.com it would ask for the
+ * fonts of a style that has none. The names of the points and the airspace vanished then
+ * (2026-12-31). The price is that Mapbox maps have their names in this font, too.
  */
-export const labelOptions = (style: string | StyleSpecification): { localFontFamily?: string } =>
-  (typeof style === 'string' ? {} : { localFontFamily: 'Arial, sans-serif' })
+export const LABEL_OPTIONS = { localFontFamily: 'Arial, sans-serif' } as const
 
 /** One map of ready-made pictures as a style. Its source has the id of the map, see `reportBaseMapTile`. */
 const rasterStyle = (id: string, tiles: string, attribution: string): StyleSpecification => ({
@@ -306,8 +309,15 @@ let _mapyFailure: 'refused' | 'unreachable' | null = null
 /** The map without a key does not come either, so there is nothing to draw. */
 let _blank = false
 let _misses = { source: '', count: 0 }
+/** Some tiles are missing on the map; the library asks for them again only when it is told to. */
+let _hasHoles = false
+/** The user has asked for the map that is not there, and it is not known yet how it goes. */
+let _isRetrying = false
 /** The user has closed the message about the replacement; it is said once, not in every window. */
 let _isTold = false
+
+/** The source of all tiles of a map of Mapbox, see `reportBaseMapTile`. */
+export const MAPBOX_TILES = 'mapbox'
 
 /** What the user has to be told about the map under the course. */
 export type BaseMapTrouble =
@@ -320,6 +330,9 @@ export type BaseMapTrouble =
 export function getBaseMapTrouble(): BaseMapTrouble | null {
   return _blank ? 'blank' : _mapyFailure && !_isTold ? 'replaced' : null
 }
+
+/** True from `retryMissingBaseMap` until the first tile comes, or fails again. */
+export const isBaseMapRetried = (): boolean => _isRetrying
 
 /** The user has read that another map is drawn. The replacement itself stays. */
 export function dismissBaseMapTrouble(): void {
@@ -336,9 +349,13 @@ export function dismissBaseMapTrouble(): void {
  * drawn (`drawnStyleId`). That is never stored as the user's choice, and it is not taken
  * back by itself: it lasts until the user picks Mapy.com again (`retryBaseMap`), there is
  * another key, or the network comes back. A missing tile (404) says nothing.
+ *
+ * All tiles of the maps of Mapbox, whose sources have names of their own, count as one
+ * source: `MAPBOX_TILES`.
  */
 export function reportBaseMapTile(source: string | undefined, result: 'loaded' | number): void {
-  if (!isMapStyleId(source)) return
+  if (source !== MAPBOX_TILES && !isMapStyleId(source)) return
+  if (_isRetrying) { _isRetrying = false; _notify() }
   if (result === 'loaded') {
     _misses = { source, count: 0 }
     if (_blank) { _blank = false; _notify() }
@@ -352,6 +369,7 @@ export function reportBaseMapTile(source: string | undefined, result: 'loaded' |
     return
   }
   if (result !== 0 && result < 500) return
+  _hasHoles = true
   _misses = { source, count: _misses.source === source ? _misses.count + 1 : 1 }
   if (_misses.count < MISSES_IN_A_ROW) return
   if (isMapy(source)) _mapyFailure = 'unreachable'
@@ -361,20 +379,42 @@ export function reportBaseMapTile(source: string | undefined, result: 'loaded' |
   _notify()
 }
 
+/** The map of Mapbox did not come at all, not even the list of what is on it: no tile will be asked for. */
+export function reportMapboxMissing(): void {
+  _isRetrying = false
+  _hasHoles = true
+  _blank = true
+  _notify()
+}
+
+/**
+ * Take note that the missing tiles are being asked for again. False when none are missing.
+ * `byUser`: he waits for it, so it has to be seen (`isBaseMapRetried`).
+ */
+export function retryMissingBaseMap({ byUser = false } = {}): boolean {
+  if (!_hasHoles) return false
+  _hasHoles = false
+  _misses = { source: '', count: 0 }
+  if (byUser) { _isRetrying = true; _notify() }
+  return true
+}
+
 /** The map that is really drawn for a chosen one: another only while Mapy.com is given up. */
 export const drawnStyleId = (id: MapStyleId): MapStyleId => (_mapyFailure && isMapy(id) ? esriInstead(id) : id)
 
 /**
  * Try Mapy.com again. `onlyUnreachable` is for a network that came back: it changes
- * nothing about a key that was refused.
+ * nothing about a key that was refused. True when Mapy.com is going to be drawn again.
  */
-export function retryBaseMap({ onlyUnreachable = false } = {}): void {
-  if (!_mapyFailure || (onlyUnreachable && _mapyFailure === 'refused')) return
+export function retryBaseMap({ onlyUnreachable = false } = {}): boolean {
+  if (!_mapyFailure || (onlyUnreachable && _mapyFailure === 'refused')) return false
   _mapyFailure = null
+  _hasHoles = false // the other map comes whole
   // Who asked for it wants to hear how it went. A network that comes and goes is told once.
   if (!onlyUnreachable) _isTold = false
   _misses = { source: '', count: 0 }
   _notify()
+  return true
 }
 
 /**

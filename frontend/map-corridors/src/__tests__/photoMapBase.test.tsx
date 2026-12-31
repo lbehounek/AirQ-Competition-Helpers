@@ -47,6 +47,20 @@ describe('the base map of photo placement', () => {
     expect(screen.queryByText(/náhradní mapu/)).toBeNull()
   })
 
+  // 2026-12-31: a map created with a style of Mapbox had no letters after a change to another
+  // map. The library reads the font only when the map is made, so it must be there from the
+  // start, and the change must not make a new map, which would lose its place and drags.
+  it('has the letters of its labels from the start, whatever style comes first', () => {
+    cleanup()
+    const view = (style: Parameters<typeof MapProviderView>[0]['mapStyle']) => <I18nProvider><MapProviderView mapStyle={style} mapboxAccessToken="made-up" onReload={() => {}} /></I18nProvider>
+    const { rerender, container } = render(view('mapbox://styles/mapbox/streets-v12'))
+    expect(seen.map!.localFontFamily).toMatch(/Arial/)
+    const made = container.firstElementChild
+    rerender(view(getStyleForId('esri-streets')))
+    expect(seen.map!.localFontFamily).toMatch(/Arial/)
+    expect(container.firstElementChild).toBe(made)
+  })
+
   it('says that there is no map at all, and never writes the key to the log', () => {
     for (let i = 0; i < 4; i++) tileFails('mapy-basic')
     for (let i = 0; i < 4; i++) tileFails('esri-streets')

@@ -15,7 +15,9 @@
  *    words, see docs/architecture/web-statistics-design.md;
  *  - the map data of course drawing are there, exactly the published ones and in one
  *    version (scripts/fetch-course-data.mjs). Without them the app starts and only the
- *    offers for a leg are missing.
+ *    offers for a leg are missing;
+ *  - the worker that searches the ways of a leg is there and used. Without it the app
+ *    searches in the page itself, which stands still for seconds.
  *
  * Exit codes: 0 all pass, 1 any problem, 2 usage error. Standard library only.
  */
@@ -44,6 +46,9 @@ const PAGE_WORDS = /umami|analytics|tracking|pixel|\/api\/send/i;
 const CODE_WORDS = /umami|analytics|\/api\/send/i;
 /** Names under which a file would be blocked. */
 const FILE_WORDS = /umami|analytics|track|event|pixel|usage|stats/i;
+
+/** The worker of the way search, as the build names it. */
+const SEARCH_WORKER = /^map-corridors\/assets\/(legSearch\.worker-[\w-]+\.js)$/;
 
 /** All files below a directory, as absolute paths. */
 function filesBelow(dir) {
@@ -91,8 +96,11 @@ export function checkWebBundle(publicDir, manifest) {
     const word = CODE_WORDS.exec(readFileSync(f, 'utf8'))?.[0];
     return word ? [`${name(f)}: contains "${word}"`] : [];
   });
+  const workers = files.map((f) => SEARCH_WORKER.exec(name(f))?.[1]).filter(Boolean);
+  const isUsed = workers.length === 1 && files.some((f) => /\.js$/.test(f) && basename(f) !== workers[0] && readFileSync(f, 'utf8').includes(workers[0]));
+  const worker = isUsed ? [] : [`map-corridors/assets/legSearch.worker-*.js: expected once and used by a script; found ${workers.join(', ') || 'nowhere'}`];
   const data = shippedProblems(join(publicDir, COURSE_DATA), manifest).map((p) => `${COURSE_DATA.slice(1)}${p}`);
-  return [...pages, ...scriptProblems, ...names, ...code, ...data];
+  return [...pages, ...scriptProblems, ...names, ...code, ...worker, ...data];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -109,6 +117,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     problems = [error.message]; // no usable manifest, so nothing to compare the data with
   }
   problems.forEach((p) => console.error(`FAIL ${p}`));
-  if (problems.length === 0) console.log('PASS page tag and script in every app of the bundle, map data complete');
+  if (problems.length === 0) console.log('PASS page tag and script in every app of the bundle, search worker and map data complete');
   process.exit(problems.length ? 1 : 0);
 }

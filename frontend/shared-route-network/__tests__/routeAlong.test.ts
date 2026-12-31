@@ -104,6 +104,20 @@ describe('the options of a leg', () => {
     expect(legOptions({ water: river }, at(0, 0), at(10_000, 0)).map(({ along }) => along)).toEqual(['straight', 'water'])
     expect(rounded(wayAlong({ water: river }, 'mix', at(0, 0), at(10_000, 0))!.points)).toEqual([[0, 0], [5000, 2000], [10_000, 0]])
   })
+  // 2026-12-31: as long as another option was enough to leave the combination out.
+  it('offer a combination that is as long as a road but leads elsewhere', () => {
+    const road = network(edge(1, 0, 0, 5000, -3000, 10_000, 0))
+    const river = network(edge(0, 0, 0, 5000, 3000)), rail = network(edge(0, 5000, 3000, 10_000, 0))
+    const options = legOptions({ road, water: river, rail }, at(0, 0), at(10_000, 0))
+    expect(options.map(({ along }) => along)).toEqual(['straight', 'road', 'mix'])
+    expect(Math.abs(options[2].lengthM / options[1].lengthM - 1)).toBeLessThan(0.01)
+  })
+  it('leave out a combination that is a road but for a short piece', () => {
+    // One village in the middle is passed on the other side, 330 m away for 2 % of the way.
+    const road = network(edge(3, 0, 0, 24_500, 0), edge(3, 24_500, 0, 24_500, -300, 25_500, -300, 25_500, 0), edge(3, 25_500, 0, 50_000, 0))
+    const water = network(edge(0, 0, 0, 24_500, 0), edge(0, 24_500, 0, 25_500, 0), edge(0, 25_500, 0, 50_000, 0))
+    expect(legOptions({ road, water }, at(0, 0), at(50_000, 0)).map(({ along }) => along)).toEqual(['straight', 'road', 'water'])
+  })
   it('are none along a layer without data or with too long a detour', () => {
     const rail = network(edge(0, 0, 0, 0, 30_000, 10_000, 0))
     expect(wayAlong({ rail }, 'rail', at(0, 0), at(10_000, 0))).toBeNull()
