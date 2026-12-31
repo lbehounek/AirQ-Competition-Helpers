@@ -2,7 +2,7 @@
 // Small enough to know every answer beforehand.
 
 import { vi } from 'vitest'
-import { CourseDataError, encodeTile, type CourseDataFailure, type Layer, type LngLat } from '@airq/shared-route-network'
+import { CourseDataError, encodeTile, type AirfieldsFile, type CourseDataFailure, type Layer, type LngLat } from '@airq/shared-route-network'
 
 /** Places of a course. The river leads from A to B, the road from B to C; to D leads nothing. */
 export const A: LngLat = [15.03, 50.05], B: LngLat = [15.13, 50.07], C: LngLat = [15.16, 50.15], D: LngLat = [15.05, 50.16]
@@ -32,6 +32,11 @@ export const airspaceOf = (day: string) => ({
     { name: 'DROP TEST', kind: 'drop', class: '', from: 'GND', to: 'FL 95', ground: true, ring },
   ],
 })
+/** Two airfields beside the course, for the search. */
+export const AIRFIELDS: AirfieldsFile = {
+  format: 1, data: '2026-12-01', attribution: '',
+  airfields: [{ name: 'Letiště Lhota', code: 'LKLH', kind: 'airfield', at: [15.1, 50.1] }, { name: 'Lhotka', code: 'LKLHOT', kind: 'ultralight', at: [15.05, 50.12] }],
+}
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Map data in memory, which a test can break or hold back. */
@@ -39,6 +44,7 @@ export function smallNetwork() {
   const files: Record<string, Uint8Array | string> = {
     'index.json': JSON.stringify(INDEX),
     'airspace.json': JSON.stringify(airspaceOf(today())),
+    'airfields.json': JSON.stringify(AIRFIELDS),
     ...Object.fromEntries(Object.entries(LINES).map(([layer, line]) => [`${layer}/75_250.bin`, tileOf(line)])),
   }
   const broken = new Map<string, CourseDataFailure>()

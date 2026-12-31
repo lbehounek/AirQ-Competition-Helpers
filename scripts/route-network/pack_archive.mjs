@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Step 3: pack the finished data into the archive the builds download, and make its manifest.
+ * Step 4: pack the finished data into the archive the builds download, and make its manifest.
  *
  *   node scripts/route-network/pack_archive.mjs <network directory> <airspace.json> <output directory>
+ *
+ * The network directory holds what build_network.py and build_airfields.py made of one map.
  *
  * Writes `course-data-<version>.tar` and `course-data.json` (the manifest) into the output
  * directory. The same input gives the same bytes on every machine, so anybody can check an
@@ -17,6 +19,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
+import { parseAirfields } from '../../frontend/shared-route-network/src/airfields.ts';
 import { LAYERS } from '../../frontend/shared-route-network/src/classes.ts';
 import { decodeTile } from '../../frontend/shared-route-network/src/tile.ts';
 import { CourseDataProblem, archiveName, contentProblems, readDirectory, sha256, versionOf, writeArchive } from '../fetch-course-data.mjs';
@@ -27,14 +30,15 @@ import { CourseDataProblem, archiveName, contentProblems, readDirectory, sha256,
  */
 const licences = (network, airspace) => `Map data for drawing a course in AirQ Competition Helpers
 
-index.json and the directories ${LAYERS.join(', ')}
+index.json, airfields.json and the directories ${LAYERS.join(', ')}
   Contain information from OpenStreetMap, (c) OpenStreetMap contributors, as of ${network}.
   Available under the Open Database License (ODbL) 1.0.
   https://www.openstreetmap.org/copyright
   https://opendatacommons.org/licenses/odbl/1-0/
   Changes: only roads, tracks, railways, waterways and power lines are kept, without their
-  names and tags; lines are simplified to 5 m, joined and cut into tiles. The programs that
-  do it are in scripts/route-network of the source code of the application.
+  names and tags; lines are simplified to 5 m, joined and cut into tiles. Of airfields only
+  the name, code, kind and one place are kept. The programs that do it are in
+  scripts/route-network of the source code of the application.
 
 airspace.json
   Airspace by openAIP, https://www.openaip.net, as of ${airspace}.
@@ -63,19 +67,22 @@ export function packCourseData(source) {
   files.set('LICENCES.txt', Buffer.from('-'));
   const problems = contentProblems(files);
   const layers = problems.length ? [] : Object.keys(JSON.parse(files.get('index.json').toString('utf8')).layers);
+  if (!files.has('airfields.json')) problems.push('airfields.json: missing');
   if (!problems.length && layers.sort().join() !== [...LAYERS].sort().join()) {
     problems.push(`layers ${layers.join(', ')}; the app knows ${LAYERS.join(', ')}`);
   }
   if (problems.length) throw new CourseDataProblem(`These data cannot be packed:\n  ${problems.slice(0, 10).join('\n  ')}`);
   for (const [name, content] of files) {
-    if (!name.endsWith('.bin')) continue;
     try {
-      decodeTile(gunzipSync(content));
+      if (name.endsWith('.bin')) decodeTile(gunzipSync(content));
+      if (name === 'airfields.json') parseAirfields(content);
     } catch (error) {
       throw new CourseDataProblem(`${name} cannot be read by the app: ${error.message}`);
     }
   }
   const network = dayOf(files, 'index.json'), airspace = dayOf(files, 'airspace.json');
+  // LICENCES.txt names one day of the map for both.
+  if (dayOf(files, 'airfields.json') !== network) throw new CourseDataProblem('airfields.json and index.json are of different days; make both of one map');
   files.set('LICENCES.txt', Buffer.from(licences(network, airspace)));
   const archive = writeArchive(files);
   const sum = sha256(archive);

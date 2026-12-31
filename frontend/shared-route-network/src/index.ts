@@ -12,6 +12,11 @@ export {
   type CourseDataFailure, type NetworkIndex, type ReadCourseData, type TileSource,
 } from './tileSource.ts'
 
+// Airfields, for finding a place on the map by its name or code.
+export {
+  AIRFIELD_KINDS, findAirfields, parseAirfields, readAirfields, type Airfield, type AirfieldKind, type AirfieldsFile,
+} from './airfields.ts'
+
 // Ways for one leg, and which of them to take.
 export { routeAlong, straightLeg, type Leg } from './routeAlong.ts'
 export { combine } from './combine.ts'

@@ -78,6 +78,10 @@ describe('the archive', () => {
       'a tile of another size than the index says': [(f) => f.set('road/75_240.bin', Buffer.from('x')), /road\/75_240\.bin: size differs/],
       'a tile that cannot be read': [(f) => f.set('road/75_240.bin', Buffer.alloc(f.get('road/75_240.bin').length)), /road\/75_240\.bin cannot be read by the app/],
       'airspace without a single area': [(f) => f.set('airspace.json', Buffer.from('{"format":1,"data":"2026-12-30","areas":[]}')), /airspace\.json: missing or unusable/],
+      'no airfields': [(f) => f.delete('airfields.json'), /airfields\.json: missing/],
+      'a list without a single airfield': [(f) => f.set('airfields.json', Buffer.from('{"format":1,"data":"2026-12-01","airfields":[]}')), /airfields\.json: unusable/],
+      'an airfield without a place': [(f) => f.set('airfields.json', Buffer.from('{"format":1,"data":"2026-12-01","airfields":[{"name":"X","kind":"strip"}]}')), /airfields\.json cannot be read by the app/],
+      'airfields of another map than the network': [(f) => f.set('airfields.json', Buffer.from(f.get('airfields.json').toString().replace('2026-12-01', '2026-11-01'))), /of different days/],
       'no index': [(f) => f.delete('index.json'), /index\.json: missing or unusable/],
       // The name before 2026-12-30. The app would find no such layer, and the bundle check refuses the path.
       'a layer by its old name': [(f) => {
@@ -98,6 +102,15 @@ describe('the archive', () => {
 });
 
 describe('unpacking', () => {
+  test('an archive from before the airfields (2026-12-31) can still be built with', async () => {
+    const older = new Map(files);
+    older.delete('airfields.json');
+    const bytes = writeArchive(older);
+    const { error, left } = await unpack(bytes, manifestFor(bytes, { files: older.size }));
+    assert.equal(error, null);
+    assert.equal(left.length, 1);
+  });
+
   test('a good archive is unpacked once and then only checked', async () => {
     const { error, root, dataDir, left } = await unpack(archive, manifest);
     assert.equal(error, null);

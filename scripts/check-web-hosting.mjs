@@ -14,8 +14,8 @@
  *  - every shipped asset arrives with its own content type and the immutable
  *    cache header. This includes MapLibre's worker, which once "loaded" as HTML
  *    and left a grey map with no error;
- *  - the index of the map data, the airspace and one tile arrive as they were built and
- *    with the immutable header, while a tile that does not exist and data of another
+ *  - the index of the map data, the airspace, the airfields and one tile arrive as they were built
+ *    and with the immutable header, while a tile that does not exist and data of another
  *    version are an uncached 404. A sample, not every file: each check would download
  *    the whole country, and the month has a limit;
  *  - no Mapbox-shaped token is in ANY served page or script. The older check
@@ -56,7 +56,9 @@ function courseDataTargets(publicDir) {
   const [version, ...layers] = courseDataFiles(publicDir);
   const layer = layers.find(({ names }) => names.length > 0);
   if (!version || !layer) throw new Error(`no map data under ${COURSE_DATA}`);
-  const data = [`${version.dir}index.json`, `${version.dir}airspace.json`, `${layer.dir}${layer.names[0]}`];
+  // Data made before 2026-12-31 have no airfields.
+  const lists = ['index.json', 'airspace.json', 'airfields.json'].filter((name) => version.names.includes(name));
+  const data = [...lists.map((name) => `${version.dir}${name}`), `${layer.dir}${layer.names[0]}`];
   return [
     ...data.map((path) => ({ kind: 'data', path, content: readFileSync(join(publicDir, path)) })),
     { kind: 'missing', path: `${layer.dir}0_${Date.now()}.bin` },

@@ -1,6 +1,6 @@
 ---
 name: course-data
-description: Make, publish and refresh the map data of course drawing (roads, field roads, rivers, railways, power lines and airspace as static files). Use when the airspace or the map data should be newer, when a build of map-corridors says that the map data are not published, not on GitHub or not the ones the manifest names, or when working on scripts/route-network or scripts/fetch-course-data.mjs.
+description: Make, publish and refresh the map data of course drawing (roads, field roads, rivers, railways, power lines, airspace and the list of airfields as static files). Use when the airspace or the map data should be newer, when an airfield is missing or wrong in the search, when a build of map-corridors says that the map data are not published, not on GitHub or not the ones the manifest names, or when working on scripts/route-network or scripts/fetch-course-data.mjs.
 ---
 
 # Map data of course drawing
@@ -9,6 +9,7 @@ Too large for git, so git holds only a manifest and every build downloads one ar
 
 ```
 scripts/route-network/   filter_osm.py -> build_network.py ->\
+                         build_airfields.py ----------------->\
                          build_airspace.py ------------------> pack_archive.mjs
    -> course-data-<version>.tar      asset of the GitHub Release course-data-<version>
    -> course-data.json               the manifest, frontend/map-corridors/course-data.json
@@ -34,17 +35,24 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
 
    ```bash
    python scripts/route-network/filter_osm.py czech-republic.osm.pbf filtered.osm.pbf
-   python scripts/route-network/build_network.py filtered.osm.pbf network "Česko" czech-republic.osm.pbf
+   python scripts/route-network/build_network.py filtered.osm.pbf network CZ czech-republic.osm.pbf
+   python scripts/route-network/build_airfields.py czech-republic.osm.pbf network/airfields.json   # the whole country, not the filtered file
    python scripts/route-network/build_airspace.py CZ airspace.json     # needs OPENAIP_API_KEY in the environment
    ```
 
    Tunnels are left out, except those of railways up to 300 m from end to end
    (`SHORT_TUNNEL_M`): a pilot sees both ends, and without them a railway had a hole at every
    road it passes under. `python3 -B scripts/route-network/test_build_network.py` tests the
-   rule without osmium. Data made before 2026-12-31 have no railway tunnel at all.
+   rule without osmium. Data made before 2026-12-31 (up to `2026-12-30-fe802d2a`) have no
+   railway tunnel at all.
 
-   For new airspace only, use the network of the last archive (`tar -xf`) and run just the
-   last line. `network` must be a new directory: tiles left from an older build are refused.
+   For new airspace only, use the network and the airfields of the last archive (`tar -xf`)
+   and run just the last line. For new roads only, take `airspace.json` from the last archive,
+   not from a working directory. `network` must be a new directory: tiles left from an older
+   build are refused, and so are airfields of another day than the network.
+
+   The country takes up to 4 GB of memory and, on a busy machine, half an hour. Try a change
+   on a small extract first.
    Read the end of `build_airspace.py`'s output: types it does not know are listed there and
    are NOT in the file.
 
@@ -57,6 +65,9 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    It refuses missing or unreadable tiles, a layer the app does not know, and empty airspace.
    Read the area, the number of files and the size it prints: a single region has the same
    shape as the country.
+
+   Compare with the last archive before going on: every tile of a layer whose rules and
+   source did not change has to be byte for byte the same.
 
 3. Upload the archive. This publishes; ask the owner first. `--latest=false` is needed,
    because "Latest" has to stay the Windows app.
@@ -115,6 +126,31 @@ A half download or two builds at once cannot leave broken data: the directory ge
 only when everything in it has been checked. A damaged one is replaced by the next build. Old
 versions in `.course-data/` are never shipped and may be deleted, like leftovers named
 `.unpacking-…` of a killed build.
+
+## Airfields
+
+`airfields.json` is one list for the search by name or code (2026-12-31). About 250 entries and
+21 kB, sorted by name: `{ name, also?, code?, kind, at }`. The rules are at the top of
+`build_airfields.py`, their tests in `test_build_airfields.py`:
+
+| Kind | Tags of OpenStreetMap |
+|---|---|
+| `airport` | `aerodrome` or `aerodrome:type` = `international`, also when it is partly military |
+| `military` | `military=*` or `landuse=military` |
+| `airfield` | another one with an ICAO code (`icao`, four letters) |
+| `ultralight` | a code of the national register only (`local_ref`, six letters) |
+| `strip` | `aeroway=aerodrome` without any code: private, for an emergency, or its code is not mapped |
+
+Left out: closed ones (`closed`, `disused` or `abandoned` = `yes`, or a prefix such as
+`disused:aeroway`), heliports, `aeroway=airstrip` without a code (mostly for spraying crops),
+and those whose name does not say where they are. A wrong or missing airfield is corrected
+in OpenStreetMap, not here; it comes with the next refresh. So does a usual name the map
+does not have as `alt_name`: LKPR is not found by "Ruzyně", nor LKMT by "Mošnov".
+
+In the app: `readAirfields(read)` and `findAirfields(airfields, query, limit)` of
+`@airq/shared-route-network`, and the hook `useAirfields()` in `src/drawing/`, which says
+whether the list is loading or why it did not come. Data made before 2026-12-31 have no such
+file: builds still accept them, and the list then fails as `missing`.
 
 ## In the app
 

@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import { checkWebHosting, judge } from './check-web-hosting.mjs';
+import { checkWebHosting, judge, targetsFor } from './check-web-hosting.mjs';
 import { sampleData, writeFiles } from './course-data.fixture.mjs';
 import { REPO_ROOT, courseDataFiles } from './hosting-config.mjs';
 import { serveWeb } from './serve-web.mjs';
@@ -181,6 +181,14 @@ describe('the check itself catches a bad origin', () => {
       headers: [{ source: '**', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }],
     });
     assert.equal(problems.filter((p) => /^missing \/map-corridors\/course-data\/.*status 200, expected 404/.test(p)).length, 2, problems.join('\n'));
+  });
+
+  test('the lists of the map data are asked for, the airfields only when the data have them (2026-12-31)', async () => {
+    const asked = (data) => targetsFor(writeBundle({}, data)).filter(({ kind }) => kind === 'data').map(({ path }) => path.split('/').slice(4).join('/'));
+    assert.deepEqual(asked(sample), ['index.json', 'airspace.json', 'airfields.json', 'lane/75_240.bin']);
+    const older = new Map(sample.files);
+    older.delete('airfields.json');
+    assert.deepEqual(asked({ ...sample, files: older }), ['index.json', 'airspace.json', 'lane/75_240.bin']);
   });
 
   test('a tile is judged by its content', () => {
