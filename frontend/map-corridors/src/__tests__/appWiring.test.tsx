@@ -397,7 +397,6 @@ describe('the course on the map', () => {
     await run(() => {})
     expect(api.setComputedData).toHaveBeenLastCalledWith(expect.objectContaining({ gates: null, leftSegments: null, exactPoints: null }))
     const warning = screen.getByTestId('course-warnings')
-    expect(warning.querySelectorAll('li')).toHaveLength(1)
     expect(warning.textContent).toContain('courseWarning.failed')
     fireEvent.click(warning.querySelector('button')!)
     expect(screen.queryByTestId('course-warnings')).toBeNull()

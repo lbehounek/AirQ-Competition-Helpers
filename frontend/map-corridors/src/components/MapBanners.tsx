@@ -1,10 +1,13 @@
-import { Alert, Box, CircularProgress, Typography, useMediaQuery } from '@mui/material'
+import { useState } from 'react'
+import { Alert, Box, CircularProgress, useMediaQuery } from '@mui/material'
 import { Draw } from '@mui/icons-material'
-import { courseWarningText, type CourseWarning } from '@airq/shared-route-core'
+import type { CourseWarning } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
-import type { CourseUndo } from '../routeImport/useCourseChange'
 import type { RouteNotice } from '../routeImport/useRouteImport'
 import { CourseUndoNotice, DraftNotice } from './CourseNotices'
+import { CourseWarnings } from './CourseWarnings'
+import { warningsSummary } from './courseWarningTexts'
+import { FINGER_CROSS } from './deviceShape'
 import type { Notice } from './notices'
 import { NoticeStack } from './NoticeStack'
 import { UNDO_TEXTS } from './undoTexts'
@@ -17,7 +20,7 @@ interface MapBannersProps {
   warnings: readonly CourseWarning[]
   onCloseWarnings: () => void
   /** What can be taken back after a change of the course; null for nothing. */
-  undo: { kind: CourseUndo['kind']; onTakeBack: () => Promise<unknown>; onClose: () => void } | null
+  undo: Parameters<typeof CourseUndoNotice>[0] | null
   /** The unfinished drawing; null when there is none. */
   draft: Parameters<typeof DraftNotice>[0] | null
 }
@@ -27,8 +30,10 @@ const LOW_WINDOW = '(max-height: 640px)'
 
 /** The banners above the map about its course: a file being loaded, what happened, what is missing, what can go on. */
 export function MapBanners({ loading, notice, onCloseNotice, warnings, onCloseWarnings, undo, draft }: MapBannersProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const isLow = useMediaQuery(LOW_WINDOW)
+  /** Goes up to fold the opened messages, which on a low window lie over the map. */
+  const [folds, setFolds] = useState(0)
   const notices: Notice[] = []
   if (loading !== null) {
     const text = t('route.loading', { name: loading })
@@ -40,29 +45,25 @@ export function MapBanners({ loading, notice, onCloseNotice, warnings, onCloseWa
   if (notice) {
     notices.push({
       id: 'route', severity: notice.severity, text: notice.text,
-      node: <Alert severity={notice.severity} onClose={onCloseNotice} sx={{ borderRadius: 0, overflowWrap: 'anywhere' }} data-testid="route-notice">{notice.text}</Alert>,
+      node: <Alert severity={notice.severity} onClose={onCloseNotice} closeText={t('course.undo.close')} sx={{ borderRadius: 0, overflowWrap: 'anywhere', ...FINGER_CROSS }} data-testid="route-notice">{notice.text}</Alert>,
     })
   }
   if (warnings.length > 0) {
     notices.push({
-      id: 'warnings', severity: 'warning', text: t('app.courseWarnings'),
-      node: (
-        <Alert severity="warning" onClose={onCloseWarnings} sx={{ borderRadius: 0, alignItems: 'flex-start' }} data-testid="course-warnings">
-          <Typography variant="subtitle2" component="div">{t('app.courseWarnings')}</Typography>
-          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-            {warnings.map((w, i) => <li key={i}>{courseWarningText(t, w)}</li>)}
-          </Box>
-        </Alert>
-      ),
+      id: 'warnings', severity: 'warning', text: warningsSummary(t, locale, warnings),
+      // Another course has other warnings, which begin folded again.
+      node: <CourseWarnings key={JSON.stringify(warnings)} warnings={warnings} isOpenedByStack={isLow} onClose={onCloseWarnings} />,
     })
   }
   if (undo) {
-    notices.push({ id: 'undo', severity: undo.kind === 'course' ? 'warning' : 'info', text: t(UNDO_TEXTS[undo.kind].text), node: <CourseUndoNotice {...undo} /> })
+    const { outside } = undo
+    const showOutside = outside && { ...outside, onToggle: () => { outside.onToggle(); if (isLow) setFolds(folds + 1) } }
+    notices.push({ id: 'undo', severity: undo.kind === 'course' ? 'warning' : 'info', text: t(UNDO_TEXTS[undo.kind].text), node: <CourseUndoNotice {...undo} outside={showOutside} /> })
   }
   if (draft) {
     notices.push({ id: 'draft', severity: draft.kind === 'outdated' ? 'warning' : 'info', icon: <Draw />, text: t(`course.draft.${draft.kind}`), node: <DraftNotice {...draft} /> })
   }
   if (!notices.length) return null
   // A course can have a dozen warnings. They scroll by themselves; the map keeps its half of the window.
-  return <Box sx={{ flexShrink: 0, ...(!isLow && { maxHeight: '45vh', overflowY: 'auto' }) }}><NoticeStack notices={notices} isLow={isLow} isOver /></Box>
+  return <Box sx={{ flexShrink: 0, ...(!isLow && { maxHeight: '45vh', overflowY: 'auto' }) }}><NoticeStack key={folds} notices={notices} isLow={isLow} isOver /></Box>
 }

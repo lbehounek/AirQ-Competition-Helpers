@@ -5,7 +5,8 @@
 // doesn't quietly drift the behaviour.
 
 import { describe, it, expect } from 'vitest'
-import { computeRangeSelection, normalizeRename, toggleSelection } from '../components/PhotoListPanel'
+import { computeRangeSelection, toggleSelection } from '../components/PhotoListPanel'
+import { normalizeRename } from '../components/RenamePhotoDialog'
 
 describe('normalizeRename', () => {
   it('returns the trimmed draft when it differs from current', () => {

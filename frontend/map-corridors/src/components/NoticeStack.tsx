@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { Alert, Box, Button } from '@mui/material'
 import { ExpandLess, ExpandMore } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
+import { TOUCH, TOUCH_PX } from './deviceShape'
 import { byWeight, type Notice } from './notices'
 
 interface Props {
@@ -40,7 +41,7 @@ function FoldedNotices({ notices, isOver = false }: Omit<Props, 'isLow'>) {
           '& .MuiAlert-action': { pt: 0, pl: 1, mr: 0, alignItems: 'center' },
         }}
         action={(
-          <Button size="small" color="inherit" aria-expanded={isOpen} startIcon={isOpen ? <ExpandLess /> : <ExpandMore />} onClick={() => setOpen(!isOpen)} sx={{ whiteSpace: 'nowrap', minHeight: 40 }}>
+          <Button size="small" color="inherit" aria-expanded={isOpen} startIcon={isOpen ? <ExpandLess /> : <ExpandMore />} onClick={() => setOpen(!isOpen)} sx={{ whiteSpace: 'nowrap', minHeight: 40, [TOUCH]: { minHeight: TOUCH_PX } }}>
             {t(isOpen ? 'notices.hide' : 'notices.show')}{!isOpen && count}
           </Button>
         )}
@@ -49,8 +50,9 @@ function FoldedNotices({ notices, isOver = false }: Omit<Props, 'isLow'>) {
       </Alert>
       {isOpen && (
         <Box sx={{
+          // Over the photo list and the photos without GPS (25): held sideways they hid the buttons in it (2026-12-31).
           overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: isOver ? 0 : 0.75, '& > *': { flexShrink: 0, maxWidth: 'none' },
-          ...(isOver ? { position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 25, maxHeight: '40vh', boxShadow: 4, bgcolor: '#fff' } : { mt: 0.75, minHeight: 0 }),
+          ...(isOver ? { position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 28, maxHeight: '40vh', boxShadow: 4, bgcolor: '#fff' } : { mt: 0.75, minHeight: 0 }),
         }}>
           {sorted.map(({ id, node }) => <Fragment key={id}>{node}</Fragment>)}
         </Box>

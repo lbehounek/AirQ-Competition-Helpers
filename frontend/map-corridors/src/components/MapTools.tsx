@@ -4,6 +4,7 @@ import { Assignment, Category, Download, Draw, FolderOpen, Place, Print, UploadF
 import type { Discipline } from '@airq/shared-discipline'
 import type { MapStyleDef, MapStyleId } from '../config/mapProviders'
 import { useI18n } from '../contexts/I18nContext'
+import { isMouseClick, SMALL_SCREEN, useTouch } from './deviceShape'
 import { MapStyleSelector } from './MapStyleSelector'
 import { TOOL_BUTTON, toolButtonSx } from './toolButton'
 
@@ -15,8 +16,10 @@ interface MapToolsProps {
   fileInputRef: RefObject<HTMLInputElement | null>
   /** Opens the drawing of the course. */
   onDraw: () => void
-  /** What there is to draw: the first course, the current one, or a drawing begun before. */
-  drawWhat: 'draw' | 'edit' | 'continue'
+  /** What there is to draw: the first course or the current one. That a drawing was begun says the banner. */
+  drawWhat: 'draw' | 'edit'
+  /** Puts a photo place or a sign on the map without dragging: by a finger or with the keyboard. */
+  onPlace: (kind: 'point' | 'sign') => void
   /** Left out when no sample competition is bundled. */
   onLoadSample?: () => void
   mapStyleId: MapStyleId
@@ -48,15 +51,19 @@ const onDragStartGroundMarker = (e: React.DragEvent) => {
 }
 
 /**
- * Tools of this step: import first, exports at the right end. On a phone it
+ * Tools of this step: import first, exports at the right end. On a phone, also held sideways, it
  * is one row that scrolls sideways: wrapped, the nine tools of a rally took
  * half of the screen and left little of the map.
  */
 export function MapTools({
-  loading, onFiles, fileInputRef, onDraw, drawWhat, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
+  loading, onFiles, fileInputRef, onDraw, drawWhat, onPlace, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
   use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap, printingMap,
 }: MapToolsProps) {
   const { t } = useI18n()
+  const isTouch = useTouch()
+  const pointText = t(isTouch ? 'app.placePoint' : 'app.dragToPlace'), signText = t(isTouch ? 'app.placeSign' : 'app.dragToPlaceGround')
+  /** The mouse drags these two, and its click does nothing. */
+  const placeWithout = (kind: 'point' | 'sign') => (event: React.MouseEvent) => { if (!isMouseClick(event)) onPlace(kind) }
 
   const onFileInputChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target
@@ -78,7 +85,7 @@ export function MapTools({
       sx={{
         px: { xs: 1, sm: 2 }, py: 1,
         display: 'flex', alignItems: 'center', gap: 1,
-        flexWrap: { xs: 'nowrap', sm: 'wrap' }, overflowX: { xs: 'auto', sm: 'visible' },
+        flexWrap: 'wrap', [SMALL_SCREEN]: { flexWrap: 'nowrap', overflowX: 'auto', py: 0.5 },
         '& > *': { flexShrink: 0, whiteSpace: 'nowrap' },
         bgcolor: '#FFFFFF', borderBottom: '1px solid #E2E8F0',
       }}
@@ -89,9 +96,9 @@ export function MapTools({
       {onLoadSample && (
         <Button {...TOOL_BUTTON} onClick={onLoadSample} disabled={loading} startIcon={<FolderOpen />}>{t('app.loadSample')}</Button>
       )}
-      <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartMarker} startIcon={<Place />} title={t('app.dragToPlace')}>{t('app.dragToPlace')}</Button>
+      <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartMarker} onClick={placeWithout('point')} startIcon={<Place />} title={pointText}>{pointText}</Button>
       {/* Shapes, not a flag: the flag is the start page in the bar above. */}
-      <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartGroundMarker} startIcon={<Category />} title={t('app.dragToPlaceGround')}>{t('app.dragToPlaceGround')}</Button>
+      <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartGroundMarker} onClick={placeWithout('sign')} startIcon={<Category />} title={signText}>{signText}</Button>
       <MapStyleSelector
         mapStyle={mapStyleId}
         setMapStyle={onMapStyleChange}
@@ -112,7 +119,7 @@ export function MapTools({
       )}
       {/* Results: a group of their own, so that they stay together at the right
           end also when they wrap to a second row. */}
-      <Box sx={{ display: 'flex', flexWrap: 'inherit', gap: 1, ml: { sm: 'auto' } }}>
+      <Box data-tour="results" sx={{ display: 'flex', flexWrap: 'inherit', gap: 1, ml: { sm: 'auto' } }}>
         {/* Answer sheet is meaningful only for Rally — Precision has no
             corridor "from-TP" notion (corridors are 100 m one-sided and
             the polygon is degenerate, so distances would be misleading,

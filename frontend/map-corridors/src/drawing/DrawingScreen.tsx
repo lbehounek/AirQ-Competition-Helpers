@@ -15,7 +15,8 @@ import {
 } from '@airq/shared-route-network'
 import { MapStyleSelector } from '../components/MapStyleSelector'
 import { useMapStyle } from '../hooks/useMapStyle'
-import { AirspaceChoice, AirspaceIcon, areasAt, FIRST_GROUPS, groupOf, inOrder, useAirspace, useAirspaceNotice, type AirspaceGroup } from './airspace'
+import { useAirspaceChoice } from '../airspaceChoice/useAirspaceChoice'
+import { AirspaceChoice, AirspaceIcon, areasAt, groupOf, inOrder, useAirspace, useAirspaceNotice } from './airspace'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
@@ -69,7 +70,7 @@ export default function DrawingScreen({
   const [suggested, setSuggested] = useState<readonly SuggestedWay[] | null>(null)
   const [busy, setBusy] = useState<'applying' | 'reloading' | null>(null)
   const airspace = useAirspace(readData)
-  const [groups, setGroups] = useState<readonly AirspaceGroup[]>(FIRST_GROUPS)
+  const [groups, setGroups] = useAirspaceChoice()
   const [showsCorridors, setShowsCorridors] = useRemembered('airq.drawing.corridors', (stored) => stored !== 'false')
   // In this browser and not with the course: a stored drawing has a form of its own that older
   // versions of the app read as well, and another speed is no change of the course.

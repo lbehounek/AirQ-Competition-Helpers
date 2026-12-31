@@ -533,7 +533,7 @@ describe('photos and a session that cannot be stored (PAR-MC-N11, UX-N04, LMC-16
     await settle()
     expect(screen.getByText('Importuji 24 z 25 fotek…')).toBeInTheDocument()
     await act(async () => { releaseSave() })
-    await waitFor(() => expect(screen.getByText('Naimportováno 25 fotek')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('25 fotek na mapě')).toBeInTheDocument())
     expect((await readJson(SESSION)).markers).toHaveLength(1 + 25)
   })
 
@@ -615,7 +615,10 @@ describe('route files (LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12)'
     await pick(file('short.kml', kml('SHORT').replaceAll('14.3,50.0', '14.08,50.0')))
     expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('SHORT')
     // The points without a gate line are named in both.
-    const warnings = (await screen.findByTestId('course-warnings')).textContent!
+    const notice = await screen.findByTestId('course-warnings')
+    const details = within(notice).queryByRole('button', { name: 'Podrobnosti' })
+    if (details) fireEvent.click(details)
+    const warnings = notice.textContent!
     expect(warnings.includes('SP → TP1: úsek má jen')).toBe(warned)
   })
 

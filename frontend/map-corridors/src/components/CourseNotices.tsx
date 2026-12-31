@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton } from '@mui/material'
-import { Close, DeleteOutlined, Draw, InfoOutlined, Restore, Undo, WarningAmber } from '@mui/icons-material'
+import { Close, DeleteOutlined, Draw, InfoOutlined, Restore, Undo, VisibilityOff, WarningAmber, WrongLocation } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
+import type { OutsideNotice } from '../outsideCorridor/useOutsideCorridor'
 import type { CourseUndo } from '../routeImport/useCourseChange'
+import { countedText } from '../utils/wording'
+import { TOUCH, TOUCH_PX } from './deviceShape'
 import { UNDO_TEXTS } from './undoTexts'
 
 /** A banner over the map whose buttons go under the text when there is no room beside it. */
@@ -11,7 +14,7 @@ function Banner({ severity, icon, actions, testId, children }: {
 }) {
   return (
     <Alert severity={severity} icon={icon} data-testid={testId} sx={{ borderRadius: 0, py: 0.25, alignItems: 'center', '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5, '& .MuiButtonBase-root': { [TOUCH]: { minHeight: TOUCH_PX, minWidth: TOUCH_PX } } }}>
         <Box component="span" sx={{ color: 'text.primary' }}>{children}</Box>
         {actions}
       </Box>
@@ -20,8 +23,14 @@ function Banner({ severity, icon, actions, testId, children }: {
 }
 
 /** After a change of the course: what no longer holds, and the way back. */
-export function CourseUndoNotice({ kind, onTakeBack, onClose }: { kind: CourseUndo['kind']; onTakeBack: () => Promise<unknown>; onClose: () => void }) {
-  const { t } = useI18n()
+export function CourseUndoNotice({ kind, outside, onTakeBack, onClose }: {
+  kind: CourseUndo['kind']
+  /** What the change has left outside the corridor; null when there is nothing or all of it is settled. */
+  outside: OutsideNotice | null
+  onTakeBack: () => Promise<unknown>
+  onClose: () => void
+}) {
+  const { t, locale } = useI18n()
   const [isBusy, setBusy] = useState(false)
   const { text, action } = UNDO_TEXTS[kind]
   return (
@@ -29,6 +38,14 @@ export function CourseUndoNotice({ kind, onTakeBack, onClose }: { kind: CourseUn
       testId="course-undo" severity={kind === 'course' ? 'warning' : 'info'} icon={kind === 'course' ? <WarningAmber /> : <InfoOutlined />}
       actions={(
         <>
+          {outside && (
+            <Button
+              size="small" variant="contained" startIcon={outside.isShown ? <VisibilityOff /> : <WrongLocation />}
+              onClick={outside.onToggle}
+            >
+              {t(outside.isShown ? 'course.outside.hide' : 'course.outside.show')}
+            </Button>
+          )}
           <Button
             size="small" variant="outlined" disabled={isBusy} startIcon={isBusy ? <CircularProgress size={16} color="inherit" /> : <Restore />}
             onClick={() => { setBusy(true); void onTakeBack().finally(() => setBusy(false)) }}
@@ -40,6 +57,8 @@ export function CourseUndoNotice({ kind, onTakeBack, onClose }: { kind: CourseUn
       )}
     >
       {t(text)}
+      {outside && outside.photos > 0 && ` ${countedText(t, locale, 'course.outside.photos', outside.photos)}`}
+      {outside && outside.signs > 0 && ` ${countedText(t, locale, 'course.outside.signs', outside.signs)}`}
     </Banner>
   )
 }

@@ -18,6 +18,7 @@ import { MarkerDragHandle } from './MarkerDragHandle'
 import {
   HIT_HALO_STYLE,
   PHOTO_LABEL_STYLE,
+  PIN_MARKER_STYLE,
   RAISED_MARKER_STYLE,
   photoMarkerDotStyle,
   photoMarkerRingColor,
@@ -42,6 +43,8 @@ export type PhotoMarkerPinProps = {
   moved: boolean
   isActive: boolean
   isSelected: boolean
+  /** The user looks for this one: it is outside the corridor of the changed course. */
+  isHighlighted?: boolean
   /** THIS pin is mid-drag → the fan offset is forced to [0,0] so the dot tracks
    *  the cursor instead of sitting at its fanned position. */
   isDragging: boolean
@@ -69,12 +72,12 @@ export type PhotoMarkerPinProps = {
  */
 export const PhotoMarkerPin = memo(function PhotoMarkerPin(p: PhotoMarkerPinProps) {
   const ringColor = photoMarkerRingColor(p)
-  // Memoized on the four primitives that feed it so the dot div's `style` prop
+  // Memoized on the five primitives that feed it so the dot div's `style` prop
   // keeps its identity across renders that changed something else (a fan
   // offset, the drag position).
   const dotStyle = useMemo(
-    () => photoMarkerDotStyle({ moved: p.moved, ringColor, isActive: p.isActive, isSelected: p.isSelected }),
-    [p.moved, ringColor, p.isActive, p.isSelected],
+    () => photoMarkerDotStyle({ moved: p.moved, ringColor, isActive: p.isActive, isSelected: p.isSelected, isHighlighted: p.isHighlighted }),
+    [p.moved, ringColor, p.isActive, p.isSelected, p.isHighlighted],
   )
   // ALWAYS a defined tuple. react-map-gl's Marker guards its imperative
   // `setOffset` behind a truthiness check, so a falsy offset is silently
@@ -89,11 +92,7 @@ export const PhotoMarkerPin = memo(function PhotoMarkerPin(p: PhotoMarkerPinProp
       longitude={p.liveLng}
       latitude={p.liveLat}
       offset={offset}
-      // `undefined` (not `{}`) when un-raised: react-map-gl's applyReactStyle
-      // returns early on a falsy style and never resets keys it isn't given, so
-      // a pin that was once active keeps zIndex:2 in the DOM until unmount.
-      // That is today's behaviour and this extraction must stay pixel-identical.
-      style={p.isActive || p.isSelected ? RAISED_MARKER_STYLE : undefined}
+      style={p.isActive || p.isSelected || p.isHighlighted ? RAISED_MARKER_STYLE : PIN_MARKER_STYLE}
     >
       {/* MarkerDragHandle attaches its native listeners once and reads its props
           through a `latest` ref at fire time, so these per-render closures are
@@ -113,7 +112,7 @@ export const PhotoMarkerPin = memo(function PhotoMarkerPin(p: PhotoMarkerPinProp
         // toggles the compare selection); the mods are forwarded untouched.
         onClick={(mods) => p.onClick(p.id, mods)}
       >
-        <div style={dotStyle}>
+        <div style={dotStyle} data-testid="photo-pin" data-highlighted={p.isHighlighted || undefined}>
           <div style={HIT_HALO_STYLE} />
         </div>
         {p.label && <div style={PHOTO_LABEL_STYLE}>{p.label}</div>}
