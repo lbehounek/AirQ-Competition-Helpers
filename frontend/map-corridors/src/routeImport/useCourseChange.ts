@@ -8,6 +8,8 @@ import {
 } from '../hooks/useCorridorSessionOPFS'
 import { useSerialQueue } from '../hooks/useSerialQueue'
 import { readSheetTitles } from '../session/editorTitles'
+import { drawingOfCourse } from '../hooks/drawingFields'
+import { draftBeside } from './currentCourse'
 import { courseQuestion, isSameQuestion, needsAnswer, type CourseAnswer, type CourseCandidate, type CourseQuestion } from './courseQuestion'
 
 /**
@@ -22,7 +24,7 @@ export interface CourseUndo {
   kind: 'course' | 'draft' | 'back'
   snapshot: RouteSnapshot
   renames: PhotoRenames
-  /** The start of set 2 and the draft as the change left them: what is newer is the user's. */
+  /** The start of set 2 and the draft as the change wrote them: whatever else is there is the user's. */
   split: string | null
   draft: CourseDrawing | null
 }
@@ -89,11 +91,16 @@ export function useCourseChange({
     if (needsAnswer(now) && !(agreed && isSameQuestion(now, agreed.question))) return { ask: now }
 
     const { changes } = now
+    const draft = {
+      from: session.drawingDraft ?? null,
+      // A file takes the place of the draft; going back brings the old one. A drawing is used up,
+      // but steps made after it are a draft of the course that it becomes now.
+      to: back ? back.snapshot.draft
+        : candidate.drawing ? drawingOfCourse(draftBeside(session.drawingDraft, candidate.drawing), candidate.route.geojson) : null,
+    }
     let renamed: PhotoRenames = {}
     const outcome = await commitRoute(candidate.route, candidate.originalKml, {
-      drawing: candidate.drawing,
-      // A file and a drawing both take the place of the draft; going back brings the old one.
-      draft: back ? back.snapshot.draft : null,
+      drawing: candidate.drawing, draft,
       onRenamed: (applied) => { renamed = applied },
       ...(back ? {
         renames: reverseRenames(back.renames),
@@ -114,7 +121,8 @@ export function useCourseChange({
     // Drawing the first course replaces nothing but its own draft.
     const isNothingLost = !snapshot.route.geojson && (candidate.source === 'drawing' || !snapshot.draft)
     const after = getLiveSession()
-    setUndo(isNothingLost ? null : { kind, snapshot, renames: renamed, split: after?.setBreakWaypointName ?? null, draft: after?.drawingDraft ?? null })
+    // The draft is not read from the session: writing takes a while, and the user may have gone on meanwhile.
+    setUndo(isNothingLost ? null : { kind, snapshot, renames: renamed, split: after?.setBreakWaypointName ?? null, draft: draft.to })
     return { outcome }
   }, [storage, competitionDir, getRouteSnapshot, getLiveSession, commitRoute, discipline, config])
 

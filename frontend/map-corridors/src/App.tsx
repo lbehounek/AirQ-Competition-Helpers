@@ -139,6 +139,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     setComputedData,
     commitRoute,
     getRouteSnapshot,
+    saveDrawing,
     saveDrawingDraft,
     draftIsOutdated,
     loadOriginalKml,
@@ -309,7 +310,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     discipline: effectiveDiscipline, config: effectiveConfig, storage, competitionDir, commitRoute, getRouteSnapshot, getLiveSession,
   })
   const { drawing, openDrawing } = useCourseDrawing({
-    session, config: effectiveConfig, changeCourse, commitRoute, getRouteSnapshot, getLiveSession, saveDrawingDraft,
+    session, config: effectiveConfig, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
   })
   // Pins placed by hand too: they are on the photo map, and a changed course counts them.
   const placedPhotos = useMemo(

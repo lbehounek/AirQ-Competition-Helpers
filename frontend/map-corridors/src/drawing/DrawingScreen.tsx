@@ -227,12 +227,17 @@ export default function DrawingScreen({
     if (!ready) return document.getElementById(OPEN_BOX)?.focus()
     setBusy('applying')
     setMessage(null)
+    // What the user made now would be in the drawing but not in the course, and would go away
+    // with the drawing. So would a suggestion that ends meanwhile.
+    store.hold(true)
+    stopSuggesting()
     try {
       await onApply(ready)
     } catch (error) {
       console.error('[drawing] the course was not used:', error)
       tellUser('error', t('apply.failed'))
     }
+    store.hold(false)
     setBusy(null)
   }
   const saveAndReload = async () => {
@@ -284,18 +289,19 @@ export default function DrawingScreen({
             <Tool name="close" icon={<CloseIcon />} label={t('bar.close')} title={t('bar.closeHint')} disabled={busy !== null} onClick={onClose} />
           </>
         )}>
-          <Tool icon={<AddLocationAltIcon />} label={t('bar.add')} isOn={adding} aria-pressed={adding} onClick={() => setAdding(!adding)} />
-          <Tool icon={<UndoIcon />} label={t('bar.undo')} title="Ctrl+Z" disabled={!canUndo} onClick={() => step('undo')} />
-          <Tool icon={<RedoIcon />} label={t('bar.redo')} title="Ctrl+Shift+Z" disabled={!canRedo} onClick={() => step('redo')} />
-          <Tool icon={<AutoAwesomeIcon />} label={t('bar.suggest')} disabled={!drawing.legs.length || suggesting !== null} onClick={() => void suggestCourse()} />
+          <Tool icon={<AddLocationAltIcon />} label={t('bar.add')} isOn={adding} aria-pressed={adding} disabled={busy !== null} onClick={() => setAdding(!adding)} />
+          <Tool icon={<UndoIcon />} label={t('bar.undo')} title="Ctrl+Z" disabled={!canUndo || busy !== null} onClick={() => step('undo')} />
+          <Tool icon={<RedoIcon />} label={t('bar.redo')} title="Ctrl+Shift+Z" disabled={!canRedo || busy !== null} onClick={() => step('redo')} />
+          <Tool icon={<AutoAwesomeIcon />} label={t('bar.suggest')} disabled={!drawing.legs.length || suggesting !== null || busy !== null} onClick={() => void suggestCourse()} />
           <AirspaceButton airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} button={(props) => <Tool {...props} />} />
           <Tool
             icon={<GavelIcon />} label={t('bar.rules')} detail={drawing.rules ? `: ${rulesName(drawing.rules, t)}` : undefined}
-            isOn={drawing.rules !== null} aria-haspopup="dialog" onClick={() => setRulesOpen(true)}
+            isOn={drawing.rules !== null} aria-haspopup="dialog" disabled={busy !== null} onClick={() => setRulesOpen(true)}
           />
         </ToolBar>
-        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', [BESIDE]: { flexDirection: 'row' } }}>
-          <Box sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' } }}>
+        {/* The cursor belongs to an element that is not inert itself. */}
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', cursor: busy ? 'progress' : undefined, [BESIDE]: { flexDirection: 'row' } }}>
+          <Box inert={busy !== null} sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' } }}>
             <CourseMap
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
@@ -310,7 +316,7 @@ export default function DrawingScreen({
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
             />
           </Box>
-          <Paper ref={panel} square elevation={3} sx={{ position: 'relative', flex: '43 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', zIndex: 2, borderRadius: 0, [BESIDE]: { flex: '0 0 min(400px, 46%)' } }}>
+          <Paper ref={panel} inert={busy !== null} square elevation={3} sx={{ position: 'relative', flex: '43 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', zIndex: 2, borderRadius: 0, [BESIDE]: { flex: '0 0 min(400px, 46%)' } }}>
             <CoursePanel
               drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages}
               totalM={measured.reduce((sum, { lengthM }) => sum + lengthM, 0)} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}

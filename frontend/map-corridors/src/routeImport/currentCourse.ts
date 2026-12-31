@@ -1,5 +1,5 @@
 import { buildCourseMatcher, computeRoute, type DisciplineConfig, type StoredCourse } from '@airq/shared-route-core'
-import { courseChecksum, drawingFromCourse, EMPTY_DRAWING, type CourseDrawing } from '@airq/shared-route-network'
+import { courseChecksum, drawingFromCourse, EMPTY_DRAWING, isSameCourse, type CourseDrawing } from '@airq/shared-route-network'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
 
 type Stored = Pick<CorridorsSession, 'geojson' | 'exactPoints' | 'leftSegments' | 'rightSegments' | 'drawing' | 'drawingDraft'>
@@ -29,6 +29,18 @@ export function drawingOfSession(session: Stored, config: DisciplineConfig): Cou
 /** A new drawing beside a course from which nothing can be taken over. */
 export const newDrawingBeside = (geojson: CorridorsSession['geojson']): CourseDrawing =>
   (geojson ? { ...EMPTY_DRAWING, course: courseChecksum(geojson) } : EMPTY_DRAWING)
+
+/** Whether two drawings are the same work: they give the same course and are checked against the same rules. */
+export const isSameDrawing = (a: CourseDrawing, b: CourseDrawing): boolean =>
+  isSameCourse(a, b) && JSON.stringify(a.rules) === JSON.stringify(b.rules)
+
+/**
+ * The stored draft when it holds something else than `used`, the drawing that is being made
+ * the course; otherwise null. Every step is stored at once, so another draft means that the
+ * user has gone on, and his steps must not go away with the drawing he has used.
+ */
+export const draftBeside = (draft: CourseDrawing | null | undefined, used: CourseDrawing): CourseDrawing | null =>
+  (draft && !isSameDrawing(draft, used) ? draft : null)
 
 /** What the drawing opens with: unfinished work first, then the current course, or nothing. */
 export const drawingToOpen = (session: Stored, config: DisciplineConfig): CourseDrawing =>

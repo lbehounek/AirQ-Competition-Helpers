@@ -34,7 +34,7 @@ vi.mock('@airq/shared-usage', async (original) => ({ ...await original<object>()
 import { competitionTab } from '@airq/shared-storage'
 import {
   asked, button, choose, click, editorText, fixture, isAsking, kmlFile, openApp, photo, putCompetition, putEditor, setUpDisk, settle,
-  storedOriginal, storedPicks, storedSession, storedText, tearDownDisk,
+  storedOriginal, storedPicks, storedSession, storedText, tearDownDisk, whenFileIsOpened,
 } from './support/courseApp'
 
 configure({ asyncUtilTimeout: 8000 })
@@ -172,6 +172,24 @@ describe('a course from a file, opened for editing', () => {
     expect(screen.queryByTestId('course-undo')).toBeNull()
   })
 
+  // Found by a review on 2026-12-31: one failed read of the file took it away for good, and a
+  // failed write of it was not said while the drawing closed.
+  it.each(['read', 'written'] as const)('keeps new rules and the file also when the file cannot be %s just now', async (what) => {
+    await putCompetition(RED)
+    await openApp()
+    const { initial } = await openDrawing(), before = await storedSession()
+    let isBroken = true
+    whenFileIsOpened((name, isWriting) => {
+      if (isBroken && name.startsWith('original-kml') && (what === 'read' || isWriting)) throw new DOMException('busy', 'NotReadableError')
+    })
+    expect((await use({ ...initial, rules: { kind: 'fai', discipline: 'rally' } as SettledDrawing['rules'] }))()).toBe('done')
+    isBroken = false
+    const now = await storedSession()
+    expect(now.drawing?.rules).toEqual({ kind: 'fai', discipline: 'rally' })
+    expect(now.originalKmlFile).toBe(before.originalKmlFile)
+    expect(await storedOriginal()).toBe(RED)
+  })
+
   it('is drawn anew over the old line when it has no start', async () => {
     const line = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><LineString><coordinates>15,50 15.2,50.1 15.4,50.1</coordinates></LineString></Placemark></Document></kml>`
     await putCompetition(line)
@@ -180,6 +198,11 @@ describe('a course from a file, opened for editing', () => {
     expect(initial.points).toEqual([])
     expect(initial.course).toEqual(expect.any(String))
     expect(JSON.stringify(behind)).toContain('LineString')
+    // Every step taken back: 2026-12-31 an empty drawing stayed as an unfinished one.
+    await act(async () => { await latest.drawing!.onDraft(insertPoint(initial, 0, { id: 'x', at: [15, 50] })) })
+    expect((await storedSession()).drawingDraft).toBeDefined()
+    await act(async () => { await latest.drawing!.onDraft(initial) })
+    expect((await storedSession()).drawingDraft).toBeUndefined()
     await use(DRAFT)
     expect(await asked()).toEqual(['1 další čára z původního souboru z mapy zmizí.', 'V exportu KML už nebudou styly a poznámky z původního souboru.'])
   })
@@ -484,6 +507,46 @@ describe('the first course, drawn', () => {
     expect((await storedSession()).drawingDraft).toBeDefined()
     await act(async () => { await onDraft(initial) })
     expect((await storedSession()).drawingDraft).toBeUndefined()
+  })
+})
+
+describe('a step made while the drawing is being used', () => {
+  // The drawing itself takes none (2026-12-31), but the way of a leg may still arrive.
+  const NEWER = insertPoint(DRAFT, 3, { id: 'late', at: [15.6, 50.2] })
+  const useAndGoOn = () => act(async () => {
+    const using = latest.drawing!.onApply(DRAFT)
+    await latest.drawing!.onDraft(NEWER)
+    await using
+  })
+
+  it('stays as a draft of the first course', async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await openDrawing()
+    await useAndGoOn()
+    const now = await storedSession()
+    expect(namesOf(now)).toEqual(['SP', 'TP 1', 'FP'])
+    expect(now.drawingDraft).toEqual({ ...NEWER, course: now.drawing!.course })
+    // It goes on from the course that has just been made, so nothing about it is old.
+    expect(screen.getByTestId('course-draft')).toHaveTextContent('Máte rozkreslenou změnu trati.')
+    expect((await openDrawing()).initial.points).toHaveLength(4)
+  })
+
+  it('stays also when only the rules are new', async () => {
+    await putCompetition(null, { drawingDraft: DRAFT })
+    await openApp()
+    await openDrawing()
+    await use(DRAFT)
+    const { initial, onApply, onDraft } = await openDrawing()
+    const newer = insertPoint(initial, 3, { id: 'late', at: [15.6, 50.2] })
+    await act(async () => {
+      const using = onApply({ ...initial, rules: { kind: 'fai', discipline: 'rally' } } as SettledDrawing)
+      await onDraft(newer)
+      await using
+    })
+    const now = await storedSession()
+    expect(now.drawing!.rules).toEqual({ kind: 'fai', discipline: 'rally' })
+    expect(now.drawingDraft).toEqual(newer)
   })
 })
 

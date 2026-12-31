@@ -329,6 +329,12 @@ the session of the map, rally.
   the answer the change is prepared and compared again, and asked about again when it would
   say something else. `commitRoute` stores the course, the KML it is exported from, both
   drawings, the start of set 2 and the new photo names in one write of the session.
+- **What the user does during a change stays.** The drawing takes no step while its course is
+  being used (`DrawingStore.hold`). `commitRoute` replaces
+  the draft and the start of set 2 only while they still are the ones the change began with;
+  steps stored after the drawing that is used stay as a draft of the new course.
+- **New rules alone** store only `drawing` and `drawingDraft` (`saveDrawing`). The course and
+  its original KML are neither read nor written, so an unreadable file cannot get lost.
 - **Going back is held in memory** until the page closes. It restores the same fields and
   leaves alone what the user has changed since: photos, renamed photos, a new start of set 2.
 - **The editor's files are only read.** Its sheet titles are compared with the changed course

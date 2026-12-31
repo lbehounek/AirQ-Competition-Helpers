@@ -174,14 +174,15 @@ it('a damaged drawing is dropped with a log, and everything else stays', async (
 
 describe('applying a drawing', () => {
   const renames: PhotoRenames = { a: { from: 'tp4', to: 'tp5' }, b: { from: 'tp5', to: 'tp6' }, c: { from: 'tp6', to: 'tp7' } }
-  const extras = { drawing: DRAWING, draft: null, split: { from: 'TP 4', to: 'TP 5' }, renames }
+  /** Without a draft beside it; those who have one say which. */
+  const extras = { drawing: DRAWING, draft: { from: null as CourseDrawing | null, to: null }, split: { from: 'TP 4', to: 'TP 5' }, renames }
 
   it('stores course, drawing, split and names in one write', async () => {
     await openWith({ ...storedSession(), drawingDraft: DRAWING })
     const writes: unknown[] = []
     const write = api.storage!.writeJSON.bind(api.storage)
     vi.spyOn(api.storage!, 'writeJSON').mockImplementation(async (dir, name, data) => { writes.push([name, data]); return write(dir, name, data) })
-    expect(await run(() => api.commitRoute(routeOf(DRAWING), null, extras))).toBe('saved')
+    expect(await run(() => api.commitRoute(routeOf(DRAWING), null, { ...extras, draft: { from: api.session!.drawingDraft!, to: null } }))).toBe('saved')
     expect(writes).toHaveLength(1)
     const now = await onDisk()
     expect(now).toMatchObject({ geojson: routeOf(DRAWING).geojson, drawing: withChecksum(DRAWING), setBreakWaypointName: 'TP 5', originalKmlFile: null })
@@ -230,6 +231,34 @@ describe('applying a drawing', () => {
     // Another start of set 2 was chosen meanwhile, so that one stays, too.
     expect(await onDisk()).toMatchObject({ drawing: withChecksum(DRAWING), setBreakWaypointName: 'TP 9' })
   })
+
+  // Found by a review on 2026-12-31: a file dropped on the open drawing took these steps away.
+  it('keeps the steps of a drawing made while the file is being stored', async () => {
+    await openWith({ ...storedSession(), drawingDraft: DRAWING })
+    let release = () => {}
+    held = new Promise((r) => { release = r })
+    await act(async () => {
+      const committing = api.commitRoute(routeOf(DRAWING), KML, { draft: { from: api.session!.drawingDraft!, to: null } })
+      await new Promise((r) => setTimeout(r, 0))
+      await api.saveDrawingDraft(DRAFT)
+      release()
+      expect(await committing).toBe('saved')
+    })
+    expect((await onDisk()).drawingDraft).toEqual(DRAFT)
+  })
+
+  // 2026-12-31: new rules went through the file of the course, and one failed read lost it.
+  it('stores new rules with the drawing alone', async () => {
+    await openWith({ ...storedSession(), drawingDraft: DRAWING })
+    const writes: string[] = []
+    const write = api.storage!.writeJSON.bind(api.storage)
+    vi.spyOn(api.storage!, 'writeJSON').mockImplementation(async (dir, name, data) => { writes.push(name); return write(dir, name, data) })
+    expect(await run(() => api.saveDrawing(DRAWING, null))).toBe(true)
+    expect(writes).toEqual(['session.json'])
+    expect(await onDisk()).toEqual({
+      ...storedSession(), drawing: { ...DRAWING, course: courseChecksum(FILE_COURSE as Parameters<typeof courseChecksum>[0]) }, version: 6, updatedAt: expect.any(String),
+    })
+  })
 })
 
 describe('going back to the course before', () => {
@@ -239,12 +268,12 @@ describe('going back to the course before', () => {
     let applied: PhotoRenames = {}
     await run(async () => {
       snapshot = await api.getRouteSnapshot()
-      await api.commitRoute(routeOf(DRAWING), null, { drawing: DRAWING, draft: null, split: { from: 'TP 4', to: 'TP 5' }, renames, onRenamed: (done) => { applied = done } })
+      await api.commitRoute(routeOf(DRAWING), null, { drawing: DRAWING, draft: { from: snapshot!.draft, to: null }, split: { from: 'TP 4', to: 'TP 5' }, renames, onRenamed: (done) => { applied = done } })
     })
     return { snapshot: snapshot!, applied }
   }
   const goBack = ({ snapshot, applied }: Awaited<ReturnType<typeof apply>>) => run(() => api.commitRoute(snapshot.route, snapshot.originalKml, {
-    drawing: snapshot.drawing, draft: snapshot.draft, split: { from: 'TP 5', to: snapshot.setBreakWaypointName }, renames: reverseRenames(applied),
+    drawing: snapshot.drawing, draft: { from: api.session!.drawingDraft ?? null, to: snapshot.draft }, split: { from: 'TP 5', to: snapshot.setBreakWaypointName }, renames: reverseRenames(applied),
   }))
 
   it('gives back the course, its file, the draft, the split and the names', async () => {
@@ -288,6 +317,22 @@ describe('going back to the course before', () => {
     await goBack(undo)
     expect(names(await onDisk())).toEqual({ a: 'tp5', b: 'tp5', new: 'tp6', c: 'rybník' })
     expect(await onDisk()).toMatchObject({ geojson: FILE_COURSE, setBreakWaypointName: 'TP 2' })
+  })
+
+  // 2026-12-31: what was done while the file was being read was missing after going back.
+  it('remembers also what was done while the file of the course was being read', async () => {
+    await openWith({ ...storedSession(), drawingDraft: DRAWING })
+    let release = () => {}
+    const reading = new Promise<void>((r) => { release = r })
+    const read = api.storage!.readJSONResult.bind(api.storage) as (...args: unknown[]) => Promise<never>
+    vi.spyOn(api.storage!, 'readJSONResult').mockImplementation(async (...args: unknown[]) => { await reading; return read(...args) })
+    await act(async () => {
+      const looking = api.getRouteSnapshot()
+      await api.saveDrawingDraft(DRAFT)
+      await api.setSetBreakWaypointName('TP 2')
+      release()
+      expect(await looking).toMatchObject({ originalKml: KML, draft: DRAFT, setBreakWaypointName: 'TP 2' })
+    })
   })
 
   it('says when the file of the course before cannot be read', async () => {

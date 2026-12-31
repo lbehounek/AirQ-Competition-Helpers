@@ -178,6 +178,45 @@ describe('drawing a course', () => {
     expect(screen.getByText('Trať se nepodařilo použít. Kresba zůstala, jak byla.')).toBeVisible()
     expect(rows()).toHaveLength(5)
   })
+
+  // Found by a review on 2026-12-31: a point clicked right after the button was in neither the
+  // course nor a draft, because the drawing closed over it.
+  it('takes no change while the course is being used, and goes on when it could not be', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let refuse: (error: Error) => void = () => {}
+    const { onDraft, onApply } = openDrawing({ onApply: vi.fn(() => new Promise((_resolve, reject) => { refuse = reject })) })
+    ;[A, B, C].forEach((place) => clickMap(place))
+    press('Zpět')
+    clickMap(C)
+    const calls = onDraft.mock.calls.length
+    press(APPLY)
+    const map = screen.getByRole('region', { name: /^Mapa pro kreslení/ }), list = screen.getByRole('list')
+    expect([map, list].map((one) => one.closest('[inert]') !== null)).toEqual([true, true])
+    for (const name of ['Zpět', 'Znovu', 'Přidávat body', 'Navrhnout', 'Pravidla']) expect(button(name)).toBeDisabled()
+    // A point already held, or a key, gets past an inert map.
+    clickMap(D)
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    expect(rows()).toHaveLength(5)
+    expect(onDraft).toHaveBeenCalledTimes(calls)
+    await act(async () => refuse(new Error('full')))
+    expect(onApply).not.toHaveBeenCalled()
+    expect(list.closest('[inert]')).toBeNull()
+    clickMap(D)
+    expect(rows()).toHaveLength(7)
+  })
+
+  it('does not let a suggestion change the course that is being used', async () => {
+    const network = smallNetwork()
+    network.hold()
+    const onApply = vi.fn(() => new Promise(() => {}))
+    const { onDraft } = openDrawing({ initial: through([A, B, C]), onApply }, network)
+    press('Navrhnout')
+    press(APPLY)
+    expect(screen.queryByText(/^Hledám zajímavou trať/)).toBeNull()
+    network.release()
+    await act(async () => { await new Promise((done) => setTimeout(done, 300)) })
+    expect(onDraft).not.toHaveBeenCalled()
+  })
 })
 
 describe('the keyboard alone', () => {

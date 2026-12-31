@@ -4,7 +4,7 @@ import type { DisciplineConfig } from '@airq/shared-route-core'
 import { drawingToGeojson, isSameCourse, type CourseDrawing, type SettledDrawing } from '@airq/shared-route-network'
 import type { DrawingModeProps } from '../drawing'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
-import { drawingOfSession, drawingToOpen, newDrawingBeside } from './currentCourse'
+import { draftBeside, drawingOfSession, drawingToOpen, isSameDrawing, newDrawingBeside } from './currentCourse'
 import { prepareCourse } from './prepareRoute'
 import type { useCourseChange } from './useCourseChange'
 
@@ -17,17 +17,13 @@ interface Opened {
   current: CourseDrawing | null
 }
 
-/** Whether using `drawing` would change nothing, not even the rules it is checked against. */
-const isUnchanged = (drawing: CourseDrawing, current: CourseDrawing | null): boolean =>
-  current !== null && isSameCourse(drawing, current) && JSON.stringify(drawing.rules) === JSON.stringify(current.rules)
-
 /**
  * Drawing the course over the map: opening it, storing the draft with every change, and
  * using the result. It closes by itself as soon as the course under it is another one.
  */
 export function useCourseDrawing({
-  session, config, changeCourse, commitRoute, getRouteSnapshot, getLiveSession, saveDrawingDraft,
-}: Pick<CorridorSessionStore, 'session' | 'commitRoute' | 'getRouteSnapshot' | 'getLiveSession' | 'saveDrawingDraft'>
+  session, config, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
+}: Pick<CorridorSessionStore, 'session' | 'getLiveSession' | 'saveDrawing' | 'saveDrawingDraft'>
   & Pick<ReturnType<typeof useCourseChange>, 'changeCourse'>
   & { config: DisciplineConfig }) {
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -49,8 +45,10 @@ export function useCourseDrawing({
   const onDraft = useCallback(async (drawing: CourseDrawing): Promise<boolean> => {
     // The last search may end just after the course was replaced; its draft is no longer wanted.
     if (!opened || (getLiveSession()?.geojson ?? null) !== opened.geojson) return true
-    // Taking every step back leaves nothing to go on with.
-    return saveDrawingDraft(isUnchanged(drawing, opened.current) ? null : drawing)
+    // Taking every step back leaves nothing to go on with. Beside a line without a start that
+    // is an empty drawing: it names that line, so it does not look empty to the storage.
+    const untouched = opened.current ?? newDrawingBeside(opened.geojson)
+    return saveDrawingDraft(isSameDrawing(drawing, untouched) ? null : drawing)
   }, [opened, getLiveSession, saveDrawingDraft])
 
   /** Use the drawing as the course. Rejects when it cannot be; the drawing then goes on. */
@@ -60,10 +58,11 @@ export function useCourseDrawing({
       if (!live) throw new Error('No competition is open')
       const current = drawingOfSession(live, config)
       if (current && isSameCourse(drawing, current)) {
-        // The course stays exactly as it is, with its file. Only the rules may be new.
-        const kept = isUnchanged(drawing, current) ? null : await getRouteSnapshot()
-        if (kept) await commitRoute(kept.route, kept.originalKml, { drawing, draft: null })
-        else if (live.drawingDraft) await saveDrawingDraft(null)
+        // The course stays exactly as it is, with its file. Only the rules may be new. What could
+        // not be stored is still in the session and the map says so, as after any other edit.
+        const newer = draftBeside(live.drawingDraft, drawing)
+        if (!isSameDrawing(drawing, current)) await saveDrawing(drawing, newer)
+        else if (live.drawingDraft && !newer) await saveDrawingDraft(null)
         return null
       }
       const replaced = live.geojson ? { geojson: live.geojson, drawing: current ?? newDrawingBeside(live.geojson) } : null
@@ -76,7 +75,7 @@ export function useCourseDrawing({
     if (outcome === 'rejected') throw new Error('The course could not be stored')
     // `not-saved` is on the map, and the banner with the retry says the rest.
     if (outcome !== 'cancelled') closeDrawing()
-  }, [changeCourse, getLiveSession, config, getRouteSnapshot, commitRoute, saveDrawingDraft, closeDrawing])
+  }, [changeCourse, getLiveSession, config, saveDrawing, saveDrawingDraft, closeDrawing])
 
   /** What `DrawingMode` needs of all this; null while the photo map is shown. */
   const drawing = useMemo((): Pick<DrawingModeProps, 'initial' | 'behind' | 'onDraft' | 'onApply' | 'onClose'> | null => (

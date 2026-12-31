@@ -33,6 +33,19 @@ export function tearDownDisk(): void {
   vi.restoreAllMocks()
 }
 
+/**
+ * Run `before` each time the app asks for a file, to hold it for a while or to throw what a
+ * browser throws then. `isWriting` says whether the file is going to be written.
+ */
+export function whenFileIsOpened(before: (name: string, isWriting: boolean) => unknown): void {
+  const original = MemoryDirectory.prototype.getFileHandle
+  vi.spyOn(MemoryDirectory.prototype, 'getFileHandle').mockImplementation(async function (this: MemoryDirectory, name, options) {
+    // The storage reads with `create: false`; to write it first looks for the file, without options.
+    await before(name, options?.create !== false)
+    return original.call(this, name, options)
+  })
+}
+
 const readJson = async (path: string) => JSON.parse((await opfs.text(path)) ?? 'null')
 export const storedSession = (): Promise<CorridorsSession> => readJson(SESSION)
 export const storedText = () => opfs.text(SESSION)

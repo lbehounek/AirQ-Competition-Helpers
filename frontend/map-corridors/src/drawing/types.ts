@@ -21,7 +21,7 @@ export interface DrawingModeProps {
   onDraft: (drawing: CourseDrawing) => unknown
   /**
    * The user wants to use the course. Until the promise settles the button shows that it
-   * works; a rejected one is said, and the drawing goes on.
+   * works and the drawing cannot be changed; a rejected one is said, and the drawing goes on.
    */
   onApply: (drawing: SettledDrawing) => unknown
   onClose: () => void

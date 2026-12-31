@@ -116,6 +116,23 @@ describe('a course from the first click to its change', () => {
     expect(loaded.markers).toEqual(placed)
   })
 
+  // Found by a review on 2026-12-31: the point was in neither the course nor a draft.
+  it('takes no point clicked while the course is being used, so none is lost', async () => {
+    await putCompetition(null)
+    await openApp()
+    fireEvent.click(within(screen.getByTestId('empty-map')).getByRole('button', { name: 'Nakreslit trať' }))
+    await screen.findByRole('button', { name: 'Použít trať' })
+    for (const place of [A, B, C]) clickMap(place)
+    await settle()
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Použít trať' })) })
+    clickMap(D)
+    expect(within(screen.getByRole('list')).queryByText('TP 2')).toBeNull()
+    await screen.findByTestId('photo-map')
+    const now = await storedSession()
+    expect(namesOf(now)).toEqual(['SP', 'TP 1', 'FP'])
+    expect(now.drawingDraft).toBeUndefined()
+  })
+
   it('goes on after an update of the app has taken the map data away: the course can be drawn straight and used', async () => {
     const gone = smallNetwork()
     gone.breakFiles('', 'missing')

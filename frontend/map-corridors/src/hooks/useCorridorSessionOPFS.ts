@@ -305,8 +305,12 @@ export interface RouteExtras {
    * null for a course that was not drawn: the drawing of the replaced one never stays.
    */
   drawing?: CourseDrawing | null
-  /** The draft from now on, null for none. Left out, the stored draft stays. */
-  draft?: CourseDrawing | null
+  /**
+   * The draft from now on, null for none. Only while it still is `from`, the very object: a
+   * step the user made meanwhile is stored as another one, and that one stays. Left out, the
+   * stored draft stays as well.
+   */
+  draft?: { readonly from: CourseDrawing | null; readonly to: CourseDrawing | null }
   /**
    * Another start of set 2. Like the names, only while it still is `from`: the user may
    * have chosen another one meanwhile.
@@ -1170,6 +1174,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     if (!current || sessionDirRef.current !== dir) return 'rejected'
     const { markers, noGpsPhotos, applied } = applyPhotoRenames(current, renames)
     const stillSplit = split !== undefined && (current.setBreakWaypointName ?? null) === split.from
+    const stillDraft = draft !== undefined && (current.drawingDraft ?? null) === draft.from
     const saving = persistSession(withDrawings({
       ...current,
       ...computed,
@@ -1181,7 +1186,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
       updatedAt: new Date().toISOString(),
     }, {
       drawing: drawingOfCourse(drawing, computed.geojson),
-      drawingDraft: draft === undefined ? current.drawingDraft : draft,
+      drawingDraft: stillDraft ? draft.to : current.drawingDraft,
     }))
     // Now and not after the write: the names are already changed on the map.
     onRenamed?.(applied)
@@ -1212,10 +1217,12 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    * Call it in the same queue as `commitRoute`: that one writes the files of the KML in turns.
    */
   const getRouteSnapshot = useCallback(async (): Promise<RouteSnapshot | null> => {
+    const { text, expected } = await loadOriginalKml()
+    // Read after the wait: a step in the drawing or another start of set 2 made during it would
+    // be missing after going back. The course itself cannot change meanwhile, see the queue.
     const current = sessionRef.current
     if (!current) return null
     const { geojson, leftSegments, rightSegments, gates, points, exactPoints } = current
-    const { text, expected } = await loadOriginalKml()
     return {
       route: { geojson, leftSegments, rightSegments, gates, points, exactPoints },
       originalKml: text,
@@ -1241,6 +1248,23 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
       updatedAt: new Date().toISOString(),
     }, { drawing: current.drawing, drawingDraft }))
   }, [flushSession, persistSession])
+
+  /**
+   * Store what the current course was drawn from, with `drawingDraft` as the unfinished drawing
+   * (null for none). For new rules of a course that stays exactly as it is. Nothing else is
+   * written: going through `commitRoute` meant reading the original KML and storing it again,
+   * and one failed read took the file away for good (2026-12-31). Resolves whether it is
+   * stored; if not, it stays owed like any other edit.
+   */
+  const saveDrawing = useCallback(async (drawing: CourseDrawing, drawingDraft: CourseDrawing | null): Promise<boolean> => {
+    const current = sessionRef.current
+    if (!current) return false
+    return persistSession(withDrawings({
+      ...current,
+      version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+    }, { drawing: drawingOfCourse(drawing, current.geojson), drawingDraft }))
+  }, [persistSession])
 
   // Kept, because it reads the whole course: the session changes with every edit of a photo,
   // and the draft with every edit of the drawing. Undefined without a draft.
@@ -1293,6 +1317,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     commitRoute,
     loadOriginalKml,
     getRouteSnapshot,
+    saveDrawing,
     saveDrawingDraft,
     /** The course was changed since the draft was begun; say so before going on with it. */
     draftIsOutdated,

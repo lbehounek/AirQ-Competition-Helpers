@@ -23,11 +23,18 @@ export interface DrawingStore {
   settle: (change: (drawing: CourseDrawing) => CourseDrawing) => void
   undo: () => boolean
   redo: () => boolean
+  /**
+   * While held, `edit`, `undo` and `redo` do nothing: the drawing is being made the course, or
+   * stored before the page loads anew, and a step made now would be missing there. Answers to
+   * searches still come in, because they are no work of the user.
+   */
+  hold: (isHeld: boolean) => void
 }
 
 /** A store that begins with `initial` and no history. */
 export function createDrawingStore(initial: CourseDrawing): DrawingStore {
   let history: DrawingHistory = { past: [], present: initial, future: [] }
+  let isHeld = false
   const listeners = new Set<() => void>()
   const set = (next: DrawingHistory): true => {
     history = next
@@ -41,6 +48,7 @@ export function createDrawingStore(initial: CourseDrawing): DrawingStore {
       return () => { listeners.delete(listener) }
     },
     edit: (change) => {
+      if (isHeld) return false
       const { past, present } = history, next = change(present)
       return next !== present && set({ past: [...past, present].slice(-MAX_STEPS), present: next, future: [] })
     },
@@ -52,11 +60,12 @@ export function createDrawingStore(initial: CourseDrawing): DrawingStore {
     },
     undo: () => {
       const { past, present, future } = history, before = past.at(-1)
-      return before !== undefined && set({ past: past.slice(0, -1), present: before, future: [present, ...future] })
+      return !isHeld && before !== undefined && set({ past: past.slice(0, -1), present: before, future: [present, ...future] })
     },
     redo: () => {
       const { past, present, future: [next, ...rest] } = history
-      return next !== undefined && set({ past: [...past, present], present: next, future: rest })
+      return !isHeld && next !== undefined && set({ past: [...past, present], present: next, future: rest })
     },
+    hold: (next) => { isHeld = next },
   }
 }

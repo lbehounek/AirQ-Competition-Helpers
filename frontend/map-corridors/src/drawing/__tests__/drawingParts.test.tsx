@@ -38,6 +38,23 @@ describe('the history', () => {
     while (store.undo()) steps += 1
     expect(steps).toBe(100)
   })
+  // 2026-12-31: steps made while the course was being used went away with the drawing.
+  it('takes no step while it is held, only answers to searches', () => {
+    const store = createDrawingStore(EMPTY_DRAWING)
+    const point = (id: string) => (drawing: typeof EMPTY_DRAWING) => ({ ...drawing, points: [{ id, at: A }] })
+    store.edit(point('a'))
+    store.edit(point('b'))
+    store.undo()
+    const before = store.get()
+    store.hold(true)
+    expect([store.edit(point('c')), store.undo(), store.redo()]).toEqual([false, false, false])
+    expect(store.get()).toBe(before)
+    store.settle((drawing) => ({ ...drawing, dataVersion: 'x' }))
+    expect(store.get().present.dataVersion).toBe('x')
+    store.hold(false)
+    expect(store.redo()).toBe(true)
+  })
+
   it('gives the answer to a search to every drawing that waits for it', () => {
     const store = createDrawingStore(EMPTY_DRAWING)
     store.edit(add('a', A)); store.edit(add('b', B)); store.undo()
