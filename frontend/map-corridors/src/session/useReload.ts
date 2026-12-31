@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { GOING_MS } from './useGoingAway'
 
 /**
@@ -11,6 +11,10 @@ export function useReload({ save }: { save: () => Promise<boolean> }) {
   /** From the click until the page is gone, or until it is known that it stays. */
   const [isReloading, setReloading] = useState(false)
   const running = useRef<Promise<boolean> | null>(null)
+  /** Ends the wait for the page to go. */
+  const limit = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Once the map is gone, there is nobody to say anything to.
+  useEffect(() => () => clearTimeout(limit.current), [])
 
   /**
    * Resolves only when the page stays, always with false: something could not be stored, or the
@@ -29,7 +33,7 @@ export function useReload({ save }: { save: () => Promise<boolean> }) {
       if (isSaved) {
         window.location.reload()
         // While the page goes away, the message about it stays.
-        await new Promise((resolve) => { setTimeout(resolve, GOING_MS) })
+        await new Promise((resolve) => { limit.current = setTimeout(resolve, GOING_MS) })
       }
       running.current = null
       setReloading(false)
