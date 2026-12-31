@@ -115,6 +115,11 @@ mapa a později tlačítka v liště nad ní.
 - **Koridory v mapě** ukazují už při kreslení slabě zeleně koridory a brány, přesně takové,
   jaké trať po použití dostane. Mění se i během tažení bodu. Přepínač je nad seznamem úseků a
   prohlížeč si ho pamatuje. Úsek, u kterého se cesta teprve hledá, koridor ještě nemá.
+- **Kurz a čas pro mapu a itinerář.** U rovných úseků je zeměpisný (pravý) kurz ve stupních, bez
+  opravy na vítr a na deklinaci; sever je 360°. U úseků podél silnice, řeky a podobně kurz není.
+  Když nad seznam napíšete traťovou **Rychlost** v uzlech, uvidíte u každého úseku i dohromady
+  čas letu za bezvětří, bez času na zatáčky. Bez rychlosti se časy neukazují. Rychlost si pamatuje
+  prohlížeč, do soutěže ani do souboru se neukládá.
 - **Navrhnout** najde pro vaše body zajímavější trať. Úseky, které jste vybrali sami, a
   úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého jste potvrdili **Rovně**.
   Návrh vrátíte tlačítkem **Vrátit** ve zprávě, nebo **Zpět**.

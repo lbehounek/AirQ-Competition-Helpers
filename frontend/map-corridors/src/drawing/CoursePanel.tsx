@@ -3,6 +3,7 @@ import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, FormControlLabe
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import CloudOffIcon from '@mui/icons-material/CloudOff'
 import DeleteIcon from '@mui/icons-material/Delete'
+import ExploreIcon from '@mui/icons-material/Explore'
 import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus'
 import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -13,6 +14,7 @@ import PublicOffIcon from '@mui/icons-material/PublicOff'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import StraightenIcon from '@mui/icons-material/Straighten'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
+import TimerIcon from '@mui/icons-material/Timer'
 import TouchAppIcon from '@mui/icons-material/TouchApp'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import WrongLocationIcon from '@mui/icons-material/WrongLocation'
@@ -20,8 +22,11 @@ import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breac
 import { LegAreas } from './airspace/LegAreas'
 import { Line } from './Line'
 import { BESIDE, FINGER_PX, TOUCH } from './layout'
+import { clock, headingOf, secondsFor, speedOf } from './legNumbers'
 import { LOOK } from './look'
+import { SpeedField } from './SpeedField'
 import { useTexts } from './texts'
+import { useRemembered } from './useRemembered'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
 /** A way to choose for a leg: one that was searched, or the track of the file. */
@@ -88,6 +93,11 @@ export function CoursePanel(props: Props) {
   const names = pointNames(drawing), problems = applyProblems(drawing)
   const { rules } = drawing
   const isEmpty = drawing.points.length === 0
+  // In this browser and not with the course: a stored drawing has a form of its own that older
+  // versions of the app read as well, and another speed is no change of the course.
+  const [speed, setSpeed] = useRemembered('airq.drawing.speedKt', speedOf)
+  // The length of a leg still being searched is that of a straight line; its time would look like a real one.
+  const totalTime = speed !== null && drawing.legs.every(({ state }) => state === 'done') ? clock(secondsFor(totalM, speed)) : null
   return (
     <Box sx={{ px: 1.5, py: 1 }}>
       {/* Stays in view: the list is often scrolled down to the leg that was just edited. Several of them scroll, or they would leave nothing of the list on a phone. */}
@@ -95,13 +105,17 @@ export function CoursePanel(props: Props) {
       {drawing.legs.length > 0 && (
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.primary', mb: 0.5 }}>
           <StraightenIcon fontSize="small" /><Typography sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
+          {totalTime && <Time value={totalTime} />}
         </Stack>
       )}
       {drawing.legs.length > 0 && (
-        <FormControlLabel
-          sx={switchSx} control={<Switch size="small" checked={props.showsCorridors} onChange={(_event, checked) => props.onShowCorridors(checked)} />}
-          label={<><LayersIcon fontSize="small" />{t('list.corridors')}</>}
-        />
+        <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1.5, rowGap: 0.75, mt: 1, mb: 0.75 }}>
+          <FormControlLabel
+            sx={switchSx} control={<Switch size="small" checked={props.showsCorridors} onChange={(_event, checked) => props.onShowCorridors(checked)} />}
+            label={<><LayersIcon fontSize="small" />{t('list.corridors')}</>}
+          />
+          <SpeedField speed={speed} onChange={setSpeed} />
+        </Stack>
       )}
       {rules && drawing.legs.length > 0 && (courseBreaches
         ? courseBreaches.map((breach) => <Line key={breach.rule} icon={<WarningAmberIcon />} color="warning.dark">{tell(breach, texts)}</Line>)
@@ -125,7 +139,7 @@ export function CoursePanel(props: Props) {
           <Box component="li" key={id}>
             <PointRow {...props} id={id} name={names[i]} isSelected={selected?.kind === 'point' && selected.id === id} />
             {drawing.legs[i] && (
-              <LegRow {...props} index={i} id={id} from={names[i]} to={names[i + 1]} isSelected={selected?.kind === 'leg' && selected.id === id} />
+              <LegRow {...props} speed={speed} index={i} id={id} from={names[i]} to={names[i + 1]} isSelected={selected?.kind === 'leg' && selected.id === id} />
             )}
           </Box>
         ))}
@@ -133,6 +147,15 @@ export function CoursePanel(props: Props) {
       {!isEmpty && adding && <Line icon={<TouchAppIcon />} color="text.secondary">{t('list.nextPoint')}</Line>}
     </Box>
   )
+}
+
+/** One small fact in a row, which wraps as a whole. */
+const Fact = ({ icon, children }: { icon: ReactElement; children: ReactNode }) => <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '2px', whiteSpace: 'nowrap' }}>{icon}{children}</Box>
+
+/** A time with its icon, which says to a screen reader what the number is. */
+function Time({ value }: { value: string }) {
+  const { t } = useTexts()
+  return <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '2px', whiteSpace: 'nowrap', '& svg': { fontSize: 15 } }}><TimerIcon titleAccess={t('list.time')} />{value}</Box>
 }
 
 /** Everything that is left before the course can be used, with the way out beside it. */
@@ -194,19 +217,22 @@ function PointRow({ id, name, isSelected, onSelect, onMoveToCentre, onDelete, on
 }
 
 /** A leg: what it goes along, its length, what is wrong with it; selected also its ways. */
-function LegRow(props: Props & { index: number; id: string; from: string; to: string; isSelected: boolean }) {
-  const { index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
+function LegRow(props: Props & { speed: number | null; index: number; id: string; from: string; to: string; isSelected: boolean }) {
+  const { speed, index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
   const texts = useTexts(), { t, km, nm } = texts
   const leg = drawing.legs[index], { lengthM, areas, breaches } = legs[index], look = LOOK[leg.along]
-  const isOpen = leg.state !== 'done'
+  const isOpen = leg.state !== 'done', heading = headingOf(leg)
   return (
     <Box sx={{ ml: 2, pl: 0.5, borderLeft: '4px solid', borderColor: isOpen ? 'grey.400' : look.color, bgcolor: isSelected ? '#F5FAFF' : undefined }}>
       <ButtonBase id={rowId('leg', id)} aria-expanded={isSelected} onClick={() => onSelect('leg', id)} sx={{ ...rowSx(isSelected), py: 0.5, minHeight: 44 }}>
         <Box component="span" sx={{ display: 'flex', color: isOpen ? 'grey.600' : look.color }}>{look.icon}</Box>
         <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
           <Typography component="span" variant="body2" sx={{ display: 'block', fontWeight: 700, color: 'text.primary', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{t('leg.name', { from, to })}</Typography>
-          <Typography component="span" variant="caption" sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.5, color: 'text.secondary', '& svg': { fontSize: 15 } }}>
-            {t(`along.${leg.along}`)}{leg.scenic && <><LayersClearIcon />{t('leg.scenic')}</>}
+          <Typography component="span" variant="caption" sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, color: 'text.secondary', '& svg': { fontSize: 15 } }}>
+            {t(`along.${leg.along}`)}
+            {heading !== null && <Fact icon={<ExploreIcon />}>{t('leg.heading', { degrees: String(heading).padStart(3, '0') })}</Fact>}
+            {speed !== null && !isOpen && <Time value={clock(secondsFor(lengthM, speed))} />}
+            {leg.scenic && <Fact icon={<LayersClearIcon />}>{t('leg.scenic')}</Fact>}
           </Typography>
         </Box>
         <Typography component="span" variant="caption" sx={{ flexShrink: 0, textAlign: 'right', color: 'text.primary', whiteSpace: 'nowrap' }}>{km(lengthM)}<br />{nm(lengthM)}</Typography>

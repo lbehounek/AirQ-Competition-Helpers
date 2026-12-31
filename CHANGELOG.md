@@ -54,6 +54,7 @@ new desktop release.
   inserts a point, and the way you point at stands out. Delete removes the selected point, Esc
   goes one step out and Enter ends adding. The question mark shows a short tour of this screen.
   The corridors and gates are on the map while you draw, exactly as the course will get them.
+  Straight legs show their true heading, and with a ground speed typed in, all legs their time.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
