@@ -69,7 +69,7 @@ describe('start page', { timeout: 60_000 }, () => {
     expect(find('form')).not.toBeNull()
     expect(find('[data-step="map"]').getAttribute('aria-disabled')).toBe('true')
     expect(button('Začít umístěním fotek').disabled).toBe(true)
-    await click(button('Precision'))
+    await click(button('Přesné létání'))
     await type('form input', ' Jarní rally ')
     await click(button('Začít umístěním fotek'))
     await until(() => expect(find('form').textContent).toContain('Zakládám soutěž…'))
@@ -265,10 +265,10 @@ describe('start page', { timeout: 60_000 }, () => {
     await click(button('Uložit název'))
     await until(() => expect(document.activeElement?.textContent).toBe('Přejmenovat'))
 
-    button('Precision').focus() // as a real click or the keyboard does, unlike click() here
-    await click(button('Precision'))
+    button('Přesné létání').focus() // as a real click or the keyboard does, unlike click() here
+    await click(button('Přesné létání'))
     await until(() => expect(button('Rally').disabled).toBe(false))
-    expect(document.activeElement?.textContent).toBe('Precision')
+    expect(document.activeElement?.textContent).toBe('Přesné létání')
     expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true')
 
     await click(button('Začít novou soutěž'))

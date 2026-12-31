@@ -171,7 +171,7 @@ describe('folder of a new competition', () => {
     await until(() => expect(find('[data-folder-path]')?.textContent).toBe(chosen))
     expect(titles).toEqual(['Vyberte složku pro soutěž „Plzeň“'])
 
-    await click(button('Precision'))
+    await click(button('Přesné létání'))
     await click(button('Začít umístěním fotek'))
     await until(() => expect(lastPage()).toMatch(/^app:\/\/map-corridors\/.*discipline=precision$/))
     expect(index().competitions).toMatchObject([{ name: 'Plzeň', discipline: 'precision', workingDir: chosen }])
@@ -447,7 +447,7 @@ describe('library', () => {
       return document.activeElement === search() ? 'search' : document.activeElement?.textContent
     }
 
-    await click(button('Precision'))
+    await click(button('Přesné létání'))
     const afterDiscipline = await focusAfterReading()
 
     await click(button('Přejmenovat'))
