@@ -385,7 +385,7 @@ function AppApi() {
   // they have to decide; saving a batch of photos can take seconds.
   const [leavingTo, setLeavingTo] = useState<ShellStep | null>(null);
   // The exit the user asked for, held back because this work is not saved.
-  const [heldExit, setHeldExit] = useState<{ problem: SaveProblem; exit: () => Promise<void> } | null>(null);
+  const [heldExit, setHeldExit] = useState<{ problem: SaveProblem; exit: () => Promise<unknown> } | null>(null);
 
   const saveFailing = Boolean(saveProblem);
   const [reportSaveState] = useState(saveFailureReporter);
@@ -400,7 +400,7 @@ function AppApi() {
    * something cannot be. EVERY control that leaves the editor must go through
    * here: the unsaved photos exist only in this page's memory (LPH-02, 2026-12-23).
    */
-  const leaveEditor = async (step: ShellStep, exit: () => Promise<void>) => {
+  const leaveEditor = async (step: ShellStep, exit: () => Promise<unknown>) => {
     setLeavingTo(step);
     try {
       const problem = await flushPersistence();

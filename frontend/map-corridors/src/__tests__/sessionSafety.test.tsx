@@ -655,6 +655,18 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     expect((await readJson(SESSION)).markers).toHaveLength(2)
   })
 
+  // 2026-12-31: with the start page the map refused files for 15 s, saying that it was closing.
+  it.each(destinations)('takes files again at once when it fails to open %s', async (_where, name, opened) => {
+    await openMap()
+    opened.mockRejectedValue(new Error('refused'))
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    await settle()
+    await pick(file('new.kml', kml('NEW')))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+    expect(screen.queryByText(/protože se tato stránka právě zavírá/)).toBeNull()
+  })
+
   it.each(destinations)('waits for a route import still running before opening %s (2026-12-30)', async (_where, name, opened) => {
     await openMap()
     const release = await startRouteImport()

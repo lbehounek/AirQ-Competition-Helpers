@@ -344,7 +344,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   // Another tab takes this competition over (competitionTab.ts, 2026-12-29).
   useEffect(() => competitionTab.onHandOver(finishUnseen), [finishUnseen])
   const { markGoingAway, markStaying, isGoingAway } = useGoingAway()
-  /** Whoever gets true loads the page anew at once. */
+  /** For `useReload`, which loads the page anew as soon as it gets true. */
   const finishToReload = useCallback(async () => {
     const isSaved = await finishAndSave()
     if (isSaved) markGoingAway()
@@ -365,7 +365,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     if (live) reportMapLeft(target, live)
     if (target === 'home') {
       markGoingAway()
-      void goToStart()
+      void goToStart().then(isGoing => { if (!isGoing) markStaying() })
       return
     }
     if (!competitionId) return
