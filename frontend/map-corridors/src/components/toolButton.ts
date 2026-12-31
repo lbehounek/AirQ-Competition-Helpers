@@ -1,5 +1,7 @@
+import { TOUCH, TOUCH_PX } from './deviceShape'
+
 /** Size of every button in the tools row; the theme's own padding is meant for dialogs. */
-export const toolButtonSx = { px: 1.5, py: 0.5, minHeight: 36, fontSize: 13, lineHeight: 1.4 } as const
+export const toolButtonSx = { px: 1.5, py: 0.5, minHeight: 36, fontSize: 13, lineHeight: 1.4, [TOUCH]: { minHeight: TOUCH_PX } } as const
 
 /**
  * Props of an ordinary button in the tools row: dark text in a grey outline, so

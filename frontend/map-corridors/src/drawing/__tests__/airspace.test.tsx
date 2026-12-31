@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Airspace } from '@airq/shared-route-network'
+import { readAirspaceChoice } from '../../airspaceChoice/airspaceChoice'
 import { groupOf, inOrder, isOldAirspace } from '../airspace'
 import { offerPatterns, patternOf } from '../airspace/patterns'
 import { clickMap, fakeMap, resetFakeMap } from './support/fakeMap'
@@ -28,6 +29,19 @@ describe('airspace', () => {
     fireEvent.click(within(picker).getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' }))
     expect(areasOnMap()).toEqual(['DROP TEST\nGND – FL 95'])
     expect(screen.queryByText(/Letecké prostory jsou staré/)).toBeNull()
+  })
+
+  // 2026-12-31: every opening began with the usual kinds again, and the map with photos knew nothing of the choice.
+  it('is the same the next time, and on the map with photos', async () => {
+    openDrawing({ initial: through([A, B, C]) })
+    await waitFor(() => expect(areasOnMap()).toHaveLength(1))
+    press('Letecké prostory')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' }))
+    expect(readAirspaceChoice()).toEqual(['controlled', 'temporary', 'airfield'])
+    cleanup()
+    openDrawing({ initial: through([A, B, C]) })
+    press('Letecké prostory')
+    expect(screen.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' })).not.toBeChecked()
   })
 
   // 2026-12-31: over one another on the map, and no telling which name belongs to which.

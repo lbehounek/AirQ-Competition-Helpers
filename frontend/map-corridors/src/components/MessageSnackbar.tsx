@@ -1,4 +1,6 @@
 import { Alert, Snackbar } from '@mui/material'
+import { useI18n } from '../contexts/I18nContext'
+import { FINGER_CROSS } from './deviceShape'
 
 /** One message to the user about what has just happened. */
 export type AppMessage = {
@@ -14,6 +16,7 @@ export type AppMessage = {
  * state, language and help in the bar.
  */
 export function MessageSnackbar({ message, onClose }: { message: AppMessage | null; onClose: () => void }) {
+  const { t } = useI18n()
   return (
     <Snackbar
       open={message !== null}
@@ -25,8 +28,12 @@ export function MessageSnackbar({ message, onClose }: { message: AppMessage | nu
         <Alert
           severity={message.severity}
           onClose={onClose}
+          closeText={t('photo.preview.close')}
           // Long file names have no spaces to break at, long lists need to scroll.
-          sx={{ width: '100%', maxWidth: 560, overflowWrap: 'anywhere', '& .MuiAlert-message': { minWidth: 0, maxHeight: '45vh', overflowY: 'auto' } }}
+          sx={{
+            width: '100%', maxWidth: 560, overflowWrap: 'anywhere', '& .MuiAlert-message': { minWidth: 0, maxHeight: '45vh', overflowY: 'auto' },
+            ...FINGER_CROSS,
+          }}
         >
           {message.text}
         </Alert>

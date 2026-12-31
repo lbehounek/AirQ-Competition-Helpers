@@ -10,6 +10,8 @@ vi.mock('../mapEngine', async () => (await import('../drawing/__tests__/support/
 const network = vi.hoisted(() => ({ read: null as ((path: string) => Promise<ArrayBuffer>) | null }))
 vi.mock('../drawing/courseData', () => ({ readCourseData: (path: string) => network.read!(path) }))
 
+import { storeAirspaceChoice } from '../airspaceChoice/airspaceChoice'
+import { FIRST_GROUPS } from '../drawing/airspace'
 import { createNoticeBoard } from '../components/notices'
 import { MapNotices } from '../drawing/MapNotice'
 import { PhotoMapAirspace } from '../map/PhotoMapAirspace'
@@ -25,7 +27,7 @@ const button = () => screen.getByRole('button', { name: 'Letecké prostory' })
 const shown = () => (fakeMap.sources.airspace as { features: unknown[] } | undefined)?.features.length
 
 let files: ReturnType<typeof smallNetwork>
-beforeEach(() => { localStorage.setItem('app-locale', 'cz'); resetFakeMap(); files = smallNetwork(); network.read = files.read; onReload.mockReset() })
+beforeEach(() => { localStorage.clear(); localStorage.setItem('app-locale', 'cz'); resetFakeMap(); files = smallNetwork(); network.read = files.read; onReload.mockReset() })
 afterEach(cleanup)
 
 describe('airspace on the photo map', () => {
@@ -33,11 +35,19 @@ describe('airspace on the photo map', () => {
     open()
     expect(files.read).not.toHaveBeenCalled()
     fireEvent.click(button())
+    // The first press used to switch everything on and only the second one opened the choice (2026-12-31).
+    const picker = await screen.findByRole('dialog', { name: 'Letecké prostory' }, { timeout: 10_000 })
     await waitFor(() => expect(shown()).toBe(1), { timeout: 10_000 })
-    fireEvent.click(button())
-    const picker = screen.getByRole('dialog', { name: 'Letecké prostory' })
     for (const box of within(picker).getAllByRole('checkbox', { checked: true })) fireEvent.click(box)
     expect(shown()).toBe(0)
+  })
+
+  it('is there again at the next visit, without the choice being opened', async () => {
+    storeAirspaceChoice([...FIRST_GROUPS])
+    open()
+    await waitFor(() => expect(shown()).toBe(1), { timeout: 10_000 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(button()).toBeEnabled()
   })
 
   it('waits for the map', () => {
@@ -50,7 +60,8 @@ describe('airspace on the photo map', () => {
     files.hold({ airspace: true })
     open()
     fireEvent.click(button())
-    expect(await screen.findByText('Načítám letecké prostory…', {}, { timeout: 10_000 })).toBeVisible()
+    // Over the map and in the choice.
+    expect((await screen.findAllByText('Načítám letecké prostory…', {}, { timeout: 10_000 })).length).toBeGreaterThan(0)
     files.release()
     await waitFor(() => expect(screen.queryByText('Načítám letecké prostory…')).toBeNull())
     expect(shown()).toBe(1)
@@ -61,12 +72,14 @@ describe('airspace on the photo map', () => {
     open()
     fireEvent.click(button())
     expect(await screen.findByText(/Letecké prostory se nezobrazují/, {}, { timeout: 10_000 })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Uložit a načíst znovu' }))
-    expect(onReload).toHaveBeenCalledOnce()
     // Whoever wants no areas is not told that they are missing.
-    fireEvent.click(button())
     for (const box of within(screen.getByRole('dialog')).getAllByRole('checkbox', { checked: true })) fireEvent.click(box)
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Zavřít' }))
     await waitFor(() => expect(screen.queryByText(/se nezobrazují/)).toBeNull())
+    fireEvent.click(button())
+    fireEvent.click(within(await screen.findByRole('dialog')).getAllByRole('checkbox')[0])
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Zavřít' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Uložit a načíst znovu' }))
+    expect(onReload).toHaveBeenCalledOnce()
   })
 })

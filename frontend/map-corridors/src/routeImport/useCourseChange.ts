@@ -9,6 +9,7 @@ import {
 import { useSerialQueue } from '../hooks/useSerialQueue'
 import { readSheetTitles } from '../session/editorTitles'
 import { drawingOfCourse } from '../hooks/drawingFields'
+import { outsidePlaces, type OutsidePlace } from '../outsideCorridor/outsidePlaces'
 import { draftBeside, drawingOfFile } from './currentCourse'
 import { courseQuestion, isSameQuestion, needsAnswer, type CourseAnswer, type CourseCandidate, type CourseQuestion } from './courseQuestion'
 
@@ -27,6 +28,8 @@ export interface CourseUndo {
   /** The start of set 2 and the draft as the change wrote them: whatever else is there is the user's. */
   split: string | null
   draft: CourseDrawing | null
+  /** The photos and signs that the change has left outside the corridor. */
+  outside: readonly OutsidePlace[]
 }
 
 /** The question the user has read, with what he said to it. */
@@ -118,7 +121,10 @@ export function useCourseChange({
     // Drawing the first course replaces nothing but its own draft.
     const isNothingLost = !snapshot.route.geojson && (candidate.source === 'drawing' || !snapshot.draft)
     // Not read from the session: writing takes a while, and the user may have gone on meanwhile.
-    setUndo(isNothingLost ? null : { kind, snapshot, renames: renamed, split: split.to, draft: draft.to })
+    setUndo(isNothingLost ? null : {
+      kind, snapshot, renames: renamed, split: split.to, draft: draft.to,
+      outside: outsidePlaces(changes?.outside ?? [], session.markers, session.groundMarkers),
+    })
     return { outcome }
   }, [storage, competitionDir, getRouteSnapshot, getLiveSession, commitRoute, discipline, config])
 

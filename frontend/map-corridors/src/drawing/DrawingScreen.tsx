@@ -15,7 +15,8 @@ import {
 } from '@airq/shared-route-network'
 import { MapStyleSelector } from '../components/MapStyleSelector'
 import { useMapStyle } from '../hooks/useMapStyle'
-import { AirspaceChoice, AirspaceIcon, areasAt, FIRST_GROUPS, groupOf, inOrder, useAirspace, useAirspaceNotice, type AirspaceGroup } from './airspace'
+import { useAirspaceChoice } from '../airspaceChoice/useAirspaceChoice'
+import { AirspaceChoice, AirspaceIcon, areasAt, groupOf, inOrder, useAirspace, useAirspaceNotice } from './airspace'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
@@ -61,7 +62,7 @@ export default function DrawingScreen({
   const [suggesting, setSuggesting] = useState<{ legs: readonly LegEnds[] } | null>(null)
   const [busy, setBusy] = useState<'applying' | 'reloading' | null>(null)
   const airspace = useAirspace(readData)
-  const [groups, setGroups] = useState<readonly AirspaceGroup[]>(FIRST_GROUPS)
+  const [groups, setGroups] = useAirspaceChoice()
   const [styleId, setStyleId, styles] = useMapStyle({ preferredId: mapStyleId, onChange: onMapStyleChange ?? (() => {}) })
   const map = useRef<CourseMapHandle>(null)
   const panel = useRef<HTMLDivElement>(null)

@@ -36,6 +36,9 @@ export function photoMarkerRingColor(input: { label?: PhotoLabel; flag?: PhotoFl
     : '#fb8c00'
 }
 
+/** The wide red ring of a photo or a sign that the user is looking for. */
+export const HIGHLIGHT_SHADOW = '0 0 0 3px #ffffff, 0 0 0 8px #d32f2f'
+
 /**
  * Layered box-shadow halos for a photo pin: active = white + blue glow;
  * selected-for-compare = purple ring (distinct from the blue active glow, and
@@ -50,11 +53,14 @@ export function photoMarkerBoxShadow(s: {
   isActive: boolean
   isSelected: boolean
   moved: boolean
+  isHighlighted?: boolean
 }): string {
   return [
     s.isSelected ? '0 0 0 3px #ffffff, 0 0 0 5px #9c27b0' : null,
     s.isActive ? '0 0 0 3px rgba(255,255,255,0.9), 0 0 10px 4px rgba(25,118,210,0.65)' : null,
-    !s.isActive && !s.isSelected && s.moved ? '0 1px 2px rgba(0,0,0,0.25)' : null,
+    // Last, so that the halos above lie over it and all of them are seen.
+    s.isHighlighted ? HIGHLIGHT_SHADOW : null,
+    !s.isActive && !s.isSelected && !s.isHighlighted && s.moved ? '0 1px 2px rgba(0,0,0,0.25)' : null,
   ].filter(Boolean).join(', ') || 'none'
 }
 
@@ -67,13 +73,14 @@ export function photoMarkerBoxShadow(s: {
  * through the shared 120 ms transition.
  *
  * Returns a NEW object on every call (a plain style literal, as before); the
- * caller memoizes it on the four primitives that feed it.
+ * caller memoizes it on the five primitives that feed it.
  */
 export function photoMarkerDotStyle(s: {
   moved: boolean
   ringColor: string
   isActive: boolean
   isSelected: boolean
+  isHighlighted?: boolean
 }): CSSProperties {
   return {
     width: LIVE_MARKER_DOT_PX,
@@ -83,7 +90,7 @@ export function photoMarkerDotStyle(s: {
     border: `2px solid ${s.ringColor}`,
     position: 'relative',
     boxShadow: photoMarkerBoxShadow(s),
-    transform: s.isActive ? 'scale(1.3)' : s.isSelected ? 'scale(1.15)' : undefined,
+    transform: s.isActive ? 'scale(1.3)' : s.isSelected || s.isHighlighted ? 'scale(1.15)' : undefined,
     transition: 'transform 120ms ease, box-shadow 120ms ease',
     cursor: 'pointer',
   }
@@ -98,11 +105,14 @@ export function photoMarkerDotStyle(s: {
  *
  *   • A fresh `{ zIndex: 2 }` literal per render would re-run that effect on
  *     every render; a shared constant makes the dep genuinely stable.
- *   • The un-raised case must stay `undefined` (never `{}`): today a pin that
- *     was once active keeps `zIndex: 2` in the DOM until unmount, and passing
- *     an empty object would not change that either — but passing `{ zIndex: 0 }`
- *     or similar WOULD change the stacking. Keep `undefined`; see PhotoMarkerPin.
+ *   • Every pin has a zIndex of its own: with none, a pin that was once raised
+ *     kept `zIndex: 2` until it was gone.
  * ────────────────────────────────────────────────────────────────────── */
+
+/** The names of the points of the course lie under all the pins, which have to be caught. */
+export const LABEL_MARKER_STYLE: CSSProperties = { zIndex: 0, pointerEvents: 'none' }
+
+export const PIN_MARKER_STYLE: CSSProperties = { zIndex: 1 }
 
 /** Raised above neighbouring pins — the active (popup open) or compare-selected pin. */
 export const RAISED_MARKER_STYLE: CSSProperties = { zIndex: 2 }

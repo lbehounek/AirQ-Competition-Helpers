@@ -5,53 +5,41 @@
       "next": "Další",
       "prev": "Zpět",
       "done": "Rozumím",
-      "welcome": {
-        "title": "Vítejte v kroku Trať a fotky",
-        "body": "Krátká prohlídka, jak dostat fotky z mapy do tisknutelných odpovědních listů. Můžete ji kdykoli spustit znovu tlačítkem ?."
-      },
       "draw": {
-        "title": "1. Nakreslete trať",
-        "body": "Klikejte do mapy: SP, otočné body, FP. U každého úseku pak vyberete, jestli vede rovně, nebo podél silnice, železnice či řeky. Použitou trať tu kdykoli upravíte."
+        "title": "Nakreslete trať",
+        "body": "Klikejte do mapy: SP, otočné body, FP. U každého úseku vyberete, jestli vede rovně, nebo podél silnice, železnice či řeky.",
+        "bodyTouch": "Klepejte do mapy: SP, otočné body, FP. U každého úseku vyberete, jestli vede rovně, nebo podél silnice, železnice či řeky."
       },
       "import": {
-        "title": "2. Nebo načtěte trať a přidejte fotky",
-        "body": "Tlačítkem vyberte trať KML/GPX a fotky JPG/PNG, nebo je přetáhněte přímo na mapu. Fotky s GPS se umístí na mapu; fotky bez GPS jdou do zásobníku „Bez GPS“. Opětovné přetažení stejného souboru se automaticky přeskočí."
+        "title": "Nebo načtěte trať, a přidejte fotky",
+        "body": "Vyberte trať KML/GPX a fotky JPG/PNG, nebo je přetáhněte přímo na mapu. Fotky s GPS se ukážou na svém místě. Kliknutím na fotku pak určíte, co na ní je.",
+        "bodyTouch": "Vyberte trať KML/GPX a fotky JPG/PNG. Fotky s GPS se ukážou na svém místě. Klepnutím na fotku pak určíte, co na ní je."
       },
       "nogps": {
-        "title": "3. Fotky bez GPS",
-        "body": "Fotka bez GPS dat se objeví v zásobníku „Bez GPS“. Přetáhněte ji ze zásobníku na její skutečné místo na mapě (nebo klikněte na její řádek a umístěte pohyblivý špendlík) – tím získá polohu. Dokud ji neumístíte, do Foto editoru se nepřenese."
-      },
-      "categorize": {
-        "title": "4. Roztřiďte fotky",
-        "body": "Klikněte na fotku na mapě a otevře se okno: označte ji jako Fotku trati (modrá), Fotku otočného bodu (fialová), Neutrální, nebo ji Odmítněte. Seskupí se v seznamu vpravo – přetažením řádku mezi oběma skupinami vybraných přepnete trať ↔ otočný bod bez znovuotevírání okna."
-      },
-      "labels": {
-        "title": "5. Štítky odpovědního listu",
-        "body": "Ve stejném okně fotky přiřadíte štítek odpovědního listu (A, B, …) používaný pro hodnocení. Štítek použitý jinde je zakázaný; opětovným kliknutím na aktuální ho zrušíte."
-      },
-      "compare": {
-        "title": "6. Porovnání variant",
-        "body": "Máte víc snímků téhož bodu? Klikněte na ně s Ctrl/Cmd (nebo Shift pro rozsah) v seznamu fotek a přes „Porovnat varianty“ je zobrazíte vedle sebe a vyberete nejlepší – vítěz zůstane, ostatní se odmítnou."
-      },
-      "split": {
-        "title": "7. Rozdělte sady (rally)",
-        "body": "V seznamu fotek pomocí „Sada 2 začíná od“ zvolte otočný bod trati, kde odpovědní list přechází na stránku 2. Traťové fotky od tohoto TP dál jdou do Sady 2, ostatní do Sady 1. Fotky otočných bodů se do sad dělí podle názvu, například „TP4“; pořadí v sadě zkontrolujte v editoru. Přesné létání má jen jeden list, takže se nezobrazuje."
-      },
-      "maptools": {
-        "title": "8. Nástroje mapy",
-        "body": "Přepněte podkladovou mapu (Mapa / Satelit), přetáhněte na mapu fotku nebo pozemní značku, dvojklikem na značku zobrazíte náhled ve plném rozlišení, tažením značky posunete špendlík objektu a z lišty otevřete „Odpovědní list“, „Tisk mapy“ nebo „Exportovat KML“. Vytisknutá mapa i exportované KML nesou název každé fotky — přejmenování fotky v seznamu (nebo přiřazení štítku odpovědního listu) proto rozhoduje o tom, jak bude export čitelný."
+        "title": "Fotky bez GPS",
+        "body": "Přetáhněte je na místo, kde vznikly. Fotka, která není na mapě, se do Foto editoru nepřenese.",
+        "bodyTouch": "Klepněte na fotku a umístěte ji na mapu. Fotka, která není na mapě, se do Foto editoru nepřenese."
       },
       "keyboard": {
-        "title": "9. Ovládání mapy klávesnicí",
-        "body": "Šipky posouvají mapu. Se Shiftem (nebo Ctrl) šipky ← / → mapu otáčejí a ↑ / ↓ ji naklánějí — stejně jako v Google Earth. Page Up / Page Down nebo + / − přibližují a oddalují, N natočí mapu na sever, U přepne na pohled kolmo dolů a R obnoví výchozí pohled. Podržením klávesy se pohyb opakuje. Klávesy fungují bez ohledu na to, kam jste naposledy klikli, a nikdy nezasahují do psaní do textového pole."
+        "title": "Mapu ovládá i klávesnice",
+        "body": "Šipky mapu posouvají, + a − ji přibližují. Šipky se Shiftem ji otáčejí a naklánějí, N ji vrátí na sever."
       },
       "send": {
-        "title": "10. Odešlete do Foto editoru",
-        "body": "Až je výběr hotový, odešlete ho do Foto editoru – sady dorazí předvyplněné, připravené k doladění a exportu do PDF. Neumístěné fotky bez GPS se nepřenesou (panel vás upozorní)."
+        "title": "Pošlete je do Foto editoru",
+        "body": "Vybrané fotky tam přijdou rozdělené do listů, připravené k úpravám a tisku."
       },
       "help": {
-        "title": "Spusťte kdykoli znovu",
-        "body": "Tuto prohlídku otevřete znovu kdykoli tímto tlačítkem ?."
+        "title": "Průvodce kdykoli znovu",
+        "body": "Spustíte ho tímto tlačítkem."
+      },
+      "photos": {
+        "title": "Vyberte fotky",
+        "body": "Klikněte na fotku a určete, jestli je z trati, nebo z otočného bodu, a dejte jí písmeno do odpovědního listu. Víc snímků téhož místa srovnáte, když na ně kliknete s Ctrl.",
+        "bodyTouch": "Klepněte na fotku a určete, jestli je z trati, nebo z otočného bodu, a dejte jí písmeno do odpovědního listu."
+      },
+      "results": {
+        "title": "Hotové výstupy",
+        "body": "Tady je odpovědní list, tisk mapy a export do KML."
       }
     },
     "selectKml": "Načíst KML nebo fotky",
@@ -75,14 +63,13 @@
     "loadSample": "Načíst ukázku",
     "loadSampleFailed": "Ukázkovou soutěž se nepodařilo načíst.",
     "sampleName": "VZOR – {{label}}",
-    "courseWarnings": "Než mapu vytisknete, zkontrolujte tyto věci:",
-    "unnamedCompetition": "Soutěž"
+    "unnamedCompetition": "Soutěž",
+    "placePoint": "Umístit na mapu: fotka",
+    "placeSign": "Umístit na mapu: znak"
   },
   "photo": {
     "import": {
       "progress": "Importuji {{done}} z {{total}} fotek…",
-      "success": "Naimportováno {{count}} fotek",
-      "successOne": "Naimportována 1 fotka",
       "partial": "Naimportováno {{ok}} z {{total}}.",
       "noCompetition": "Před importem fotek otevřete soutěž z úvodní stránky",
       "duplicatesSkipped": "(přeskočeno duplikátů: {{count}})",
@@ -97,6 +84,17 @@
         "unsupported": "Není to fotka JPG ani PNG, ani trasa KML nebo GPX:",
         "storage": "Nejde uložit, zkontrolujte volné místo:",
         "read": "Soubor nejde otevřít, zkuste ho zkopírovat do počítače:"
+      },
+      "onMap": {
+        "one": "{{count}} fotka na mapě",
+        "few": "{{count}} fotky na mapě",
+        "other": "{{count}} fotek na mapě"
+      },
+      "andNoGps": ", {{count}} bez GPS",
+      "noGps": {
+        "one": "{{count}} fotka bez GPS",
+        "few": "{{count}} fotky bez GPS",
+        "other": "{{count}} fotek bez GPS"
       }
     },
     "popup": {
@@ -108,19 +106,22 @@
       "label": "Štítek",
       "labelSet": "Přiřadit štítek",
       "labelUsed": "Již použito",
-      "labelRejected": "Odmítnutá fotka nemá štítek. Nejdřív ji vraťte mezi vybrané nebo neutrální."
+      "labelRejected": "Odmítnutá fotka nemá štítek. Nejdřív ji vraťte mezi vybrané nebo neutrální.",
+      "enlarge": "Zvětšit fotku",
+      "kind": "Co je na fotce"
     },
     "map": {
       "airspace": "Letecké prostory",
       "airspaceFailed": "Letecké prostory se nenačetly. Uložit a načíst znovu",
-      "resetNorth": "Otočit mapu na sever",
       "resetNorthTooltip": "Otočit mapu na sever (N)",
       "comparePill": "Srovnat tyto fotky vedle sebe",
       "compareAction": "Srovnat",
       "replaced": "Vybraná mapa se teď nedá načíst. Vidíte náhradní mapu.",
       "blank": "Mapový podklad se nenačetl, nejspíš jste bez internetu. Trať i fotky jsou v pořádku.",
       "retry": "Zkusit znovu",
-      "retrying": "Zkouším…"
+      "retrying": "Zkouším…",
+      "showAll": "Ukázat celou trať",
+      "showAllPhotos": "Ukázat všechny fotky"
     },
     "preview": {
       "title": "Fotka",
@@ -133,7 +134,8 @@
       "dragHint": "Přetáhněte na mapu",
       "expand": "Zobrazit fotky bez GPS",
       "collapse": "Skrýt fotky bez GPS",
-      "placeFailed": "Umístění fotky se nezdařilo"
+      "placeFailed": "Umístění fotky se nezdařilo",
+      "tapHint": "Klepněte a umístěte"
     },
     "list": {
       "title": "Fotky",
@@ -153,7 +155,10 @@
       "compareSelected": "Srovnat varianty ({{count}})",
       "compareLimitTip": "Najednou lze srovnávat nejvýše {{max}} varianty",
       "clearSelection": "Zrušit výběr",
-      "noGpsNotPlaced": "Fotky bez GPS ({{count}}) zatím nejsou na mapě – přetáhněte je na ni, jinak se do Foto editoru nepřenesou."
+      "noGpsNotPlaced": "Fotky bez GPS ({{count}}) zatím nejsou na mapě – přetáhněte je na ni, jinak se do Foto editoru nepřenesou.",
+      "back": "Zpět na seznam",
+      "more": "Další možnosti: {{name}}",
+      "noGpsNotPlacedTouch": "Fotky bez GPS ({{count}}) zatím nejsou na mapě. Klepněte na ně a umístěte je, jinak se do Foto editoru nepřenesou."
     },
     "compare": {
       "title": "Srovnání variant",
@@ -179,7 +184,9 @@
     },
     "renameTooltip": "Přejmenovat fotografii",
     "renamePlaceholder": "např. TP1",
-    "renameSaveAria": "Uložit název"
+    "renameSaveAria": "Uložit název",
+    "rename": "Přejmenovat",
+    "renameSave": "Uložit"
   },
   "groundPopup": {
     "type": "Typ znaku"
@@ -221,7 +228,9 @@
     "cancel": "Zrušit",
     "distance": "Vzdálenost od předchozího TP: {{nm}} NM",
     "outside": "Mimo koridor",
-    "label": "Označení"
+    "label": "Označení",
+    "pointTitle": "Místo fotky",
+    "clearLabel": "Vymazat označení"
   },
   "sheet": {
     "photoLabel": "Označení fotky",
@@ -340,7 +349,8 @@
     "empty": {
       "title": "Začněte tratí",
       "text": "Nakreslete ji do mapy, nebo nahrajte hotový soubor KML či GPX.",
-      "file": "Nahrát trať ze souboru"
+      "file": "Nahrát trať ze souboru",
+      "fileShort": "Nahrát soubor"
     },
     "draft": {
       "new": "Máte rozkreslenou trať.",
@@ -353,6 +363,20 @@
       "body": "Smaže se, co jste nakreslili a ještě nepoužili. Nejde to vrátit.",
       "cancel": "Nechat",
       "confirm": "Zahodit"
+    },
+    "outside": {
+      "photos": {
+        "one": "{{count}} fotka je mimo koridor.",
+        "few": "{{count}} fotky jsou mimo koridor.",
+        "other": "{{count}} fotek je mimo koridor."
+      },
+      "signs": {
+        "one": "{{count}} znak je mimo koridor.",
+        "few": "{{count}} znaky jsou mimo koridor.",
+        "other": "{{count}} znaků je mimo koridor."
+      },
+      "show": "Zobrazit na mapě",
+      "hide": "Zrušit zvýraznění"
     },
     "undo": {
       "course": "Trať je změněná. Už vytištěné listy a PDF neplatí.",
@@ -464,5 +488,35 @@
       "titleGone": "Nadpis listu v editoru zmiňuje {{mention}}, ten po změně v trati nebude.",
       "splitLost": "Druhá sada začíná v {{name}}, který po změně v trati nebude. Vyberte začátek znovu."
     }
+  },
+  "placing": {
+    "place": "Umístit sem",
+    "photo": {
+      "title": "Umístění fotky",
+      "text": "Posuňte mapu tak, aby byl kříž tam, kde vznikla fotka {{name}}."
+    },
+    "point": {
+      "title": "Umístění fotky",
+      "text": "Posuňte mapu tak, aby byl kříž na místě fotky."
+    },
+    "sign": {
+      "title": "Umístění znaku",
+      "text": "Posuňte mapu tak, aby byl kříž na místě znaku."
+    }
+  },
+  "courseWarnings": {
+    "details": "Podrobnosti",
+    "hide": "Skrýt",
+    "noGates": {
+      "one": "Soubor nemá bránu u 1 bodu, poloha bodu je přibližná.",
+      "few": "Soubor nemá brány u {{count}} bodů, poloha bodů je přibližná.",
+      "other": "Soubor nemá brány u {{count}} bodů, poloha bodů je přibližná."
+    },
+    "check": {
+      "one": "Zkontrolujte 1 věc, než mapu vytisknete.",
+      "few": "Zkontrolujte {{count}} věci, než mapu vytisknete.",
+      "other": "Zkontrolujte {{count}} věcí, než mapu vytisknete."
+    },
+    "noGateLines": "{{names}}: do {{limit}} m není brána, která by trať protínala. Body jsou na trati v místě nejblíž popiskům a jsou jen tak přesné jako popisky."
   }
 }

@@ -140,6 +140,8 @@ které názvy fotek a nadpisy listů už nebudou sedět. Fotky vypíše podle š
 - **Fotky zůstanou, kde jsou.** Nic se nemaže ani neposouvá.
 - Nadpisy listů v editoru aplikace jen oznámí, opravte je tam sami.
 - Listy a PDF vytištěné před změnou neplatí, vytiskněte je znovu.
+- **Zobrazit na mapě** ve zprávě po změně posune mapu na fotky a znaky, které jsou teď mimo
+  koridor, a červeně je zvýrazní. Co přesunete, odmítnete nebo smažete, přestane být zvýrazněné.
 - **Vrátit předchozí trať** funguje, dokud stránku nezavřete.
 
 #### Trať ze souboru
@@ -158,6 +160,11 @@ Nahrávejte soubor, ve kterém je jen trať. Když jsou přes ni nakreslené tis
 bodů. Upozorní na to nad mapou; fotka u zakřiveného úseku pak může být změřená od
 nesprávného otočného bodu.
 
+Upozornění na trať jsou nad mapou v jednom řádku. Celá je ukáže tlačítko **Podrobnosti**.
+
+Tlačítko **Ukázat celou trať** vlevo nahoře na mapě ukáže najednou trať i fotky kolem ní.
+Vedle něj zapnete **Letecké prostory**, stejné jako při kreslení.
+
 V horní liště vidíte, jestli jsou změny **uložené**. Přechod na úvod nebo do editoru počká
 na poslední uložení.
 
@@ -166,12 +173,14 @@ na poslední uložení.
 Přetáhněte dávku fotek **JPG/PNG** na stejné místo (rozřazení se řídí typem
 souboru — žádné přepínání režimu):
 
-- Fotky **s GPS v EXIF** se umístí jako šedé tečky v místě pořízení; mapa se
-  přiblíží tak, aby je zobrazila všechny. U velkých dávek se zobrazí indikátor
-  průběhu.
+- Fotky **s GPS v EXIF** se umístí jako šedé tečky v místě pořízení a mapa
+  ukáže trať i s nimi. U velkých dávek se zobrazí indikátor průběhu. Zpráva pak řekne,
+  kolik fotek je na mapě a kolik je bez GPS.
 - Fotky **bez GPS** se shromáždí v zásobníku **„Bez GPS"** u okraje mapy.
-  Každou přetáhněte na její skutečné místo (nebo kliknutím na řádek v zásobníku
+  Každou přetáhněte na její skutečné místo (nebo kliknutím na řádek v seznamu vpravo
   umístěte předběžný špendlík, který pak posunete).
+  **Na telefonu nebo tabletu** na fotku klepněte, posuňte mapu pod kříž a dejte
+  **Umístit sem**. Stejně se tam umisťuje místo fotky a znak z lišty nad mapou.
 
 Opakovaný import téhož souboru se automaticky přeskočí (kontrola podle obsahu),
 takže můžete složku bez obav přetáhnout znovu, aniž by vznikly duplicity.
@@ -182,7 +191,10 @@ viz [Řešení potíží](#6-řešení-potíží).
 
 ### 3.3 Rozhodnutí o každé fotce
 
-Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se okno:
+Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se okno. Na telefonu
+je dole přes celou šířku a tlačítko **Zpět na seznam** vás vrátí do seznamu fotek.
+Otevřené je vždy jen jedno okno; zavře ho křížek, Esc nebo kliknutí jinam do mapy a změny v něm
+jsou už uložené.
 
 | Akce | Význam |
 |---|---|
@@ -192,7 +204,7 @@ Klikněte na tečku fotky (nebo na její řádek v seznamu vpravo) a otevře se 
 | **Odmítnuté** | Vyřadit — do editoru se neposílá. Štítek se uvolní pro jinou fotku a fotka není v odpovědním listu. |
 | **Štítek (A, B, …)** | Přiřadit štítek odpovědního listu pro hodnocení. Štítky se přiřazují jen tady, editor je přebírá. Odmítnutá fotka štítek mít nemůže. |
 
-- **Dvojklik** na náhled otevře náhled v plném rozlišení.
+- **Dvojklik** na fotku nebo kliknutí na snímek v okně ukáže fotku v plném rozlišení.
 - **Posun špendlíku objektu**: přetáhněte tečku na skutečný objekt, pokud místo
   pořízení neodpovídá poloze hledaného prvku.
 - **Porovnání variant**: podržte Ctrl/Cmd a klikněte (nebo Shift+klik pro
@@ -209,6 +221,7 @@ Fotky jsou seskupené podle rozhodnutí: **Otočné body – vybrané**,
 - **Přetáhnout řádek mezi oběma skupinami vybraných** a přeřadit otočný ↔ traťový.
 - **Přejmenovat** fotku (tužka) na pracovní název jako `TP1` — vlastní název ji
   doprovází do editoru, aniž by se měnil původní název souboru.
+  Na telefonu jsou přejmenování i smazání pod třemi tečkami na řádku a v okně fotky.
 - **Smazat** fotku ze soutěže (✕). Pokud ji má Foto editor na listu, zůstane tam i se
   snímkem, ale nemá už štítek z mapy. Pokud jen čeká v Kandidátech, zmizí i odtud;
   fotka, kterou jste tam sami odložili z listu, zůstane. Co z toho platí, řekne dotaz
@@ -539,7 +552,7 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | Mapový podklad je prázdný | Zkontrolujte připojení k internetu. Až se vrátí, mapa se načte sama, nebo stiskněte **Zkusit znovu**. Mapy ESRI nic dalšího nepotřebují. Pokud máte nastavený **Mapbox token**, může být chybný nebo prošlý a pak se nevykreslí ani mapa ESRI: otevřete **Nastavení → Mapbox Token**, vložte platný token nebo pole vymažte, uložte a nad mapou stiskněte **Načíst znovu**. |
 | „Mapu se nepodařilo vytisknout: grafická karta kreslení nestihla“ | Soubor se neuložil, protože by byl prázdný. Zavřete ostatní náročné programy a vytiskněte mapu znovu. |
 | „Formát HEIC z iPhonu“ | HEIC nástroje neumějí otevřít. V iPhonu nastavte **Nastavení › Fotoaparát › Formáty › Nejkompatibilnější**, nové fotky pak budou JPG. Fotky, které už máte, vyexportujte jako JPG a přidejte znovu. |
-| Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu a odešlete znovu. |
+| Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu (na telefonu na ni klepněte) a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |
 | Mapa hlásí fotky otočných bodů k zařazení ve Foto editoru | Z jejich názvu není poznat, ke kterému bodu patří. Přejmenujte je v seznamu (například `TP4`), nebo je v editoru přetáhněte do správné sady. V obou případech zkontrolujte v editoru pořadí v sadě: popisky se přidělují podle pořadí. Viz [3.6](#36-volba-kde-se-sady-rozdělí-rally). |

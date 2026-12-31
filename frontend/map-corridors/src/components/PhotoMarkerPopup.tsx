@@ -1,233 +1,138 @@
-// Phase 5 of photo-map-culling: the popup shown when the user clicks a
-// capture dot (or, in Phase 7, when they pick an entry from the photo
-// list panel). Loads its own thumbnail via storage.getPhotoThumb — keeps
-// MapProviderView ignorant of storage.
-
-import { Box, Button, CircularProgress, Stack, Typography } from '@mui/material'
-import CheckIcon from '@mui/icons-material/Check'
-import FlagIcon from '@mui/icons-material/Flag'
+import { useState } from 'react'
+import { Box, Button, CircularProgress, Typography } from '@mui/material'
+import { DeleteOutlined, EditOutlined, ZoomIn } from '@mui/icons-material'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
-import { useI18n } from '../contexts/I18nContext'
-import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 import type { PhotoFlag } from '@airq/shared-route-core'
-import { ALL_PHOTO_LABELS, type PhotoLabel } from '@airq/shared-discipline'
+import type { PhotoLabel } from '@airq/shared-discipline'
+import { useI18n } from '../contexts/I18nContext'
+import { photoTime } from '../utils/wording'
+import { LOW_SCREEN, SMALL_SCREEN, TOUCH, TOUCH_PX, useSmallScreen } from './deviceShape'
+import { LetterPicker } from './LetterPicker'
+import { PHOTO_KINDS } from './photoKinds'
+import { RenamePhotoDialog } from './RenamePhotoDialog'
+import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 
 export interface PhotoMarkerPopupProps {
   photoId: string
-  /** Primary name shown in bold — the custom name if set, else the filename. */
+  /** The custom name if set, else the name of the file. */
   filename: string
-  /**
-   * Original camera filename, shown as a small secondary line. Pass only when
-   * a custom name is in effect (i.e. differs from `filename`); `undefined`
-   * hides the row so an un-renamed photo isn't printed twice.
-   */
+  /** The name from the camera, only when `filename` is another one. */
   originalFilename?: string
-  /** ISO 8601 capture timestamp; rendered as-is. Empty/undefined hides the row. */
+  /** When the photo was taken, ISO 8601. */
   timestamp?: string
   storage: StorageInterface
   photosDir: DirectoryHandle
-  // Label state — the popup is the single place to assign / clear the
-  // answer-sheet label on a photo marker (mirrors the KML popup pattern).
-  // Without this, picks have no path to a label and never appear in the
-  // answer sheet, breaking the locate → select → score flow.
+  /** The letter in the answer sheet. A photo without `onLabelChange` cannot have one yet. */
   label?: PhotoLabel
   availableLabels?: readonly PhotoLabel[]
   usedLabels?: readonly string[]
   onLabelChange?: (label: PhotoLabel) => void
   onLabelClear?: () => void
-  /**
-   * Current pick category of the marker, used to highlight the active
-   * Track / Turning-point button. Absent for an un-categorized photo (e.g. a
-   * provisional no-GPS placement that hasn't been committed yet).
-   */
   flag?: PhotoFlag
-  /** Pick as a TRACK photo (blue). Routes to the editor's track print set. */
+  /** Not on the map yet: the kind is still to be chosen, so it is not neutral either. */
+  isNew?: boolean
+  /** Blue, for the track sheet of the editor. */
   onIncludeTrack: () => void
-  /** Pick as a TURNING-POINT photo (purple). Routes to the editor's TP set. */
+  /** Purple, for the sheet with the turning points. */
   onIncludeTurning: () => void
   onSkip: () => void
   onReject: () => void
-  /**
-   * Double-clicking the thumbnail opens the full-resolution single-photo
-   * preview (lightbox). Undefined leaves the thumbnail non-interactive on
-   * double-click. The thumbnail here is only 200x150 — too small to judge a
-   * sign or read a label — so this is the path to "show me this one big".
-   */
+  /** Show the photo large; the thumbnail is too small to judge a sign on the ground. */
   onPreview?: () => void
+  /** On a small screen, where the photo list has no room for these two. */
+  onRename?: (name: string) => void
+  onDelete?: () => void
 }
-
-const THUMB_WIDTH_PX = 200
-const THUMB_HEIGHT_PX = 150
 
 /**
- * Derive a label button's UX state from current/used/this-letter inputs.
- *
- * Rules (referenced by the picker click handler and the visual style):
- *  - `disabled`: the letter is already used elsewhere AND this is not
- *    the marker's current letter. Re-clicking the SAME letter must stay
- *    enabled so the user can clear it.
- *  - `intent`: 'clear' when clicking the current letter, 'set' when
- *    clicking any other enabled letter.
- *
- * Exported for unit testing — a regression flipping the comparison
- * (`isCurrent` vs `!isCurrent`) would otherwise silently disable the
- * clear path and ship undetected.
+ * What a photo is and which letter it has: in a window beside its pin, on a phone in a sheet
+ * (map/windows/MapItemWindow.tsx, which also shows the name).
  */
-export function labelButtonState(input: {
-  thisLabel: string
-  currentLabel: string | undefined
-  usedLabels: readonly string[]
-}): { disabled: boolean; isCurrent: boolean; intent: 'set' | 'clear' | 'noop' } {
-  const isCurrent = input.currentLabel === input.thisLabel
-  const used = input.usedLabels.includes(input.thisLabel)
-  const disabled = used && !isCurrent
-  if (disabled) return { disabled: true, isCurrent, intent: 'noop' }
-  return { disabled: false, isCurrent, intent: isCurrent ? 'clear' : 'set' }
-}
-
 export function PhotoMarkerPopup(props: PhotoMarkerPopupProps) {
-  const { t } = useI18n()
-  const { photoId, filename, originalFilename, timestamp, storage, photosDir } = props
-  const { url: thumbUrl, state: loadState } = usePhotoThumbUrl(storage, photosDir, photoId)
-  const isPickTrack = props.flag === 'pick-track'
-  const isPickTurning = props.flag === 'pick-turning'
+  const { t, locale } = useI18n()
+  const { photoId, filename, originalFilename, timestamp, storage, photosDir, flag, isNew, onPreview, onRename, onDelete } = props
+  const { url, state } = usePhotoThumbUrl(storage, photosDir, photoId)
+  const isSmall = useSmallScreen()
+  const [isRenaming, setRenaming] = useState(false)
+  const choose = { 'pick-track': props.onIncludeTrack, 'pick-turning': props.onIncludeTurning, reject: props.onReject }
 
   return (
-    <Box sx={{ minWidth: THUMB_WIDTH_PX + 16 }}>
-      <Box
-        onDoubleClick={props.onPreview}
-        title={props.onPreview ? t('photo.preview.title') : undefined}
-        sx={{
-          width: THUMB_WIDTH_PX,
-          height: THUMB_HEIGHT_PX,
-          bgcolor: 'grey.100',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          overflow: 'hidden',
-          borderRadius: 1,
-          mb: 1,
-          cursor: props.onPreview ? 'zoom-in' : undefined,
-        }}
-      >
-        {loadState === 'loading' && <CircularProgress size={24} />}
-        {loadState === 'ready' && thumbUrl && (
-          <img
-            src={thumbUrl}
-            alt={filename}
-            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-          />
-        )}
-        {loadState === 'missing' && (
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
-            {t('photo.popup.thumbMissing')}
-          </Typography>
-        )}
-      </Box>
-      <Typography variant="body2" sx={{ fontWeight: 600, wordBreak: 'break-all' }}>
-        {filename}
-      </Typography>
-      {originalFilename && (
-        <Typography
-          variant="caption"
-          sx={{
-            color: "text.secondary",
-            display: 'block',
-            wordBreak: 'break-all'
-          }}>
-          {originalFilename}
-        </Typography>
-      )}
-      {timestamp && (
-        <Typography
-          variant="caption"
-          sx={{
-            color: "text.secondary",
-            display: 'block',
-            mb: 1
-          }}>
-          {timestamp}
-        </Typography>
-      )}
-      <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap', gap: 1 }}>
-        <Button
-          size="small"
-          variant={isPickTrack ? 'contained' : 'outlined'}
-          color={isPickTrack ? 'primary' : 'inherit'}
-          startIcon={<CheckIcon />}
-          onClick={props.onIncludeTrack}
-        >
-          {t('photo.popup.pickTrack')}
-        </Button>
-        <Button
-          size="small"
-          variant={isPickTurning ? 'contained' : 'outlined'}
-          color={isPickTurning ? 'secondary' : 'inherit'}
-          startIcon={<FlagIcon />}
-          onClick={props.onIncludeTurning}
-        >
-          {t('photo.popup.pickTurning')}
-        </Button>
-        <Button size="small" variant="outlined" color="inherit" onClick={props.onSkip}>
-          {t('photo.popup.skip')}
-        </Button>
-        <Button size="small" variant="outlined" color="error" onClick={props.onReject}>
-          {t('photo.popup.reject')}
-        </Button>
-      </Stack>
-      {props.onLabelChange && (
-        <Box sx={{ mt: 1.5 }}>
-          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-            {t('photo.popup.label')}
-          </Typography>
-          {/* A rejected photo holds no letter (photoLabels.ts). Say so instead of
-              offering buttons that would do nothing. */}
-          {props.flag === 'reject' ? (
-            <Typography variant="caption" sx={{ display: 'block' }}>
-              {t('photo.popup.labelRejected')}
-            </Typography>
-          ) : (
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 0.5 }}>
-              {(props.availableLabels ?? ALL_PHOTO_LABELS).map((L) => {
-                const state = labelButtonState({
-                  thisLabel: L,
-                  currentLabel: props.label,
-                  usedLabels: props.usedLabels ?? [],
-                })
-                return (
-                  <button
-                    key={L}
-                    type="button"
-                    onClick={() => {
-                      if (state.intent === 'noop') return
-                      if (state.intent === 'clear') {
-                        props.onLabelClear?.()
-                      } else {
-                        props.onLabelChange?.(L)
-                      }
-                    }}
-                    disabled={state.disabled}
-                    title={state.disabled ? t('photo.popup.labelUsed') : `${t('photo.popup.labelSet')} ${L}`}
-                    style={{
-                      padding: '2px 0',
-                      borderRadius: 4,
-                      border: '1px solid #cbd5e1',
-                      background: state.isCurrent ? '#facc15' : '#ffffff',
-                      color: state.isCurrent ? '#111827' : (state.disabled ? '#9ca3af' : '#111827'),
-                      cursor: state.disabled ? 'not-allowed' : 'pointer',
-                      fontWeight: 600,
-                      fontSize: 12,
-                      minWidth: 0,
-                    }}
-                  >{L}</button>
-                )
-              })}
+    <Box sx={{
+      width: 256, display: 'flex', flexDirection: 'column', gap: 1.25,
+      [SMALL_SCREEN]: { width: 'auto' },
+      // Held sideways there is no height for one column: the letters go beside the rest.
+      [LOW_SCREEN]: { flexDirection: 'row', alignItems: 'flex-start', gap: 2, '& > *': { flex: 1, minWidth: 0 } },
+    }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, [SMALL_SCREEN]: { flexDirection: 'row', alignItems: 'center', gap: 1.5 } }}>
+          <Box
+            {...(onPreview && { component: 'button', type: 'button', onClick: onPreview, 'aria-label': t('photo.popup.enlarge'), title: t('photo.popup.enlarge') })}
+            sx={{
+              position: 'relative', flexShrink: 0, height: 150, p: 0, border: 0, borderRadius: 1, overflow: 'hidden', bgcolor: 'grey.100',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: onPreview ? 'zoom-in' : undefined,
+              [SMALL_SCREEN]: { width: 128, height: 96 },
+            }}
+          >
+            {state === 'loading' && <CircularProgress size={24} />}
+            {state === 'ready' && url && <img src={url} alt={filename} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
+            {state === 'missing' && <Typography variant="caption" sx={{ color: 'text.secondary', px: 1 }}>{t('photo.popup.thumbMissing')}</Typography>}
+            {onPreview && state === 'ready' && (
+              <Box aria-hidden sx={{ position: 'absolute', right: 4, bottom: 4, display: 'flex', p: 0.5, borderRadius: '50%', bgcolor: 'rgba(255,255,255,0.9)', color: 'text.primary' }}>
+                <ZoomIn sx={{ fontSize: 18 }} />
+              </Box>
+            )}
+          </Box>
+          {(originalFilename || timestamp || (isSmall && (onRename || onDelete))) && (
+            <Box sx={{ minWidth: 0, flex: 1 }}>
+              {originalFilename && <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', overflowWrap: 'anywhere' }}>{originalFilename}</Typography>}
+              {timestamp && <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary' }}>{photoTime(timestamp, locale)}</Typography>}
+              {isSmall && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', ml: -1, '& .MuiButton-root': { px: 1, py: 0.5, minHeight: TOUCH_PX } }}>
+                  {onRename && <Button startIcon={<EditOutlined />} onClick={() => setRenaming(true)}>{t('photo.rename')}</Button>}
+                  {onDelete && <Button color="error" startIcon={<DeleteOutlined />} onClick={onDelete}>{t('popup.delete')}</Button>}
+                </Box>
+              )}
             </Box>
           )}
         </Box>
+        <Box role="group" aria-label={t('photo.popup.kind')} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+          {PHOTO_KINDS.map(({ flag: kind, text, color, icon }) => {
+            const isChosen = !isNew && (flag ?? null) === kind
+            return (
+              <Button
+                key={text} size="small" variant={isChosen ? 'contained' : 'outlined'} aria-pressed={isChosen} startIcon={icon}
+                onClick={kind === null ? props.onSkip : choose[kind]}
+                sx={{
+                  justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, minHeight: 40, px: 1, py: 0.25, fontSize: 13, lineHeight: 1.2, boxShadow: 'none',
+                  // The gradient of the theme would hide the colour of the kind.
+                  ...(isChosen
+                    ? { background: color, color: '#fff', borderColor: color, '&:hover': { background: color, filter: 'brightness(0.92)' } }
+                    : { color: 'text.primary', borderColor: 'grey.400', '& .MuiButton-startIcon': { color }, '&:hover': { borderColor: color, bgcolor: 'grey.50' } }),
+                  [TOUCH]: { minHeight: 48 },
+                }}
+              >
+                {t(text)}
+              </Button>
+            )
+          })}
+        </Box>
+      </Box>
+      {props.onLabelChange && (
+        <Box>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>{t('photo.popup.label')}</Typography>
+          {/* A rejected photo holds no letter (photoLabels.ts). Say so instead of
+              offering buttons that would do nothing. */}
+          {flag === 'reject' ? (
+            <Typography variant="caption" sx={{ display: 'block' }}>{t('photo.popup.labelRejected')}</Typography>
+          ) : (
+            <LetterPicker
+              label={props.label} available={props.availableLabels} used={props.usedLabels}
+              onChange={props.onLabelChange} onClear={() => props.onLabelClear?.()}
+            />
+          )}
+        </Box>
       )}
+      {isRenaming && onRename && <RenamePhotoDialog name={filename} onRename={onRename} onClose={() => setRenaming(false)} />}
     </Box>
-  );
+  )
 }
