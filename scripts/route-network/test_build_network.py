@@ -44,5 +44,25 @@ class Tunnels(unittest.TestCase):
         self.assertIsNone(classify({**RAIL, 'tunnel': 'yes', 'service': 'yard'}))
 
 
+class Sidings(unittest.TestCase):
+    """Found 2026-12-31: at Kralupy nad Vltavou 79 m of the main line are tagged as a siding too."""
+
+    def test_that_are_the_line_itself_stay(self):
+        for usage in ('main', 'branch'):
+            self.assertEqual(classify({**RAIL, 'service': 'siding', 'usage': usage}), ('rail', 0))
+
+    def test_and_other_tracks_beside_the_line_are_left_out(self):
+        for service in ('siding', 'yard', 'spur', 'crossover'):
+            for usage in ({}, {'usage': 'industrial'}, {'usage': 'tourism'}):
+                self.assertIsNone(classify({**RAIL, 'service': service, **usage}))
+        for service in ('yard', 'spur', 'crossover'):
+            self.assertIsNone(classify({**RAIL, 'service': service, 'usage': 'main'}))
+
+    def test_of_the_line_leave_no_hole_in_it(self):
+        ways = [({'usage': 'main'}, line(0, 1000)), ({'usage': 'main', 'service': 'siding'}, line(1000, 1079)), ({'usage': 'main'}, line(1079, 2000))]
+        kept = [way for tags, way in ways if classify({**RAIL, **tags})]
+        self.assertEqual(len(edges_of(kept)), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
