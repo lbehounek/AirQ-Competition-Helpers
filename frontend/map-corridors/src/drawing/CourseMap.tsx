@@ -289,9 +289,8 @@ export function CourseMap({
       {tools && <Box sx={{
         position: 'absolute', top: 8, right: 8, zIndex: 1, '& .MuiButtonGroup-root': { bgcolor: '#fff', boxShadow: 2 },
         [SMALL_MAP]: { '& .map-provider': { display: 'none' } },
-        // Beside three buttons of the zoom, with two maps to choose from in each group.
-        // Their size for a finger comes from the whole screen (FINGER_BUTTONS).
-        [TINY_MAP]: { right: 4, '& .MuiButton-root': { px: '3px', minWidth: 20, fontSize: 11.5 }, '& .MuiButton-startIcon': { ml: 0, mr: '3px', '& > svg': { fontSize: 16 } } },
+        // Beside the buttons of the zoom, with two maps to choose from in each group.
+        [TINY_MAP]: { right: 4, '& .MuiButton-root': { px: '3px', minWidth: 20, fontSize: 11.5, [TOUCH]: { minWidth: FINGER_PX } }, '& .MuiButton-startIcon': { ml: 0, mr: '3px', '& > svg': { fontSize: 16 } } },
       }}>{tools}</Box>}
 
       <Crosshair isVisible={aiming} onTouch={adding || selectedPoint !== null} />

@@ -29,7 +29,9 @@ test('Escape during a drag leaves the course as it was', async ({ page, context,
   await page.mouse.move(...await placeOn(page, 0.5, 0.75), { steps: 6 })
   await page.keyboard.press('Escape')
   await page.mouse.up()
-  await expect(points(page)).toHaveCount(4)
+  // Counted after a while: right after the click a stray point is not in the list yet.
+  await page.waitForTimeout(1000)
+  expect(await points(page).count()).toBe(4)
   expect((await labels.boundingBox())!.x).toBeCloseTo(before.x, 0)
   // The map takes clicks again.
   await clickMap(page, 0.85, 0.4)
@@ -126,7 +128,8 @@ test('the tour of the drawing points at the drawing', async ({ page, context, ba
 
 test('a folded notice begins beside the airspace button in a wide and low window', async ({ page, context, baseURL }) => {
   await prepare(context, baseURL!)
-  await context.route(/arcgisonline\.com/, (route) => route.abort())
+  // Whichever map the bundle opens on: with a key it is Mapy.com, without one Esri.
+  await context.route(/arcgisonline\.com|mapy\.com/, (route) => route.abort())
   await page.setViewportSize({ width: 932, height: 430 })
   await createCompetition(page)
   const stack = page.getByTestId('notice-stack'), airspace = button(page, 'Letecké prostory')
