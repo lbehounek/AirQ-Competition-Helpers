@@ -130,6 +130,9 @@ const flushMicrotasks = async () => {
 const photoSrcs = () =>
   imageProps.filter((p) => typeof p.key === 'string' && p.key.startsWith('photo-')).map((p) => p.src);
 
+/** What the canvas measures for any text, in its own pixels. */
+let textWidth = 10;
+
 type PdfProgressLike = { phase: string; done: number; total: number };
 
 describe('generatePDF', () => {
@@ -156,7 +159,7 @@ describe('generatePDF', () => {
       fillRect: vi.fn(),
       strokeRect: vi.fn(),
       fillText: vi.fn(),
-      measureText: vi.fn(() => ({ width: 10 })),
+      measureText: vi.fn(() => ({ width: textWidth })),
       scale: vi.fn(),
       translate: vi.fn(),
       rotate: vi.fn(),
@@ -482,6 +485,33 @@ describe('generatePDF', () => {
     ])('%s', async (_name, savedPath, expected) => {
       Object.assign(window, { electronAPI: { savePdf: vi.fn(async () => savedPath) } });
       expect(await make('track')).toBe(expected);
+    });
+  });
+
+  describe('margin and long titles (2026-12-31)', () => {
+    /** Space between everything on the pages and the edges of an A4, the smallest of all four sides. */
+    const nearestEdge = (layout: 'landscape' | 'portrait') => {
+      const [width, height] = layout === 'landscape' ? [841.89, 595.28] : [595.28, 841.89];
+      return Math.min(...imageProps.map(({ style }) => {
+        const box = style as { left: number; top: number; width: number; height: number };
+        return Math.min(box.left, box.top, width - box.left - box.width, height - box.top - box.height);
+      }));
+    };
+
+    // Until then a name this long made the title taller than the page. It was cut off, and
+    // the PDF had it alone on an additional page before each sheet.
+    it.each([
+      ['landscape', 4 / 3], ['landscape', 3 / 2], ['landscape', 16 / 9], ['portrait', 4 / 3], ['portrait', 16 / 9],
+    ] as const)('keeps 5 mm free around a %s page with photos of %f and a very long name', async (layout, ratio) => {
+      const { generatePDF } = await loadModule();
+      textWidth = 4000;
+      try {
+        await generatePDF(makeSet('SP - TP5', 9), makeSet('TP5 - FP', 2, 'q'), 's', ratio, 'Mistrovství '.repeat(12), layout);
+      } finally {
+        textWidth = 10;
+      }
+      expect(imageProps).toHaveLength(13);
+      expect(nearestEdge(layout)).toBeGreaterThanOrEqual(5 / 25.4 * 72);
     });
   });
 

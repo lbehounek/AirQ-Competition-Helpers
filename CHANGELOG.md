@@ -48,6 +48,8 @@ new desktop release.
   to delete it for good. Only the bin in Candidates deletes, and that can be undone too.
 - **Every PDF page has an empty margin of 5 mm**, so that a common printer does not cut the
   photos. They are a little smaller; their shape, crop and order are the same.
+- **PDF:** a very long competition name no longer runs off the page and no longer adds pages
+  with nothing but a part of the title. It is printed smaller instead.
 - **Photo Editor:** all tools are in one bar that stays in sight, with the PDF button always
   there; the layout, photo format and labels are under "Sheet settings". An empty editor says
   how to begin and shows small previews of the sheets instead of two large empty boxes.
