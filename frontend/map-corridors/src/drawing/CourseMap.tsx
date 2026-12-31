@@ -5,9 +5,10 @@ import type { MapRef, MapMouseEvent } from 'react-map-gl/mapbox'
 import { Box, Button, IconButton, Paper } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
+import FlightTakeoffIcon from '@mui/icons-material/FlightTakeoff'
 import RemoveIcon from '@mui/icons-material/Remove'
 import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap'
-import { movePoint, OSM_CREDIT, type Airspace, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
+import { movePoint, OSM_CREDIT, type Airfield, type Airspace, type CourseDrawing, type LngLat, type ReadCourseData } from '@airq/shared-route-network'
 import { MapCredits } from '../components/MapCredits'
 import type { Notice } from '../components/notices'
 import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
@@ -15,7 +16,7 @@ import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
 import { useEdgePanDrag } from '../map/useEdgePanDrag'
-import { gl, Layer, MapGL, Source } from '../mapEngine'
+import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
 import { AirspaceCard } from './airspace/AirspaceCard'
 import { AirspaceLayers } from './airspace/AirspaceLayers'
 import { CorridorLayers, LOWEST_CORRIDOR_LAYER } from './corridors/CorridorLayers'
@@ -26,11 +27,11 @@ import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, OVER_MAP, SMALL_MAP,
 import { legUnder } from './legUnder'
 import { MapNotices } from './MapNotice'
 import { MouseHints } from './MouseHints'
+import { AirfieldSearch, airfieldLabel } from './places/AirfieldSearch'
+import { keepView, lastView } from './places/lastView'
 import { PointMarkers } from './points/PointMarkers'
 import { useTexts } from './texts'
 
-/** The whole of Czechia, for a competition without anything on the map yet. */
-const START = { longitude: 15.4, latitude: 49.85, zoom: 6.6 }
 const OSM_LINK = creditHtml(OSM_CREDIT)
 /** On a small map the credits fold into their button after this time; until then they are read. */
 const CREDITS_MS = 6000
@@ -69,6 +70,8 @@ interface Props {
   asked: { at: LngLat; areas: readonly Airspace[] } | null
   onCloseAsked: () => void
   photos: readonly PlacedPhoto[]
+  /** Where the list of airfields comes from. */
+  readData: ReadCourseData
   /** Another course to be drawn over, in grey. */
   behind?: GeoJSON | null
   mapStyleId: MapStyleId
@@ -97,7 +100,7 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, hinted, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, behind, mapStyleId, adding, aiming, onAiming,
+  ref, drawing, selectedLeg, selectedPoint, offered, hinted, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
 }: Props) {
   const { t } = useTexts()
@@ -185,7 +188,19 @@ export function CourseMap({
   const zoom = (delta: number) => { if (map) applyMapKeyAction(map.getMap(), { type: 'zoom', delta }) }
   /** With the lines, because a way often goes around farther than its points. */
   const everything = (): LngLat[] => [...drawing.points.map(({ at }) => at), ...drawing.legs.flatMap(({ line }) => line), ...photos.map(({ lng, lat }): LngLat => [lng, lat]), ...oldLines.features.flatMap(({ geometry }) => geometry.coordinates.map(([lng, lat]): LngLat => [lng, lat]))]
-  const [start] = useState(everything), startBounds = boundsOf(start)
+  const [start] = useState(everything), startBounds = boundsOf(start), [startView] = useState(lastView)
+  /** The airfield somebody looked for, marked until the search is closed. */
+  const [airfield, setAirfield] = useState<Airfield | null>(null)
+  const goTo = (found: Airfield | null) => {
+    setAirfield(found)
+    if (found && map) map.easeTo({ center: [found.at[0], found.at[1]], zoom: Math.max(map.getZoom(), 11), duration: 600 })
+  }
+  useEffect(() => {
+    if (!map) return
+    const keep = () => { const { lng, lat } = map.getCenter(); keepView({ longitude: lng, latitude: lat, zoom: map.getZoom() }) }
+    map.on('moveend', keep)
+    return () => { map.off('moveend', keep) }
+  }, [map])
   // Fitted once more as soon as the size of the map is known, and with it how much room its
   // tools take: SP lay under the scale and the logo (2026-12-31). Before any tile is asked for.
   useEffect(() => { if (map) show(start, { always: true, maxZoom: 12, duration: 0 }) }, [map, show, start])
@@ -214,7 +229,7 @@ export function CourseMap({
         // Mapbox GL reads this one, and its type is the only thing about it both wrappers do not share.
         {...LABEL_OPTIONS as object}
         initialViewState={startBounds
-          ? { bounds: startBounds as [[number, number], [number, number]], fitBoundsOptions: { padding: 50, maxZoom: 12 } } : START}
+          ? { bounds: startBounds as [[number, number], [number, number]], fitBoundsOptions: { padding: 50, maxZoom: 12 } } : startView}
         style={{ width: '100%', height: '100%' }}
         keyboard={false} dragRotate={false} pitchWithRotate={false} touchPitch={false}
         locale={words}
@@ -265,6 +280,15 @@ export function CourseMap({
           <InsertPlus id="insert" at={insertAt} title={t('map.insertHere')} {...drag} onClick={() => onInsert(selectedLeg, insertAt)} onInsert={(at) => onInsert(selectedLeg, at)} />
         )}
         {map && <PointMarkers map={map.getMap()} drawing={shown} selected={selectedPoint} avoid={avoid} controller={controller} onPick={onPickPoint} onMove={onMove} />}
+        {airfield && (
+          // Only a mark: a click on it still adds a point there, and that is often why it was looked for.
+          <Marker longitude={airfield.at[0]} latitude={airfield.at[1]} anchor="bottom" style={{ zIndex: 1, pointerEvents: 'none' }}>
+            <Box data-testid="airfield" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 0.75, py: '2px', borderRadius: 1, bgcolor: '#1A202C', color: '#fff', font: '600 12px Inter, Roboto, Arial, sans-serif', whiteSpace: 'nowrap', boxShadow: 2, '& svg': { fontSize: 15 } }}><FlightTakeoffIcon />{airfieldLabel(airfield)}</Box>
+              <Box sx={{ width: 2, height: 14, bgcolor: '#1A202C' }} />
+            </Box>
+          </Marker>
+        )}
         {map && asked && <AirspaceCard map={map.getMap() as unknown as Parameters<typeof AirspaceCard>[0]['map']} at={asked.at} areas={asked.areas} onClose={onCloseAsked} />}
       </MapGL>
 
@@ -281,6 +305,7 @@ export function CourseMap({
           <IconButton aria-label={t('map.fit')} title={t('map.fit')} onClick={() => show(everything(), { always: true })}><ZoomOutMapIcon fontSize="small" /></IconButton>
         )}
       </Paper>
+      <AirfieldSearch readData={readData} onFound={goTo} />
       {tools && <Box {...{ [OVER_MAP]: '' }} sx={{
         position: 'absolute', top: 8, right: 8, zIndex: 1, '& .MuiButtonGroup-root': { bgcolor: '#fff', boxShadow: 2 },
         [SMALL_MAP]: { '& .map-provider': { display: 'none' } },

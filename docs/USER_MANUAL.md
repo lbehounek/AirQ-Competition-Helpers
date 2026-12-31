@@ -120,6 +120,9 @@ and so do the buttons above it later.
 5. Press **Use this course**. The app computes the corridors and gates and opens the map with
    the photos.
 
+- **Find an airfield** (the magnifier on the map) moves the map to an airfield by its name, a
+  village or its code, such as LKTB, and marks it until you close the search. The drawing of a new
+  competition opens where you drew last; only this browser remembers that.
 - **Corridors on the map** shows the corridors and gates in faint green while you draw, exactly
   as the course will get them once it is used. They change while you drag a point, too. The
   switch is above the list of legs and the browser remembers it. A leg whose way is still being

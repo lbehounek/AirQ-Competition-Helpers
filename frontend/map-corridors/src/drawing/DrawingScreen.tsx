@@ -441,7 +441,7 @@ export default function DrawingScreen({
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? NOTHING} hinted={hinted} suggested={suggestedLines} airspace={drawnAreas} crossed={allCrossed} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              offered={found?.options ?? NOTHING} hinted={hinted} suggested={suggestedLines} airspace={drawnAreas} crossed={allCrossed} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} readData={readData} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
               onPlace={(at) => {
                 if (adding) return addPoint(at)
                 select(null)

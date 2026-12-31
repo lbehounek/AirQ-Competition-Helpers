@@ -57,6 +57,7 @@ new desktop release.
   Straight legs show their true heading, and with a ground speed typed in, all legs their time.
   A point is a dot exactly at its place with the name beside it, and names do not cover each other.
   On a phone the map has nearly the whole screen, and the list is a sheet you pull up.
+  "Find an airfield" moves the map there, and a new competition opens the drawing where you drew last.
   "Follow the map" suggests ways for all legs, shows them first and says what they would change.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it

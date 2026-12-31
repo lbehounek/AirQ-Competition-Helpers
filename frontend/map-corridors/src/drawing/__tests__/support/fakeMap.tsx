@@ -25,12 +25,14 @@ export const fakeMap = {
   /** What the map was told to show at first. */
   start: null as unknown,
   fitBounds: vi.fn(),
+  easeTo: vi.fn(),
 }
 
 /** Begin a test with a map nobody has touched. */
 export function resetFakeMap() {
   Object.assign(fakeMap, { centre: [15.1, 50.1], legUnderClick: null, handlers: null, style: null, sources: {}, start: null })
   fakeMap.fitBounds.mockClear()
+  fakeMap.easeTo.mockClear()
 }
 
 /** The lines of a source as they would be drawn. */
@@ -63,7 +65,7 @@ const made = {
   project: ([lng, lat]: LngLat) => ({ x: 5e8 + lng * PX, y: 5e8 - lat * PX }),
   unproject: ([x, y]: [number, number]) => ({ lng: (x - 5e8) / PX, lat: (5e8 - y) / PX }),
   panBy: ([dx, dy]: [number, number]) => { fakeMap.centre = [fakeMap.centre[0] + dx / PX, fakeMap.centre[1] - dy / PX] },
-  zoomTo: vi.fn(), easeTo: vi.fn(),
+  zoomTo: vi.fn(), easeTo: fakeMap.easeTo,
   fitBounds: fakeMap.fitBounds,
   getLayer: () => ({}),
   queryRenderedFeatures: () => (fakeMap.legUnderClick === null ? [] : [{ properties: { index: fakeMap.legUnderClick } }]),

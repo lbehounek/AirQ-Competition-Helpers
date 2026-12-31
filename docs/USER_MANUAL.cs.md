@@ -113,6 +113,9 @@ mapa a později tlačítka v liště nad ní.
    krok vrátí **Zpět** (Ctrl+Z).
 5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
 
+- **Najít letiště** (lupa v mapě) přesune mapu na letiště podle názvu, obce nebo kódu, třeba LKTB,
+  a označí ho, dokud hledání nezavřete. Kreslení nové soutěže se otevře tam, kde jste kreslili
+  naposledy; pamatuje si to jen tento prohlížeč.
 - **Koridory v mapě** ukazují už při kreslení slabě zeleně koridory a brány, přesně takové,
   jaké trať po použití dostane. Mění se i během tažení bodu. Přepínač je nad seznamem úseků a
   prohlížeč si ho pamatuje. Úsek, u kterého se cesta teprve hledá, koridor ještě nemá.
