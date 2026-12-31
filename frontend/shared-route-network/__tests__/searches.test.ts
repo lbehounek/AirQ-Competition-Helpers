@@ -19,14 +19,14 @@ describe('a search', () => {
   })
   it('that found a way settles the leg and keeps the corridor the user wanted', () => {
     const now = answerSearch(waiting, search, found)
-    expect(now.legs[1]).toEqual({ along: 'water', state: 'done', scenic: false, line: bent(waiting, 1) })
+    expect(now.legs[1]).toEqual({ along: 'water', state: 'done', scenic: false, chosen: true, line: bent(waiting, 1) })
     expect(now.dataVersion).toBe('2026-12')
     expect(openSearches(now)).toEqual([])
   })
   it('that found nothing leaves a lost leg, with a corridor again', () => {
     const scenic = setScenic(waiting, 1, true)
     const now = answerSearch(scenic, search, { way: null, dataVersion: '2026-12' })
-    expect(now.legs[1]).toEqual({ along: 'water', state: 'lost', scenic: false, line: waiting.legs[1].line })
+    expect(now.legs[1]).toEqual({ along: 'water', state: 'lost', scenic: false, chosen: true, line: waiting.legs[1].line })
   })
   it('without data can be asked again, and only when somebody wants it', () => {
     const now = answerSearch(waiting, search, 'noData')

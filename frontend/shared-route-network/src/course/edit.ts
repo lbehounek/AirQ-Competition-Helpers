@@ -33,14 +33,27 @@ const isStraightLeg = (leg: DrawnLeg) => leg.along === 'straight' || (leg.along 
 /** `scenic` of a leg that is searched again: a lost one forgot what it was, so it starts anew. */
 const scenicAgain = (leg: DrawnLeg) => (leg.state === 'lost' ? startsScenic(leg.along) : leg.scenic)
 
+/** A leg with the mark that the user decided about it, or without one. */
+function marked<T extends DrawnLeg>(leg: T, isChosen: boolean | undefined): T {
+  const { chosen: _, ...plain } = leg
+  return { ...plain, ...(isChosen && { chosen: true }) } as T
+}
+
+/**
+ * Whether a suggestion has to leave a leg alone: the user chose what it goes along or switched
+ * its corridor, or it is the track of the opened file. A lost leg has no way to keep.
+ */
+export const isKept = (leg: DrawnLeg): boolean => leg.state !== 'lost' && (leg.chosen === true || leg.along === 'own')
+
 /**
  * A leg after one of its ends moved. A straight one follows, and one along something on the
  * map is searched again. The track of a file cannot be: a straight one becomes an ordinary
- * straight leg (still without a corridor when it had none), any other is lost.
+ * straight leg (still without a corridor when it had none), any other is lost. What the user
+ * decided about the leg goes with it.
  */
 function legBetween(leg: DrawnLeg, from: LngLat, to: LngLat): DrawnLeg {
-  if (leg.along === 'straight' || isStraightLeg(leg)) return straightLegOf(from, to, leg.scenic)
-  return leg.along === 'own' ? lostTrack(from, to) : searchingLeg(leg.along, from, to, scenicAgain(leg))
+  if (leg.along === 'straight' || isStraightLeg(leg)) return marked(straightLegOf(from, to, leg.scenic), isKept(leg))
+  return marked(leg.along === 'own' ? lostTrack(from, to) : searchingLeg(leg.along, from, to, scenicAgain(leg)), leg.chosen)
 }
 
 /** The two legs that a new point makes of one. A point on the line keeps the line, and nothing is searched. */
@@ -57,18 +70,20 @@ function cutLeg(leg: DrawnLeg, from: LngLat, at: LngLat, to: LngLat): [DrawnLeg,
  * The leg that is left when the point between two legs goes. Two that follow the same go on
  * following it; two different ones become a straight leg with a corridor. A point that only
  * lay on the line leaves the line as it was, so taking back an insertion searches nothing.
+ * A choice of the user stays while the leg goes along what he chose, also when it was made
+ * for one half only.
  */
 function joinLegs(a: DrawnLeg, b: DrawnLeg, from: LngLat, via: LngLat, to: LngLat): DrawnLeg {
-  const scenic = scenicAgain(a) && scenicAgain(b)
+  const scenic = scenicAgain(a) && scenicAgain(b), isChosen = isKept(a) || isKept(b)
   if (a.state === 'done' && b.state === 'done' && a.along === b.along && a.along !== 'straight' && creditOf(a) === creditOf(b)) {
     const before = a.line[a.line.length - 2], after = b.line[1]
     if (nearestOnLine([before, after], via).distanceM <= ON_LINE_M) {
-      return { ...a, scenic, line: lineThrough(from, [...a.line.slice(0, -1), ...b.line.slice(1)], to) }
+      return marked({ ...a, scenic, line: lineThrough(from, [...a.line.slice(0, -1), ...b.line.slice(1)], to) }, a.chosen || b.chosen)
     }
   }
-  if (isStraightLeg(a) && isStraightLeg(b)) return straightLegOf(from, to, scenic)
+  if (isStraightLeg(a) && isStraightLeg(b)) return marked(straightLegOf(from, to, scenic), isChosen)
   if (a.along !== b.along || a.along === 'straight') return straightLegOf(from, to)
-  return a.along === 'own' ? lostTrack(from, to) : searchingLeg(a.along, from, to, scenic)
+  return marked(a.along === 'own' ? lostTrack(from, to) : searchingLeg(a.along, from, to, scenic), a.chosen || b.chosen)
 }
 
 /** An id for a new point. The only thing here that is not pure, so it is called by the user of the edits. */
@@ -126,33 +141,56 @@ const withLeg = (drawing: CourseDrawing, leg: number, now: DrawnLeg): CourseDraw
 
 const sameLine = (a: readonly LngLat[], b: readonly LngLat[]) => a.length === b.length && a.every((place, i) => samePlace(place, b[i]))
 
-/** A way offered for a leg: a `LegOption` of the search, or the track of a file with its credit. */
-export interface OfferedWay { readonly along: Along; readonly points: readonly LngLat[]; readonly source?: string }
+/**
+ * A way offered for a leg: a `LegOption` of the search, or the track of a file with its
+ * credit and with `scenic` as the file has it. Without `scenic`, `startsScenic` decides.
+ */
+export interface OfferedWay { readonly along: Along; readonly points: readonly LngLat[]; readonly source?: string; readonly scenic?: boolean }
 
 /**
  * The drawing with an offered way for leg `leg`. Another thing to go along also decides anew
- * whether the leg is scenic (`startsScenic`); the same thing again leaves that as it is.
- * `dataVersion` is the version of the map data the way was found in, null when it needed none.
+ * whether the leg is scenic; the same thing again leaves that as it is. `isChosen` says
+ * whether the leg is then one the user decided about.
  */
-export function chooseWay(drawing: CourseDrawing, leg: number, way: OfferedWay, dataVersion: string | null = null): CourseDrawing {
+function withWay(drawing: CourseDrawing, leg: number, way: OfferedWay, dataVersion: string | null, isChosen: boolean): CourseDrawing {
   const old = drawing.legs[leg]
   if (!old) return drawing
   const from = drawing.points[leg].at, to = drawing.points[leg + 1].at, { along, source } = way
   const line = along === 'straight' ? [from, to] as const : lineThrough(from, way.points, to)
   const isSame = old.along === along && old.state !== 'lost'
-  if (isSame && old.state === 'done' && sameLine(old.line, line)) return drawing
-  const scenic = isSame ? old.scenic : startsScenic(along)
+  if (isSame && old.state === 'done' && sameLine(old.line, line)) {
+    return (old.chosen === true) === isChosen ? drawing : withLeg(drawing, leg, marked(old, isChosen))
+  }
+  const scenic = isSame ? old.scenic : way.scenic ?? startsScenic(along)
   const now: DrawnLeg = along === 'own'
     ? { along, state: 'done', scenic, line, ...(source !== undefined && { source }) }
     : { along, state: 'done', scenic, line }
-  return { ...withLeg(drawing, leg, now), dataVersion: dataVersion ?? drawing.dataVersion }
+  return { ...withLeg(drawing, leg, marked(now, isChosen)), dataVersion: dataVersion ?? drawing.dataVersion }
 }
+
+/**
+ * The drawing with the way the user chose for leg `leg`; a suggestion leaves it alone from
+ * then on. `dataVersion` is the version of the map data the way was found in, null when it
+ * needed none. Choosing the way the leg has already changes the course in nothing
+ * (`isSameCourse`), but the leg may become a chosen one.
+ */
+export const chooseWay = (drawing: CourseDrawing, leg: number, way: OfferedWay, dataVersion: string | null = null): CourseDrawing =>
+  withWay(drawing, leg, way, dataVersion, true)
+
+/** The drawing with a way nobody chose for leg `leg`: a suggested one. A leg that `isKept` stays as it is. */
+export const suggestWay = (drawing: CourseDrawing, leg: number, way: OfferedWay, dataVersion: string | null = null): CourseDrawing =>
+  (drawing.legs[leg] && !isKept(drawing.legs[leg]) ? withWay(drawing, leg, way, dataVersion, false) : drawing)
+
+/** The drawing with the way that was searched for leg `leg`. Finding it decides nothing about whose choice the leg is. */
+export const foundWay = (drawing: CourseDrawing, leg: number, way: OfferedWay, dataVersion: string): CourseDrawing =>
+  withWay(drawing, leg, way, dataVersion, drawing.legs[leg]?.chosen === true)
 
 /** The drawing with leg `leg` without a corridor, or with one. A lost leg has no way to decide about. */
 export function setScenic(drawing: CourseDrawing, leg: number, scenic: boolean): CourseDrawing {
   const old = drawing.legs[leg]
   if (!old || old.state === 'lost' || old.scenic === scenic) return drawing
-  return withLeg(drawing, leg, { ...old, scenic })
+  // Another way would decide about the corridor anew, so this is a choice as well.
+  return withLeg(drawing, leg, marked({ ...old, scenic }, true))
 }
 
 /** The drawing with leg `leg` straight, with a corridor; the way out of a leg nothing was found for. */

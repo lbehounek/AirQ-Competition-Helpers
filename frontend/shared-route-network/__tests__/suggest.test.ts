@@ -23,6 +23,12 @@ describe('a suggested course', () => {
     expect(chosen(both, both, both)).toEqual(['water', 'rail', 'water'])
     expect(chosen(both, [option('water'), option('lane')])).toEqual(['water', 'water'])
   })
+  // 2026-12-31: legs chosen by hand were replaced.
+  it('leaves out the legs that are to stay, and does not repeat them beside', () => {
+    const both = [option('water'), option('rail')]
+    expect(suggest([both, both, both], [null, 'water', null]).map((way) => way?.along ?? null)).toEqual(['rail', null, 'rail'])
+    expect(suggest([both, both], ['own', null]).map((way) => way?.along ?? null)).toEqual([null, 'water'])
+  })
   it('has nothing for a leg without options and goes on after it', () => {
     expect(chosen([option('water')], [], [option('water'), option('rail')])).toEqual(['water', null, 'water'])
   })

@@ -12,11 +12,18 @@ export type Along = 'straight' | Followed | 'own'
 /** A line of a leg. Two places at least, so nobody has to ask whether there is a first or a last one. */
 export type Line = readonly [LngLat, LngLat, ...LngLat[]]
 
+/**
+ * `chosen`: the user decided about this leg, so nothing that suggests ways may replace it
+ * (`isKept` in edit.ts). It is there only when it is true, also in what is stored.
+ */
+interface Decided { readonly chosen?: true }
+
 /** A leg whose way is known. Only such legs can become a course. */
-export type DoneLeg =
+export type DoneLeg = Decided & (
   | { readonly along: 'straight' | Followed; readonly state: 'done'; readonly scenic: boolean; readonly line: Line }
   /** `source` is the credit the file gave for this leg; it has to be printed with it again. */
   | { readonly along: 'own'; readonly state: 'done'; readonly scenic: boolean; readonly line: Line; readonly source?: string }
+)
 
 /**
  * A leg without a way. Its line is the straight one, so that there is something to draw.
@@ -24,9 +31,10 @@ export type DoneLeg =
  * - `noData`    the map data could not be read; asking again may help
  * - `lost`      nothing leads there, or the file has no track for it; the user has to decide
  */
-export type OpenLeg =
+export type OpenLeg = Decided & (
   | { readonly along: Followed; readonly state: 'searching' | 'noData'; readonly scenic: boolean; readonly line: Line }
   | { readonly along: Followed | 'own'; readonly state: 'lost'; readonly scenic: false; readonly line: Line }
+)
 
 /**
  * The way from one point to the next. `scenic` means that it gets no corridor. The line

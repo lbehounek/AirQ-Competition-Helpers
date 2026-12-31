@@ -181,3 +181,17 @@ it('a course declares its legs only on lines, and odd features do no harm', () =
   expect(declaresLegs(course(feature({ name: 'A' }, line), feature({ airqLeg: 0 }, null), feature('airqLeg', line), {}))).toBe(false);
   expect(declaresLegs(null)).toBe(false);
 });
+
+// 2026-12-31: a suggested course replaced the legs chosen by hand; the mark has to survive a save and the file.
+it('a leg the user decided about is still his after a save and a load', () => {
+  const drawing = chooseWay(draft() as CourseDrawing, 0, { along: 'straight', points: [] });
+  expect(drawing.legs[0].chosen).toBe(true);
+  expect(readDrawing(stored(drawing), 'drawing').drawing!.legs.map(({ chosen }) => chosen)).toEqual(drawing.legs.map(({ chosen }) => chosen));
+  // A drawing stored before the mark existed opens as well; nobody has decided about its legs.
+  const old = stored(drawing) as any;
+  for (const leg of old.legs) delete leg.chosen;
+  expect(readDrawing(old, 'drawing').drawing!.legs.some((leg) => 'chosen' in leg)).toBe(false);
+  // Nonsense in our own storage costs the mark, never the drawing.
+  old.legs[0].chosen = 'yes';
+  expect(readDrawing(old, 'drawing').drawing!.legs).toHaveLength(drawing.legs.length);
+});

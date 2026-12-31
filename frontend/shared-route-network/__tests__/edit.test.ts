@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  appendPoint, chooseWay, insertPoint, isSameCourse, keepAllStraight, keepStraight, movePoint, nearestOnLine, newPointId,
-  pointNames, removePoint, setScenic, type CourseDrawing, type LngLat,
+  answerSearch, appendPoint, chooseWay, insertPoint, isKept, isSameCourse, keepAllStraight, keepStraight, movePoint, nearestOnLine, newPointId,
+  openSearches, pointNames, removePoint, setScenic, suggestWay, type CourseDrawing, type LngLat,
 } from '../src/index.ts'
 import { along, bent, contradictions, drawn, named, PLACES } from './support/drawings.ts'
 
@@ -148,6 +148,63 @@ describe('what a leg goes along', () => {
   })
 })
 
+// 2026-12-31: a suggested course replaced legs chosen by hand, although the manual says it does not.
+describe('a leg the user decided about', () => {
+  const kept = ({ legs }: CourseDrawing) => legs.map(isKept)
+  /** Three legs, the second one suggested along a river. */
+  const suggested = suggestWay(drawn(4), 1, { along: 'water', points: bent(drawn(4), 1) }, '2026-12')
+  it('is one he chose, kept straight or gave a corridor, not one that was drawn or suggested', () => {
+    expect(states(suggested)).toEqual(['straight done', 'water done scenic', 'straight done'])
+    expect(kept(suggested)).toEqual([false, false, false])
+    expect('chosen' in suggested.legs[1]).toBe(false)
+    for (const now of [along(drawn(4), 1, 'road'), keepStraight(suggested, 1), setScenic(suggested, 1, false), along(suggested, 1, 'water')]) {
+      expect(kept(now)).toEqual([false, true, false])
+    }
+    expect(kept(keepAllStraight(movePoint(suggested, 'b', NEW.at)))).toEqual([false, true, false])
+    expect(kept(named('SP', 'TP 1', 'FP'))).toEqual([true, true])
+  })
+  it('stays as it is when a course is suggested', () => {
+    const chosen = along(drawn(4), 0, 'road'), way = { along: 'water', points: bent(drawn(4), 0) } as const
+    expect(suggestWay(chosen, 0, way)).toBe(chosen)
+    expect(states(suggestWay(chosen, 1, way))[1]).toBe('water done scenic')
+    // Straight by the choice of the user, not only because nobody has looked for anything else.
+    expect(suggestWay(keepStraight(chosen, 0), 0, way).legs[0].along).toBe('straight')
+  })
+  it('is still his after its point moved, the search ended, and a point came and went', () => {
+    const moved = movePoint(along(drawn(4), 1, 'water'), 'c', NEW.at)
+    expect(kept(moved)).toEqual([false, true, false])
+    const [search] = openSearches(moved)
+    const found = answerSearch(moved, search, { way: { along: 'water', points: bent(moved, 1), gapM: 0, lengthM: 1, detour: 1 }, dataVersion: '2026-12' })
+    expect([states(found)[1], ...kept(found)]).toEqual(['water done scenic', false, true, false])
+    const cut = insertPoint(found, 2, { id: 'new', at: PLACES[4] })
+    expect(kept(cut)).toEqual([false, true, true, false])
+    expect(kept(removePoint(cut, 'new'))).toEqual([false, true, false])
+    // The straight track of a file becomes a straight leg when it moves, and is his all the same.
+    expect(kept(movePoint(named('SP', 'TP 1', 'FP'), 'f0', NEW.at))).toEqual([true, true])
+  })
+  it('is no longer his when two different ones become one, or when nothing leads there', () => {
+    expect(kept(removePoint(along(along(drawn(4), 0, 'water'), 1, 'road'), 'b'))).toEqual([false, false])
+    const moved = movePoint(along(drawn(3), 1, 'water'), 'c', NEW.at)
+    const lost = answerSearch(moved, openSearches(moved)[0], { way: null, dataVersion: '2026-12' })
+    expect([states(lost)[1], ...kept(lost)]).toEqual(['water lost', false, false])
+  })
+  it('that he chooses once more as it is changes the course in nothing', () => {
+    const again = along(suggested, 1, 'water')
+    expect(isSameCourse(again, suggested)).toBe(true)
+    expect(along(again, 1, 'water')).toBe(again)
+  })
+})
+
+// 2026-12-31: going back to the track of the file gave a leg without a corridor one.
+it('the track of a file chosen again has the corridor the file gave it', () => {
+  const file = setScenic(along(named('SP', 'TP 1', 'TP 2', 'FP'), 1, 'own'), 1, true), filed = file.legs[1]
+  const away = keepStraight(file, 1)
+  expect(states(away)[1]).toBe('straight done')
+  const back = chooseWay(away, 1, { along: 'own', points: filed.line, scenic: filed.scenic })
+  expect(states(back)[1]).toBe('own done scenic')
+  expect(isSameCourse(back, file)).toBe(true)
+})
+
 describe('any edits', () => {
   /** Numbers that look random and are the same in every run. */
   const dice = (seed: number) => { let state = seed; return (sides: number) => { state = (state * 48271) % 2147483647; return state % sides } }
@@ -180,7 +237,7 @@ describe('any edits', () => {
     const before = setScenic(along(drawn(3), 1, 'water'), 1, false)
     const now = removePoint(insertPoint(before, 2, NEW), 'new')
     expect(now.points).toEqual(before.points)
-    expect(now.legs[1]).toEqual({ along: 'water', state: 'searching', scenic: false, line: [PLACES[1], PLACES[2]] })
+    expect(now.legs[1]).toEqual({ along: 'water', state: 'searching', scenic: false, chosen: true, line: [PLACES[1], PLACES[2]] })
   })
   it.each(starts)('an insertion taken back gives the same course %s', (_name, start) => {
     const before = start()

@@ -118,6 +118,8 @@ const drawingFields = record({
     scenic: flag,
     line,
     source: optional(text),
+    /** The user decided about the leg. Written only when it is so. */
+    chosen: optional(leaf('true', (value): value is true => value === true)),
   }))),
   // These two say nothing about the course, so nonsense in our own storage only resets them.
   rules: repaired(orElse(nullable(rules), () => null), () => null),
