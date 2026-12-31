@@ -21,7 +21,7 @@ import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { InMemoryStorage } from './support/inMemoryStorage';
 import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, openAllGates } from './support/opfsLikeStorage';
-import { TO_FIX, pdfButton, pdfQuestion } from './support/pdfExport';
+import { TO_FIX, clickPdf, pdfButton, pdfQuestion } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -146,7 +146,7 @@ const printed = () => {
 /** Waits: right after a dialog closes, the page behind it is still hidden from roles. */
 const clickExport = async () => {
   await waitFor(() => expect(pdfButton()).toBeEnabled());
-  fireEvent.click(pdfButton());
+  clickPdf();
 };
 
 describe('labels from the map to the paper', () => {

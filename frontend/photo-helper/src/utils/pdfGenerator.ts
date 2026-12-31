@@ -12,21 +12,23 @@
 // module graph — the build guard in `frontend/vite.chunks.ts` enforces that.
 
 import type {
+  generateJointPDF as GenerateJointPdfImpl,
   generatePDF as GeneratePdfImpl,
   GeneratePdfOptions,
+  PdfPart,
   PdfProgress,
 } from './pdfGeneratorImpl';
 
 // Re-exported so consumers keep importing their types from this module (AppApi
 // does: `import { generatePDF, type PdfProgress } from './utils/pdfGenerator'`).
-export type { GeneratePdfOptions, PdfProgress };
+export type { GeneratePdfOptions, PdfPart, PdfProgress };
 
 /** The implementation's full positional parameter list, kept in sync by inference. */
 type PdfArgs = Parameters<typeof GeneratePdfImpl>;
 
 /**
  * Load the heavy implementation module, translating a chunk-fetch failure into
- * a tagged, diagnosable error. Returns the impl's `generatePDF` function.
+ * a tagged, diagnosable error. Returns the module.
  *
  * Edge case (web build only): the deploy scripts rsync `--delete`, so a tab
  * left open across a release can no longer fetch the OLD hashed chunk. That
@@ -34,9 +36,9 @@ type PdfArgs = Parameters<typeof GeneratePdfImpl>;
  * error so a caller can tell "module unreachable" from "render failed".
  * (Desktop serves local files under `app://` — this cannot happen there.)
  */
-async function loadImpl(): Promise<typeof GeneratePdfImpl> {
+async function loadImpl(): Promise<{ generatePDF: typeof GeneratePdfImpl; generateJointPDF: typeof GenerateJointPdfImpl }> {
   try {
-    return (await import('./pdfGeneratorImpl')).generatePDF;
+    return await import('./pdfGeneratorImpl');
   } catch (cause) {
     console.error(
       '[pdf] failed to load the export module — a new version was probably deployed; reload the page',
@@ -64,6 +66,10 @@ async function loadImpl(): Promise<typeof GeneratePdfImpl> {
  * so two concurrent calls through this facade still coalesce onto one export.
  */
 export async function generatePDF(...args: PdfArgs): Promise<string | null> {
-  const impl = await loadImpl();
-  return impl(...args);
+  return (await loadImpl()).generatePDF(...args);
+}
+
+/** The same for one PDF with the sheets of several kinds. Settles like {@link generatePDF}. */
+export async function generateJointPDF(...args: Parameters<typeof GenerateJointPdfImpl>): Promise<string | null> {
+  return (await loadImpl()).generateJointPDF(...args);
 }

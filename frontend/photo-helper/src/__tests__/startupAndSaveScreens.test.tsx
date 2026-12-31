@@ -25,7 +25,7 @@ import { competitionService } from '../services/competitionService';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
-import { pdfButton } from './support/pdfExport';
+import { clickPdf } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -242,7 +242,7 @@ describe('sets and their capacity', () => {
       .replace('{{setName}}', cs.sets.set1).replace('{{count}}', '25').replace('{{hidden}}', '15')
       .replaceAll('{{limit}}', '10');
     expect(await screen.findByText(warning, {}, { timeout: 15000 })).toBeInTheDocument();
-    fireEvent.click(pdfButton());
+    clickPdf();
     // The map is read first; with 26 photos on a busy machine that took over the default second.
     expect(await screen.findByText(cs.pdf.error.overfilled, {}, { timeout: 15000 })).toBeInTheDocument();
     expect(generatePDF).not.toHaveBeenCalled();

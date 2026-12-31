@@ -1,9 +1,9 @@
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
-import { AddPhotoAlternateOutlined, Edit, FactCheckOutlined, GridOn, PhotoLibraryOutlined, PictureAsPdf, Title, WarningAmber } from '@mui/icons-material';
+import { AddPhotoAlternateOutlined, Edit, FactCheckOutlined, GridOn, PhotoLibraryOutlined, PictureAsPdf, Route, Title, TurnRight, WarningAmber } from '@mui/icons-material';
 import type { ReactNode } from 'react';
 import { useI18n } from '../contexts/I18nContext';
 import { usePlural } from '../hooks/usePlural';
-import { isOnlyToCorrect, type PdfCheck } from '../utils/checkBeforePdf';
+import { isOnlyToCorrect, trayOf, type PdfCheckPart } from '../utils/checkBeforePdf';
 import type { LabelProblems, SheetPlace } from '../utils/findLabelProblems';
 import type { WaitingTrackPhotos } from '../utils/findWaitingTrackPhotos';
 import type { WaitingTurningPhotos } from '../utils/findWaitingTurningPhotos';
@@ -12,11 +12,10 @@ import { LISTED_FILES } from '../utils/shortFileList';
 type SheetName = (setKey: SheetPlace['setKey']) => string;
 
 interface PdfCheckDialogProps {
-  check: PdfCheck;
+  /** The checks of the sheets the PDF will have: one, or both kinds in one PDF. */
+  parts: readonly PdfCheckPart[];
   /** Name of a sheet as on screen. */
-  sheetName: SheetName;
-  /** Turning points the map does not know, as the user can find them, e.g. `TP2: a.jpg`. */
-  unmarked: readonly string[];
+  sheetName: (setKey: SheetPlace['setKey'], kind: PdfCheckPart['kind']) => string;
   /** Close without a PDF. */
   onClose: () => void;
   /** Close and go to the place where it can be put right. */
@@ -133,20 +132,69 @@ function LabelFinding({ problems, sheetName, icon }: { problems: LabelProblems; 
   );
 }
 
+/** Everything found on the sheets of one kind; nothing when they are in order. */
+function KindFindings({ part: { kind, check, unmarked }, withHeading, sheetNameOf }: {
+  part: PdfCheckPart;
+  /** Whether to say which kind it is: only when the PDF has both. */
+  withHeading: boolean;
+  sheetNameOf: PdfCheckDialogProps['sheetName'];
+}) {
+  const { t } = useI18n();
+  const plural = usePlural();
+  const warning = <WarningAmber color="warning" />;
+  const sheetName: SheetName = setKey => sheetNameOf(setKey, kind);
+  const { turning, track, labels, freeCells, titles } = check;
+  if (!turning && !track && !labels && !freeCells && titles.length === 0) return null;
+  return (
+    <Stack spacing={2.5} data-testid={`pdf-check-${kind}`}>
+      {withHeading && (
+        <Typography variant="subtitle2" component="h3" sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'primary.main', borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>
+          {kind === 'track' ? <Route fontSize="small" aria-hidden /> : <TurnRight fontSize="small" aria-hidden />}
+          {t(`mode.${kind}.name`)}
+        </Typography>
+      )}
+      {turning && <TurningFindings waiting={turning} unmarked={unmarked} icon={warning} />}
+      {track && <TrackFinding waiting={track} icon={warning} />}
+      {labels && <LabelFinding problems={labels} sheetName={sheetName} icon={warning} />}
+      {freeCells && (
+        <Finding
+          icon={<GridOn color="action" />}
+          title={plural('pdfCheck.freeCells', freeCells.count, { first: sheetName('set1'), second: sheetName('set2') })}
+        />
+      )}
+      {titles.length > 0 && (
+        <Finding icon={<Title color="action" />} title={t('pdfCheck.titles')}>
+          <Items items={titles.map(({ setKey, title }) => t('pdfCheck.titleOf', { sheet: sheetName(setKey), title }))} />
+        </Finding>
+      )}
+    </Stack>
+  );
+}
+
 /**
  * The one question before a PDF: everything that would be missing in it or would not match
  * the map, in one place (2026-12-31). Until then three dialogs could follow each other, and
  * photos left in Candidates or "TPX" in a title were printed without a word.
  *
+ * For a PDF with both kinds the findings are grouped by kind. The tray is one for both, so
+ * its leftovers come before the groups: after them they looked like a part of the last one.
+ *
  * It asks instead of refusing, because the organiser may know better.
  */
-export function PdfCheckDialog({ check, sheetName, unmarked, onClose, onFix, onExport }: PdfCheckDialogProps) {
+export function PdfCheckDialog({ parts, sheetName, onClose, onFix, onExport }: PdfCheckDialogProps) {
   const { t } = useI18n();
   const plural = usePlural();
-  const warning = <WarningAmber color="warning" />;
-  const { tray, freeCells, titles } = check;
+  const tray = trayOf(parts);
   const more = tray.length - LISTED_FILES;
-  const correct = isOnlyToCorrect(check);
+  const leftovers = tray.length > 0 && (
+    <Finding icon={<PhotoLibraryOutlined color="action" />} title={plural('pdfCheck.tray', tray.length)}>
+      <Items items={[
+        ...tray.slice(0, LISTED_FILES).map(p => p.filename),
+        ...(more > 0 ? [t('common.andMore', { count: more })] : []),
+      ]} />
+    </Finding>
+  );
+  const correct = parts.every(({ check }) => isOnlyToCorrect(check));
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth aria-labelledby="pdf-check-title">
       <DialogTitle id="pdf-check-title" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -155,28 +203,9 @@ export function PdfCheckDialog({ check, sheetName, unmarked, onClose, onFix, onE
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2.5}>
-          {check.turning && <TurningFindings waiting={check.turning} unmarked={unmarked} icon={warning} />}
-          {check.track && <TrackFinding waiting={check.track} icon={warning} />}
-          {check.labels && <LabelFinding problems={check.labels} sheetName={sheetName} icon={warning} />}
-          {tray.length > 0 && (
-            <Finding icon={<PhotoLibraryOutlined color="action" />} title={plural('pdfCheck.tray', tray.length)}>
-              <Items items={[
-                ...tray.slice(0, LISTED_FILES).map(p => p.filename),
-                ...(more > 0 ? [t('common.andMore', { count: more })] : []),
-              ]} />
-            </Finding>
-          )}
-          {freeCells && (
-            <Finding
-              icon={<GridOn color="action" />}
-              title={plural('pdfCheck.freeCells', freeCells.count, { first: sheetName('set1'), second: sheetName('set2') })}
-            />
-          )}
-          {titles.length > 0 && (
-            <Finding icon={<Title color="action" />} title={t('pdfCheck.titles')}>
-              <Items items={titles.map(({ setKey, title }) => t('pdfCheck.titleOf', { sheet: sheetName(setKey), title }))} />
-            </Finding>
-          )}
+          {parts.length > 1 && leftovers}
+          {parts.map(part => <KindFindings key={part.kind} part={part} withHeading={parts.length > 1} sheetNameOf={sheetName} />)}
+          {parts.length === 1 && leftovers}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap', px: 3, pb: 2 }}>

@@ -102,7 +102,8 @@ const FORMATS: Readonly<Record<string, UsageEvents['pdf_export_started']['format
  * starts, then exactly one of the two returned functions with its outcome.
  */
 export function reportPdfExport(options: {
-  mode: 'track' | 'turningpoint';
+  /** 'all' = the sheets of both kinds in one PDF. */
+  mode: 'track' | 'turningpoint' | 'all';
   layout: 'landscape' | 'portrait';
   ratioId: string;
   /** Number of photos on each sheet; an empty sheet is not printed. */
@@ -114,7 +115,7 @@ export function reportPdfExport(options: {
     photos: countBucket(options.sheets.reduce((sum, photos) => sum + photos, 0)),
   };
   track('pdf_export_started', {
-    mode: MODES[options.mode],
+    mode: options.mode === 'all' ? 'both' : MODES[options.mode],
     layout: options.layout,
     format: FORMATS[options.ratioId] ?? 'four_three',
     ...size,

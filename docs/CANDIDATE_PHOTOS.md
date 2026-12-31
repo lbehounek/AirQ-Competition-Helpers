@@ -612,7 +612,7 @@ in it (`PdfCheckDialog`, 2026-12-31); until then up to two dialogs followed each
    - Track sheets: a track photo of the map is on no track sheet, see "Track photos
      that are on no sheet are announced too".
    - Labels (`utils/findLabelProblems.ts`), see below.
-   - Notes: other photos left in Candidates, except rejected ones, those the user took off a
+   - Notes: other photos left in the tray, except rejected ones, those the user took off a
      sheet of this kind and those meant for the other kind; empty cells on the first sheet
      although the second has photos added in the editor (when the map split them, the gap is
      its decision); "TPX" in the title of a sheet that is printed.
@@ -625,9 +625,25 @@ loaded again or they change; everything else is asked before each PDF. The quest
 itself when a sync has solved it. If the file cannot be read, the PDF is made and the message
 about it says so.
 
-**Two kinds, two PDFs** (2026-12-31): `toolbar/PdfTools` names the kind and the number of sheets on
-each button. The button of the kind that is not on screen switches the mode first and exports
-once the sheets are shown, so that the check speaks about what the user sees.
+**Two kinds, three PDFs** (2026-12-31): with photos of both kinds the button (`toolbar/PdfTools`)
+opens a menu: everything, track photos, turning points, each with its number of sheets. With one
+kind it prints at once.
+
+- A single PDF of the kind that is not on screen switches the mode first and exports once the
+  sheets are shown, so that the check speaks about what the user sees.
+- The PDF with everything (`utils/exportSheets.ts`) leaves the screen alone. Steps 2 to 4 run for
+  both kinds, each on the session as if its sheets were shown (`sessionShowing`). A refusal or
+  changes from the map switch to the sheets they are about. The question groups its findings by
+  kind and lists the leftovers in the tray once; "Add them" goes to the kind with a finding,
+  the one on screen first (`whereToFix`).
+- Its pages are the pages of the two single PDFs, track photos first. Nothing is stored until all
+  are rendered, so a failure in the second half leaves no half PDF.
+
+**Margin** (2026-12-31): 5 mm on all sides (`utils/pdfMargin.ts`), because common printers cannot
+print to the edge and cut the photos. The page is laid out on the whole paper as before and then
+made smaller as one picture, so proportions and crops do not change. The scale comes from the
+whole grid, also its empty cells: both sheets of a competition have photos of one size. A title
+longer than the page is made smaller; it used to run over the edges.
 
 **Check of the labels, turning points** (2026-12-30): a photo printed with another label
 than its name on the map asks for (`TP4` printed as TP5). Labels go by the place, so a

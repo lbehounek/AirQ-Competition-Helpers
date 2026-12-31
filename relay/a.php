@@ -95,7 +95,7 @@ const CATALOGUE = [
     'set_overfilled' => ['sets' => ['0', '1', '11-20', '2-5', '21+', '6-10']],
     'photo_edited' => ['tool' => ['brightness', 'circle', 'contrast', 'label_position', 'position', 'sharpness', 'white_balance', 'zoom']],
     'setting_applied_to_all' => ['tool' => ['brightness', 'circle', 'contrast', 'label_position', 'position', 'sharpness', 'white_balance', 'zoom']],
-    'pdf_export_started' => ['mode' => ['track', 'turning'], 'layout' => ['landscape', 'portrait'], 'format' => ['four_three', 'sixteen_nine', 'three_two'], 'sets' => ['0', '1', '11-20', '2-5', '21+', '6-10'], 'photos' => ['0', '1', '11-20', '2-5', '21+', '6-10']],
+    'pdf_export_started' => ['mode' => ['both', 'track', 'turning'], 'layout' => ['landscape', 'portrait'], 'format' => ['four_three', 'sixteen_nine', 'three_two'], 'sets' => ['0', '1', '11-20', '2-5', '21+', '6-10'], 'photos' => ['0', '1', '11-20', '2-5', '21+', '6-10']],
     'pdf_export_finished' => ['sets' => ['0', '1', '11-20', '2-5', '21+', '6-10'], 'photos' => ['0', '1', '11-20', '2-5', '21+', '6-10'], 'seconds' => ['0-2', '11-30', '3-10', '31-60', '61+']],
     'pdf_export_failed' => ['reason' => ['app', 'other', 'overfilled', 'photos']],
     'editor_start_failed' => ['kind' => ['not_found', 'storage', 'unreadable', 'unsupported']],

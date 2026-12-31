@@ -50,7 +50,7 @@
     },
     "export": {
       "title": "Create the PDF",
-      "body": "The button says what it prints and on how many sheets. Track photos and turning points are two PDFs. Before the PDF is made, the editor points out what is missing on the sheets."
+      "body": "Choose what to print: everything in one PDF, the track photos only, or the turning points only. Before the PDF is made, the editor points out what is missing on the sheets."
     },
     "help": {
       "title": "Replay anytime",
@@ -478,7 +478,14 @@
       "saving": "Saving…",
       "preparing": "Preparing the PDF…"
     },
+    "create": "Create PDF",
+    "allOrder": "Track photos first, then turning points",
     "button": {
+      "all": {
+        "one": "PDF: everything ({{count}} sheet)",
+        "few": "PDF: everything ({{count}} sheets)",
+        "other": "PDF: everything ({{count}} sheets)"
+      },
       "track": {
         "one": "PDF: track photos ({{count}} sheet)",
         "few": "PDF: track photos ({{count}} sheets)",
@@ -491,18 +498,20 @@
       }
     },
     "buttonEmpty": {
+      "all": "PDF: everything",
       "track": "PDF: track photos",
       "turningpoint": "PDF: turning points"
     },
     "noPhotos": "There are no photos on the sheets yet.",
     "done": "The PDF is ready: {{name}}",
     "onlyThisKind": {
-      "track": "It has the track photos only. Turning points have a PDF of their own.",
-      "turningpoint": "It has the turning points only. Track photos have a PDF of their own."
+      "track": "It has the track photos only, without the turning points.",
+      "turningpoint": "It has the turning points only, without the track photos."
     },
     "file": {
       "track": "enroute-photos",
-      "turningPoint": "tp-photos"
+      "turningPoint": "tp-photos",
+      "all": "enroute-and-tp-photos"
     }
   },
   "startup": {

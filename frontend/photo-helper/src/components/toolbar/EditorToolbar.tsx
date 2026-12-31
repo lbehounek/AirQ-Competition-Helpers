@@ -5,15 +5,13 @@ import type { ApiPhotoSession } from '../../types/api';
 import { ImportPhotosControl, type ImportPhotosControlProps } from '../ImportPhotosControl';
 import { ModeSelector } from '../ModeSelector';
 import { HistoryButtons, type HistoryButtonsProps } from './HistoryButtons';
-import { OtherPdfButton, PdfButton, PdfStatus, type PdfToolsProps } from './PdfTools';
+import { PdfButton, PdfStatus, type PdfToolsProps } from './PdfTools';
 import { SheetSettings, type SheetSettingsProps } from './SheetSettings';
 
 /** Width at which all tools fit into one row, in Czech, which has the longer words. */
 const ONE_ROW_FROM = 1300;
 /** Width at which that row also has room for the words "Undo" and "Redo" next to their arrows. */
 const ONE_ROW_WITH_WORDS_FROM = 1440;
-/** Width at which the first of two rows also takes the PDF of the sheets not on screen. */
-const BOTH_PDFS_FROM = 760;
 /** Width at which it has room for the words of undo and redo as well. */
 const WORDS_FROM = 900;
 
@@ -41,7 +39,6 @@ export function EditorToolbar({ photos, history, mode, onModeChange, settings, s
   const isWide = useMediaQuery(`(min-width: ${ONE_ROW_FROM}px)`);
   const isWidest = useMediaQuery(`(min-width: ${ONE_ROW_WITH_WORDS_FROM}px)`);
   const hasRoomForWords = useMediaQuery(`(min-width: ${WORDS_FROM}px)`);
-  const hasRoomForBoth = useMediaQuery(`(min-width: ${BOTH_PDFS_FROM}px)`);
 
   const sheetTools = (
     <>
@@ -81,7 +78,6 @@ export function EditorToolbar({ photos, history, mode, onModeChange, settings, s
           <HistoryButtons {...history} showText={isWidest || (hasRoomForWords && !isWide)} />
           {isWide && sheetTools}
           <Box sx={{ flex: '1 0 0px' }} />
-          {hasRoomForBoth && <OtherPdfButton {...pdf} />}
           <PdfButton {...pdf} />
         </Box>
         <PdfStatus {...pdf} />
@@ -89,7 +85,6 @@ export function EditorToolbar({ photos, history, mode, onModeChange, settings, s
       {!isWide && (
         <Box data-print-hide="true" sx={{ ...rowSx, flexWrap: 'wrap', bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'grey.200' }}>
           {sheetTools}
-          {!hasRoomForBoth && <OtherPdfButton {...pdf} />}
         </Box>
       )}
     </>

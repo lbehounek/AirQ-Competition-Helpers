@@ -18,7 +18,7 @@ import { competitionService } from '../services/competitionService';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import type { CompetitionsIndex } from '../types/competition';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
-import { exportAnyway, goBackToFix, pdfButton, pdfQuestion } from './support/pdfExport';
+import { clickPdf, exportAnyway, goBackToFix, pdfButton, pdfQuestion } from './support/pdfExport';
 import { DRAG_PAYLOAD_MIME, serializeDragPayload } from '../utils/dragPayload';
 import { OpfsLikeStorage, installBlobUrls, makeImageFile, openAllGates } from './support/opfsLikeStorage';
 
@@ -29,8 +29,8 @@ vi.mock('@airq/shared-storage', async () => ({
   initStorage: vi.fn(async () => storage),
   getStorage: vi.fn(() => storage),
 }));
-const { generatePDF } = vi.hoisted(() => ({ generatePDF: vi.fn() }));
-vi.mock('../utils/pdfGenerator', () => ({ generatePDF }));
+const { generatePDF, generateJointPDF } = vi.hoisted(() => ({ generatePDF: vi.fn(), generateJointPDF: vi.fn() }));
+vi.mock('../utils/pdfGenerator', () => ({ generatePDF, generateJointPDF }));
 vi.mock('../components/PhotoEditorApi', () => ({
   PhotoEditorApi: ({ photo, label, size }: { photo: ApiPhoto; label: string; size?: string }) => (
     <i data-testid={size === 'large' ? 'dialog-photo' : 'canvas'} data-brightness={photo.canvasState.brightness}>{`${photo.id}=${label}`}</i>
@@ -47,6 +47,8 @@ beforeEach(() => {
   resetCompetitionServiceCaches(competitionService);
   generatePDF.mockReset();
   generatePDF.mockResolvedValue('fotky-trati-pohar.pdf');
+  generateJointPDF.mockReset();
+  generateJointPDF.mockResolvedValue('fotky-trati-a-otocne-body-pohar.pdf');
   window.localStorage.clear();
   window.localStorage.setItem('app-locale', 'cz');
   markTourSeen();
@@ -231,7 +233,6 @@ describe('3, 8, 19. the photo dialog (2026-12-31)', () => {
 /** `id:label` of everything the last PDF was asked to print. */
 const printed = () => generatePDF.mock.calls.at(-1)!.slice(0, 2)
   .flatMap(set => (set as Sets['set1']).photos.map(p => `${p.id}:${p.label}`));
-const clickPdf = () => fireEvent.click(pdfButton());
 const pdfMade = (times = 1) => waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(times));
 
 describe('4. one question before the PDF, one message after it (2026-12-31)', () => {
@@ -306,33 +307,104 @@ describe('4. one question before the PDF, one message after it (2026-12-31)', ()
 });
 
 describe('13. the button says what it prints, and the other half is offered (2026-12-31)', () => {
-  it('names the kind and the number of sheets, and prints the other kind after showing it', async () => {
+  it('offers everything and each kind with its number of sheets, and shows a kind before it prints it', async () => {
     const dir = await open({ track: sheets(photos('a', 9), photos('b', 1)), turning: sheets(photos('o', 3), [], ['', '']) });
-    expect(pdfButton()).toHaveTextContent(/^PDF: fotky trati \(2 listy\)$/);
-    clickPdf();
-    expect(await screen.findByTestId('pdf-finished')).toHaveTextContent('Otočné body mají vlastní PDF.');
+    fireEvent.click(pdfButton());
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+      `PDF: vše (3 listy)${cs.pdf.allOrder}`, 'PDF: fotky trati (2 listy)', 'PDF: otočné body (1 list)',
+    ]);
+    fireEvent.click(screen.getByTestId('pdf-choice-track'));
+    expect(await screen.findByTestId('pdf-finished')).toHaveTextContent(cs.pdf.onlyThisKind.track);
 
-    const other = screen.getByTestId('pdf-other-kind');
-    expect(other).toHaveTextContent(/^PDF: otočné body \(1 list\)$/);
-    fireEvent.click(other);
+    clickPdf('turningpoint');
     await pdfMade(2);
     expect(printed()).toEqual(['o0:SP', 'o1:TP1', 'o2:FP']);
     expect(generatePDF.mock.calls[1][7]).toBe('turningpoint');
-    expect(pdfButton()).toHaveTextContent(/^PDF: otočné body \(1 list\)$/);
     expect((await onDisk(dir)).mode).toBe('turningpoint');
   });
 
-  it('offers no second button without photos of the other kind, and counts one sheet for precision', async () => {
+  it('prints at once without photos of the other kind, and counts one sheet for precision', async () => {
     await open({ discipline: 'precision', track: sheets(photos('a', 2), photos('b', 2), ['SP - FP', '']) });
     expect(pdfButton()).toHaveTextContent(/^PDF: fotky trati \(1 list\)$/);
-    expect(screen.queryByTestId('pdf-other-kind')).toBeNull();
+    fireEvent.click(pdfButton());
+    expect(screen.queryByRole('menu')).toBeNull();
+    // Precision has one sheet; what was on the second one waits in the tray, so it asks.
+    await exportAnyway();
+    await pdfMade();
+  });
+
+  it('with photos of the other kind only, it prints those', async () => {
+    await open({ turning: sheets(photos('o', 1)) });
+    expect(pdfButton()).toHaveTextContent(/^PDF: otočné body \(1 list\)$/);
+    fireEvent.click(pdfButton());
+    await pdfMade();
+    expect(generatePDF.mock.calls[0][7]).toBe('turningpoint');
   });
 
   it('with nothing on the sheets it says why it does not work', async () => {
-    await open({ turning: sheets(photos('o', 1)) });
+    await open({ tray: photos('t', 1) });
     expect(pdfButton()).toBeDisabled();
     expect(screen.getByText(cs.pdf.noPhotos)).toBeInTheDocument();
-    expect(screen.getByTestId('pdf-other-kind')).toBeEnabled();
+  });
+});
+
+describe('one PDF with both kinds (2026-12-31)', () => {
+  /** Kind, printed photos with labels and whether each has a picture, for every part of the last joint PDF. */
+  const jointParts = () => (generateJointPDF.mock.calls.at(-1)![0] as Array<{ mode: string; onScreen: boolean } & Sets>)
+    .map(({ mode, onScreen, set1, set2 }) => ({
+      mode, onScreen, printed: [set1, set2].map(set => set.photos.map(p => `${p.id}:${p.label}`)), pictures: [...set1.photos, ...set2.photos].every(p => p.url),
+    }));
+
+  it('has the track sheets first, and each photo the label and picture it has in the PDF of its kind', async () => {
+    const dir = await open({ mode: 'turningpoint', track: sheets(photos('a', 9), photos('b', 1)), turning: sheets(photos('o', 3), [], ['', '']) });
+    clickPdf('all');
+    const message = await screen.findByTestId('pdf-finished');
+    expect(message).toHaveTextContent('PDF je hotové: fotky-trati-a-otocne-body-pohar.pdf');
+    expect(message).not.toHaveTextContent(cs.pdf.onlyThisKind.track);
+    expect(jointParts()).toEqual([
+      { mode: 'track', onScreen: false, pictures: true, printed: [['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].map((l, i) => `a${i}:${l}`), ['b0:J']] },
+      { mode: 'turningpoint', onScreen: true, pictures: true, printed: [['o0:SP', 'o1:TP1', 'o2:FP'], []] },
+    ]);
+    // The screen stays where the user was.
+    expect((await onDisk(dir)).mode).toBe('turningpoint');
+    expect(generatePDF).not.toHaveBeenCalled();
+  });
+
+  it('asks about both kinds at once, says which is which, and goes to the sheets with the problem', async () => {
+    const dir = await open({
+      track: sheets(photos('a', 9), photos('b', 1)),
+      turning: sheets(photos('o', 3), photos('q', 2), ['', '']), tray: photos('t', 1),
+    });
+    clickPdf('all');
+    await pdfQuestion(cs.mode.turningpoint.name, 'Mezi nezařazenými zůstala 1 fotka, v PDF nebude');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByTestId('pdf-check-turningpoint')).toHaveTextContent('má 7 prázdných míst');
+    expect(screen.queryByTestId('pdf-check-track')).toBeNull();
+    // The photo is missing in both parts and is listed once, before the groups: it belongs to neither.
+    expect(screen.getAllByText('t0.jpg', { selector: 'li' })).toHaveLength(1);
+    expect(screen.getByText('t0.jpg', { selector: 'li' }).compareDocumentPosition(screen.getByTestId('pdf-check-turningpoint')))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await goBackToFix();
+    await waitFor(async () => expect((await onDisk(dir)).mode).toBe('turningpoint'));
+
+    clickPdf('all');
+    await exportAnyway();
+    await waitFor(() => expect(generateJointPDF).toHaveBeenCalledTimes(1));
+    // Agreed to for both kinds, so neither PDF asks about it again.
+    await screen.findByTestId('pdf-finished');
+    clickPdf('track');
+    await pdfMade();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('calls nothing finished when the second half fails', async () => {
+    generateJointPDF.mockRejectedValue(Object.assign(new Error('failed'), { renderFailures: [{ photoId: 'o0' }] }));
+    await open({ track: sheets(photos('a', 1)), turning: sheets(photos('o', 1), [], ['', '']) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    clickPdf('all');
+    await screen.findByText(/Některé fotky \(1\) nemají obrazová data/);
+    expect(screen.queryByTestId('pdf-finished')).toBeNull();
+    await waitFor(() => expect(pdfButton()).toBeEnabled());
   });
 });
 

@@ -10,6 +10,9 @@ function isTyping(target: EventTarget | null): boolean {
   return field !== null && !(field instanceof HTMLInputElement && NOT_TYPED.includes(field.type));
 }
 
+/** Whether a menu is open: it covers the page, so nobody would see what was taken back. */
+const isInMenu = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[role="menu"]') !== null;
+
 /**
  * What a key press asks for: Ctrl+Z back, Ctrl+Shift+Z or Ctrl+Y again, on a Mac with Cmd.
  *
@@ -17,7 +20,7 @@ function isTyping(target: EventTarget | null): boolean {
  * by what is printed on them.
  */
 export function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
-  if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || isTyping(event.target)) return null;
+  if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || isTyping(event.target) || isInMenu(event.target)) return null;
   const key = event.key.toLowerCase();
   if (key === 'z') return event.shiftKey ? 'redo' : 'undo';
   return key === 'y' && !event.shiftKey ? 'redo' : null;

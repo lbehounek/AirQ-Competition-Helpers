@@ -43,4 +43,17 @@ describe('keys of undo', () => {
     expect(press(undo, input('range'))).toBe('undo');
     expect(press(undo, document.createElement('button'))).toBe('undo');
   });
+
+  it('does nothing in an open menu, such as the one of the PDF: it covers the page (2027-01-01)', () => {
+    const menu = Object.assign(document.createElement('ul'), { innerHTML: '<li role="menuitem"></li>' });
+    menu.setAttribute('role', 'menu');
+    document.body.append(menu);
+    let result: ReturnType<typeof historyKey> = null;
+    const listener = (event: KeyboardEvent) => { result = historyKey(event); };
+    window.addEventListener('keydown', listener);
+    menu.firstElementChild!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'z', ctrlKey: true }));
+    window.removeEventListener('keydown', listener);
+    menu.remove();
+    expect(result).toBeNull();
+  });
 });

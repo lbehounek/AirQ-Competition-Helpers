@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
-import { Alert, Box, Button, LinearProgress, Typography, useMediaQuery } from '@mui/material';
-import { HourglassEmpty, PictureAsPdf } from '@mui/icons-material';
+import { useState, type ReactNode } from 'react';
+import { Alert, Box, Button, LinearProgress, ListItemIcon, ListItemText, Menu, MenuItem, Typography, useMediaQuery } from '@mui/material';
+import { ExpandMore, HourglassEmpty, LibraryBooks, PictureAsPdf, Route, TurnRight } from '@mui/icons-material';
 import { useI18n } from '../../contexts/I18nContext';
 import { usePlural } from '../../hooks/usePlural';
 import type { ApiPhotoSession } from '../../types/api';
+import type { PdfContents } from '../../utils/pdfContents';
 import type { PdfProgress } from '../../utils/pdfGenerator';
 
 type Kind = ApiPhotoSession['mode'];
@@ -12,13 +13,13 @@ type Kind = ApiPhotoSession['mode'];
 export interface FinishedPdf {
   /** File name, on Windows the one the user has chosen. */
   name: string;
-  kind: Kind;
+  contents: PdfContents;
   /** The map could not be read before it was made, so it may be behind the map. */
   mapNotRead: boolean;
 }
 
 export interface PdfToolsProps {
-  /** The kind of sheets on screen, which the main button prints. */
+  /** The kind of sheets on screen. */
   kind: Kind;
   /** How many sheets each kind has to print; an empty sheet is not printed. */
   sheets: Record<Kind, number>;
@@ -31,64 +32,93 @@ export interface PdfToolsProps {
   notice: string | null;
   finished: FinishedPdf | null;
   onCloseFinished: () => void;
-  onExport: (kind: Kind) => void;
+  onExport: (contents: PdfContents) => void;
 }
 
 const otherThan = (kind: Kind): Kind => (kind === 'track' ? 'turningpoint' : 'track');
 const isBusy = ({ preparing, progress }: PdfToolsProps) => preparing !== null || progress !== null;
 
-/** What a button prints: "PDF: fotky trati (2 listy)"; without a number while there is nothing to print. */
-function useButtonText(sheets: PdfToolsProps['sheets']): (of: Kind) => string {
+/** What can be printed with an icon each, in the order of the menu. */
+const CHOICES: ReadonlyArray<[contents: PdfContents, icon: ReactNode]> = [
+  ['all', <LibraryBooks fontSize="small" />],
+  ['track', <Route fontSize="small" />],
+  ['turningpoint', <TurnRight fontSize="small" />],
+];
+
+/** What a choice prints: "PDF: fotky trati (2 listy)"; without a number while there is nothing to print. */
+function useChoiceText(sheets: PdfToolsProps['sheets']): (of: PdfContents) => string {
   const { t } = useI18n();
   const plural = usePlural();
-  return of => (sheets[of] > 0 ? plural(`pdf.button.${of}`, sheets[of]) : t(`pdf.buttonEmpty.${of}`));
-}
-
-/** The button for the sheets on screen. On a phone it is only "PDF", with the whole name for a screen reader. */
-export function PdfButton(props: PdfToolsProps) {
-  const { kind, sheets, disabled, onExport } = props;
-  const text = useButtonText(sheets)(kind);
-  // At 320 px the whole name does not fit next to the other buttons.
-  const isNarrow = useMediaQuery('(max-width: 599px)');
-  return (
-    <Button
-      variant="contained"
-      size="small"
-      startIcon={<PictureAsPdf />}
-      onClick={() => onExport(kind)}
-      disabled={disabled || isBusy(props) || sheets[kind] === 0}
-      aria-label={text}
-      data-tour="export"
-      sx={{ minHeight: 40, minWidth: 0, px: { xs: 1.25, sm: 2 }, py: 0.5, fontSize: '0.875rem', whiteSpace: 'nowrap', flexShrink: 0 }}
-    >
-      {isNarrow ? 'PDF' : text}
-    </Button>
-  );
+  return (of) => {
+    const count = of === 'all' ? sheets.track + sheets.turningpoint : sheets[of];
+    return count > 0 ? plural(`pdf.button.${of}`, count) : t(`pdf.buttonEmpty.${of}`);
+  };
 }
 
 /**
- * The button for the sheets that are not on screen; nothing when they are empty.
+ * The one PDF button. With photos of one kind it says what it prints and prints it. With
+ * both kinds it opens a menu: everything in one PDF, or one of the two.
  *
- * Track photos and turning points are two PDFs. One button "Create PDF" printed only what
- * was on screen and said nothing about the other half (2026-12-31).
+ * WHY a menu: three buttons do not fit into the bar, and a button for the sheets on screen
+ * says nothing about the other half, which people then forgot (2026-12-31). On a phone the
+ * button is only "PDF", with the whole text for a screen reader.
  */
-export function OtherPdfButton(props: PdfToolsProps) {
+export function PdfButton(props: PdfToolsProps) {
   const { kind, sheets, disabled, onExport } = props;
-  const other = otherThan(kind);
-  const text = useButtonText(sheets)(other);
-  if (sheets[other] === 0) return null;
+  const { t } = useI18n();
+  const textOf = useChoiceText(sheets);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  // At 320 px the whole text does not fit next to the other buttons.
+  const isNarrow = useMediaQuery('(max-width: 599px)');
+  const hasBoth = sheets.track > 0 && sheets.turningpoint > 0;
+  const isOff = disabled || isBusy(props) || sheets.track + sheets.turningpoint === 0;
+  /** The only kind with photos, also when it is not on screen; with none the one on screen. */
+  const only = sheets[otherThan(kind)] > 0 ? otherThan(kind) : kind;
+  const text = hasBoth ? t('pdf.create') : textOf(only);
+  // Photos of one kind can disappear while the menu is open, by a sync from the map.
+  const isOpen = anchor !== null && hasBoth && !isOff;
   return (
-    <Button
-      variant="outlined"
-      size="small"
-      startIcon={<PictureAsPdf />}
-      onClick={() => onExport(other)}
-      disabled={disabled || isBusy(props)}
-      data-testid="pdf-other-kind"
-      sx={{ minHeight: 40, px: 1.5, py: 0.5, whiteSpace: 'nowrap', flexShrink: 0 }}
-    >
-      {text}
-    </Button>
+    <>
+      <Button
+        variant="contained"
+        size="small"
+        startIcon={<PictureAsPdf />}
+        endIcon={hasBoth ? <ExpandMore /> : undefined}
+        onClick={(e) => (hasBoth ? setAnchor(e.currentTarget) : onExport(only))}
+        disabled={isOff}
+        aria-label={text}
+        aria-haspopup={hasBoth ? 'menu' : undefined}
+        aria-expanded={hasBoth ? isOpen : undefined}
+        data-tour="export"
+        sx={{ minHeight: 40, minWidth: 0, px: { xs: 1.25, sm: 2 }, py: 0.5, fontSize: '0.875rem', whiteSpace: 'nowrap', flexShrink: 0 }}
+      >
+        {isNarrow ? 'PDF' : text}
+      </Button>
+      <Menu
+        open={isOpen}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { mt: 0.5, maxWidth: 'calc(100vw - 32px)' } }, list: { 'aria-label': t('pdf.create') } }}
+      >
+        {CHOICES.map(([contents, icon]) => (
+          <MenuItem
+            key={contents}
+            data-testid={`pdf-choice-${contents}`}
+            onClick={() => { setAnchor(null); onExport(contents); }}
+            sx={{ minHeight: 48, whiteSpace: 'normal' }}
+          >
+            <ListItemIcon sx={{ color: 'primary.main' }}>{icon}</ListItemIcon>
+            <ListItemText
+              primary={textOf(contents)}
+              secondary={contents === 'all' ? t('pdf.allOrder') : undefined}
+              slotProps={{ primary: { sx: { fontWeight: contents === 'all' ? 600 : 400 } } }}
+            />
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
   );
 }
 
@@ -152,10 +182,14 @@ export function PdfStatus(props: PdfToolsProps) {
         >
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('pdf.done', { name: finished.name })}</Typography>
           {finished.mapNotRead && (
-            <Typography variant="body2">{t(finished.kind === 'turningpoint' ? 'pdf.mapNotReadTurning' : 'pdf.mapNotRead')}</Typography>
+            <>
+              {finished.contents !== 'turningpoint' && <Typography variant="body2">{t('pdf.mapNotRead')}</Typography>}
+              {finished.contents !== 'track' && <Typography variant="body2">{t('pdf.mapNotReadTurning')}</Typography>}
+            </>
           )}
-          {sheets[otherThan(finished.kind)] > 0 && (
-            <Typography variant="body2">{t(`pdf.onlyThisKind.${finished.kind}`)}</Typography>
+          {/* Whoever printed one half should know that there is another. */}
+          {finished.contents !== 'all' && sheets[otherThan(finished.contents)] > 0 && (
+            <Typography variant="body2">{t(`pdf.onlyThisKind.${finished.contents}`)}</Typography>
           )}
         </Alert>
       )}

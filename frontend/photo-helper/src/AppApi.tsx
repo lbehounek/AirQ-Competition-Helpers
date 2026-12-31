@@ -56,13 +56,14 @@ import { useAspectRatio } from './contexts/AspectRatioContext';
 import { useLabeling } from './contexts/LabelingContext';
 import { useI18n } from './contexts/I18nContext';
 import { useLayoutMode } from './contexts/LayoutModeContext';
-import { generatePDF, type PdfProgress } from './utils/pdfGenerator';
+import type { PdfProgress } from './utils/pdfGenerator';
+import { exportSheets } from './utils/exportSheets';
+import { kindsIn, sessionShowing, type PdfContents } from './utils/pdfContents';
 import { resolveDiscipline } from './utils/parseDiscipline';
 import type { Discipline } from './utils/parseDiscipline';
-import { buildPdfSets } from './utils/buildPdfSets';
-import { computeSheetLabels, isMapPhoto, type SheetLabels } from './utils/sheetLabels';
+import { computeSheetLabels, isMapPhoto } from './utils/sheetLabels';
 import type { LabelCheckInput } from './utils/findLabelProblems';
-import { checkBeforePdf, keysOfCheck, needsAnswer, placeToFix } from './utils/checkBeforePdf';
+import { checkPart, needsAnswer, whereToFix, type PdfCheckPart } from './utils/checkBeforePdf';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
@@ -462,12 +463,6 @@ function AppApi() {
     [session, isPrecision],
   );
   const waitingTurningIds = waitingTurning?.ids ?? [];
-  // For the question before the PDF. The label tells which cell it is: a file name is not
-  // visible on the sheet.
-  const unmarkedTurning = !session ? [] : (['set1', 'set2'] as const).flatMap(setKey =>
-    session.sets[setKey].photos.flatMap((p, i) => (session.mode === 'turningpoint' && waitingTurning?.unmarked.includes(p.id)
-      ? `${sheetLabels?.[setKey][i] ?? ''}: ${p.filename}`
-      : [])));
   const [dismissedWaiting, setDismissedWaiting] = useState<readonly string[]>([]);
   if (dismissedWaiting.some(id => !waitingTurningIds.includes(id))) {
     setDismissedWaiting(dismissedWaiting.filter(id => waitingTurningIds.includes(id)));
@@ -487,16 +482,19 @@ function AppApi() {
   // The one question before the export. What it lists is derived, not stored: a sync from
   // the map may solve it while the dialog is open, and then it closes by itself instead of
   // listing what is no longer true.
-  const pdfCheck = useMemo(
-    () => (session && labelsInput ? checkBeforePdf(session, isPrecision, labelsInput) : null),
-    [session, isPrecision, labelsInput],
-  );
-  const pdfCheckKeys = session && pdfCheck && keysOfCheck(pdfCheck, session);
-  const [askingBeforePdf, setAskingBeforePdf] = useState(false);
-  // What may be on purpose (photos left in Candidates, an unfinished title) is asked about
+  // For both kinds of sheets, because one PDF can have both.
+  const pdfChecksOf = useCallback((of: ApiPhotoSession): PdfCheckPart[] => kindsIn('all').map(kind => {
+    const shown = sessionShowing(of, kind, isPrecision);
+    return checkPart(shown, isPrecision, labelsInputOf(shown));
+  }), [isPrecision, labelsInputOf]);
+  const pdfChecks = useMemo(() => (session ? pdfChecksOf(session) : []), [session, pdfChecksOf]);
+  /** The PDF the question is about, null when nothing is asked. */
+  const [askingBeforePdf, setAskingBeforePdf] = useState<PdfContents | null>(null);
+  const askedChecks = askingBeforePdf ? pdfChecks.filter(({ kind }) => kindsIn(askingBeforePdf).includes(kind)) : [];
+  // What may be on purpose (photos left in the tray, an unfinished title) is asked about
   // once and not again until it changes. Contradictions with the map come every time.
-  const { agreed: agreedNotes, agree: agreeToNotes } = useAgreedNotes(session, pdfCheckKeys);
-  if (askingBeforePdf && !(pdfCheckKeys && needsAnswer(pdfCheckKeys, agreedNotes))) setAskingBeforePdf(false);
+  const { agreed: agreedNotes, agree: agreeToNotes } = useAgreedNotes(session, pdfChecks);
+  if (askingBeforePdf && !askedChecks.some(({ keys }) => needsAnswer(keys, agreedNotes))) setAskingBeforePdf(null);
 
   // Every import of files runs through this, and it holds the one message about
   // what became of them.
@@ -587,7 +585,7 @@ function AppApi() {
     redo,
     // Behind a question, or while the PDF is being made, the sheets must stay as they are.
     blocked: exportBusy || leavingTo !== null || savingToFile || heldExit !== null
-      || askingBeforePdf || askingDeleteAll,
+      || askingBeforePdf !== null || askingDeleteAll,
     photoOpen: isEditing,
     // The dialog keeps its own copy of the open photo, which is now older than the session.
     onDone: () => setSelectedPhoto(prev => {
@@ -860,14 +858,15 @@ function AppApi() {
 
   /**
    * Export button: read the map once more, then refuse, ask, or export right away.
-   * `agreed` = the keys of what the user has just agreed to print, see `keysOfCheck`. The
+   * `contents` = the sheets on screen, or those of both kinds. `agreed` = the keys of what
+   * the user has just agreed to print, see `keysOfCheck`. The
    * order of the steps is described in docs/CANDIDATE_PHOTOS.md, "PDF export".
    *
    * WHY the map first: with the map and the editor in two windows side by side, a
    * letter changed on the map was printed with its old value and the check saw
    * nothing wrong (review of 2026-12-29).
    */
-  const handleGeneratePDF = async (agreed: ReadonlySet<string> = agreedNotes) => {
+  const handleGeneratePDF = async (contents: PdfContents, agreed: ReadonlySet<string> = agreedNotes) => {
     if (!session || !sessionId) {
       console.error('No session available for PDF generation');
       return;
@@ -897,9 +896,13 @@ function AppApi() {
     // Another competition was opened, or this one closed, during the wait.
     if (!live || live.id !== currentCompetition?.id) return;
 
+    const kinds = kindsIn(contents);
+    const printed = kinds.map(kind => sessionShowing(live.session, kind, isPrecision));
     // Photos past the page's last cell would be missing from the PDF without a
-    // word. Refuse instead; the warning above the sheets says what to do.
-    if (findOverfilledSets(live.session, pickEffectiveLayout(layoutMode, live.session.layoutMode), isPrecision).length > 0) {
+    // word. Refuse instead; the warning above the sheets says what to do, so they are shown.
+    const overfilled = printed.find(of => findOverfilledSets(of, pickEffectiveLayout(layoutMode, of.layoutMode), isPrecision).length > 0);
+    if (overfilled) {
+      await updateSessionMode(overfilled.mode);
       setPdfError(t('pdf.error.overfilled'));
       reportPdfFailure('overfilled');
       return;
@@ -907,18 +910,19 @@ function AppApi() {
 
     // The map has changed what is printed, now or on the way back to this window. The
     // same button cannot confirm it: its click may have begun before the change.
-    if (mapChanges.isHeld()) {
+    const held = kinds.find(kind => mapChanges.isHeld(kind));
+    if (held) {
+      // The message with the button is above the sheets it is about.
+      await updateSessionMode(held);
       setHeldExports(n => n + 1);
       return;
     }
 
-    const input = labelsInputOf(live.session);
-    const labels = computeSheetLabels(input);
     // The user himself changed the sheets while the map was being read. Letters from the
     // map belong to the photo, so there the order is free, but a photo added here takes
     // what is left and shifts the letters of the others added here.
-    const { mode } = live.session;
-    if (mode !== session.mode || !samePrinted(printedSheetsOf(session, mode), printedSheetsOf(live.session, mode))) {
+    if ((contents !== 'all' && live.session.mode !== contents)
+      || kinds.some(kind => !samePrinted(printedSheetsOf(session, kind), printedSheetsOf(live.session, kind)))) {
       setPdfError(t('pdf.error.sheetsChanged'));
       return;
     }
@@ -927,25 +931,26 @@ function AppApi() {
     // photo off is the natural first step after "it does not fit", and until the waiting
     // one is placed the last turning point is still printed as FP. The answer holds for
     // what was shown; whatever the map has brought since is asked about again.
-    if (needsAnswer(keysOfCheck(checkBeforePdf(live.session, isPrecision, input), live.session), agreed)) {
-      setAskingBeforePdf(true);
+    if (pdfChecksOf(live.session).some(({ kind, keys }) => kinds.includes(kind) && needsAnswer(keys, agreed))) {
+      setAskingBeforePdf(contents);
       return;
     }
     // An unreadable file must not stop the export, but old letters, or a turning point
     // that was added on the map and is missing here, must not pass in silence either.
     // Sheets without a photo from the map do not depend on it.
-    const sheets = isPrecision ? [input.set1] : [input.set1, input.set2];
-    await exportPdf(live.session, labels, !mapRead && sheets.some(set => set.photos.some(isMapPhoto)));
+    const sheets = printed.flatMap(({ sets }) => (isPrecision ? [sets.set1] : [sets.set1, sets.set2]));
+    await exportPdf(live.session, contents, sheets.map(set => set.photos.length), !mapRead && sheets.some(set => set.photos.some(isMapPhoto)));
   };
 
   /**
-   * A click on one of the PDF buttons. The kind that is not on screen is shown first, so
-   * that the user sees what is printed and the check speaks about the sheets he sees.
+   * A PDF was chosen. The kind that is not on screen is shown first, so that the user sees
+   * what is printed and the check speaks about the sheets he sees. A PDF with both kinds
+   * leaves the screen alone: one of them is always hidden, and the check names the kind.
    */
-  const handleExportClick = async (kind: ApiPhotoSession['mode']) => {
+  const handleExportClick = async (kind: PdfContents) => {
     if (exportBusy || savingPhotos) return;
-    if (session?.mode === kind) {
-      await handleGeneratePDF();
+    if (kind === 'all' || session?.mode === kind) {
+      await handleGeneratePDF(kind);
       return;
     }
     setPendingPdf(kind);
@@ -959,26 +964,26 @@ function AppApi() {
   useEffect(() => {
     if (!pendingPdf || session?.mode !== pendingPdf) return;
     setPendingPdf(null);
-    void handleGeneratePDF();
+    void handleGeneratePDF(pendingPdf);
   // The switch of the mode is the trigger, as for `pendingTPSend` above.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.mode, pendingPdf]);
 
   /**
-   * Make and store the PDF of `session` with these labels. Only for
+   * Make and store the PDF of `session` and say how it ended. `sheets` = numbers of photos
+   * on the printed sheets, for the statistics. Only for
    * `handleGeneratePDF`, which does the checks. The parameter hides the `session` of
    * the render on purpose: that one may be older.
    */
-  const exportPdf = async (session: ApiPhotoSession, labels: SheetLabels, mapNotRead: boolean) => {
+  const exportPdf = async (session: ApiPhotoSession, contents: PdfContents, sheets: readonly number[], mapNotRead: boolean) => {
     // Seed a zero-total 'render' tick so the indicator appears immediately;
-    // `generatePDF` overwrites it with real counts on the first photo.
+    // the export overwrites it with real counts on the first photo.
     setPdfProgress({ phase: 'render', done: 0, total: 0 });
     const report = reportPdfExport({
-      mode: session.mode,
+      mode: contents,
       layout: pickEffectiveLayout(layoutMode, session.layoutMode),
       ratioId: currentRatio.id,
-      // Precision prints one sheet, whatever the second set still holds.
-      sheets: [session.sets.set1.photos.length, isPrecision ? 0 : session.sets.set2.photos.length],
+      sheets,
     });
     try {
       // Resolve via the pure helper so the precedence chain (context >
@@ -987,17 +992,13 @@ function AppApi() {
       // can lag the context by one OPFS write window after the user toggles
       // (feedback 2026-04-26 #5).
       const effectiveLayout = pickEffectiveLayout(layoutMode, session.layoutMode);
-      const { set1WithLabels, set2WithLabels } = buildPdfSets({
-        isPrecision,
-        set1: session.sets.set1,
-        set2: session.sets.set2,
-        labels,
+      const name = await exportSheets(session, contents, {
+        competitionId: currentCompetition?.id, isPrecision, labelsInputOf,
+        aspectRatio: currentRatio.ratio, layoutMode: effectiveLayout, t, onProgress: setPdfProgress,
       });
-
-      const name = await generatePDF(set1WithLabels, set2WithLabels, session.id, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
       report.finished();
       // No name = the user closed the "save as" window of Windows, so there is no PDF.
-      if (name) setFinishedPdf({ name, kind: session.mode, mapNotRead });
+      if (name) setFinishedPdf({ name, contents, mapNotRead });
     } catch (error) {
       // Surface to the user — previously this was a TODO ("Could add user
       // notification here") and a generatePDF render failure produced a
@@ -1090,7 +1091,7 @@ function AppApi() {
   // Why the PDF button does not work, or why the PDF will wait. Without any photo at all the
   // page itself says how to begin.
   const pdfNotice = mapChanges.changes.length > 0 ? t('mapChanges.pdfWaits')
-    : stats.totalPhotos === 0 ? (isEmpty && sheetsToPrint.track + sheetsToPrint.turningpoint === 0 ? null : t('pdf.noPhotos'))
+    : sheetsToPrint.track + sheetsToPrint.turningpoint === 0 ? (isEmpty ? null : t('pdf.noPhotos'))
       : savingPhotos ? t('pdf.waitsForPhotos')
         : null;
 
@@ -1476,20 +1477,20 @@ function AppApi() {
         />
       )}
 
-      {askingBeforePdf && pdfCheck && pdfCheckKeys && (
+      {askingBeforePdf && (
         <PdfCheckDialog
-          check={pdfCheck}
+          parts={askedChecks}
           sheetName={setLabel}
-          unmarked={unmarkedTurning}
-          onClose={() => setAskingBeforePdf(false)}
+          onClose={() => setAskingBeforePdf(null)}
           onFix={() => {
-            setAskingBeforePdf(false);
-            showPlaceToFix(placeToFix(pdfCheck));
+            const { kind, place } = whereToFix(askedChecks, session.mode);
+            setAskingBeforePdf(null);
+            void updateSessionMode(kind).then(() => showPlaceToFix(place));
           }}
           onExport={() => {
-            setAskingBeforePdf(false);
-            const notes = agreeToNotes(pdfCheckKeys.notes);
-            void handleGeneratePDF(new Set([...notes, ...pdfCheckKeys.warnings]));
+            setAskingBeforePdf(null);
+            const notes = agreeToNotes(askedChecks.flatMap(({ keys }) => keys.notes));
+            void handleGeneratePDF(askingBeforePdf, new Set([...notes, ...askedChecks.flatMap(({ keys }) => keys.warnings)]));
           }}
         />
       )}
