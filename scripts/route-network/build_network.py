@@ -24,8 +24,6 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-import osmium
-
 TILE = 0.2           # degrees; about 14 x 22 km in the Czech Republic
 SCALE = 100_000      # 1/100000 of a degree, about 1 m
 TOLERANCE_M = 5      # how far a simplified line may leave the mapped one
@@ -48,11 +46,22 @@ LAYERS = {
 }
 # Sidings and yards are a tangle next to the line itself.
 SKIPPED_RAIL_SERVICE = {'siding', 'yard', 'spur', 'crossover'}
+# A pilot follows the railway over a short tunnel: he sees both ends at once. Without it the
+# line had a hole there, also under a road (a "tunnel" of 9 m), and a leg went a long way round.
+SHORT_TUNNEL_M = 300
+
+
+def is_tunnel(tags):
+    return tags.get('tunnel') in ('yes', 'culvert', 'building_passage')
 
 
 def classify(tags):
-    """(layer, class) of a way, or None when nothing would follow it."""
-    if tags.get('tunnel') in ('yes', 'culvert', 'building_passage') and 'highway' not in tags:
+    """(layer, class) of a way, or None when nothing would follow it.
+
+    A tunnel of a railway passes: whether it is short is known only with the pieces next to it,
+    see `without_long_tunnels`.
+    """
+    if is_tunnel(tags) and 'highway' not in tags and 'railway' not in tags:
         return None  # not to be seen from the air
     if 'railway' in tags and tags.get('service') in SKIPPED_RAIL_SERVICE:
         return None
@@ -62,6 +71,32 @@ def classify(tags):
             if number is not None:
                 return layer, number
     return None
+
+
+def metres(a, b):
+    """Distance of two points; exact enough for the few hundred metres of a tunnel."""
+    kx = 1.11319 * math.cos(math.radians(a[1] / SCALE))  # metres per unit
+    return math.hypot((b[0] - a[0]) * kx, (b[1] - a[1]) * 1.11195)
+
+
+def without_long_tunnels(ways, tunnels):
+    """`ways` and those of `tunnels` that are up to SHORT_TUNNEL_M from end to end.
+
+    OSM may cut one tunnel into several ways (a switch, another speed), so the pieces that
+    meet are measured together: two halves of a long tunnel are not two short ones.
+    """
+    left, short = list(tunnels), []
+    while left:
+        together = [left.pop()]
+        for way in together:  # grows while it is read
+            ends = {way[1][0], way[1][-1]}
+            meeting = [other for other in left if ends & {other[1][0], other[1][-1]}]
+            together += meeting
+            left = [other for other in left if other not in meeting]
+        ends = [point for _, points in together for point in points]
+        if max(metres(a, b) for a in ends for b in ends) <= SHORT_TUNNEL_M:
+            short += together
+    return ways + short
 
 
 def tile_of(point):
@@ -167,8 +202,10 @@ def pack(edges):
 
 
 def main(source, target, area, original):
+    import osmium  # only here, so that the rules above can be tested without it
+
     started = time.time()
-    ways = {layer: [] for layer in LAYERS}
+    ways, rail_tunnels = {layer: [] for layer in LAYERS}, []
     for way in osmium.FileProcessor(source).with_locations().with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)):
         kind = classify(way.tags)
         if not kind:
@@ -180,7 +217,9 @@ def main(source, target, area, original):
                 if not points or points[-1] != point:
                     points.append(point)
         if len(points) > 1:
-            ways[kind[0]].append((kind[1], points))
+            found = rail_tunnels if kind[0] == 'rail' and is_tunnel(way.tags) else ways[kind[0]]
+            found.append((kind[1], points))
+    ways['rail'] = without_long_tunnels(ways['rail'], rail_tunnels)
     print(f'read in {time.time() - started:.0f} s')
     target = Path(target)
     index = {'format': 1, 'area': area, 'tile': TILE, 'scale': SCALE, 'layers': {},
