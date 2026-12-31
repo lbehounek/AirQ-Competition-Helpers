@@ -241,7 +241,9 @@ test.describe('with a competition open', () => {
     await expect(editor.locator('[data-tab-gate]')).toHaveCount(0)
     const before = await photos()
     await editor.locator('input[type="file"]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
-    await expect.poll(photos).toBe(before + 1)
+    // `toPass` asks again after an error as well: the browser refuses to read a file that the
+    // editor is just replacing. The app does the same, see `readFile` in `opfsStorage.ts`.
+    await expect(async () => expect(await photos()).toBe(before + 1)).toPass({ timeout: 10_000 })
     expect((await stored(page)).ids).toHaveLength(2)
   })
 

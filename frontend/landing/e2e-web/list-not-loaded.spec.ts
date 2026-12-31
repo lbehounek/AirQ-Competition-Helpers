@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test'
 // has no such storage at all, so what Safari lacks is taken away from Chromium.
 
 const NAME = 'Web List 2026'
-const CREATE = 'Začít umístěním fotek'
+const CREATE = 'Začít tratí'
 
 /** Answer everything outside with nothing: no map tiles, no usage reports. */
 test.beforeEach(({ context, baseURL }) =>
