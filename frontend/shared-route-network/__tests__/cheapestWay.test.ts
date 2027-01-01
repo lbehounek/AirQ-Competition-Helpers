@@ -60,6 +60,8 @@ const isAlone = (network: Network, node: number) =>
   network.nearest([network.nodeX[node] / 100_000, network.nodeY[node] / 100_000], 45, 40).every(({ edge }) => network.edges[edge].a === node || network.edges[edge].b === node)
 
 describe('the search against a plain search over random networks', () => {
+  // The plain search looks through all its states for every step: seconds on a busy machine.
+  const SLOW = 30_000
   const NUMBERS = [undefined, undefined, '7', '16', '7;16', '607', '23721']
   /** `rounds` networks of 14 places within `width` x `height` units, each pair joined with a chance of a quarter. */
   function compare(along: 'road' | 'mix', seedOf: number, rounds: number, width: number, height: number) {
@@ -89,10 +91,10 @@ describe('the search against a plain search over random networks', () => {
     return compared
   }
   // Places 0.7 to 6 km apart: most pieces are long enough for their number to be remembered.
-  it('along roads with numbers, between villages', () => { expect(compare('road', 7, 40, 9000, 6000)).toBeGreaterThan(2000) })
+  it('along roads with numbers, between villages', () => { expect(compare('road', 7, 40, 9000, 6000)).toBeGreaterThan(2000) }, SLOW)
   // Places up to 700 m apart: pieces under 300 m, whose numbers are passed over.
   it('along roads with numbers, in a town', () => { expect(compare('road', 11, 40, 900, 600)).toBeGreaterThan(1000) })
-  it('along a combination of lines', () => { expect(compare('mix', 13, 40, 9000, 6000)).toBeGreaterThan(2000) })
+  it('along a combination of lines', () => { expect(compare('mix', 13, 40, 9000, 6000)).toBeGreaterThan(2000) }, SLOW)
   it('along a combination of short pieces', () => { expect(compare('mix', 17, 40, 1800, 1200)).toBeGreaterThan(1000) })
 })
 

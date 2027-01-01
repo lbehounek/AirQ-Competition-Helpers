@@ -188,7 +188,7 @@ export async function createTileSource(read: ReadCourseData): Promise<TileSource
   let bytes = 0
   const loadTile = (layer: Layer, name: string) => readAs(read, `${layer}/${name}.bin`, async (content) => {
     bytes += content.byteLength
-    networks.get(layer)!.add(decodeTile(await unpacked(content)))
+    networks.get(layer)!.add(decodeTile(await unpacked(content), Math.round(index.tile * 100_000)))
   })
   return {
     index,

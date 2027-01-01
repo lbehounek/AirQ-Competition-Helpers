@@ -1,3 +1,4 @@
+import { cutLong, LONGEST_PIECE_M } from './cut.ts'
 import type { TileEdge } from './tile.ts'
 
 export type LngLat = readonly [lng: number, lat: number]
@@ -35,6 +36,11 @@ export class Network {
   readonly at: number[][] = []
   /** The sets of road numbers the edges carry, each set once; the first one is the empty set of an edge without a number. */
   readonly numberSets: string[][] = [[]]
+  /**
+   * The places that cutting long edges added to their lines (`placeKey`). They are no places
+   * of the map, so a leg drawn along the line leaves them out again (routeAlong.ts).
+   */
+  readonly cutPlaces = new Set<number>()
   private readonly setOf = new Map<string, number>()
   private readonly nodes = new Map<number, number>()
   private readonly cells = new Map<string, number[]>()
@@ -42,29 +48,47 @@ export class Network {
   readonly kx = (METRES_PER_DEGREE / SCALE) * Math.cos(LATITUDE * (Math.PI / 180))
   readonly ky = METRES_PER_DEGREE / SCALE
 
-  /** Take in the edges of a tile. They join the ones already here wherever their ends have the same place. */
+  /**
+   * Take in the edges of a tile. They join the ones already here wherever their ends have the
+   * same place. A long edge comes in as several pieces (cut.ts), joined by nodes of their own.
+   */
   add(tile: readonly TileEdge[]) {
     for (const { kind, points, numbers } of tile) {
-      const index = this.edges.length
-      const last = points.length - 2
-      const edge: Edge = { a: this.node(points[0], points[1]), b: this.node(points[last], points[last + 1]), kind, numbers: this.numbersOf(numbers), points, lengthM: 0 }
-      const seen = new Set<string>()
-      for (let i = 0; i < last; i += 2) {
-        edge.lengthM += this.metres(points[i], points[i + 1], points[i + 2], points[i + 3])
-        // Every cell the box of the segment touches; a segment is short, so that is one or two.
-        for (let cx = Math.floor(Math.min(points[i], points[i + 2]) / CELL); cx <= Math.floor(Math.max(points[i], points[i + 2]) / CELL); cx += 1) {
-          for (let cy = Math.floor(Math.min(points[i + 1], points[i + 3]) / CELL); cy <= Math.floor(Math.max(points[i + 1], points[i + 3]) / CELL); cy += 1) seen.add(`${cx}_${cy}`)
-        }
-      }
-      for (const cell of seen) {
-        const list = this.cells.get(cell)
-        if (list) list.push(index)
-        else this.cells.set(cell, [index])
-      }
-      this.edges.push(edge)
-      this.at[edge.a].push(index)
-      if (edge.b !== edge.a) this.at[edge.b].push(index)
+      const pieces = cutLong(points, LONGEST_PIECE_M, this.kx, this.ky), set = this.numbersOf(numbers)
+      // The places the line has by itself; only a long line is asked.
+      const own = new Set<number>()
+      if (pieces.length > 1) for (let i = 0; i < points.length; i += 2) own.add(placeKey(points[i], points[i + 1]))
+      let a = this.node(points[0], points[1])
+      pieces.forEach((piece, i) => {
+        const last = piece.length - 2
+        if (i < pieces.length - 1 && !own.has(placeKey(piece[last], piece[last + 1]))) this.cutPlaces.add(placeKey(piece[last], piece[last + 1]))
+        // A cut joins only the two pieces it made: another line that happens to end in that place does not meet this one there.
+        const b = i === pieces.length - 1 ? this.node(piece[last], piece[last + 1]) : this.newNode(piece[last], piece[last + 1])
+        this.addEdge({ a, b, kind, numbers: set, points: piece, lengthM: 0 })
+        a = b
+      })
     }
+  }
+
+  /** Take in one edge between two nodes: measure it, and note the cells it passes. */
+  private addEdge(edge: Edge) {
+    const index = this.edges.length, { points } = edge
+    const seen = new Set<string>()
+    for (let i = 0; i < points.length - 2; i += 2) {
+      edge.lengthM += this.metres(points[i], points[i + 1], points[i + 2], points[i + 3])
+      // Every cell the box of the segment touches; a segment is short, so that is one or two.
+      for (let cx = Math.floor(Math.min(points[i], points[i + 2]) / CELL); cx <= Math.floor(Math.max(points[i], points[i + 2]) / CELL); cx += 1) {
+        for (let cy = Math.floor(Math.min(points[i + 1], points[i + 3]) / CELL); cy <= Math.floor(Math.max(points[i + 1], points[i + 3]) / CELL); cy += 1) seen.add(`${cx}_${cy}`)
+      }
+    }
+    for (const cell of seen) {
+      const list = this.cells.get(cell)
+      if (list) list.push(index)
+      else this.cells.set(cell, [index])
+    }
+    this.edges.push(edge)
+    this.at[edge.a].push(index)
+    if (edge.b !== edge.a) this.at[edge.b].push(index)
   }
 
   /** Metres between two places given in the units of the data. */
@@ -125,16 +149,24 @@ export class Network {
 
   /** The node at a place, a new one when no edge has ended there yet. */
   private node(x: number, y: number) {
-    const key = x * 2 ** 26 + y // exact: both are below 2^25
+    const key = placeKey(x, y)
     let index = this.nodes.get(key)
     if (index === undefined) {
-      index = this.at.length
+      index = this.newNode(x, y)
       this.nodes.set(key, index)
-      this.nodeX.push(x); this.nodeY.push(y); this.at.push([])
     }
     return index
   }
+
+  /** A node of its own at a place, which nothing else will ever end in. */
+  private newNode(x: number, y: number) {
+    this.nodeX.push(x); this.nodeY.push(y); this.at.push([])
+    return this.at.length - 1
+  }
 }
+
+/** One number for a place in the units of the data. Exact: both are below 2^25. */
+export const placeKey = (x: number, y: number): number => x * 2 ** 26 + y
 
 /** A place in the units of the data as degrees. */
 export const toLngLat = (x: number, y: number): LngLat => [x / SCALE, y / SCALE]

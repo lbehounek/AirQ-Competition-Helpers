@@ -68,6 +68,8 @@ export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat,
   })
   const network = new Network()
   network.add(lines.flatMap(split))
+  // The pieces of a long line came here as lines of their own, with the places their cuts added.
+  for (const { layer } of PARTS) for (const place of networks[layer]?.cutPlaces ?? []) network.cutPlaces.add(place)
   return network
 }
 

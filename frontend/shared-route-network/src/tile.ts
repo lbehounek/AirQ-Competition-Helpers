@@ -10,14 +10,26 @@ export interface TileEdge { kind: number; points: Int32Array; numbers?: string }
 export const TILE_FORMAT = 2
 
 /**
+ * No two places of a line that follow one another are farther apart than this, in the units of
+ * the data: 0.2 degree, the side of a tile. The longest step in the data of 2026-12-30 is 0.138
+ * degree, a span of a power line. A longer one is a damaged file, and not a harmless one: the
+ * network notes every cell a segment passes, so 12 bytes with a step of 40 degrees took 7.8 s
+ * and 500 MB (review of 2027-01-01).
+ */
+export const LONGEST_STEP = 20_000
+/** No place lies outside the Earth: 180 and 90 degrees in the units of the data. */
+const FARTHEST_X = 18_000_000, FARTHEST_Y = 9_000_000
+
+/**
  * Read an unpacked tile of format 2. Everything is a varint (LEB128, signed values zigzag):
  *   number of sets of road numbers N, then per set: length in bytes, its text in UTF-8;
  *   number of edges, then per edge: class, only when N > 0 the set it carries (0 for none,
  *   else 1 to N), number of points, x and y of every point.
  * x and y are differences from the point before; the first point of an edge from the first
- * point of the edge before it. Throws `Damaged tile` for anything else.
+ * point of the edge before it. Throws `Damaged tile` for anything else, also for a place
+ * outside the Earth and for a step within a line longer than `longestStep`.
  */
-export function decodeTile(bytes: Uint8Array): TileEdge[] {
+export function decodeTile(bytes: Uint8Array, longestStep = LONGEST_STEP): TileEdge[] {
   let at = 0
   // No bit shifts: they are 32-bit, and a damaged file must not turn into an endless value.
   const number = () => {
@@ -51,7 +63,9 @@ export function decodeTile(bytes: Uint8Array): TileEdge[] {
     const points = new Int32Array(count * 2)
     let x = startX, y = startY
     for (let i = 0; i < count; i += 1) {
-      x += signed(); y += signed()
+      const dx = signed(), dy = signed()
+      x += dx; y += dy
+      if (Math.abs(x) > FARTHEST_X || Math.abs(y) > FARTHEST_Y || (i > 0 && (Math.abs(dx) > longestStep || Math.abs(dy) > longestStep))) throw new Error('Damaged tile')
       points[2 * i] = x; points[2 * i + 1] = y
       if (i === 0) { startX = x; startY = y }
     }

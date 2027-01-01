@@ -19,6 +19,11 @@ describe('tiles', () => {
     // two sets: 2, then "7;16" and "7" with their lengths, then four edges
     expect([...bytes.subarray(0, 9)]).toEqual([2, 4, 55, 59, 49, 54, 1, 55, 4])
   })
+  it('may have a step as long as a tile, and any step between two lines', () => {
+    const edges = [edge(3, 0, 0, 20_000, -20_000), edge(0, 900_000, 20, 900_000, 21)]
+    expect(decodeTile(encodeTile(edges))).toEqual(edges)
+    expect(() => decodeTile(encodeTile([edge(3, 0, 0, 20_001, 0)]))).toThrow('Damaged tile')
+  })
   it('without any road number have no place for one on an edge', () => {
     // no set, one edge: class 3, two points
     expect([...encodeTile([edge(3, 0, 0, 1, 1)]).subarray(0, 4)]).toEqual([0, 1, 3, 2])
@@ -27,6 +32,9 @@ describe('tiles', () => {
     ['nothing', []], ['no edges after the sets', [0]], ['a set without its text', [1, 4, 55]], ['an empty set', [1, 0, 0]], ['a set that is no text', [1, 1, 255, 0]],
     ['more points than bytes', [0, 1, 0, 200, 1]], ['one point', [0, 1, 0, 1, 2, 2]], ['a set that is not there', [1, 1, 55, 1, 0, 2, 2, 2, 2, 2, 2]],
     ['a number without an end', [255, 255, 255, 255, 255, 255, 255]], ['bytes left over', [0, 0, 5]],
+    // 2027-01-01: one edge of two places 40 degrees apart took 7.8 s and 500 MB in the network.
+    ['a step of 40 degrees', [0, 1, 0, 2, 0, 0, 128, 164, 232, 3, 0]], ['a step just over a tile', [0, 1, 0, 2, 0, 0, 0, 194, 184, 2]],
+    ['a place outside the Earth', [0, 1, 0, 2, 128, 180, 196, 17, 0, 2, 2]],
     // What format 1 wrote for one edge of class 3: read as one set of 3 bytes and then nothing.
     ['a tile of format 1', [1, 3, 2, 0, 0, 2, 2]],
   ])('a damaged one is refused: %s', (_name, bytes) => {
@@ -116,11 +124,18 @@ describe('a combined leg', () => {
     expect(leg && rounded(leg.points)).toEqual([[0, 0], [5000, 0], [5000, 9000]])
   })
   it('leaves out what does not come near', () => {
-    expect(combine({ water: river, rail: network(edge(0, 5000, 14_000, 6000, 12_000)) }, at(0, 0), at(5000, 9000), 2).edges).toHaveLength(1)
+    const alone = combine({ water: river }, at(0, 0), at(5000, 9000), 2).edges
+    expect(combine({ water: river, rail: network(edge(0, 5000, 14_000, 6000, 12_000)) }, at(0, 0), at(5000, 9000), 2).edges).toHaveLength(alone.length)
   })
   // 2027-01-01: a line from beyond the loaded tiles was used when another leg had loaded it before.
-  it.each([['begins', edge(0, 5000, 40_000, 5000, -1000)], ['ends', edge(0, 5000, -1000, 5000, 40_000)]])('leaves out a line that %s beyond the area of the search', (_name, far) => {
-    expect(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10).edges).toHaveLength(1)
+  // Until the long lines were cut, such a line was left out altogether: and with it most power lines.
+  it.each([['begins', edge(0, 5000, 40_000, 5000, -1000)], ['ends', edge(0, 5000, -1000, 5000, 40_000)]])('takes of a line that %s beyond the area of the search only the pieces within it', (_name, far) => {
+    const { edges, nodeY } = combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10)
+    // The area ends 8 km north of the leg, at 9000 + 7194 units.
+    expect(Math.max(...edges.flatMap(({ a, b }) => [nodeY[a], nodeY[b]])) - 5_000_000).toBeLessThanOrEqual(16_194)
+    // And the part of the line inside is a way: up the railway, 4.4 km past the last point.
+    const leg = routeAlong(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10), 'mix', at(0, 0), at(5000, 13_000))
+    expect(leg && rounded(leg.points)).toEqual([[0, 0], [5000, 0], [5000, 13_000]])
   })
   it('leaves out streams', () => {
     expect(combine({ water: network(edge(2, 0, 0, 10_000, 0)) }, at(0, 0), at(10_000, 0), 10).edges).toEqual([])
