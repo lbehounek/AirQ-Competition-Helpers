@@ -470,7 +470,7 @@ for (const [width, height, isTouch] of [[320, 568, true], [844, 390, true], [136
     const handle = page.getByTestId('sheet-handle')
     if (await handle.count()) {
       // The folded list has room for one line: the icon is there, with its words for a screen reader.
-      await expect(handle.getByTitle('Mimo Česko data o leteckých prostorech nemáme.')).toBeAttached()
+      await expect(handle).toHaveAccessibleName(/Mimo Česko data o leteckých prostorech nemáme\./)
       await shot('folded')
       await handle.click()
       await page.waitForTimeout(400)
