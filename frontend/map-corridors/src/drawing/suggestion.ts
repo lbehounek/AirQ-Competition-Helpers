@@ -1,6 +1,8 @@
 // "Vést podél mapy": the ways the app suggests are first only shown. Until they are used they
 // belong to no drawing, and they always say what they would change in the drawing as it is now.
-import { distanceM, isSameCourse, suggest, suggestWay, type CourseDrawing, type LegOption } from '@airq/shared-route-network'
+import { distanceM, isSameCourse, suggest, suggestWay, type CourseDrawing, type LegOption, type LngLat } from '@airq/shared-route-network'
+import type { LegOffers } from './legSearcher'
+import { liesOnSomething, linesAt } from './ontoLine'
 
 type Point = CourseDrawing['points'][number]
 
@@ -47,4 +49,23 @@ export function changeBy(drawing: CourseDrawing, ways: readonly SuggestedWay[]):
   const legs = made.legs.filter((leg, i) => !isSameCourse({ ...drawing, legs: drawing.legs.map((old, k) => (k === i ? leg : old)) }, drawing))
   const length = ({ legs: all }: CourseDrawing) => all.reduce((sum, { line }) => sum + distanceM(line), 0)
   return { legs, addedM: length(made) - length(drawing), scenic: legs.filter(({ scenic }) => scenic).length }
+}
+
+/**
+ * So many points lie on no line at all, so nothing can be suggested for the legs there, and
+ * the first leg, by the point it starts in, that could go along something if its points moved.
+ * `found` as for `suggestedWays`. A place abroad is not counted: nobody knows what lies there.
+ */
+export function pointsOff(drawing: CourseDrawing, found: readonly (LegOffers | undefined)[], isAbroad: (at: LngLat) => boolean): { count: number; leg?: string } {
+  const { points } = drawing, off = new Set<string>()
+  let first: string | undefined
+  found.forEach((one, i) => {
+    const from = points[i], to = points[i + 1]
+    if (!one?.hasData || !from || !to) return
+    if (!isAbroad(from.at) && !liesOnSomething(one.near.from)) off.add(from.id)
+    if (!isAbroad(to.at) && !liesOnSomething(one.near.to)) off.add(to.id)
+    const offered = one.options.map(({ along }) => along)
+    if (first === undefined && !offered.some((along) => along !== 'straight') && linesAt(drawing, i, one.near, offered).moves.length) first = from.id
+  })
+  return { count: off.size, leg: first }
 }

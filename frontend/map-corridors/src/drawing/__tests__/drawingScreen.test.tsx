@@ -6,6 +6,7 @@ import { button, offered, openDrawing, press, row, rows, said, through } from '.
 import { A, ABROAD, B, C, D, RIVER_BEND, smallNetwork } from './support/smallNetwork'
 
 vi.mock('../../mapEngine', async () => (await import('./support/fakeMap')).fakeMapEngine)
+vi.mock('../remoteSearcher', async () => ({ searcherFor: (await import('./support/ruledSearcher')).ruledSearcher }))
 
 const RIVER = /^Řeka/, ROAD = /^Silnice/, STRAIGHT = /^Rovně \d/
 const WATER_LEG = { along: 'water', state: 'searching', scenic: true } as const
@@ -39,8 +40,8 @@ describe('drawing a course', () => {
   })
 
   it('offers only what leads there, each way with its length', async () => {
-    // From a place 600 m away from the river.
-    openDrawing({ initial: through([[A[0], A[1] + 0.0055], B, C]) })
+    // From a place 20 m away from the river, which is still on it.
+    openDrawing({ initial: through([[A[0], A[1] - 0.00018], B, C]) })
     fireEvent.click(row('SP → TP 1'))
     await offered(RIVER)
     const ways = screen.getByRole('group', { name: 'Kudy povede úsek SP → TP 1' })
@@ -50,7 +51,6 @@ describe('drawing a course', () => {
     ])
     expect(button(STRAIGHT)).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(button(RIVER))
-    expect(screen.getByText(/, z toho 0,\d\s?km rovně mimo mapovou čáru$/)).toBeVisible()
     fireEvent.click(row('TP 1 → FP'))
     await offered(ROAD)
     expect(screen.queryByRole('button', { name: RIVER })).toBeNull()
@@ -174,7 +174,7 @@ describe('drawing a course', () => {
     press(/^Rovně/) // straight already, and now by his choice
     expect(button('Zpět')).toBeDisabled()
     press(SUGGEST)
-    expect(await screen.findByText(/^Vámi vybrané úseky a úseky ze souboru zůstanou\.$/, { exact: false })).toBeVisible()
+    expect(await screen.findByText(/Vámi vybrané úseky a úseky ze souboru zůstanou\./)).toBeVisible()
     press('Použít návrh')
     expect(latest().legs.map(({ along, chosen }) => [along, chosen])).toEqual([['straight', true], ['road', undefined], ['straight', undefined]])
   })
@@ -343,13 +343,13 @@ describe('a way that is not there', () => {
 
   it('is announced, gives the corridor back, and blocks the course until it is settled', async () => {
     const { latest, onApply } = await loseTheRiver()
-    expect(said()).toBe('Úsek SP → TP 1: Řeka tudy nevede. Vyberte jinou cestu.')
+    expect(said()).toBe('Úsek SP → TP 1: TP 1 neleží na řece. Vyberte jinou cestu, nebo bod posuňte.')
     expect(latest().legs[0]).toMatchObject({ scenic: false, line: [A, D] })
     press(APPLY)
     expect(onApply).not.toHaveBeenCalled()
     const box = screen.getByRole('group', { name: 'Než trať použijete' })
     expect(document.activeElement).toBe(box)
-    expect(box).toHaveTextContent('SP → TP 1 Řeka tudy nevede')
+    expect(box).toHaveTextContent('SP → TP 1 TP 1 neleží na řece')
     press('Nechat rovně úsek SP → TP 1')
     expect(latest().legs[0]).toMatchObject({ along: 'straight', state: 'done', scenic: false })
     expect(screen.queryByRole('group', { name: 'Než trať použijete' })).toBeNull()

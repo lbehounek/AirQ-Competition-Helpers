@@ -1,5 +1,5 @@
 import { useId, type ReactElement, type ReactNode } from 'react'
-import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, FormControlLabel, Stack, Switch, Tooltip, Typography } from '@mui/material'
+import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, FormControlLabel, Stack, Switch, Typography } from '@mui/material'
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import CloudOffIcon from '@mui/icons-material/CloudOff'
 import DeleteIcon from '@mui/icons-material/Delete'
@@ -17,20 +17,25 @@ import StraightenIcon from '@mui/icons-material/Straighten'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import TimerIcon from '@mui/icons-material/Timer'
 import TouchAppIcon from '@mui/icons-material/TouchApp'
+import UndoIcon from '@mui/icons-material/Undo'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import WrongLocationIcon from '@mui/icons-material/WrongLocation'
-import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Breach, type CourseDrawing, type LegOption, type LngLat, type OpenLeg } from '@airq/shared-route-network'
+import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Along, type Breach, type CourseDrawing, type LngLat, type OpenLeg } from '@airq/shared-route-network'
 import { LegAreas } from './airspace/LegAreas'
+import { hinting } from './hinting'
+import type { LegNear } from './legSearcher'
 import { Line } from './Line'
+import { JumpNotice, LineMoves, type LinesView } from './LineMoves'
 import { BESIDE, FINGER_PX, TOUCH } from './layout'
 import { clock, headingOf, secondsFor } from './legNumbers'
 import { LOOK } from './look'
+import type { LineMove } from './ontoLine'
 import { SpeedField } from './SpeedField'
 import { useTexts } from './texts'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
 /** A way to choose for a leg: one that was searched, or the track of the file. */
-export type Offer = Omit<LegOption, 'along' | 'points'> & { along: LegOption['along'] | 'own'; points: readonly LngLat[]; source?: string; scenic?: boolean }
+export interface Offer { readonly along: Along; readonly points: readonly LngLat[]; readonly lengthM: number; readonly source?: string; readonly scenic?: boolean }
 
 /** What the panel shows about one leg besides the leg itself. */
 export interface LegView {
@@ -39,13 +44,20 @@ export interface LegView {
   /** A part of it is where there are no data about airspace, so `areas` do not say everything. */
   isOutside: boolean
   breaches: readonly Breach[]
+  /** What lies near its ends, for a leg without a way; undefined while nobody knows. */
+  near?: LegNear
 }
 
 /** The ways of the selected leg. */
 export interface OffersView {
   offers: readonly Offer[]
   state: 'searching' | 'failed' | 'abroad' | 'known'
+  /** The lines near its ends and the steps onto them; null until the ways are known, and abroad. */
+  lines: LinesView | null
 }
+
+/** Something to read under the selected leg. `canTakeBack` while it speaks of the last step. */
+export interface LegNote { readonly text: string; readonly canTakeBack?: boolean }
 
 interface Props {
   drawing: CourseDrawing
@@ -55,7 +67,7 @@ interface Props {
   legs: readonly LegView[]
   offers: OffersView
   /** What the last change did to the selected leg without being asked. */
-  note: string | null
+  note: LegNote | null
   totalM: number
   /** The ground speed for the times, null for none. */
   speed: number | null
@@ -77,6 +89,10 @@ interface Props {
   onChoose: (offer: Offer) => void
   /** A way is pointed at, so that the map can show which one it is; null when no more. */
   onHint: (along: Offer['along'] | null) => void
+  /** Put the points of the selected leg onto a line, and the leg along it. */
+  onMoveOnto: (move: LineMove) => void
+  onHintMove: (move: LineMove | null) => void
+  onUndo: () => void
   onInsert: () => void
   onScenic: (scenic: boolean) => void
   onKeepStraight: (leg: number) => void
@@ -206,7 +222,7 @@ function Time({ value }: { value: string }) {
 }
 
 /** Everything that is left before the course can be used, with the way out beside it. */
-function OpenBox({ drawing, problems, onKeepStraight, onKeepAllStraight }: Props & { problems: readonly ApplyProblem[] }) {
+function OpenBox({ drawing, legs, problems, onKeepStraight, onKeepAllStraight }: Props & { problems: readonly ApplyProblem[] }) {
   const texts = useTexts(), { t } = texts
   const title = useId()
   const open = problems.filter((problem) => problem.kind === 'openLeg')
@@ -223,7 +239,7 @@ function OpenBox({ drawing, problems, onKeepStraight, onKeepAllStraight }: Props
         const { leg, from, to, state } = problem
         return (
           <Stack key={leg} direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1, justifyContent: 'space-between' }}>
-            <Line icon={REASON_ICON[state]} color="text.primary"><b>{t('leg.name', { from, to })}</b> {reasonOf(drawing.legs[leg] as OpenLeg, texts)}</Line>
+            <Line icon={REASON_ICON[state]} color="text.primary"><b>{t('leg.name', { from, to })}</b> {reasonOf(drawing.legs[leg] as OpenLeg, { from, to }, legs[leg].near, texts)}</Line>
             <Button size="small" startIcon={<HorizontalRuleIcon />} aria-label={t('open.keepOne', { from, to })} onClick={() => onKeepStraight(leg)}>{t('leg.keepStraight')}</Button>
           </Stack>
         )
@@ -267,7 +283,7 @@ function PointRow({ id, name, isSelected, onSelect, onMoveToCentre, onDelete, on
 function LegRow(props: Props & { index: number; id: string; from: string; to: string; isSelected: boolean }) {
   const { speed, index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
   const texts = useTexts(), { t, km, nm } = texts
-  const leg = drawing.legs[index], { lengthM, areas, isOutside, breaches } = legs[index], look = LOOK[leg.along]
+  const leg = drawing.legs[index], { lengthM, areas, isOutside, breaches, near } = legs[index], look = LOOK[leg.along]
   const isOpen = leg.state !== 'done', heading = headingOf(leg)
   return (
     <Box sx={{ ml: 2, pl: 0.5, borderLeft: '4px solid', borderColor: isOpen ? 'grey.400' : look.color, bgcolor: isSelected ? '#F5FAFF' : undefined }}>
@@ -285,11 +301,22 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
         <Typography component="span" variant="caption" sx={{ flexShrink: 0, textAlign: 'right', color: 'text.primary', whiteSpace: 'nowrap' }}>{km(lengthM)}<br />{nm(lengthM)}</Typography>
       </ButtonBase>
       <Box sx={{ px: 0.75 }}>
-        {isOpen && <Line icon={REASON_ICON[leg.state]} color={leg.state === 'searching' ? 'text.secondary' : 'warning.dark'}>{reasonOf(leg, texts)}</Line>}
+        {isOpen && <Line icon={REASON_ICON[leg.state]} color={leg.state === 'searching' ? 'text.secondary' : 'warning.dark'}>{reasonOf(leg, { from, to }, near, texts)}</Line>}
         {isSelected && (
           <>
             <Offers {...offers} leg={leg} from={from} to={to} onChoose={props.onChoose} onHint={props.onHint} onRetry={props.onRetry} />
-            {note && <Line icon={<InfoOutlinedIcon />} color="info.dark">{note}</Line>}
+            {note && (
+              <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
+                <Line icon={<InfoOutlinedIcon />} color="info.dark">{note.text}</Line>
+                {note.canTakeBack && <Button size="small" startIcon={<UndoIcon />} title="Ctrl+Z" onClick={props.onUndo}>{t('bar.undo')}</Button>}
+              </Stack>
+            )}
+            {offers.lines && leg.along !== 'straight' && leg.along !== 'own' && (
+              <JumpNotice along={leg.along} lines={offers.lines} onMove={props.onMoveOnto} onHintMove={props.onHintMove} onStraight={() => onKeepStraight(index)} />
+            )}
+            {offers.lines && (
+              <LineMoves key={id} leg={leg} names={{ from, to }} lines={offers.lines} hasWay={offers.offers.some(({ along }) => along !== 'straight')} onMove={props.onMoveOnto} onHintMove={props.onHintMove} />
+            )}
             <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, py: 0.5 }}>
               <Button size="small" variant="outlined" sx={smallSx} startIcon={<AddLocationAltIcon />} onClick={onInsert}>{t('leg.insert')}</Button>
               {leg.state === 'lost'
@@ -312,20 +339,9 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
   )
 }
 
-/** Whether the focus came by the keyboard; a click focuses the button as well, but the mouse says by itself where it is. */
-function isFocusVisible(element: Element): boolean {
-  try {
-    return element.matches(':focus-visible')
-  } catch {
-    return false // a browser that does not know it
-  }
-}
-
 /** The ways a leg can go, each with its length; the chosen one is filled with its colour. */
-function Offers({ offers, state, leg, from, to, onChoose, onHint, onRetry }: OffersView & { onHint: Props['onHint']; leg: CourseDrawing['legs'][number]; from: string; to: string; onChoose: (offer: Offer) => void; onRetry?: () => void }) {
+function Offers({ offers, state, leg, from, to, onChoose, onHint, onRetry }: Omit<OffersView, 'lines'> & { onHint: Props['onHint']; leg: CourseDrawing['legs'][number]; from: string; to: string; onChoose: (offer: Offer) => void; onRetry?: () => void }) {
   const { t, km } = useTexts()
-  /** What the length on the button does not say: how much of it follows nothing. Empty when it is next to nothing. */
-  const gapOf = ({ lengthM, gapM }: Offer) => (gapM > 200 ? t('leg.gap', { length: km(lengthM), gap: km(gapM) }) : '')
   const chosen = leg.state === 'done' ? offers.find(({ along }) => along === leg.along) : undefined
   return (
     <>
@@ -333,28 +349,20 @@ function Offers({ offers, state, leg, from, to, onChoose, onHint, onRetry }: Off
         {offers.map((offer) => {
           const { icon, color } = LOOK[offer.along], isOn = offer === chosen
           return (
-            // `describeChild`, or it would replace the name of the button for a screen reader. The
-            // chosen way has it written under the buttons.
-            <Tooltip key={offer.along} title={isOn ? '' : gapOf(offer)} describeChild>
-              <Chip
-                icon={icon} label={`${t(`along.${offer.along}`)} ${km(offer.lengthM)}`} aria-pressed={isOn} onClick={() => onChoose(offer)}
-                // Not for a finger, which leaves only when it touches something else.
-                onPointerEnter={(event) => { if (event.pointerType !== 'touch') onHint(offer.along) }} onPointerLeave={() => onHint(null)}
-                onFocus={(event) => { if (isFocusVisible(event.currentTarget)) onHint(offer.along) }} onBlur={() => onHint(null)}
-                variant={isOn ? 'filled' : 'outlined'}
-                sx={{
-                  fontWeight: 600, borderColor: color, color: isOn ? '#fff' : color, bgcolor: isOn ? color : '#fff', '& .MuiChip-icon': { color: 'inherit' },
-                  '&&:hover, &&:focus-visible': { bgcolor: isOn ? color : `${color}22` }, '&&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '1px' }, [TOUCH]: { height: FINGER_PX, borderRadius: '22px', fontSize: 12.5, '& .MuiChip-icon': { fontSize: 19, ml: '6px', mr: '-6px' }, '& .MuiChip-label': { px: 1 } },
-                }}
-              />
-            </Tooltip>
+            <Chip
+              key={offer.along} icon={icon} label={`${t(`along.${offer.along}`)} ${km(offer.lengthM)}`} aria-pressed={isOn} onClick={() => onChoose(offer)}
+              {...hinting(() => onHint(offer.along), () => onHint(null))}
+              variant={isOn ? 'filled' : 'outlined'}
+              sx={{
+                fontWeight: 600, borderColor: color, color: isOn ? '#fff' : color, bgcolor: isOn ? color : '#fff', '& .MuiChip-icon': { color: 'inherit' },
+                '&&:hover, &&:focus-visible': { bgcolor: isOn ? color : `${color}22` }, '&&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '1px' }, [TOUCH]: { height: FINGER_PX, borderRadius: '22px', fontSize: 12.5, '& .MuiChip-icon': { fontSize: 19, ml: '6px', mr: '-6px' }, '& .MuiChip-label': { px: 1 } },
+              }}
+            />
           )
         })}
         {state === 'searching' && <Chip icon={<CircularProgress size={16} />} label={t('leg.offering')} variant="outlined" />}
       </Stack>
-      {chosen && gapOf(chosen) && <Line icon={<StraightenIcon />} color="text.secondary">{gapOf(chosen)}</Line>}
       {state === 'abroad' && <Line icon={<PublicOffIcon />} color="text.secondary">{t('leg.abroad')}</Line>}
-      {state === 'known' && offers.length === 1 && <Line icon={<InfoOutlinedIcon />} color="text.secondary">{t('leg.onlyStraight')}</Line>}
       {state === 'failed' && (
         <Alert severity="warning" icon={<CloudOffIcon fontSize="small" />} sx={{ py: 0, my: 0.5 }} action={onRetry && <Button size="small" color="inherit" startIcon={<RefreshIcon />} onClick={onRetry}>{t('data.retry')}</Button>}>{t('leg.noData')}</Alert>
       )}

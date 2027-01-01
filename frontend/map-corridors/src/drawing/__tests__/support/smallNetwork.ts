@@ -18,10 +18,10 @@ export const RIVER_BEND = RIVER[1]
 const tileOf = (line: LngLat[]) => encodeTile([{ kind: 0, points: Int32Array.from(line.flat().map((degrees) => Math.round(degrees * 1e5))) }])
 const buffer = (content: Uint8Array | string) => new Uint8Array(typeof content === 'string' ? new TextEncoder().encode(content) : content).buffer as ArrayBuffer
 
-const INDEX = {
+const indexOf = (layers: readonly string[]) => ({
   format: 1, area: 'test', tile: 0.2, data: '2026-12-01', attribution: '',
-  layers: Object.fromEntries(Object.keys(LINES).map((layer) => [layer, { '75_250': 1 }])),
-}
+  layers: Object.fromEntries(layers.map((layer) => [layer, { '75_250': 1 }])),
+})
 
 /** One area over the river, from the ground, and one drop zone, which is not shown at first. */
 const ring: LngLat[] = [[15.07, 50.04], [15.1, 50.04], [15.1, 50.09], [15.07, 50.09], [15.07, 50.04]]
@@ -41,13 +41,14 @@ export const AIRFIELDS: AirfieldsFile = {
 }
 const today = () => new Date().toISOString().slice(0, 10)
 
-/** Map data in memory, which a test can break or hold back. */
-export function smallNetwork() {
+/** Map data in memory, which a test can break or hold back. `more` has other lines in it than the river and the road. */
+export function smallNetwork(more: Partial<Record<Layer, LngLat[]>> = {}) {
+  const lines = { ...LINES, ...more }
   const files: Record<string, Uint8Array | string> = {
-    'index.json': JSON.stringify(INDEX),
+    'index.json': JSON.stringify(indexOf(Object.keys(lines))),
     'airspace.json': JSON.stringify(airspaceOf(today())),
     'airfields.json': JSON.stringify(AIRFIELDS),
-    ...Object.fromEntries(Object.entries(LINES).map(([layer, line]) => [`${layer}/75_250.bin`, tileOf(line)])),
+    ...Object.fromEntries(Object.entries(lines).map(([layer, line]) => [`${layer}/75_250.bin`, tileOf(line)])),
   }
   const broken = new Map<string, CourseDataFailure>()
   let gate: Promise<void> | null = null, open = () => {}, holdsAirspace = false

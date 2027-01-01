@@ -25,16 +25,18 @@ import { gl, Layer, MapGL, Marker, Source } from '../mapEngine'
 import { AirspaceCard } from './airspace/AirspaceCard'
 import { AirspaceLayers } from './airspace/AirspaceLayers'
 import { CorridorLayers, LOWEST_CORRIDOR_LAYER } from './corridors/CorridorLayers'
-import { boundsOf, legFeatures, linesOf, offerFeatures, photoFeatures, type OfferedLine, type PlacedPhoto } from './courseFeatures'
+import { boundsOf, legFeatures, lineFeatures, linesOf, offerFeatures, photoFeatures, type OfferedLine, type PlacedPhoto } from './courseFeatures'
 import { baseMapNotices } from './baseMapNotices'
 import { InsertPlus } from './InsertPlus'
 import { ABOVE_CREDITS_PX, FINGER_PX, fitPadding, MAP_ROOM, SMALL_MAP, TINY_MAP, TOUCH } from './layout'
 import { legUnder } from './legUnder'
 import { MapNotices } from './MapNotice'
 import { MouseHints } from './MouseHints'
+import type { PointMove } from './ontoLine'
 import { airfieldLabel } from './places/airfieldLabel'
 import { AirfieldSearch } from './places/AirfieldSearch'
 import { keepView, lastView } from './places/lastView'
+import { TargetMark } from './TargetMark'
 import { useTexts } from './texts'
 
 const OSM_LINK = creditHtml(OSM_CREDIT)
@@ -62,6 +64,8 @@ interface Props {
   offered: readonly OfferedLine[]
   /** The one of them whose button is pointed at; it stands out and the others step back. */
   hinted: OfferedLine | null
+  /** Where points would go by the button that is pointed at. */
+  moves: readonly PointMove[]
   /** The ways of the whole course that were suggested and wait for a yes. */
   suggested: readonly OfferedLine[]
   /** Where a new point would go into the selected leg. */
@@ -105,7 +109,7 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, hinted, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, mapStyleId, adding, aiming, onAiming,
+  ref, drawing, selectedLeg, selectedPoint, offered, hinted, moves, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
 }: Props) {
   const { t } = useTexts()
@@ -135,6 +139,7 @@ export function CourseMap({
   const offers = useMemo(() => offerFeatures(activeDrag ? [] : offered), [activeDrag, offered])
   const hint = useMemo(() => offerFeatures(hinted && !activeDrag ? [hinted] : []), [activeDrag, hinted])
   const ways = useMemo(() => offerFeatures(activeDrag ? [] : suggested), [activeDrag, suggested])
+  const steps = useMemo(() => lineFeatures(moves.map(({ from, at }) => [from, at])), [moves])
   const dots = useMemo(() => photoFeatures(photos), [photos])
   const oldLines = useMemo(() => linesOf(behind), [behind])
 
@@ -269,6 +274,11 @@ export function CourseMap({
           <Layer id="course-hint-casing" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#fff', 'line-width': 11 }} />
           <Layer id="course-hint-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': ['get', 'color'], 'line-width': 7 }} />
         </Source>
+        {/* From a point to where the button in the list would put it. */}
+        <Source id="course-move" type="geojson" data={steps}>
+          <Layer id="course-move-casing" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#fff', 'line-width': 7 }} />
+          <Layer id="course-move-line" type="line" paint={{ 'line-color': '#1565c0', 'line-width': 3, 'line-dasharray': [1.5, 1] }} />
+        </Source>
         {/* Over the course: most photos lie so close to it that the line would hide them. */}
         <Source id="course-photos" type="geojson" data={dots}>
           <Layer id="course-photos-dot" type="circle" paint={{ 'circle-radius': 5, 'circle-color': '#757575', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 }} />
@@ -290,6 +300,7 @@ export function CourseMap({
             handling={{ controller, onPick: onPickPoint, onMove, handleTitle: (name) => t('map.dragHandle', { name }) }}
           />
         )}
+        {moves.map(({ id, at, onto }) => <TargetMark key={id} at={at} onto={onto} />)}
         {airfield && (
           // Only a mark: a click on it still adds a point there, and that is often why it was looked for.
           <Marker longitude={airfield.at[0]} latitude={airfield.at[1]} anchor="bottom" style={{ zIndex: 1, pointerEvents: 'none' }}>

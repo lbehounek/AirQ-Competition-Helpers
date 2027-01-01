@@ -1,6 +1,8 @@
 // What the parts of the screen say or name in the same way.
 import type { Discipline } from '@airq/shared-discipline'
-import type { Breach, ChosenRules, OpenLeg } from '@airq/shared-route-network'
+import type { Breach, ChosenRules, Followed, OpenLeg } from '@airq/shared-route-network'
+import type { LegNear } from './legSearcher'
+import { endsOff, type End, type LegJumps, type LineMove } from './ontoLine'
 import type { DrawingTexts, TextKey } from './texts'
 
 /** The element of a row, for the focus and for scrolling to it. */
@@ -8,11 +10,57 @@ export const rowId = (kind: 'point' | 'leg', id: string) => `course-${kind}-${id
 /** The list of what is left before the course can be used. */
 export const OPEN_BOX = 'course-open-box'
 
-/** Why a leg has no way, in words. */
-export function reasonOf(leg: OpenLeg, { t }: DrawingTexts): string {
+/** The names of the two points of a leg. */
+export interface LegNames { readonly from: string; readonly to: string }
+
+/** "na silnici, na železnici ani na řece": kinds of lines one after another, in the case `as` asks for. */
+function listOf(kinds: readonly Followed[], as: 'at' | 'of', t: DrawingTexts['t']): string {
+  const words = kinds.map((along) => t(`line.${as}.${along}`))
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')}${t('line.or')}${words[words.length - 1]}` : words[0]
+}
+
+/** Which points of a leg do not lie on lines of these kinds, in words. */
+export function offText(ends: readonly End[], kinds: readonly Followed[], names: LegNames, { t }: DrawingTexts): string {
+  const where = listOf(kinds, 'at', t)
+  return ends.length > 1 ? t('leg.offBoth', { ...names, where }) : t('leg.offOne', { name: names[ends[0]], where })
+}
+
+/** That both points lie on lines of these kinds and still no way was found along them. No more is known: it can also be much too long, or turn back. */
+export const noWayText = (kinds: readonly Followed[], { t }: DrawingTexts): string => t('leg.noWay', { of: listOf(kinds, 'of', t) })
+
+/** Why a leg has no way, in words. `near` is what lies near its ends, undefined while nobody knows. */
+export function reasonOf(leg: OpenLeg, names: LegNames, near: LegNear | undefined, texts: DrawingTexts): string {
+  const { t } = texts
   if (leg.state === 'searching') return t('leg.searching')
   if (leg.state === 'noData') return t('leg.noData')
-  return leg.along === 'own' ? t('leg.lostOwn') : t('leg.lost', { name: t(`along.${leg.along}`) })
+  if (leg.along === 'own') return t('leg.lostOwn')
+  if (!near) return t('leg.lost', { of: t(`line.of.${leg.along}`) })
+  const off = endsOff(near, leg.along)
+  return off.length ? offText(off, [leg.along], names, texts) : noWayText([leg.along], texts)
+}
+
+/** What a button that moves points onto a line does. */
+export function moveText({ along, points: [first, second] }: LineMove, { t, away }: DrawingTexts): string {
+  return second
+    ? t('move.both', { onto: t(`line.onto.${along}`), first: away(first.distanceM), second: away(second.distanceM) })
+    : t('move.one', { name: first.name, onto: t(`line.onto.${first.onto}`), distance: away(first.distanceM) })
+}
+
+/** What it has done. */
+export function movedText({ along, points: [first, second] }: LineMove, { t, away }: DrawingTexts): string {
+  return second
+    ? t('move.doneBoth', { from: first.name, to: second.name, first: away(first.distanceM), second: away(second.distanceM), onto: t(`line.onto.${along}`) })
+    : t('move.doneOne', { name: first.name, distance: away(first.distanceM), onto: t(`line.onto.${first.onto}`) })
+}
+
+/** What a neighbouring leg loses by it. */
+export const lossText = ({ from, to, along }: LineMove['loses'][number], { t }: DrawingTexts): string =>
+  (along === 'own' || along === 'straight' ? t('move.losesFile', { from, to }) : t('move.loses', { from, to, of: t(`line.of.${along}`) }))
+
+/** How far from its line a leg of an older version begins and ends. */
+export function jumpText(jumps: LegJumps, along: Followed, { t, away }: DrawingTexts): string {
+  const of = t(`line.of.${along}`), start = away(jumps.from ?? 0), end = away(jumps.to ?? 0)
+  return jumps.from === null ? t('leg.endsOff', { end, of }) : jumps.to === null ? t('leg.startsOff', { start, of }) : t('leg.bothOff', { start, end, of })
 }
 
 /** What the user can choose from; `off` is how every course starts. */

@@ -5,6 +5,7 @@ import AltRouteIcon from '@mui/icons-material/AltRoute'
 import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
 import GavelIcon from '@mui/icons-material/Gavel'
+import PlaceIcon from '@mui/icons-material/Place'
 import RedoIcon from '@mui/icons-material/Redo'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt'
@@ -23,25 +24,27 @@ import { AirspaceChoice, AirspaceIcon, areasAt, groupOf, inOrder, useAirspace, u
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
-import { CoursePanel, CourseSummary, type LegView, type Offer, type OffersView } from './CoursePanel'
+import { CoursePanel, CourseSummary, type LegNote, type LegView, type Offer, type OffersView } from './CoursePanel'
 import { interpretDrawingKey, type DrawingKey } from './drawingKeys'
 import { BESIDE, FINGER_BUTTONS, NARROW_PX, ROOM } from './layout'
-import type { LegEnds } from './legSearcher'
+import type { LegEnds, LegNear } from './legSearcher'
 import { speedOf } from './legNumbers'
+import type { LinesView } from './LineMoves'
+import { jumpsOf, linesAt, moveFor, moveOnto, type LineMove } from './ontoLine'
 import { RulesDialog } from './RulesDialog'
-import { changeBy, suggestedWays, withSuggestion, type SuggestedWay } from './suggestion'
+import { changeBy, pointsOff, suggestedWays, withSuggestion, type SuggestedWay } from './suggestion'
 import { useTexts } from './texts'
 import { Tool, ToolBar } from './ToolBar'
 import type { DrawingModeProps } from './types'
 import { useDrawing } from './useDrawing'
 import { useRemembered } from './useRemembered'
-import { isSameRules, OPEN_BOX, reasonOf, rowId, rulesName } from './wording'
+import { isSameRules, movedText, OPEN_BOX, reasonOf, rowId, rulesName } from './wording'
 
 /** The selected row. A leg is known by the point it starts in, because its number changes. */
 type Selected = { kind: 'point'; id: string } | { kind: 'leg'; id: string; at?: LngLat }
 
-/** A button that is pointed at in the list of ways; it belongs to one leg. */
-interface Hint { leg: string; along: Offer['along'] }
+/** A button that is pointed at under the selected leg: a way, or with `isMove` a step that puts points onto a line. */
+interface Hint { leg: string; along: Offer['along']; isMove?: boolean }
 
 const isSamePlace = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1]
 const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: points[leg].at, to: points[leg + 1].at })
@@ -56,8 +59,9 @@ export default function DrawingScreen({
   const [adding, setAdding] = useState(initial.course === null || !initial.points.length)
   const [selected, setSelected] = useState<Selected | null>(null)
   const [aiming, setAiming] = useState(false)
-  const [note, setNote] = useState<string | null>(null)
-  const [message, setMessage] = useState<{ severity: 'info' | 'error'; text: string; canTakeBack?: boolean } | null>(null)
+  const [note, setNote] = useState<LegNote | null>(null)
+  /** `legToShow`: the leg, by its first point, where something can be done about it. */
+  const [message, setMessage] = useState<{ severity: 'info' | 'error'; text: string; canTakeBack?: boolean; legToShow?: string } | null>(null)
   const [said, setSaid] = useState('')
   const [isRulesOpen, setRulesOpen] = useState(false)
   /** The choice of airspace lies over the list of the course, never over the map it changes. */
@@ -129,21 +133,37 @@ export default function DrawingScreen({
     const limits = limitsOf(drawing.rules)
     return limits && isSettled ? breaches(measured, limits) : null
   }, [drawing.rules, isSettled, measured])
-  const legViews: LegView[] = measured.map(({ lengthM }, i) => ({ lengthM, areas: crossed[i], isOutside: isOutside[i], breaches: broken?.filter((breach) => 'at' in breach && breach.at === i) ?? [] }))
-
-  // ---- The ways of the selected leg, and of all legs while a course is being suggested
-  const active = leg ? endsOf(drawing, selectedLeg) : null
-  const wantedKey = JSON.stringify([...(active ? [active] : []), ...(suggesting?.legs ?? [])])
-  useEffect(() => { worker.want(JSON.parse(wantedKey) as LegEnds[]) }, [worker, wantedKey])
-  const found = active ? worker.offers(active) : undefined
-  const offers = offersOf(drawing, selectedLeg, initial, found?.options)
-  const hinted = hint && hint.leg === selected?.id ? offers.find(({ along }) => along === hint.along) ?? null : null
   // The tiles of the map data reach over the border, and there they are empty. So a place abroad
   // is told by the border as well, or the reason would be that nothing leads there.
   const isAbroad = (at: LngLat) => covered !== null && !isInside(at, covered)
+  /** What lies near the ends of a lost leg, undefined while or where nobody knows. */
+  const nearLost = (of: CourseDrawing, i: number): LegNear | undefined => {
+    const { state, along } = of.legs[i], ends = endsOf(of, i)
+    return state === 'lost' && along !== 'own' && !isAbroad(ends.from) && !isAbroad(ends.to) ? worker.near(ends, along) : undefined
+  }
+  const legViews: LegView[] = measured.map(({ lengthM }, i) => ({ lengthM, near: nearLost(drawing, i), areas: crossed[i], isOutside: isOutside[i], breaches: broken?.filter((breach) => 'at' in breach && breach.at === i) ?? [] }))
+
+  // ---- The ways of the selected leg, and of all legs while a course is being suggested
+  const active = leg ? endsOf(drawing, selectedLeg) : null
+  // Why a leg is lost is not stored with it, so for a drawing that is opened again it is looked up, last of all.
+  const unexplained = drawing.legs.flatMap((one, i) => (one.state === 'lost' && one.along !== 'own' && !worker.near(endsOf(drawing, i), one.along) ? [endsOf(drawing, i)] : []))
+  const wantedKey = JSON.stringify([...(active ? [active] : []), ...(suggesting?.legs ?? []), ...unexplained])
+  useEffect(() => { worker.want(JSON.parse(wantedKey) as LegEnds[]) }, [worker, wantedKey])
+  const found = active ? worker.offers(active) : undefined
+  const offers = offersOf(drawing, selectedLeg, initial, found?.options)
+  const hinted = hint && !hint.isMove && hint.leg === selected?.id ? offers.find(({ along }) => along === hint.along) ?? null : null
   const hasOnlyStraight = offers.length === 1 && active !== null && (isAbroad(active.from) || isAbroad(active.to))
+  const near = found?.hasData && active && !isAbroad(active.from) && !isAbroad(active.to) ? found.near : null
+  const nowLeg = drawing.legs[selectedLeg]
+  const lines: LinesView | null = near && nowLeg ? {
+    ...linesAt(drawing, selectedLeg, near, offers.map(({ along }) => along)),
+    jumps: jumpsOf(nowLeg, near),
+    own: nowLeg.along === 'straight' || nowLeg.along === 'own' ? null : moveFor(drawing, selectedLeg, near, nowLeg.along),
+  } : null
+  const hintedMove = (hint?.isMove && hint.leg === selected?.id && lines
+    && [...(lines.own ? [lines.own] : []), ...lines.moves].find(({ along }) => along === hint.along)) || null
   const offersView: OffersView = {
-    offers,
+    offers, lines,
     state: found ? (found.hasData && !hasOnlyStraight ? 'known' : 'abroad') : active && worker.hasFailed(active) ? 'failed' : 'searching',
   }
 
@@ -151,11 +171,15 @@ export default function DrawingScreen({
   const change = useMemo(() => (suggested ? changeBy(drawing, suggested) : null), [drawing, suggested])
   const suggestedLines = useMemo(() => change?.legs.map(({ along, line }) => ({ along, points: line })) ?? NOTHING, [change])
 
+  /** Points no suggestion can lead through, and the first leg where they can be moved. */
+  const offNow = () => pointsOff(drawing, drawing.legs.map((one, i) => (isKept(one) ? undefined : worker.offers(endsOf(drawing, i)))), isAbroad)
+  const suggestedOff = change ? offNow().count : 0
+
   // ---- Saying what happened
   /** An alert, so screen readers say it by themselves; the next edit takes it away. */
-  const tellUser = (severity: 'info' | 'error', text: string, canTakeBack = false) => setMessage({ severity, text, canTakeBack })
-  const latestTexts = useRef(texts)
-  useEffect(() => { latestTexts.current = texts })
+  const tellUser = (severity: 'info' | 'error', text: string, more: { canTakeBack?: boolean; legToShow?: string } = {}) => setMessage({ severity, text, ...more })
+  const latestTexts = useRef(texts), latestNear = useRef(nearLost)
+  useEffect(() => { latestTexts.current = texts; latestNear.current = nearLost })
   useEffect(() => {
     // The end of a search comes by itself, so somebody who does not see the list has to hear it.
     let before = store.get().present
@@ -169,7 +193,7 @@ export default function DrawingScreen({
         const between = { from: pointsNow[i], to: pointsNow[i + 1] }
         return [one.state === 'done'
           ? say('say.found', { ...between, length: length(measureLeg(one.line).lengthM) })
-          : say('say.lost', { ...between, reason: reasonOf(one, latestTexts.current) })]
+          : say('say.lost', { ...between, reason: reasonOf(one, between, latestNear.current(now, i), latestTexts.current) })]
       })
       if (ended.length) setSaid(ended.join(' '))
     })
@@ -234,14 +258,23 @@ export default function DrawingScreen({
     if (!edit(take)) return
     const isScenic = store.get().present.legs[selectedLeg]?.scenic
     const change = isScenic === wasScenic ? '' : t(isScenic ? 'leg.scenicNow' : 'leg.corridorNow')
-    setNote(change || null)
+    setNote(change ? { text: change } : null)
     setSaid(`${t(`along.${offer.along}`)}, ${km(offer.lengthM)}. ${change}`)
+  }
+  /** Put the points of the leg onto a line, and the leg along it: what the button says, in one step. */
+  const moveToLine = (move: LineMove) => {
+    setHint(null)
+    const text = movedText(move, texts)
+    if (!edit((now) => moveOnto(now, move), text)) return
+    setNote({ text, canTakeBack: true })
+    // The button is gone with what it did.
+    focusNext.current = rowId('leg', move.leg)
   }
   const straighten = (index: number) => {
     const { id } = drawing.points[index]
     if (!edit((now) => keepStraight(now, index), `${t('along.straight')}. ${t('leg.corridorNow')}`)) return
     select({ kind: 'leg', id })
-    setNote(t('leg.corridorNow'))
+    setNote({ text: t('leg.corridorNow') })
     focusNext.current = rowId('leg', id)
   }
   const insertAt = leg ? nearestOnLine(leg.line, selected?.kind === 'leg' && selected.at ? selected.at : middleOf(leg.line)).at : null
@@ -317,14 +350,17 @@ export default function DrawingScreen({
     const known = ends.map((leg, i) => (kept[i] ? undefined : worker.offers(leg)))
     if (!known.some(Boolean)) return tellUser('error', t('suggest.failed'))
     const ways = suggestedWays(drawing, known, kept), { present } = store.get(), found = changeBy(present, ways)
-    if (!found) return tellUser('info', kept.some(Boolean) ? `${t('suggest.same')} ${t('suggest.kept')}` : t('suggest.same'))
+    if (!found) {
+      const off = pointsOff(present, known, isAbroad), why = off.count ? t('suggest.off', { points: count('off', off.count) }) : t('suggest.rule')
+      return tellUser('info', [t('suggest.same'), why, ...(kept.some(Boolean) ? [t('suggest.kept')] : [])].join(' '), { legToShow: off.leg })
+    }
     setSuggested(ways)
     map.current?.show(found.legs.flatMap(({ line }) => line))
   }
   const acceptSuggestion = () => {
     if (!suggested || !edit((now) => withSuggestion(now, suggested))) return
     dropSuggestion()
-    tellUser('info', t('suggest.done'), true)
+    tellUser('info', t('suggest.done'), { canTakeBack: true })
   }
   useEffect(() => () => { suggestion.current = null }, [])
 
@@ -371,6 +407,16 @@ export default function DrawingScreen({
 
   const airspaceNotice = useAirspaceNotice(airspace, () => void saveAndReload())
   const failure = worker.failure()
+  const legToShow = message?.legToShow !== undefined && indexOf(message.legToShow) < drawing.legs.length ? indexOf(message.legToShow) : -1
+  /** Open a leg in the list and on the map, from a message about it. */
+  const showLeg = (index: number) => {
+    setMessage(null)
+    setNote(null)
+    select({ kind: 'leg', id: drawing.points[index].id })
+    if (isFolded) sheet.setHeight('half')
+    map.current?.show(drawing.legs[index].line)
+    focusNext.current = rowId('leg', drawing.points[index].id)
+  }
   const isOutdated = failure === 'missing' || airspace.failure === 'missing'
   const messages = (
     <>
@@ -401,11 +447,15 @@ export default function DrawingScreen({
             corridor: change.scenic === change.legs.length ? t('suggest.allScenic') : change.scenic ? t('suggest.someScenic', { count: change.scenic }) : '',
           })}</b>
           {drawing.legs.some(isKept) && ` ${t('suggest.keeps')}`}
+          {suggestedOff > 0 && ` ${t('suggest.off', { points: count('off', suggestedOff) })}`}
         </Notice>
       )}
       {message && (
         // The next step takes the message away, so its button always takes back what it talks about.
-        <Notice severity={message.severity} onClose={() => setMessage(null)} action={message.canTakeBack && <Button size="small" color="inherit" startIcon={<UndoIcon />} onClick={() => step('undo')}>{t('suggest.takeBack')}</Button>}>
+        <Notice severity={message.severity} onClose={() => setMessage(null)} action={
+          message.canTakeBack ? <Button size="small" color="inherit" startIcon={<UndoIcon />} onClick={() => step('undo')}>{t('suggest.takeBack')}</Button>
+            : legToShow >= 0 && <Button size="small" color="inherit" startIcon={<PlaceIcon />} onClick={() => showLeg(legToShow)}>{t('suggest.showLeg', { from: names[legToShow], to: names[legToShow + 1] })}</Button>
+        }>
           {message.text}
         </Notice>
       )}
@@ -446,7 +496,7 @@ export default function DrawingScreen({
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? NOTHING} hinted={hinted} suggested={suggestedLines} airspace={drawnAreas} crossed={allCrossed} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} readData={readData} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              offered={found?.options ?? NOTHING} hinted={hinted} moves={hintedMove?.points ?? NOTHING} suggested={suggestedLines} airspace={drawnAreas} crossed={allCrossed} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} readData={readData} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
               onPlace={(at) => {
                 if (adding) return addPoint(at)
                 select(null)
@@ -493,7 +543,8 @@ export default function DrawingScreen({
                   map.current?.show(kind === 'point' ? [drawing.points[index].at] : drawing.legs[index].line)
                 }}
                 onMoveToCentre={(id) => { const at = map.current?.centre(); if (at) move(id, at) }}
-                onDelete={(id) => remove(id, true)} onChoose={choose} onHint={(along) => setHint(along && selected ? { leg: selected.id, along } : null)} onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
+                onDelete={(id) => remove(id, true)} onChoose={choose} onHint={(along) => setHint(along && selected ? { leg: selected.id, along } : null)}
+                onMoveOnto={moveToLine} onHintMove={(move) => setHint(move && { leg: move.leg, along: move.along, isMove: true })} onUndo={() => step('undo')} onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
                 onScenic={(scenic) => edit((now) => setScenic(now, selectedLeg, scenic), t(scenic ? 'leg.scenic' : 'leg.corridorNow'))}
                 onKeepStraight={straighten} onKeepAllStraight={() => { edit(keepAllStraight, t('open.keepAll')); focusNext.current = rowId('point', drawing.points[0].id) }}
                 onRetry={isOutdated ? undefined : worker.retry} onAiming={setAiming}
@@ -538,13 +589,13 @@ function offersOf({ points, legs }: CourseDrawing, leg: number, initial: CourseD
   const now = legs[leg]
   if (!now) return []
   const from = points[leg], to = points[leg + 1]
-  const offers: Offer[] = [...(searched ?? [{ ...measureLeg([from.at, to.at]), along: 'straight', gapM: 0 }])]
+  const offers: Offer[] = [...(searched ?? [{ ...measureLeg([from.at, to.at]), along: 'straight' }])]
   const at = initial.points.findIndex(({ id }) => id === from.id), filed = initial.legs[at]
   if (filed?.along === 'own' && filed.state === 'done' && initial.points[at + 1].id === to.id
     && isSamePlace(initial.points[at].at, from.at) && isSamePlace(initial.points[at + 1].at, to.at)) {
     // With the corridor it had there, or a scenic leg would come back as another one.
-    offers.push({ ...measureLeg(filed.line), along: 'own', gapM: 0, source: filed.source, scenic: filed.scenic })
+    offers.push({ ...measureLeg(filed.line), along: 'own', source: filed.source, scenic: filed.scenic })
   }
-  if (now.state === 'done' && !offers.some(({ along }) => along === now.along)) offers.push({ ...measureLeg(now.line), along: now.along, gapM: 0, ...('source' in now && { source: now.source }) })
+  if (now.state === 'done' && !offers.some(({ along }) => along === now.along)) offers.push({ ...measureLeg(now.line), along: now.along, ...('source' in now && { source: now.source }) })
   return offers
 }

@@ -15,7 +15,7 @@ export type TextKey = keyof typeof cs
 const forFinger = (key: TextKey): TextKey => (`${key}.touch` in cs ? `${key}.touch` as TextKey : key)
 
 /** The dictionary has these words in the forms that go with numbers: `count.legs.one`, `.few` and `.other`. */
-export type Counted = 'legs' | 'areas'
+export type Counted = 'legs' | 'areas' | 'off'
 
 /** Texts, lengths and days in the language of the app. */
 export interface DrawingTexts {
@@ -27,6 +27,8 @@ export interface DrawingTexts {
   /** Nautical miles without the unit, with one decimal place always, as all lengths have. */
   miles: (value: number) => string
   km: (metres: number) => string
+  /** How far a point is from something: whole metres, and kilometres from one on. */
+  away: (metres: number) => string
   /** A difference of lengths, always with its sign. */
   addedKm: (metres: number) => string
   nm: (metres: number) => string
@@ -51,6 +53,7 @@ export function textsFor(locale: ShellLocale, isTouch: boolean): DrawingTexts {
   const length = (value: number) => value.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const t: DrawingTexts['t'] = (key, params = {}) => dictionary[isTouch ? forFinger(key) : key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name] ?? ''))
   const plural = new Intl.PluralRules(language)
+  const km = (metres: number) => `${length(metres / 1000)}\u00A0km`
   return {
     t,
     count: (what, count) => {
@@ -61,7 +64,8 @@ export function textsFor(locale: ShellLocale, isTouch: boolean): DrawingTexts {
     number,
     miles: length,
     // A no-break space, so that a unit never begins a line.
-    km: (metres) => `${length(metres / 1000)}\u00A0km`,
+    km,
+    away: (metres) => (metres < 999.5 ? `${Math.round(metres)}\u00A0m` : km(metres)),
     addedKm: (metres) => `${metres < 0 ? '\u2212' : '+'}${length(Math.abs(metres) / 1000)}\u00A0km`,
     nm: (metres) => `${length(metres / METRES_PER_NM)}\u00A0NM`,
     // In a leap year, or there would be no 29 February.

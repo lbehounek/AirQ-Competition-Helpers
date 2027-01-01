@@ -63,12 +63,12 @@ describe('how far the airspace reaches', () => {
 
 // 2027-01-01: the empty part of a tile behind the border was read as "nothing leads there".
 describe('a place abroad in a tile of the map', () => {
-  const STRAIGHT = 'Mimo Česko nemáme data, úsek může vést jen rovně.', NOTHING_THERE = 'Nic jiného mezi těmito body nevede.'
+  const STRAIGHT = 'Mimo Česko nemáme data, úsek může vést jen rovně.', NOTHING_THERE = 'Do 1 km od TP 1 není silnice, polní cesta, železnice, řeka ani vedení.'
   const reasonsAt = async (to: LngLat, files = network()) => {
     openDrawing({ initial: through([A, to, C]) }, files)
     fireEvent.click(row('SP → TP 1'))
     await waitFor(() => expect(screen.queryByText('Hledám cesty…')).toBeNull())
-    await waitFor(() => expect(leg('SP → TP 1')).toHaveTextContent(/Mimo Česko nemáme data|Nic jiného mezi/))
+    await waitFor(() => expect(leg('SP → TP 1')).toHaveTextContent(/Mimo Česko nemáme data|Do 1 km od/))
     return [STRAIGHT, NOTHING_THERE].filter((text) => leg('SP → TP 1').textContent!.includes(text))
   }
   it('has no data, and that is the reason given', async () => { expect(await reasonsAt(BEHIND)).toEqual([STRAIGHT]) })
