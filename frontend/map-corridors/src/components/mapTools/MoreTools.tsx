@@ -71,8 +71,8 @@ export function MoreTools({ groups, measured = groups, hasResults, isWordless }:
   const paper = { role: 'dialog', 'aria-labelledby': title, 'data-testid': 'more-tools' }
   return (
     <>
-      {/* Hidden and not gone for a step of the measuring, or the open sheet could not give the focus back to it. */}
-      {(isOpen || measured.length > 0) && <Button
+      {/* Hidden and not gone for a step of the measuring, or it would lose the focus, and the sheet could not give it back. */}
+      {(groups.length > 0 || measured.length > 0) && <Button
         {...TOOL_BUTTON} ref={button} aria-label={name} title={isWordless ? name : undefined} aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(true)} data-testid="more-button"
         // The outputs are behind it, so the step of the tour about them points here.
         {...(hasResults && { 'data-tour': 'results' })}

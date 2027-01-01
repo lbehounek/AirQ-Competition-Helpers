@@ -90,6 +90,13 @@ describe('the tools of the map', () => {
     expect(screen.queryByTestId('more-button')).toBeNull()
   })
 
+  it('keep the focus on "More" when the phone is turned', () => {
+    const { turn } = openTools(GIVEN_UP.length - 1)
+    screen.getByTestId('more-button').focus()
+    turn(GIVEN_UP.indexOf('results') + 1)
+    expect(screen.getByTestId('more-button')).toHaveFocus()
+  })
+
   // 2027-01-01: on the 280 px of a folded phone the button was cut by up to 18 px.
   it('leave even the word "More" out at last, for the eyes only', () => {
     openTools(GIVEN_UP.length)
