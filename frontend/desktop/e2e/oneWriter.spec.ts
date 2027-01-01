@@ -45,9 +45,9 @@ test('a save in the Photo Editor reaches the list without rewriting it', async (
       .competitions.find((c: { id: string }) => c.id === id);
     await navigateToApp(page, 'photo-helper', id);
     // Until then the sheet says that it is working and takes no files (2026-12-30).
-    await expect(page.getByText('Klikněte, přetáhněte').first()).toBeVisible();
-    // The first input, in the toolbar, adds candidates; the next one belongs to the sheet.
-    await page.locator('input[type="file"]').nth(1).setInputFiles({
+    await expect(page.getByText('Klikněte, nebo sem přetáhněte fotky').first()).toBeVisible();
+    // Not the inputs above the sheets: those add candidates.
+    await page.locator('[data-tour="sheets"] input[type="file"]').first().setInputFiles({
       name: 'foto.png', mimeType: 'image/png',
       buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
     });

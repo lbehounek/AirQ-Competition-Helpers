@@ -1,4 +1,5 @@
 import type { CanvasSettings } from '../types';
+import { drawOutlinedText } from './labelText';
 
 // Validate canvas element to prevent getContext errors.
 // Takes `unknown` because callers pass whatever a ref/DOM query handed them
@@ -122,10 +123,7 @@ export const drawLabel = (
   const fontSize = Math.round(baseFontSize * scaleFactor);
 
   ctx.font = `${fontSize}px Arial`;
-  ctx.fillStyle = 'white';
-  ctx.strokeStyle = 'black';
-  ctx.lineWidth = Math.max(1, Math.round(scaleFactor)); // Scale border width too
-  
+
   // Calculate position based on canvas size and label position
   let x: number, y: number;
   const padding = Math.round(16 * scaleFactor); // Scale padding proportionally
@@ -149,9 +147,8 @@ export const drawLabel = (
       break;
   }
   
-  // Draw label without stroke for cleaner appearance
-  // ctx.strokeText(label, x, y); // Removed black outline
-  ctx.fillText(label, x, y);
+  // White with a dark outline: the photo under it may be of any brightness.
+  drawOutlinedText(ctx, label, x, y, fontSize);
 };
 
 /**

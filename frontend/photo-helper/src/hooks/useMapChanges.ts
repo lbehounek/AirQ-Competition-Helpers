@@ -34,8 +34,11 @@ export interface MapChanges {
   syncDone: () => void;
   /** A PDF waits for the sync until the returned function is called. */
   waitForPdf: () => () => void;
-  /** Whether the PDF of the live session has to wait for a confirmation. */
-  isHeld: () => boolean;
+  /**
+   * Whether a PDF with the sheets of `mode` has to wait for a confirmation. They may be the
+   * ones not on screen; the caller has to show them then, or nobody could confirm.
+   */
+  isHeld: (mode: Mode) => boolean;
   /** What to show now, for the mode on screen. */
   changes: MapChange[];
   version: number;
@@ -116,10 +119,9 @@ export function useMapChanges(
     return () => { pdfWaits.current--; };
   }, []);
 
-  const isHeld = useCallback(() => {
+  const isHeld = useCallback((mode: Mode) => {
     const live = getLive();
     if (!live) return false;
-    const { mode } = live.session;
     const current = stateFor(live.id);
     const held = listChanges(current.unseen[mode], sheetsOf(live.session, mode)).length > 0;
     // A PDF must never wait for a message that is not shown.

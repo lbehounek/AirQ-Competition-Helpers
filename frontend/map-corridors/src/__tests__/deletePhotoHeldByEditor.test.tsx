@@ -100,6 +100,7 @@ describe('STO-12, LPH-06 2026-12-29: a photo deleted on the map that Photo Edito
     ['in Candidates', { candidates: { photos: [{ id: 'pm-1' }] } }, texts.inCandidates],
     ['in Candidates, put there from a sheet', { candidates: { photos: [{ id: 'pm-1', keptOff: 'track' }] } }, texts.putAside],
     ['among the removed ones that can be returned', { removedMapPhotos: [{ id: 'pm-1' }] }, texts.removedInEditor],
+    ['just removed there, which can be undone (2026-12-31)', { unusedPhotoFiles: ['pm-1'] }, texts.removedInEditor],
   ])('%s: the picture stays, and the question says what happens', async (_where, parts, text) => {
     await editorHas(parts)
     const dialog = await askToDelete()

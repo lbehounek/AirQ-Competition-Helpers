@@ -5,7 +5,7 @@ import {
   applyMapPicks, blockedMapMoves, rememberRemovedPhoto, returnRemovedPhotos, settlePlacement,
   type MapPickWish,
 } from '../utils/mapSyncRules';
-import { addFromMap, isOrderToldByNames, keptOffWhenRemovedFromTray, unusedAfterPdf } from '../utils/mapWaiting';
+import { addFromMap, isOrderToldByNames, keptOffWhenRemovedFromTray, trayWithoutOtherKind } from '../utils/mapWaiting';
 import { makeCanvasState } from './support/testHelpers';
 
 const photo = (id: string, extra: Partial<ApiPhoto> = {}): ApiPhoto =>
@@ -281,13 +281,13 @@ describe('the point the name of a turning point says (2026-12-30)', () => {
   });
 });
 
-// 2026-12-30: the clean-up after the track PDF deleted the finish that waited for its own.
-it('unusedAfterPdf leaves out what the map means for the other kind, whoever put it aside', () => {
+// 2026-12-30: after the track PDF the finish that waited for its own was offered for deletion.
+it('trayWithoutOtherKind leaves out what the map means for the other kind, whoever put it aside', () => {
   const tray = [
     photo('own', { flag: 'pick-turning' }), photo('pm-track', { flag: 'pick-track' }), photo('pm-none', { flag: 'neutral' }),
     photo('pm-turning', { flag: 'pick-turning' }), photo('pm-aside', { flag: 'pick-turning', keptOff: 'turningpoint' }),
   ];
-  const unused = (kind: 'track' | 'turningpoint') => unusedAfterPdf(session({ candidates: { photos: tray } }), kind).map(p => p.id);
-  expect(unused('track')).toEqual(['own', 'pm-track', 'pm-none']);
-  expect(unused('turningpoint')).toEqual(['own', 'pm-none', 'pm-turning', 'pm-aside']);
+  const left = (kind: 'track' | 'turningpoint') => trayWithoutOtherKind(session({ candidates: { photos: tray } }), kind).map(p => p.id);
+  expect(left('track')).toEqual(['own', 'pm-track', 'pm-none']);
+  expect(left('turningpoint')).toEqual(['own', 'pm-none', 'pm-turning', 'pm-aside']);
 });

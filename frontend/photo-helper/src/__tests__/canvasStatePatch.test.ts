@@ -286,11 +286,18 @@ describe('applySettingToAllInSession', () => {
     expect(session.sets.set1.photos[0].canvasState.brightness).toBe(originalBrightness);
   });
 
-  it('ignores NaN value (version still bumps, no brightness change)', () => {
+  it('a value that changes no photo gives back the same session, so it is no step for undo (2026-12-31)', () => {
+    const session = applySettingToAllInSession(makeSession(), 'brightness', 30);
+    expect(applySettingToAllInSession(session, 'brightness', 30)).toBe(session);
+    const cornered = applyLabelPositionToAllInSession(session, 'top-right');
+    expect(cornered.version).toBe(session.version + 1);
+    expect(applyLabelPositionToAllInSession(cornered, 'top-right')).toBe(cornered);
+  });
+
+  it('ignores NaN value', () => {
     const session = makeSession();
     session.sets.set1.photos[0].canvasState.brightness = 25;
     const result = applySettingToAllInSession(session, 'brightness', Number.NaN);
-    expect(result.version).toBe(session.version + 1);
     expect(result.sets.set1.photos[0].canvasState.brightness).toBe(25);
   });
 });

@@ -91,7 +91,7 @@
     "configLost": "The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {{file}}."
   },
   "discipline": {
-    "precision": "Precision",
+    "precision": "Precision flying",
     "rally": "Rally"
   },
   "measuring": {

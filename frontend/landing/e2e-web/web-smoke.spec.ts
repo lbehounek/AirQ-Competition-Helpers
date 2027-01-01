@@ -105,7 +105,7 @@ test('start page → map → editor → start page in the built web bundle', asy
   await test.step('create a competition; it opens the map', async () => {
     await page.goto('/')
     // Not the default, so the checks below prove that the choice is handed over.
-    await page.getByRole('button', { name: 'Precision', exact: true }).click()
+    await page.getByRole('button', { name: 'Přesné létání', exact: true }).click()
     await createCompetition(page, name)
   })
 
@@ -113,7 +113,7 @@ test('start page → map → editor → start page in the built web bundle', asy
   const isOn = async (id: 'home' | 'map' | 'editor') => {
     await expect(step(page, id)).toHaveAttribute('aria-current', 'page')
     await expect(step(page, 'home')).toContainText(name)
-    await expect(step(page, 'home')).toContainText('Precision')
+    await expect(step(page, 'home')).toContainText('Přesné létání')
   }
   const handedOver = () => {
     const params = new URL(page.url()).searchParams

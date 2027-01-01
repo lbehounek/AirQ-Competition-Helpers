@@ -139,6 +139,7 @@
   "airspace.title": "Letecké prostory",
   "airspace.here": "Letecké prostory zde",
   "airspace.forbidden": "Zakázané, omezené, nebezpečné",
+  "airspace.always": "V mapě jsou vždy, vypnout je nejde.",
   "airspace.controlled": "Řízené (CTR, TMA, RMZ)",
   "airspace.temporary": "Dočasné (TRA, TSA)",
   "airspace.airfield": "Letiště (ATZ)",

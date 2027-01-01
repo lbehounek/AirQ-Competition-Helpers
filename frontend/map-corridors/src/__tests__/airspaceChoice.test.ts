@@ -17,12 +17,27 @@ describe('the choice of airspace', () => {
     expect(readAirspaceChoice()).toEqual([...FIRST_GROUPS])
   })
 
-  it('is the same for whoever asks next, also when it is nothing', () => {
+  it('is the same for whoever asks next', () => {
     const { result } = renderHook(() => useAirspaceChoice())
-    act(() => result.current[1]([FIRST_GROUPS[0]]))
-    expect(renderHook(() => useAirspaceChoice()).result.current[0]).toEqual([FIRST_GROUPS[0]])
+    act(() => result.current[1](['forbidden', 'sport']))
+    expect(renderHook(() => useAirspaceChoice()).result.current[0]).toEqual(['forbidden', 'sport'])
+  })
+
+  // 2027-01-01: prohibited areas could be hidden for good, on both maps.
+  it('always has the prohibited areas, also when an older version stored it without them', () => {
+    for (const stored of [[], ['sport']]) {
+      storeAirspaceChoice(stored)
+      expect(renderHook(() => useAirspaceChoice()).result.current[0]).toEqual(['forbidden', ...stored])
+    }
+    const { result } = renderHook(() => useAirspaceChoice())
     act(() => result.current[1]([]))
-    expect(renderHook(() => useAirspaceChoice()).result.current[0]).toEqual([])
+    expect(result.current[0]).toEqual(['forbidden'])
+    expect(readAirspaceChoice()).toEqual(['forbidden'])
+  })
+
+  it('is only the prohibited areas where it waits for a choice, and that is not remembered', () => {
+    expect(renderHook(() => useAirspaceChoice({ waitsForChoice: true })).result.current[0]).toEqual(['forbidden'])
+    expect(readAirspaceChoice()).toBeNull()
   })
 
   it('leaves out kinds it does not know and survives a broken record', () => {

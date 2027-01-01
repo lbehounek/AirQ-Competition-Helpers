@@ -44,7 +44,8 @@ export const EditableHeading: React.FC<EditableHeadingProps> = ({
   };
 
   const handleSave = () => {
-    onChange(tempValue.trim());
+    // Leaving the field without a change is no step, or undo would seem to do nothing.
+    if (tempValue.trim() !== value.trim()) onChange(tempValue.trim());
     setIsEditing(false);
   };
 
@@ -87,6 +88,7 @@ export const EditableHeading: React.FC<EditableHeadingProps> = ({
           size="small" 
           color="primary" 
           onClick={handleSave}
+          aria-label={t('sets.title.save')}
           onMouseDown={(e) => e.preventDefault()}
           sx={{ p: 0.5 }}
         >
@@ -95,6 +97,7 @@ export const EditableHeading: React.FC<EditableHeadingProps> = ({
         <IconButton 
           size="small" 
           onClick={handleCancel}
+          aria-label={t('sets.title.cancel')}
           onMouseDown={(e) => e.preventDefault()}
           sx={{ p: 0.5 }}
         >
@@ -127,6 +130,8 @@ export const EditableHeading: React.FC<EditableHeadingProps> = ({
     >
       <Typography 
         variant={variant} 
+        // The page has the only h1; the size says nothing about the level.
+        component="h2"
         color={color}
         sx={{ 
           fontWeight: 600,
@@ -138,6 +143,7 @@ export const EditableHeading: React.FC<EditableHeadingProps> = ({
       </Typography>
       <IconButton 
         className="edit-icon"
+        aria-label={t('sets.title.edit')}
         size="small"
         sx={{ 
           opacity: 0.6,

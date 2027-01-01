@@ -9,6 +9,9 @@ const TEXTS = {
     editor: 'Foto editor',
     editorShort: 'Editor',
     competition: 'Soutěž',
+    // The same words as on the start page (`discipline` in landing).
+    precision: 'Přesné létání',
+    rally: 'Rally',
     newCompetition: 'Nová soutěž',
     needsCompetition: 'Nejdřív založte soutěž',
     saving: 'Ukládám…',
@@ -55,6 +58,8 @@ const TEXTS = {
     editor: 'Photo Editor',
     editorShort: 'Editor',
     competition: 'Competition',
+    precision: 'Precision flying',
+    rally: 'Rally',
     newCompetition: 'New competition',
     needsCompetition: 'Create a competition first',
     saving: 'Saving…',

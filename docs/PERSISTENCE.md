@@ -88,8 +88,17 @@ What follows from it:
   is left out of `session.json` and returned in `unsavedPhotos`; the next save
   tries it again.
 - **Files are deleted last.** The hook deletes the file of a removed photo only
-  after the `session.json` without it is on disk. `deletePhotosByIds` leaves the file of
+  after the `session.json` without it is on disk, so after the save of the newest state only:
+  one that ends late may have written an older list of photos. `deletePhotosByIds` leaves the file of
   a `pm-` photo alone while the map still has it (`services/mapPhotoFiles.ts`).
+- **A file waits for undo** (2026-12-31, `utils/removedPhotoFiles.ts`). The ids of removed
+  photos stand in `session.unusedPhotoFiles`, written in the same file as the removal. The
+  file goes once no session in the undo history has the photo. The history lives in the page
+  only, so after a reload or a crash the next start deletes the listed files. A photo
+  is therefore always either in its place or in that list, and at worst a file is left over
+  until the next start. Only listed files are deleted, never "all files nobody knows": the map
+  may just be adding one. The map asks the same list before it deletes a photo file
+  (`editorMayRestore`).
 - **The index leaves the hot path.** The editor reports only `photoCount`, through
   `services/competitionsList.ts`; the owner of the list adds `lastModified`. The name
   belongs to the start page: the editor would put an old one back after a rename. The
@@ -102,6 +111,31 @@ What follows from it:
   then applies the owed index patches. Per-entry isolation: one failure never
   blocks the others, a `NotFoundError` (directory gone) drops that payload for
   good, and the first error is rethrown at the end.
+
+### Undo and redo (2026-12-31)
+
+`utils/sessionHistory.ts` (pure) and `hooks/useSessionHistory.ts`. An edit of the user goes
+through `updateCurrentCompetition(updater, { step })`; the step keeps the session from before,
+which shares all unchanged photos. Edits of one photo by the same control within 1 s are one
+step. Undo is itself an edit of the live session: it is published and saved like any other.
+
+**An update without a `step` is a change from outside** (the map). When it touches a photo, it
+empties the history: an older state would undo a newer decision made on the map, and the next
+sync would do it again. When it only notes something, the note goes into every step. Another
+tab cannot interfere, because a competition is open in one tab (below).
+
+A map photo that undo takes off a sheet is marked as one that was placed (`withPlacedMarked`).
+A photo that only waits goes away when the map lets it go, one that was placed stays, and the
+photo of an older state looks as if it had only waited.
+
+**Known limit:** the map decides by the *stored* session (`whereEditorHolds`). While the editor
+says that it could not save (a full storage) and a photo is on a sheet only on screen, deleting
+that photo on the map in another window deletes its file too. Not caused by undo; the undo
+model keeps out of it.
+
+`__tests__/undoModel.test.tsx` does random work with undo, the map, overlapping saves, a full
+storage and pages that end in the middle, and checks that no photo or file is lost. After a
+change here run more of it: `UNDO_MODEL="1-200x80" pnpm vitest run src/__tests__/undoModel.test.tsx`.
 
 ### Invariants a change must not break
 

@@ -4,7 +4,7 @@
  * Nothing that exists is changed. The list is written last, so a competition is either
  * complete or not there at all.
  */
-import { createMetadata, type CompetitionMetadata } from '@airq/competitions';
+import { countPhotosOnSheets, createMetadata, type CompetitionMetadata } from '@airq/competitions';
 import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
 import { isLockBusy, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
@@ -152,7 +152,7 @@ function listEntry({ content }: CheckedProject, name: string, now: string): Comp
     ...entry,
     ...(discipline ? { discipline } : {}),
     ...(createdAt && !Number.isNaN(Date.parse(createdAt)) ? { createdAt } : {}),
-    photoCount: content.editor ? content.editor.sets.set1.photos.length + content.editor.sets.set2.photos.length : 0,
+    photoCount: countPhotosOnSheets(content.editor?.sets),
   };
 }
 

@@ -37,10 +37,10 @@ const asText = (value) => (typeof value === 'string' && value.trim().length > 0 
 /** Return a string `Date` can parse, or `undefined`. */
 const asDate = (value) =>
   (typeof value === 'string' && !Number.isNaN(new Date(value).getTime()) ? value : undefined);
-/** `photos.length` of one persisted set, 0 for anything malformed. */
+/** Photos of one persisted set without its "no photo" cells, 0 for anything malformed. */
 const countPhotos = (set) => {
   const photos = asRecord(set)?.photos;
-  return Array.isArray(photos) ? photos.length : 0;
+  return Array.isArray(photos) ? photos.filter((photo) => !asRecord(photo)?.isPlaceholder).length : 0;
 };
 const isDiscipline = (value) => value === 'precision' || value === 'rally';
 

@@ -10,11 +10,13 @@ import { Document, Page, Image, pdf, StyleSheet } from '@react-pdf/renderer';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 import { downloadBlob } from '@airq/shared-platform';
 import { dirnameOf, slugifyForFilename } from '@airq/shared-storage';
-import { calculateLandscapeGrid } from './pdfLandscapeGrid';
+import { A4_LANDSCAPE_WIDTH_PT, calculateLandscapeGrid } from './pdfLandscapeGrid';
+import { fitTitle, moveIntoMargins, type PageBox } from './pdfMargin';
 import { getImageCache } from './imageCache';
 import { BASE_WIDTH, drawCircle, renderPhotoOnCanvas } from '../components/PhotoEditorApi';
 import { drawLabel } from './canvasUtils';
 import { acquireDedicatedWebGLContext } from './webglContextManager';
+import { fileTimestamp } from './fileTimestamp';
 import { yieldToEventLoop } from './yieldToEventLoop';
 
 // Hi-res target width for photos embedded in the PDF.
@@ -49,6 +51,29 @@ export interface PdfProgress {
   phase: 'render' | 'compose' | 'save';
   done: number;
   total: number;
+}
+
+/** The sheets of one kind in a PDF. */
+export interface PdfPart {
+  mode: 'track' | 'turningpoint';
+  set1: ApiPhotoSet;
+  set2: ApiPhotoSet;
+  /**
+   * Whether the editor shows these sheets now. Only then may the picture on screen stand
+   * in for one that cannot be rendered: a photo can lie on the sheets of both kinds, with
+   * another label on each.
+   */
+  onScreen: boolean;
+}
+
+/** What the parts of one PDF have in common. */
+export interface PdfDocumentOptions {
+  aspectRatio: number;
+  competitionName?: string;
+  layoutMode: 'landscape' | 'portrait';
+  t?: (key: string) => string;
+  competitionId?: string;
+  onProgress?: (progress: PdfProgress) => void;
 }
 
 /** Optional extras for {@link generatePDF}; everything here is opt-in. */
@@ -244,29 +269,30 @@ const createMultilineTextImage = (lines: string[], fontSize: number = 12): TextI
 };
 
 /**
- * The actual export. Not exported — callers go through `generatePDF`, which
- * adds the in-flight guard. Resolves when the PDF has been saved/downloaded;
+ * What the file is called first, by what is inside: locale key and English fallback.
+ * One photo kind has its own name since 2026-04-23, so that a folder of exports is legible.
+ */
+const fileNameOf = (parts: readonly PdfPart[]): [key: string, fallback: string] =>
+  parts.length > 1 ? ['pdf.file.all', 'enroute-and-tp-photos']
+    : parts[0].mode === 'turningpoint' ? ['pdf.file.turningPoint', 'tp-photos']
+      : ['pdf.file.track', 'enroute-photos'];
+
+/**
+ * The actual export. Not exported — callers go through `generatePDF` or
+ * `generateJointPDF`, which add the in-flight guard. The parts follow each other in the
+ * given order. Nothing is stored before every page of every part is rendered, so a
+ * failure in the last part leaves no half PDF. Resolves when the PDF has been saved/downloaded;
  * rejects (with `renderFailures` attached) when any photo cell could not be
  * rendered at all.
  */
 const runGeneratePdf = async (
-  set1: ApiPhotoSet,
-  set2: ApiPhotoSet,
-  // Unused: photos arrive fully resolved in `set1`/`set2`, so nothing here
-  // needs to look anything up by session. Kept positionally for the call sites.
-  _sessionId: string,
-  aspectRatio = 4/3,
-  competitionName?: string,
-  layoutMode: 'landscape' | 'portrait' = 'landscape',
-  t?: (key: string) => string,
-  mode: 'track' | 'turningpoint' = 'track',
-  competitionId?: string,
-  options: GeneratePdfOptions = {},
-): Promise<void> => {
+  parts: readonly PdfPart[],
+  { aspectRatio, competitionName, layoutMode, t, competitionId, onProgress }: PdfDocumentOptions,
+): Promise<string | null> => {
   // Per-page discriminator drawn in front of `setTitle | competitionName`
   // so a printed sheet identifies which kind of photos it carries
   // (feedback 2026-04-23). Translatable; falls back to English.
-  const headerLabelFor = (pageKey: 'set1' | 'set2'): string => {
+  const headerLabelFor = (mode: PdfPart['mode'], pageKey: 'set1' | 'set2'): string => {
     if (mode === 'turningpoint') {
       return t ? t('pdf.header.turningPoint') : 'TP photos'
     }
@@ -306,7 +332,7 @@ const runGeneratePdf = async (
   // shape (`Promise<string | null>`) let a render failure silently omit a
   // photo cell from the printed sheet — for a competition answer-sheet
   // workflow that's a correctness bug, not cosmetic (feedback 2026-05-12).
-  const getPhotoDataUrl = async (photo: ApiPhoto): Promise<PhotoRenderResult> => {
+  const getPhotoDataUrl = async (photo: ApiPhoto, { mode, onScreen }: PdfPart): Promise<PhotoRenderResult> => {
     // "No photo" placeholder: draw a blank white cell with a thin border, a
     // centered "no photo" caption, and the slot's TP/SP/FP label — no image.
     // Returns kind:'ok' so it lands at its grid position and never counts as a
@@ -397,7 +423,9 @@ const runGeneratePdf = async (
       // Flagged as `degraded` so the caller can warn the user that some
       // photos printed at the lower live-grid resolution.
       try {
-        const canvasElement = document.querySelector(`canvas[data-photo-id="${photo.id}"]`) as HTMLCanvasElement | null;
+        const canvasElement = onScreen
+          ? document.querySelector<HTMLCanvasElement>(`canvas[data-photo-id="${photo.id}"]`)
+          : null;
         if (canvasElement) {
           return {
             kind: 'degraded',
@@ -522,17 +550,20 @@ const runGeneratePdf = async (
   });
 
   // Create a single page (compute a local layout per page)
-  const createPage = async (photoSet: ApiPhotoSet, setTitle: string, pageKey: string) => {
-    // Every push below is a `React.createElement(Image, …)`; the array is
-    // handed to `React.createElement(Page, …, elements)` as the page children.
-    const elements: React.ReactElement[] = [];
+  const createPage = async (part: PdfPart, setKey: 'set1' | 'set2') => {
+    const photoSet = part[setKey];
+    const setTitle = photoSet.title;
+    const pageKey = `${part.mode}-${setKey}`;
+    // Everything on the page as pictures with a place on the whole paper. They get their
+    // margin together at the end, see `moveIntoMargins`.
+    const images: (PageBox & { key: string; src: Blob | string })[] = [];
     // Per-page count drives the landscape rally turning-point grid
     // selection (3×3 vs 5×2). Other modes ignore it.
     const pageCount = photoSet.photos.length;
     let localLayout = calculateLayout(15, 25, 2.83, pageCount);
     
     // Add header/title
-    const modeLabel = headerLabelFor(pageKey === 'set2' ? 'set2' : 'set1');
+    const modeLabel = headerLabelFor(part.mode, setKey);
     if (layoutMode === 'portrait') {
       // Create rotated text as image - perfect Czech character support!
       // Prepend mode label, then setTitle | competitionName, then promo.
@@ -550,7 +581,7 @@ const runGeneratePdf = async (
       const headerText = mergedTitleText
         ? (promotionalText ? `${mergedTitleText} • ${promotionalText}` : mergedTitleText)
         : promotionalText;
-      const headerImage = createTextImage(headerText, true);
+      const headerImage = fitTitle(createTextImage(headerText, true), 'height', layoutMode);
       if (headerImage) {
         // Recalculate layout with actual measured gutter width
         const measuredGutter = Math.max(15, Math.ceil(headerImage.width));
@@ -559,19 +590,14 @@ const runGeneratePdf = async (
         const pageHeight = 842; // A4 portrait height
         const topPosition = (pageHeight - headerImage.height) / 2; // Center vertically
         
-        elements.push(
-          React.createElement(Image, {
-            key: `header-${pageKey}`,
-            src: headerImage.dataUrl,
-            style: {
-              position: 'absolute',
-              left: 2, // Close to left edge
-              top: topPosition,
-              width: headerImage.width, // Use actual canvas width
-              height: headerImage.height, // Use actual canvas height
-            }
-          })
-        );
+        images.push({
+          key: `header-${pageKey}`,
+          src: headerImage.dataUrl,
+          left: 2, // Close to left edge
+          top: topPosition,
+          width: headerImage.width, // Use actual canvas width
+          height: headerImage.height, // Use actual canvas height
+        });
       }
     } else if (useSideHeader) {
       // Landscape + 4:3 → rotated header in a left gutter (same idea as
@@ -596,7 +622,7 @@ const runGeneratePdf = async (
       // 14pt font for the rotated landscape header — the gutter is short
       // (~595pt of vertical room) so we can afford a slightly larger size
       // than portrait (which defaults to 18pt but has 842pt to play with).
-      const headerImage = createTextImage(headerText, true, 14);
+      const headerImage = fitTitle(createTextImage(headerText, true, 14), 'height', layoutMode);
       if (headerImage) {
         const headerTopPad = 2.83; // ~1mm from the left edge
         const measuredGutter = Math.max(15, Math.ceil(headerImage.width));
@@ -613,19 +639,14 @@ const runGeneratePdf = async (
         // image centers the text.
         const pageHeight = 595; // A4 landscape height
         const topPosition = (pageHeight - headerImage.height) / 2;
-        elements.push(
-          React.createElement(Image, {
-            key: `header-${pageKey}`,
-            src: headerImage.dataUrl,
-            style: {
-              position: 'absolute',
-              left: landscapeLayout.headerX,
-              top: topPosition,
-              width: headerImage.width,
-              height: headerImage.height,
-            }
-          })
-        );
+        images.push({
+          key: `header-${pageKey}`,
+          src: headerImage.dataUrl,
+          left: landscapeLayout.headerX,
+          top: topPosition,
+          width: headerImage.width,
+          height: headerImage.height,
+        });
       }
     } else {
       // Horizontal header as images (landscape, non-4:3) — prepend the mode
@@ -642,7 +663,7 @@ const runGeneratePdf = async (
       // ratios that still use it. Originally reduced from 18pt (feedback
       // 2026-05-10) when 3:2 used this branch — kept at 11pt because the
       // smaller band is the right default for 16:9 and any future ratio.
-      const mergedTitleImage = createTextImage(mergedTitleText, false, 11);
+      const mergedTitleImage = fitTitle(createTextImage(mergedTitleText, false, 11), 'width', layoutMode);
 
       // Create two-line promotional text with half the font size
       const promotionalLines = BRANDING_ENABLED
@@ -665,36 +686,26 @@ const runGeneratePdf = async (
 
       if (mergedTitleImage) {
         // Place merged title at top-left
-        elements.push(
-          React.createElement(Image, {
-            key: `merged-title-${pageKey}`,
-            src: mergedTitleImage.dataUrl,
-            style: {
-              position: 'absolute',
-              left: headerTopPad, // ~1mm from left edge
-              top: landscapeLayout.headerY,
-              width: mergedTitleImage.width,
-              height: mergedTitleImage.height,
-            }
-          })
-        );
+        images.push({
+          key: `merged-title-${pageKey}`,
+          src: mergedTitleImage.dataUrl,
+          left: headerTopPad, // ~1mm from left edge
+          top: landscapeLayout.headerY,
+          width: mergedTitleImage.width,
+          height: mergedTitleImage.height,
+        });
       }
 
       if (promotionalImage) {
         // Place two-line promotional text on the right
-        elements.push(
-          React.createElement(Image, {
-            key: `promotional-${pageKey}`,
-            src: promotionalImage.dataUrl,
-            style: {
-              position: 'absolute',
-              right: headerTopPad, // ~1mm from right edge
-              top: landscapeLayout.headerY,
-              width: promotionalImage.width,
-              height: promotionalImage.height,
-            }
-          })
-        );
+        images.push({
+          key: `promotional-${pageKey}`,
+          src: promotionalImage.dataUrl,
+          left: A4_LANDSCAPE_WIDTH_PT - headerTopPad - promotionalImage.width, // ~1mm from right edge
+          top: landscapeLayout.headerY,
+          width: promotionalImage.width,
+          height: promotionalImage.height,
+        });
       }
     }
     
@@ -739,7 +750,7 @@ const runGeneratePdf = async (
         } catch { /* instrumentation must never fail a cell */ }
       }
 
-      renderResults.push(await getPhotoDataUrl(p));
+      renderResults.push(await getPhotoDataUrl(p, part));
 
       if (canMark) {
         try {
@@ -775,58 +786,57 @@ const runGeneratePdf = async (
             const x = localLayout.startX + col * (localLayout.photoWidth + localLayout.gap);
             const y = localLayout.startY + row * (localLayout.photoHeight + localLayout.gap);
             
-            elements.push(
-              React.createElement(Image, {
-                key: `photo-${pageKey}-${index}`,
-                src: result.src,
-                style: {
-                  position: 'absolute',
-                  left: x,
-                  top: y,
-                  width: localLayout.photoWidth,
-                  height: localLayout.photoHeight,
-                }
-              })
-            );
+            images.push({
+              key: `photo-${pageKey}-${index}`,
+              src: result.src,
+              left: x,
+              top: y,
+              width: localLayout.photoWidth,
+              height: localLayout.photoHeight,
+            });
           }
         }
       }
     }
     
+    const { startX, startY, gap, cols, rows, photoWidth, photoHeight } = localLayout;
+    const grid: PageBox = {
+      left: startX, top: startY,
+      width: cols * photoWidth + (cols - 1) * gap,
+      height: rows * photoHeight + (rows - 1) * gap,
+    };
     return React.createElement(Page, {
       key: pageKey,
       size: 'A4',
       orientation: layoutMode,
       style: styles.page
-    }, elements);
+    }, moveIntoMargins(images, grid, layoutMode).map(({ key, src, ...box }) =>
+      React.createElement(Image, { key, src, style: { position: 'absolute', ...box } })));
   };
 
   // Create document
   const pages: React.ReactElement[] = [];
 
-  // Progress accounting. `total` is every cell both pages will render,
+  // The sheets to print, in the order of the parts. An empty one makes no page.
+  const sheets = parts.flatMap(part => (['set1', 'set2'] as const).map(setKey => ({ part, setKey })))
+    .filter(({ part, setKey }) => part[setKey].photos.length > 0);
+
+  // Progress accounting. `total` is every cell all pages will render,
   // computed BEFORE any rendering starts so the UI can show "3 of 9" from the
   // first report. `filter(Boolean)` is a no-op on well-formed `ApiPhoto[]` but
   // mirrors the render loop's hole handling, so `done === total` still holds
   // if a set ever arrives with a sparse array.
-  const total = [set1, set2]
-    .filter((s) => s.photos.length > 0)
-    .reduce((n, s) => n + photosToRenderFor(s).filter(Boolean).length, 0);
+  const total = sheets
+    .reduce((n, { part, setKey }) => n + photosToRenderFor(part[setKey]).filter(Boolean).length, 0);
   let done = 0;
   /** Emit one progress tick; a caller without `onProgress` costs nothing. */
-  const report = (phase: PdfProgress['phase']) => options.onProgress?.({ phase, done, total });
+  const report = (phase: PdfProgress['phase']) => onProgress?.({ phase, done, total });
 
   try {
     // The cache bypass rides on each `renderPhotoOnCanvas` call instead of a
     // process-wide flag around this block — see the `true` argument at the
     // hi-res render, and why, there.
-    if (set1.photos.length > 0) {
-      pages.push(await createPage(set1, set1.title, 'set1'));
-    }
-
-    if (set2.photos.length > 0) {
-      pages.push(await createPage(set2, set2.title, 'set2'));
-    }
+    for (const { part, setKey } of sheets) pages.push(await createPage(part, setKey));
 
     // Release the GPU context the moment the last photo is rendered. It can be
     // holding a ~69 MB drawing buffer, and everything below — PDF composition
@@ -871,7 +881,7 @@ const runGeneratePdf = async (
       await yieldToEventLoop();
 
       const blob = await pdf(pdfDocument).toBlob();
-      const timestamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      const timestamp = fileTimestamp(new Date());
 
       // Mode-aware download name so a folder of exports stays sortable —
       // feedback 2026-04-23: distinguish enroute (track) PDFs from
@@ -880,7 +890,10 @@ const runGeneratePdf = async (
       // we have one, so a folder containing exports from several events stays
       // self-identifying. The timestamp stays in the suffix because users
       // re-export multiple times during prep and want to disambiguate runs.
-      const filenamePrefix = mode === 'turningpoint' ? 'tp-photos' : 'enroute-photos';
+      // In the language of the page since 2026-12-31: "enroute-photos" said nothing to a
+      // Czech organiser.
+      const [prefixKey, englishPrefix] = fileNameOf(parts);
+      const filenamePrefix = t ? slugifyForFilename(t(prefixKey)) : englishPrefix;
       const competitionSlug = competitionName ? slugifyForFilename(competitionName) : '';
       const fileName = competitionSlug
         ? `${filenamePrefix}-${competitionSlug}-${timestamp}.pdf`
@@ -926,13 +939,15 @@ const runGeneratePdf = async (
               });
             }
           }
-          return;
+          // The user may have changed the name in the window, or closed it (null).
+          return savedPath ? savedPath.split(/[\\/]/).pop() || fileName : null;
         } catch (err) {
           console.error('electronAPI.savePdf failed, falling back to browser download:', err);
         }
       }
 
       downloadBlob(blob, fileName);
+      return fileName;
     } catch (error) {
       console.error('PDF generation failed:', error);
       throw error;
@@ -951,12 +966,28 @@ const runGeneratePdf = async (
  * whole-application operation (one save dialog, one working-directory write),
  * not something a component instance owns.
  */
-let exportInFlight: Promise<void> | null = null;
+let exportInFlight: Promise<string | null> | null = null;
+
+/** Start an export, or join the one that is running. Both public functions go through here. */
+const exportOnce = (parts: readonly PdfPart[], common: PdfDocumentOptions): Promise<string | null> => {
+  exportInFlight ??= runGeneratePdf(parts, common).finally(() => {
+    exportInFlight = null;
+  });
+  return exportInFlight;
+};
+
+/**
+ * One PDF with the sheets of several kinds, in the order of `parts`. Settles like
+ * {@link generatePDF}, and each page is the same as in the PDF of its kind alone.
+ */
+export const generateJointPDF = (parts: readonly PdfPart[], common: PdfDocumentOptions): Promise<string | null> =>
+  exportOnce(parts, common);
 
 /**
  * Clean PDF generation with @react-pdf/renderer.
  *
- * Resolves once the PDF has been saved (Electron) or downloaded (web).
+ * Resolves once the PDF has been saved (Electron) or downloaded (web), to the name of the
+ * file; to null when the user closed the save window without saving.
  * Rejects with an `Error` carrying `renderFailures` when one or more photo
  * cells could not be rendered at all — the caller is expected to surface that.
  *
@@ -975,6 +1006,7 @@ let exportInFlight: Promise<void> | null = null;
 export const generatePDF = (
   set1: ApiPhotoSet,
   set2: ApiPhotoSet,
+  // Unused: photos arrive fully resolved in `set1`/`set2`. Kept for the call sites.
   _sessionId: string,
   aspectRatio = 4/3,
   competitionName?: string,
@@ -983,23 +1015,6 @@ export const generatePDF = (
   mode: 'track' | 'turningpoint' = 'track',
   competitionId?: string,
   options: GeneratePdfOptions = {},
-): Promise<void> => {
-  if (exportInFlight) return exportInFlight;
-
-  exportInFlight = runGeneratePdf(
-    set1,
-    set2,
-    _sessionId,
-    aspectRatio,
-    competitionName,
-    layoutMode,
-    t,
-    mode,
-    competitionId,
-    options,
-  ).finally(() => {
-    exportInFlight = null;
-  });
-
-  return exportInFlight;
+): Promise<string | null> => {
+  return exportOnce([{ mode, set1, set2, onScreen: true }], { aspectRatio, competitionName, layoutMode, t, competitionId, ...options });
 };

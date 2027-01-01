@@ -16,6 +16,7 @@ import {
   COMPETITIONS_INDEX_BACKUP_FILE,
   COMPETITIONS_INDEX_FILE,
   CompetitionsIndexUnavailableError,
+  countPhotosOnSheets,
   findCompetition,
   loadCompetitionsIndex,
   loadCompetitionsIndexToShow,
@@ -142,6 +143,15 @@ describe('loadCompetitionsIndex: a damaged index (STO-N02 / SEC-N01 / ARC-N02)',
     expect(index.competitions.find((c) => c.id === PRECISION)?.discipline).toBe('precision');
     expect(index.competitions.find((c) => c.id === RALLY)).not.toHaveProperty('discipline');
     expect(recovery?.unknownDiscipline).toEqual(['Plzeň']);
+  });
+
+  it('does not count a cell left without a photo on purpose (2026-12-31)', async () => {
+    const sets = { set1: { photos: [{ id: 'a' }, { id: 'none', isPlaceholder: true }, { id: 'b' }] }, set2: { photos: [{ id: 'none2', isPlaceholder: true }] } };
+    expect(countPhotosOnSheets(sets)).toBe(2);
+    for (const broken of [undefined, null, {}, { set1: 5, set2: { photos: 'x' } }]) expect(countPhotosOnSheets(broken)).toBe(0);
+    // The desktop list and the clean-up read the same number from the disk.
+    await root.putText(`competitions/${RALLY}/session.json`, JSON.stringify({ competition_name: 'Plzeň', sets }));
+    expect((await load()).index.competitions).toMatchObject([{ id: RALLY, photoCount: 2 }]);
   });
 
   it('recovers a single malformed entry and leaves the good ones as they are', async () => {

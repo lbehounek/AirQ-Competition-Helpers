@@ -10,6 +10,7 @@
  * Contract — see docs/CANDIDATE_PHOTOS.md "Drag/drop interactions":
  *   - promote: tray → empty slot. Clears flag.
  *   - swap:    tray → occupied slot. Displaced slot photo enters tray as a pick.
+ *              Two photos on the sheets, and several at once: `utils/movePhotos`.
  *   - demote:  slot → tray. Photo enters tray as a pick (was good enough to slot).
  *   Which pick: see `flagOnReturn`.
  *   - setFlag: tray photo flag transition.
@@ -28,11 +29,19 @@ const emptyModeSets = (): { set1: ApiPhotoSet; set2: ApiPhotoSet } => ({
   set2: { title: '', photos: [] },
 });
 
-const bumpVersion = (s: ApiPhotoSession): ApiPhotoSession => ({
+/** The session as a new version, after any edit. */
+export const bumpVersion = (s: ApiPhotoSession): ApiPhotoSession => ({
   ...s,
   version: s.version + 1,
   updatedAt: new Date().toISOString(),
 });
+
+/**
+ * The session with the sheets on screen copied into the stored ones of its mode, or a
+ * change of the mode and back would bring the old state back.
+ */
+export const mirrored = (s: ApiPhotoSession): ApiPhotoSession =>
+  ({ ...s, [s.mode === 'track' ? 'setsTrack' : 'setsTurning']: s.sets });
 
 const getCandidatePhotos = (s: ApiPhotoSession): ApiPhoto[] =>
   s.candidates?.photos ?? [];
@@ -94,11 +103,13 @@ export function promoteCandidateToSlot(
     // Swap: displaced slot photo returns to the tray as a pick.
     const displaced = photos[slotIndex];
     photos[slotIndex] = promoted;
-    const demoted = putAside(displaced, session);
+    // A "no photo" cell has no picture and only held the place: it is gone now. It used to
+    // turn up in the tray as a photo that cannot be shown (2026-12-31).
+    const demoted = displaced.isPlaceholder ? [] : [putAside(displaced, session)];
     return bumpVersion({
       ...session,
       sets: { ...session.sets, [setKey]: { ...set, photos } },
-      candidates: { photos: [...remainingCandidates, demoted] },
+      candidates: { photos: [...remainingCandidates, ...demoted] },
     });
   }
 
@@ -133,6 +144,14 @@ export function insertPlaceholderIntoSet(
   const modeKey = session.mode === 'track' ? 'setsTrack' : 'setsTurning';
   (next as unknown as Record<string, unknown>)[modeKey] = nextSets;
   return next;
+}
+
+/** Take a "no photo" cell off a sheet; the photos behind it move up. */
+export function removePlaceholder(session: ApiPhotoSession, setKey: SetKey, placeholderId: string): ApiPhotoSession {
+  const set = session.sets[setKey];
+  const photos = set.photos.filter(p => p.id !== placeholderId || !p.isPlaceholder);
+  if (photos.length === set.photos.length) return session;
+  return bumpVersion({ ...session, sets: { ...session.sets, [setKey]: { ...set, photos } } });
 }
 
 /**

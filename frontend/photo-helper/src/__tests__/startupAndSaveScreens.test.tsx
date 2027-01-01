@@ -25,6 +25,7 @@ import { competitionService } from '../services/competitionService';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFiles, openAllGates } from './support/opfsLikeStorage';
+import { clickPdf } from './support/pdfExport';
 
 let storage: OpfsLikeStorage;
 
@@ -241,8 +242,9 @@ describe('sets and their capacity', () => {
       .replace('{{setName}}', cs.sets.set1).replace('{{count}}', '25').replace('{{hidden}}', '15')
       .replaceAll('{{limit}}', '10');
     expect(await screen.findByText(warning, {}, { timeout: 15000 })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: cs.actions.generatePdf }));
-    expect(await screen.findByText(cs.pdf.error.overfilled)).toBeInTheDocument();
+    clickPdf();
+    // The map is read first; with 26 photos on a busy machine that took over the default second.
+    expect(await screen.findByText(cs.pdf.error.overfilled, {}, { timeout: 15000 })).toBeInTheDocument();
     expect(generatePDF).not.toHaveBeenCalled();
   });
 
@@ -257,11 +259,13 @@ describe('sets and their capacity', () => {
     window.history.replaceState(null, '', `/?discipline=${discipline}&competitionId=${id}`);
     show(<AppApi />);
     await screen.findByTestId('tools-row', {}, { timeout: 15000 });
+    fireEvent.click(screen.getByRole('button', { name: cs.sheetSettings.title }));
     const landscape = document.querySelector('button[value="landscape"]')!;
     await waitFor(() => expect(landscape).toHaveAttribute('aria-pressed', 'false'));
 
     fireEvent.click(landscape);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // Only the settings themselves, no question.
+    expect(screen.getAllByRole('dialog')).toEqual([screen.getByRole('dialog', { name: cs.sheetSettings.title })]);
     expect(landscape).toHaveAttribute('aria-pressed', 'true');
     for (const photo of sets.set1.photos) expect(screen.getByText(photo.filename)).toBeInTheDocument();
   });
@@ -276,12 +280,12 @@ describe('sets and their capacity', () => {
         <TurningPointLayout
           set1={{ title: '', photos: makePhotos(count) }} set2={{ title: '', photos: [] }}
           loading={false} error={null} totalPhotoCount={count} isPrecision={isPrecision}
-          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotoMove={vi.fn()}
+          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotosDropped={vi.fn()}
         />
       </Providers>
     );
     const { rerender } = render(page(8, false));
-    await waitFor(() => expect(screen.getByText(cs.turningpoint.page1)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(cs.sets.set1)).toBeInTheDocument());
     expect(screen.queryByText(cs.turningpoint.roomForTenth)).toBeNull();
     rerender(page(9, false));
     expect(screen.getByText(cs.turningpoint.roomForTenth)).toBeInTheDocument();
@@ -298,14 +302,12 @@ describe('sets and their capacity', () => {
         <TurningPointLayout
           set1={{ title: '', photos: [] }} set2={{ title: '', photos: [] }}
           loading={false} error={null} totalPhotoCount={0} isPrecision={isPrecision}
-          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotoMove={vi.fn()}
+          onFilesDropped={vi.fn()} onPhotoClick={vi.fn()} onPhotoUpdate={vi.fn()} onPhotoRemove={vi.fn()} onPhotosDropped={vi.fn()}
         />
       </Providers>
     );
     // One line together with the file-size limit, hence the regular expression.
-    const offered = (count: number) => new RegExp(
-      `\\b${cs.upload.slotsAvailable.replace('{{count}}', String(count)).replace('{{slotText}}', cs.upload.slots)}`,
-    );
+    const offered = (count: number) => new RegExp(`\\b${cs.upload.places.other.replace('{{count}}', String(count))}`);
     const { rerender } = render(empty(true));
     expect(await screen.findByText(offered(9))).toBeInTheDocument();
     rerender(empty(false));

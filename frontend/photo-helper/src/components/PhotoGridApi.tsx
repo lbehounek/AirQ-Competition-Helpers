@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect, useCallback } from 'react';
-import { Box, Button, Typography, Paper, CircularProgress, IconButton, Tooltip } from '@mui/material';
+import { Box, Button, Typography, Paper, CircularProgress } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
-import { Image as ImageIcon, CloudUpload, Close } from '@mui/icons-material';
-import { PhotoEditorApi } from './PhotoEditorApi';
+import { Image as ImageIcon, CloudUpload, HideImageOutlined } from '@mui/icons-material';
+import { DropHintOverlay } from './sheets/DropHintOverlay';
+import { PhotoTile } from './sheets/PhotoTile';
 import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { droppedFiles } from '../photoImport/droppedFiles';
 import { useAspectRatio } from '../contexts/AspectRatioContext';
@@ -10,8 +11,11 @@ import { useI18n } from '../contexts/I18nContext';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { getImageCache } from '../utils/imageCache';
 import { useStableCallback } from '../hooks/useStableCallback';
-import { parseDragPayload, serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
-import { dispatchSlotDrop } from '../utils/slotDropDispatch';
+import { draggedIds, parseDragPayload, serializeDragPayload, DRAG_PAYLOAD_MIME, type DragPayload } from '../utils/dragPayload';
+import { setCurrentDrag, useCurrentDrag } from '../utils/currentDrag';
+import { planDrop, spotAt, type DropHint, type DropSpot, type SheetDrop } from '../utils/sheetDrop';
+import { useSelection } from '../contexts/SelectionContext';
+import { cellByArrow } from '../utils/gridKeys';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 
 interface PhotoGridApiProps {
@@ -21,21 +25,10 @@ interface PhotoGridApiProps {
   onPhotoRemove: (photoId: string) => void;
   onPhotoClick?: (photo: ApiPhoto) => void;
   onFilesDropped?: OnPhotoFiles; // Files for this set, dropped on or chosen in a slot
-  onPhotoMove?: (fromIndex: number, toIndex: number) => void; // For drag-and-drop reordering
-  /**
-   * Candidate-tray → slot promotion handler. Receives the candidate's photo
-   * id and the target slot index. The hook layer handles swap-on-occupied
-   * semantics; the grid just decides where to drop. See
-   * docs/CANDIDATE_PHOTOS.md "Drag/drop interactions".
-   */
-  onCandidateDropped?: (candidateId: string, slotIndex: number) => void;
-  /**
-   * Optional hint hook for the (out-of-scope-in-v1) cross-set slot→slot drag.
-   * Fired when a user drops a slot photo from another set onto this grid.
-   * AppApi uses it to nudge the user toward the tray (PR #62 review I4 —
-   * previously silently ignored).
-   */
-  onCrossSetDropRejected?: () => void;
+  /** Photos dropped on this sheet, from it, the other one or Candidates (`utils/sheetDrop`). */
+  onPhotosDropped?: (drop: SheetDrop) => void;
+  /** How many photos the sheet may hold; decides whether one can get in between. */
+  capacity: number;
   /**
    * Label of each cell, photos first, from `computeSheetLabels`. The grid only
    * shows them, so it cannot disagree with the edit dialog or the PDF.
@@ -85,6 +78,8 @@ interface PhotoGridSlotEmptyProps {
   showAddNoPhoto: boolean;
   /** Stable; only called when `showAddNoPhoto` is true. */
   onAddNoPhoto: () => void;
+  /** A photo that can be dropped here is being dragged somewhere on the page. */
+  isWanted: boolean;
 }
 
 interface PhotoGridSlotProps {
@@ -94,7 +89,12 @@ interface PhotoGridSlotProps {
   setKey: 'set1' | 'set2';
   labelMode: 'track' | 'turningpoint';
   cssRatio: string;
-  isDragOver: boolean;
+  /** What a drop here will do, while something is dragged over this cell. */
+  dropHint: DropHint;
+  /** How many photos are being dragged together. */
+  dropCount: number;
+  /** This cell is free and a photo that fits it is being dragged. */
+  isWanted: boolean;
   isDragging: boolean;
   /** Every callback below is identity-stable (`useStableCallback` in the parent). */
   onSlotUpdate: (photoId: string, canvasState: ApiPhoto['canvasState']) => void;
@@ -103,7 +103,7 @@ interface PhotoGridSlotProps {
   onDragStart: (e: React.DragEvent, index: number, photoId: string | undefined) => void;
   onDragEnd: (e: React.DragEvent) => void;
   onDragOver: (e: React.DragEvent, index: number) => void;
-  onDragLeave: () => void;
+  onDragLeave: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent, index: number) => void;
   canDropFiles: boolean;
   onFilesDropped: OnPhotoFiles;
@@ -128,7 +128,9 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
   setKey,
   labelMode,
   cssRatio,
-  isDragOver,
+  dropHint,
+  dropCount,
+  isWanted,
   isDragging,
   onSlotUpdate,
   onSlotRemove,
@@ -143,10 +145,9 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
   showAddPlaceholder,
   onAddPlaceholder,
 }: PhotoGridSlotProps) {
-  const { t } = useI18n();
   // Bind the per-slot handlers to primitives only, so they stay stable while
   // the photo object is unchanged — otherwise `React.memo(PhotoEditorApi)`
-  // below would never get a chance to skip.
+  // inside the tile would never get a chance to skip.
   const photoId = photo?.id;
 
   const handleUpdate = useCallback(
@@ -160,13 +161,9 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
     if (photo) onSlotClick(photo);
   }, [photo, onSlotClick]);
 
-  const handleRemove = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation(); // Prevent triggering photo click
-      if (photoId) onSlotRemove(photoId);
-    },
-    [photoId, onSlotRemove],
-  );
+  const handleRemove = useCallback(() => {
+    if (photoId) onSlotRemove(photoId);
+  }, [photoId, onSlotRemove]);
 
   const handleDragStart = useCallback(
     (e: React.DragEvent) => onDragStart(e, index, photoId),
@@ -192,139 +189,27 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
         sx={{
           aspectRatio: cssRatio,
           bgcolor: photo ? 'background.paper' : 'grey.50',
-          // Remove tile borders for a cleaner look; rely on spacing and hover glows
           border: 'none',
           borderRadius: 0, // Rectangular to match PDF output
           overflow: 'hidden',
           position: 'relative',
-          transition: 'all 0.2s ease-in-out',
+          transition: 'box-shadow 0.2s ease-in-out, opacity 0.2s ease-in-out',
           cursor: photo ? 'grab' : 'default',
           opacity: isDragging ? 0.5 : 1,
-          transform: isDragOver ? 'scale(1.02)' : 'scale(1)',
-          boxShadow: isDragOver
-            ? '0 0 20px rgba(76, 175, 80, 0.6)' // Green glow when drag over
-            : photo
-              ? '0 0 12px rgba(33, 150, 243, 0.4)' // Blue glow for photos
-              : 'none',
-          '&:hover': photo ? {
-            boxShadow: '0 0 12px rgba(33, 150, 243, 0.4)'
-          } : {}
+          boxShadow: photo ? '0 1px 6px rgba(33, 150, 243, 0.35)' : 'none',
+          '&:hover': photo ? { boxShadow: '0 0 12px rgba(33, 150, 243, 0.6)' } : {},
         }}
       >
         {photo ? (
-          <Box
-            onClick={photo.isPlaceholder ? undefined : handleClick}
-            sx={{
-              cursor: photo.isPlaceholder ? 'default' : 'pointer',
-              width: '100%',
-              height: '100%',
-              position: 'relative',
-              '&:hover .hover-overlay': {
-                opacity: 1
-              },
-              '&:hover .delete-button': {
-                opacity: 1,
-                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)'
-              }
-            }}
-          >
-            {photo.isPlaceholder ? (
-              // "No photo" placeholder cell: a blank frame holding the slot
-              // position, with its TP/SP/FP label (bottom-left, mirroring
-              // drawLabel) and a centered "No photo" caption. No PhotoEditorApi
-              // (it has no image; routing it there would spin "Loading…" forever).
-              <Box sx={{ width: '100%', height: '100%', position: 'relative', bgcolor: 'grey.100', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Typography variant="body2" sx={{ color: 'text.disabled', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5, userSelect: 'none' }}>
-                  {t('photo.noPhotoCell')}
-                </Typography>
-                {label && (
-                  <Box sx={{ position: 'absolute', bottom: 4, left: 4, bgcolor: 'rgba(0, 0, 0, 0.7)', color: 'white', fontSize: '0.75rem', fontWeight: 600, px: 1, py: 0.25, borderRadius: 1, pointerEvents: 'none' }}>
-                    {label}
-                  </Box>
-                )}
-              </Box>
-            ) : (
-              <PhotoEditorApi
-                key={photo.id} // Stable key based on photo ID to prevent remounting
-                photo={photo}
-                label={label}
-                onUpdate={handleUpdate}
-                size="grid" // Small size for grid view
-                setKey={setKey} // Pass setKey for PDF generation
-                mode={labelMode}
-              />
-            )}
-
-            {/* Delete button — kept OUTSIDE the dark hover-overlay so it
-                has its own visibility. Previously embedded inside the
-                overlay at `opacity:0`, which only revealed it on hover —
-                user feedback (M., 2026-05-15) reported it was undiscoverable.
-                Now visible always at 0.6 opacity, full opacity on tile
-                hover, with a Czech-aware tooltip. */}
-            <Tooltip title={t('photo.deleteTooltip')} placement="left" enterDelay={400}>
-              <IconButton
-                className="delete-button"
-                onClick={handleRemove}
-                aria-label={t('photo.deleteTooltip')}
-                sx={{
-                  position: 'absolute',
-                  top: 8,
-                  right: 8,
-                  width: 36,
-                  height: 36,
-                  bgcolor: 'rgba(220, 53, 69, 0.92)', // Red so the destructive action reads at a glance
-                  color: 'white',
-                  borderRadius: '6px',
-                  opacity: 0.6, // Visible at rest — the whole point of this change
-                  transition: 'opacity 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease',
-                  zIndex: 2, // Above the dark hover overlay so the red badge stays legible
-                  '&:hover': {
-                    bgcolor: 'rgba(200, 35, 51, 1)',
-                    transform: 'scale(1.08)',
-                    opacity: 1,
-                  }
-                }}
-                size="medium"
-              >
-                <Close sx={{ fontSize: 22 }} />
-              </IconButton>
-            </Tooltip>
-
-            {/* Hover overlay — dim + "click to edit" hint. Delete button
-                is now a sibling above, not a child, so its visibility no
-                longer depends on the overlay opacity. Hidden for placeholders
-                (they aren't editable). */}
-            {!photo.isPlaceholder && (
-              <Box
-                className="hover-overlay"
-                sx={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  bgcolor: 'rgba(0, 0, 0, 0.5)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: 0,
-                  transition: 'opacity 0.2s ease-in-out',
-                  pointerEvents: 'none'
-                }}
-              >
-                <Typography
-                  variant="body1"
-                  sx={{
-                    color: 'white',
-                    fontWeight: 600,
-                    textShadow: '0 2px 4px rgba(0,0,0,0.8)'
-                  }}
-                >
-                  {t('photo.clickToEdit')}
-                </Typography>
-              </Box>
-            )}
-          </Box>
+          <PhotoTile
+            photo={photo}
+            label={label}
+            setKey={setKey}
+            labelMode={labelMode}
+            onUpdate={handleUpdate}
+            onOpen={handleClick}
+            onRemove={handleRemove}
+          />
         ) : (
           <PhotoGridSlotEmpty
             label={label}
@@ -333,8 +218,11 @@ const PhotoGridSlot = React.memo(function PhotoGridSlot({
             canDropFiles={canDropFiles}
             showAddNoPhoto={showAddPlaceholder}
             onAddNoPhoto={handleAddNoPhoto}
+            isWanted={isWanted}
           />
         )}
+        {/* Files over a free cell: its own drop zone says so. */}
+        {dropHint && !(dropHint === 'files' && !photo) && <DropHintOverlay hint={dropHint} label={label} count={dropCount} />}
       </Paper>
       {/* Filename caption — screen only; the PDF generator rasterizes
           canvases by data-photo-id, so this DOM text is never emitted
@@ -403,20 +291,29 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   onPhotoRemove,
   onPhotoClick,
   onFilesDropped,
-  onPhotoMove,
-  onCandidateDropped,
-  onCrossSetDropRejected,
+  onPhotosDropped,
+  capacity,
   labels,
   labelMode,
   slotsOverride,
   columnsOverride,
   onAddPlaceholder,
 }) => {
+  const { t } = useI18n();
   const { currentRatio, isTransitioning } = useAspectRatio();
+  const dragged = useCurrentDrag();
+  const gridRef = useRef<HTMLDivElement>(null);
 
   // Drag and drop state
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  // With the drag it belongs to: a drag ended by Esc does not always leave the cell, and
+  // the hint then stayed there, saying something about files.
+  const [dragOver, setDragOver] = useState<{ index: number; spot: DropSpot; dragged: DragPayload | null } | null>(null);
+  const over = dragOver?.dragged === dragged ? dragOver : null;
+  const { draggedWith, extend } = useSelection();
+  const photoIds = useMemo(() => photoSet.photos.map(p => p.id), [photoSet.photos]);
+  /** What a drop on a cell does; for the hint as well as for the drop itself. */
+  const plan = (payload: DragPayload | null, index: number, spot: DropSpot) =>
+    planDrop(payload, { index, photos: photoIds, capacity }, spot);
 
   // Preload images when the SET's contents actually change.
   //
@@ -465,29 +362,20 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
 
   // Drag and drop handlers
   //
-  // Two payload channels:
-  //   text/plain                 — legacy in-grid reorder: just the slot index
-  //   application/x-airq-photo   — structured payload for tray↔slot transfers.
-  //                                 See `utils/dragPayload.ts` for the parser
-  //                                 and the strict literal-union check on
-  //                                 setKey (PR #62 review G3 — formerly
-  //                                 duplicated inline in two components).
-  // Slot drags emit both so the tray can recognise the source. The grid only
-  // needs the structured payload on drops that *could* be from the tray.
+  // A dragged photo carries `application/x-airq-photo`, see `utils/dragPayload.ts` for the
+  // parser and its strict check of `setKey`.
   //
   // Every handler below goes through `useStableCallback`: they close over
   // props and state that change constantly, but the identity handed to the
   // memoized slots must not, or no slot would ever skip a render. The
   // latest-ref inside keeps the closures current.
   const handleDragStart = useStableCallback((e: React.DragEvent, index: number, photoId: string | undefined) => {
-    setDraggedIndex(index);
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', index.toString());
     if (photoId) {
-      e.dataTransfer.setData(
-        DRAG_PAYLOAD_MIME,
-        serializeDragPayload({ kind: 'slot', setKey, index, photoId }),
-      );
+      const together = draggedWith(photoId);
+      const payload: DragPayload = { kind: 'slot', setKey, index, photoId, ...(together.length > 1 && { photoIds: [...together] }) };
+      e.dataTransfer.setData(DRAG_PAYLOAD_MIME, serializeDragPayload(payload));
+      setCurrentDrag(payload);
     }
 
     // Create custom drag image (optional - use default for now)
@@ -495,60 +383,42 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   });
 
   const handleDragEnd = useStableCallback((e: React.DragEvent) => {
-    setDraggedIndex(null);
-    setDragOverIndex(null);
+    setDragOver(null);
+    setCurrentDrag(null);
     (e.currentTarget as HTMLElement).style.opacity = '1';
   });
 
   const handleDragOver = useStableCallback((e: React.DragEvent, index: number) => {
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    setDragOverIndex(index);
+    const spot = spotAt(e.clientX, e.currentTarget.getBoundingClientRect());
+    e.dataTransfer.dropEffect = plan(dragged, index, spot).hint === 'noRoom' ? 'none' : 'move';
+    // The browser repeats this event all the time; without a change nothing renders.
+    setDragOver(prev => (prev?.index === index && prev.spot === spot && prev.dragged === dragged ? prev : { index, spot, dragged }));
   });
 
-  const handleDragLeave = useStableCallback(() => {
-    setDragOverIndex(null);
+  const handleDragLeave = useStableCallback((e: React.DragEvent) => {
+    // Going over to something inside the cell is not leaving it; the hint would flicker.
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+    setDragOver(null);
   });
 
   const handleDrop = useStableCallback((e: React.DragEvent, dropIndex: number) => {
     e.preventDefault();
+    setCurrentDrag(null);
 
-    // Dispatch decided by a pure helper (PR #62 review I4) — the component
-    // stays in charge of drag-state resets but no longer holds the branch
-    // logic, which is unit-tested in slotDropDispatch.test.ts.
-    const action = dispatchSlotDrop({
-      payload: parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME)),
-      textPlain: e.dataTransfer.getData('text/plain'),
-      files: Array.from(e.dataTransfer.files),
-      dropIndex,
-      setKey,
-    });
-
-    switch (action.kind) {
-      case 'promote':
-        if (onCandidateDropped) onCandidateDropped(action.photoId, action.dropIndex);
-        break;
-      case 'cross-set-rejected':
-        if (onCrossSetDropRejected) onCrossSetDropRejected();
-        break;
-      case 'reorder':
-        if (onPhotoMove) onPhotoMove(action.fromIndex, action.toIndex);
-        break;
-      case 'files':
-        // Files from the system on an OCCUPIED slot: they are for this set, and
-        // what does not fit goes to Candidates. An empty slot has its own drop
-        // zone inside, which has taken the files already; taking them here too
-        // put every photo on the sheet twice (2026-12-29).
-        if (onFilesDropped && photoSet.photos[dropIndex]) {
-          void droppedFiles(e.dataTransfer).then((files) => { onFilesDropped(files); });
-        }
-        break;
-      case 'none':
-        break;
+    const payload = parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME));
+    if (payload) {
+      const { drop } = plan(payload, dropIndex, spotAt(e.clientX, e.currentTarget.getBoundingClientRect()));
+      if (drop) onPhotosDropped?.(drop);
+    } else if (e.dataTransfer.files.length > 0 && onFilesDropped && photoSet.photos[dropIndex]) {
+      // Files from the system on an OCCUPIED slot: they are for this set, and
+      // what does not fit goes to Candidates. An empty slot has its own drop
+      // zone inside, which has taken the files already; taking them here too
+      // put every photo on the sheet twice (2026-12-29).
+      void droppedFiles(e.dataTransfer).then((files) => { onFilesDropped(files); });
     }
 
-    setDraggedIndex(null);
-    setDragOverIndex(null);
+    setDragOver(null);
   });
 
   // Same treatment for the callbacks handed straight down to a slot. A stable
@@ -556,7 +426,36 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
   // the old inline JSX asked become explicit booleans computed here, from the
   // ORIGINAL props.
   const onSlotUpdate = useStableCallback(onPhotoUpdate);
-  const onSlotRemove = useStableCallback(onPhotoRemove);
+  // The keyboard goes on from the photo that takes the place of the removed one. Without
+  // it the focus was lost, and Tab began again at the top of the page.
+  const focusNextRef = useRef<number | null>(null);
+  const onSlotRemove = useStableCallback((photoId: string) => {
+    const { photos } = photoSet;
+    if (gridRef.current?.contains(document.activeElement)) {
+      focusNextRef.current = photos.findIndex(p => p.id === photoId);
+    }
+    onPhotoRemove(photoId);
+  });
+  const tiles = () => gridRef.current?.querySelectorAll<HTMLElement>('[data-photo-tile]');
+  useEffect(() => {
+    const index = focusNextRef.current;
+    if (index === null) return;
+    focusNextRef.current = null;
+    const all = tiles();
+    all?.[Math.min(index, all.length - 1)]?.focus();
+  }, [photoSet.photos]);
+
+  /** Arrows move the focus from photo to photo, with Shift they select on the way. */
+  const handleArrows = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const all = Array.from(tiles() ?? []);
+    const index = all.indexOf(e.target as HTMLElement);
+    const next = index === -1 ? null : cellByArrow(e.key, index, effectiveColumns, all.length);
+    if (next === null) return;
+    e.preventDefault();
+    all[next].focus();
+    if (e.shiftKey) extend(all[index].dataset.photoTile ?? '', all[next].dataset.photoTile ?? '');
+  };
   const onSlotClick = useStableCallback(onPhotoClick);
   const onSlotFilesDropped = useStableCallback(onFilesDropped);
   const onSlotAddPlaceholder = useStableCallback(onAddPlaceholder);
@@ -584,23 +483,18 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
           <Typography variant="body1" sx={{
             color: "text.secondary"
           }}>
-            Updating aspect ratio...
+            {t('photoFormat.changing')}
           </Typography>
         </Box>
       ) : (
         /* Dynamic Photo Grid (3x3 or 2x5 based on layout) */
-        <Box sx={{
+        <Box ref={gridRef} onKeyDown={handleArrows} sx={{
           display: 'grid',
           // `minmax(0, …)`: with a plain `1fr` a long file name, which does not wrap,
           // sets the width of its column and the sheet runs off the screen (2026-12-29).
           gridTemplateColumns: `repeat(${effectiveColumns}, minmax(0, 1fr))`,
-          gap: 2,
-          p: 2,
-          bgcolor: 'background.paper',
-          borderRadius: 2,
-          // Removed outer grid border (redundant)
-          border: 'none',
-          boxShadow: 0,
+          // On a phone every pixel belongs to the photos.
+          gap: { xs: 0.75, sm: 2 },
           // Expand to fill parent width in all cases; parent handles xl constraint
           maxWidth: '100%',
           mx: 'unset'
@@ -614,8 +508,10 @@ const PhotoGridApiImpl: React.FC<PhotoGridApiProps> = ({
             setKey={setKey}
             labelMode={labelMode}
             cssRatio={currentRatio.cssRatio}
-            isDragOver={dragOverIndex === slot.index}
-            isDragging={draggedIndex === slot.index}
+            dropHint={over?.index === slot.index ? plan(dragged, slot.index, over.spot).hint : null}
+            dropCount={dragged ? draggedIds(dragged).length : 0}
+            isWanted={!slot.photo && dragged !== null && plan(dragged, slot.index, 'left').drop !== null}
+            isDragging={slot.photo !== null && dragged !== null && draggedIds(dragged).includes(slot.photo.id)}
             onSlotUpdate={onSlotUpdate}
             onSlotRemove={onSlotRemove}
             onSlotClick={onSlotClick}
@@ -657,6 +553,7 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
   canDropFiles,
   showAddNoPhoto,
   onAddNoPhoto,
+  isWanted,
 }: PhotoGridSlotEmptyProps) {
   const theme = useTheme();
   const { t } = useI18n();
@@ -673,10 +570,12 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        bgcolor: isDragActive ? alpha(theme.palette.primary.main, 0.08) : 'grey.50',
-        color: isDragActive ? 'primary.main' : 'grey.500',
+        // `isWanted`: every free cell lights up while a photo is dragged, also those the
+        // user is not over yet. Nobody knew where a photo may go (2026-12-31).
+        bgcolor: isDragActive || isWanted ? alpha(theme.palette.primary.main, 0.12) : 'grey.50',
+        color: isDragActive || isWanted ? 'primary.main' : 'grey.600',
         border: '2px dashed',
-        borderColor: isDragActive ? 'primary.main' : 'grey.300',
+        borderColor: isDragActive || isWanted ? 'primary.main' : 'grey.400',
         borderRadius: 1,
         cursor: 'pointer',
         transition: 'all 0.2s ease-in-out',
@@ -713,7 +612,7 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
         </>
       ) : (
         <>
-          <ImageIcon sx={{ fontSize: 28, mb: 1, opacity: 0.5 }} />
+          <ImageIcon sx={{ fontSize: { xs: 20, sm: 28 }, mb: { xs: 0, sm: 1 }, opacity: 0.6 }} />
           {label && (
             <Typography
               variant="h6"
@@ -727,7 +626,8 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
               {label}
             </Typography>
           )}
-          <Typography variant="caption" sx={{ opacity: 0.7, textAlign: 'center', px: 1 }}>
+          {/* Three words per line would run out of a cell on a phone. */}
+          <Typography variant="caption" sx={{ textAlign: 'center', px: 1, color: 'text.secondary', display: { xs: 'none', sm: 'block' } }}>
             {t('upload.clickOrDrop')}
           </Typography>
           {showAddNoPhoto && (
@@ -737,9 +637,12 @@ const PhotoGridSlotEmpty = React.memo(function PhotoGridSlotEmpty({
             <Button
               size="small"
               variant="text"
+              startIcon={<HideImageOutlined />}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); onAddNoPhoto(); }}
-              sx={{ mt: 0.75, fontSize: '0.7rem', textTransform: 'none', color: 'text.secondary', minWidth: 0, px: 1, '&:hover': { color: 'primary.main' } }}
+              // Its own keys: the cell around it would open the file window on Enter.
+              onKeyDown={(e) => e.stopPropagation()}
+              sx={{ mt: { xs: 0, sm: 0.75 }, py: 0.25, fontSize: '0.7rem', lineHeight: 1.2, color: 'text.secondary', minWidth: 0, px: 0.5, '&:hover': { color: 'primary.main' } }}
             >
               {t('photo.addNoPhoto')}
             </Button>

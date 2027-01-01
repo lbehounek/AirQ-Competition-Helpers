@@ -1,13 +1,11 @@
-import { Component, lazy, Suspense, useState, type ReactElement, type ReactNode } from 'react'
+import { Component, lazy, Suspense, type ReactElement, type ReactNode } from 'react'
 import { Box, Button, CircularProgress } from '@mui/material'
 import { Flight, Refresh } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
-import { readAirspaceChoice } from '../airspaceChoice/airspaceChoice'
 import { TOUCH, TOUCH_PX } from '../components/deviceShape'
 import type { AirspaceOnMapProps } from './AirspaceOnMap'
 
-// The areas, their patterns and their texts come with the first use; most competitions
-// have their course checked before anybody places a photo.
+// The areas, their patterns and their texts come after the map, which does not wait for them.
 const AirspaceOnMap = lazy(() => import('./AirspaceOnMap'))
 
 /** A button in the corner of the photo map. On a phone it is only its icon, with `isIconOnly` always. */
@@ -33,34 +31,26 @@ export function AirspaceMapButton({ icon, label, isOn = false, isIconOnly = fals
 }
 
 /**
- * Airspace on the photo map: off until somebody asks for it, here or in the drawing, and then
- * remembered. Goes inside the map. It is only on the screen, never on the print, which is made
- * by a map of its own (utils/mapCapture.ts).
+ * Airspace on the photo map. The prohibited areas are there from the start, so the part is
+ * loaded as soon as the map is ready. Goes inside the map. It is only on the screen, never on
+ * the print, which is made by a map of its own (utils/mapCapture.ts).
  */
-export function PhotoMapAirspace(props: Omit<AirspaceOnMapProps, 'map' | 'opensPanel'> & { map: AirspaceOnMapProps['map'] | null }) {
+export function PhotoMapAirspace(props: Omit<AirspaceOnMapProps, 'map'> & { map: AirspaceOnMapProps['map'] | null }) {
   const { t } = useI18n()
-  const [isAsked, setAsked] = useState(false)
-  const [isRemembered] = useState(() => (readAirspaceChoice() ?? []).length > 0)
-  const isWanted = isAsked || isRemembered
   const label = t('photo.map.airspace')
   const { map, onReload } = props
+  if (!map) return <AirspaceMapButton icon={<Flight />} label={label} disabled />
   return (
-    <>
-      {!isWanted || !map ? (
-        <AirspaceMapButton icon={<Flight />} label={label} disabled={!map} onClick={() => setAsked(true)} />
-      ) : (
-        <FailureBoundary fallback={(
-          // A tab from before a deploy: the part no longer exists under its old name.
-          <Button size="small" variant="contained" color="error" startIcon={<Refresh />} onClick={onReload} sx={{ maxWidth: 260 }}>
-            {t('photo.map.airspaceFailed')}
-          </Button>
-        )}>
-          <Suspense fallback={<AirspaceMapButton icon={<CircularProgress size={18} color="inherit" />} label={label} disabled />}>
-            <AirspaceOnMap {...props} map={map} opensPanel={isAsked} />
-          </Suspense>
-        </FailureBoundary>
-      )}
-    </>
+    <FailureBoundary fallback={(
+      // A tab from before a deploy: the part no longer exists under its old name.
+      <Button size="small" variant="contained" color="error" startIcon={<Refresh />} onClick={onReload} sx={{ maxWidth: 260 }}>
+        {t('photo.map.airspaceFailed')}
+      </Button>
+    )}>
+      <Suspense fallback={<AirspaceMapButton icon={<CircularProgress size={18} color="inherit" />} label={label} disabled />}>
+        <AirspaceOnMap {...props} map={map} />
+      </Suspense>
+    </FailureBoundary>
   )
 }
 

@@ -15,7 +15,7 @@ const openOnPhone = async (context: BrowserContext, baseURL: string) => {
 
 /**
  * Fold the open sheet and say, before the browser gets to anything else, how many pixels of
- * the map under it do not take a tap. A test that only taps quickly would pass on a fast computer.
+ * the map under it do not take a tap (the canvas has whole pixels, its place need not). A test that only taps quickly would pass on a fast computer.
  */
 const deafAfterFolding = (page: Page, mapSelector: string) => page.evaluate(async (selector) => {
   const handle = document.querySelector<HTMLElement>('[data-testid="sheet-handle"]')!
@@ -37,7 +37,7 @@ test.describe('the map takes taps in all of its room as soon as the sheet is fol
     await page.getByTestId('sheet-handle').click()
     await expect(page.getByTestId('sheet-handle')).toHaveAttribute('aria-expanded', 'true')
     await page.waitForTimeout(500)
-    expect(await deafAfterFolding(page, '[data-tour="draw-map"]')).toBe(0)
+    expect(Math.abs(await deafAfterFolding(page, '[data-tour="draw-map"]'))).toBeLessThan(1)
     await context.close()
   })
 
@@ -50,7 +50,7 @@ test.describe('the map takes taps in all of its room as soon as the sheet is fol
     await page.getByTestId('sheet-handle').click()
     await expect(page.getByTestId('sheet-handle')).toHaveAttribute('aria-expanded', 'true')
     await page.waitForTimeout(500)
-    expect(await deafAfterFolding(page, '.map-surface')).toBe(0)
+    expect(Math.abs(await deafAfterFolding(page, '.map-surface'))).toBeLessThan(1)
     await context.close()
   })
 })

@@ -272,18 +272,30 @@ describe('PhotoEditorApi redraw behaviour', () => {
     expect(drawCount(container, 'l')).toBe(3);
   });
 
-  it('sizes the modal canvas at exactly 600 regardless of DPR', async () => {
-    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true, writable: true });
-    const photo = makePhoto('a');
+  it('the photo of the dialog fits its space, and is sharp on a dense display', async () => {
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1.25, configurable: true, writable: true });
     const { container } = await renderEditor(
-      <PhotoEditorApi photo={photo} label="A" onUpdate={vi.fn()} size="large" />,
+      <PhotoEditorApi photo={makePhoto('a')} label="A" onUpdate={vi.fn()} size="large" area={{ width: 900, height: 480 }} />,
     );
-
     const canvas = canvasFor(container, 'a');
-    // Backing size must equal the CSS size — the drag/wheel math depends on it.
-    expect(canvas.width).toBe(600);
-    expect(canvas.height).toBe(450); // default 4:3
+    // 480 px of height hold 640 × 480 (4:3); 640 × 1.25 = 800.
+    expect(getComputedStyle(canvas.parentElement!).width).toBe('640px');
+    expect([canvas.width, canvas.height]).toEqual([800, 600]);
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true, writable: true });
+  });
+
+  it('a circle lands under the pointer whatever the size of the photo on the screen', async () => {
+    // The position was computed from the pixels of the canvas, which was right only while
+    // the photo was drawn exactly as large as it was shown.
+    const onUpdate = vi.fn();
+    const { container } = await renderEditor(
+      <PhotoEditorApi photo={makePhoto('a')} label="A" onUpdate={onUpdate} size="large" circleMode area={{ width: 1500, height: 1125 }} />,
+    );
+    const canvas = canvasFor(container, 'a');
+    expect(canvas.width).toBe(1200); // Drawn in fewer pixels than the 1500 it covers.
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1500, height: 1125, right: 1500, bottom: 1125, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.mouseDown(canvas, { clientX: 750, clientY: 500 });
+    expect(onUpdate.mock.calls[0][0].circle).toMatchObject({ x: 150, y: 100 }); // Of the 300 px base.
   });
 
   it('a grid canvas waits for its measured width, then sizes to cssWidth × DPR', async () => {

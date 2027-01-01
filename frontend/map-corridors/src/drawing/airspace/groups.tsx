@@ -21,6 +21,9 @@ export const ALL_GROUPS = Object.keys(GROUPS) as AirspaceGroup[]
 /** Shown at first: all but the jump and paragliding areas, which would cover the rest. */
 export const FIRST_GROUPS: readonly AirspaceGroup[] = ['forbidden', 'controlled', 'temporary', 'airfield']
 
+/** Nobody can switch these off, because prohibited areas must never be overlooked. */
+export const isAlwaysShown = (group: AirspaceGroup): boolean => group === 'forbidden'
+
 /** The group of an area. A kind nobody knows yet counts as forbidden: better a warning too many. */
 export const groupOf = (area: Airspace): AirspaceGroup => ALL_GROUPS.find((group) => GROUPS[group].kinds.includes(area.kind)) ?? 'forbidden'
 

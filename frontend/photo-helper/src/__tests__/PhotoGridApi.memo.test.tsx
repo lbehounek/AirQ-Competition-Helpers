@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render, fireEvent, cleanup, act, waitFor } from '@testing-library/react';
+import { render, fireEvent, createEvent, cleanup, act, waitFor } from '@testing-library/react';
 import { PhotoGridApi } from '../components/PhotoGridApi';
-import { serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
+import { serializeDragPayload, DRAG_PAYLOAD_MIME, type DragPayload } from '../utils/dragPayload';
+import { setCurrentDrag } from '../utils/currentDrag';
 import { makeCanvasState } from './support/testHelpers';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 
@@ -118,9 +119,8 @@ function baseProps(overrides: Partial<GridProps> = {}): GridProps {
     onPhotoUpdate: vi.fn(),
     onPhotoRemove: vi.fn(),
     onPhotoClick: vi.fn(),
-    onPhotoMove: vi.fn(),
-    onCandidateDropped: vi.fn(),
-    onCrossSetDropRejected: vi.fn(),
+    onPhotosDropped: vi.fn(),
+    capacity: 9,
     ...overrides,
   };
 }
@@ -238,33 +238,36 @@ describe('PhotoGridApi preserved behaviours', () => {
     const onPhotoClick = vi.fn();
     const { getAllByLabelText } = render(<PhotoGridApi {...baseProps({ onPhotoRemove, onPhotoClick })} />);
 
-    fireEvent.click(getAllByLabelText('photo.deleteTooltip')[2]);
+    fireEvent.click(getAllByLabelText('photo.toCandidates')[2]);
 
     expect(onPhotoRemove).toHaveBeenCalledWith('c');
     expect(onPhotoClick).not.toHaveBeenCalled();
   });
 
-  it('a structured tray payload promotes the candidate to the dropped slot', () => {
-    const onCandidateDropped = vi.fn();
-    const { container } = render(<PhotoGridApi {...baseProps({ onCandidateDropped })} />);
+  /** Drop `payload` on the cell `index`, `part` of its width from the left. */
+  const dropOn = (payload: DragPayload, index: number, part: number) => {
+    const onPhotosDropped = vi.fn();
+    const { container } = render(<PhotoGridApi {...baseProps({ onPhotosDropped })} />);
+    const cell = container.querySelectorAll('.MuiPaper-root')[index];
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({ left: 100, width: 200 } as DOMRect);
+    const drop = createEvent.drop(cell, { dataTransfer: makeDataTransfer({ [DRAG_PAYLOAD_MIME]: serializeDragPayload(payload) }) });
+    // jsdom has no DragEvent, so the place of the mouse has to be added.
+    Object.defineProperty(drop, 'clientX', { value: 100 + 200 * part });
+    fireEvent(cell, drop);
+    return onPhotosDropped;
+  };
+  const a = { kind: 'slot', setKey: 'set1', index: 0, photoId: 'a' } as const;
 
-    const dataTransfer = makeDataTransfer({
-      [DRAG_PAYLOAD_MIME]: serializeDragPayload({ kind: 'tray', photoId: 'cand-9' }),
-    });
-    fireEvent.drop(container.querySelectorAll('.MuiPaper-root')[4], { dataTransfer });
-
-    expect(onCandidateDropped).toHaveBeenCalledWith('cand-9', 4);
+  it('on the middle of a photo the two change places, on its edge the dragged one gets in between (2026-12-31)', () => {
+    expect(dropOn(a, 2, 0.5)).toHaveBeenCalledWith({ do: 'swap', photoId: 'a', withId: 'c' });
+    expect(dropOn(a, 2, 0.9)).toHaveBeenCalledWith({ do: 'insert', photoIds: ['a'], at: 3 });
+    expect(dropOn({ kind: 'tray', photoId: 'cand-9' }, 1, 0.1)).toHaveBeenCalledWith({ do: 'insert', photoIds: ['cand-9'], at: 1 });
+    expect(dropOn({ kind: 'tray', photoId: 'cand-9' }, 4, 0.5)).toHaveBeenCalledWith({ do: 'insert', photoIds: ['cand-9'], at: 3 });
   });
 
-  it('a text/plain payload reorders within the grid', () => {
-    const onPhotoMove = vi.fn();
-    const { container } = render(<PhotoGridApi {...baseProps({ onPhotoMove })} />);
-
-    fireEvent.drop(container.querySelectorAll('.MuiPaper-root')[2], {
-      dataTransfer: makeDataTransfer({ 'text/plain': '0' }),
-    });
-
-    expect(onPhotoMove).toHaveBeenCalledWith(0, 2);
+  it('all the photos of a dragged selection are handed over', () => {
+    const several = { ...a, photoIds: ['a', 'b'] };
+    expect(dropOn(several, 2, 0.6)).toHaveBeenCalledWith({ do: 'insert', photoIds: ['a', 'b'], at: 3 });
   });
 
   it('the "No photo" affordance appears only on the first empty turning-point slot', () => {
@@ -394,5 +397,54 @@ describe('PhotoGridApi memo comparator', () => {
 
     rerender(<PhotoGridApi {...shared} onPhotoUpdate={vi.fn()} />);
     expect(gridImplRenders).toBeGreaterThan(rendersAfterMount);
+  });
+});
+
+describe('PhotoGridApi by the keyboard (2026-12-31: a photo on a sheet could not be reached)', () => {
+  const tile = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-photo-tile="${id}"]`)!;
+
+  it('opens a photo with Enter and Space, and sends it to Candidates with Delete', () => {
+    const onPhotoClick = vi.fn();
+    const onPhotoRemove = vi.fn();
+    const { container } = render(<PhotoGridApi {...baseProps({ photoSet: set([photo('a'), photo('b')]), onPhotoClick, onPhotoRemove })} />);
+    for (const key of ['Enter', ' ']) fireEvent.keyDown(tile(container, 'b'), { key });
+    expect(onPhotoClick.mock.calls.map(([opened]) => opened.id)).toEqual(['b', 'b']);
+    // Ctrl+Backspace and the like belong to the browser.
+    fireEvent.keyDown(tile(container, 'b'), { key: 'Backspace', ctrlKey: true });
+    expect(onPhotoRemove).not.toHaveBeenCalled();
+    fireEvent.keyDown(tile(container, 'b'), { key: 'Delete' });
+    expect(onPhotoRemove).toHaveBeenCalledWith('b');
+  });
+
+  it('the arrows go from photo to photo', () => {
+    const { container } = render(<PhotoGridApi {...baseProps({ photoSet: set(['a', 'b', 'c', 'd'].map(id => photo(id))) })} />);
+    tile(container, 'a').focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tile(container, 'b'));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(tile(container, 'd'));
+  });
+
+  it('the focus stays on the sheet after a removal, on the photo that took the place', () => {
+    const { container, rerender } = render(<PhotoGridApi {...baseProps({ photoSet: set(['a', 'b', 'c'].map(id => photo(id))) })} />);
+    tile(container, 'b').focus();
+    fireEvent.keyDown(tile(container, 'b'), { key: 'Delete' });
+    rerender(<PhotoGridApi {...baseProps({ photoSet: set(['a', 'c'].map(id => photo(id))) })} />);
+    expect(document.activeElement).toBe(tile(container, 'c'));
+  });
+});
+
+describe('PhotoGridApi says what a drop will do', () => {
+  it('the hint goes with the drag, also when the cell was never left (2026-12-31)', () => {
+    const { container } = render(<PhotoGridApi {...baseProps({ photoSet: set([photo('a')]), labels: ['A'] })} />);
+    const cell = container.querySelector('[data-photo-tile="a"]')!;
+    const dataTransfer = makeDataTransfer({ [DRAG_PAYLOAD_MIME]: serializeDragPayload({ kind: 'tray', photoId: 't' }) });
+    act(() => setCurrentDrag({ kind: 'tray', photoId: 't' }));
+    fireEvent.dragOver(cell, { dataTransfer });
+    expect(container.querySelector('[data-hint]')).toHaveAttribute('data-hint', 'replace');
+    // Esc over the cell: the photo gets `dragend`, the cell gets nothing.
+    act(() => { window.dispatchEvent(new Event('dragend')); });
+    expect(container.querySelector('[data-hint]')).toBeNull();
   });
 });

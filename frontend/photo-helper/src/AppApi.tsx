@@ -3,109 +3,102 @@ import {
   Container,
   Typography,
   Box,
-  Paper,
   Alert,
   Button,
   IconButton,
   Modal,
   Backdrop,
   Fade,
-  useMediaQuery,
-  useTheme,
   Link,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
   Snackbar,
-  LinearProgress
 } from '@mui/material';
 import {
   FlightTakeoff,
   Close,
-  DeleteOutlined,
-  PhotoLibrary,
-  PictureAsPdf,
   Refresh,
-  Shuffle,
 } from '@mui/icons-material';
 import { useCompetitionSystem, type SaveProblem } from './hooks/useCompetitionSystem';
+import { usePhotoArrowKeys } from './hooks/usePhotoArrowKeys';
 import { useClipboardPaste } from './hooks/useClipboardPaste';
 import { useMapPicksSync } from './hooks/useMapPicksSync';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useDropAnywhere } from './hooks/useDropAnywhere';
 import { useImportMessage } from './hooks/useImportMessage';
+import { usePhotosOnMap } from './hooks/usePhotosOnMap';
+import { useUndoControl } from './hooks/useUndoControl';
 import type { OnPhotoFiles } from './hooks/usePhotoDropZone';
 import type { RefusedFile } from './photoImport/checkPhotoFiles';
 import { SaveProjectDialog } from '@airq/shared-project-file/screens';
 import { ShellBar, TourOffer, type ShellLocale, type ShellSaveStatus, type ShellStep } from '@airq/shared-shell';
 import { countBucket, saveFailureReporter, track, type TourStart, type UsageEvents } from '@airq/shared-usage';
-import { reportLeaveChoice, reportLeftovers, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
+import { reportLeaveChoice, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
 import { getLabelingMode } from '@airq/shared-discipline';
-import { GridSizedDropZone } from './components/GridSizedDropZone';
-import { PhotoGridApi } from './components/PhotoGridApi';
-import { EditableHeading } from './components/EditableHeading';
 import { PhotoEditorModalBody } from './components/PhotoEditorModalBody';
-import { AspectRatioSelector } from './components/AspectRatioSelector';
-import { LabelingSelector } from './components/LabelingSelector';
-import { ModeSelector } from './components/ModeSelector';
+import { EditorToolbar } from './components/toolbar/EditorToolbar';
+import { EmptyEditorStart } from './components/sheets/EmptyEditorStart';
+import { TrackLayout } from './components/sheets/TrackLayout';
 import { TurningPointLayout } from './components/TurningPointLayout';
-import { LayoutModeSelector } from './components/LayoutModeSelector';
 import { CandidateTray } from './components/CandidateTray';
-import { ImportPhotosControl } from './components/ImportPhotosControl';
+import { MapPhotosLine } from './components/MapPhotosLine';
+import { MessageStack } from './components/MessageStack';
+import { UndoMessage } from './components/UndoMessage';
 import { PhotoImportMessage } from './components/PhotoImportMessage';
 import { SaveProblemAlert } from './components/SaveProblemAlert';
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog';
-import { LabelCheckDialog } from './components/LabelCheckDialog';
-import { WaitingTurningDialog } from './components/WaitingTurningDialog';
-import { WaitingTrackAlert, WaitingTrackDialog } from './components/WaitingTrackPhotos';
+import { PdfCheckDialog } from './components/PdfCheckDialog';
+import { useAgreedNotes } from './hooks/useAgreedNotes';
+import type { FinishedPdf } from './components/toolbar/PdfTools';
+import { WaitingTrackAlert } from './components/WaitingTrackAlert';
 import { StartupScreen } from './components/StartupScreen';
-import { ToolGroup } from './components/ToolGroup';
 import { useAspectRatio } from './contexts/AspectRatioContext';
 import { useLabeling } from './contexts/LabelingContext';
 import { useI18n } from './contexts/I18nContext';
 import { useLayoutMode } from './contexts/LayoutModeContext';
-import { generatePDF, type PdfProgress } from './utils/pdfGenerator';
+import type { PdfProgress } from './utils/pdfGenerator';
+import { exportSheets } from './utils/exportSheets';
+import { kindsIn, sessionShowing, type PdfContents } from './utils/pdfContents';
 import { resolveDiscipline } from './utils/parseDiscipline';
 import type { Discipline } from './utils/parseDiscipline';
-import { buildPdfSets } from './utils/buildPdfSets';
-import { computeSheetLabels, isMapPhoto, type SheetLabels } from './utils/sheetLabels';
-import { findLabelProblems, sameLabelProblems, type LabelCheckInput, type LabelProblems } from './utils/findLabelProblems';
-import { gridShapeFor } from './utils/gridShapeFor';
+import { computeSheetLabels, isMapPhoto } from './utils/sheetLabels';
+import type { LabelCheckInput } from './utils/findLabelProblems';
+import { checkPart, needsAnswer, whereToFix, type PdfCheckPart } from './utils/checkBeforePdf';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
-import { findWaitingTurningPhotos, type WaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
-import { allWaitingTrack, findWaitingTrackPhotos } from './utils/findWaitingTrackPhotos';
+import { findWaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
+import { findWaitingTrackPhotos } from './utils/findWaitingTrackPhotos';
 import { blockedMapMoves, removedMapPhotos } from './utils/mapSyncRules';
 import { findPhoto } from './utils/candidateTransitions';
-import { removedAs, unusedAfterPdf } from './utils/mapWaiting';
+import { removedAs, trayWithoutOtherKind } from './utils/mapWaiting';
 import { printedSheets, samePrinted } from './utils/mapChanges';
 import { useMapChanges } from './hooks/useMapChanges';
 import { MapChangesNotice } from './components/MapChangesNotice';
 import { BlockedMapMovesAlert } from './components/BlockedMapMovesAlert';
 import { RemovedMapPhotosLine } from './components/RemovedMapPhotosLine';
 import { getGridCapacity } from './utils/getGridCapacity';
+import { canPlaceFromTray } from './utils/placeFromTray';
+import type { SheetDrop } from './utils/sheetDrop';
+import { SelectionContext } from './contexts/SelectionContext';
+import { usePhotoSelection } from './hooks/usePhotoSelection';
+import { usePlacement } from './hooks/usePlacement';
+import { RefusalMessage } from './components/RefusalMessage';
+import { SelectionBar } from './components/SelectionBar';
 import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from '@airq/shared-platform';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto, ApiPhotoSession } from './types/api';
 
-/** What the user agreed to with "Export anyway". Anything beyond it is asked again. */
-interface ExportConsent {
-  labels?: LabelProblems;
-  /** Ids of the photos in the question about turning points, see `questionedTurningIds`. */
-  waitingTurning?: readonly string[];
-  /** The same for the question about track photos. */
-  waitingTrack?: readonly string[];
+/** Bring the place where something can be added before the PDF into view. */
+function showPlaceToFix(place: 'tray' | 'sheets'): void {
+  // After the dialog has closed: it gives the focus back to the PDF button, which scrolls.
+  window.setTimeout(() => {
+    const target = document.querySelector(place === 'tray' ? '[data-tour="tray"]' : '[data-set-key]');
+    // jsdom has no scrolling.
+    target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, 0);
 }
-
-/** Ids of all photos the question about turning points lists. */
-const questionedTurning = ({ ids, onTrackSheets, removed, unreadable, unmarked }: WaitingTurningPhotos): string[] =>
-  [...ids, ...onTrackSheets, ...removed, ...unreadable.map(p => p.id), ...unmarked];
 
 function AppApi() {
   // Desktop launcher passes `?discipline=precision|rally` when opening this app
@@ -125,9 +118,7 @@ function AppApi() {
     loading,
     error,
     addPhotosToSet,
-    removePhoto,
     updatePhotoState,
-    updateSetTitle,
     updateSessionMode,
     updateLayoutMode,
     getSessionStats,
@@ -147,13 +138,13 @@ function AppApi() {
     removeCandidate,
     dropUnsentCandidate,
     returnRemovedMapPhotos,
-    promoteCandidateToSlot,
-    sendCandidateToSet,
+    placeAllCandidates,
+    history,
+    undo,
+    redo,
     addPlaceholderToSet,
-    demoteSlotToCandidate,
     setCandidateFlag,
     applyMapLabels,
-    deleteCandidates,
     // Drains the persistence queue. Fired at every point where the page (or
     // the desktop shell) is about to stop running this renderer.
     flushPersistence,
@@ -162,8 +153,11 @@ function AppApi() {
     saveProblem,
     returnedFromSet2,
     dismissReturnedFromSet2,
+    deleteCandidates,
     retrySave,
     saveStatus,
+    dropOnSheet,
+    takeOffSheets,
   } = sessionHookResult;
 
   // i18n — declared near the top: a callback below that lists `t` in its deps
@@ -194,7 +188,10 @@ function AppApi() {
   // the photo sources + setSelectedPhoto exist); the tour reads them at runtime.
   const openEditorForTourRef = useRef<() => boolean>(() => false);
   const closeEditorForTourRef = useRef<() => void>(() => {});
+  /** A tour of an editor without photos only shows what is on screen. */
+  const hasPhotosRef = useRef(false);
   const tourOpts = () => ({
+    isEmpty: !hasPhotosRef.current,
     isPrecision: isPrecisionRef.current,
     locale: localeRef.current,
     openEditor: () => openEditorForTourRef.current(),
@@ -336,6 +333,7 @@ function AppApi() {
     applyMapLabels: watchMapWrite(applyMapLabels),
   }), [candidatePhotos, placedPmIds, removedPhotos, session?.mode, addExistingCandidate, watchMapWrite, importPickToSets, applyMapPicks, dropUnsentCandidate, setCandidateFlag, applyMapLabels]);
 
+  const photosOnMap = usePhotosOnMap(pmcCompetitionDir, session);
   const syncWithMap = useMapPicksSync(pmcCompetitionDir, pmcPhotosDir, pmcSessionApi, pmcSyncUnavailable, syncDone);
 
   // Last-chance drains. `pagehide` covers tab close / navigation;
@@ -428,10 +426,8 @@ function AppApi() {
   const storageQuotaBytes = storageStats?.quotaBytes;
   const updateStorageEstimate = updateStorageStats;
   const addPhotosToTurningPoint = sessionHookResult.addPhotosToTurningPoint || addPhotosToSet;
-  const updateSetTitles = sessionHookResult.updateSetTitles || updateSetTitle;
+  const { updateSetTitles } = sessionHookResult;
   // Feature support flags (default false) and function refs when supported
-  const supportsReorder = Boolean(sessionHookResult.reorderPhotos);
-  const reorderPhotos = supportsReorder ? sessionHookResult.reorderPhotos : undefined;
   const supportsShuffle = Boolean(sessionHookResult.shufflePhotos);
   const shufflePhotos = supportsShuffle ? sessionHookResult.shufflePhotos : undefined;
   const supportsRefresh = Boolean(sessionHookResult.refreshSession);
@@ -467,16 +463,6 @@ function AppApi() {
     [session, isPrecision],
   );
   const waitingTurningIds = waitingTurning?.ids ?? [];
-  // What the question before the PDF is about: those, those on a track sheet or taken off
-  // one, those whose picture could not be read, and those on the turning-point sheet that
-  // are not turning points on the map any more.
-  // The message above the sheets is only about the first kind, which did not fit.
-  const questionedTurningIds = waitingTurning ? questionedTurning(waitingTurning) : [];
-  // The label tells which cell it is: a file name is not visible on the sheet.
-  const unmarkedTurning = !session ? [] : (['set1', 'set2'] as const).flatMap(setKey =>
-    session.sets[setKey].photos.flatMap((p, i) => (session.mode === 'turningpoint' && waitingTurning?.unmarked.includes(p.id)
-      ? `${sheetLabels?.[setKey][i] ?? ''}: ${p.filename}`
-      : [])));
   const [dismissedWaiting, setDismissedWaiting] = useState<readonly string[]>([]);
   if (dismissedWaiting.some(id => !waitingTurningIds.includes(id))) {
     setDismissedWaiting(dismissedWaiting.filter(id => waitingTurningIds.includes(id)));
@@ -493,30 +479,22 @@ function AppApi() {
   const [dismissedTrack, setDismissedTrack] = useState<readonly string[]>([]);
   const newWaitingTrack = waitingTrack?.inTray.some(p => !dismissedTrack.includes(p.id)) ?? false;
 
-  const theme = useTheme();
-  const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg')); // lg = 1200px by default
-  
-  // Post-export cleanup dialog (offers to delete unused candidates after a
-  // successful PDF generation). Snapshots BOTH the count AND the specific
-  // candidate ids at export time so adding more candidates between dialog
-  // open and confirm doesn't sweep them away (PR #62 review IMP-4).
-  // `printed` is the kind of sheet that PDF was of, see `unusedAfterPdf`.
-  const [cleanupCandidatesDialog, setCleanupCandidatesDialog] = useState<{
-    count: number; sizeMB: number; ids: string[]; printed: ApiPhotoSession['mode'];
-  } | null>(null);
-
-  // The question asked before the export. ONE state for both dialogs, so that they
-  // can never stand on top of each other. What they list is derived, not stored: a
-  // sync from the map may solve it while the dialog is open, and then it closes by
-  // itself instead of listing what is no longer true.
-  const labelProblems = useMemo(() => labelsInput && findLabelProblems(labelsInput), [labelsInput]);
-  const [exportQuestion, setExportQuestion] = useState<'labels' | 'waitingTurning' | 'waitingTrack' | null>(null);
-  if (exportQuestion === 'labels' && !labelProblems) setExportQuestion(null);
-  if (exportQuestion === 'waitingTurning' && questionedTurningIds.length === 0) setExportQuestion(null);
-  if (exportQuestion === 'waitingTrack' && (!waitingTrack || allWaitingTrack(waitingTrack).length === 0)) setExportQuestion(null);
-  // A track PDF can bring two questions. The answer to the first one must hold while the
-  // second is asked, or they would take turns for ever.
-  const givenConsent = useRef<ExportConsent>({});
+  // The one question before the export. What it lists is derived, not stored: a sync from
+  // the map may solve it while the dialog is open, and then it closes by itself instead of
+  // listing what is no longer true.
+  // For both kinds of sheets, because one PDF can have both.
+  const pdfChecksOf = useCallback((of: ApiPhotoSession): PdfCheckPart[] => kindsIn('all').map(kind => {
+    const shown = sessionShowing(of, kind, isPrecision);
+    return checkPart(shown, isPrecision, labelsInputOf(shown));
+  }), [isPrecision, labelsInputOf]);
+  const pdfChecks = useMemo(() => (session ? pdfChecksOf(session) : []), [session, pdfChecksOf]);
+  /** The PDF the question is about, null when nothing is asked. */
+  const [askingBeforePdf, setAskingBeforePdf] = useState<PdfContents | null>(null);
+  const askedChecks = askingBeforePdf ? pdfChecks.filter(({ kind }) => kindsIn(askingBeforePdf).includes(kind)) : [];
+  // What may be on purpose (photos left in the tray, an unfinished title) is asked about
+  // once and not again until it changes. Contradictions with the map come every time.
+  const { agreed: agreedNotes, agree: agreeToNotes } = useAgreedNotes(session, pdfChecks);
+  if (askingBeforePdf && !askedChecks.some(({ keys }) => needsAnswer(keys, agreedNotes))) setAskingBeforePdf(null);
 
   // Every import of files runs through this, and it holds the one message about
   // what became of them.
@@ -550,18 +528,11 @@ function AppApi() {
     mapChangesRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     mapChangesRef.current?.focus({ preventScroll: true });
   }, [heldExports]);
-  const exportBusy = readingMap || pdfProgress !== null;
-  // A PDF of this kind was made although the map could not be read again.
-  const [mapNotRead, setMapNotRead] = useState<'track' | 'turningpoint' | null>(null);
-
-  // Hint snackbar for cross-set slot→slot drags (out of scope in v1 per
-  // docs/CANDIDATE_PHOTOS.md). Previously a silent no-op (PR #62 review I4).
-  const [crossSetHintOpen, setCrossSetHintOpen] = useState(false);
-
-  // Error snackbar for cleanup-dialog failures (PR #62 review IMP-5). The
-  // hook's `deleteCandidates` rethrows on OPFS partial failure (CRIT-3); the
-  // snackbar replaces the previous blocking `alert()` and is i18n-friendly.
-  const [cleanupErrorToast, setCleanupErrorToast] = useState<string | null>(null);
+  // The other kind of sheets is being shown so that its PDF can be made.
+  const [pendingPdf, setPendingPdf] = useState<ApiPhotoSession['mode'] | null>(null);
+  const exportBusy = readingMap || pendingPdf !== null || pdfProgress !== null;
+  // The last PDF that was made, for the message under the button.
+  const [finishedPdf, setFinishedPdf] = useState<FinishedPdf | null>(null);
 
   // The three ways files get in. `refused` are files the Windows app turned down
   // already; the hook checks the rest, places them, and says what it did.
@@ -607,8 +578,34 @@ function AppApi() {
   if (openedPhoto && session && !openedPlace) setSelectedPhoto(null);
   const isEditing = selectedPhoto !== null;
 
+  const [askingDeleteAll, setAskingDeleteAll] = useState(false);
+  const undoControl = useUndoControl({
+    history,
+    undo,
+    redo,
+    // Behind a question, or while the PDF is being made, the sheets must stay as they are.
+    blocked: exportBusy || leavingTo !== null || savingToFile || heldExit !== null
+      || askingBeforePdf !== null || askingDeleteAll,
+    photoOpen: isEditing,
+    // The dialog keeps its own copy of the open photo, which is now older than the session.
+    onDone: () => setSelectedPhoto(prev => {
+      const live = getLiveCompetition()?.session;
+      const place = prev && live && findPhoto(live, prev.photo.id);
+      if (!prev || !live || !place) return null;
+      const photos = place === 'candidates' ? live.candidates?.photos ?? [] : live.sets[place].photos;
+      return { photo: photos.find(p => p.id === prev.photo.id) ?? prev.photo, setKey: place };
+    }),
+  });
+
+  const { news: undoNews } = undoControl;
+  // "Use on all" and "same corner" of the photo dialog, for the button in its message.
+  const bulkStep = undoNews?.what === 'done' && undoNews.step.kind === 'applyToAll'
+    ? { id: undoNews.step.id, undo: () => undoControl.run('undo', undoNews.step.id) }
+    : null;
+
   const stats = getSessionStats();
-  const SHOW_WELCOME_INSTRUCTIONS = false;
+  const isEmpty = stats.totalPhotos === 0 && candidatePhotos.length === 0;
+  hasPhotosRef.current = !isEmpty;
 
   // Humanize bytes
   const formatBytes = (b?: number | null) => {
@@ -644,12 +641,15 @@ function AppApi() {
   // just grid columns within landscape — but can be re-evaluated if it also
   // feels confusing.)
 
+  // A message about what was done on the page is not carried into the dialog.
   const handlePhotoClick = (photo: ApiPhoto, setKey: 'set1' | 'set2') => {
+    undoControl.closeNews();
     setSelectedPhoto({ photo, setKey });
   };
 
   // Click handler for tray thumbs — opens the same editor modal.
   const handleCandidateClick = (photo: ApiPhoto) => {
+    undoControl.closeNews();
     setSelectedPhoto({ photo, setKey: 'candidates' });
   };
 
@@ -701,71 +701,24 @@ function AppApi() {
   const canPrev = modalIndex > 0;
   const canNext = modalIndex >= 0 && modalIndex < modalPhotoList.length - 1;
 
-  // Arrow-key navigation while the modal is open.
-  useEffect(() => {
-    if (!isEditing) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); navigateModalPhoto(-1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); navigateModalPhoto(1); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isEditing, navigateModalPhoto]);
+  usePhotoArrowKeys(isEditing, navigateModalPhoto);
 
-  // Tray → slot promotion. The hook handles swap-on-occupied semantics and the
-  // capacity clamp for out-of-range indices (PR #62 review C1). Errors are
-  // routed through the hook's internal try/catch → global error banner; no
-  // local try/catch needed (PR #62 review IMP-8 — dead catch was misleading).
-  const handleCandidateDropped = (setKey: 'set1' | 'set2') => async (candidateId: string, slotIndex: number) => {
-    if (!promoteCandidateToSlot) return;
-    await promoteCandidateToSlot(candidateId, setKey, slotIndex);
-  };
+  /** What "use on all" changes and a person counts: photos, not the cells left without one. */
+  const photosOnSheets = session
+    ? [...session.sets.set1.photos, ...session.sets.set2.photos].filter(photo => !photo.isPlaceholder).length
+    : 0;
 
-  // Slot → tray demotion when a slot photo is dragged onto the tray drop zone.
-  const handleSlotDroppedToTray = async (payload: { setKey: 'set1' | 'set2'; photoId: string }) => {
-    if (!demoteSlotToCandidate) return;
-    await demoteSlotToCandidate(payload.setKey, payload.photoId);
-  };
+  // Photos sent somewhere by buttons and keys, one or all the selected ones.
+  const selection = usePhotoSelection(session, isPrecision);
+  const placement = usePlacement({
+    session, isPrecision, moves: sessionHookResult, deletePhotos: deleteCandidates, selection,
+  });
+  const { isPicking } = selection.forPhotos;
+  const endSelecting = useStableCallback(selection.end);
 
-  /** The sheet a photo did not get on by the button under it, for the message. */
-  const [fullSheet, setFullSheet] = useState<'set1' | 'set2' | null>(null);
-  // "Send to Set X" from the tray toolbar: the first free cell, or a message when there
-  // is none. Which photo to replace is for the user to say, by dropping on it.
-  const handleSendCandidateToSet = async (photoId: string, setKey: 'set1' | 'set2') => {
-    if (!sendCandidateToSet) return;
-    setFullSheet(await sendCandidateToSet(photoId, setKey) === 'full' ? setKey : null);
-  };
-
-  // "Send to TP photos": route a tray candidate into the turning-point set.
-  // There is no always-on TP container — turning-point photos ARE set1/set2
-  // while the editor is in turning-point mode. So: if already in TP mode, place
-  // directly; otherwise switch mode first and let the effect below finish the
-  // placement once `session.mode` has actually flipped (updateSessionMode is async).
-  const [pendingTPSend, setPendingTPSend] = useState<string | null>(null);
-
-  const handleSendCandidateToTP = async (photoId: string) => {
-    if (!session) return;
-    if (session.mode === 'turningpoint') {
-      await handleSendCandidateToSet(photoId, 'set1');
-      return;
-    }
-    setPendingTPSend(photoId);
-    if (updateSessionMode) await updateSessionMode('turningpoint');
-  };
-
-  useEffect(() => {
-    if (!pendingTPSend) return;
-    if (session?.mode !== 'turningpoint') return;
-    const photoId = pendingTPSend;
-    setPendingTPSend(null);
-    // Only place if the candidate is still in the pool (it may have been moved
-    // or deleted between the mode switch and this effect firing).
-    if (session.candidates?.photos?.some((p: ApiPhoto) => p.id === photoId)) {
-      void handleSendCandidateToSet(photoId, 'set1');
-    }
-  // Keying on session.mode + pendingTPSend is the intended trigger.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.mode, pendingTPSend]);
+  /** What the last "Place on sheets" did, for its message. */
+  const [placedAll, setPlacedAll] = useState<Awaited<ReturnType<typeof placeAllCandidates>> | null>(null);
+  const handlePlaceAll = async () => setPlacedAll(await placeAllCandidates());
 
   /**
    * Store an edit of a photo. The sheet the editor names is where the photo was when it
@@ -792,12 +745,15 @@ function AppApi() {
    * Close the editor and re-sync the grid with whatever the modal changed.
    * One definition for all three exits (backdrop click, the panel's ✕, Esc).
    */
+  const { closeNews } = undoControl;
   const closeModal = useCallback(() => {
     setSelectedPhoto(null);
+    // What was done to all photos was said in the dialog.
+    closeNews();
     if (supportsRefresh && refreshSession) {
       refreshSession();
     }
-  }, [supportsRefresh, refreshSession]);
+  }, [supportsRefresh, refreshSession, closeNews]);
 
   const handlePhotoRemove = (setKey: 'set1' | 'set2' | 'candidates', photoId: string) => {
     // Close editor optimistically; persistence is fire-and-forget (errors
@@ -809,14 +765,7 @@ function AppApi() {
     if (setKey === 'candidates') {
       if (removeCandidate) void removeCandidate(photoId);
     } else {
-      void removePhoto(setKey, photoId);
-    }
-  };
-
-  const handlePhotoMove = (setKey: 'set1' | 'set2', fromIndex: number, toIndex: number) => {
-    // Use the new reorderPhotos function from the hook
-    if (supportsReorder && reorderPhotos) {
-      reorderPhotos(setKey, fromIndex, toIndex);
+      placement.takeOff(photoId);
     }
   };
 
@@ -828,7 +777,7 @@ function AppApi() {
   // single slider tick produces (optimistic state, then the persisted session)
   // both grids re-rendered all their slots.
   //
-  // The four wrapped in `useStableCallback` read live state — `session` for the
+  // Those wrapped in `useStableCallback` read live state — `session` for the
   // slot label, `selectedPhoto` for the close-on-delete — so a `useCallback`
   // keyed honestly on that state would change identity on exactly the renders
   // we are trying to skip, i.e. it would not memoize anything. The latest-ref
@@ -836,16 +785,8 @@ function AppApi() {
   // events, which is the wrapper's contract.
   const handlePhotoClickStable = useStableCallback(handlePhotoClick);
   const handlePhotoRemoveStable = useStableCallback(handlePhotoRemove);
-  const handlePhotoMoveStable = useStableCallback(handlePhotoMove);
   const handleAddToSetStable = useStableCallback(handleAddToSet);
   const handleInitialTurningPointDropStable = useStableCallback(handleInitialTurningPointDrop);
-  const handleCrossSetDropRejected = useCallback(() => setCrossSetHintOpen(true), []);
-  const handleCandidateDroppedStable = useStableCallback(
-    (setKey: 'set1' | 'set2', candidateId: string, slotIndex: number) => {
-      void handleCandidateDropped(setKey)(candidateId, slotIndex);
-    },
-  );
-
   /**
    * One frozen bundle of grid handlers per set key.
    * @returns the props `PhotoGridApi` needs for that set; identity-stable for
@@ -858,26 +799,20 @@ function AppApi() {
         handlePhotoUpdate(setKey, photoId, canvasState),
       onPhotoRemove: (photoId: string) => handlePhotoRemoveStable(setKey, photoId),
       onPhotoClick: (photo: ApiPhoto) => handlePhotoClickStable(photo, setKey),
-      onPhotoMove: (fromIndex: number, toIndex: number) => handlePhotoMoveStable(setKey, fromIndex, toIndex),
       onFilesDropped: (...files: Parameters<OnPhotoFiles>) => { void handleAddToSetStable(setKey, ...files); },
-      onCandidateDropped: (candidateId: string, slotIndex: number) =>
-        handleCandidateDroppedStable(setKey, candidateId, slotIndex),
-      onCandidateDroppedAtZero: (candidateId: string) =>
-        handleCandidateDroppedStable(setKey, candidateId, 0),
-      onCrossSetDropRejected: handleCrossSetDropRejected,
+      onPhotosDropped: (drop: SheetDrop) => { void dropOnSheet(setKey, drop); },
     }),
     [
       handlePhotoUpdate,
       handlePhotoRemoveStable,
       handlePhotoClickStable,
-      handlePhotoMoveStable,
       handleAddToSetStable,
-      handleCandidateDroppedStable,
-      handleCrossSetDropRejected,
+      dropOnSheet,
     ],
   );
   const set1Handlers = useMemo(() => makeSetHandlers('set1'), [makeSetHandlers]);
   const set2Handlers = useMemo(() => makeSetHandlers('set2'), [makeSetHandlers]);
+  const trackHandlers = useMemo(() => ({ set1: set1Handlers, set2: set2Handlers }), [set1Handlers, set2Handlers]);
 
   // Turning-point layout takes the (setKey, …) shape directly, so it only needs
   // the dispatchers stabilized — it fans them out per set itself.
@@ -916,35 +851,31 @@ function AppApi() {
   // `TP<N> - FP` so the print header stays coherent without a separate
   // edit. The placeholder `SP - TPX` does NOT trigger derivation — see
   // `deriveSet2FromSet1` for the contract.
-  const handleSet1TitleUpdate = async (title: string) => {
-    console.log('Set1 title updated to:', title);
-    const derivedSet2 = deriveSet2FromSet1(title);
-    if (derivedSet2 !== null) {
-      await updateSetTitles({ set1: title, set2: derivedSet2 });
-    } else {
-      await updateSetTitles({ set1: title });
-    }
+  const handleTitleChange = (setKey: 'set1' | 'set2', title: string) => {
+    const derivedSet2 = setKey === 'set1' ? deriveSet2FromSet1(title) : null;
+    void updateSetTitles({ [setKey]: title, ...(derivedSet2 !== null && { set2: derivedSet2 }) });
   };
 
   /**
    * Export button: read the map once more, then refuse, ask, or export right away.
-   * `accepted` = what the user has just agreed to print. The order of the steps is
-   * described in docs/CANDIDATE_PHOTOS.md, "PDF export".
+   * `contents` = the sheets on screen, or those of both kinds. `agreed` = the keys of what
+   * the user has just agreed to print, see `keysOfCheck`. The
+   * order of the steps is described in docs/CANDIDATE_PHOTOS.md, "PDF export".
    *
    * WHY the map first: with the map and the editor in two windows side by side, a
    * letter changed on the map was printed with its old value and the check saw
    * nothing wrong (review of 2026-12-29).
    */
-  const handleGeneratePDF = async (accepted: ExportConsent = {}) => {
+  const handleGeneratePDF = async (contents: PdfContents, agreed: ReadonlySet<string> = agreedNotes) => {
     if (!session || !sessionId) {
       console.error('No session available for PDF generation');
       return;
     }
     // Already exporting — ignore the click rather than queueing a second run. While
     // photos are being added, the line under the button says why nothing happens.
-    if (exportBusy || savingPhotos) return;
+    if (readingMap || pdfProgress !== null || savingPhotos) return;
 
-    givenConsent.current = accepted;
+    setFinishedPdf(null);
     setReadingMap(true);
     // Changes that come from here on were not on screen at the click, not even those of
     // the first sync after opening, which is not announced otherwise.
@@ -965,9 +896,13 @@ function AppApi() {
     // Another competition was opened, or this one closed, during the wait.
     if (!live || live.id !== currentCompetition?.id) return;
 
+    const kinds = kindsIn(contents);
+    const printed = kinds.map(kind => sessionShowing(live.session, kind, isPrecision));
     // Photos past the page's last cell would be missing from the PDF without a
-    // word. Refuse instead; the warning above the sheets says what to do.
-    if (findOverfilledSets(live.session, pickEffectiveLayout(layoutMode, live.session.layoutMode), isPrecision).length > 0) {
+    // word. Refuse instead; the warning above the sheets says what to do, so they are shown.
+    const overfilled = printed.find(of => findOverfilledSets(of, pickEffectiveLayout(layoutMode, of.layoutMode), isPrecision).length > 0);
+    if (overfilled) {
+      await updateSessionMode(overfilled.mode);
       setPdfError(t('pdf.error.overfilled'));
       reportPdfFailure('overfilled');
       return;
@@ -975,65 +910,80 @@ function AppApi() {
 
     // The map has changed what is printed, now or on the way back to this window. The
     // same button cannot confirm it: its click may have begun before the change.
-    if (mapChanges.isHeld()) {
+    const held = kinds.find(kind => mapChanges.isHeld(kind));
+    if (held) {
+      // The message with the button is above the sheets it is about.
+      await updateSessionMode(held);
       setHeldExports(n => n + 1);
       return;
     }
 
-    const input = labelsInputOf(live.session);
-    const labels = computeSheetLabels(input);
     // The user himself changed the sheets while the map was being read. Letters from the
     // map belong to the photo, so there the order is free, but a photo added here takes
     // what is left and shifts the letters of the others added here.
-    const { mode } = live.session;
-    if (mode !== session.mode || !samePrinted(printedSheetsOf(session, mode), printedSheetsOf(live.session, mode))) {
+    if ((contents !== 'all' && live.session.mode !== contents)
+      || kinds.some(kind => !samePrinted(printedSheetsOf(session, kind), printedSheetsOf(live.session, kind)))) {
       setPdfError(t('pdf.error.sheetsChanged'));
       return;
     }
 
-    // Asked whenever such a photo waits, also when a place on the sheet is free:
-    // taking one photo off is the natural first step after "it does not fit", and
-    // until the waiting one is placed the last photo is still printed as FP.
-    if (input.mode === 'turningpoint'
-      && questionedTurning(findWaitingTurningPhotos(live.session, isPrecision)).some(id => !accepted.waitingTurning?.includes(id))) {
-      setExportQuestion('waitingTurning');
-      return;
-    }
-    // Before the labels: the answer may be to put the photo on the sheet, which changes them.
-    if (input.mode === 'track'
-      && allWaitingTrack(findWaitingTrackPhotos(live.session, isPrecision)).some(p => !accepted.waitingTrack?.includes(p.id))) {
-      setExportQuestion('waitingTrack');
-      return;
-    }
-    const problems = findLabelProblems(input);
-    // Agreed to a list that is no longer the same: ask again with the new one.
-    if (problems && !sameLabelProblems(problems, accepted.labels ?? null)) {
-      setExportQuestion('labels');
+    // Asked whenever a photo waits, also when a place on the sheet is free: taking one
+    // photo off is the natural first step after "it does not fit", and until the waiting
+    // one is placed the last turning point is still printed as FP. The answer holds for
+    // what was shown; whatever the map has brought since is asked about again.
+    if (pdfChecksOf(live.session).some(({ kind, keys }) => kinds.includes(kind) && needsAnswer(keys, agreed))) {
+      setAskingBeforePdf(contents);
       return;
     }
     // An unreadable file must not stop the export, but old letters, or a turning point
     // that was added on the map and is missing here, must not pass in silence either.
     // Sheets without a photo from the map do not depend on it.
-    const sheets = isPrecision ? [input.set1] : [input.set1, input.set2];
-    setMapNotRead(!mapRead && sheets.some(set => set.photos.some(isMapPhoto)) ? input.mode : null);
-    await exportPdf(live.session, labels);
+    const sheets = printed.flatMap(({ sets }) => (isPrecision ? [sets.set1] : [sets.set1, sets.set2]));
+    await exportPdf(live.session, contents, sheets.map(set => set.photos.length), !mapRead && sheets.some(set => set.photos.some(isMapPhoto)));
   };
 
   /**
-   * Make and store the PDF of `session` with these labels. Only for
+   * A PDF was chosen. The kind that is not on screen is shown first, so that the user sees
+   * what is printed and the check speaks about the sheets he sees. A PDF with both kinds
+   * leaves the screen alone: one of them is always hidden, and the check names the kind.
+   */
+  const handleExportClick = async (kind: PdfContents) => {
+    if (exportBusy || savingPhotos) return;
+    if (kind === 'all' || session?.mode === kind) {
+      await handleGeneratePDF(kind);
+      return;
+    }
+    setPendingPdf(kind);
+    try {
+      await updateSessionMode(kind);
+    } finally {
+      // Another click on the mode won, or the switch failed: nobody waits for this PDF.
+      if (getLiveCompetition()?.session.mode !== kind) setPendingPdf(null);
+    }
+  };
+  useEffect(() => {
+    if (!pendingPdf || session?.mode !== pendingPdf) return;
+    setPendingPdf(null);
+    void handleGeneratePDF(pendingPdf);
+  // The switch of the mode is the trigger, as for `pendingTPSend` above.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.mode, pendingPdf]);
+
+  /**
+   * Make and store the PDF of `session` and say how it ended. `sheets` = numbers of photos
+   * on the printed sheets, for the statistics. Only for
    * `handleGeneratePDF`, which does the checks. The parameter hides the `session` of
    * the render on purpose: that one may be older.
    */
-  const exportPdf = async (session: ApiPhotoSession, labels: SheetLabels) => {
+  const exportPdf = async (session: ApiPhotoSession, contents: PdfContents, sheets: readonly number[], mapNotRead: boolean) => {
     // Seed a zero-total 'render' tick so the indicator appears immediately;
-    // `generatePDF` overwrites it with real counts on the first photo.
+    // the export overwrites it with real counts on the first photo.
     setPdfProgress({ phase: 'render', done: 0, total: 0 });
     const report = reportPdfExport({
-      mode: session.mode,
+      mode: contents,
       layout: pickEffectiveLayout(layoutMode, session.layoutMode),
       ratioId: currentRatio.id,
-      // Precision prints one sheet, whatever the second set still holds.
-      sheets: [session.sets.set1.photos.length, isPrecision ? 0 : session.sets.set2.photos.length],
+      sheets,
     });
     try {
       // Resolve via the pure helper so the precedence chain (context >
@@ -1042,30 +992,13 @@ function AppApi() {
       // can lag the context by one OPFS write window after the user toggles
       // (feedback 2026-04-26 #5).
       const effectiveLayout = pickEffectiveLayout(layoutMode, session.layoutMode);
-      const { set1WithLabels, set2WithLabels } = buildPdfSets({
-        isPrecision,
-        set1: session.sets.set1,
-        set2: session.sets.set2,
-        labels,
+      const name = await exportSheets(session, contents, {
+        competitionId: currentCompetition?.id, isPrecision, labelsInputOf,
+        aspectRatio: currentRatio.ratio, layoutMode: effectiveLayout, t, onProgress: setPdfProgress,
       });
-
-      await generatePDF(set1WithLabels, set2WithLabels, session.id, currentRatio.ratio, session.competition_name, effectiveLayout, t, session.mode, currentCompetition?.id, { onProgress: setPdfProgress });
       report.finished();
-
-      // Post-export prompt: offer to clean up unused candidate photos so the
-      // user doesn't accumulate them across competitions. ~3 MB per photo
-      // is a rough estimate.
-      // Snapshot the specific candidate ids so adding more candidates between
-      // dialog open and confirm doesn't sweep them away (PR #62 review IMP-4).
-      const leftovers = unusedAfterPdf(session, session.mode);
-      if (leftovers.length > 0) {
-        setCleanupCandidatesDialog({
-          count: leftovers.length,
-          sizeMB: Math.round(leftovers.length * 3),
-          ids: leftovers.map((p) => p.id),
-          printed: session.mode,
-        });
-      }
+      // No name = the user closed the "save as" window of Windows, so there is no PDF.
+      if (name) setFinishedPdf({ name, contents, mapNotRead });
     } catch (error) {
       // Surface to the user — previously this was a TODO ("Could add user
       // notification here") and a generatePDF render failure produced a
@@ -1100,45 +1033,6 @@ function AppApi() {
     }
   };
 
-  const handleCleanupCandidatesConfirm = async () => {
-    const dialog = cleanupCandidatesDialog;
-    if (!dialog || !deleteCandidates) return;
-    try {
-      // Targeted delete using the snapshot ids (PR #62 review IMP-4). The
-      // hook rethrows on OPFS partial failure so the dialog stays open and
-      // the user knows it didn't complete (PR #62 review CRIT-3 — previously
-      // `clearAllCandidates` swallowed failures internally, making the
-      // outer try/catch unreachable dead code).
-      // Asked again on the live session: while the dialog was open, a sync may have made
-      // one of them a photo of the other kind (2026-12-30).
-      const live = getLiveCompetition();
-      const unused = new Set(live ? unusedAfterPdf(live.session, dialog.printed).map(p => p.id) : []);
-      const result = await deleteCandidates(dialog.ids.filter(id => unused.has(id)));
-      reportLeftovers('delete', result.deleted);
-      setCleanupCandidatesDialog(null);
-      // PR #62 review I6: when every snapshot id was promoted to a slot
-      // between dialog-open and confirm, the dialog used to close with a
-      // silent success — the user believed 5 photos of storage were freed
-      // but 0 were. Surface the snapshot-drift via the same Snackbar so
-      // expectations match reality.
-      if (result.deleted === 0) {
-        setCleanupErrorToast(t('candidates.cleanup.allPromoted', { count: dialog.count }));
-      }
-    } catch (err) {
-      // PR #62 review IMP-5: replaced blocking `alert()` with a Snackbar
-      // consistent with the rest of the candidate-flow UX, and routed
-      // through `t()` so the message picks up the active locale rather than
-      // shipping an English exception message in the Czech UI.
-      console.error('handleCleanupCandidatesConfirm failed:', err);
-      const message = err instanceof Error ? err.message : t('candidates.cleanup.error');
-      setCleanupErrorToast(message);
-    }
-  };
-  const handleCleanupCandidatesDecline = () => {
-    if (cleanupCandidatesDialog) reportLeftovers('keep', cleanupCandidatesDialog.count);
-    setCleanupCandidatesDialog(null);
-  };
-
   // Helper: safely apply a setting to all photos with sane defaults
   // applySettingToAll now provided by hook for atomic updates across photos
 
@@ -1170,15 +1064,41 @@ function AppApi() {
 
   // Sets saved by an older version with more photos than their page can show.
   const overfilledSets = findOverfilledSets(session, layoutMode, isPrecision);
+  // On the page, or in the dialog while a photo is open. The dialog says itself what "Use on
+  // all" has done, and has the button there.
+  const undoMessage = (
+    <UndoMessage
+      news={exportBusy || (isEditing && bulkStep) ? null : undoControl.news}
+      onUndo={(stepId) => undoControl.run('undo', stepId)}
+      onRedo={(stepId) => undoControl.run('redo', stepId)}
+      onClose={undoControl.closeNews}
+      placedAll={placedAll}
+      mode={session.mode}
+      onShowSheets={(mode) => { void updateSessionMode(mode); }}
+    />
+  );
   const blockedMoves = blockedMapMoves(session, isPrecision);
-  // Named as on screen: turning-point sheets are "pages", track sheets "sets".
-  const setLabel = (setKey: 'set1' | 'set2'): string =>
-    session.mode === 'turningpoint'
-      ? t(setKey === 'set1' ? 'turningpoint.page1' : 'turningpoint.page2')
-      : t(`sets.${setKey}`);
+  const usesMapLetters = Boolean(sheetLabels?.usesMapLetters);
+  const setLabel = (setKey: 'set1' | 'set2'): string => t(`sets.${setKey}`);
+
+  // How many sheets each PDF has: an empty one is not printed.
+  const sheetsOf = (sets: ApiPhotoSession['sets'] | undefined): number =>
+    (isPrecision ? [sets?.set1] : [sets?.set1, sets?.set2]).filter(set => (set?.photos.length ?? 0) > 0).length;
+  const sheetsToPrint = {
+    track: sheetsOf(session.mode === 'track' ? session.sets : session.setsTrack),
+    turningpoint: sheetsOf(session.mode === 'turningpoint' ? session.sets : session.setsTurning),
+  };
+  // Why the PDF button does not work, or why the PDF will wait. Without any photo at all the
+  // page itself says how to begin.
+  const pdfNotice = mapChanges.changes.length > 0 ? t('mapChanges.pdfWaits')
+    : sheetsToPrint.track + sheetsToPrint.turningpoint === 0 ? (isEmpty ? null : t('pdf.noPhotos'))
+      : savingPhotos ? t('pdf.waitsForPhotos')
+        : null;
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: 4 }}>
+    <SelectionContext.Provider value={selection.forPhotos}>
+    {/* While selecting, the tools at the bottom must not cover the last photos. */}
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', pb: isPicking ? 22 : 4 }}>
       <ShellBar
         current="editor"
         // The name comes from the competitions index, the place the start page
@@ -1198,75 +1118,40 @@ function AppApi() {
         {t('app.title')}
       </Typography>
 
-      {/* Tools row: full width, directly under the bar, as on the map. */}
-      <Box
-        data-testid="tools-row"
-        sx={{
-          display: 'flex', flexWrap: 'wrap', alignItems: 'center',
-          columnGap: { xs: 2, md: 3 }, rowGap: 1,
-          px: { xs: 2, sm: 3 }, py: 1.25, bgcolor: 'background.paper', borderBottom: '1px solid #E2E8F0',
+      <EditorToolbar
+        photos={{ onFilesPicked: (files, refused) => { void handleAddCandidates(files, refused, 'import'); }, processing: savingPhotos }}
+        history={{ history, onUndo: () => undoControl.run('undo'), onRedo: () => undoControl.run('redo'), blocked: exportBusy || leavingTo !== null }}
+        mode={session.mode || 'track'}
+        onModeChange={(mode) => { void updateSessionMode(mode); }}
+        settings={{
+          portraitMax: getGridCapacity({ mode: session.mode, layoutMode: 'portrait' }, isPrecision),
+          onLayoutChange: (layout) => {
+            void updateLayoutMode(layout);
+            track('layout_changed', { layout });
+          },
+          labelsChoice: !isPrecision && session.mode === 'track',
+          labelsLockedTo: usesMapLetters ? getLabelingMode(discipline) : undefined,
         }}
-      >
-        {/* First, as on the map: loading files is where the work starts.
-            Import is always visible (mirrors map-corridors' "Select KML"
-            button) so the user has a click-or-drop entry point regardless of
-            grid state (feedback M., 2026-05-15). Shuffle stays track-only since
-            it's mode-specific. */}
-        <ToolGroup label={t('actions.title')} labelHidden>
-          <ImportPhotosControl
-            onFilesPicked={(files, refused) => { void handleAddCandidates(files, refused, 'import'); }}
-            processing={savingPhotos}
-          />
-          {session.mode === 'track' && (
-            <Button
-              onClick={handleShuffle}
-              disabled={
-                loading ||
-                !supportsShuffle ||
-                (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1)
-              }
-              variant="outlined"
-              size="small"
-              startIcon={<Shuffle />}
-              sx={{ fontSize: '0.75rem', px: 1.5, py: 0.5, minWidth: 'auto' }}
-            >
-              {t('actions.shuffle.name')}
-            </Button>
-          )}
-        </ToolGroup>
+        shuffle={session.mode === 'track' ? {
+          onClick: () => void handleShuffle(),
+          disabled: loading || !supportsShuffle || (session.sets.set1.photos.length <= 1 && session.sets.set2.photos.length <= 1),
+        } : undefined}
+        pdf={{
+          kind: session.mode === 'turningpoint' ? 'turningpoint' : 'track',
+          sheets: sheetsToPrint,
+          // Photos on their way to the sheet: without them the last turning point would be
+          // printed as FP in place of the one being added (2026-12-29).
+          disabled: savingPhotos,
+          preparing: readingMap ? 'readingMap' : pendingPdf ? 'switching' : null,
+          progress: pdfProgress,
+          notice: pdfNotice,
+          finished: finishedPdf,
+          onCloseFinished: () => setFinishedPdf(null),
+          onExport: (kind) => { void handleExportClick(kind); },
+        }}
+      />
 
-        <ToolGroup label={t('mode.title')}>
-          <ModeSelector currentMode={session.mode || 'track'} onModeChange={updateSessionMode} compact />
-        </ToolGroup>
-
-        {/* Portrait / landscape */}
-        <ToolGroup label={t('layout.title')} tour="layout">
-          <LayoutModeSelector
-            compact
-            portraitMax={getGridCapacity({ mode: session.mode, layoutMode: 'portrait' }, isPrecision)}
-            onModeChangeComplete={(newMode) => {
-              // Sync with session when layout mode changes
-              updateLayoutMode(newMode);
-              track('layout_changed', { layout: newMode });
-            }}
-          />
-        </ToolGroup>
-
-        <ToolGroup label={t('photoFormat.title')}>
-          <AspectRatioSelector compact />
-        </ToolGroup>
-
-        {/* Hidden for precision: rules mandate numbers, so there is no valid
-            alternative to expose. */}
-        {!isPrecision && (
-          <ToolGroup label={t('photoLabels.title')}>
-            <LabelingSelector compact lockedTo={sheetLabels?.usesMapLetters ? getLabelingMode(discipline) : undefined} />
-          </ToolGroup>
-        )}
-
-      </Box>
-
-      <Container maxWidth={false} sx={{ pt: 3, px: { xs: 2, sm: 3, md: 4, lg: 5 } }}>
+      <Container maxWidth={false} sx={{ pt: 2, px: { xs: 1.5, sm: 3 } }}>
         {isStorageLow && (
           <Alert severity="warning" sx={{ mb: 3 }}>
             {t('storage.warning', {
@@ -1363,28 +1248,40 @@ function AppApi() {
           </Alert>
         )}
 
-        {/* Candidate tray — slotless pool above the print layout. We render
-            it whenever EITHER candidates exist OR slots have photos. The
-            empty-state branch in CandidateTray itself shows a "drop more
-            here" dropzone — the only entry point for adding files once all
-            slots are full (otherwise the user gets stuck on a maxed-out
-            grid with no dropzone, first dev test 2026-05-12). Stays hidden
-            only on the truly-fresh empty state (no slots, no candidates)
-            so the initial DropZone hero remains unobstructed. */}
-        {(candidatePhotos.length > 0 || stats.totalPhotos > 0) && (
-          <Box data-tour="tray">
+        {photosOnMap.length > 0 && (
+          <MapPhotosLine photoIds={photosOnMap} onGoToMap={() => handleNavigate('map')} leaving={leavingTo !== null} />
+        )}
+
+        {isEmpty && (
+          <EmptyEditorStart onFiles={(files, refused) => { void handleAddCandidates(files, refused, 'import'); }} processing={savingPhotos} />
+        )}
+
+        {/* The tray is there whenever there is any photo: without photos of its own it is a
+            place to put one off the sheet, and the way in for files once the sheets are
+            full. On a computer it stays under the bar, with a scrollbar of its own: with
+            many photos the sheets were below the fold, and a photo could not be dragged
+            there without scrolling past the first one (2026-12-31). */}
+        {!isEmpty && (
+          <Box data-tour="tray" sx={{ zIndex: 'mobileStepper', '@media (min-width: 900px) and (min-height: 700px)': { position: 'sticky', top: 57 } }}>
           <CandidateTray
             photos={candidatePhotos}
             onAddFiles={(files, refused) => { void handleAddCandidates(files, refused, 'tray'); }}
             onPhotoClick={handleCandidateClick}
             onSetFlag={(photoId, flag) => { if (setCandidateFlag) void setCandidateFlag(photoId, flag); }}
-            onDelete={(photoId) => { if (removeCandidate) void removeCandidate(photoId); }}
-            onSendToSet={handleSendCandidateToSet}
-            // Track mode only — in turning-point mode set1/set2 ARE the TP photos,
-            // so the extra button would be redundant (CandidateTray hides it when
-            // onSendToTP is undefined).
-            onSendToTP={session?.mode === 'turningpoint' ? undefined : handleSendCandidateToTP}
-            onSlotDroppedIn={handleSlotDroppedToTray}
+            onDelete={(photoId) => {
+              const photoIds = placement.unplacedToDelete(photoId);
+              void (photoIds.length > 1 ? deleteCandidates(photoIds) : removeCandidate(photoId));
+            }}
+            onSendToSet={(photoId, setKey) => { void placement.toSheet([photoId], setKey); }}
+            mode={session.mode}
+            onSendToOtherKind={(photoId) => { void placement.toOtherKind([photoId]); }}
+            onPlaceAll={handlePlaceAll}
+            waitingForOtherKind={candidatePhotos.length - trayWithoutOtherKind(session, session.mode).length}
+            onDeleteAll={(photoIds) => { void deleteCandidates(photoIds); }}
+            onAskingDeleteAll={setAskingDeleteAll}
+            canPlaceAll={canPlaceFromTray(session, isPrecision)}
+            onSheetPhotosDropped={(photoIds) => { void takeOffSheets(photoIds); }}
+            onStartSelecting={selection.start}
             hideSet2={isPrecision}
             // Tri-state for the thumbnail tier: a handle = read/persist thumbs
             // in `photos/thumbs`; null = resolution failed, generate in memory
@@ -1399,6 +1296,7 @@ function AppApi() {
         {removedPhotos.length > 0 && <RemovedMapPhotosLine photos={removedPhotos} onReturn={returnRemovedMapPhotos} />}
 
         {/* Conditional Layout based on mode */}
+        <Box data-tour="sheets">
         {session?.mode === 'turningpoint' ? (
           <TurningPointLayout
             set1={session.sets.set1}
@@ -1412,308 +1310,23 @@ function AppApi() {
             onPhotoClick={handlePhotoClickStable}
             onPhotoUpdate={handlePhotoUpdate}
             onPhotoRemove={handlePhotoRemoveStable}
-            onPhotoMove={handlePhotoMoveStable}
-            onCandidateDropped={handleCandidateDroppedStable}
+            onPhotosDropped={dropOnSheet}
             onAddPlaceholder={handleTurningPointAddPlaceholder}
             totalPhotoCount={stats.set1Photos + stats.set2Photos}
             isPrecision={isPrecision}
           />
         ) : (
-          /* Track Mode - Responsive Layout */
-          (() => {
-            // Determine if we should show side-by-side layout
-            const shouldShowSideBySide = isLargeScreen && layoutMode === 'portrait';
-
-            // Grid shape per set, so a set holding 10 photos in landscape
-            // renders 5×2 exactly as the PDF prints it (see gridShapeFor).
-            const set1Grid = gridShapeFor(session?.sets.set1.photos.length ?? 0, layoutMode);
-            const set2Grid = gridShapeFor(session?.sets.set2.photos.length ?? 0, layoutMode);
-
-            // Create reusable set components
-            const Set1Component = (
-              <Box sx={{ width: '100%' }}>
-                {stats.set1Photos === 0 ? (
-                  /* Empty Set 1 - Show Grid-Sized DropZone */
-                  <Paper elevation={3} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'primary.light', height: '100%' }}>
-                    <Box sx={{ p: 4, pb: 2 }}>
-                      <Typography variant="h4" color="primary" sx={{ fontWeight: 600, mb: 4, textAlign: 'center' }}>
-                        {t('sets.set1')}
-                      </Typography>
-                    </Box>
-                    <GridSizedDropZone
-                      onFilesDropped={set1Handlers.onFilesDropped}
-                      // Cap follows the layout, for precision too. The old
-                      // precision-track exception advertised 10 in landscape on
-                      // the strength of an auto-flip to portrait that was
-                      // removed with feedback 2026-05-12 ("layout choice is now
-                      // fully manual") — leaving the dropzone promising a slot
-                      // the router would send to the candidate tray instead.
-                      maxPhotos={layoutMode === 'portrait' ? 10 : 9}
-                      loading={loading}
-                      processing={savingPhotos}
-                      error={error}
-                      setKey="set1"
-                      onCandidateDropped={set1Handlers.onCandidateDroppedAtZero}
-                      onCrossSetDropRejected={handleCrossSetDropRejected}
-                    />
-                  </Paper>
-                ) : (
-                  /* Set 1 has photos - Show normal grid */
-                  session && (
-                    <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-                      <Box sx={{ mb: 4 }}>
-                        <EditableHeading
-                          value={session.sets.set1.title}
-                          defaultValue={t('sets.set1')}
-                          onChange={handleSet1TitleUpdate}
-                          variant="h4"
-                          color="primary"
-                        />
-                      </Box>
-                      <PhotoGridApi
-                        photoSet={session.sets.set1}
-                        setKey="set1"
-                        onPhotoUpdate={set1Handlers.onPhotoUpdate}
-                        onPhotoRemove={set1Handlers.onPhotoRemove}
-                        onPhotoClick={set1Handlers.onPhotoClick}
-                        onPhotoMove={set1Handlers.onPhotoMove}
-                        onFilesDropped={set1Handlers.onFilesDropped}
-                        onCandidateDropped={set1Handlers.onCandidateDropped}
-                        onCrossSetDropRejected={handleCrossSetDropRejected}
-                        // Render every photo the set actually holds. A set can
-                        // legitimately carry 10 in landscape (a full portrait
-                        // set switched over), and the PDF prints all 10 as
-                        // 5×2 — so a fixed 3×3 here hid the 10th photo on screen
-                        // right up until it appeared on the printed sheet.
-                        labels={sheetLabels?.set1 ?? []}
-                        labelMode="track"
-                        slotsOverride={set1Grid.slots}
-                        columnsOverride={set1Grid.columns}
-                      />
-                    </Paper>
-                  )
-                )}
-              </Box>
-            );
-
-            const Set2Component = (
-              <Box sx={{ width: '100%' }}>
-                {stats.set2Photos === 0 ? (
-                  /* Empty Set 2 - Show Grid-Sized DropZone */
-                  <Paper elevation={3} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'primary.light', height: '100%' }}>
-                    <Box sx={{ p: 4, pb: 2 }}>
-                      <Typography variant="h4" color="primary" sx={{ fontWeight: 600, mb: 4, textAlign: 'center' }}>
-                        {t('sets.set2')}
-                      </Typography>
-                    </Box>
-                    <GridSizedDropZone
-                      onFilesDropped={set2Handlers.onFilesDropped}
-                      maxPhotos={layoutMode === 'portrait' ? 10 : 9}
-                      loading={loading}
-                      processing={savingPhotos}
-                      error={error}
-                      setKey="set2"
-                      onCandidateDropped={set2Handlers.onCandidateDroppedAtZero}
-                      onCrossSetDropRejected={handleCrossSetDropRejected}
-                    />
-                  </Paper>
-                ) : (
-                  /* Set 2 has photos - Show normal grid */
-                  session && (
-                    <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-                      <Box sx={{ mb: 4 }}>
-                        <EditableHeading
-                          value={session.sets.set2.title}
-                          defaultValue={t('sets.set2')}
-                          onChange={(title) => updateSetTitle('set2', title)}
-                          variant="h4"
-                          color="primary"
-                        />
-                      </Box>
-                      <PhotoGridApi
-                        photoSet={session.sets.set2}
-                        setKey="set2"
-                        onPhotoUpdate={set2Handlers.onPhotoUpdate}
-                        onPhotoRemove={set2Handlers.onPhotoRemove}
-                        onPhotoClick={set2Handlers.onPhotoClick}
-                        onPhotoMove={set2Handlers.onPhotoMove}
-                        onFilesDropped={set2Handlers.onFilesDropped}
-                        onCandidateDropped={set2Handlers.onCandidateDropped}
-                        onCrossSetDropRejected={handleCrossSetDropRejected}
-                        labels={sheetLabels?.set2 ?? []}
-                        labelMode="track"
-                        slotsOverride={set2Grid.slots}
-                        columnsOverride={set2Grid.columns}
-                      />
-                    </Paper>
-                  )
-                )}
-              </Box>
-            );
-
-            // Precision track mode: single-set layout (no Set 2). The
-            // "Add 10th photo" affordance was removed with the auto-flip
-            // (first dev-test feedback 2026-05-12) — overflow now lands in
-            // the candidate tray, and users flip to portrait themselves
-            // when they want a 10-slot layout.
-            if (isPrecision) {
-              return (
-                <Box sx={{ mb: 6 }}>
-                  {Set1Component}
-                </Box>
-              );
-            }
-
-            // Render based on layout mode
-            if (shouldShowSideBySide) {
-              // Side-by-side layout for large screens in portrait mode
-              return (
-                <Box sx={{
-                  display: 'flex',
-                  gap: 2, // Reduced gap from 3 to 2
-                  mb: 6,
-                  alignItems: 'flex-start'
-                }}>
-                  {/* Set 1 - Left Side */}
-                  <Box sx={{ flex: 1 }}>
-                    {Set1Component}
-                  </Box>
-
-                  {/* Set 2 - Right Side */}
-                  <Box sx={{ flex: 1 }}>
-                    {Set2Component}
-                  </Box>
-                </Box>
-              );
-            } else {
-              // Stacked layout for small screens or landscape mode
-              return (
-                <>
-                  {/* Set 1 Section */}
-                  <Box sx={{ mb: 6 }}>
-                    {Set1Component}
-                  </Box>
-
-                  {/* Removed horizontal divider for cleaner look */}
-
-                  {/* Set 2 Section */}
-                  <Box sx={{ mb: 6 }}>
-                    {Set2Component}
-                  </Box>
-                </>
-              );
-            }
-          })()
+          <TrackLayout
+            sets={session.sets}
+            handlers={trackHandlers}
+            onTitleChange={handleTitleChange}
+            labels={sheetLabels}
+            isPrecision={isPrecision}
+            loading={loading}
+            processing={savingPhotos}
+            error={error}
+          />
         )}
-
-        {/* Action Buttons - Centered and Prominent */}
-        <Paper elevation={1} sx={{ p: 4, mb: 4, borderRadius: 3 }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <Box sx={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap' }}>
-            {/* The "Reset session" control was removed 2026-07-28. It was gated on
-                `sessionHookResult.resetSession`, which `useCompetitionSystem` has
-                never returned — only the two now-deleted legacy hooks defined it —
-                so it rendered permanently disabled and could not be clicked. If the
-                feature is wanted, it needs implementing on the competition system
-                first (deciding what "reset" means when a competition, not a session,
-                is the unit of work); re-adding the button alone brings back dead
-                chrome. */}
-            <Button
-              variant="contained"
-              color="success"
-              startIcon={<PictureAsPdf />}
-              onClick={() => void handleGeneratePDF()}
-              // Photos on their way to the sheet: without them the last turning point
-              // would be printed as FP in place of the one being added (2026-12-29).
-              disabled={stats.totalPhotos === 0 || exportBusy || savingPhotos}
-              size="large"
-              data-tour="export"
-              sx={{
-                py: 1.5,
-                px: 4,
-                fontSize: '1.1rem',
-                minWidth: 180,
-                fontWeight: 600,
-                boxShadow: stats.totalPhotos > 0 ? 4 : 1,
-                '&:hover': { boxShadow: 6 }
-              }}
-            >
-              {t('actions.generatePdf')}
-            </Button>
-          </Box>
-
-          {mapChanges.changes.length > 0 && !readingMap && (
-            <Typography variant="caption" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-              {t('mapChanges.pdfWaits')}
-            </Typography>
-          )}
-
-          {savingPhotos && stats.totalPhotos > 0 && !exportBusy && (
-            <Typography variant="caption" role="status" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-              {t('pdf.waitsForPhotos')}
-            </Typography>
-          )}
-
-          {readingMap && (
-            <Box sx={{ width: '100%', maxWidth: 360 }} role="status">
-              <LinearProgress sx={{ height: 6, borderRadius: 3 }} />
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', color: 'text.secondary' }}>
-                {t('pdf.progress.readingMap')}
-              </Typography>
-            </Box>
-          )}
-
-          {/* Export progress. Only rendered while an export runs. The bar is
-              indeterminate until `generatePDF` reports a real photo total —
-              the seeded first tick has total 0, and a determinate bar at 0 %
-              reads as "stuck" rather than "starting". */}
-          {pdfProgress && (
-            <Box sx={{ width: '100%', maxWidth: 360 }} data-testid="pdf-progress">
-              <LinearProgress
-                variant={pdfProgress.total > 0 ? 'determinate' : 'indeterminate'}
-                value={pdfProgress.total > 0 ? (pdfProgress.done / pdfProgress.total) * 100 : 0}
-                sx={{ height: 6, borderRadius: 3 }}
-              />
-              <Typography variant="caption" sx={{ display: 'block', mt: 1, textAlign: 'center', color: 'text.secondary' }}>
-                {pdfProgress.phase === 'render'
-                  ? t('pdf.progress.rendering', { done: pdfProgress.done, total: pdfProgress.total })
-                  : pdfProgress.phase === 'compose'
-                    ? t('pdf.progress.composing')
-                    : t('pdf.progress.saving')}
-              </Typography>
-            </Box>
-          )}
-          </Box>
-        </Paper>
-
-        {/* Welcome Instructions - present but hidden by default for cleaner UX */}
-        <Box sx={{ display: SHOW_WELCOME_INSTRUCTIONS ? 'block' : 'none' }}>
-          <Alert
-            severity="info"
-            sx={{
-              p: 4,
-              mb: 4,
-              borderRadius: 3,
-              border: '1px solid',
-              borderColor: 'info.light'
-            }}
-          >
-            <Typography variant="h5" component="h3" sx={{ mb: 3, color: 'info.main', fontWeight: 600 }}>
-              {t('session.instructions.title')}
-            </Typography>
-            <Typography variant="h6" sx={{ mb: 2, color: 'info.dark', fontWeight: 500 }}>
-              {t('session.instructions.subtitle')}
-            </Typography>
-            <Box component="ul" sx={{ m: 0, pl: 3, fontSize: '1.1rem', '& li': { mb: 1.5, color: 'info.dark' } }}>
-              <li>{t('session.instructions.step1')}</li>
-              <li>{t('session.instructions.step2')}</li>
-              <li>{t('session.instructions.step3')}</li>
-              <li>{t('session.instructions.step4')}</li>
-            </Box>
-            <Typography variant="body1" sx={{ mt: 2, color: 'info.dark', fontStyle: 'italic' }}>
-              {t('session.instructions.tips')}
-            </Typography>
-          </Alert>
         </Box>
       </Container>
 
@@ -1729,7 +1342,7 @@ function AppApi() {
       </Box>
 
       {/* On a phone it would lie under the messages at the bottom. */}
-      <TourOffer open={tourOffer && !(importReport || pdfError || fullSheet || crossSetHintOpen || cleanupErrorToast)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
+      <TourOffer open={tourOffer && !(importReport || pdfError || placement.refusal || isPicking || undoControl.news)} locale={locale} onStart={() => startTour('auto')} onClose={() => setTourOffer(false)} />
 
       {/* Photo Editor Modal */}
       <Modal
@@ -1745,20 +1358,17 @@ function AppApi() {
         }}
       >
         <Fade in={!!selectedPhoto}>
+          {/* Nearly the whole window: the photo gets whatever the controls leave. On a phone, or in
+              a window as low as one, all of it. */}
           <Box sx={{
             position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            width: { xs: '95vw', sm: '90vw', md: '90vw', lg: '85vw' },
-            maxWidth: '1400px',
-            maxHeight: '98vh', // Even taller modal - utilizing saved header space
+            inset: { xs: 0, sm: 16 },
+            '@media (max-height: 520px)': { inset: 0, borderRadius: 0 },
             bgcolor: 'background.paper',
-            borderRadius: 3,
+            borderRadius: { xs: 0, sm: 2 },
             boxShadow: 24,
             overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
+            outline: 'none', // It takes the focus when it opens; a frame around the whole window says nothing.
           }}>
             {selectedPhoto && (
               /* No `key` on purpose: keying by photo id would remount
@@ -1779,11 +1389,17 @@ function AppApi() {
                 onStartTour={startEditorTour}
                 applySettingToAll={supportsApplyToAll ? applySettingToAll : undefined}
                 applyLabelPositionToAll={supportsApplyLabelPositionToAll ? applyLabelPositionToAll : undefined}
+                photosOnSheets={photosOnSheets}
+                bulkStep={bulkStep}
+                message={undoMessage}
               />
             )}
           </Box>
         </Fade>
       </Modal>
+
+      <MessageStack>
+      {!isEditing && undoMessage}
 
       {importReport && (
         <PhotoImportMessage
@@ -1807,47 +1423,8 @@ function AppApi() {
         </Alert>
       </Snackbar>
 
-      {/* Stays until closed: whoever prints this PDF has to know. */}
-      {mapNotRead && (
-        <Snackbar open anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-          <Alert severity="warning" variant="filled" onClose={() => setMapNotRead(null)} sx={{ maxWidth: 560 }}>
-            {t(mapNotRead === 'turningpoint' ? 'pdf.mapNotReadTurning' : 'pdf.mapNotRead')}
-          </Alert>
-        </Snackbar>
-      )}
-
-      {/* The button under a candidate named a sheet with no free cell. */}
-      <Snackbar
-        open={fullSheet !== null}
-        autoHideDuration={14000}
-        onClose={(_event, reason) => { if (reason !== 'clickaway') setFullSheet(null); }}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert severity="info" variant="filled" onClose={() => setFullSheet(null)} sx={{ maxWidth: 560 }} data-testid="sheet-full">
-          {fullSheet && t('candidates.sheetFull', { sheet: setLabel(fullSheet) })}
-        </Alert>
-      </Snackbar>
-
-      {/* Hint when the user tries an unsupported cross-set slot drag (PR #62
-          review I4). The two-step via the tray works; this just tells them. */}
-      <Snackbar
-        open={crossSetHintOpen}
-        autoHideDuration={5000}
-        onClose={() => setCrossSetHintOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={t('candidates.crossSetHint')}
-      />
-
-      {/* Cleanup-dialog failure surface (PR #62 review IMP-5). Replaces a
-          blocking `alert()`; consistent with the `crossSetHint`
-          snackbars elsewhere in this view. */}
-      <Snackbar
-        open={Boolean(cleanupErrorToast)}
-        autoHideDuration={8000}
-        onClose={() => setCleanupErrorToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={cleanupErrorToast ?? ''}
-      />
+      {/* A button named sheets with no free cell, or ones the photo is on already. */}
+      <RefusalMessage refusal={placement.refusal} onClose={placement.closeRefusal} />
 
       {/* Clipboard-paste failure surface — partial reads (some files rejected
           server-side for ext/size/symlinks), empty clipboards, IPC failures.
@@ -1860,6 +1437,18 @@ function AppApi() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={pasteError ?? ''}
       />
+
+      {isPicking && (
+        <SelectionBar
+          tools={placement.tools}
+          mode={session.mode}
+          isPrecision={isPrecision}
+          actions={placement.forSelected}
+          onClose={endSelecting}
+          escapeCloses={!isEditing && !askingBeforePdf && !savingToFile && heldExit === null}
+        />
+      )}
+      </MessageStack>
 
       {savingToFile && currentCompetition && (
         <SaveProjectDialog
@@ -1888,78 +1477,25 @@ function AppApi() {
         />
       )}
 
-      {exportQuestion === 'labels' && labelProblems && (
-        <LabelCheckDialog
-          problems={labelProblems}
+      {askingBeforePdf && (
+        <PdfCheckDialog
+          parts={askedChecks}
           sheetName={setLabel}
-          onBack={() => setExportQuestion(null)}
+          onClose={() => setAskingBeforePdf(null)}
+          onFix={() => {
+            const { kind, place } = whereToFix(askedChecks, session.mode);
+            setAskingBeforePdf(null);
+            void updateSessionMode(kind).then(() => showPlaceToFix(place));
+          }}
           onExport={() => {
-            setExportQuestion(null);
-            void handleGeneratePDF({ ...givenConsent.current, labels: labelProblems });
+            setAskingBeforePdf(null);
+            const notes = agreeToNotes(askedChecks.flatMap(({ keys }) => keys.notes));
+            void handleGeneratePDF(askingBeforePdf, new Set([...notes, ...askedChecks.flatMap(({ keys }) => keys.warnings)]));
           }}
         />
       )}
-
-      {exportQuestion === 'waitingTurning' && (
-        <WaitingTurningDialog
-          waiting={waitingTurningIds.length}
-          onTrackSheets={waitingTurning?.onTrackSheets.length ?? 0}
-          removed={waitingTurning?.removed.length ?? 0}
-          unreadable={waitingTurning?.unreadable.map(p => p.filename) ?? []}
-          unmarked={unmarkedTurning}
-          onBack={() => setExportQuestion(null)}
-          onExport={() => {
-            setExportQuestion(null);
-            void handleGeneratePDF({ waitingTurning: questionedTurningIds });
-          }}
-        />
-      )}
-
-      {exportQuestion === 'waitingTrack' && waitingTrack && (
-        <WaitingTrackDialog
-          waiting={waitingTrack}
-          onBack={() => setExportQuestion(null)}
-          onExport={() => {
-            setExportQuestion(null);
-            void handleGeneratePDF({ waitingTrack: allWaitingTrack(waitingTrack).map(p => p.id) });
-          }}
-        />
-      )}
-
-      {/* Post-export candidate cleanup dialog */}
-      <Dialog
-        open={Boolean(cleanupCandidatesDialog)}
-        onClose={handleCleanupCandidatesDecline}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>{t('candidates.cleanup.title')}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {cleanupCandidatesDialog && t('candidates.cleanup.message', {
-              count: cleanupCandidatesDialog.count,
-              size: cleanupCandidatesDialog.sizeMB,
-            })}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCleanupCandidatesDecline} startIcon={<PhotoLibrary />}>
-            {t('candidates.cleanup.keep')}
-          </Button>
-          <Button
-            onClick={handleCleanupCandidatesConfirm}
-            color="error"
-            variant="contained"
-            startIcon={<DeleteOutlined />}
-            disabled={loading}
-          >
-            {cleanupCandidatesDialog
-              ? t('candidates.cleanup.delete', { count: cleanupCandidatesDialog.count })
-              : t('candidates.cleanup.delete', { count: 0 })}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
+    </SelectionContext.Provider>
   );
 }
 

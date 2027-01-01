@@ -91,7 +91,7 @@
     "configLost": "Soubor s nastavením byl poškozený a nešel obnovit. Mapové klíče prosím zadejte znovu v menu Nastavení. Poškozený soubor jsme uložili jako {{file}}."
   },
   "discipline": {
-    "precision": "Precision",
+    "precision": "Přesné létání",
     "rally": "Rally"
   },
   "measuring": {
