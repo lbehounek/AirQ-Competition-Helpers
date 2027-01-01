@@ -11,8 +11,8 @@ type Props = Parameters<typeof MapTools>[0]
 const STYLES = MAP_STYLES.filter(({ id }) => id.startsWith('mapy'))
 
 /** The tools in a row where only `level` steps down the list make them fit. */
-function openTools(level: number, more: Partial<Props> = {}) {
-  let given = 0
+function openTools(atFirst: number, more: Partial<Props> = {}) {
+  let given = 0, level = atFirst, width = 0
   // jsdom has no widths: the row is too long until enough of it has been given up.
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
     return this.dataset.testid === 'map-tools' && given++ < level ? 2000 : 0
@@ -20,7 +20,7 @@ function openTools(level: number, more: Partial<Props> = {}) {
   const watchers = new Set<() => void>()
   vi.stubGlobal('ResizeObserver', class {
     tell: () => void
-    constructor(onSize: (entries: object[]) => void) { this.tell = () => onSize([{ contentRect: { width: 0 } }]) }
+    constructor(onSize: (entries: object[]) => void) { this.tell = () => onSize([{ contentRect: { width } }]) }
     observe() { watchers.add(this.tell) }
     unobserve() {}
     disconnect() { watchers.delete(this.tell) }
@@ -35,7 +35,9 @@ function openTools(level: number, more: Partial<Props> = {}) {
   const page = (now: Props) => <I18nProvider><MapTools {...now} /></I18nProvider>
   const { rerender } = render(page(props))
   beforePainting()
-  return { calls, change: (next: Partial<Props>) => { rerender(page({ ...props, ...next })); beforePainting() } }
+  /** Another width, in which another level fits. */
+  const turn = (next: number) => { given = 0; level = next; width += 1; beforePainting() }
+  return { calls, turn, change: (next: Partial<Props>) => { rerender(page({ ...props, ...next })); beforePainting() } }
 }
 const row = () => within(screen.getByTestId('map-tools'))
 const openMore = () => { fireEvent.click(screen.getByTestId('more-button')); return within(screen.getByRole('dialog', { name: 'Více' })) }
@@ -72,6 +74,34 @@ describe('the tools of the map', () => {
     expect(calls.onUse1NmAfterSpChange).toHaveBeenCalledWith(true)
     fireEvent.click(more.getByRole('button', { name: 'Znak' }))
     expect(calls.onPlace).toHaveBeenCalledWith('sign')
+  })
+
+  // 2027-01-01: for the first step of the measuring there is nothing in "More", so a turned phone closed it.
+  it('in an open "More" stay there when the phone is turned, until all of them fit in the row', async () => {
+    const { turn } = openTools(GIVEN_UP.length - 1)
+    openMore()
+    const sheet = screen.getByTestId('more-tools')
+    turn(GIVEN_UP.indexOf('results') + 1)
+    expect(screen.getByTestId('more-tools')).toBe(sheet)
+    expect(within(sheet).getByRole('button', { name: 'Tisk mapy' })).toBeVisible()
+    expect(within(sheet).queryByRole('button', { name: 'Znak' })).toBeNull()
+    turn(0)
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByTestId('more-button')).toBeNull()
+  })
+
+  it('keep the focus on "More" when the phone is turned', () => {
+    const { turn } = openTools(GIVEN_UP.length - 1)
+    screen.getByTestId('more-button').focus()
+    turn(GIVEN_UP.indexOf('results') + 1)
+    expect(screen.getByTestId('more-button')).toHaveFocus()
+  })
+
+  // 2027-01-01: on the 280 px of a folded phone the button was cut by up to 18 px.
+  it('leave even the word "More" out at last, for the eyes only', () => {
+    openTools(GIVEN_UP.length)
+    expect(screen.getByTestId('more-button')).toHaveTextContent('')
+    expect(screen.getByRole('button', { name: 'Více' })).toBe(screen.getByTestId('more-button'))
   })
 
   it('that take long show it in "More", which closes when they are done', async () => {

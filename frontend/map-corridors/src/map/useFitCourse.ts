@@ -6,7 +6,7 @@ import { roomOf, watchCovers, type Room } from './mapRoom'
 
 /** Room around the course for the names of its points, which are centred on them. */
 const EDGE = { x: 40, y: 28 }
-/** At the bottom the logo of the map maker and the credits lie in the corners, 34 px high; a pin ended up under them. */
+/** At the bottom at least this much, also where there is too little room to keep clear of the logo and the credits (mapRoom.ts). */
 const BOTTOM_EDGE = 48
 /** One point alone, or photos of one place, are shown from this near. */
 const NEAREST = 18
@@ -95,7 +95,7 @@ export function useFitCourse({ mapRef, isMapLoaded, course, draft, photos }: {
     const onMoveStart = (event: { originalEvent?: unknown }) => { if (event.originalEvent) letGo() }
     map.on('resize', again)
     map.on('movestart', onMoveStart as never)
-    const stopWatching = watchCovers(map.getContainer(), again)
+    const stopWatching = watchCovers(map.getContainer(), again, () => {})
     return () => {
       cancelAnimationFrame(frame)
       map.off('resize', again)

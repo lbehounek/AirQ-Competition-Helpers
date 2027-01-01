@@ -28,20 +28,31 @@ export interface ToolGroup { id: string; title: string; tools: readonly MoreTool
  * a computer a window under the button. They used to be at the far end of a row that scrolled
  * sideways, two or three swipes away (2026-12-31).
  */
-export function MoreTools({ groups, hasResults }: { groups: readonly ToolGroup[]; /** The finished outputs are in here, which the tour speaks about. */ hasResults: boolean }) {
+export function MoreTools({ groups, measured = groups, hasResults, isWordless }: {
+  /** What is in it; nothing when all of the tools are in the row. */
+  groups: readonly ToolGroup[]
+  /** What would be in it while the row is being measured. Only the button follows it, which is a part of the row. */
+  measured?: readonly ToolGroup[]
+  /** The finished outputs are in here, which the tour speaks about. */
+  hasResults: boolean
+  /** Not even the word on the button has room. */
+  isWordless: boolean
+}) {
   const { t } = useI18n()
   const isSmall = useSmallScreen()
   const title = useId()
   const button = useRef<HTMLButtonElement>(null)
   const [isOpen, setOpen] = useState(false)
   const close = () => setOpen(false)
-  const busy = groups.flatMap(({ tools }) => tools).find(({ isBusy }) => isBusy)
-  const isBusy = busy !== undefined, [wasBusy, setWasBusy] = useState(isBusy)
+  const busy = busyIn(measured), name = busy ? busy.label : t('app.more.title')
+  const isBusy = busyIn(groups) !== undefined, [wasBusy, setWasBusy] = useState(isBusy)
   if (isBusy !== wasBusy) {
     setWasBusy(isBusy)
     // What it has to say is in a message under the sheet, or in a window of the system.
     if (!isBusy) setOpen(false)
   }
+  // A wider window has taken everything back into the row.
+  if (isOpen && groups.length === 0) setOpen(false)
 
   const content = (
     <Box sx={{ pb: 'max(8px, env(safe-area-inset-bottom))' }}>
@@ -60,15 +71,16 @@ export function MoreTools({ groups, hasResults }: { groups: readonly ToolGroup[]
   const paper = { role: 'dialog', 'aria-labelledby': title, 'data-testid': 'more-tools' }
   return (
     <>
-      <Button
-        {...TOOL_BUTTON} ref={button} aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(true)} data-testid="more-button"
+      {/* Hidden and not gone for a step of the measuring, or it would lose the focus, and the sheet could not give it back. */}
+      {(groups.length > 0 || measured.length > 0) && <Button
+        {...TOOL_BUTTON} ref={button} aria-label={name} title={isWordless ? name : undefined} aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(true)} data-testid="more-button"
         // The outputs are behind it, so the step of the tour about them points here.
         {...(hasResults && { 'data-tour': 'results' })}
         startIcon={busy ? <CircularProgress size={18} color="inherit" /> : <MoreHoriz />}
-        sx={{ ...TOOL_BUTTON.sx, ...(hasResults && { ml: 'auto' }) }}
+        sx={{ ...TOOL_BUTTON.sx, ...(hasResults && { ml: 'auto' }), ...(measured.length === 0 && { display: 'none' }), ...(isWordless && { minWidth: TOUCH_PX, '& .MuiButton-startIcon.MuiButton-startIcon': { m: 0 } }) }}
       >
-        {busy ? busy.label : t('app.more.title')}
-      </Button>
+        {!isWordless && name}
+      </Button>}
       {isSmall ? (
         <Drawer anchor="bottom" open={isOpen} onClose={close} slotProps={{ paper: { ...paper, sx: { maxHeight: '88dvh', borderRadius: '16px 16px 0 0' } } as object }}>{content}</Drawer>
       ) : (
@@ -83,6 +95,9 @@ export function MoreTools({ groups, hasResults }: { groups: readonly ToolGroup[]
     </>
   )
 }
+
+/** The tool that is working now. */
+const busyIn = (groups: readonly ToolGroup[]): MoreTool | undefined => groups.flatMap(({ tools }) => tools).find(({ isBusy }) => isBusy)
 
 /** A row as high as a finger needs, with its icon, its whole name and what holds now. */
 function ToolRow({ tool: { icon, label, disabled, isBusy, isChosen, isOn }, onPress }: { tool: MoreTool; onPress: () => void }) {

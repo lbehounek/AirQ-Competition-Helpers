@@ -69,7 +69,7 @@
     "selectKmlShort": "Load",
     "placeShort": {
       "point": "To the map: photo",
-      "sign": "To the map: sign"
+      "sign": "To the map: ground marker"
     },
     "more": {
       "title": "More",
@@ -304,7 +304,7 @@
     "startEmpty": {
       "action": "Start with an empty map",
       "title": "Start with an empty map?",
-      "body": "You will have to load the route and place and label the photos and signs again. Photos from the map will disappear from the unplaced photos in the Photo Editor, except those you put there yourself from a sheet. The damaged file is kept as a copy next to the new one.",
+      "body": "You will have to load the route and place and label the photos and ground markers again. Photos from the map will disappear from the unplaced photos in the Photo Editor, except those you put there yourself from a sheet. The damaged file is kept as a copy next to the new one.",
       "cancel": "Back",
       "confirm": "Start with an empty map"
     }
@@ -390,8 +390,8 @@
         "other": "{{count}} photos are outside the corridor."
       },
       "signs": {
-        "one": "{{count}} sign is outside the corridor.",
-        "other": "{{count}} signs are outside the corridor."
+        "one": "{{count}} ground marker is outside the corridor.",
+        "other": "{{count}} ground markers are outside the corridor."
       },
       "show": "Show on the map",
       "hide": "Remove highlight"
@@ -456,16 +456,16 @@
         "other": "{{count}} photos will belong to another leg: {{list}}"
       },
       "otherLegSigns": {
-        "one": "1 sign will belong to another leg: {{list}}",
-        "other": "{{count}} signs will belong to another leg: {{list}}"
+        "one": "1 ground marker will belong to another leg: {{list}}",
+        "other": "{{count}} ground markers will belong to another leg: {{list}}"
       },
       "outsidePhotos": {
         "one": "After the change, 1 photo will be outside the corridor: {{list}}",
         "other": "After the change, {{count}} photos will be outside the corridor: {{list}}"
       },
       "outsideSigns": {
-        "one": "After the change, 1 sign will be outside the corridor: {{list}}",
-        "other": "After the change, {{count}} signs will be outside the corridor: {{list}}"
+        "one": "After the change, 1 ground marker will be outside the corridor: {{list}}",
+        "other": "After the change, {{count}} ground markers will be outside the corridor: {{list}}"
       },
       "noLabelLeg": "without a label on leg {{legs}}",
       "noLabelLegs": "without a label on legs {{legs}}",
@@ -475,8 +475,8 @@
         "other": "{{count}} photos will get another distance in the answer sheet: {{list}}"
       },
       "distanceSigns": {
-        "one": "1 sign will get another distance in the answer sheet: {{list}}",
-        "other": "{{count}} signs will get another distance in the answer sheet: {{list}}"
+        "one": "1 ground marker will get another distance in the answer sheet: {{list}}",
+        "other": "{{count}} ground markers will get another distance in the answer sheet: {{list}}"
       },
       "toSet1": {
         "one": "1 photo will go to Sheet 1 ({{list}}), in the editor too",

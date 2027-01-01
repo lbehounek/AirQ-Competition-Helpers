@@ -8,8 +8,10 @@ const COVER = 'data-map-cover'
 /** Marks the area with the map and everything over it. */
 export const MAP_AREA = 'data-map-area'
 
-/** Where a cover lies: a column along the right edge, or something in a corner. */
-export type Cover = 'right' | 'top-left' | 'top-right' | 'bottom-left'
+/** Where a cover lies: a column along the right edge, or something in a corner. The logo of the map maker is at the left and the credits at the right of the bottom edge. */
+export type Cover = 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'logo' | 'credits'
+/** What the map maker has over the map. It is low, so it is avoided last, and never at the cost of the others. */
+const OF_MAP_MAKER: readonly Cover[] = ['logo', 'credits']
 /** For an element over the map: the course is shown beside it, and the names of its points keep away from it. */
 export const coverAt = (cover: Cover) => ({ [COVER]: cover, [OVER_MAP]: '' })
 /** Less than this must stay free, otherwise the covers are not avoided: there is nowhere to go. */
@@ -25,8 +27,8 @@ const coversOf = (area: Element, kinds: readonly Cover[]): { cover: Cover; rect:
 function waysAround(free: Room, cover: Cover, rect: Room): Room[] {
   const left = { ...free, left: Math.max(free.left, rect.right) }, right = { ...free, right: Math.min(free.right, rect.left) }
   if (cover === 'right') return [right]
-  const beside = cover === 'top-right' ? right : left
-  return [cover === 'bottom-left' ? { ...free, bottom: Math.min(free.bottom, rect.top) } : { ...free, top: Math.max(free.top, rect.bottom) }, beside]
+  const beside = cover === 'top-right' || cover === 'credits' ? right : left
+  return [cover === 'bottom-left' || OF_MAP_MAKER.includes(cover) ? { ...free, bottom: Math.min(free.bottom, rect.top) } : { ...free, top: Math.max(free.top, rect.bottom) }, beside]
 }
 
 /** The largest part of `whole` which is left beside the covers, given in the same coordinates. */
@@ -42,20 +44,43 @@ export function roomBeside(whole: Room, covers: readonly { cover: Cover; rect: R
 const areaOf = (container: HTMLElement): Element => container.closest(`[${MAP_AREA}]`) ?? container
 
 /** The part of the map that nothing covers, of the kinds that matter. */
-export function roomOf(container: HTMLElement, kinds: readonly Cover[] = ['right', 'top-left', 'top-right', 'bottom-left']): Room {
+export function roomOf(container: HTMLElement, kinds: readonly Cover[] = ['right', 'top-left', 'top-right', 'bottom-left', ...OF_MAP_MAKER]): Room {
   const { left, top, right, bottom } = container.getBoundingClientRect()
-  const free = roomBeside({ left, top, right, bottom }, coversOf(areaOf(container), kinds))
+  const covers = coversOf(areaOf(container), kinds), isLast = ({ cover }: { cover: Cover }) => OF_MAP_MAKER.includes(cover)
+  const beside = roomBeside({ left, top, right, bottom }, covers.filter((one) => !isLast(one)))
+  const free = roomBeside(beside, covers.filter(isLast))
   return { left: free.left - left, top: free.top - top, right: free.right - left, bottom: free.bottom - top }
+}
+
+/** Mark the credits which the map library has written, so that the course and the names of its points keep away from them. */
+export function markCredits(container: HTMLElement): void {
+  const credits = container.querySelector('.maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib')
+  for (const [name, value] of Object.entries(coverAt('credits'))) credits?.setAttribute(name, value)
+}
+
+/** Tells for each measured element whether it is the credits and only got smaller. */
+function creditsFolding(): (entry: ResizeObserverEntry) => boolean {
+  const before = new WeakMap<Element, number>()
+  return ({ target, contentRect: { width, height } }) => {
+    if (target.getAttribute(COVER) !== 'credits') return false
+    const was = before.get(target), now = width * height
+    before.set(target, now)
+    return was !== undefined && now <= was
+  }
 }
 
 /**
  * Call `onChange` whenever a cover comes, goes or changes its size. Returns the way to stop.
  * The size of the map itself is not watched here, the map library tells about that.
+ * When only the credits got smaller, `onCreditsFolded` is called instead: they fold by themselves
+ * after a while (foldCredits.ts), and nobody expects the map to move then.
  */
-export function watchCovers(container: HTMLElement, onChange: () => void): () => void {
+export function watchCovers(container: HTMLElement, onChange: () => void, onCreditsFolded: () => void = onChange): () => void {
   if (typeof ResizeObserver === 'undefined') return () => {}
   const area = areaOf(container)
-  const sizes = new ResizeObserver(onChange)
+  const isFolding = creditsFolding()
+  // Every one is asked, because each has to remember its size.
+  const sizes = new ResizeObserver((entries) => (entries.filter((entry) => !isFolding(entry)).length > 0 ? onChange : onCreditsFolded)())
   const observeAll = () => {
     sizes.disconnect()
     area.querySelectorAll(`[${COVER}]`).forEach((element) => sizes.observe(element))

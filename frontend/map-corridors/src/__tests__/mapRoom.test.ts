@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { boundsOf, boundsOfEverything, boundsOfGeoJson, type Bounds } from '../map/bounds'
 import { CREDITS_MS, foldCredits } from '../map/foldCredits'
-import { roomBeside } from '../map/mapRoom'
+import { coverAt, markCredits, roomBeside, roomOf, watchCovers, type Cover } from '../map/mapRoom'
 import { paddingFor } from '../map/useFitCourse'
 import { placePopup } from '../map/windows/placePopup'
 
@@ -83,6 +83,53 @@ describe('the window of a pin', () => {
     expect(top + size.height).toBeLessThanOrEqual(700)
     expect(pin.y).toBeGreaterThanOrEqual(0)
     expect(pin.y).toBeLessThanOrEqual(700)
+  })
+})
+
+// 2027-01-01: the open credits lay over the last point, because nothing counted with them.
+describe('the logo and the credits of a map', () => {
+  const rect = (left: number, top: number, right: number, bottom: number) => () => ({ left, top, right, bottom, width: right - left, height: bottom - top }) as DOMRect
+  /** A map 390 x 600 whose covers lie where a browser would put them. */
+  const mapWith = (...covers: [Cover, ReturnType<typeof rect>][]) => {
+    const map = document.createElement('div')
+    map.getBoundingClientRect = rect(0, 0, 390, 600)
+    for (const [cover, at] of covers) {
+      const one = document.createElement('div')
+      Object.entries(coverAt(cover)).forEach(([name, value]) => one.setAttribute(name, value))
+      one.getBoundingClientRect = at
+      map.append(one)
+    }
+    return map
+  }
+  const LOGO = ['logo', rect(8, 564, 108, 594)] as [Cover, ReturnType<typeof rect>], CREDITS = ['credits', rect(126, 546, 380, 590)] as [Cover, ReturnType<typeof rect>]
+
+  it('are under the course, not over it', () => {
+    expect(roomOf(mapWith(LOGO, CREDITS))).toEqual({ left: 0, top: 0, right: 390, bottom: 546 })
+  })
+  it('are never avoided at the cost of what is larger', () => {
+    const rest = ['bottom-left', rect(0, 130, 390, 600)] as [Cover, ReturnType<typeof rect>]
+    expect(roomOf(mapWith(rest, LOGO, CREDITS)).bottom).toBe(130)
+    const low = ['top-left', rect(0, 0, 390, 470)] as [Cover, ReturnType<typeof rect>]
+    expect(roomOf(mapWith(low, LOGO, CREDITS))).toEqual({ left: 0, top: 470, right: 390, bottom: 600 })
+  })
+  it('tell when the credits open and when they fold, so that the map can stay where it is then', () => {
+    let tell: (entries: object[]) => void = () => {}
+    vi.stubGlobal('ResizeObserver', class { constructor(onSize: typeof tell) { tell = onSize } observe() {} disconnect() {} })
+    const map = document.createElement('div')
+    map.innerHTML = '<div class="maplibregl-ctrl-attrib"></div>'
+    markCredits(map)
+    const onChange = vi.fn(), onFolded = vi.fn(), target = map.firstElementChild, size = (width: number, height: number) => tell([{ target, contentRect: { width, height } }])
+    const stop = watchCovers(map, onChange, onFolded)
+    size(250, 34)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onFolded).not.toHaveBeenCalled()
+    size(0, 20)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onFolded).toHaveBeenCalledTimes(1)
+    size(250, 34)
+    expect(onChange).toHaveBeenCalledTimes(2)
+    stop()
+    vi.unstubAllGlobals()
   })
 })
 

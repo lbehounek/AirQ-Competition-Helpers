@@ -109,6 +109,22 @@ const namesOverPins = (page: Page) => page.evaluate(() => {
   const boxes = (found: string) => [...document.querySelectorAll(found)].map((one) => one.getBoundingClientRect()), pinned = boxes('[data-testid="photo-pin"]')
   return boxes('.map-surface [data-name]').filter((name) => pinned.some((pin) => name.left < pin.right && name.right > pin.left && name.top < pin.bottom && name.bottom > pin.top)).length
 })
+/**
+ * Whether the logo of the map maker and the open credits can be read whole, and which names and
+ * dots of the course are under them. Asked at once, because the credits of a narrow map fold by themselves.
+ */
+const creditsNow = (page: Page) => page.evaluate(() => {
+  const boxOf = (found: string) => document.querySelector(found)!.getBoundingClientRect()
+  const over = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+  const credits = document.querySelector('.map-surface .maplibregl-ctrl-attrib')!, box = credits.getBoundingClientRect()
+  const logo = boxOf('.map-surface img[alt="Mapy.com"]'), area = boxOf('.map-surface')
+  return {
+    isOpen: !credits.classList.contains('maplibregl-compact') || credits.classList.contains('maplibregl-compact-show'),
+    isOverLogo: over(box, logo), isCut: box.left < area.left || box.right > area.right || box.bottom > area.bottom,
+    under: [...document.querySelectorAll('.map-surface [data-name], .map-surface [data-dot]')]
+      .filter((one) => [box, logo].some((cover) => over(one.getBoundingClientRect(), cover))).map((one) => one.textContent || 'dot'),
+  }
+})
 /** All four points are to be seen, and stay so. */
 async function expectWholeCourse(page: Page): Promise<void> {
   await expect(labels(page)).toHaveCount(4)
@@ -204,6 +220,92 @@ test.describe('with a finger on a phone', () => {
     await expect.poll(async () => (await session(page, id)).groundMarkers?.length).toBe(1)
   })
 
+  // 2027-01-01: started from "More", the crosshair was under the list that was all the way up.
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    test(`the crosshair is seen whatever placing is started from at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width, height })
+      await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+      for (const kind of ['Fotka', 'Znak']) {
+        if (width < height) {
+          // All the way up.
+          await handle(page).tap()
+          await handle(page).tap()
+          await tools(page).getByRole('button', { name: 'Více' }).tap()
+          await page.getByRole('dialog', { name: 'Více' }).getByRole('button', { name: kind, exact: true }).tap()
+        } else {
+          // Here the row has room for both.
+          await tools(page).getByRole('button', { name: `Umístit na mapu: ${kind.toLowerCase()}` }).tap()
+        }
+        const crosshair = page.getByTestId('crosshair')
+        await expect(crosshair).toBeVisible()
+        // A finger goes through the crosshair itself, so what is hit there has to be the map.
+        await expect.poll(() => crosshair.evaluate((node) => {
+          const { left, top, right, bottom } = node.getBoundingClientRect()
+          return [[left + 1, top + 1], [right - 1, top + 1], [left + 1, bottom - 1], [right - 1, bottom - 1]]
+            .every(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS' || document.elementFromPoint(x, y)?.closest('.maplibregl-map'))
+        })).toBe(true)
+        // The buttons would lie over the open credits.
+        await expect(page.locator('.map-surface .maplibregl-compact-show')).toHaveCount(0, { timeout: 1000 })
+        await page.screenshot({ path: testInfo.outputPath(`placing-${kind}.png`) })
+        await button(page, 'Zrušit').tap()
+        await expect(crosshair).toHaveCount(0)
+      }
+    })
+  }
+
+  // 2027-01-01: a turned phone made the list anew, and a name that was being written was lost.
+  test('a turned phone keeps what is open and written', async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000)
+    const id = await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+    const upright = { width: 390, height: 844 }, sideways = { width: 844, height: 390 }
+    const field = page.getByRole('dialog').getByRole('textbox')
+    const rename = async (name: string) => {
+      await page.getByRole('button', { name: `Další možnosti: ${name}` }).tap()
+      await page.getByRole('menuitem', { name: 'Přejmenovat' }).tap()
+    }
+    await handle(page).tap()
+    // A folded group stays folded.
+    await page.locator('[data-tour="photos"]').getByRole('button', { name: /^Neutrální/ }).tap()
+    await expect(listRow(page, 'kostel1.jpg')).toBeHidden()
+    await rename('bez1.jpg')
+    await field.fill('Kostel v Kot')
+    await page.setViewportSize(sideways)
+    await expect(field).toHaveValue('Kostel v Kot')
+    await page.setViewportSize(upright)
+    await expect(field).toHaveValue('Kostel v Kot')
+    await field.fill('Kostel v Kotenčicích')
+    await button(page, 'Uložit').tap()
+    await expect.poll(async () => (await session(page, id)).noGpsPhotos.map((one: { displayName?: string }) => one.displayName)).toContain('Kostel v Kotenčicích')
+    await expect(listRow(page, 'kostel1.jpg')).toBeHidden()
+
+    // The other way round, where the list of the upright phone is folded to its line.
+    await handle(page).tap()
+    await handle(page).tap()
+    await expect(listRow(page, 'bez2.jpg')).toHaveCount(0)
+    await page.setViewportSize(sideways)
+    await expect(listRow(page, 'kostel1.jpg')).toBeHidden()
+    await rename('bez2.jpg')
+    await field.fill('Most')
+    await page.setViewportSize(upright)
+    await expect(field).toHaveValue('Most')
+    await button(page, 'Zrušit').tap()
+
+    await tools(page).getByRole('button', { name: 'Více' }).tap()
+    const more = page.getByRole('dialog', { name: 'Více' })
+    await expect(more).toBeVisible()
+    await page.setViewportSize(sideways)
+    await expect.poll(() => isInWindow(more)).toBe(true)
+    const last = more.getByRole('group').getByRole('button').last()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+    await page.setViewportSize(upright)
+    await expect.poll(() => isInWindow(more)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(more).toHaveCount(0)
+    await expect(tools(page).getByRole('button', { name: 'Více' })).toBeFocused()
+  })
+
   // 2026-12-31: the list, the photos without GPS and a button for the list all lay over the map.
   test('the map has the room above the line of the photo list, which opens in two steps', async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000)
@@ -267,7 +369,8 @@ test.describe('with a finger on a phone', () => {
     test.setTimeout(180_000)
     await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
     const more = page.getByRole('dialog', { name: 'Více' })
-    for (const [width, height] of [[320, 568], [390, 844], [440, 956], [844, 390]]) {
+    // 280 px is the outer screen of a phone that folds, where "More" was cut (2027-01-01).
+    for (const [width, height] of [[280, 653], [320, 568], [390, 844], [440, 956], [844, 390]]) {
       await page.setViewportSize({ width, height })
       await expectToolsFit(page)
       for (const name of ['Načíst KML nebo fotky', 'Upravit trať']) await expect(tools(page).getByRole('button', { name })).toBeVisible()
@@ -318,6 +421,59 @@ test.describe('with a finger on a phone', () => {
     }
     await expect(step).toHaveCount(0)
   })
+})
+
+// 2027-01-01: the open credits lay over the end of the logo on a phone, and over the last point everywhere.
+test.describe('the logo of the map and its credits', () => {
+  /** Ends in both lower corners, where the logo and the credits are. */
+  const LOW = { SP: [15.3, 49.44], TP1: [15.35, 49.53], TP2: [15.45, 49.5], FP: [15.5, 49.44] } as const
+  for (const [width, height] of [[280, 653], [320, 568], [390, 844], [440, 956], [844, 390], [820, 1180], [1366, 768], [1920, 1080]]) {
+    test(`are both readable beside the course at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width, height })
+      await prepare(context, baseURL!)
+      await createCompetition(page)
+      await tools(page).locator('input[type="file"]').setInputFiles(courseFile(LOW))
+      await expect(labels(page)).toHaveCount(4)
+      await expect(page.getByText('Uloženo')).toBeVisible()
+      // From the start, as after drawing: the map opens with the course, and its credits are open.
+      await page.reload()
+      await expect(labels(page)).toHaveCount(4)
+      if (!(await creditsNow(page)).isOpen) await page.locator('.map-surface .maplibregl-ctrl-attrib-button').click()
+      await expect.poll(() => creditsNow(page)).toEqual({ isOpen: true, isOverLogo: false, isCut: false, under: [] })
+      await page.screenshot({ path: testInfo.outputPath('credits.png') })
+      await expectWholeCourse(page)
+    })
+  }
+
+  // An error stays until it is closed, and lay over the logo all that time.
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1366, 768]]) {
+    test(`are not under a message at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
+      await page.setViewportSize({ width, height })
+      await prepare(context, baseURL!)
+      await createCompetition(page)
+      const choose = tools(page).locator('input[type="file"]')
+      await choose.setInputFiles(courseFile(LOW))
+      await expect(labels(page)).toHaveCount(4)
+      await choose.setInputFiles(files((name) => testInfo.outputPath(name)).photos)
+      await expect(page.getByText('5 fotek na mapě, 2 bez GPS')).toBeVisible()
+      await choose.setInputFiles({ name: 'poskozena.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no photo') })
+      const error = page.getByRole('alert').filter({ hasText: 'poskozena.jpg' })
+      await expect(error).toBeVisible()
+      const covered = () => error.evaluate((node) => {
+        const message = node.getBoundingClientRect()
+        return ['img[alt="Mapy.com"]', '.maplibregl-ctrl-attrib'].filter((found) => {
+          const { left, top, right, bottom } = document.querySelector(`.map-surface ${found}`)!.getBoundingClientRect()
+          return left < message.right && right > message.left && top < message.bottom && bottom > message.top
+        })
+      })
+      await expect.poll(covered).toEqual([])
+      const info = page.locator('.map-surface .maplibregl-ctrl-attrib-button')
+      if (await info.isVisible() && !(await creditsNow(page)).isOpen) await info.click()
+      await expect.poll(covered).toEqual([])
+      await page.screenshot({ path: testInfo.outputPath('message.png') })
+    })
+  }
 })
 
 test.describe('with a mouse on a computer', () => {

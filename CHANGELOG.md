@@ -35,6 +35,10 @@ new desktop release.
   sideways the same list stands beside the map, and the photos without GPS are the first in both.
 - **The tools of Course and photos** are always one row. What has no room there, on a phone most
   of it, is under **More** at the end of the row, in groups and with whole words.
+- **Turning the phone** in Course and photos keeps the photo list as it was, with the folded groups
+  and the selection, and also an open **More** and the name you are just writing.
+- **The logo and the credits of the map** do not cover each other, no message lies over them, and
+  the course with the names of its points is shown beside them in Course and photos.
 - **A tap on the map right after the list of a phone was folded** counts also in the part that the
   list had covered, in Course and photos and while drawing.
 - **The chosen kind of a photo** has the colour of its pins on the map. All chosen kinds were blue.
@@ -125,8 +129,8 @@ new desktop release.
   **The data hold only Czechia, and only airspace that begins below 5,000 ft or FL 50.** A leg that
   goes abroad says that there are no data, and so does the list above the legs.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change
-  will do: photos and signs outside the corridor or at another point, distances on the answer
-  sheet, the start of set 2, names of photos and sheet titles that will no longer fit. Photos are
+  will do: photos and ground markers outside the corridor or at another point, distances on the
+  answer sheet, the start of Sheet 2, names of photos and sheet titles that will no longer fit. Photos are
   named by their labels, and those without one by their leg. Photos stay where they
   are, and the previous course can be restored. Afterwards **Show on the map** highlights those
   outside the corridor until you move or reject them.

@@ -592,6 +592,12 @@ function App({ recordedDiscipline = null }: AppProps) {
     startPlacingPhoto(photoId)
     makeRoom()
   }, [usesCrosshair, handleNoGpsPhotoClick, startPlacingPhoto, makeRoom])
+  const { start: startPlacing } = placing
+  /** From the tools. The list of a phone may be all the way up, and the crosshair would be under it. */
+  const handlePlaceFromTools = useCallback((kind: 'point' | 'sign') => {
+    startPlacing(kind)
+    makeRoom()
+  }, [startPlacing, makeRoom])
 
   /** Route a drop or a file selection to the route and photo imports. */
   const importFiles = useCallback(async (files: File[]): Promise<void> => {
@@ -741,7 +747,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           // Not to come back to a window, or to the crosshair, after the drawing.
           onDraw={() => { closeWindow(); openDrawing() }}
           drawWhat={session?.geojson ? 'edit' : 'draw'}
-          onPlace={placing.start}
+          onPlace={handlePlaceFromTools}
           onLoadSample={sampleAvailable ? loadSample : undefined}
           mapStyleId={mapStyleId}
           onMapStyleChange={handleMapStyleChange}
@@ -788,8 +794,10 @@ function App({ recordedDiscipline = null }: AppProps) {
             className="map-surface"
             sx={{
               flex: 1, minWidth: 0, position: 'relative', ...(photoSheet ? { minHeight: 0, ...photoSheet.aboveSx } : { height: '100%' }),
-              // The logo of the map maker is in the left corner and must never be covered (100 px and its margins).
-              '& .maplibregl-ctrl-attrib, & .mapboxgl-ctrl-attrib': { fontSize: 11, maxWidth: { xs: 'calc(100vw - 124px)', sm: 'none' } },
+              '& .maplibregl-ctrl-attrib, & .mapboxgl-ctrl-attrib': { fontSize: 11 },
+              // The logo of the map maker is in the left corner (100 px and its margins) and must never be covered.
+              // The corner of the credits ends before it, so they get more lines and not more width.
+              '& .maplibregl-ctrl-bottom-right, & .mapboxgl-ctrl-bottom-right': { left: 116 },
               // The pins must not catch a finger that moves the map under the crosshair.
               ...(placing.placed && { '& .maplibregl-marker, & .mapboxgl-marker': { pointerEvents: 'none' } }),
             }}
@@ -1013,7 +1021,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         onStart={() => startTour('auto')}
         onClose={dismissTourOffer}
       />
-      <MessageSnackbar message={snack} isOverSheet={photoSheet !== null} onClose={() => setSnack(null)} />
+      <MessageSnackbar message={snack} place={drawing ? 'drawing' : photoSheet ? 'mapWithSheet' : 'map'} onClose={() => setSnack(null)} />
       {/* Delete-photo confirmation: clicking X on a row (either the photo list
           panel or the no-GPS tray) stores the photoId. The display name is
           resolved at render time from the current marker / tray entry so a

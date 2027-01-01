@@ -69,9 +69,9 @@ export function MapTools({
   // the polygon is degenerate, so distances would be misleading,
   // feedback 2026-04-23).
   const isRally = discipline === 'rally', hasAnswerSheet = discipline !== 'precision'
-  const level = useToolFit(row, JSON.stringify([locale, isTouch, drawWhat, isRally, hasAnswerSheet, !onLoadSample, !onExportKml, !onPrintMap, availableStyles.length]), `${exportingKml} ${printingMap}`)
+  const { level, settled } = useToolFit(row, JSON.stringify([locale, isTouch, drawWhat, isRally, hasAnswerSheet, !onLoadSample, !onExportKml, !onPrintMap, availableStyles.length]), `${exportingKml} ${printingMap}`)
   /** Whether the row has no room for this any more. */
-  const isOut = (what: GivenUp) => isGivenUp(what, level)
+  const isOut = (what: GivenUp, at = level) => isGivenUp(what, at)
   const pointText = t(isTouch ? 'app.placePoint' : 'app.dragToPlace'), signText = t(isTouch ? 'app.placeSign' : 'app.dragToPlaceGround')
   /** The mouse drags these two, and its click does nothing. */
   const placeWithout = (kind: 'point' | 'sign') => (event: React.MouseEvent) => { if (!isMouseClick(event)) onPlace(kind) }
@@ -91,29 +91,30 @@ export function MapTools({
 
   /** What takes many seconds, in the row or in "More". */
   const exportText = t(exportingKml ? 'app.exportingKml' : 'app.exportKml'), printText = t(printingMap ? 'app.printingMap' : 'app.printMap')
-  const outputs: (MoreTool | false | undefined)[] = [
-    isOut('results') && hasAnswerSheet && { id: 'answerSheet', icon: <Assignment />, label: t('app.answerSheet'), onClick: onOpenAnswerSheet },
-    isOut('export') && onExportKml && { id: 'export', icon: <Download />, label: exportText, onClick: onExportKml, isBusy: exportingKml, staysOpen: true },
-    isOut('results') && onPrintMap && { id: 'print', icon: <Print />, label: printText, onClick: onPrintMap, isBusy: printingMap, staysOpen: true },
+  const outputsAt = (at: number): (MoreTool | false | undefined)[] => [
+    isOut('results', at) && hasAnswerSheet && { id: 'answerSheet', icon: <Assignment />, label: t('app.answerSheet'), onClick: onOpenAnswerSheet },
+    isOut('export', at) && onExportKml && { id: 'export', icon: <Download />, label: exportText, onClick: onExportKml, isBusy: exportingKml, staysOpen: true },
+    isOut('results', at) && onPrintMap && { id: 'print', icon: <Print />, label: printText, onClick: onPrintMap, isBusy: printingMap, staysOpen: true },
   ]
-  const allGroups: { id: string; title: string; tools: (MoreTool | false | undefined)[] }[] = [
-    { id: 'place', title: t('app.more.place'), tools: isOut('place') ? [
+  const allGroupsAt = (at: number): { id: string; title: string; tools: (MoreTool | false | undefined)[] }[] => [
+    { id: 'place', title: t('app.more.place'), tools: isOut('place', at) ? [
       { id: 'point', icon: <Place />, label: t('app.more.photo'), onClick: () => onPlace('point') },
       { id: 'sign', icon: <Category />, label: t('app.more.sign'), onClick: () => onPlace('sign') },
     ] : [] },
-    { id: 'outputs', title: t('app.more.outputs'), tools: outputs },
-    { id: 'baseMap', title: t('app.more.baseMap'), tools: isOut('baseMap') ? availableStyles.map((style): MoreTool => ({
+    { id: 'outputs', title: t('app.more.outputs'), tools: outputsAt(at) },
+    { id: 'baseMap', title: t('app.more.baseMap'), tools: isOut('baseMap', at) ? availableStyles.map((style): MoreTool => ({
       id: style.id, icon: style.category === 'Streets' ? <Signpost /> : <SatelliteAlt />, isChosen: style.id === mapStyleId, onClick: () => onMapStyleChange(style.id),
       label: `${t(style.category === 'Streets' ? 'app.toggleBase.streets' : 'app.toggleBase.satellite')}: ${style.label}`,
     })) : [] },
     { id: 'corridor', title: t('app.more.corridor'), tools: [
-      isOut('option') && isRally && { id: 'option', icon: <Straighten />, label: t('app.use1NmAfterSp'), isOn: use1NmAfterSp, staysOpen: true, onClick: () => onUse1NmAfterSpChange(!use1NmAfterSp) },
+      isOut('option', at) && isRally && { id: 'option', icon: <Straighten />, label: t('app.use1NmAfterSp'), isOn: use1NmAfterSp, staysOpen: true, onClick: () => onUse1NmAfterSpChange(!use1NmAfterSp) },
     ] },
     { id: 'sample', title: t('app.more.sample'), tools: [
-      isOut('option') && onLoadSample && { id: 'sample', icon: <FolderOpen />, label: t('app.loadSample'), onClick: onLoadSample, disabled: loading },
+      isOut('option', at) && onLoadSample && { id: 'sample', icon: <FolderOpen />, label: t('app.loadSample'), onClick: onLoadSample, disabled: loading },
     ] },
   ]
-  const groups = allGroups.map(({ tools, ...group }): ToolGroup => ({ ...group, tools: tools.filter((tool) => typeof tool === 'object') })).filter(({ tools }) => tools.length > 0)
+  /** What "More" has when the row has given up this much. */
+  const groupsAt = (at: number) => allGroupsAt(at).map(({ tools, ...group }): ToolGroup => ({ ...group, tools: tools.filter((tool) => typeof tool === 'object') })).filter(({ tools }) => tools.length > 0)
   const placeButton = (kind: 'point' | 'sign', text: string) => (
     <Button
       {...TOOL_BUTTON} draggable onDragStart={kind === 'point' ? onDragStartMarker : onDragStartGroundMarker} onClick={placeWithout(kind)}
@@ -178,7 +179,7 @@ export function MapTools({
           )}
         </Box>
       )}
-      {groups.length > 0 && <MoreTools groups={groups} hasResults={isOut('results')} />}
+      <MoreTools groups={groupsAt(settled)} measured={level === settled ? undefined : groupsAt(level)} hasResults={isOut('results')} isWordless={isOut('moreWord')} />
     </Box>
   )
 }

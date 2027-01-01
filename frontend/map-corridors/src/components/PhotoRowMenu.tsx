@@ -3,11 +3,11 @@ import { IconButton, ListItemIcon, Menu, MenuItem } from '@mui/material'
 import { DeleteOutlined, EditOutlined, MoreVert, ZoomIn } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
 import { TOUCH_PX } from './deviceShape'
-import { RenamePhotoDialog } from './RenamePhotoDialog'
 
 interface PhotoRowMenuProps {
   name: string
-  onRename: (name: string) => void
+  /** Opens the window for the new name. It is not here, because the row goes away when the list is folded. */
+  onRename: () => void
   /** Asks first. */
   onDelete: () => void
   onPreview?: () => void
@@ -20,7 +20,6 @@ interface PhotoRowMenuProps {
 export function PhotoRowMenu({ name, onRename, onDelete, onPreview }: PhotoRowMenuProps) {
   const { t } = useI18n()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const [isRenaming, setRenaming] = useState(false)
   const choose = (action: () => void) => () => { setAnchor(null); action() }
   return (
     <>
@@ -33,10 +32,9 @@ export function PhotoRowMenu({ name, onRename, onDelete, onPreview }: PhotoRowMe
       </IconButton>
       <Menu open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} slotProps={{ list: { sx: { '& .MuiMenuItem-root': { minHeight: TOUCH_PX } } } }}>
         {onPreview && <MenuItem onClick={choose(onPreview)}><ListItemIcon><ZoomIn /></ListItemIcon>{t('photo.popup.enlarge')}</MenuItem>}
-        <MenuItem onClick={choose(() => setRenaming(true))}><ListItemIcon><EditOutlined /></ListItemIcon>{t('photo.rename')}</MenuItem>
+        <MenuItem onClick={choose(onRename)}><ListItemIcon><EditOutlined /></ListItemIcon>{t('photo.rename')}</MenuItem>
         <MenuItem onClick={choose(onDelete)} sx={{ color: 'error.main' }}><ListItemIcon><DeleteOutlined color="error" /></ListItemIcon>{t('popup.delete')}</MenuItem>
       </Menu>
-      {isRenaming && <RenamePhotoDialog name={name} onRename={onRename} onClose={() => setRenaming(false)} />}
     </>
   )
 }

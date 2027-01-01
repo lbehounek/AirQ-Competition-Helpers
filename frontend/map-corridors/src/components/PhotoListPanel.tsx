@@ -38,7 +38,7 @@ import { coverAt } from '../map/mapRoom'
 import { LOW_SCREEN, TOUCH, TOUCH_PX, useLowPhone, useShortScreen, useTouch } from './deviceShape'
 import { GROUP_LOOK } from './photoKinds'
 import { PhotoRowMenu } from './PhotoRowMenu'
-import { normalizeRename } from './RenamePhotoDialog'
+import { normalizeRename, RenamePhotoDialog } from './RenamePhotoDialog'
 
 /** Drag MIME for recategorizing a photo row by dropping it on another group. */
 const RECAT_MIME = 'application/x-airq-photo-recat'
@@ -244,6 +244,17 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
   // user picked. Anchor ref drives Shift+click range selection. We hold
   // an array (not a Set) so iteration is stable and order survives toggle.
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([])
+  // The photo whose new name is being written on a phone. Here and not in its row: turning the
+  // phone may fold the list, and the window with the half-written name went away with the row (2027-01-01).
+  const [renaming, setRenaming] = useState<{ photoId: string; name: string } | null>(null)
+  const askRename = useCallback((photoId: string, name: string) => setRenaming({ photoId, name }), [])
+  /** Whatever there is of the list, with the window for a new name always at the same place beside it. */
+  const withRename = (list: React.ReactNode) => (
+    <>
+      {list}
+      {renaming && <RenamePhotoDialog key={renaming.photoId} name={renaming.name} onRename={(name) => { void onPhotoRename(renaming.photoId, name) }} onClose={() => setRenaming(null)} />}
+    </>
+  )
   const lastAnchorRef = useRef<string | null>(null)
   // Phase 14 — which group the row currently being dragged belongs to. Drives
   // both drop validation (canRecategorize) and the drop-target highlight.
@@ -438,9 +449,9 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
     </Box>
   )
 
-  if (!isOpen && isInSheet) return null
+  if (!isOpen && isInSheet) return withRename(null)
   if (!isOpen) {
-    return (
+    return withRename(
       <Button
         variant="outlined" startIcon={<PhotoLibrary />} aria-expanded={false} title={t('photo.list.expand')} data-tour="photos" {...coverAt('top-right')}
         onClick={() => onOpenChange?.(true)}
@@ -450,11 +461,11 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
         }}
       >
         {t('photo.list.title')}&nbsp;{groups.total}
-      </Button>
+      </Button>,
     )
   }
 
-  return (
+  return withRename(
     <Paper
       {...(isInSheet ? { elevation: 0 } : { elevation: 4, 'data-tour': 'photos', ...coverAt('right') })}
       sx={isInSheet ? IN_SHEET : {
@@ -526,6 +537,7 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
                   activePhotoId: activePhotoId ?? null,
                   onPhotoDelete,
                   onPhotoRename,
+                  onAskRename: askRename,
                   deleteTooltip: t('photo.deleteTooltip'),
                   renameTooltip: t('photo.renameTooltip'),
                   renamePlaceholder: t('photo.renamePlaceholder'),
@@ -594,8 +606,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
           {!isShort && notPlaced}
         </Box>
       )}
-    </Paper>
-  );
+    </Paper>,
+  )
 })
 
 /**
@@ -740,6 +752,8 @@ function renderGroupItems(
     activePhotoId: string | null
     onPhotoDelete: (photoId: string) => void | Promise<void>
     onPhotoRename: (photoId: string, newName: string) => void | Promise<void>
+    /** Opens the window for a new name, on a touch screen. */
+    onAskRename: (photoId: string, name: string) => void
     deleteTooltip: string
     renameTooltip: string
     renamePlaceholder: string
@@ -762,6 +776,7 @@ function renderGroupItems(
 ): React.ReactNode {
   const commonRenameCtx = {
     onRename: ctx.onPhotoRename,
+    onAskRename: ctx.onAskRename,
     renameTooltip: ctx.renameTooltip,
     renamePlaceholder: ctx.renamePlaceholder,
     renameSaveAria: ctx.renameSaveAria,
@@ -1001,6 +1016,7 @@ type PhotoListItemProps = {
   onDelete: (photoId: string) => void | Promise<void>
   deleteTooltip: string
   onRename: (photoId: string, newName: string) => void | Promise<void>
+  onAskRename: (photoId: string, name: string) => void
   renameTooltip: string
   renamePlaceholder: string
   renameSaveAria: string
@@ -1012,7 +1028,7 @@ const PhotoListItem = memo(function PhotoListItem(props: PhotoListItemProps) {
   const {
     photoId, markerId, displayName, originalFilename, storage, photosDir,
     onRowClick, onNoGpsClick, onRowDoubleClick, selected, active, onDelete, deleteTooltip,
-    onRename, renameTooltip, renamePlaceholder, renameSaveAria, isTouch,
+    onRename, onAskRename, renameTooltip, renamePlaceholder, renameSaveAria, isTouch,
     dragMime, dragData, dragGroup, onRowDragStart, onRowDragEnd,
   } = props
   const rowRef = useRef<HTMLDivElement | null>(null)
@@ -1224,7 +1240,7 @@ const PhotoListItem = memo(function PhotoListItem(props: PhotoListItemProps) {
       ) : isTouch ? (
         <PhotoRowMenu
           name={displayName}
-          onRename={(name) => { void onRename(photoId, name) }}
+          onRename={() => onAskRename(photoId, displayName)}
           onDelete={() => { void onDelete(photoId) }}
           onPreview={handleDoubleClick}
         />
