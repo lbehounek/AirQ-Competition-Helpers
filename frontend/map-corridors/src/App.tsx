@@ -32,6 +32,7 @@ import {
 } from './config/mapProviders'
 import { useI18n } from './contexts/I18nContext'
 import { useCorridorSessionOPFS } from './hooks/useCorridorSessionOPFS'
+import { useCourseVariants } from './hooks/useCourseVariants'
 import { AnswerSheetDialog } from './answerSheet/AnswerSheetDialog'
 import { useCourseMatches } from './courseMatches/useCourseMatches'
 import { classifyFiles } from './fileDrop/classifyFiles'
@@ -162,7 +163,14 @@ function App({ recordedDiscipline = null }: AppProps) {
 
   const [competitionName, setCompetitionName] = useCompetitionName(competitionId, { storage, closeIfDeleted })
 
-  const { saveStatus, saveFailed } = useSaveStatus({ saveStatus: sessionSaveStatus, saveFailed: sessionSaveFailed })
+  // Named copies of the drawn course. Loaded and stored with the map; the drawing will show them.
+  const courseVariants = useCourseVariants({ storage, competitionDir, closeIfDeleted })
+  const { flushVariants, flushVariantsOnUnload, hasUnsavedVariants } = courseVariants
+
+  const { saveStatus, saveFailed } = useSaveStatus(
+    { saveStatus: sessionSaveStatus, saveFailed: sessionSaveFailed },
+    { saveStatus: courseVariants.saveStatus, saveFailed: courseVariants.saveProblem !== null },
+  )
   // Map-style selector — the hook resolves the user's persisted preference
   // against the styles that can be used here. The
   // resolved id is passed through `getStyleForId` to obtain either a
@@ -352,7 +360,8 @@ function App({ recordedDiscipline = null }: AppProps) {
   })
 
   const saveEverything = useSaveEverything({
-    storage, competitionDir, closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, discipline: effectiveDiscipline,
+    storage, competitionDir, closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, flushVariants, hasUnsavedVariants,
+    discipline: effectiveDiscipline,
   })
 
   const { finishAndSave, finishUnseen } = useFinishWork({
@@ -452,13 +461,14 @@ function App({ recordedDiscipline = null }: AppProps) {
   useEffect(() => {
     const onPageHide = () => {
       flushSessionOnUnload()
+      flushVariantsOnUnload()
       flushPendingMapPicks().catch((err: unknown) => {
         console.error('[mapPicks] flush while leaving failed:', err)
       })
     }
     window.addEventListener('pagehide', onPageHide)
     return () => window.removeEventListener('pagehide', onPageHide)
-  }, [flushSessionOnUnload])
+  }, [flushSessionOnUnload, flushVariantsOnUnload])
 
   // Let the browser ask before a tab with unsaved work is closed or reloaded.
   // Not in the desktop app: Electron shows no question there, it silently refuses
@@ -469,11 +479,11 @@ function App({ recordedDiscipline = null }: AppProps) {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       // A selection that is merely debounced does not ask: `pagehide` writes it.
       const picksFailed = ['failed', 'retrying'].includes(getMapPicksSaveState())
-      if ((hasUnsavedSession() || picksFailed) && !leavesUnsaved()) e.preventDefault()
+      if ((hasUnsavedSession() || hasUnsavedVariants() || picksFailed) && !leavesUnsaved()) e.preventDefault()
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [saveStatus, hasUnsavedSession, leavesUnsaved])
+  }, [saveStatus, hasUnsavedSession, hasUnsavedVariants, leavesUnsaved])
 
   const {
     activeMarkerId,

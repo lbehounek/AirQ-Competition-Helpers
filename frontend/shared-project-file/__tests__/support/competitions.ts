@@ -282,6 +282,20 @@ export function drawn(id = 'comp-1769000000000-kreslena'): StoredCompetition {
   };
 }
 
+/** Name and time of the variants of `withVariants`, in the order of the list. */
+export const VARIANTS = [
+  { id: 'v-8f3k2a', name: 'A – po silnici', savedAt: '2027-01-01T14:02:11.000Z' },
+  { id: 'v-9c1d0b', name: 'B – podél „trati“', savedAt: '2027-01-01T15:30:00.000Z' },
+];
+
+/** The drawn competition with two variants: a finished one, and one with legs nobody has searched yet. */
+export function withVariants(id = 'comp-1770000000000-varianty'): StoredCompetition {
+  const competition = drawn(id);
+  const { drawing: used, drawingDraft: draft } = competition.map as { drawing: CourseDrawing; drawingDraft: CourseDrawing };
+  const variants = [used, draft].map((made, i) => ({ ...VARIANTS[i], drawing: { ...made, course: null } }));
+  return { ...competition, routes: { 'variants.json': { version: 1, open: VARIANTS[1].id, variants } } };
+}
+
 /** Put competitions into the storage the way the apps do, the last one open. */
 export async function store(storage: SafeReadStorage, ...competitions: StoredCompetition[]): Promise<void> {
   const { root } = await storage.init();

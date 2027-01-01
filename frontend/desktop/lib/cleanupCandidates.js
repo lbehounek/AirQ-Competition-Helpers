@@ -52,26 +52,44 @@ function detectCleanupCandidates(index, options = {}) {
   });
 }
 
-/** Where Map Corridors keeps the route of a competition. */
-const routeFile = (competitionsDir, id) =>
-  path.join(competitionsDir, sanitizeFileName(id), 'corridors', 'session.json');
+/** A file Map Corridors keeps for a competition. */
+const mapFile = (competitionsDir, id, name) =>
+  path.join(competitionsDir, sanitizeFileName(id), 'corridors', name);
 
 /** When the route was last saved, from the text of its file; NaN when it does not say. */
 const routeChangedMs = (text) => Date.parse(JSON.parse(text).updatedAt);
 
 /**
+ * When a variant of the course was last saved, from the text of their file; NaN when it
+ * does not say. Saving one does not touch the file of the route.
+ */
+const variantsChangedMs = (text) => {
+  const { variants } = JSON.parse(text);
+  return (Array.isArray(variants) ? variants : [])
+    .map((variant) => Date.parse(String(variant?.savedAt)))
+    .reduce(laterOf, NaN);
+};
+
+/** The later of two times in epoch ms; NaN stands for an unknown one and loses. */
+const laterOf = (a, b) => (Number.isNaN(a) || b > a ? b : a);
+
+/** The files that tell when somebody worked on the course, and how each of them does. */
+const DATED_FILES = [['session.json', routeChangedMs], ['variants.json', variantsChangedMs]];
+
+/**
  * When a competition was last WORKED ON, in epoch ms, or `null` if unknown: the
- * newer of the index and the route, as in `withFactsFromDisk`. Synchronous, for
+ * newest of the index, the route and its variants, as in `withFactsFromDisk`. Synchronous, for
  * the callers that change the index: a read-modify-write of the index must not be
  * interrupted (see `sampleCompetition.js`).
  */
 function lastWorkedOnMs(competition, competitionsDir) {
-  let route = NaN;
-  try {
-    route = routeChangedMs(fs.readFileSync(routeFile(competitionsDir, competition.id), 'utf8'));
-  } catch {
-    // Never opened in Map Corridors, or unreadable: the index decides.
-  }
+  const route = DATED_FILES.map(([name, changedMs]) => {
+    try {
+      return changedMs(fs.readFileSync(mapFile(competitionsDir, competition.id, name), 'utf8'));
+    } catch {
+      return NaN; // Never opened in Map Corridors, or unreadable: the others decide.
+    }
+  }).reduce(laterOf);
   const indexed = lastChangeMs(competition);
   if (Number.isNaN(route)) return indexed;
   return indexed === null ? route : Math.max(indexed, route);
@@ -91,7 +109,7 @@ async function withFactsFromDisk(competition, competitionsDir) {
 }
 
 /**
- * `withFactsFromDisk`, and `isDated`: false when the map is there and could not be read (a
+ * `withFactsFromDisk`, and `isDated`: false when the map or the variants are there and could not be read (a
  * file locked by another program), so the last change may be newer than the one given.
  */
 async function readFacts(competition, competitionsDir) {
@@ -99,13 +117,13 @@ async function readFacts(competition, competitionsDir) {
   const dir = path.join(competitionsDir, sanitizeFileName(competition.id));
 
   let isDated = true;
-  const routeChangedAt = await fs.promises
-    .readFile(routeFile(competitionsDir, competition.id), 'utf8')
-    .then(routeChangedMs)
+  const routeChangedAt = (await Promise.all(DATED_FILES.map(([name, changedMs]) => fs.promises
+    .readFile(mapFile(competitionsDir, competition.id, name), 'utf8')
+    .then(changedMs)
     .catch((error) => {
-      isDated = error.code === 'ENOENT'; // never opened in Map Corridors
+      if (error.code !== 'ENOENT') isDated = false; // otherwise never opened in Map Corridors
       return NaN;
-    });
+    })))).reduce(laterOf);
   // `photos/` also holds the `thumbs/` directory, which is not a photo.
   const counted = await fs.promises
     .readdir(path.join(dir, 'photos'), { withFileTypes: true })

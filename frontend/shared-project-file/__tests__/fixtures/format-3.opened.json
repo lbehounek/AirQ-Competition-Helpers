@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "open": "v-9c1d0b",
+  "variants": [
+    {
+      "id": "v-8f3k2a",
+      "name": "A – po silnici",
+      "savedAt": "2027-01-01T14:02:11.000Z",
+      "drawing": {
+        "version": 1,
+        "course": null,
+        "points": [
+          {
+            "id": "p0",
+            "at": [
+              14.1,
+              49.9
+            ]
+          },
+          {
+            "id": "p1",
+            "at": [
+              14.2,
+              49.95
+            ]
+          },
+          {
+            "id": "p2",
+            "at": [
+              14.3,
+              49.9
+            ]
+          },
+          {
+            "id": "p3",
+            "at": [
+              14.4,
+              49.95
+            ]
+          }
+        ],
+        "legs": [
+          {
+            "along": "water",
+            "state": "done",
+            "scenic": true,
+            "line": [
+              [
+                14.1,
+                49.9
+              ],
+              [
+                14.15,
+                49.94
+              ],
+              [
+                14.2,
+                49.95
+              ]
+            ],
+            "chosen": true
+          },
+          {
+            "along": "straight",
+            "state": "done",
+            "scenic": false,
+            "line": [
+              [
+                14.2,
+                49.95
+              ],
+              [
+                14.3,
+                49.9
+              ]
+            ]
+          },
+          {
+            "along": "own",
+            "state": "done",
+            "scenic": false,
+            "line": [
+              [
+                14.3,
+                49.9
+              ],
+              [
+                14.35,
+                49.91
+              ],
+              [
+                14.4,
+                49.95
+              ]
+            ],
+            "source": "Mapa „Žďár“",
+            "chosen": true
+          }
+        ],
+        "rules": {
+          "kind": "fai",
+          "discipline": "rally"
+        },
+        "dataVersion": "2026-12"
+      }
+    },
+    {
+      "id": "v-9c1d0b",
+      "name": "B – podél „trati“",
+      "savedAt": "2027-01-01T15:30:00.000Z",
+      "drawing": {
+        "version": 1,
+        "course": null,
+        "points": [
+          {
+            "id": "p0",
+            "at": [
+              14.1,
+              49.9
+            ],
+            "name": "SP"
+          },
+          {
+            "id": "p1",
+            "at": [
+              14.21,
+              49.96
+            ],
+            "name": "CP 1 A"
+          },
+          {
+            "id": "p2",
+            "at": [
+              14.3,
+              49.9
+            ],
+            "name": "CP 3"
+          },
+          {
+            "id": "p3",
+            "at": [
+              14.4,
+              49.95
+            ],
+            "name": "FP"
+          }
+        ],
+        "legs": [
+          {
+            "along": "water",
+            "state": "searching",
+            "scenic": true,
+            "line": [
+              [
+                14.1,
+                49.9
+              ],
+              [
+                14.21,
+                49.96
+              ]
+            ],
+            "chosen": true
+          },
+          {
+            "along": "road",
+            "state": "noData",
+            "scenic": true,
+            "line": [
+              [
+                14.21,
+                49.96
+              ],
+              [
+                14.3,
+                49.9
+              ]
+            ],
+            "chosen": true
+          },
+          {
+            "along": "own",
+            "state": "done",
+            "scenic": true,
+            "line": [
+              [
+                14.3,
+                49.9
+              ],
+              [
+                14.35,
+                49.91
+              ],
+              [
+                14.4,
+                49.95
+              ]
+            ],
+            "source": "Mapa „Žďár“",
+            "chosen": true
+          }
+        ],
+        "rules": {
+          "kind": "own",
+          "limits": {
+            "legMinNm": 5,
+            "legMaxNm": null,
+            "legsMin": 2,
+            "legsMax": 16,
+            "totalMinNm": null,
+            "totalMaxNm": 99.5,
+            "turnMax": 135,
+            "straightOnly": false
+          }
+        },
+        "dataVersion": "2026-12"
+      }
+    }
+  ]
+}

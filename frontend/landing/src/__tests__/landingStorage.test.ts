@@ -66,6 +66,29 @@ describe('LandingStorage', () => {
     expect(idx.competitions[0].isActive).toBe(true)
   })
 
+  // 2027-01-01: variants of a course are in a file of their own, which nothing here may forget.
+  it('variants of a course are content, and are deleted with the competition', async () => {
+    const { LandingStorage } = await import('../services/landingStorage')
+    const ls = new LandingStorage()
+    const { id } = await ls.createCompetition('A')
+    const all = await mock.storage.getDirectoryHandle(mock.root, 'competitions')
+    const corridors = await mock.storage.getDirectoryHandle(await mock.storage.getDirectoryHandle(all, id), 'corridors', { create: true })
+    const isEmptyWith = async (variants: unknown) => {
+      await mock.storage.writeJSON(corridors, 'variants.json', variants)
+      return (await ls.getProgress(id)).isEmpty
+    }
+    expect((await ls.getProgress(id)).isEmpty).toBe(true)
+    expect(await isEmptyWith({ version: 1, open: null, variants: [] })).toBe(true)
+    expect(await isEmptyWith({ version: 1, open: null, variants: [{ id: 'v-1' }] })).toBe(false)
+    vi.spyOn(mock.storage, 'readJSONResult').mockImplementation(async (_dir, name) => (
+      name === 'variants.json' ? { status: 'unreadable', reason: 'io', message: 'busy' } : { status: 'ok', data: { sets: {} } as never }))
+    expect((await ls.getProgress(id)).isEmpty).toBe(false)
+    vi.mocked(mock.storage.readJSONResult).mockRestore()
+
+    await ls.deleteCompetition(id)
+    expect(mock.root.children.get('competitions')!.children.get(id)?.children.size ?? 0).toBe(0)
+  })
+
   it('setDiscipline updates the metadata', async () => {
     const { LandingStorage } = await import('../services/landingStorage')
     const ls = new LandingStorage()

@@ -324,6 +324,24 @@ describe('competitions, over the handlers', () => {
     expect(readJson(indexPath).competitions.map((c) => [c.id, c.isActive])).toEqual([[C, false], [B, true]]);
   });
 
+  // Variants of a course (2027-01-01): the main process knows no list of files, so a new one
+  // needs nothing here. This is the check that it stays so.
+  it('a file of variants is written and read, keeps through a rename and goes with the competition', async () => {
+    const main = await start();
+    const { id } = await main.invoke('competition-create', 'Varianty');
+    const { storage } = main.bridge();
+    const corridors = await storage.getDirectoryHandle(path.join(root, 'competitions', id), 'corridors', true);
+    const variants = { version: 1, open: 'v-1', variants: [{ id: 'v-1', name: 'A – po silnici' }] };
+    await storage.writeJSON(corridors, 'variants.json', variants);
+    await main.invoke('competition-rename', id, 'Jinak');
+    expect(await storage.readJSONResult(corridors, 'variants.json')).toEqual({ status: 'ok', data: variants });
+
+    const dir = path.join(root, 'competitions', id);
+    expect(fs.existsSync(path.join(dir, 'corridors', 'variants.json'))).toBe(true);
+    await main.invoke('competition-delete', id);
+    expect(fs.existsSync(dir)).toBe(false);
+  });
+
   it('creates, renames and deletes, in the list and on disk', async () => {
     const main = await start();
     const first = await main.invoke('competition-create', 'První');

@@ -1,4 +1,4 @@
-import { isUntouchedCorridorsSession } from '../../competitions/src/corridorsContent';
+import { hasVariants, isUntouchedCorridorsSession, VARIANTS_FILE } from '../../competitions/src/corridorsContent';
 import { runWithLock, sessionLockName } from './lockRequest';
 import type { DirectoryHandle, SafeReadStorage } from './types';
 
@@ -16,8 +16,8 @@ const isNotFound = (e: unknown): boolean => (e as { name?: string } | null)?.nam
 /**
  * Was this competition deleted while a page still had it open, or did it never
  * exist? True only when BOTH the list was read and does not have it, AND its
- * folder has neither the editor's `session.json` nor a map with any work in it,
- * which is also what a rebuilt list would bring back. Whatever cannot be read
+ * folder has neither the editor's `session.json` nor a map with any work in it, nor
+ * variants of a course, which is also what a rebuilt list would bring back. Whatever cannot be read
  * counts as "no": the caller closes the user's work on a yes.
  *
  * WHY: only the start page deletes, and a map or editor left open (another tab,
@@ -38,8 +38,11 @@ export async function wasCompetitionDeleted(
     const entries = (await storage.listDirectory(folder)).map((e) => e.name);
     if (entries.includes('session.json')) return false;
     if (!entries.includes('corridors')) return true;
-    const map = await storage.readJSONResult(await storage.getDirectoryHandle(folder, 'corridors', { create: false }), 'session.json');
-    return map.status === 'missing' || (map.status === 'ok' && isUntouchedCorridorsSession(map.data));
+    const corridors = await storage.getDirectoryHandle(folder, 'corridors', { create: false });
+    const map = await storage.readJSONResult(corridors, 'session.json');
+    const variants = await storage.readJSONResult(corridors, VARIANTS_FILE);
+    return (map.status === 'missing' || (map.status === 'ok' && isUntouchedCorridorsSession(map.data)))
+      && (variants.status === 'missing' || (variants.status === 'ok' && !hasVariants(variants.data)));
   } catch (e) {
     return isNotFound(e);
   }
