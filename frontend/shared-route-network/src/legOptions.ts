@@ -20,6 +20,24 @@ export interface LegOption extends Leg { along: Layer | 'mix' | 'straight'; leng
  * are above 1.5).
  */
 const MAX_DETOUR: Record<Layer | 'mix', number> = { road: 2.2, lane: 2.2, rail: 2.2, water: 2.2, power: 1.5, mix: 2.2 }
+/**
+ * A way along water may be this much longer than the straight line while it turns at no fork
+ * by more than GENTLE_TURN_DEG. The Dyje from Vranov to Znojmo, the only line in its valley,
+ * is 2.30 times the straight line (review of 2027-01-01).
+ *
+ * The turn tells a river from two rivers joined over their confluence, where the way runs
+ * down the one and up the other. Of the ways between random points on rivers that are 2.2 to 3
+ * times the straight line, two thirds turn by more than 100 degrees at a fork. Measured on
+ * 300 honest walks along one river of 5, 20 and 50 km: with 2.2 for all, 11, 16 and 44 were
+ * not offered; with this rule 5, 6 and 30 (with 3 for all: 4, 5 and 30, the rest come back
+ * beside themselves). Of 804 ways between random points it lets in 31 more, 3 for all 88.
+ */
+const MAX_DETOUR_OF_A_RIVER = 3
+const GENTLE_TURN_DEG = 100
+
+/** How much longer than the straight line a found way may be. */
+const maxDetour = (along: Layer | 'mix', { turnDeg }: FoundLeg): number =>
+  (along === 'water' && turnDeg <= GENTLE_TURN_DEG ? MAX_DETOUR_OF_A_RIVER : MAX_DETOUR[along])
 
 /**
  * When a way turns back and is not offered. Measured on 300 honest walks along one line per
@@ -101,7 +119,7 @@ export function wayAlong(networks: Partial<Record<Layer, Network>>, along: Layer
   if (found && turnsAtFork(along, found)) found = findWay(network, along, from, to, { maxTurnDeg: TURN_BACK[along].turnDeg })
   if (!found) return null
   const option = optionOf(along, { points: found.points })
-  return option.detour <= MAX_DETOUR[along] && !turnsBack(along, found) ? option : null
+  return option.detour <= maxDetour(along, found) && !turnsBack(along, found) ? option : null
 }
 
 /** How much of the length of `points`, from 0 to 1, lies farther than `BESIDE_M` from `line`. */
