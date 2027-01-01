@@ -5,7 +5,7 @@ import { useI18n } from '../contexts/I18nContext'
 import { TOUCH, TOUCH_PX } from '../components/deviceShape'
 import type { AirspaceOnMapProps } from './AirspaceOnMap'
 
-// The areas, their patterns and their texts come after the map, which does not wait for them.
+// The areas, their hatching and their texts come after the map, which does not wait for them.
 const AirspaceOnMap = lazy(() => import('./AirspaceOnMap'))
 
 /** A button in the corner of the photo map. On a phone it is only its icon, with `isIconOnly` always. */

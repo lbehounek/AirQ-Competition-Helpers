@@ -13,7 +13,7 @@ import { useTexts, type TextKey } from '../texts'
 import { useAirspaceNotice } from './AirspaceWarning'
 import { ALL_GROUPS, GROUPS, isAlwaysShown, type AirspaceGroup } from './groups'
 import { Licences } from './Licences'
-import { swatchOf } from './patterns'
+import { AreaSwatch } from './AreaSwatch'
 import type { AirspaceState } from './useAirspace'
 
 export interface AirspaceChoiceProps {
@@ -61,7 +61,7 @@ export function AirspaceChoice({ airspace, shown, onChange, onReload, note, onCl
                 : <Checkbox size="small" checked={shown.includes(group)} onChange={() => toggle(group)} />}
               label={(
                 <>
-                  <Box aria-hidden sx={{ flexShrink: 0, width: 26, height: 18, border: 2, borderRadius: 0.5, borderColor: GROUPS[group].color, backgroundImage: swatchOf(group) }} />
+                  <AreaSwatch group={group} />
                   <Box aria-hidden sx={{ display: 'flex', color: GROUPS[group].color, '& svg': { fontSize: 20 } }}>{GROUPS[group].icon}</Box>
                   {t(`airspace.${group}` satisfies TextKey)}
                 </>
