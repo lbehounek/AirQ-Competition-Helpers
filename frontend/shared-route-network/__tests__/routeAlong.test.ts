@@ -19,6 +19,11 @@ describe('tiles', () => {
     // two sets: 2, then "7;16" and "7" with their lengths, then four edges
     expect([...bytes.subarray(0, 9)]).toEqual([2, 4, 55, 59, 49, 54, 1, 55, 4])
   })
+  it('may have a step as long as a tile, and any step between two lines', () => {
+    const edges = [edge(3, 0, 0, 20_000, -20_000), edge(0, 900_000, 20, 900_000, 21)]
+    expect(decodeTile(encodeTile(edges))).toEqual(edges)
+    expect(() => decodeTile(encodeTile([edge(3, 0, 0, 20_001, 0)]))).toThrow('Damaged tile')
+  })
   it('without any road number have no place for one on an edge', () => {
     // no set, one edge: class 3, two points
     expect([...encodeTile([edge(3, 0, 0, 1, 1)]).subarray(0, 4)]).toEqual([0, 1, 3, 2])
@@ -27,6 +32,9 @@ describe('tiles', () => {
     ['nothing', []], ['no edges after the sets', [0]], ['a set without its text', [1, 4, 55]], ['an empty set', [1, 0, 0]], ['a set that is no text', [1, 1, 255, 0]],
     ['more points than bytes', [0, 1, 0, 200, 1]], ['one point', [0, 1, 0, 1, 2, 2]], ['a set that is not there', [1, 1, 55, 1, 0, 2, 2, 2, 2, 2, 2]],
     ['a number without an end', [255, 255, 255, 255, 255, 255, 255]], ['bytes left over', [0, 0, 5]],
+    // 2027-01-01: one edge of two places 40 degrees apart took 7.8 s and 500 MB in the network.
+    ['a step of 40 degrees', [0, 1, 0, 2, 0, 0, 128, 164, 232, 3, 0]], ['a step just over a tile', [0, 1, 0, 2, 0, 0, 0, 194, 184, 2]],
+    ['a place outside the Earth', [0, 1, 0, 2, 128, 180, 196, 17, 0, 2, 2]],
     // What format 1 wrote for one edge of class 3: read as one set of 3 bytes and then nothing.
     ['a tile of format 1', [1, 3, 2, 0, 0, 2, 2]],
   ])('a damaged one is refused: %s', (_name, bytes) => {
