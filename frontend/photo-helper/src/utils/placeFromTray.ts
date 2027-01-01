@@ -29,10 +29,10 @@ export const placeableFromTray = (session: ApiPhotoSession, mode: Mode = session
   const foreign = mode === 'track' ? 'pick-turning' : 'pick-track';
   const { set1, set2 } = mode === session.mode ? session.sets : session[bucketOf(mode)] ?? emptySheets();
   const placed = new Set([...set1.photos, ...set2.photos].map(p => p.id));
-  return (session.candidates?.photos ?? []).filter((p, i, all) =>
-    !p.isPlaceholder && p.flag !== 'reject' && p.flag !== foreign && !placed.has(p.id)
-    // Each photo once, whatever the stored data say.
-    && all.findIndex(other => other.id === p.id) === i);
+  return (session.candidates?.photos ?? [])
+    .filter(p => !p.isPlaceholder && p.flag !== 'reject' && p.flag !== foreign && !placed.has(p.id))
+    // Each photo once, whatever the stored data say. After the flags: a rejected copy must not hide the good one.
+    .filter((p, i, all) => all.findIndex(other => other.id === p.id) === i);
 };
 
 /** A photo that was on a sheet and was taken off: the last one to get a place again. */

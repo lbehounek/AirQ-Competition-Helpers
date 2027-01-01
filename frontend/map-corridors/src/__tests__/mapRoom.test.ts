@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { boundsOf, boundsOfEverything, boundsOfGeoJson, type Bounds } from '../map/bounds'
 import { CREDITS_MS, foldCredits } from '../map/foldCredits'
-import { coverAt, MAP_AREA, MAP_LEVEL, markCredits, roomBeside, roomOf, watchCovers, type Cover } from '../map/mapRoom'
+import { coverAt, MAP_AREA, mapLevel, markCredits, roomBeside, roomOf, watchCovers, type Cover } from '../map/mapRoom'
 import { paddingFor } from '../map/useFitCourse'
 import { placePopup } from '../map/windows/placePopup'
 
@@ -119,7 +119,7 @@ describe('the logo and the credits of a map', () => {
     const area = document.createElement('div'), map = document.createElement('div'), level = document.createElement('div'), list = document.createElement('div')
     area.setAttribute(MAP_AREA, '')
     area.append(map)
-    Object.entries(MAP_LEVEL).forEach(([name, value]) => level.setAttribute(name, value))
+    Object.entries(mapLevel()).forEach(([name, value]) => level.setAttribute(name, value))
     Object.entries(coverAt('right')).forEach(([name, value]) => list.setAttribute(name, value))
     const stop = watchCovers(map, onChange)
     const wrapper = document.createElement('div')
@@ -131,6 +131,15 @@ describe('the logo and the credits of a map', () => {
     expect(observed).toEqual([list])
     list.remove()
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(3))
+    // As a sheet of a phone it is under the map: pulled up, the map jumped under the finger.
+    Object.entries(mapLevel(true)).forEach(([name, value]) => level.setAttribute(name, value))
+    level.append(list)
+    await new Promise((done) => setTimeout(done, 20))
+    expect(onChange).toHaveBeenCalledTimes(3)
+    // Turned sideways the phone has it beside the map again.
+    Object.entries(mapLevel()).forEach(([name, value]) => level.setAttribute(name, value))
+    list.remove()
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(4))
     stop()
     vi.unstubAllGlobals()
   })

@@ -4,7 +4,7 @@ import { competitionOfPath } from '../src/competitionFolder';
 
 /**
  * 2027-01-01: the Windows app gives paths with backslashes, where no competition was found. The
- * map then could not tell whether a photo is in the editor and never deleted its file.
+ * map then could not tell whether a photo is in the editor and kept its file. Never released.
  */
 describe('the competition of a path', () => {
   it.each([
@@ -13,6 +13,7 @@ describe('the competition of a path', () => {
     ['the app on Linux', path.posix.join('/home/u/.config/app/photo-sessions', 'competitions', 'comp-1', 'photos')],
     ['the app on Windows', path.win32.join('C:\\Users\\u\\AppData\\Roaming\\app\\photo-sessions', 'competitions', 'comp-1', 'photos')],
     ['the competition itself on Windows', path.win32.join('C:\\data', 'sessions', 'comp-1')],
+    ['a Windows account with the name of such a folder', path.win32.join('C:\\Users\\competitions\\AppData\\photo-sessions', 'competitions', 'comp-1')],
   ])('is found in %s', (_where, folder) => {
     expect(competitionOfPath(folder)).toBe('comp-1');
   });

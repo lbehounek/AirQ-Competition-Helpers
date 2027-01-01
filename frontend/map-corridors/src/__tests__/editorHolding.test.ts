@@ -2,7 +2,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readEditorHolding } from '../session/editorHolding'
 
-/** 2027-01-01: on Windows the answer was always `unknown`, so no photo file was ever deleted. */
+/** 2027-01-01: on Windows the answer was always `unknown`, so every photo file was kept. Never released. */
 describe('what the map learns about a photo in Photo Editor', () => {
   const sheets = { set1: { title: '', photos: [{ id: 'pm-2' }] }, set2: { title: '', photos: [] } }
   const storage = { readJSONResult: async () => ({ status: 'ok', data: { id: 's', mode: 'track', sets: sheets } }) } as never

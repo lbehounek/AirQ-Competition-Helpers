@@ -123,6 +123,9 @@ describe('a photo on a sheet and among the unplaced ones at once (2027-01-01: ev
     // Also when the list of unplaced photos came doubled already.
     const doubled = { ...swapped, candidates: { photos: many('a', 'a') } };
     expect(layout(placeAllFromTray(doubled, new Map(), false).session)[0].split(' ').sort()).toEqual(['a', 'b', 't']);
+    // A rejected copy does not hide the good one.
+    const half = { ...swapped, candidates: { photos: [photo('a', { flag: 'reject' }), photo('a')] } };
+    expect(layout(placeAllFromTray(half, new Map(), false).session)[0].split(' ').sort()).toEqual(['a', 'b', 't']);
   });
   const start = session(many('a', 'b', 'c'), many('d'), [photo('a', { filename: 'old.jpg' }), photo('t')]);
   it.each([

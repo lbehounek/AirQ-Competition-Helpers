@@ -9,7 +9,7 @@ const COVER = 'data-map-cover'
 export const MAP_AREA = 'data-map-area'
 /** Marks an element over the map whose children may be covers, such as the one around the photo list. */
 const LEVEL = 'data-map-level'
-export const MAP_LEVEL = { [LEVEL]: '' }
+export const mapLevel = (isSheet = false) => ({ [LEVEL]: isSheet ? 'sheet' : '' })
 
 /** Where a cover lies: a column along the right edge, or something in a corner. The logo of the map maker is at the left and the credits at the right of the bottom edge. */
 export type Cover = 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'logo' | 'credits'
@@ -92,7 +92,9 @@ export function watchCovers(container: HTMLElement, onChange: () => void, onCred
   }
   // Only the elements directly over the map: the map library changes its own ones all the time.
   // The marked ones are looked for again each time, they may come later than the map.
-  const comings = new MutationObserver(() => { observeAll(); onChange() })
+  // What comes in the sheet of a phone covers nothing, and the map would jump under the finger that pulls it.
+  const isInSheet = ({ target }: MutationRecord) => target instanceof Element && target.getAttribute(LEVEL) === 'sheet'
+  const comings = new MutationObserver((changes) => { observeAll(); if (!changes.every(isInSheet)) onChange() })
   const levels = () => [area, container.closest('.map-surface') ?? area, ...area.querySelectorAll(`[${LEVEL}]`)]
   observeAll()
   return () => { sizes.disconnect(); comings.disconnect() }
