@@ -6,7 +6,7 @@ import { nearestOnLine } from './course/line.ts'
 import type { Line } from './course/types.ts'
 import { distanceM } from './distance.ts'
 import type { LngLat, Network } from './network.ts'
-import { findWay, straightLeg, type FoundLeg, type Leg } from './routeAlong.ts'
+import { findWay, isEastOf, straightLeg, type FoundLeg, type Leg } from './routeAlong.ts'
 
 /** One way to fly a leg. `detour` is its length against the straight line, 1 or more. */
 export interface LegOption extends Leg { along: Layer | 'mix' | 'straight'; lengthM: number; detour: number }
@@ -84,6 +84,14 @@ const isOnMixLine = (networks: Partial<Record<Layer, Network>>, place: LngLat): 
  * the other, or only with a long detour or by turning back.
  */
 export function wayAlong(networks: Partial<Record<Layer, Network>>, along: Layer | 'mix', from: LngLat, to: LngLat): LegOption | null {
+  // One answer for a leg and for the leg turned round: all of it is worked out from the western
+  // point, as the search itself is (`findWay`), and the line is turned round at the end. The
+  // check for a way that comes back looks at places every 25 m from its first point, so it too
+  // said yes one way round and no the other.
+  if (isEastOf(from, to)) {
+    const way = wayAlong(networks, along, to, from)
+    return way && { ...way, points: [...way.points].reverse() }
+  }
   // Combining costs more than the search, and most points lie on nothing at all.
   if (along === 'mix' && !(isOnMixLine(networks, from) && isOnMixLine(networks, to))) return null
   const network = along === 'mix' ? combine(networks, from, to, MIX_MARGIN_KM) : networks[along]

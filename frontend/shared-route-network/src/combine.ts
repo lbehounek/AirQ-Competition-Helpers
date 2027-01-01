@@ -22,9 +22,8 @@ interface CombinedLine { part: number; kind: number; numbers: string; points: In
  * get the same way each time. Both ends and not the first one, which is an accident of the map.
  */
 export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat, to: LngLat, marginKm: number): Network {
-  const high = (marginKm / 111.2) * 100_000, wide = high / Math.cos((from[1] * Math.PI) / 180)
-  const west = Math.min(from[0], to[0]) * 100_000 - wide, east = Math.max(from[0], to[0]) * 100_000 + wide
-  const south = Math.min(from[1], to[1]) * 100_000 - high, north = Math.max(from[1], to[1]) * 100_000 + high
+  // The same rectangle whichever of the two points comes first.
+  const { west, south, east, north } = boxAround(from, to, marginKm)
   const loaded = boxAround(from, to, SEARCH_MARGIN_KM)
   const lines: CombinedLine[] = []
   PARTS.forEach(({ layer, kinds }, part) => {
