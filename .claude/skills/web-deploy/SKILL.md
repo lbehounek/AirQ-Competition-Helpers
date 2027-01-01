@@ -151,8 +151,11 @@ rewrite, and `404, immutable` outside it. So:
 
 - `firebase.json` sets `no-cache` on everything and keeps `assets/` and the map
   data in `course-data/` out of the sub-app rewrites. On its own it is safe, only slower.
-- `scripts/hosting-config.mjs` adds one immutable rule per app and one per directory
+- `scripts/hosting-config.mjs` adds immutable rules for each app and each directory
   of the map data, naming the files of that build. **Do not put an extension-based long-cache rule back.**
+- **A rule with a long `source` is ignored, without an error** (measured 2027-01-01: 390 characters
+  work, 410 do not; not documented, and the local engine obeys any length). So the names are split
+  into rules of at most `MAX_SOURCE` characters. Only a preview channel shows such a fault.
 
 Later rules override earlier ones for the same header. The emulator engine does
 this; Firebase's documentation says only that rules apply in order. Deploy to a

@@ -18,7 +18,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { checkWebHosting, judge, targetsFor } from './check-web-hosting.mjs';
 import { sampleData, writeFiles } from './course-data.fixture.mjs';
-import { REPO_ROOT, courseDataFiles } from './hosting-config.mjs';
+import { IMMUTABLE, MAX_SOURCE, REPO_ROOT, buildHostingConfig, courseDataFiles, readFirebaseJson } from './hosting-config.mjs';
 import { serveWeb } from './serve-web.mjs';
 
 const HTML = '<!doctype html><div id="root"></div>';
@@ -54,6 +54,25 @@ function writeBundle(overrides = {}, data = sample) {
 
 const failuresOf = (results) =>
   results.filter((r) => r.problems.length).map((r) => `${r.kind} ${r.path}: ${r.problems.join('; ')}`);
+
+// 2027-01-01: on a preview channel the whole map tool and nearly all map data were `no-cache`. Hosting ignores a rule
+// with a long source, without a word, and the engine used in these tests obeys it, so only the length can be tested.
+describe('the rules for shipped files stay short enough for Hosting (2027-01-01)', () => {
+  const chunks = Array.from({ length: 40 }, (_, i) => `vendor-something-long-${i}-AAAA1111.js`);
+  const tooLong = `${'x'.repeat(MAX_SOURCE)}.js`;
+  const dir = writeBundle(Object.fromEntries([...chunks, tooLong].map((name) => [`map-corridors/assets/${name}`, 'export {}'])));
+  const sources = buildHostingConfig(readFirebaseJson(), dir).hosting.headers
+    .filter(({ headers }) => headers.some(({ value }) => value === IMMUTABLE)).map(({ source }) => source);
+
+  test('no rule is longer than what Hosting was seen to obey', () => {
+    assert.ok(MAX_SOURCE <= 390);
+    assert.deepEqual(sources.filter((source) => source.length > MAX_SOURCE), []);
+  });
+  test('each shipped file is named exactly once, one with a too long name not at all', () => {
+    const named = sources.filter((source) => source.startsWith('/map-corridors/assets/')).flatMap((source) => source.slice(source.indexOf('@(') + 2, -1).split('|'));
+    assert.deepEqual(named.sort(), ['index-DDDD4444.js', 'vendor-map-EEEE5555.js', ...chunks].sort());
+  });
+});
 
 describe('committed firebase.json served by the Hosting engine (SEC-04 / PAR-MC-N08, 2026-12-23)', () => {
   const dir = writeBundle();

@@ -37,6 +37,25 @@ export const IMMUTABLE = 'public, max-age=31536000, immutable';
 const PLAIN_NAME = /^[A-Za-z0-9_.-]+$/;
 
 /**
+ * The longest `source` of a rule. Hosting takes a longer one without a word and then never matches it:
+ * measured on a preview channel 2027-01-01, 390 characters worked and 410 did not (their documentation names no
+ * limit). Until then one rule named all files of a directory, and the map tool and the map data outgrew it.
+ */
+export const MAX_SOURCE = 250;
+
+/** As few `source` globs as possible naming all the files of one directory, none over MAX_SOURCE. A file whose name alone is too long stays on `no-cache`. */
+function sourcesFor(dir, names) {
+  const glob = (some) => `${dir}@(${some.join('|')})`;
+  const groups = [];
+  for (const name of names.filter((one) => glob([one]).length <= MAX_SOURCE)) {
+    const last = groups.at(-1);
+    if (last && glob([...last, name]).length <= MAX_SOURCE) last.push(name);
+    else groups.push([name]);
+  }
+  return groups.map(glob);
+}
+
+/**
  * URL prefixes of the apps in a built bundle: `['/', '/map-corridors/', ...]`.
  * An app is the root or any direct subdirectory holding its own index.html.
  */
@@ -86,7 +105,7 @@ export function courseDataFiles(publicDir) {
 
 /**
  * The committed config bound to a build. Returns a new firebase.json object:
- * `hosting.public` set to `publicValue`, plus one immutable rule per directory of
+ * `hosting.public` set to `publicValue`, plus immutable rules for each directory of
  * assets and of map data, naming the shipped files. The rules come LAST because matching rules apply in
  * order and the later value wins over the catch-all `no-cache`. Were that ever
  * to change, assets would only fall back to revalidation, and
@@ -97,9 +116,9 @@ export function buildHostingConfig(firebaseJson, publicDir, publicValue = public
   const assets = appPrefixes(publicDir)
     .map((prefix) => ({ dir: `${prefix}assets/`, names: hashedAssets(publicDir, prefix) }));
   const rules = [...assets, ...courseDataFiles(publicDir)]
-    .filter(({ names }) => names.length > 0)
-    .map(({ dir, names }) => ({
-      source: `${dir}@(${names.join('|')})`,
+    .flatMap(({ dir, names }) => sourcesFor(dir, names))
+    .map((source) => ({
+      source,
       headers: [{ key: 'Cache-Control', value: IMMUTABLE }],
     }));
   config.hosting.public = publicValue;

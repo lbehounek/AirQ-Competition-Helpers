@@ -179,6 +179,8 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **Web version:** the browser keeps the files of the app and the map data again, instead of
+  asking for each of them at every visit. The hosting ignored the rule once there were many files.
 - **Course and photos:** the end of the course stayed under the photo list or outside the
   screen, because the map did not count with what lies over it and stopped half way when its
   size changed.
