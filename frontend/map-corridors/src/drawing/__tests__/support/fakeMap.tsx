@@ -78,7 +78,7 @@ const made = {
 function MapGL({ ref, children, mapStyle, initialViewState, localFontFamily, ...handlers }: Handlers & { ref: Ref<unknown>; children: ReactNode; mapStyle: unknown; initialViewState: unknown; localFontFamily?: unknown }) {
   useImperativeHandle(ref, () => made, [])
   Object.assign(fakeMap, { handlers, style: mapStyle, start: initialViewState, font: localFontFamily })
-  return <div data-testid="map"><canvas data-testid="canvas" />{children}</div>
+  return <div data-testid="map"><canvas data-testid="canvas" /><div className="maplibregl-ctrl-attrib" data-testid="credits" />{children}</div>
 }
 
 /** What `vi.mock('../../mapEngine')` gives. */

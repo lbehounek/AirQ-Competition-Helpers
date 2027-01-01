@@ -15,6 +15,7 @@ import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } f
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
 import { foldCredits } from '../map/foldCredits'
+import { markCredits } from '../map/mapRoom'
 import { fillRoom } from '../map/fillRoom'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
 import { OVER_MAP } from '../map/points/overMap'
@@ -177,6 +178,8 @@ export function CourseMap({
     const scale = new gl.ScaleControl({ unit: 'nautical' }), made = map.getMap()
     made.addControl(scale, 'bottom-left')
     made.touchZoomRotate.disableRotation()
+    // The names of the points keep away from them as long as they are open.
+    markCredits(made.getContainer())
     const stopFolding = foldCredits(made as unknown as Parameters<typeof foldCredits>[0])
     return () => { stopFolding(); made.removeControl(scale) }
   }, [map])

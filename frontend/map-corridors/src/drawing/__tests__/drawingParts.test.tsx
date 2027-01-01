@@ -158,6 +158,12 @@ describe('the way in', () => {
     expect(await screen.findByRole('toolbar', { name: 'Kreslení trati' })).toBeVisible()
     expect(fakeMap.style).toBeTruthy()
   })
+  // 2027-01-01: the open credits lay over the name of the last point.
+  it('marks the credits of the map, so that the names of the points keep away from them', async () => {
+    open()
+    await screen.findByRole('toolbar', { name: 'Kreslení trati' })
+    await waitFor(() => expect(screen.getByTestId('credits')).toHaveAttribute('data-map-cover', 'credits'))
+  })
   it('offers to load the page anew when the drawing breaks down, as when it cannot be loaded', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const reload = vi.fn(), onClose = vi.fn()
