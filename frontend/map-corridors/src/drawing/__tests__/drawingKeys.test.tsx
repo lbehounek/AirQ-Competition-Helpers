@@ -62,7 +62,7 @@ describe('the keys of the drawing (2026-12-31)', () => {
   it('Enter ends adding, but still presses a button', () => {
     openDrawing()
     clickMap(A)
-    key('Enter', button('Zpět'))
+    key('Enter', button(/^Zpět:/))
     expect(isAdding()).toBe(true)
     key('Enter')
     expect(isAdding()).toBe(false)

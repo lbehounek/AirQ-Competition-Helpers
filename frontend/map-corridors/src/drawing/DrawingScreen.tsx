@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography, type SxProps } from '@mui/material'
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import AltRouteIcon from '@mui/icons-material/AltRoute'
 import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
 import GavelIcon from '@mui/icons-material/Gavel'
+import BookmarksIcon from '@mui/icons-material/BookmarksOutlined'
 import PlaceIcon from '@mui/icons-material/Place'
 import RedoIcon from '@mui/icons-material/Redo'
 import RefreshIcon from '@mui/icons-material/Refresh'
@@ -14,10 +15,14 @@ import {
   appendPoint, applyProblems, areasOnTheWay, breaches, chooseWay, insertPoint, isInside, isKept, isSameCourse, keepAllStraight, keepStraight, leaves, limitsOf,
   measureLeg, movePoint, nearestOnLine, newPointId, pointNames, removePoint, setScenic, settled, type CourseDrawing, type LngLat,
 } from '@airq/shared-route-network'
+import { MAX_VARIANTS, type CourseVariant } from '@airq/shared-project-file/variants'
+import { shownKeys } from '../utils/saveKey'
+import { isSameVariant } from '../variants/onScreen'
 import { MapStyleSelector } from '../components/MapStyleSelector'
 import { SheetHandle } from '../components/sheet/SheetHandle'
 import { useIsNarrow } from '../components/sheet/useIsNarrow'
 import { SHEET_MS, useSheet } from '../components/sheet/useSheet'
+import { useIsLow } from '../components/useIsLow'
 import { useMapStyle } from '../hooks/useMapStyle'
 import { useAirspaceChoice } from '../airspaceChoice/useAirspaceChoice'
 import { AirspaceChoice, AirspaceIcon, areasAt, groupOf, inOrder, useAirspace, useAirspaceNotice } from './airspace'
@@ -25,7 +30,8 @@ import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
 import { CoursePanel, CourseSummary, type LegNote, type LegView, type Offer, type OffersView } from './CoursePanel'
-import { interpretDrawingKey, type DrawingKey } from './drawingKeys'
+import { interpretDrawingKey, isInWindow, type DrawingKey } from './drawingKeys'
+import type { StepName, VariantsStep } from './drawingStore'
 import { BESIDE, FINGER_BUTTONS, NARROW_PX, ROOM } from './layout'
 import type { LegEnds, LegNear } from './legSearcher'
 import { speedOf } from './legNumbers'
@@ -34,11 +40,22 @@ import type { Wanted } from './legWorker'
 import { endsAfter, jumpsOf, linesAt, moveFor, moveOnto, type LineMove } from './ontoLine'
 import { RulesDialog } from './RulesDialog'
 import { changeBy, pointsOff, suggestedWays, withSuggestion, type SuggestedWay } from './suggestion'
+import { stepText } from './stepText'
 import { useTexts } from './texts'
+import { Toast, type ToastMessage } from './Toast'
 import { Tool, ToolBar } from './ToolBar'
 import type { DrawingModeProps } from './types'
 import { useDrawing } from './useDrawing'
 import { useRemembered } from './useRemembered'
+import { ComparePanel } from './variants/ComparePanel'
+import { LeaveDialog } from './variants/LeaveDialog'
+import { NameDialog } from './variants/NameDialog'
+import { SaveTool } from './variants/SaveTool'
+import { useVariantActions, type MakeStep } from './variants/useVariantActions'
+import { useVariantTexts } from './variants/useVariantTexts'
+import { cardId } from './variants/VariantCard'
+import { VariantChip, VariantStrip } from './variants/VariantChip'
+import { VariantsPanel } from './variants/VariantsPanel'
 import { isSameRules, movedText, OPEN_BOX, reasonOf, rowId, rulesName } from './wording'
 
 /** The selected row. A leg is known by the point it starts in, because its number changes. */
@@ -52,10 +69,10 @@ const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: poi
 
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
-  initial, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
+  initial, used = null, history, variants, onSaveToFile, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
 }: DrawingModeProps) {
-  const texts = useTexts(), { t, km, addedKm, count } = texts
-  const { store, worker, drawing, canUndo, canRedo } = useDrawing(initial, readData, onDraft)
+  const texts = useTexts(), { t, km, addedKm, count, moment } = texts
+  const { store, worker, drawing, undo, redo } = useDrawing(initial, readData, onDraft, history)
   // A click must not add a point to a course somebody has just opened to look at.
   const [adding, setAdding] = useState(initial.course === null || !initial.points.length)
   const [selected, setSelected] = useState<Selected | null>(null)
@@ -65,8 +82,18 @@ export default function DrawingScreen({
   const [message, setMessage] = useState<{ severity: 'info' | 'error'; text: string; canTakeBack?: boolean; legToShow?: string } | null>(null)
   const [said, setSaid] = useState('')
   const [isRulesOpen, setRulesOpen] = useState(false)
-  /** The choice of airspace lies over the list of the course, never over the map it changes. */
-  const [isAirspaceOpen, setAirspaceOpen] = useState(false)
+  /** What lies over the list of the course, never over the map it changes or speaks of. */
+  const [over, setOver] = useState<'airspace' | 'variants' | 'compare' | null>(null)
+  const isAirspaceOpen = over === 'airspace'
+  /** The variant the course is compared with. */
+  const [comparedId, setComparedId] = useState<string | null>(null)
+  /** The window for saving; `name` begins in the field for a new variant. */
+  const [saving, setSaving] = useState<'menu' | 'name' | null>(null)
+  /** The variant that is being given another name, and the one that waits until it is known what to do with the screen. */
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [leavingFor, setLeavingFor] = useState<string | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [isVariantsNoticeOpen, setVariantsNoticeOpen] = useState(true)
   /** The place whose airspace the card on the map lists. */
   const [askedAt, setAskedAt] = useState<LngLat | null>(null)
   const [hint, setHint] = useState<Hint | null>(null)
@@ -84,16 +111,20 @@ export default function DrawingScreen({
   // On a phone the list is a sheet over the lower part of the map, at first only its line.
   const room = useRef<HTMLDivElement>(null)
   const isSheet = useIsNarrow(room, NARROW_PX)
-  // The choice of airspace needs room, whatever the list has.
+  // A phone held sideways: the map beside the list is hardly larger than a message over it.
+  const [mapSide, isLow] = useIsLow(260)
+  // What is open over the list needs room, whatever the list has.
   const map = useRef<CourseMapHandle>(null)
-  const sheet = useSheet({ isRaised: isAirspaceOpen, onRoom: () => map.current?.fillRoom() })
+  const sheet = useSheet({ isRaised: over !== null, onRoom: () => map.current?.fillRoom() })
   const isFolded = isSheet && sheet.isFolded
   const panel = useRef<HTMLDivElement>(null)
-  const airspaceButton = useRef<HTMLButtonElement>(null)
+  const airspaceButton = useRef<HTMLButtonElement>(null), variantsButton = useRef<HTMLButtonElement>(null)
   /** Where the focus goes after the next render: to what was just edited. */
   const focusNext = useRef<string | null>(null)
 
   const names = pointNames(drawing)
+  /** The names of the two ends of a leg, for a step. */
+  const legNames = (leg: number) => ({ from: names[leg], to: names[leg + 1] })
   const indexOf = (id: string) => drawing.points.findIndex((point) => point.id === id)
   const selectedLeg = selected?.kind === 'leg' && indexOf(selected.id) < drawing.legs.length ? indexOf(selected.id) : -1
   const selectedPoint = selected?.kind === 'point' && indexOf(selected.id) >= 0 ? selected.id : null
@@ -103,13 +134,15 @@ export default function DrawingScreen({
   const select = (next: Selected | null) => {
     setSelected(next)
     setAskedAt(null)
-    if (next) setAirspaceOpen(false)
+    // While two courses are compared, a point is moved to see what it changes.
+    if (next) setOver((now) => (now === 'compare' ? now : null))
   }
 
   /** Picked on the map: what can be done with it is in the list, so that comes up. */
   const pick = (next: Selected, at: LngLat) => {
     setNote(null)
     select(next)
+    setOver(null)
     if (!isFolded) return
     sheet.setHeight('half')
     // The map gets lower, and what was picked must not end under the list.
@@ -222,33 +255,37 @@ export default function DrawingScreen({
 
   // ---- Edits
   /** One step of the user. What was said about the step before it is no longer true. */
-  const edit = (change: (now: CourseDrawing) => CourseDrawing, say?: string): boolean => {
+  const edit = (change: (now: CourseDrawing) => CourseDrawing, name: StepName, say?: string, variants?: VariantsStep): boolean => {
     setMessage(null)
     setNote(null)
-    const isChanged = store.edit(change)
+    setToast(null)
+    const isChanged = store.edit(change, name, variants)
     if (isChanged && say) setSaid(say)
     return isChanged
   }
+  const latestEdit = useRef(edit)
+  useEffect(() => { latestEdit.current = edit })
   const addPoint = (at: LngLat) => {
     const id = newPointId(), last = drawing.points.at(-1)
-    edit((now) => appendPoint(now, { id, at }), t('say.added', { name: drawing.points.length ? 'FP' : 'SP' }))
+    edit((now) => appendPoint(now, { id, at }), { what: 'add' }, t('say.added', { name: drawing.points.length ? 'FP' : 'SP' }))
     // The ways of the new leg are what the user wants to see next.
     select(last ? { kind: 'leg', id: last.id } : null)
   }
   const move = (id: string, at: LngLat) => {
-    if (edit((now) => movePoint(now, id, at), t('say.moved', { name: names[indexOf(id)] }))) select({ kind: 'point', id })
+    if (edit((now) => movePoint(now, id, at), { what: 'move', params: { name: names[indexOf(id)] } }, t('say.moved', { name: names[indexOf(id)] }))) select({ kind: 'point', id })
   }
   const insertInto = (index: number, at: LngLat, withFocus: boolean) => {
-    const id = newPointId()
-    if (!edit((now) => insertPoint(now, index + 1, { id, at }))) return
-    setSaid(t('say.added', { name: pointNames(store.get().present)[index + 1] }))
+    const id = newPointId(), insert = (now: CourseDrawing) => insertPoint(now, index + 1, { id, at })
+    // The points behind it get other names, so its own is known only afterwards.
+    const name = pointNames(insert(drawing))[index + 1]
+    if (!edit(insert, { what: 'insert', params: { name } }, t('say.added', { name }))) return
     select({ kind: 'point', id })
     if (withFocus) focusNext.current = rowId('point', id)
   }
   /** `withFocus`: the focus was in the list, so it goes on to the neighbour and not to the top of the page. */
   const remove = (id: string, withFocus: boolean) => {
     const index = indexOf(id), neighbour = drawing.points[index - 1] ?? drawing.points[index + 1]
-    if (!edit((now) => removePoint(now, id), t('say.deleted', { name: names[index] }))) return
+    if (!edit((now) => removePoint(now, id), { what: 'delete', params: { name: names[index] } }, t('say.deleted', { name: names[index] }))) return
     select(null)
     if (neighbour && withFocus) focusNext.current = rowId('point', neighbour.id)
   }
@@ -261,7 +298,7 @@ export default function DrawingScreen({
       store.settle((now) => (now === present ? take(now) : now))
       return
     }
-    if (!edit(take)) return
+    if (!edit(take, { what: 'way', params: { ...legNames(selectedLeg), along: offer.along } })) return
     const isScenic = store.get().present.legs[selectedLeg]?.scenic
     const change = isScenic === wasScenic ? '' : t(isScenic ? 'leg.scenicNow' : 'leg.corridorNow')
     setNote(change ? { text: change } : null)
@@ -270,36 +307,97 @@ export default function DrawingScreen({
   /** Put the points of the leg onto a line, and the leg along it: what the button says, in one step. */
   const moveToLine = (move: LineMove) => {
     setHint(null)
-    const text = movedText(move, texts)
-    if (!edit((now) => moveOnto(now, move), text)) return
+    const text = movedText(move, texts), [first, second] = move.points
+    const name: StepName = second
+      ? { what: 'ontoBoth', params: { from: first.name, to: second.name, onto: move.along } } : { what: 'onto', params: { name: first.name, onto: first.onto } }
+    if (!edit((now) => moveOnto(now, move), name, text)) return
     setNote({ text, canTakeBack: true })
     // The button is gone with what it did.
     focusNext.current = rowId('leg', move.leg)
   }
   const straighten = (index: number) => {
     const { id } = drawing.points[index]
-    if (!edit((now) => keepStraight(now, index), `${t('along.straight')}. ${t('leg.corridorNow')}`)) return
+    if (!edit((now) => keepStraight(now, index), { what: 'way', params: { ...legNames(index), along: 'straight' } }, `${t('along.straight')}. ${t('leg.corridorNow')}`)) return
     select({ kind: 'leg', id })
     setNote({ text: t('leg.corridorNow') })
     focusNext.current = rowId('leg', id)
   }
   const insertAt = leg ? nearestOnLine(leg.line, selected?.kind === 'leg' && selected.at ? selected.at : middleOf(leg.line)).at : null
 
-  /** One step back or forth. */
-  const step = useCallback((direction: 'undo' | 'redo') => {
-    if (!store[direction]()) return
+  /** Say what has happened to the whole drawing, over the map and to a screen reader. */
+  const sayOver = useCallback((message: ToastMessage) => { setToast(message); setSaid(message.text) }, [])
+  /** One step back or forth; the variants around it are stored as they were then. */
+  const step = (direction: 'undo' | 'redo') => {
+    const made = store[direction]()
+    if (!made) return
+    if (made.variants) void variants?.restore(direction === 'undo' ? made.variants.before : made.variants.after)
     setMessage(null)
     setNote(null)
-    setSaid(latestTexts.current.t(direction === 'undo' ? 'say.undone' : 'say.redone'))
-  }, [store])
+    const name = { step: stepText(made.name, texts) }
+    sayOver(direction === 'undo' ? { kind: 'undone', text: t('toast.undone', name), offer: 'redo' } : { kind: 'redone', text: t('toast.redone', name), offer: 'undo' })
+  }
+
+  // ---- Variants
+  const makeStep: MakeStep = useCallback((change, name, around) => latestEdit.current(change, name, undefined, around), [])
+  const variant = useVariantActions({ store: variants, history: store, drawing, makeStep, say: sayOver })
+  const { state: variantsState, all, on } = variant
+  const words = useVariantTexts()
+  const hasVariants = variantsState.status !== 'closed'
+  const compared = over === 'compare' ? all?.variants.find(({ id }) => id === comparedId) ?? null : null
+  const comparedOnMap = useMemo(() => compared && { name: compared.name, drawing: compared.drawing }, [compared])
+  /** A drawing nobody would get back by opening a variant or the course in use. */
+  const isScreenUnsaved = drawing.points.length > 0 && (on ? on.isEdited : !used || !isSameVariant(used, drawing))
+  /** Close what lies over the list; the focus goes back to the button that has opened it. */
+  const closeOver = () => {
+    const opener = over === 'airspace' ? airspaceButton : variantsButton
+    setOver(null)
+    opener.current?.focus()
+  }
+  const showVariants = () => { setAskedAt(null); setOver('variants') }
+  /** What was being done with the drawing before belongs to that one. The map shows all of the new one. */
+  const showDrawing = (shown: CourseVariant | null) => {
+    if (!shown) return
+    stopSuggesting()
+    setAdding(false)
+    select(null)
+    closeOver()
+    map.current?.show(shown.drawing.legs.flatMap(({ line }) => line))
+  }
+  const openVariant = (id: string) => { if (isScreenUnsaved) setLeavingFor(id); else showDrawing(variant.open(id)) }
+  const compareWith = (id: string) => {
+    setAskedAt(null)
+    setComparedId(id)
+    setOver('compare')
+    map.current?.show(all?.variants.find((one) => one.id === id)?.drawing.legs.flatMap(({ line }) => line) ?? [])
+  }
+  /** With which one to begin: the course in use, or any other, or what the one on screen was like when it was saved. */
+  const others = all?.variants.filter(({ id }) => id !== on?.variant.id) ?? []
+  const firstToCompare = drawing.points.length ? others.find(({ drawing: one }) => used && isSameVariant(one, used)) ?? others[0] ?? (on?.isEdited ? on.variant : undefined) : undefined
+  const removeVariant = (id: string) => {
+    const at = all!.variants.findIndex((one) => one.id === id), next = all!.variants[at + 1] ?? all!.variants[at - 1]
+    if (variant.remove(id) && next) focusNext.current = cardId(next.id)
+  }
+  /** Why no new variant can be made; null when it can. */
+  const refusal = variantsState.status === 'loading' ? words.refused('not-ready')
+    : variantsState.status === 'damaged' || variantsState.status === 'newer' || variantsState.status === 'unavailable' ? words.status(variantsState.status)
+      : !drawing.points.length ? t('save.empty') : all && all.variants.length >= MAX_VARIANTS ? words.refused('too-many') : null
+  /** "Uložit": what can be saved without asking is saved, otherwise the window opens where the answer belongs. */
+  const save = () => {
+    if (!hasVariants) { if (onSaveToFile) setSaving('menu'); return }
+    if (!drawing.points.length) return sayOver({ kind: 'info', text: t('save.empty') })
+    if (!on) setSaving('name')
+    else if (on.isEdited) variant.saveInto()
+    else {
+      const { name, savedAt } = on.variant
+      sayOver({ kind: 'saved', text: savedAt ? t('save.allSaved', { name, time: moment(savedAt) }) : t('save.allSavedNoTime', { name }) })
+    }
+  }
+  const variantsProblem = variantsState.status === 'damaged' || variantsState.status === 'newer' || variantsState.status === 'unavailable' ? words.status(variantsState.status)
+    : variantsState.status === 'ready' && variantsState.lost.names.length ? words.lost(variantsState.lost) : null
   const setAddingTo = (isOn: boolean) => {
     setAdding(isOn)
     setAskedAt(null)
     if (!isOn) setSaid(t('say.addingEnded'))
-  }
-  const closeAirspace = () => {
-    setAirspaceOpen(false)
-    airspaceButton.current?.focus()
   }
   /** The buttons of a suggestion go away with it, so the focus goes back to where it was asked for. */
   const dropSuggestion = () => {
@@ -309,13 +407,18 @@ export default function DrawingScreen({
   /** One step out: what is open over the drawing, then the selection, then adding points. */
   const escape = () => {
     if (askedAt) setAskedAt(null)
-    else if (isAirspaceOpen) closeAirspace()
+    else if (over) closeOver()
     else if (change) dropSuggestion()
     else if (selected) select(null)
     else if (adding) setAddingTo(false)
   }
   /** Do what a key means; false when it means nothing now, and then the browser may have it. */
   const press = (key: DrawingKey, target: EventTarget | null): boolean => {
+    // Never the window of the browser, whatever the screen is doing.
+    if (key === 'save' || key === 'saveAs') {
+      if (!busy && !isInWindow(target)) { if (key === 'save' || !hasVariants) save(); else setSaving('name') }
+      return true
+    }
     if (busy) return false
     if (key === 'undo' || key === 'redo') step(key)
     else if (key === 'escape') escape()
@@ -328,9 +431,10 @@ export default function DrawingScreen({
   useEffect(() => { latestPress.current = press })
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // The tour covers the screen; its keys are its own.
-      const key = document.body.classList.contains('driver-active') ? null : interpretDrawingKey(event)
-      if (key && latestPress.current(key, event.target)) event.preventDefault()
+      const key = interpretDrawingKey(event), isSave = key === 'save' || key === 'saveAs'
+      // The tour covers the screen; its keys are its own. A key held down saves once.
+      const isLeftAlone = document.body.classList.contains('driver-active') || (isSave && event.repeat)
+      if (isLeftAlone) { if (isSave) event.preventDefault() } else if (key && latestPress.current(key, event.target)) event.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -364,7 +468,7 @@ export default function DrawingScreen({
     map.current?.show(found.legs.flatMap(({ line }) => line))
   }
   const acceptSuggestion = () => {
-    if (!suggested || !edit((now) => withSuggestion(now, suggested))) return
+    if (!suggested || !edit((now) => withSuggestion(now, suggested), { what: 'suggestion' })) return
     dropSuggestion()
     tellUser('info', t('suggest.done'), { canTakeBack: true })
   }
@@ -426,6 +530,9 @@ export default function DrawingScreen({
   const isOutdated = failure === 'missing' || airspace.failure === 'missing'
   const messages = (
     <>
+      {variantsProblem && isVariantsNoticeOpen && (
+        <Notice severity={variantsState.status === 'newer' ? 'info' : 'warning'} onClose={() => setVariantsNoticeOpen(false)} action={<Button size="small" color="inherit" startIcon={<BookmarksIcon />} onClick={showVariants}>{t('variant.show')}</Button>}>{variantsProblem}</Notice>
+      )}
       {isOutdated && (
         <Notice severity="warning" icon={<SystemUpdateAltIcon fontSize="small" />} action={(
           <Button size="small" color="inherit" disabled={busy !== null} startIcon={busy === 'reloading' ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon />} onClick={() => void saveAndReload()}>
@@ -459,7 +566,7 @@ export default function DrawingScreen({
       {message && (
         // The next step takes the message away, so its button always takes back what it talks about.
         <Notice severity={message.severity} onClose={() => setMessage(null)} action={
-          message.canTakeBack ? <Button size="small" color="inherit" startIcon={<UndoIcon />} onClick={() => step('undo')}>{t('suggest.takeBack')}</Button>
+          message.canTakeBack ? <Button size="small" color="inherit" startIcon={<UndoIcon />} onClick={() => step('undo')}>{t('bar.undo')}</Button>
             : legToShow >= 0 && <Button size="small" color="inherit" startIcon={<PlaceIcon />} onClick={() => showLeg(legToShow)}>{t('suggest.showLeg', { from: names[legToShow], to: names[legToShow + 1] })}</Button>
         }>
           {message.text}
@@ -468,10 +575,45 @@ export default function DrawingScreen({
     </>
   )
 
+  /** With nothing drawn and nothing saved there is nothing to say about variants yet. */
+  const showsChip = hasVariants && (drawing.points.length > 0 || variantsProblem !== null || (all?.variants.length ?? 0) > 0)
+  const chip = { ref: variantsButton, on, hasProblem: variantsProblem !== null, isOpen: over === 'variants' || compared !== null, onClick: over === 'variants' || compared ? closeOver : showVariants }
+  const areasKnown = airspace.file ? areas : null
+  const saveTool = (hasVariants || onSaveToFile) && (
+    <SaveTool
+      hasChange={hasVariants && isScreenUnsaved} isNarrow={isSheet} disabled={busy !== null} open={saving} onOpen={setSaving} onSave={save} hasVariants={hasVariants} refusal={refusal}
+      into={on && { name: on.variant.name, isEdited: on.isEdited, savedAt: on.variant.savedAt && moment(on.variant.savedAt) }} suggested={variant.suggested}
+      onSaveInto={() => void variant.saveInto()} onSaveNew={(name) => void variant.saveNew(name)} onShowVariants={showVariants} onSaveToFile={onSaveToFile}
+    />
+  )
+  const variantsOver = (over === 'variants' || compared) && (
+    <Paper square elevation={0} sx={{ ...PANEL, zIndex: 2, overflowY: 'hidden' }}>
+      {compared ? (
+        <ComparePanel
+          key="compare" drawing={drawing} name={on?.variant.name ?? null} other={{ name: compared.name, drawing: compared.drawing, isUsed: used !== null && isSameVariant(compared.drawing, used) }}
+          isSaved={compared.id === on?.variant.id} areas={areasKnown} photos={photos} config={corridorConfig}
+          onOpen={() => { if (compared.id === on?.variant.id) showDrawing(variant.revert()); else openVariant(compared.id) }} onAnother={showVariants} onClose={closeOver}
+        />
+      ) : (
+        <VariantsPanel
+          state={variantsState} drawing={drawing} on={on} used={used} areas={areasKnown}
+          onSaveNew={drawing.points.length ? () => setSaving('name') : undefined} onSaveUsed={() => { if (used) variant.saveNew('', used) }}
+          onRetry={() => variants?.retry()} onStartOver={() => variants?.startOver()} onClose={closeOver}
+          onOpen={openVariant} onCompare={compareWith} onSave={() => void variant.saveInto()} onRevert={() => showDrawing(variant.revert())}
+          onRename={setRenaming} onCopy={(id) => void variant.copy(id)} onDelete={removeVariant}
+        />
+      )}
+    </Paper>
+  )
+  const toastNode = toast && <Toast message={toast} onOffer={step} onClose={() => setToast(null)} />
+  const renamed = all?.variants.find(({ id }) => id === renaming), leftFor = all?.variants.find(({ id }) => id === leavingFor)
+  /** Of the map only a strip is left over a list that is all the way up, and next to one on a low screen. */
+  const isToastOverList = isLow || (isSheet && sheet.height === 'full')
+
   return (
     <Box ref={room} sx={{ ...ROOM, ...FINGER_BUTTONS, height: '100%', width: '100%', minHeight: 0, minWidth: 0 }}>
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#fff', color: 'text.primary' }}>
-        <ToolBar ends={(
+        <ToolBar first={saveTool} ends={(
           <>
             <Tool
               isMain data-tour="draw-use" label={t(busy === 'applying' ? 'bar.applying' : initial.course === null ? 'bar.apply' : 'bar.applyChange')}
@@ -482,13 +624,13 @@ export default function DrawingScreen({
             <Tool name="close" icon={<CloseIcon />} label={t('bar.close')} title={t('bar.closeHint')} disabled={busy !== null} onClick={onClose} />
           </>
         )}>
+          <HistoryTool direction="undo" icon={<UndoIcon />} keys={shownKeys('Ctrl+Z')} step={undo && stepText(undo.name, texts)} isBusy={busy !== null} onClick={() => step('undo')} />
+          <HistoryTool direction="redo" icon={<RedoIcon />} keys={shownKeys('Ctrl+Shift+Z')} step={redo && stepText(redo.name, texts)} isBusy={busy !== null} onClick={() => step('redo')} />
           <Tool icon={<AddLocationAltIcon />} label={t('bar.add')} title={t('bar.addHint')} data-tour="draw-add" isOn={adding} aria-pressed={adding} disabled={busy !== null} onClick={() => setAddingTo(!adding)} />
-          <Tool icon={<UndoIcon />} label={t('bar.undo')} title="Ctrl+Z" disabled={!canUndo || busy !== null} onClick={() => step('undo')} />
-          <Tool icon={<RedoIcon />} label={t('bar.redo')} title="Ctrl+Shift+Z" disabled={!canRedo || busy !== null} onClick={() => step('redo')} />
           <Tool id={SUGGEST_BUTTON} icon={<AltRouteIcon />} label={t('bar.suggest')} title={t('bar.suggestHint')} disabled={!drawing.legs.length || suggesting !== null || busy !== null} onClick={() => void suggestCourse()} />
           <Tool
             ref={airspaceButton} icon={<AirspaceIcon airspace={airspace} />} label={t('bar.airspace')} isOn={isAirspaceOpen}
-            aria-haspopup="dialog" aria-expanded={isAirspaceOpen} onClick={() => setAirspaceOpen(!isAirspaceOpen)}
+            aria-haspopup="dialog" aria-expanded={isAirspaceOpen} onClick={() => setOver(isAirspaceOpen ? null : 'airspace')}
           />
           <Tool
             icon={<GavelIcon />} label={t('bar.rules')} detail={`: ${rulesName(drawing.rules, t)}`}
@@ -497,12 +639,12 @@ export default function DrawingScreen({
         </ToolBar>
         {/* The cursor belongs to an element that is not inert itself. */}
         <Box sx={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', cursor: busy ? 'progress' : undefined, [BESIDE]: { flexDirection: 'row' } }}>
-          <Box inert={busy !== null} data-tour="draw-map" sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' }, ...(isSheet && sheet.aboveSx) }}>
+          <Box ref={mapSide} inert={busy !== null} data-tour="draw-map" sx={{ position: 'relative', flex: '57 1 0', minHeight: 0, minWidth: 0, [BESIDE]: { flex: '1 1 0' }, ...(isSheet && sheet.aboveSx) }}>
             <CourseMap
               ref={map} drawing={drawing} selectedLeg={selectedLeg} selectedPoint={selectedPoint}
               // While points are being added, a plus on each new leg would only catch the clicks meant for the next one.
               insertAt={adding && !(selected?.kind === 'leg' && selected.at) ? null : insertAt}
-              offered={found?.options ?? NOTHING} hinted={hinted} moves={hintedMove?.points ?? NOTHING} suggested={suggestedLines} airspace={drawnAreas} crossed={allCrossed} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} readData={readData} behind={behind} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
+              offered={found?.options ?? NOTHING} hinted={hinted} moves={hintedMove?.points ?? NOTHING} suggested={suggestedLines} airspace={drawnAreas} crossed={allCrossed} corridors={showsCorridors ? corridorConfig : null} asked={asked} onCloseAsked={() => setAskedAt(null)} photos={photos} readData={readData} behind={behind} compared={comparedOnMap} mapStyleId={styleId} adding={adding} aiming={aiming} onAiming={setAiming}
               onPlace={(at) => {
                 if (adding) return addPoint(at)
                 select(null)
@@ -513,61 +655,82 @@ export default function DrawingScreen({
               onPickLeg={(index, at) => pick({ kind: 'leg', id: drawing.points[index].id, at }, at)}
               onPickPoint={(id) => pick({ kind: 'point', id }, drawing.points[indexOf(id)].at)}
               onMove={move} onInsert={(leg, at) => insertInto(leg, at, false)}
-              notices={airspaceNotice ? [airspaceNotice] : []}
+              notices={airspaceNotice ? [airspaceNotice] : []} toast={!isToastOverList && toastNode}
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
             />
           </Box>
           <Box inert={busy !== null} data-tour="draw-list" sx={{
-            position: 'relative', flex: '43 1 0', minHeight: 0, zIndex: 2, boxShadow: 3, [BESIDE]: { flex: '0 0 min(400px, 46%)' },
+            position: 'relative', flex: '43 1 0', minHeight: 0, zIndex: 2, boxShadow: 3, [BESIDE]: { flex: '0 0 min(400px, 46%)' }, minWidth: 0, display: 'flex', flexDirection: 'column',
             ...(isSheet && sheet.sheetSx),
           }}>
             {isSheet && (
-              <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }}>
-                <CourseSummary drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
+              <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }} lead={showsChip && <VariantChip {...chip} />}>
+                <CourseSummary isShort={showsChip} drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
               </SheetHandle>
             )}
             {isAirspaceOpen && (
               <Paper
                 square elevation={0} sx={{ ...PANEL, zIndex: 2 }}
-                onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeAirspace() } }}
+                onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeOver() } }}
               >
-                <AirspaceChoice airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} onClose={closeAirspace} />
+                <AirspaceChoice airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} onClose={closeOver} />
               </Paper>
             )}
-            {/* It stays under the choice, so that it is where it was when that is closed. */}
-            <Paper ref={panel} inert={isAirspaceOpen} square elevation={0} sx={isSheet ? sheet.contentSx : PANEL}>
-              <CoursePanel
-                drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? (covered ? 'known' : 'noBorder') : airspace.failure ? 'missing' : 'loading'}
-                showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}
-                totalM={totalM} speed={speed} onSpeed={setSpeed} sheet={isSheet ? (isFolded ? 'folded' : 'open') : null} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
-                onSelect={(kind, id) => {
-                  setNote(null)
-                  select(selected?.kind === kind && selected.id === id ? null : { kind, id })
-                  // Nearly the whole map is under a list that is all the way up.
-                  if (isSheet && sheet.height === 'full') sheet.setHeight('half')
-                  const index = indexOf(id)
-                  map.current?.show(kind === 'point' ? [drawing.points[index].at] : drawing.legs[index].line)
-                }}
-                onMoveToCentre={(id) => { const at = map.current?.centre(); if (at) move(id, at) }}
-                onDelete={(id) => remove(id, true)} onChoose={choose} onHint={(along) => setHint(along && selected ? { leg: selected.id, along } : null)}
-                onMoveOnto={moveToLine} onHintMove={(move) => setHint(move && { leg: move.leg, along: move.along, isMove: true })} onUndo={() => step('undo')} onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
-                onScenic={(scenic) => edit((now) => setScenic(now, selectedLeg, scenic), t(scenic ? 'leg.scenic' : 'leg.corridorNow'))}
-                onKeepStraight={straighten} onKeepAllStraight={() => { edit(keepAllStraight, t('open.keepAll')); focusNext.current = rowId('point', drawing.points[0].id) }}
-                onRetry={isOutdated ? undefined : worker.retry} onAiming={setAiming}
-              />
-            </Paper>
+            {!isSheet && showsChip && <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />}
+            {!isSheet && variantsOver}
+            {/* On a phone the variants lie under the line of the sheet, so that it can still be pulled. */}
+            <Box sx={{ position: 'relative', flex: isFolded ? '0 0 auto' : '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              {isSheet && variantsOver}
+              {/* It stays under them, so that it is where it was when they are closed. */}
+              <Paper ref={panel} inert={over !== null} square elevation={0} sx={isSheet ? sheet.contentSx : PANEL}>
+                <CoursePanel
+                  drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? (covered ? 'known' : 'noBorder') : airspace.failure ? 'missing' : 'loading'}
+                  showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}
+                  totalM={totalM} speed={speed} onSpeed={setSpeed} sheet={isSheet ? (isFolded ? 'folded' : 'open') : null} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
+                  onSelect={(kind, id) => {
+                    setNote(null)
+                    select(selected?.kind === kind && selected.id === id ? null : { kind, id })
+                    // Nearly the whole map is under a list that is all the way up.
+                    if (isSheet && sheet.height === 'full') sheet.setHeight('half')
+                    const index = indexOf(id)
+                    map.current?.show(kind === 'point' ? [drawing.points[index].at] : drawing.legs[index].line)
+                  }}
+                  onMoveToCentre={(id) => { const at = map.current?.centre(); if (at) move(id, at) }}
+                  onDelete={(id) => remove(id, true)} onChoose={choose} onHint={(along) => setHint(along && selected ? { leg: selected.id, along } : null)}
+                  onMoveOnto={moveToLine} onHintMove={(move) => setHint(move && { leg: move.leg, along: move.along, isMove: true })} onUndo={() => step('undo')} onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
+                  onScenic={(scenic) => edit((now) => setScenic(now, selectedLeg, scenic), { what: scenic ? 'scenic' : 'corridor', params: legNames(selectedLeg) }, t(scenic ? 'leg.scenic' : 'leg.corridorNow'))}
+                  onKeepStraight={straighten} onKeepAllStraight={() => { edit(keepAllStraight, { what: 'straight' }, t('open.keepAll')); focusNext.current = rowId('point', drawing.points[0].id) }}
+                  onRetry={isOutdated ? undefined : worker.retry} onAiming={setAiming}
+                />
+              </Paper>
+            </Box>
           </Box>
+          {isToastOverList && toastNode && <Box sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, zIndex: 3, display: 'flex', justifyContent: 'center' }}>{toastNode}</Box>}
         </Box>
         <Typography component="div" role="status" aria-live="polite" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{said}</Typography>
       </Box>
       {isRulesOpen && (
         <RulesDialog
           rules={drawing.rules} discipline={discipline}
-          onClose={(rules) => { setRulesOpen(false); if (!isSameRules(rules, drawing.rules)) edit((now) => ({ ...now, rules })) }}
+          onClose={(rules) => { setRulesOpen(false); if (!isSameRules(rules, drawing.rules)) edit((now) => ({ ...now, rules }), { what: 'rules' }) }}
+        />
+      )}
+      {renamed && <NameDialog name={renamed.name} onRename={(name) => void variant.rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
+      {leftFor && (
+        <LeaveDialog
+          name={leftFor.name} edited={on?.variant.name ?? null} canAdd={refusal === null} onClose={() => setLeavingFor(null)}
+          onSave={() => { setLeavingFor(null); if (on ? variant.saveInto() : variant.saveNew('')) showDrawing(variant.open(leftFor.id)) }}
+          onOpen={() => { setLeavingFor(null); showDrawing(variant.open(leftFor.id)) }}
         />
       )}
     </Box>
   )
+}
+
+/** Back or forth, with what that would be about: under the word in a wide bar, and in the name for everybody else. */
+function HistoryTool({ direction, icon, keys, step, isBusy, onClick }: { direction: 'undo' | 'redo'; icon: ReactElement; keys: string; step: string | null; isBusy: boolean; onClick: () => void }) {
+  const { t } = useTexts(), what = step ?? t('bar.nothing'), name = t(`bar.${direction}Name`, { step: what })
+  return <Tool icon={icon} label={t(`bar.${direction}`)} note={what} aria-label={name} title={step === null ? name : `${name} (${keys})`} disabled={step === null || isBusy} onClick={onClick} />
 }
 
 /** The list of the course and the choice of airspace fill the same room and scroll in it. */

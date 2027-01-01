@@ -915,7 +915,8 @@ describe('variants of the course', () => {
     await openMap()
     refuseVariants()
     await addNamed('A')
-    await saveFailedIsShown()
+    // It says what is not stored; the work on the map is.
+    expect(await screen.findByTestId('save-failed')).toHaveTextContent('Variantu se nepodařilo uložit')
     const closing = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(closing)
     expect(closing.defaultPrevented).toBe(true)

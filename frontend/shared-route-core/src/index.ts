@@ -20,6 +20,8 @@ export { courseTrack as buildContinuousTrack, type Declaration } from './corrido
 export { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
 export { buildCourseMatcher, type StoredCourse } from './corridors/courseMatcher'
 export {
+  isBesideLeg,
+  matchedLegIndex,
   matchPointsToCorridors,
   type CorridorMatch,
   type RouteWaypoint,

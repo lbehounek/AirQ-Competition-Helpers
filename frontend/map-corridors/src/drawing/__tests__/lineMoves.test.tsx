@@ -52,7 +52,7 @@ describe('a leg whose points lie on nothing', () => {
     const note = screen.getByText(/^SP posunut o 200\sm a TP 1 o 100\sm na řeku\.$/, { selector: 'p' }).closest('.MuiStack-root')!.parentElement!
     fireEvent.click(within(note as HTMLElement).getByRole('button', { name: 'Zpět' }))
     expect(latest()).toMatchObject({ points: [{ at: WEST }, { at: EAST }, { at: C }], legs: [{ along: 'straight', state: 'done' }, { along: 'straight' }] })
-    expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Zpět' })).toBeDisabled()
+    expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Zpět: není co' })).toBeDisabled()
     expect(screen.queryByText(/posunut o/, { selector: 'p' })).toBeNull()
   })
 

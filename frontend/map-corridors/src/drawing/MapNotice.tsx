@@ -27,14 +27,16 @@ const IN_THE_MIDDLE = { '@media (min-width: 900px)': { left: 8 } } as const
 /**
  * All the notices of a map in one stack over it, so that they never cover one another: at its
  * bottom above the credits, or at its top, where the bottom belongs to something else.
- * `board` brings those of parts that lie deep inside the map.
+ * `board` brings those of parts that lie deep inside the map. `last` is the lowest of them and is
+ * never folded: it speaks of what was done a moment ago.
  */
-export function MapNotices({ place = 'bottom', notices, board = NOBODY }: { place?: 'bottom' | 'top'; notices: readonly Notice[]; board?: NoticeBoard }) {
+export function MapNotices({ place = 'bottom', notices, board = NOBODY, last }: { place?: 'bottom' | 'top'; notices: readonly Notice[]; board?: NoticeBoard; last?: ReactNode }) {
   const [box, isLow] = useIsLow(LOW_MAP_PX)
   const posted = useSyncExternalStore(board.subscribe, board.get)
   return (
     <Box ref={box} sx={{
-      position: 'absolute', left: 8, right: 8, zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75,
+      // The handle of a selected point would otherwise lie over the button of what was just done.
+      position: 'absolute', left: 8, right: 8, zIndex: last ? 4 : 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75,
       ...(place === 'top' ? { ...BY_THE_BUTTON, ...(!isLow && IN_THE_MIDDLE) } : {
         bottom: 44, maxHeight: 'calc(100% - 52px)',
         // The zoom for a finger is a column that reaches down to the notices of a low map.
@@ -45,6 +47,7 @@ export function MapNotices({ place = 'bottom', notices, board = NOBODY }: { plac
       pointerEvents: 'none', '& > *': { pointerEvents: 'auto' },
     }}>
       <NoticeStack notices={[...posted, ...notices]} isLow={isLow} />
+      {last}
     </Box>
   )
 }

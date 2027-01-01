@@ -15,7 +15,7 @@ export type TextKey = keyof typeof cs
 const forFinger = (key: TextKey): TextKey => (`${key}.touch` in cs ? `${key}.touch` as TextKey : key)
 
 /** The dictionary has these words in the forms that go with numbers: `count.legs.one`, `.few` and `.other`. */
-export type Counted = 'legs' | 'areas' | 'off'
+export type Counted = 'legs' | 'areas' | 'off' | 'breaches'
 
 /** Texts, lengths and days in the language of the app. */
 export interface DrawingTexts {
@@ -36,6 +36,8 @@ export interface DrawingTexts {
   yearDay: (day: { day: number; month: number }) => string
   /** A day of the data ("2026-12-30") as people write it. */
   day: (iso: string) => string
+  /** When something was done, by the clock of this computer: "14:02", and with the day when that was not today. */
+  moment: (iso: string) => string
 }
 
 /** The texts of the drawing; the same object until the language or the way of pointing changes. */
@@ -72,5 +74,9 @@ export function textsFor(locale: ShellLocale, isTouch: boolean): DrawingTexts {
     yearDay: ({ day, month }) => new Date(Date.UTC(2024, month - 1, day)).toLocaleDateString(language, { timeZone: 'UTC', day: 'numeric', month: locale === 'cz' ? 'numeric' : 'short' }),
     // As UTC, or a computer west of Greenwich would show the day before.
     day: (iso) => new Date(iso).toLocaleDateString(language, { timeZone: 'UTC' }),
+    moment: (iso) => {
+      const then = new Date(iso), time = then.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })
+      return then.toDateString() === new Date().toDateString() ? time : `${then.toLocaleDateString(language, { day: 'numeric', month: 'numeric', year: 'numeric' })} ${time}`
+    },
   }
 }

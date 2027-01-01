@@ -13,6 +13,9 @@ export const BESIDE = room('((min-width: 900px) or ((orientation: landscape) and
 export const NARROW_PX = 559.95
 export const NARROW = room(`(max-width: ${NARROW_PX}px)`)
 
+/** A phone held either way: what lies over the list has so little height that nothing but its head may stay in place. */
+export const CRAMPED = room(`((max-width: ${NARROW_PX}px) or (max-height: 420px))`)
+
 /** The map alone, which is small on a phone held either way. */
 export const MAP_ROOM = { containerType: 'size', containerName: 'course-map' } as const
 /** Up to this width the tools of the map have to share its edges closely. */

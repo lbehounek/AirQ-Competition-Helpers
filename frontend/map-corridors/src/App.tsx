@@ -5,12 +5,13 @@ import type { MapProviderViewHandle } from './map/MapProviderView'
 import { courseOverlays } from './map/courseOverlays'
 // DropZone removed; map area acts as drop target
 import {
-  corridorConfig, type GroundMarker, labelHolders, type NoGpsPhoto, type PhotoMarker,
+  corridorConfig, type GroundMarker, isMeasurablePhoto, labelHolders, type NoGpsPhoto, type PhotoMarker,
   resolveSetBreakName,
 } from '@airq/shared-route-core'
 import { type Discipline, getLabelsForDiscipline } from '@airq/shared-discipline'
 
 import { Alert, Box, CircularProgress, Container, Typography } from '@mui/material'
+import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined'
 import { ShellBar, TourOffer, type ShellLocale, type ShellStep } from '@airq/shared-shell'
 import { useTour } from './onboarding/useTour'
 import { downloadKML } from './utils/exportKML'
@@ -73,6 +74,7 @@ import { countPhotos } from './components/groupPhotosByFlag'
 import { MapBanners } from './components/MapBanners'
 import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
+import { useSaveKey } from './hooks/useSaveKey'
 import { SessionLoadErrorDialog } from './components/SessionLoadErrorDialog'
 import { LeaveUnsavedDialog } from './components/LeaveUnsavedDialog'
 import { DeletePhotoDialog } from './components/DeletePhotoDialog'
@@ -163,7 +165,7 @@ function App({ recordedDiscipline = null }: AppProps) {
 
   const [competitionName, setCompetitionName] = useCompetitionName(competitionId, { storage, closeIfDeleted })
 
-  // Named copies of the drawn course. Loaded and stored with the map; the drawing will show them.
+  // Named copies of the drawn course. Loaded and stored with the map; the drawing shows them.
   const courseVariants = useCourseVariants({ storage, competitionDir, closeIfDeleted })
   const { flushVariants, flushVariantsOnUnload, hasUnsavedVariants } = courseVariants
 
@@ -331,13 +333,13 @@ function App({ recordedDiscipline = null }: AppProps) {
     discipline: effectiveDiscipline, config: effectiveConfig, storage, competitionDir, commitRoute, getRouteSnapshot, getLiveSession,
   })
   const { drawing, openDrawing } = useCourseDrawing({
-    session, config: effectiveConfig, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
+    session, config: effectiveConfig, competitionId, variants: courseVariants, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
   })
   // Without photos there is no list, and while drawing there is another one.
   const photoSheet = photoCount > 0 && !drawing ? photoList.sheet : null
   // Pins placed by hand too: they are on the photo map, and a changed course counts them.
   const placedPhotos = useMemo(
-    () => markers.filter(isMarkerVisibleOnMap).map(({ id, lng, lat, label }) => ({ id, lng, lat, label })),
+    () => markers.filter(isMarkerVisibleOnMap).map(({ id, lng, lat, label, flag }) => ({ id, lng, lat, label, isMeasured: isMeasurablePhoto(flag) && flag !== 'reject' })),
     [markers],
   )
   const {
@@ -384,6 +386,9 @@ function App({ recordedDiscipline = null }: AppProps) {
   }, [saveAndReload, t])
   /** The dialog for saving the competition to a file is open. */
   const [savingToFile, setSavingToFile] = useState(false)
+  const openSaveToFile = useCallback(() => setSavingToFile(true), [])
+  /** Missing where nothing is stored, and so there is nothing to save. */
+  const saveToFile = competitionId && storage ? openSaveToFile : undefined
 
   /** Open the menu or the editor, without any further saving. */
   const navigateTo = useCallback((target: LeaveTarget) => {
@@ -435,6 +440,18 @@ function App({ recordedDiscipline = null }: AppProps) {
     // stay on screen after it stopped being true.
     if (await saveEverything() && getLiveSession()) setSnack({ severity: 'success', text: t('save.recovered') })
   }, [getLiveSession, saveEverything, t])
+
+  // Ctrl+S on the photo map. Everything is saved by itself, and that is what somebody who presses
+  // it wants to hear; a failed save has its own alert with the retry. The drawing has keys of its own.
+  const handleSaveKey = useCallback(async () => {
+    if (!await saveEverything() || !getLiveSession()) return
+    setSnack({
+      severity: 'success', text: t('save.allSaved'),
+      ...(saveToFile && { action: { text: t('save.toFile'), icon: <ArchiveOutlined />, onClick: saveToFile } }),
+    })
+  }, [getLiveSession, saveEverything, saveToFile, t])
+  // In the window for the file the key does nothing, but it must not reach the browser either.
+  useSaveKey(!drawing, () => { if (!savingToFile) void handleSaveKey() })
 
   // Phase 8a — mirror the in-memory photo markers into map-picks.json
   // every time they change. The writer debounces (300ms) so rapid flag
@@ -747,7 +764,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           locale={locale}
           onLocaleChange={handleLocaleChange}
           onHelp={() => startTour('manual')}
-          onSaveToFile={competitionId && storage ? () => setSavingToFile(true) : undefined}
+          onSaveToFile={saveToFile}
         />
         {/* The drawing has tools of its own. */}
         {!drawing && <MapTools
@@ -775,7 +792,10 @@ function App({ recordedDiscipline = null }: AppProps) {
           printingMap={printingMap}
         />}
         {saveFailed && (
-          <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
+          <SaveFailedAlert
+            saving={saveStatus === 'saving'} detail={courseVariants.saveProblem && !sessionSaveFailed ? t(`variants.save.${courseVariants.saveProblem}`) : undefined}
+            onRetry={() => { void handleRetrySave() }}
+          />
         )}
         <MapTokenNotice onReload={saveAndReload} busy={importProgress !== null || routeLoading !== null} />
         <MapBanners
@@ -852,6 +872,8 @@ function App({ recordedDiscipline = null }: AppProps) {
             {drawing ? (
               <DrawingMode
                 {...drawing}
+                variants={courseVariants}
+                onSaveToFile={saveToFile}
                 photos={placedPhotos}
                 discipline={effectiveDiscipline}
                 mapStyleId={mapStyleId}

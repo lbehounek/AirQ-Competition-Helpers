@@ -285,6 +285,8 @@
     "saving": "Ukládám…",
     "retry": "Uložit znovu",
     "recovered": "Změny jsou uložené.",
+    "allSaved": "Vše je uložené v tomto zařízení.",
+    "toFile": "Uložit do souboru…",
     "failedDetail": "Poslední změny se nepodařilo uložit, jsou jen v tomto okně. Zkontrolujte volné místo na disku a zkuste je uložit znovu. Okno zatím nezavírejte."
   },
   "load": {

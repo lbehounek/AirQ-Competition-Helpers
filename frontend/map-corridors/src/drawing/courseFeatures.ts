@@ -2,8 +2,11 @@ import type { FeatureCollection, GeoJSON, Geometry, LineString, Point } from 'ge
 import { distanceM, type Along, type CourseDrawing, type Line, type LngLat } from '@airq/shared-route-network'
 import { LOOK } from './look'
 
-/** A photo that is already placed, shown while the course is changed. */
-export interface PlacedPhoto { readonly id: string; readonly lng: number; readonly lat: number; readonly label?: string }
+/**
+ * A photo that is already placed, shown while the course is changed. `isMeasured`: it belongs into
+ * a corridor. Those of turning points need not, some show a wrong place on purpose.
+ */
+export interface PlacedPhoto { readonly id: string; readonly lng: number; readonly lat: number; readonly label?: string; readonly isMeasured?: boolean }
 
 /** An open leg is drawn as a thin grey line: it only says between which points a way is missing. */
 const OPEN_COLOR = '#616161'

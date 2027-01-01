@@ -72,7 +72,7 @@ describe('drawing a course', () => {
     fireEvent.click(row('SP → TP 1'))
     fireEvent.click(await offered(RIVER))
     expect(latest().legs.map(({ line }) => line)).toEqual(legs.map(({ line }) => line))
-    press('Zpět')
+    press(/^Zpět:/)
     expect(latest().points).toHaveLength(3)
   })
 
@@ -104,14 +104,14 @@ describe('drawing a course', () => {
     const { latest } = openDrawing()
     ;[A, B, C].forEach((place) => clickMap(place))
     const count = () => latest().points.length
-    press('Zpět')
+    press(/^Zpět:/)
     expect(count()).toBe(2)
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
     expect(count()).toBe(1)
     fireEvent.keyDown(window, { key: 'Z', ctrlKey: true, shiftKey: true })
-    press('Znovu')
+    press(/^Znovu:/)
     expect(count()).toBe(3)
-    expect(button('Znovu')).toBeDisabled()
+    expect(button('Znovu: není co')).toBeDisabled()
     press('Pravidla: vypnuto')
     press('Vlastní')
     fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Počet úseků, nejvýš' }), { key: 'z', ctrlKey: true })
@@ -133,11 +133,11 @@ describe('drawing a course', () => {
     expect(drawn('course-suggested')).toEqual([])
     expect(button(SUGGEST)).toHaveFocus()
     expect(screen.getByText('Návrh je v trati.')).toBeVisible()
-    press('Vrátit')
+    press('Zpět')
     expect(latest().legs.map(({ along }) => along)).toEqual(['straight', 'straight'])
     // Taken back, it has nothing more to say.
     expect(screen.queryByText('Návrh je v trati.')).toBeNull()
-    expect(button('Zpět')).toBeDisabled()
+    expect(button('Zpět: není co')).toBeDisabled()
   })
 
   it('leaves the course alone when a suggestion is refused, by its button and by Escape', async () => {
@@ -171,7 +171,7 @@ describe('drawing a course', () => {
     fireEvent.click(row('SP → TP 1'))
     await offered(RIVER)
     press(/^Rovně/) // straight already, and now by his choice
-    expect(button('Zpět')).toBeDisabled()
+    expect(button('Zpět: není co')).toBeDisabled()
     press(SUGGEST)
     expect(await screen.findByText(/Vámi vybrané úseky a úseky ze souboru zůstanou\./)).toBeVisible()
     press('Použít návrh')
@@ -269,13 +269,13 @@ describe('drawing a course', () => {
     let refuse: (error: Error) => void = () => {}
     const { onDraft, onApply } = openDrawing({ onApply: vi.fn(() => new Promise((_resolve, reject) => { refuse = reject })) })
     ;[A, B, C].forEach((place) => clickMap(place))
-    press('Zpět')
+    press(/^Zpět:/)
     clickMap(C)
     const calls = onDraft.mock.calls.length
     press(APPLY)
     const map = screen.getByRole('region', { name: /^Mapa pro kreslení/ }), list = screen.getByRole('list')
     expect([map, list].map((one) => one.closest('[inert]') !== null)).toEqual([true, true])
-    for (const name of ['Zpět', 'Znovu', 'Přidávat body', SUGGEST, 'Pravidla: vypnuto']) expect(button(name)).toBeDisabled()
+    for (const name of [/^Zpět:/, /^Znovu:/, 'Přidávat body', SUGGEST, 'Pravidla: vypnuto']) expect(button(name)).toBeDisabled()
     // A point already held, or a key, gets past an inert map.
     clickMap(D)
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
@@ -366,7 +366,7 @@ describe('a way that is not there', () => {
 
   it('comes back by a step back, without another search', async () => {
     const { latest } = await loseTheRiver()
-    press('Zpět')
+    press(/^Zpět:/)
     expect(latest().legs[0]).toMatchObject({ along: 'water', state: 'done', scenic: true })
     expect(latest().legs[0].line).toContainEqual(RIVER_BEND)
   })
