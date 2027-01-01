@@ -68,6 +68,13 @@ describe('drawing a course', () => {
     await waitFor(() => expect(latest().legs.slice(0, 2).map(({ along, state }) => [along, state])).toEqual([['water', 'done'], ['water', 'done']]))
     expect(document.activeElement).toBe(row('TP 1'))
     expect(fakeMap.sources.course).toBeDefined()
+    // 2027-01-01: the way a half has already, chosen once more, was a step of its own.
+    const { legs } = latest()
+    fireEvent.click(row('SP → TP 1'))
+    fireEvent.click(await offered(RIVER))
+    expect(latest().legs.map(({ line }) => line)).toEqual(legs.map(({ line }) => line))
+    press('Zpět')
+    expect(latest().points).toHaveLength(3)
   })
 
   it('moves a point by dragging, and shows its legs as straight lines on the way', async () => {
