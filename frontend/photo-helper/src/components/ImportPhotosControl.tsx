@@ -2,6 +2,7 @@ import { Box, CircularProgress, Snackbar } from '@mui/material';
 import { AddPhotoAlternate } from '@mui/icons-material';
 import { useI18n } from '../contexts/I18nContext';
 import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
+import { unlessClickedAway } from '../utils/closeMessage';
 
 export interface ImportPhotosControlProps {
   onFilesPicked: OnPhotoFiles;
@@ -58,7 +59,7 @@ export function ImportPhotosControl({ onFilesPicked, processing = false }: Impor
       <Snackbar
         open={Boolean(zone.importError)}
         autoHideDuration={8000}
-        onClose={zone.clearImportError}
+        onClose={unlessClickedAway(zone.clearImportError)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={zone.importError ?? ''}
       />

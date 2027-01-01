@@ -33,4 +33,10 @@ describe('a suggestion', () => {
     expect(changeBy(movePoint(course, 'p3', [D[0] + 0.01, D[1]]), ways)?.legs).toHaveLength(1)
     expect(changeBy(withSuggestion(course, ways), ways)).toBeNull()
   })
+
+  // Found by a review on 2027-01-01: "Návrh změní 1 úsek", and the leg would have lost its road.
+  it('makes no leg straight that goes along something', () => {
+    const old = through([A, B, C, D], { 0: { along: 'road', scenic: true, line: [A, D, B] } })
+    expect(suggestedWays(old, found, [null, null, 'straight']).map(({ from }) => from.id)).toEqual(['p1'])
+  })
 })

@@ -124,10 +124,13 @@ není, a tak ho tam dostanete takto:
 2. Pod cestami stojí, který bod kde neleží, třeba *„SP ani TP 1 neleží na silnici“*, a pod tím
    tlačítko **Posunout oba body na silnici (120 m a 40 m)**. Než ho stisknete, najeďte na něj
    myší: mapa kroužkem ukáže, kam se body posunou.
-3. Po stisknutí se body posunou a úsek rovnou vede po silnici. Jeden krok **Zpět** vrátí obojí.
+3. Po stisknutí se body posunou a úsek rovnou vede po silnici, bez koridoru jako vždy, když vede
+   podle mapy. Jeden krok **Zpět** vrátí obojí.
 
 Aplikace nabízí čáry do 1 km od bodu, které opravdu vedou k druhému bodu, nejbližší první;
-zbylé jsou pod **Další možnosti**. Sama žádný bod neposune. Když by posunutím přišel o svou cestu sousední úsek, stojí to pod tlačítkem.
+zbylé jsou pod **Další možnosti**. Když nejbližší železnice nebo vedení k druhému bodu nevede,
+zkusí i další za nimi. Sama žádný bod neposune. Když by posunutím přišel o svou cestu sousední
+úsek, stojí to pod tlačítkem; aplikace to předem ověří.
 Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 
 - **„… vhodná cesta nevede“** znamená, že oba body na takové čáře leží, ale spojení mezi nimi
@@ -151,8 +154,9 @@ Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
   Návrh nejdřív jen ukáže: v mapě čárkovaně a ve zprávě, kolik úseků změní, o kolik bude trať
   delší a které úseky přijdou o koridor. Trať se změní, až stisknete **Použít návrh**. Úseky,
   které jste vybrali sami, a úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého
-  jste potvrdili **Rovně**. Použitý návrh vrátíte jedním krokem **Zpět** nebo tlačítkem
-  **Vrátit** ve zprávě. Navrhuje jen mezi body, které na silnici, řece, železnici nebo vedení
+  jste potvrdili **Rovně**, a pro úsek ze starší verze, který k silnici začíná přes pole. Úsek,
+  který už podél něčeho vede, návrh nikdy nenarovná. Použitý návrh vrátíte jedním krokem **Zpět**
+  nebo tlačítkem **Vrátit** ve zprávě. Navrhuje jen mezi body, které na silnici, řece, železnici nebo vedení
   leží. Kolik bodů na ničem neleží, napíše ve zprávě; posunete je u vybraného úseku.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
@@ -160,8 +164,12 @@ Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 - **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže;
   **zakázané, omezené a nebezpečné ukazuje vždy** a vypnout je nejde. Když
   zrovna nepřidáváte body, kliknutí na prostor v mapě vypíše všechny, které na tom místě jsou,
-  i s výškami. Prostor má v mapě obrys se světlým pruhem uvnitř. Vzorkem jsou vyplněné jen ty,
-  kterými trať prochází nebo na které ukážete myší, a **zakázané prostory vždy**. Úseky se
+  i s výškami. Prostor má v mapě obrys s jemným pruhem na vnitřní straně a mapu pod sebou
+  ničím nezakrývá. Každý druh má svou čáru, stejnou jako ve výběru: plnou silnou zakázané,
+  omezené a nebezpečné, plnou tenkou řízené, dlouhé čárky dočasné, tečky letiště a čárku
+  s tečkou seskoky a paragliding. Vyplněné jsou jen **zakázané prostory**, světle červeně
+  s řídkým šrafováním. Prostory, kterými trať prochází nebo na které ukážete myší, mají
+  silnější obrys a tučnější jméno. Úseky se
   kontrolují proti všem: u úseku stojí jejich počet s ikonou nejzávažnějšího a zakázané jménem,
   celý seznam s výškami uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
   to píše. **Data jsou jen pro Česko** a jen o prostorech, které začínají pod 5 000 ft nebo

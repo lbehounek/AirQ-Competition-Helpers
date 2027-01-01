@@ -2,6 +2,7 @@ import { Alert, Snackbar } from '@mui/material';
 import { useI18n } from '../contexts/I18nContext';
 import type { Refusal } from '../hooks/usePlacement';
 import { usePlural } from '../hooks/usePlural';
+import { unlessClickedAway } from '../utils/closeMessage';
 
 /**
  * Says why photos stayed where they were: no free place, or they are there already. Until
@@ -20,7 +21,7 @@ export function RefusalMessage({ refusal, onClose }: { refusal: Refusal | null; 
     <Snackbar
       open
       autoHideDuration={14000}
-      onClose={(_event, reason) => { if (reason !== 'clickaway') onClose(); }}
+      onClose={unlessClickedAway(onClose)}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
     >
       <Alert severity="info" variant="filled" onClose={onClose} sx={{ maxWidth: 560 }} data-testid="sheet-full" data-why={why}>

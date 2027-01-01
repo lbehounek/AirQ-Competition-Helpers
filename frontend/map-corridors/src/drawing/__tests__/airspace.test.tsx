@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Airspace } from '@airq/shared-route-network'
 import { readAirspaceChoice, storeAirspaceChoice } from '../../airspaceChoice/airspaceChoice'
 import { groupOf, inOrder, isOldAirspace } from '../airspace'
-import { offerPatterns, patternOf } from '../airspace/patterns'
+import { HATCH_IMAGE, offerHatch } from '../airspace/hatch'
 import { clickMap, fakeMap, hoverMap, resetFakeMap } from './support/fakeMap'
 import { openDrawing, press, row, through } from './support/screen'
 import { A, airspaceOf, B, C, smallNetwork } from './support/smallNetwork'
@@ -14,10 +14,11 @@ beforeEach(() => { localStorage.clear(); resetFakeMap() })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); delete (window as { electronAPI?: unknown }).electronAPI })
 
 const FAILED = 'Letecké prostory se nezobrazují, data se nenačetla.'
-type Drawn = { features: { properties: { label: string; pattern: string } }[] }
-const areasOnMap = () => (fakeMap.sources['airspace-names'] as Drawn).features.map(({ properties }) => properties.label)
-/** The areas filled with their pattern; the others are only outlined. */
-const filled = () => (fakeMap.sources['airspace-full'] as Drawn).features.map(({ properties }) => properties.pattern)
+type Drawn = { features: { properties: { name: string; limits: string; group: string; marked?: boolean } }[] }
+const namesOnMap = () => (fakeMap.sources['airspace-names'] as Drawn).features.map(({ properties }) => properties)
+const areasOnMap = () => namesOnMap().map(({ name, limits }) => `${name}\n${limits}`)
+/** The kinds of the areas drawn stronger; the others have only their outline and band. */
+const marked = () => (fakeMap.sources['airspace-marked'] as Drawn).features.map(({ properties }) => properties.group)
 
 describe('airspace', () => {
   it('is drawn on the map, named at the legs it lies on, and chosen by kind', async () => {
@@ -153,19 +154,23 @@ describe('airspace', () => {
     expect(leg()).toHaveTextContent(/P 1 GND – 4000 ft, P 2 .*glide 5/)
   })
 
-  // 2026-12-31: the patterns of all areas together covered the map under them.
-  it('is filled only where the course crosses it, where the mouse is, and always when it is prohibited', async () => {
+  // 2026-12-31: the patterns of all areas together covered the map under them. 2027-01-01: the
+  // pattern over the crossed ones did the same, so an area is marked by its outline and name only.
+  it('is marked only where the course crosses it and where the mouse is, and its name is written first', async () => {
     const network = smallNetwork(), [area] = airspaceOf('2026-12-01').areas
     const at = (kind: string, west: number) => ({ ...area, kind, name: kind, ring: [[west, 50.3], [west + 0.1, 50.3], [west + 0.1, 50.4], [west, 50.4], [west, 50.3]] })
     network.files['airspace.json'] = JSON.stringify({ ...airspaceOf('2026-12-01'), areas: [area, at('P', 15), at('CTR', 15.2), at('ATZ', 15.4), at('ATZ', 15.5)] })
     openDrawing({ initial: through([A, B, C]) }, network)
     // Outlined are all of them.
     await waitFor(() => expect((fakeMap.sources.airspace as Drawn).features).toHaveLength(5))
-    expect(filled()).toEqual(['airspace-forbidden', 'airspace-forbidden'])
+    // The one the course crosses; a prohibited area apart from it is drawn as always.
+    expect(marked()).toEqual(['forbidden'])
     await hoverMap([15.25, 50.35])
-    expect(filled()).toEqual(['airspace-forbidden', 'airspace-forbidden', 'airspace-controlled'])
+    expect(marked()).toEqual(['forbidden', 'controlled'])
+    expect(namesOnMap().filter((name) => name.marked).map(({ name }) => name)).toEqual(['LKR99 TEST', 'CTR'])
+    expect(namesOnMap().slice(0, 2).every((name) => name.marked)).toBe(true)
     await hoverMap([15.25, 50.35], null, 'touch')
-    expect(filled()).toEqual(['airspace-forbidden', 'airspace-forbidden'])
+    expect(marked()).toEqual(['forbidden'])
   })
 
   // 2026-12-31: a broken rule had the same triangle and colour as airspace that is missing.
@@ -275,20 +280,21 @@ describe('airspace', () => {
   })
 })
 
-describe('the patterns', () => {
-  it('are given to either library when it asks, and to nobody after the map is gone', () => {
+describe('the hatching of prohibited areas', () => {
+  it('is given to either library when it asks, and to nobody after the map is gone', () => {
     const base = { hasImage: () => false, addImage: vi.fn() }
     const mapbox = { ...base, on: vi.fn(), off: vi.fn() }
-    const stop = offerPatterns(mapbox), [, listener] = mapbox.on.mock.calls[0]
-    // jsdom has no canvas, so nothing is drawn; an image of somebody else must not even be tried.
+    const stop = offerHatch(mapbox), [, listener] = mapbox.on.mock.calls[0]
+    // An image of somebody else must not even be tried.
     expect(() => listener({ id: 'marker-15' })).not.toThrow()
     expect(base.addImage).not.toHaveBeenCalled()
+    listener({ id: HATCH_IMAGE })
+    expect(base.addImage).toHaveBeenCalledTimes(1)
     stop()
     expect(mapbox.off).toHaveBeenCalledWith('styleimagemissing', listener)
     const maplibre = { ...mapbox, on: vi.fn(), setMissingStyleImageResolver: vi.fn() }
-    offerPatterns(maplibre)()
+    offerHatch(maplibre)()
     expect(maplibre.on).not.toHaveBeenCalled()
     expect(maplibre.setMissingStyleImageResolver.mock.calls.map(([give]) => typeof give)).toEqual(['function', 'object'])
-    expect(patternOf('sport')).toBe('airspace-sport')
   })
 })

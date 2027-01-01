@@ -28,9 +28,11 @@ new desktop release.
 - **A leg goes along a road, farm track, railway, river or power line only when both its points
   lie on it.** The course no longer jumps from a point to a line up to 4 km away. When a point
   is off the line, the leg says so and offers to move it there, for example "Move both points to
-  the road (120 m and 40 m)"; the map shows the place first, and one Undo takes it back. Legs
-  drawn in an older version stay as they are and say how far they go straight. "Follow the map"
-  says how many points lie on no line.
+  the road (120 m and 40 m)"; the map shows the place first, and one Undo takes it back. Every
+  offered move has been tried, also on the next railway or power line when the nearest one leads
+  nowhere, and says when a neighbouring leg would lose its way. Legs drawn in an older version
+  stay as they are and say how far they go straight. "Follow the map" says how many points lie
+  on no line, and never makes a leg straight that already goes along something.
 - **Photo Placement is now called "Course and photos"** ("Trať a fotky" in Czech), because the
   course can be made there too. The start page says when the course is ready and when an
   unfinished one is waiting.
@@ -145,8 +147,12 @@ new desktop release.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
-  Areas are outlined, and only prohibited ones and those the course crosses are filled, so the
-  map under them can be read; each area has its name on the screen once.
+  An area is an outline with a soft band on its inner side, and each kind has a line of its own
+  (full, dashed, dotted), so the kinds can be told apart without colour. Nothing is filled but
+  the prohibited areas, lightly and with a sparse hatching. The areas the course crosses or the
+  mouse is over have a stronger outline and a bolder name. The towns and roads under them stay
+  readable also where several areas lie over each other; each area has its name on the screen
+  once. The legend in the choice of kinds shows the same lines as the map.
   In the drawing a click on airspace lists all of it at that place, and the choice of kinds
   lies over the list and never over the map.
   **The data hold only Czechia, and only airspace that begins below 5,000 ft or FL 50.** A leg that
@@ -202,6 +208,8 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **A message stays until you close it or its time is up.** Any click on the map or in the photo
+  editor took it away, also an error that nobody had read yet.
 - **Web version:** the browser keeps the files of the app and the map data again, instead of
   asking for each of them at every visit. The hosting ignored the rule once there were many files.
 - **Course and photos:** the end of the course stayed under the photo list or outside the

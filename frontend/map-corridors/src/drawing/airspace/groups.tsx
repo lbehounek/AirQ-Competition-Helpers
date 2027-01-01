@@ -8,7 +8,7 @@ import { isInside, type Airspace, type AirspaceKind, type LngLat } from '@airq/s
 
 export type AirspaceGroup = 'forbidden' | 'controlled' | 'temporary' | 'airfield' | 'sport'
 
-/** How the kinds are shown, in the order of how much they matter to a course. The patterns are in patterns.ts. */
+/** How the kinds are shown, in the order of how much they matter to a course. How they are drawn is in look.ts. */
 export const GROUPS: Record<AirspaceGroup, { color: string; icon: ReactElement; kinds: readonly AirspaceKind[] }> = {
   forbidden: { color: '#c62828', icon: <GppBadIcon />, kinds: ['P', 'R', 'D'] },
   controlled: { color: '#1565c0', icon: <RadarIcon />, kinds: ['CTR', 'TMA', 'RMZ', 'TMZ'] },

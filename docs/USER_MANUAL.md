@@ -132,13 +132,14 @@ ever exactly on a road, so this is how to get the point there:
 2. Under the ways it says which point lies where not, such as *"Neither SP nor TP 1 is on a
    road"*, and below it is the button **Move both points to the road (120 m and 40 m)**. Point at
    it with the mouse before you press it: rings on the map show where the points will go.
-3. Press it. The points move and the leg goes along the road right away. One **Undo** takes
-   both back.
+3. Press it. The points move and the leg goes along the road right away. It has no corridor
+   then, as always when it follows the map. One **Undo** takes both back.
 
 The app offers lines up to 1 km from a point that really lead to the other point, the nearest
-first; the rest are under **More choices**. It never moves a point by itself. If a neighbouring leg would lose its way by the
-move, that is said under the button. You can also drag the point to the road yourself; zoom in
-for that.
+first; the rest are under **More choices**. When the nearest railway or power line does not lead
+there, it tries the next ones behind it. It never moves a point by itself. If a neighbouring leg
+would lose its way by the move, that is said under the button; the app checks it beforehand.
+You can also drag the point to the road yourself; zoom in for that.
 
 - **"No suitable way …"** means that both points lie on such a line, but the app found no
   connection between them, or only a long way round or one that turns back.
@@ -162,8 +163,9 @@ for that.
   railways and power lines. First it only shows it: dashed on the map, and in a message how many
   legs would change, how much longer the course would be and which legs would lose their corridor.
   The course changes when you press **Use the suggestion**. Legs you have chosen yourself and legs
-  from a file stay as they are, also a leg where you confirmed **Straight**. Take a used suggestion
-  back in one step with **Undo**, or with **Take back** in the message. It suggests ways only
+  from a file stay as they are, also a leg where you confirmed **Straight** and a leg from an older
+  version that begins off its line. It never makes a leg straight that already follows something. Take
+  a used suggestion back in one step with **Undo**, or with **Take back** in the message. It suggests ways only
   between points that lie on a road, river, railway or power line. The message says how many
   points lie on none; you can move them when you select their leg.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
@@ -172,8 +174,12 @@ for that.
 - **Airspace** is on the map from the start. The button chooses what the map shows;
   **prohibited, restricted and danger areas are always shown** and cannot be switched off. While you
   are not adding points, a click on airspace lists all of it at that place, with the heights.
-  Airspace is an outline with a light band inside. Only the areas the course crosses or the mouse
-  is over are filled with a pattern, and **prohibited areas always**. Legs are checked against all
+  Airspace is an outline with a soft band on its inner side, and nothing covers the map under
+  it. Each kind has a line of its own, shown in the choice: full and thick for prohibited,
+  restricted and danger areas, full and thin for controlled ones, long dashes for temporary ones,
+  dots for airfields, and a dash and a dot for parachuting and paragliding. Only **prohibited
+  areas are filled**, lightly in red with a sparse hatching. The areas the course crosses or the
+  mouse is over have a stronger outline and a bolder name. Legs are checked against all
   of it: each leg says how many areas it crosses, with the icon of the most serious kind and with
   the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so.
   **The data cover only Czechia,** and only airspace that begins below 5,000 ft or FL 50. A leg that

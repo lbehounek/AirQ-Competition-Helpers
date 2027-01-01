@@ -216,7 +216,7 @@ test('a leg whose points are off the roads says so, and one button puts them the
   await page.screenshot({ path: testInfo.outputPath('targets.png') })
   await move.click()
   await expect(targets).toHaveCount(0)
-  await expect(page.getByText(/^SP posunut o \d+\sm a TP 1 o \d+\sm na silnici\.$/).first()).toBeVisible()
+  await expect(page.getByText(/^SP posunut o \d+\sm a TP 1 o \d+\sm na silnici\. Úsek je teď bez koridoru, protože vede podle mapy\.$/).first()).toBeVisible()
   await expect(button(page, /^Silnice/)).toHaveAttribute('aria-pressed', 'true')
   await expect(row(page, 'SP → TP 1')).toContainText('Silnice')
   // One step back for the points and the way.

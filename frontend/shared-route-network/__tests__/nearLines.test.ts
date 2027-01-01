@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { distanceM, nearLines, Network, ON_LINE_M, type LngLat } from '../src/index.ts'
 
-const line = (...points: number[]) => { const made = new Network(); made.add([{ kind: 0, points: Int32Array.from(points) }]); return made }
+const lines = (...all: number[][]) => { const made = new Network(); made.add(all.map((points) => ({ kind: 0, points: Int32Array.from(points) }))); return made }
+const line = (...points: number[]) => lines(points)
 
 describe('the lines near a place', () => {
   const place: LngLat = [15.05, 50.001] // 111 m north of the road
@@ -20,5 +21,28 @@ describe('the lines near a place', () => {
     const [{ at }] = nearLines({ road: slanted }, [15.03, 50.018])
     expect(nearLines({ road: slanted }, at)[0].distanceM).toBeLessThan(2)
     expect(distanceM([at, nearLines({ road: slanted }, at)[0].at])).toBeLessThan(ON_LINE_M)
+  })
+
+  // 2027-01-01: only the nearest line of a layer was given, so a siding hid the railway behind it.
+  describe('of one layer', () => {
+    const at: LngLat = [15.05, 50], metres = (north: number) => Math.round(5_000_000 + north / 1.11195)
+    /** A line from west to east, so many metres north of the place. */
+    const beside = (north: number, west = 1_500_000, east = 1_510_000) => [west, metres(north), east, metres(north)]
+    const distances = (network: Network) => nearLines({ rail: network }, at).map(({ distanceM: far }) => Math.round(far / 10) * 10)
+    it('are also those behind the nearest one, three at most', () => {
+      expect(distances(lines(beside(300), beside(100, 1_504_900, 1_505_100)))).toEqual([100, 300])
+      expect(distances(lines(beside(500), beside(100), beside(900), beside(300)))).toEqual([100, 300, 500])
+    })
+    it('are one when they meet near the place, however many edges that is', () => {
+      const north = metres(100)
+      expect(distances(lines([1_500_000, north, 1_504_000, north], [1_504_000, north, 1_510_000, north], [1_504_000, north, 1_505_000, metres(400)]))).toEqual([100])
+    })
+    it('are one when a point on the first lies on the other as well, as on the two tracks of a railway', () => {
+      expect(distances(lines(beside(100), beside(112), beside(300)))).toEqual([100, 300])
+    })
+    it('are two when they meet only farther away', () => {
+      const [west, north, east] = beside(100), south = metres(-200)
+      expect(distances(lines([west, north, east, north], [east, north, 1_530_000, metres(0)], [1_530_000, metres(0), east, south], [east, south, west, south]))).toEqual([100, 200])
+    })
   })
 })
