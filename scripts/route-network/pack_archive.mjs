@@ -35,8 +35,10 @@ index.json, airfields.json and the directories ${LAYERS.join(', ')}
   Available under the Open Database License (ODbL) 1.0.
   https://www.openstreetmap.org/copyright
   https://opendatacommons.org/licenses/odbl/1-0/
-  Changes: only roads, tracks, railways, waterways and power lines are kept, without their
-  names and tags; lines are simplified to 5 m, joined and cut into tiles. Of airfields only
+  Changes: only roads, tracks, railways, waterways and power lines of 110 kV and more are
+  kept, without their names and tags but for the numbers of roads; lines are simplified to
+  5 m, joined and cut into tiles. Short straight links that are not in the map are added
+  between tracks side by side and between power lines at one substation. Of airfields only
   the name, code, kind and one place are kept. The programs that do it are in
   scripts/route-network of the source code of the application.
 
