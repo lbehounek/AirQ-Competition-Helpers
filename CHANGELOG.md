@@ -27,8 +27,10 @@ new desktop release.
 - **Course and photos on a phone:** a photo, a ground marker or a point opens as a sheet over
   everything, and **Back to the list** returns to the same place in the photo list. A photo
   without GPS, a photo place and a ground marker are placed with a cross in the middle of the
-  map and **Place here**. Held sideways, the tools are one row and the list stands beside the
-  map. Buttons are large enough for a finger, and a photo is renamed in a window of its own.
+  map and **Place here**. Held sideways, the list stands beside the map. Buttons are large
+  enough for a finger, and a photo is renamed in a window of its own.
+- **The tools of Course and photos** are always one row. What has no room there, on a phone most
+  of it, is under **More** at the end of the row, in groups and with whole words.
 - **Course and photos:** one window at a time, always whole on the screen, closed with Esc or
   with a click on the map. The names of the points look as they do while drawing.
 - **Show the whole course** is a button on the map with the photos too. After an import the map

@@ -65,7 +65,22 @@
     "sampleName": "SAMPLE – {{label}}",
     "unnamedCompetition": "Competition",
     "placePoint": "Place on the map: photo",
-    "placeSign": "Place on the map: ground marker"
+    "placeSign": "Place on the map: ground marker",
+    "selectKmlShort": "Load",
+    "placeShort": {
+      "point": "To the map: photo",
+      "sign": "To the map: sign"
+    },
+    "more": {
+      "title": "More",
+      "place": "Place on the map",
+      "photo": "Photo",
+      "sign": "Ground marker",
+      "outputs": "Finished outputs",
+      "baseMap": "Base map",
+      "corridor": "Corridor",
+      "sample": "Sample"
+    }
   },
   "photo": {
     "import": {

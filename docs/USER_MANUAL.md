@@ -211,7 +211,8 @@ type — no mode toggle):
   Drag each onto its real location to place it (or click its row in the list to drop a
   provisional pin you then move).
   **On a phone or tablet** tap the photo, move the map under the cross and choose **Place
-  here**. A photo place and a ground marker from the bar above the map are placed the same way.
+  here**. A photo place and a ground marker from the bar above the map are placed the same way
+  (on a phone they are under **More**).
 
 Re-importing the same file is skipped automatically (content-hash dedup), so you
 can safely re-drop a folder without creating duplicates.
@@ -315,7 +316,8 @@ show this control.
 
 ### 3.7 Print the map or export it to Google Earth
 
-Two toolbar actions turn what's on screen into something you can hand out:
+Two toolbar actions turn what's on screen into something you can hand out. What has no room in
+the toolbar, mostly on a phone, is under **More** at its end:
 
 - **Print Map** saves the whole route, with its turning points, photos and ground
   markers, as an A4 image at 300 DPI. It does not matter what part of the map you are

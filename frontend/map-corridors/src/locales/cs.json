@@ -65,7 +65,22 @@
     "sampleName": "VZOR – {{label}}",
     "unnamedCompetition": "Soutěž",
     "placePoint": "Umístit na mapu: fotka",
-    "placeSign": "Umístit na mapu: znak"
+    "placeSign": "Umístit na mapu: znak",
+    "selectKmlShort": "Načíst",
+    "placeShort": {
+      "point": "Na mapu: fotka",
+      "sign": "Na mapu: znak"
+    },
+    "more": {
+      "title": "Více",
+      "place": "Umístit na mapu",
+      "photo": "Fotka",
+      "sign": "Znak",
+      "outputs": "Hotové výstupy",
+      "baseMap": "Podklad mapy",
+      "corridor": "Koridor",
+      "sample": "Ukázka"
+    }
   },
   "photo": {
     "import": {

@@ -1,11 +1,13 @@
-import { useCallback, type RefObject } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import { Box, Button, Checkbox, CircularProgress, FormControlLabel } from '@mui/material'
-import { Assignment, Category, Download, Draw, FolderOpen, Place, Print, UploadFile } from '@mui/icons-material'
+import { Assignment, Category, Download, Draw, FolderOpen, Place, Print, SatelliteAlt, Signpost, Straighten, UploadFile } from '@mui/icons-material'
 import type { Discipline } from '@airq/shared-discipline'
 import type { MapStyleDef, MapStyleId } from '../config/mapProviders'
 import { useI18n } from '../contexts/I18nContext'
 import { isMouseClick, SMALL_SCREEN, useTouch } from './deviceShape'
 import { MapStyleSelector } from './MapStyleSelector'
+import { MoreTools, type MoreTool, type ToolGroup } from './mapTools/MoreTools'
+import { isGivenUp, useToolFit, type GivenUp } from './mapTools/toolFit'
 import { TOOL_BUTTON, toolButtonSx } from './toolButton'
 
 interface MapToolsProps {
@@ -51,16 +53,25 @@ const onDragStartGroundMarker = (e: React.DragEvent) => {
 }
 
 /**
- * Tools of this step: import first, exports at the right end. On a phone, also held sideways, it
- * is one row that scrolls sideways: wrapped, the nine tools of a rally took
- * half of the screen and left little of the map.
+ * Tools of this step in one row: import first, the outputs at the right end, and in "More"
+ * whatever has no room (mapTools/toolFit.ts). Wrapped, the nine tools of a rally took half of
+ * the screen of a phone and two rows of a notebook.
  */
 export function MapTools({
   loading, onFiles, fileInputRef, onDraw, drawWhat, onPlace, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
   use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap, printingMap,
 }: MapToolsProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const isTouch = useTouch()
+  const row = useRef<HTMLDivElement>(null)
+  // Answer sheet is meaningful only for Rally — Precision has no
+  // corridor "from-TP" notion (corridors are 100 m one-sided and
+  // the polygon is degenerate, so distances would be misleading,
+  // feedback 2026-04-23).
+  const isRally = discipline === 'rally', hasAnswerSheet = discipline !== 'precision'
+  const level = useToolFit(row, JSON.stringify([locale, isTouch, drawWhat, isRally, hasAnswerSheet, !onLoadSample, !onExportKml, !onPrintMap, availableStyles.length]), `${exportingKml} ${printingMap}`)
+  /** Whether the row has no room for this any more. */
+  const isOut = (what: GivenUp) => isGivenUp(what, level)
   const pointText = t(isTouch ? 'app.placePoint' : 'app.dragToPlace'), signText = t(isTouch ? 'app.placeSign' : 'app.dragToPlaceGround')
   /** The mouse drags these two, and its click does nothing. */
   const placeWithout = (kind: 'point' | 'sign') => (event: React.MouseEvent) => { if (!isMouseClick(event)) onPlace(kind) }
@@ -78,33 +89,71 @@ export function MapTools({
     }
   }, [onFiles])
 
+  /** What takes many seconds, in the row or in "More". */
+  const exportText = t(exportingKml ? 'app.exportingKml' : 'app.exportKml'), printText = t(printingMap ? 'app.printingMap' : 'app.printMap')
+  const outputs: (MoreTool | false | undefined)[] = [
+    isOut('results') && hasAnswerSheet && { id: 'answerSheet', icon: <Assignment />, label: t('app.answerSheet'), onClick: onOpenAnswerSheet },
+    isOut('export') && onExportKml && { id: 'export', icon: <Download />, label: exportText, onClick: onExportKml, isBusy: exportingKml, staysOpen: true },
+    isOut('results') && onPrintMap && { id: 'print', icon: <Print />, label: printText, onClick: onPrintMap, isBusy: printingMap, staysOpen: true },
+  ]
+  const allGroups: { id: string; title: string; tools: (MoreTool | false | undefined)[] }[] = [
+    { id: 'place', title: t('app.more.place'), tools: isOut('place') ? [
+      { id: 'point', icon: <Place />, label: t('app.more.photo'), onClick: () => onPlace('point') },
+      { id: 'sign', icon: <Category />, label: t('app.more.sign'), onClick: () => onPlace('sign') },
+    ] : [] },
+    { id: 'outputs', title: t('app.more.outputs'), tools: outputs },
+    { id: 'baseMap', title: t('app.more.baseMap'), tools: isOut('baseMap') ? availableStyles.map((style): MoreTool => ({
+      id: style.id, icon: style.category === 'Streets' ? <Signpost /> : <SatelliteAlt />, isChosen: style.id === mapStyleId, onClick: () => onMapStyleChange(style.id),
+      label: `${t(style.category === 'Streets' ? 'app.toggleBase.streets' : 'app.toggleBase.satellite')}: ${style.label}`,
+    })) : [] },
+    { id: 'corridor', title: t('app.more.corridor'), tools: [
+      isOut('option') && isRally && { id: 'option', icon: <Straighten />, label: t('app.use1NmAfterSp'), isOn: use1NmAfterSp, staysOpen: true, onClick: () => onUse1NmAfterSpChange(!use1NmAfterSp) },
+    ] },
+    { id: 'sample', title: t('app.more.sample'), tools: [
+      isOut('option') && onLoadSample && { id: 'sample', icon: <FolderOpen />, label: t('app.loadSample'), onClick: onLoadSample, disabled: loading },
+    ] },
+  ]
+  const groups = allGroups.map(({ tools, ...group }): ToolGroup => ({ ...group, tools: tools.filter((tool) => typeof tool === 'object') })).filter(({ tools }) => tools.length > 0)
+  const placeButton = (kind: 'point' | 'sign', text: string) => (
+    <Button
+      {...TOOL_BUTTON} draggable onDragStart={kind === 'point' ? onDragStartMarker : onDragStartGroundMarker} onClick={placeWithout(kind)}
+      // Shapes, not a flag: the flag is the start page in the bar above.
+      startIcon={kind === 'point' ? <Place /> : <Category />} title={text} aria-label={text}
+    >
+      {isOut('placeWords') ? t(`app.placeShort.${kind}`) : text}
+    </Button>
+  )
+
   return (
     <Box
-      data-print-hide="true"
-      data-testid="map-tools"
+      ref={row} data-print-hide="true" data-testid="map-tools"
       sx={{
         px: { xs: 1, sm: 2 }, py: 1,
-        display: 'flex', alignItems: 'center', gap: 1,
-        flexWrap: 'wrap', [SMALL_SCREEN]: { flexWrap: 'nowrap', overflowX: 'auto', py: 0.5 },
-        '& > *': { flexShrink: 0, whiteSpace: 'nowrap' },
+        display: 'flex', alignItems: 'center', gap: 1, overflow: 'hidden', [SMALL_SCREEN]: { py: 0.5 },
+        '& > *': { flexShrink: 0, whiteSpace: 'nowrap' }, ...(isOut('provider') && { '& .map-provider': { display: 'none' } }),
+        // Nothing is left to give up: at 320 px it is a matter of a few pixels between the words.
+        ...(isOut('importWords') && { gap: 0.75, '& .MuiButton-root': { px: 1.1 }, '& .MuiButton-startIcon': { ml: 0, mr: 0.5 } }),
         bgcolor: '#FFFFFF', borderBottom: '1px solid #E2E8F0',
       }}
     >
       <input type="file" multiple ref={fileInputRef} disabled={loading} onChange={onFileInputChange} accept=".kml,.gpx,.jpg,.jpeg,.png,application/vnd.google-earth.kml+xml,application/gpx+xml,image/jpeg,image/png" style={{ display: 'none' }} />
-      <Button variant="contained" size="small" sx={toolButtonSx} onClick={() => fileInputRef.current?.click()} disabled={loading} startIcon={<UploadFile />} data-tour="import">{t('app.selectKml')}</Button>
+      <Button variant="contained" size="small" sx={toolButtonSx} onClick={() => fileInputRef.current?.click()} disabled={loading} startIcon={<UploadFile />} data-tour="import" aria-label={t('app.selectKml')} title={t('app.selectKml')}>
+        {t(isOut('importWords') ? 'app.selectKmlShort' : 'app.selectKml')}
+      </Button>
       <Button {...TOOL_BUTTON} onClick={onDraw} disabled={loading} startIcon={<Draw />} data-tour="draw">{t(`course.${drawWhat}`)}</Button>
-      {onLoadSample && (
+      {onLoadSample && !isOut('option') && (
         <Button {...TOOL_BUTTON} onClick={onLoadSample} disabled={loading} startIcon={<FolderOpen />}>{t('app.loadSample')}</Button>
       )}
-      <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartMarker} onClick={placeWithout('point')} startIcon={<Place />} title={pointText}>{pointText}</Button>
-      {/* Shapes, not a flag: the flag is the start page in the bar above. */}
-      <Button {...TOOL_BUTTON} draggable onDragStart={onDragStartGroundMarker} onClick={placeWithout('sign')} startIcon={<Category />} title={signText}>{signText}</Button>
-      <MapStyleSelector
-        mapStyle={mapStyleId}
-        setMapStyle={onMapStyleChange}
-        availableStyles={availableStyles}
-      />
-      {discipline === 'rally' && (
+      {!isOut('place') && placeButton('point', pointText)}
+      {!isOut('place') && placeButton('sign', signText)}
+      {!isOut('baseMap') && (
+        <MapStyleSelector
+          mapStyle={mapStyleId}
+          setMapStyle={onMapStyleChange}
+          availableStyles={availableStyles}
+        />
+      )}
+      {isRally && !isOut('option') && (
         <FormControlLabel
           sx={{ mx: 0, '& .MuiFormControlLabel-label': { fontSize: 13, color: 'text.primary' } }}
           control={
@@ -117,27 +166,19 @@ export function MapTools({
           label={t('app.use1NmAfterSp')}
         />
       )}
-      {/* Results: a group of their own, so that they stay together at the right
-          end also when they wrap to a second row. */}
-      <Box data-tour="results" sx={{ display: 'flex', flexWrap: 'inherit', gap: 1, ml: { sm: 'auto' } }}>
-        {/* Answer sheet is meaningful only for Rally — Precision has no
-            corridor "from-TP" notion (corridors are 100 m one-sided and
-            the polygon is degenerate, so distances would be misleading,
-            feedback 2026-04-23). */}
-        {discipline !== 'precision' && (
-          <Button {...TOOL_BUTTON} onClick={onOpenAnswerSheet} startIcon={<Assignment />}>{t('app.answerSheet')}</Button>
-        )}
-        {onExportKml && (
-          <Button {...TOOL_BUTTON} onClick={onExportKml} disabled={exportingKml} startIcon={exportingKml ? <CircularProgress size={18} color="inherit" /> : <Download />}>
-            {t(exportingKml ? 'app.exportingKml' : 'app.exportKml')}
-          </Button>
-        )}
-        {onPrintMap && (
-          <Button {...TOOL_BUTTON} onClick={onPrintMap} disabled={printingMap} startIcon={printingMap ? <CircularProgress size={18} color="inherit" /> : <Print />}>
-            {t(printingMap ? 'app.printingMap' : 'app.printMap')}
-          </Button>
-        )}
-      </Box>
+      {/* Results: a group of their own at the right end. */}
+      {!isOut('results') && (
+        <Box data-tour="results" sx={{ display: 'flex', gap: 1, ml: 'auto', '& > *': { flexShrink: 0 } }}>
+          {hasAnswerSheet && <Button {...TOOL_BUTTON} onClick={onOpenAnswerSheet} startIcon={<Assignment />}>{t('app.answerSheet')}</Button>}
+          {onExportKml && !isOut('export') && (
+            <Button {...TOOL_BUTTON} onClick={onExportKml} disabled={exportingKml} startIcon={exportingKml ? <CircularProgress size={18} color="inherit" /> : <Download />}>{exportText}</Button>
+          )}
+          {onPrintMap && (
+            <Button {...TOOL_BUTTON} onClick={onPrintMap} disabled={printingMap} startIcon={printingMap ? <CircularProgress size={18} color="inherit" /> : <Print />}>{printText}</Button>
+          )}
+        </Box>
+      )}
+      {groups.length > 0 && <MoreTools groups={groups} hasResults={isOut('results')} />}
     </Box>
   )
 }

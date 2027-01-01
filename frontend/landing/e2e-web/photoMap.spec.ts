@@ -70,6 +70,12 @@ const isOnTop = (element: Locator) => element.evaluate((node) => {
   return hit !== null && node.contains(hit)
 })
 /** Whether the whole element is in the window. */
+const tools = (page: Page) => page.getByTestId('map-tools')
+/** The tools are one row in which everything is seen whole: nothing is found only by swiping. */
+const expectToolsFit = (page: Page) => expect.poll(() => tools(page).evaluate((row) => {
+  const { right } = row.getBoundingClientRect(), all = [...row.querySelectorAll('button')].map((one) => one.getBoundingClientRect())
+  return { tooWide: row.scrollWidth - row.clientWidth, past: all.filter((one) => one.right > right).length, rows: new Set(all.map(({ top, height }) => Math.round(top + height / 2))).size }
+})).toEqual({ tooWide: 0, past: 0, rows: 1 })
 const isInWindow = (element: Locator) => element.evaluate((node) => {
   const { left, top, right, bottom } = node.getBoundingClientRect()
   return left >= -1 && top >= -1 && right <= window.innerWidth + 1 && bottom <= window.innerHeight + 1
@@ -167,7 +173,8 @@ test.describe('with a finger on a phone', () => {
     await itemWindow(page).getByRole('button', { name: 'Zavřít' }).tap()
     await expect(pins(page)).toHaveCount(6)
 
-    await button(page, 'Umístit na mapu: znak').tap()
+    await tools(page).getByRole('button', { name: 'Více' }).tap()
+    await page.getByRole('dialog', { name: 'Více' }).getByRole('button', { name: 'Znak' }).tap()
     await button(page, 'Umístit sem').tap()
     await expect.poll(async () => (await session(page, id)).groundMarkers?.length).toBe(1)
   })
@@ -195,6 +202,32 @@ test.describe('with a finger on a phone', () => {
       await page.screenshot({ path: testInfo.outputPath('outside.png') })
     })
   }
+
+  // 2026-12-31: the outputs were at the end of a row that scrolled sideways, two or three swipes away.
+  test('what has no room in the tools is in "More", with whole words', async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000)
+    await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+    const more = page.getByRole('dialog', { name: 'Více' })
+    for (const [width, height] of [[320, 568], [390, 844], [440, 956], [844, 390]]) {
+      await page.setViewportSize({ width, height })
+      await expectToolsFit(page)
+      for (const name of ['Načíst KML nebo fotky', 'Upravit trať']) await expect(tools(page).getByRole('button', { name })).toBeVisible()
+      await tools(page).getByRole('button', { name: 'Více' }).tap()
+      const rows = more.getByRole('group').getByRole('button').or(more.getByRole('checkbox'))
+      for (const name of ['Odpovědní list', 'Exportovat KML', 'Tisk mapy']) await expect(more.getByRole('button', { name }).or(tools(page).getByRole('button', { name, includeHidden: true })).first()).toBeVisible()
+      const heights = await rows.evaluateAll((all) => all.map((row) => Math.round(row.getBoundingClientRect().height)))
+      expect(heights.length).toBeGreaterThan(2)
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(44)
+      await expect.poll(() => isInWindow(more)).toBe(true)
+      await page.screenshot({ path: testInfo.outputPath(`more-${width}.png`) })
+      await page.keyboard.press('Escape')
+      await expect(more).toHaveCount(0)
+      await expect(tools(page).getByRole('button', { name: 'Více' })).toBeFocused()
+    }
+    // The tour speaks about the outputs, which are behind the button now.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(tools(page).getByRole('button', { name: 'Více' })).toHaveAttribute('data-tour', 'results')
+  })
 
   // 2026-12-31: the cross of a message that stays until it is closed was 30 px.
   test('a message that stays can be closed with a finger', async ({ page, context, baseURL }) => {
@@ -230,6 +263,31 @@ test.describe('with a finger on a phone', () => {
 
 test.describe('with a mouse on a computer', () => {
   test.use({ viewport: { width: 1366, height: 768 } })
+
+  test('the tools fit in one row, and the keyboard finds the rest in "More"', async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000)
+    await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+    for (const width of [820, 1024, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 768 })
+      await expectToolsFit(page)
+      await page.screenshot({ path: testInfo.outputPath(`tools-${width}.png`) })
+    }
+    // All of it is in the row again when there is room.
+    await expect(tools(page).getByRole('button', { name: 'Více' })).toHaveCount(0)
+    for (const name of ['Odpovědní list', 'Exportovat KML', 'Tisk mapy']) await expect(tools(page).getByRole('button', { name })).toBeVisible()
+
+    await page.setViewportSize({ width: 1366, height: 768 })
+    // The places for a photo and a sign are dragged from the row, and the outputs are what the work is for.
+    for (const name of [/^Přetáhn.* fotk/, 'Odpovědní list', 'Tisk mapy']) await expect(tools(page).getByRole('button', { name })).toBeVisible()
+    await tools(page).getByRole('button', { name: 'Více' }).focus()
+    await page.keyboard.press('Enter')
+    const option = page.getByRole('dialog', { name: 'Více' }).getByRole('checkbox', { name: 'Koridor začíná 1 NM po SP' })
+    for (let i = 0; i < 6 && !await option.evaluate((one) => one === document.activeElement); i += 1) await page.keyboard.press('Tab')
+    await page.keyboard.press('Space')
+    await expect(option).toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(tools(page).getByRole('button', { name: 'Více' })).toBeFocused()
+  })
 
   test('photos outside the corridor of a changed course are shown on the map, one by one until switched off', async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000)

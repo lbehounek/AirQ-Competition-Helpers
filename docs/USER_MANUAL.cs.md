@@ -201,7 +201,8 @@ souboru — žádné přepínání režimu):
   Každou přetáhněte na její skutečné místo (nebo kliknutím na řádek v seznamu vpravo
   umístěte předběžný špendlík, který pak posunete).
   **Na telefonu nebo tabletu** na fotku klepněte, posuňte mapu pod kříž a dejte
-  **Umístit sem**. Stejně se tam umisťuje místo fotky a znak z lišty nad mapou.
+  **Umístit sem**. Stejně se tam umisťuje místo fotky a znak z lišty nad mapou
+  (na telefonu jsou pod tlačítkem **Více**).
 
 Opakovaný import téhož souboru se automaticky přeskočí (kontrola podle obsahu),
 takže můžete složku bez obav přetáhnout znovu, aniž by vznikly duplicity.
@@ -304,7 +305,8 @@ ovládací prvek nezobrazují.
 
 ### 3.7 Tisk mapy a export do Google Earth
 
-Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdání:
+Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdání. Na co v liště není
+místo, hlavně na telefonu, je pod tlačítkem **Více** na jejím konci:
 
 - **Tisk mapy** uloží celou trať s otočnými body, fotkami a pozemními značkami jako
   obrázek A4 v rozlišení 300 DPI. Nezáleží na tom, kterou část mapy máte zrovna
