@@ -10,7 +10,7 @@
  */
 import type { CourseDrawing } from '../../shared-route-network/src/index.ts';
 import { courseDrawing } from './drawing';
-import { uniqueName } from './names';
+import { cut, uniqueName } from './names';
 import {
   ShapeError, UnknownValueError, isObject, leaf, newNotes, textMatching, type ReadNotes, type Shape,
 } from './shapes';
@@ -69,6 +69,17 @@ export const cleanVariantName = (name: string): string =>
 /** `name` cleaned, shortened and with "(2)", "(3)"… when it is taken; `fallback` for an empty one. */
 export const freeVariantName = (name: string, taken: readonly string[], fallback: string): string =>
   uniqueName(cleanVariantName(name), taken, fallback, MAX_VARIANT_NAME);
+
+/**
+ * Name for a copy of the variant `name`: "A (kopie)", with `word` in the language of the user.
+ * The addition always fits. A copy of a copy does not get a second one, it gets a number.
+ */
+export function copiedVariantName(name: string, taken: readonly string[], word: string): string {
+  const suffix = ` (${word})`;
+  const plain = name.replace(/ \(\d{1,4}\)$/, '');
+  const base = plain.endsWith(suffix) ? plain.slice(0, -suffix.length) : name;
+  return freeVariantName(cut(base, MAX_VARIANT_NAME - suffix.length) + suffix, taken, word);
+}
 
 /** The content of the file. */
 export const storedVariants = ({ open, variants }: CourseVariants) => ({ version: VARIANTS_VERSION, open, variants });

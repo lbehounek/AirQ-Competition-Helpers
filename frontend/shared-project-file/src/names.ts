@@ -2,7 +2,7 @@
 import { MAX_NAME_LENGTH } from '@airq/competitions';
 
 /** Shorten a text without cutting a character (an emoji, for one) in half. */
-function cut(value: string, length: number): string {
+export function cut(value: string, length: number): string {
   let result = '';
   for (const character of value) {
     if (result.length + character.length > length) break;
