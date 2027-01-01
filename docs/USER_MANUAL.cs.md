@@ -225,7 +225,7 @@ jsou už uložené.
 |---|---|
 | **Fotka trati** (modrá) | Ponechat jako traťovou (en-route) fotku → traťové sady v editoru. |
 | **Fotka otočného bodu** (fialová) | Ponechat jako fotku otočného bodu → sady OB v editoru. |
-| **Nerozhodnuté** | Zatím jste nevybrali — do editoru se neposílá. |
+| **Neutrální** | Nerozhodnuto — do editoru se neposílá. |
 | **Odmítnuté** | Vyřadit — do editoru se neposílá. Štítek se uvolní pro jinou fotku a fotka není v odpovědním listu. |
 | **Štítek (A, B, …)** | Přiřadit štítek odpovědního listu pro hodnocení. Štítky se přiřazují jen tady, editor je přebírá. Odmítnutá fotka štítek mít nemůže. |
 
@@ -245,7 +245,7 @@ Táhněte ji nahoru nebo na ni klepněte: otevře se do poloviny obrazovky, podr
 Když z něj otevřete fotku, sám se složí a **Zpět na seznam** ho vrátí tam, kde byl.
 
 Fotky jsou seskupené podle rozhodnutí: **Otočné body – vybrané**,
-**Traťové foto – vybrané**, **Nerozhodnuté**, **Odmítnuté**, **Bez GPS**. Můžete:
+**Traťové foto – vybrané**, **Neutrální**, **Odmítnuté**, **Bez GPS**. Můžete:
 
 - **Přetáhnout řádek mezi oběma skupinami vybraných** a přeřadit otočný ↔ traťový.
 - **Přejmenovat** fotku (tužka) na pracovní název jako `TP1` — vlastní název ji

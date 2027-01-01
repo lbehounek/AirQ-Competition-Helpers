@@ -236,7 +236,7 @@ changes made in it are already saved.
 |---|---|
 | **Track photo** (blue) | Keep it as an en-route photo → editor's track sets. |
 | **Turning-point photo** (purple) | Keep it as a turning-point photo → editor's TP sets. |
-| **Undecided** | You have not chosen yet — not sent to the editor. |
+| **Neutral** | Undecided — not sent to the editor. |
 | **Rejected** | Discard — not sent to the editor. Its label is released for another photo and it has no line in the answer sheet. |
 | **Label (A, B, …)** | Assign the answer-sheet label for scoring. Labels are assigned only here; the editor takes them over. A rejected photo cannot have one. |
 
@@ -257,7 +257,7 @@ nearly all of it. When you open a photo from it, it folds, and **Back to the lis
 where it was.
 
 Photos are grouped by decision: **Turning points – selected**, **Track photos –
-selected**, **Undecided**, **Rejected**, **No GPS**. You can:
+selected**, **Neutral**, **Rejected**, **No GPS**. You can:
 
 - **Drag a row between the two pick groups** to re-flag turning ↔ track.
 - **Rename** a photo (pencil) to a workflow name like `TP1` — the custom name

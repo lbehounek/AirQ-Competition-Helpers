@@ -37,8 +37,7 @@ new desktop release.
   of it, is under **More** at the end of the row, in groups and with whole words.
 - **The chosen kind of a photo** has the colour of its pins on the map. All chosen kinds were blue.
 - **Course and photos speaks as the Photo Editor does:** the sheets are "Sheet 1" and "Sheet 2"
-  (they were sets). A photo you have not decided about is "Undecided" (it was "Neutral"): it is not
-  sent to the editor, so it is not among the "Unplaced photos" there.
+  (they were sets), and photos on no sheet there are "Unplaced photos" (they were Candidates).
 - **Course and photos:** one window at a time, always whole on the screen, closed with Esc or
   with a click on the map. A point of the course is a dot exactly at its place with the name
   beside it, as while drawing; the name used to lie over the place.
