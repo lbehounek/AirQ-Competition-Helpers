@@ -85,6 +85,8 @@ test('a course is drawn, used, changed, taken back, exported and loaded again', 
 
   await test.step('its KML brings the same course', async () => {
     const download = page.waitForEvent('download')
+    // The row of tools has no room for it in this window.
+    await page.getByTestId('more-button').click()
     await button(page, 'Exportovat KML').click()
     const file = await (await download).path()
     expect(fs.readFileSync(file, 'utf8')).toContain('OpenStreetMap')
