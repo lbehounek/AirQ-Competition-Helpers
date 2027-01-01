@@ -116,11 +116,18 @@ describe('a combined leg', () => {
     expect(leg && rounded(leg.points)).toEqual([[0, 0], [5000, 0], [5000, 9000]])
   })
   it('leaves out what does not come near', () => {
-    expect(combine({ water: river, rail: network(edge(0, 5000, 14_000, 6000, 12_000)) }, at(0, 0), at(5000, 9000), 2).edges).toHaveLength(1)
+    const alone = combine({ water: river }, at(0, 0), at(5000, 9000), 2).edges
+    expect(combine({ water: river, rail: network(edge(0, 5000, 14_000, 6000, 12_000)) }, at(0, 0), at(5000, 9000), 2).edges).toHaveLength(alone.length)
   })
   // 2027-01-01: a line from beyond the loaded tiles was used when another leg had loaded it before.
-  it.each([['begins', edge(0, 5000, 40_000, 5000, -1000)], ['ends', edge(0, 5000, -1000, 5000, 40_000)]])('leaves out a line that %s beyond the area of the search', (_name, far) => {
-    expect(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10).edges).toHaveLength(1)
+  // Until the long lines were cut, such a line was left out altogether: and with it most power lines.
+  it.each([['begins', edge(0, 5000, 40_000, 5000, -1000)], ['ends', edge(0, 5000, -1000, 5000, 40_000)]])('takes of a line that %s beyond the area of the search only the pieces within it', (_name, far) => {
+    const { edges, nodeY } = combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10)
+    // The area ends 8 km north of the leg, at 9000 + 7194 units.
+    expect(Math.max(...edges.flatMap(({ a, b }) => [nodeY[a], nodeY[b]])) - 5_000_000).toBeLessThanOrEqual(16_194)
+    // And the part of the line inside is a way: up the railway, 4.4 km past the last point.
+    const leg = routeAlong(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10), 'mix', at(0, 0), at(5000, 13_000))
+    expect(leg && rounded(leg.points)).toEqual([[0, 0], [5000, 0], [5000, 13_000]])
   })
   it('leaves out streams', () => {
     expect(combine({ water: network(edge(2, 0, 0, 10_000, 0)) }, at(0, 0), at(10_000, 0), 10).edges).toEqual([])

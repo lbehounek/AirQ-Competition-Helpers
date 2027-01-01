@@ -1,7 +1,7 @@
 import { lineKind, type Layer } from './classes.ts'
 import { boxAround, isInside, jointsAt, numbersAt, SEARCH_MARGIN_KM, type Box, type Joint } from './ends.ts'
 import { Heap } from './heap.ts'
-import { toLngLat, type LngLat, type Network } from './network.ts'
+import { placeKey, toLngLat, type LngLat, type Network } from './network.ts'
 import { rulesOf, type Rules } from './rules.ts'
 
 /** A leg from one point to another: the places it leads through, the two points first and last. */
@@ -245,6 +245,24 @@ function between(network: Network, start: Joint, end: Joint): number[] {
 }
 
 /**
+ * Whether place `i` of a followed line is there only because a long edge was cut in it
+ * (cut.ts): the cut added it, and the line goes straight through. A cut where the way turns
+ * onto another line, as in a combination, is a place of the way and stays.
+ */
+function isCutOnly(network: Network, followed: readonly number[], i: number): boolean {
+  if (!network.cutPlaces.has(placeKey(followed[2 * i], followed[2 * i + 1]))) return false
+  const x = followed[2 * i], y = followed[2 * i + 1]
+  // Its neighbours; where two pieces of the way meet, the place itself comes twice.
+  let before = i - 1, after = i + 1
+  while (before > 0 && followed[2 * before] === x && followed[2 * before + 1] === y) before -= 1
+  while (after < followed.length / 2 - 1 && followed[2 * after] === x && followed[2 * after + 1] === y) after += 1
+  const ax = followed[2 * before], ay = followed[2 * before + 1], dx = followed[2 * after] - ax, dy = followed[2 * after + 1] - ay
+  // How far the place lies beside the straight line between its neighbours, in units: rounding moved it by less than one.
+  const beside = Math.abs((x - ax) * dy - (y - ay) * dx) / (Math.hypot(dx, dy) || 1)
+  return beside <= 1
+}
+
+/**
  * The line of a leg along a found way. It begins and ends exactly in the two points and
  * takes up the followed line at its next place, not at the foot of the point on it: the
  * foot made a stub of up to 25 m straight across the road. Places of the line nearer to the
@@ -277,7 +295,7 @@ function drawnLine(network: Network, along: Layer | 'mix', from: LngLat, to: Lng
   const lengthM = alongM[count - 1]
   const points: LngLat[] = [from]
   for (let i = 1; i < count - 1; i += 1) {
-    if (alongM[i] <= start.snap.gapM || lengthM - alongM[i] <= end.snap.gapM) continue
+    if (alongM[i] <= start.snap.gapM || lengthM - alongM[i] <= end.snap.gapM || isCutOnly(network, followed, i)) continue
     const place = toLngLat(followed[2 * i], followed[2 * i + 1]), last = points[points.length - 1]
     if (place[0] !== last[0] || place[1] !== last[1]) points.push(place)
   }

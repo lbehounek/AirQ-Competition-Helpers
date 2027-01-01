@@ -28,7 +28,9 @@ describe('the map data', () => {
   it.each([['packed', new Uint8Array(gzipSync(tile))], ['unpacked', tile]])('are read from a %s tile', async (_name, content) => {
     const source = await createTileSource(withTile(content).read)
     const { edges } = await source.load('water', HERE, 0)
-    expect(edges.map(({ kind, points }) => [kind, ...points])).toEqual([[1, 1_501_000, 5_001_000, 1_512_300, 5_004_700]])
+    // One edge of 9 km in the tile, three pieces of it in the network (cut.ts).
+    expect(edges.map(({ kind }) => kind)).toEqual([1, 1, 1])
+    expect([...edges[0].points.slice(0, 2), ...edges[2].points.slice(-2)]).toEqual([1_501_000, 5_001_000, 1_512_300, 5_004_700])
     expect(source.bytes()).toBe(content.byteLength)
   })
   it('are asked for once, and never for a tile the index does not list', async () => {
@@ -58,7 +60,7 @@ describe('the map data', () => {
     const source = await createTileSource(server(files).read)
     expect(await failureOf(source.load('water', HERE, 0))).toContain('unreachable')
     files['water/75_250.bin'] = tile
-    expect((await source.load('water', HERE, 0)).edges).toHaveLength(1)
+    expect((await source.load('water', HERE, 0)).edges).toHaveLength(3)
   })
   it('from a reader of ones own fail in the same words', async () => {
     const own = createTileSource(() => Promise.reject(new Error('disk')))
