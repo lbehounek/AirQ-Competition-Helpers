@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Airspace } from '@airq/shared-route-network'
-import { readAirspaceChoice } from '../../airspaceChoice/airspaceChoice'
+import { readAirspaceChoice, storeAirspaceChoice } from '../../airspaceChoice/airspaceChoice'
 import { groupOf, inOrder, isOldAirspace } from '../airspace'
 import { offerPatterns, patternOf } from '../airspace/patterns'
 import { clickMap, fakeMap, hoverMap, resetFakeMap } from './support/fakeMap'
@@ -34,8 +34,9 @@ describe('airspace', () => {
     press('Letecké prostory')
     const picker = screen.getByRole('dialog', { name: 'Letecké prostory' })
     fireEvent.click(within(picker).getByRole('checkbox', { name: 'Seskoky a paragliding' }))
-    fireEvent.click(within(picker).getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' }))
-    expect(areasOnMap()).toEqual(['DROP TEST\nGND – FL 95'])
+    expect(areasOnMap()).toEqual(['LKR99 TEST\nGND – 4000 ft', 'DROP TEST\nGND – FL 95'])
+    fireEvent.click(within(picker).getByRole('checkbox', { name: 'Seskoky a paragliding' }))
+    expect(areasOnMap()).toEqual(['LKR99 TEST\nGND – 4000 ft'])
     expect(screen.queryByText(/Letecké prostory jsou staré/)).toBeNull()
   })
 
@@ -44,12 +45,26 @@ describe('airspace', () => {
     openDrawing({ initial: through([A, B, C]) })
     await waitFor(() => expect(areasOnMap()).toHaveLength(1))
     press('Letecké prostory')
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' }))
-    expect(readAirspaceChoice()).toEqual(['controlled', 'temporary', 'airfield'])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Letiště (ATZ)' }))
+    expect(readAirspaceChoice()).toEqual(['forbidden', 'controlled', 'temporary'])
     cleanup()
     openDrawing({ initial: through([A, B, C]) })
     press('Letecké prostory')
-    expect(screen.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Letiště (ATZ)' })).not.toBeChecked()
+  })
+
+  // 2027-01-01: prohibited areas could be switched off, and that was even remembered.
+  it('never hides the prohibited areas, whatever is pressed or was stored before', async () => {
+    storeAirspaceChoice(['controlled'])
+    openDrawing({ initial: through([A, B, C]) })
+    await waitFor(() => expect(areasOnMap()).toEqual(['LKR99 TEST\nGND – 4000 ft']))
+    press('Letecké prostory')
+    const locked = screen.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' })
+    expect(locked).toHaveAttribute('aria-disabled', 'true')
+    expect(locked).toHaveAccessibleDescription('V mapě jsou vždy, vypnout je nejde.')
+    fireEvent.click(locked)
+    expect(locked).toBeChecked()
+    expect(areasOnMap()).toEqual(['LKR99 TEST\nGND – 4000 ft'])
   })
 
   // 2026-12-31: over one another on the map, and no telling which name belongs to which.
@@ -78,12 +93,17 @@ describe('airspace', () => {
   })
 
   it('that the map does not show opens no card', async () => {
-    openDrawing({ initial: { ...through([A, B, C]), course: 'abc' } })
-    await waitFor(() => expect(areasOnMap()).toHaveLength(1))
-    press('Letecké prostory')
-    for (const box of within(screen.getByRole('dialog')).getAllByRole('checkbox', { checked: true })) fireEvent.click(box)
+    // Only parachuting is there, which the map does not show at first.
+    const network = smallNetwork(), file = airspaceOf(new Date().toISOString().slice(0, 10))
+    network.files['airspace.json'] = JSON.stringify({ ...file, areas: file.areas.filter(({ kind }) => kind === 'drop') })
+    openDrawing({ initial: { ...through([A, B, C]), course: 'abc' } }, network)
+    await waitFor(() => expect(row('SP → TP 1').parentElement).toHaveTextContent('1 prostor'))
     clickMap([15.085, 50.065])
     expect(screen.queryByTestId('airspace-card')).toBeNull()
+    press('Letecké prostory')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seskoky a paragliding' }))
+    clickMap([15.085, 50.065])
+    expect(screen.getByTestId('airspace-card')).toBeInTheDocument()
   })
 
   // 2026-12-31: groups switched off on the map vanished from the legs, too.
@@ -96,7 +116,7 @@ describe('airspace', () => {
     press('Letecké prostory')
     const picker = screen.getByRole('dialog', { name: 'Letecké prostory' })
     for (const box of within(picker).getAllByRole('checkbox', { checked: true })) fireEvent.click(box)
-    expect(areasOnMap()).toEqual([])
+    expect(areasOnMap()).toEqual(['LKR99 TEST\nGND – 4000 ft'])
     expect(leg).toHaveTextContent(/LKR99 TEST GND – 4000 ft.*DROP TEST GND – FL 95/)
     expect(within(picker).getByText(/úseky se kontrolují proti všem prostorům/)).toBeInTheDocument()
   })

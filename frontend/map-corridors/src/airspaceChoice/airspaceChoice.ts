@@ -16,7 +16,7 @@ export function readAirspaceChoice(): readonly string[] | null {
   }
 }
 
-/** Remember the choice. An empty one too: that is somebody who does not want to see any. */
+/** Remember the choice. */
 export function storeAirspaceChoice(groups: readonly string[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(groups))

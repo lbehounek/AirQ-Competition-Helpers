@@ -139,6 +139,7 @@
   "airspace.title": "Airspace",
   "airspace.here": "Airspace here",
   "airspace.forbidden": "Prohibited, restricted, danger",
+  "airspace.always": "Always on the map, they cannot be switched off.",
   "airspace.controlled": "Controlled (CTR, TMA, RMZ)",
   "airspace.temporary": "Temporary (TRA, TSA)",
   "airspace.airfield": "Airfields (ATZ)",

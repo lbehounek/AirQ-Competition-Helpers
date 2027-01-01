@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react'
-import { Box } from '@mui/material'
+import { useEffect, useMemo, type ComponentProps } from 'react'
 import type { ReadCourseData } from '@airq/shared-route-network'
-import { AirspaceButton, AirspaceLayers, groupOf, inOrder, useAirspace, useAirspaceNotice } from '../drawing/airspace'
+import { AirspaceButton, AirspaceLayers, FIRST_GROUPS, groupOf, inOrder, isAlwaysShown, useAirspace, useAirspaceNotice } from '../drawing/airspace'
+import { readAirspaceChoice } from '../airspaceChoice/airspaceChoice'
 import { useAirspaceChoice } from '../airspaceChoice/useAirspaceChoice'
 import type { NoticeBoard } from '../components/notices'
 import { AirspaceMapButton } from './PhotoMapAirspace'
@@ -15,40 +15,37 @@ export interface AirspaceOnMapProps {
   onReload: () => void
   /** Where to say that the areas are missing, old or still on the way. */
   board: NoticeBoard
-  /** The user has just asked for airspace, so the choice of its kinds opens. */
-  opensPanel?: boolean
   /** For tests. */
   readData?: ReadCourseData
 }
 
-/** The areas with their picker, the same as while drawing the course. */
-export default function AirspaceOnMap({ map, beforeId, onReload, board, opensPanel = false, readData }: AirspaceOnMapProps) {
+/**
+ * The areas with their picker, the same as while drawing the course. Until somebody asks for
+ * the other kinds, here or in the drawing, only the prohibited ones are on the map.
+ */
+export default function AirspaceOnMap({ map, beforeId, onReload, board, readData }: AirspaceOnMapProps) {
   const airspace = useAirspace(readData)
-  const [groups, setGroups] = useAirspaceChoice()
+  const [groups, setGroups] = useAirspaceChoice({ waitsForChoice: true })
   const areas = useMemo(() => inOrder(airspace.file?.areas ?? []).filter(area => groups.includes(groupOf(area))), [airspace.file, groups])
-  const airspaceNotice = useAirspaceNotice(airspace, onReload)
-  // Without any group chosen nobody expects to see areas, so nothing is missing.
-  const notice = groups.length > 0 ? airspaceNotice : null
+  const notice = useAirspaceNotice(airspace, onReload)
   useEffect(() => board.put('airspace', notice), [board, notice])
   useEffect(() => () => board.put('airspace', null), [board])
   return (
     <>
       <AirspaceButton
         airspace={airspace} shown={groups} onChange={setGroups} onReload={onReload}
-        button={props => (
-          <OpenAtOnce isWanted={opensPanel} open={props.onClick}><AirspaceMapButton {...props} isOn={groups.length > 0} /></OpenAtOnce>
+        button={({ onClick, ...props }) => (
+          <AirspaceMapButton
+            {...props} isOn={groups.some(group => !isAlwaysShown(group))}
+            onClick={event => {
+              // The first press asks for airspace, so the usual kinds come with the choice.
+              if (!readAirspaceChoice()) setGroups(FIRST_GROUPS)
+              onClick(event)
+            }}
+          />
         )}
       />
       <AirspaceLayers areas={areas} map={map} beforeId={beforeId} />
     </>
   )
-}
-
-/** Opens the panel of the button inside without another press: this button took the place of the one that was pressed. */
-function OpenAtOnce({ isWanted, open, children }: { isWanted: boolean; open: (event: { currentTarget: HTMLElement }) => void; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
-  // Only once, when the button appears; later the user opens it.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (isWanted && box.current) open({ currentTarget: box.current }) }, [])
-  return <Box ref={box}>{children}</Box>
 }
