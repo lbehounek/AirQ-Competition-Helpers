@@ -125,6 +125,11 @@ new desktop release.
   On a phone the map has nearly the whole screen, and the list is a sheet you pull up.
   "Find an airfield" moves the map there, and a new competition opens the drawing where you drew last.
   "Follow the map" suggests ways for all legs, shows them first and says what they would change.
+- **The lines a leg can follow are closer to what you see from the air.** Power lines are those of
+  110 kV and more, and they go on through a substation. Streams and rivers go on under a road or a
+  short bridge over them. On a railway with more tracks a way can change to the other one where
+  it has to, instead of running to the next switch and back. Roads have their numbers, so that a
+  leg can stay on one road.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.

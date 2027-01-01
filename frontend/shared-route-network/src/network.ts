@@ -13,7 +13,8 @@ const LATITUDE = 49.8
 /** Edges are found by position in cells of this size, about 1.4 x 2.2 km. */
 const CELL = 2000
 
-export interface Edge { a: number; b: number; kind: number; points: Int32Array; lengthM: number }
+/** A piece of a line between two nodes. `numbers` is the place of its road numbers in `Network.numberSets`, 0 for none. */
+export interface Edge { a: number; b: number; kind: number; numbers: number; points: Int32Array; lengthM: number }
 /** The point of an edge nearest to a place: after point `segment`, at `x`, `y`, `alongM` from the start. */
 export interface Snap { edge: number; segment: number; x: number; y: number; alongM: number; gapM: number }
 
@@ -32,16 +33,21 @@ export class Network {
   readonly nodeY: number[] = []
   /** Edges that end in each node. */
   readonly at: number[][] = []
+  /** The sets of road numbers the edges carry, each set once; the first one is the empty set of an edge without a number. */
+  readonly numberSets: string[][] = [[]]
+  private readonly setOf = new Map<string, number>()
   private readonly nodes = new Map<number, number>()
   private readonly cells = new Map<string, number[]>()
-  private readonly kx = (METRES_PER_DEGREE / SCALE) * Math.cos(LATITUDE * (Math.PI / 180))
-  private readonly ky = METRES_PER_DEGREE / SCALE
+  /** Metres in one unit of the data to the east, and to the north. */
+  readonly kx = (METRES_PER_DEGREE / SCALE) * Math.cos(LATITUDE * (Math.PI / 180))
+  readonly ky = METRES_PER_DEGREE / SCALE
 
+  /** Take in the edges of a tile. They join the ones already here wherever their ends have the same place. */
   add(tile: readonly TileEdge[]) {
-    for (const { kind, points } of tile) {
+    for (const { kind, points, numbers } of tile) {
       const index = this.edges.length
       const last = points.length - 2
-      const edge: Edge = { a: this.node(points[0], points[1]), b: this.node(points[last], points[last + 1]), kind, points, lengthM: 0 }
+      const edge: Edge = { a: this.node(points[0], points[1]), b: this.node(points[last], points[last + 1]), kind, numbers: this.numbersOf(numbers), points, lengthM: 0 }
       const seen = new Set<string>()
       for (let i = 0; i < last; i += 2) {
         edge.lengthM += this.metres(points[i], points[i + 1], points[i + 2], points[i + 3])
@@ -61,6 +67,7 @@ export class Network {
     }
   }
 
+  /** Metres between two places given in the units of the data. */
   metres(ax: number, ay: number, bx: number, by: number) {
     return Math.hypot((bx - ax) * this.kx, (by - ay) * this.ky)
   }
@@ -86,6 +93,7 @@ export class Network {
     return [...found.values()].sort((a, b) => a.gapM - b.gapM).slice(0, count)
   }
 
+  /** The point of one edge nearest to a place given in the units of the data. */
   private snap(index: number, px: number, py: number): Snap {
     const { points } = this.edges[index]
     let best: Snap = { edge: index, segment: 0, x: 0, y: 0, alongM: 0, gapM: Infinity }
@@ -103,6 +111,19 @@ export class Network {
     return best
   }
 
+  /** The place of a set of road numbers in `numberSets`; the same text of any tile gives the same place. */
+  private numbersOf(numbers: string | undefined): number {
+    if (!numbers) return 0
+    let index = this.setOf.get(numbers)
+    if (index === undefined) {
+      index = this.numberSets.length
+      this.setOf.set(numbers, index)
+      this.numberSets.push(numbers.split(';'))
+    }
+    return index
+  }
+
+  /** The node at a place, a new one when no edge has ended there yet. */
   private node(x: number, y: number) {
     const key = x * 2 ** 26 + y // exact: both are below 2^25
     let index = this.nodes.get(key)
@@ -115,4 +136,5 @@ export class Network {
   }
 }
 
+/** A place in the units of the data as degrees. */
 export const toLngLat = (x: number, y: number): LngLat => [x / SCALE, y / SCALE]

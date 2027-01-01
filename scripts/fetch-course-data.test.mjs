@@ -39,6 +39,9 @@ const manifestFor = (bytes, changes = {}) => {
 /** airspace.json of `from` with another border of the country, or with none. */
 const withoutBorder = (from, covered) => Buffer.from(JSON.stringify({ ...JSON.parse(from.get('airspace.json')), covered }));
 
+/** index.json of `from` that says another format of the tiles. */
+const ofFormat = (from, format) => Buffer.from(JSON.stringify({ ...JSON.parse(from.get('index.json')), format }));
+
 /** Unpack `bytes` from a local file into a new directory; returns the error or null, and what is on the disk. */
 async function unpack(bytes, forManifest = manifestFor(bytes)) {
   const root = newDir();
@@ -87,6 +90,9 @@ describe('the archive', () => {
       'a list without a single airfield': [(f) => f.set('airfields.json', Buffer.from('{"format":1,"data":"2026-12-01","airfields":[]}')), /airfields\.json: unusable/],
       'an airfield without a place': [(f) => f.set('airfields.json', Buffer.from('{"format":1,"data":"2026-12-01","airfields":[{"name":"X","kind":"strip"}]}')), /airfields\.json cannot be read by the app/],
       'airfields of another map than the network': [(f) => f.set('airfields.json', Buffer.from(f.get('airfields.json').toString().replace('2026-12-01', '2026-11-01'))), /of different days/],
+      // 2027-01-01: the app reads format 2 only, and tiles of format 1 would be a map without roads.
+      'tiles of the format before': [(f) => f.set('index.json', ofFormat(f, 1)), /index\.json: the tiles are of format 1, the app reads 2/],
+      'an index without a format': [(f) => f.set('index.json', ofFormat(f, undefined)), /index\.json: missing or unusable/],
       'no index': [(f) => f.delete('index.json'), /index\.json: missing or unusable/],
       // The name before 2026-12-30. The app would find no such layer, and the bundle check refuses the path.
       'a layer by its old name': [(f) => {
@@ -108,23 +114,24 @@ describe('the archive', () => {
 
 describe('unpacking', () => {
   // 2027-01-01: a build without the list of airfields went through without a word.
-  describe('data without the airfields or without the border of the country', () => {
+  describe('data without the airfields, without the border of the country or with tiles of the format before', () => {
     const older = new Map(files);
+    older.set('index.json', ofFormat(files, 1));
     older.delete('airfields.json');
     older.set('airspace.json', withoutBorder(files));
-    const both = [/^airfields\.json: missing, so the map has no search of airfields/, /^airspace\.json: no border of the country/];
+    const all = [/^index\.json: the tiles are of format 1, the app reads 2/, /^airfields\.json: missing, so the map has no search of airfields/, /^airspace\.json: no border of the country/];
 
-    test('are refused, and both are named', async () => {
+    test('are refused, and each fault is named', async () => {
       const bytes = writeArchive(older);
       const { error, left } = await unpack(bytes, manifestFor(bytes, { files: older.size }));
-      assert.match(error.message, /airfields\.json: missing[^]*airspace\.json: no border/);
+      assert.match(error.message, /index\.json: the tiles[^]*airfields\.json: missing[^]*airspace\.json: no border/);
       assert.deepEqual(left, []);
     });
     test('pass only as the one version published before, so that a branch can be tested', () => {
       assert.deepEqual(contentProblems(older, INCOMPLETE_VERSION), []);
       const problems = contentProblems(older, manifest.version);
-      assert.equal(problems.length, 2);
-      both.forEach((expected, i) => assert.match(problems[i], expected));
+      assert.equal(problems.length, 3);
+      all.forEach((expected, i) => assert.match(problems[i], expected));
       // Nothing else is forgiven to that version.
       const broken = new Map(older);
       broken.delete('road/75_240.bin');
@@ -134,7 +141,7 @@ describe('unpacking', () => {
       const missing = missingParts(older);
       const [build, release] = [false, true].map((isRelease) => verdictOn(missing, INCOMPLETE_VERSION, isRelease));
       assert.deepEqual([build.stops, release.stops], [false, true]);
-      for (const { text } of [build, release]) assert.match(text, /incomplete:\n  airfields\.json[^]*\n  airspace\.json[^]*SKILL\.md/);
+      for (const { text } of [build, release]) assert.match(text, /incomplete:\n  index\.json[^]*\n  airfields\.json[^]*\n  airspace\.json[^]*SKILL\.md/);
       assert.match(release.text, /REFUSING TO RELEASE/);
       assert.equal(verdictOn(missingParts(files), manifest.version, true), null);
     });

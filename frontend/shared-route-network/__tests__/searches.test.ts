@@ -9,7 +9,7 @@ import { along, bent, drawn, named } from './support/drawings.ts'
 const TO: LngLat = [14.8811, 49.9023]
 const waiting = movePoint(setScenic(along(drawn(4), 1, 'water'), 1, false), 'c', TO)
 const [search] = openSearches(waiting)
-const way = (drawing: CourseDrawing, leg = 1): LegOption => ({ ...measureLeg(bent(drawing, leg)), points: bent(drawing, leg), along: 'water', gapM: 0 })
+const way = (drawing: CourseDrawing, leg = 1): LegOption => ({ ...measureLeg(bent(drawing, leg)), points: bent(drawing, leg), along: 'water' })
 const found = { way: way(waiting), dataVersion: '2026-12' }
 
 describe('a search', () => {

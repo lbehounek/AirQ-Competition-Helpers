@@ -4,7 +4,7 @@ import { courseDataReader, createTileSource, distanceM, encodeTile, hasDataAt, L
 
 const tile = encodeTile([{ kind: 1, points: Int32Array.from([1_501_000, 5_001_000, 1_512_300, 5_004_700]) }])
 const LAYERS_OF_DATA = { water: { '75_250': 9, '74_250': 9 }, lane: { '75_250': 9 } }
-const index = { format: 1, area: 'test', tile: 0.2, data: '2026-12-30', attribution: '', layers: LAYERS_OF_DATA }
+const index = { format: 2, area: 'test', tile: 0.2, data: '2026-12-30', attribution: '', layers: LAYERS_OF_DATA }
 const HTML = '<!DOCTYPE html>\n<html lang="cs"></html>'
 const HERE: LngLat[] = [[15.02, 50.02], [15.11, 50.04]]
 
@@ -48,8 +48,8 @@ describe('the map data', () => {
     expect(await failureOf(source.load('water', HERE, 0))).toBe(`CourseDataError ${failure} water/75_250.bin`)
   })
   it.each<[string, Answer, string]>([
-    ['missing', 404, 'missing'], ['the page', HTML, 'missing'], ['of another format', JSON.stringify({ ...index, format: 2 }), 'damaged'],
-    ['without tiles', JSON.stringify({ format: 1, tile: 0.2 }), 'damaged'], ['not JSON', '{', 'damaged'], ['null', 'null', 'damaged'],
+    ['missing', 404, 'missing'], ['the page', HTML, 'missing'], ['of the format before', JSON.stringify({ ...index, format: 1 }), 'damaged'], ['of a later format', JSON.stringify({ ...index, format: 3 }), 'damaged'],
+    ['without tiles', JSON.stringify({ format: 2, tile: 0.2 }), 'damaged'], ['not JSON', '{', 'damaged'], ['null', 'null', 'damaged'],
   ])('an index that is %s says so', async (_name, answer, failure) => {
     expect(await failureOf(createTileSource(server({ 'index.json': answer }).read))).toBe(`CourseDataError ${failure} index.json`)
   })
@@ -84,7 +84,8 @@ describe('the way of a leg', () => {
   }
   const NAMES = Object.keys(TILES) as (keyof typeof TILES)[]
   const sizes = Object.fromEntries(NAMES.map((name) => [name, 9]))
-  const [FROM, TO, FAR]: LngLat[] = [[15.04, 49.87], [15.09, 50.35], [15.05, 48.64]]
+  // All three lie on the river: a way begins and ends only on the line.
+  const [FROM, TO, FAR]: LngLat[] = [[15.055, 49.86], [15.065, 50.355], [15.04, 48.64]]
 
   /** Map data whose tiles come in the given order, whatever order they are asked for in. */
   async function sourceIn(order: readonly string[]) {
@@ -109,7 +110,7 @@ describe('the way of a leg', () => {
 
   it('is the same in whatever order the tiles come', async () => {
     const expected = await (await sourceIn([south, middle, north]))(FROM, TO)
-    expect(expected!.points).toHaveLength(9)
+    expect(expected!.points).toHaveLength(7)
     for (const order of [[south, north, middle], [middle, south, north], [middle, north, south], [north, south, middle], [north, middle, south]]) {
       expect(await (await sourceIn(order))(FROM, TO)).toEqual(expected)
     }
@@ -119,13 +120,12 @@ describe('the way of a leg', () => {
     expect(await wayOf(FAR, [15.09, 48.69])).not.toBeNull()
     expect(await wayOf(FROM, TO)).toEqual(await (await sourceIn(NAMES))(FROM, TO))
   })
-  it('says exactly how much of it follows nothing, also at the border', async () => {
-    const way = await (await sourceIn(NAMES))([15.02, 48.61], [15.1, 48.7])
-    // The river begins 1.1 km to the north, and ends in the other point.
-    expect(way!.gapM).toBeCloseTo(distanceM(way!.points.slice(0, 2)), 6)
-    const beside = await (await sourceIn(NAMES))([15.0, 48.62], [15.1, 48.7])
-    expect(beside!.gapM).toBeCloseTo(distanceM(beside!.points.slice(0, 2)), 6)
-    expect(beside!.lengthM).toBeCloseTo(distanceM(beside!.points), 6)
+  // 2027-01-01: a river 1.1 km from the point was a way, the piece to it flown straight across the fields.
+  it('is none from a point that does not lie on the river', async () => {
+    expect(await (await sourceIn(NAMES))([15.02, 48.61], [15.1, 48.7])).toBeNull()
+    expect(await (await sourceIn(NAMES))([15.0, 48.62], [15.1, 48.7])).toBeNull()
+    const way = await (await sourceIn(NAMES))([15.02, 48.62], [15.1, 48.7])
+    expect(way!.lengthM).toBeCloseTo(distanceM(way!.points), 6)
   })
 })
 

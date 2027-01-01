@@ -1,6 +1,6 @@
 import { LAYERS, type Layer } from './classes.ts'
 import { Network, type LngLat } from './network.ts'
-import { decodeTile } from './tile.ts'
+import { decodeTile, TILE_FORMAT } from './tile.ts'
 
 /** `index.json` of the data: which tiles there are, and their sizes in bytes. */
 export interface NetworkIndex {
@@ -147,9 +147,14 @@ async function unpacked(content: ArrayBuffer): Promise<Uint8Array> {
   return new Uint8Array(await new Response(new Blob([content]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 }
 
+/**
+ * The index of the data, or an error when it is not one of the format this code reads. The
+ * application is always published together with its own data, so another format means a
+ * mixed-up deployment; nothing is converted, it counts as damaged data.
+ */
 function parseIndex(content: ArrayBuffer): NetworkIndex {
   const index = JSON.parse(new TextDecoder().decode(content)) as Partial<NetworkIndex> | null
-  if (index?.format !== 1) throw new Error(`Unknown format of the network: ${index?.format}`)
+  if (index?.format !== TILE_FORMAT) throw new Error(`Unknown format of the network: ${index?.format}`)
   if (!(Number(index.tile) > 0) || !index.layers || typeof index.layers !== 'object') throw new Error('The index lists no tiles')
   return index as NetworkIndex
 }

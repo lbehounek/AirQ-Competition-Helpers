@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 
 import { LAYERS } from '../frontend/shared-route-network/src/classes.ts';
 import { encodeTile } from '../frontend/shared-route-network/src/tile.ts';
-import { readArchive } from './fetch-course-data.mjs';
+import { NETWORK_FORMAT, readArchive } from './fetch-course-data.mjs';
 import { packCourseData } from './route-network/pack_archive.mjs';
 
 /**
@@ -31,7 +31,7 @@ export function sampleData({ tiles = 2, airspace = '2026-12-30', change = () => 
       layers[layer][`${75 + (i % 35)}_${240 + Math.floor(i / 35)}`] = content.length;
     }
   });
-  source.set('index.json', Buffer.from(JSON.stringify({ format: 1, area: 'Test', tile: 0.2, scale: 100000, layers, data: '2026-12-01', attribution: 'test' })));
+  source.set('index.json', Buffer.from(JSON.stringify({ format: NETWORK_FORMAT, area: 'Test', tile: 0.2, scale: 100000, layers, data: '2026-12-01', attribution: 'test' })));
   change(source);
   const { manifest, archive } = packCourseData(source);
   return { manifest, archive, files: readArchive(archive) };

@@ -43,6 +43,20 @@ describe('inserting a point', () => {
     expect(on.legs[2].line).toEqual([middle, line[2], line[3]])
     expect(states(insertPoint(river, 2, NEW))).toEqual(['straight done', 'water searching scenic', 'water searching scenic'])
   })
+  // 2027-01-01: the first and the last piece of a line lead from the point to the followed line, in an older
+  // drawing up to 4 km across the fields. A point put there got two finished legs "along water" on no water.
+  it.each([['first', 0], ['last', 2]])('on the %s piece of a followed line searches both halves', (_name, piece) => {
+    const river = along(drawn(3), 1, 'water'), line = river.legs[1].line
+    const on: LngLat = [(line[piece][0] + line[piece + 1][0]) / 2, (line[piece][1] + line[piece + 1][1]) / 2]
+    const now = insertPoint(river, 2, { id: 'new', at: on })
+    expect(states(now)).toEqual(['straight done', 'water searching scenic', 'water searching scenic'])
+    expect(now.legs.slice(1).map(({ line: half }) => half)).toEqual([[line[0], on], [on, line[3]]])
+  })
+  it('on the first piece of the track of a file keeps the track, which nothing could find again', () => {
+    const file = along(named('SP', 'TP 1', 'FP'), 0, 'own'), [from, bend] = file.legs[0].line
+    const now = insertPoint(file, 1, { id: 'new', at: [(from[0] + bend[0]) / 2, (from[1] + bend[1]) / 2] })
+    expect(states(now)).toEqual(['own done', 'own done', 'own done'])
+  })
   it('refuses a place outside the order and an id that is there', () => {
     const before = drawn(3)
     for (const now of [insertPoint(before, 4, NEW), insertPoint(before, -1, NEW), insertPoint(before, 1.5, NEW), insertPoint(before, 1, { ...NEW, id: 'c' })]) {
@@ -174,7 +188,7 @@ describe('a leg the user decided about', () => {
     const moved = movePoint(along(drawn(4), 1, 'water'), 'c', NEW.at)
     expect(kept(moved)).toEqual([false, true, false])
     const [search] = openSearches(moved)
-    const found = answerSearch(moved, search, { way: { along: 'water', points: bent(moved, 1), gapM: 0, lengthM: 1, detour: 1 }, dataVersion: '2026-12' })
+    const found = answerSearch(moved, search, { way: { along: 'water', points: bent(moved, 1), lengthM: 1, detour: 1 }, dataVersion: '2026-12' })
     expect([states(found)[1], ...kept(found)]).toEqual(['water done scenic', false, true, false])
     const cut = insertPoint(found, 2, { id: 'new', at: PLACES[4] })
     expect(kept(cut)).toEqual([false, true, true, false])
@@ -195,7 +209,8 @@ describe('a leg the user decided about', () => {
   })
   // 2027-01-01: the search finds the half of a cut leg centimetres beside the line it has.
   it('that he chooses once more after it was cut in two changes the course in nothing', () => {
-    const [from, bend, to] = suggested.legs[1].line
+    // On the piece in the middle: the first and the last one are searched anew (cutLeg).
+    const [, from, bend, to] = suggested.legs[1].line
     const half: LngLat = [(from[0] + bend[0]) / 2, (from[1] + bend[1]) / 2]
     const cut = insertPoint(suggested, 2, { id: 'new', at: half })
     const again = chooseWay(cut, 2, { along: 'water', points: [half, [half[0] + 5e-7, half[1] + 5e-7], bend, to] })
@@ -256,8 +271,9 @@ describe('any edits', () => {
     const before = start()
     for (let index = 0; index <= before.points.length; index += 1) {
       const line = before.legs[index - 1]?.line
-      // On the line of the leg, where nothing has to be searched again.
-      const at: LngLat = line && index < before.points.length ? nearestOnLine(line, [(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2]).at : NEW.at
+      // On the line of the leg, where nothing has to be searched again: on its middle piece when it has one.
+      const [a, b] = line && line.length > 3 ? [line[1], line[2]] : line ?? []
+      const at: LngLat = line && index < before.points.length ? nearestOnLine(line, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).at : NEW.at
       const inserted = insertPoint(before, index, { id: 'new', at })
       expect(isSameCourse(inserted, before)).toBe(false)
       const now = removePoint(inserted, 'new')

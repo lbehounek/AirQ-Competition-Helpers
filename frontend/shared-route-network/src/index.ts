@@ -4,7 +4,7 @@
 // (noBrowser.test.ts). Reading the map data goes through a function the caller passes in.
 
 // The map data.
-export { decodeTile, encodeTile, type TileEdge } from './tile.ts'
+export { decodeTile, encodeTile, TILE_FORMAT, type TileEdge } from './tile.ts'
 export { LAYERS, type Layer } from './classes.ts'
 export { Network, type LngLat } from './network.ts'
 export {
@@ -19,6 +19,7 @@ export {
 
 // Ways for one leg, and which of them to take.
 export { routeAlong, straightLeg, type Leg } from './routeAlong.ts'
+export { SEARCH_MARGIN_KM } from './ends.ts'
 export { combine } from './combine.ts'
 export { distanceM } from './distance.ts'
 export { legOptions, measureLeg, offeredWays, SEARCHED, wayAlong, type LegOption } from './legOptions.ts'
