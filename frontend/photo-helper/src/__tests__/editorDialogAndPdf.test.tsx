@@ -492,7 +492,7 @@ describe('undo covers what is done in the dialog (2026-12-31)', () => {
     await waitFor(() => expect(screen.queryByTestId('dialog-photo')).toBeNull());
     expect(screen.queryByTestId('undo-message')).toBeNull();
     // The undo itself is still there, in the bar.
-    expect(await screen.findByRole('button', { name: cs.undo.undo })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: /^Zpět: / })).toBeEnabled();
   });
 });
 

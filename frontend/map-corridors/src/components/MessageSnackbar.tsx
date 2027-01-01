@@ -1,6 +1,7 @@
-import { Alert, Snackbar } from '@mui/material'
+import type { ReactElement } from 'react'
+import { Alert, Button, Snackbar } from '@mui/material'
 import { useI18n } from '../contexts/I18nContext'
-import { FINGER_CROSS, TOUCH_PX } from './deviceShape'
+import { FINGER_CROSS, TOUCH, TOUCH_PX } from './deviceShape'
 
 /** One message to the user about what has just happened. */
 export type AppMessage = {
@@ -8,6 +9,8 @@ export type AppMessage = {
   text: string
   /** Stays until it is closed. Errors always do. */
   sticky?: boolean
+  /** What can be done about it. Using it closes the message. */
+  action?: { text: string; icon: ReactElement; onClick: () => void }
 }
 
 /** What the message lies over: the map, the map with the folded photo list under it, or the drawing of the course, which has edges of its own. */
@@ -51,6 +54,15 @@ export function MessageSnackbar({ message, place, onClose }: { message: AppMessa
           }}
         >
           {message.text}
+          {message.action && (
+            <Button
+              size="small" color="inherit" startIcon={message.action.icon}
+              onClick={() => { onClose(); message.action!.onClick() }}
+              sx={{ ml: 1, my: -0.5, whiteSpace: 'nowrap', [TOUCH]: { minHeight: TOUCH_PX } }}
+            >
+              {message.action.text}
+            </Button>
+          )}
         </Alert>
       ) : undefined}
     </Snackbar>

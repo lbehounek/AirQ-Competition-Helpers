@@ -551,12 +551,11 @@
     "leave": "Odejít bez uložení"
   },
   "undo": {
-    "title": "Vrátit a zopakovat změny",
-    "undo": "Vrátit",
+    "title": "Zpět a znovu",
+    "undo": "Zpět",
     "redo": "Znovu",
     "show": "Zobrazit",
-    "undoNothing": "Není co vrátit",
-    "redoNothing": "Není co zopakovat",
+    "nothing": "není co",
     "takenBack": "Vráceno: {{step}}.",
     "step": {
       "add": "přidání fotek",

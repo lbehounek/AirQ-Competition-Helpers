@@ -363,7 +363,8 @@ the session of the map, rally.
 
 ## Map Corridors
 
-`useCorridorSessionOPFS` is the only writer of `corridors/session.json`.
+`useCorridorSessionOPFS` is the only writer of `corridors/session.json`, and
+`useCourseVariants` of `corridors/variants.json` (see Variants of a course below).
 
 - **One queue, newest snapshot.** Edits change memory at once and queue a write of the
   whole session. A failed write stays owed (`pendingWriteRef`) until one succeeds.
@@ -375,9 +376,10 @@ the session of the map, rally.
 - **`map-picks.json` counts as well.** It holds the photo selection the editor opens
   with. `handoff/mapPicksWriter.ts` debounces it, keeps a failed write owed and
   publishes `getMapPicksSaveState`.
-- **One status for both files.** The header indicator and the banner with "Save again"
-  combine the session's `saveStatus` / `saveFailed` with that state. "Save again"
-  (`map-corridors/src/session/useSaveEverything.ts`) reports success only when both files are stored.
+- **One status for all files.** The header indicator and the banner with "Save again"
+  combine the session's `saveStatus` / `saveFailed` with that state and with the one of the
+  variants. "Save again" (`map-corridors/src/session/useSaveEverything.ts`) reports success
+  only when all three files are stored.
 - **A route is replaced in one step.** The file is parsed and built first
   (`routeImport/prepareRoute.ts`). Then its KML text goes to whichever of
   `original-kml.json` and `original-kml-2.json` the *stored* session does not use, and
@@ -424,10 +426,10 @@ the session of the map, rally.
 - **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
   interrupted import leaves at most one chunk of unreferenced photo files.
 - **Leaving** through Home or the editor button also runs `saveEverything`, and asks
-  when either file fails. The map stays usable during the wait, so it reads the live
+  when one of the files fails. The map stays usable during the wait, so it reads the live
   session after each wait and repeats until nothing newer is left. Never build the
   picks from the markers of the render that handled the click: that drops a photo
-  selected meanwhile. `pagehide` writes the owed picks and the owed session, the latter
+  selected meanwhile. `pagehide` writes the owed picks, session and variants, the last two
   directly, past the queue, because the queue would wait for a confirmation that no
   longer comes. The desktop menu shortcuts have only this last, best-effort step.
   In a browser, `beforeunload` asks while something is unsaved; not on desktop, where
@@ -441,6 +443,48 @@ the session of the map, rally.
   waits for the answer; only the hand-over to another tab closes it, because that tab covers it.
   Once everything is stored and the next page is loading, new files are refused with a message
   (`session/useGoingAway.ts`).
+
+### Variants of a course (2027-01-01)
+
+Named copies of a drawing, in `corridors/variants.json` beside the session:
+
+```json
+{ "version": 1, "open": "v-8f3k2a",
+  "variants": [{ "id": "v-8f3k2a", "name": "A – po silnici", "savedAt": "2027-01-01T14:02:11.000Z",
+                 "drawing": { "version": 1, "course": null, "points": [], "legs": [], "rules": null, "dataVersion": null } }] }
+```
+
+- **A file of its own.** A broken one costs the variants and never the course, moving a photo
+  does not write all variants again, and an older version of the app leaves it alone.
+- **`drawing.course` is always null:** a variant belongs to no course. `open` is the variant the
+  screen was last saved to or opened from; an unknown id means none.
+- **Every change is a pure function** (`map-corridors/src/variants/variantEdits.ts`): all variants
+  before in, all variants after out, or the reason why not. Undo is `restore` of an older value:
+  a step of the drawing holds the variants from before it and after it (`drawing/drawingStore.ts`).
+- **Nothing else about them is stored.** Which variant is on screen, whether it was edited and which one is
+  the used course are comparisons made when they are shown (`variants/onScreen.ts`), so a label
+  can never disagree with the content.
+- **The steps that can be taken back are only in memory,** for as long as the page is open
+  (`routeImport/drawingHistory.ts`). They outlive closing and using the drawing, and begin anew
+  with a course from a file and with another competition.
+- **Limits: 12 variants, 8 MB together, 40 characters of a name,** the same for writing and for
+  reading. Measured with the released map data: a course of 5 to 16 legs along roads, railways
+  and rivers has 15 to 80 kB, the track of a five-hour flight 0.8 MB. Windows indents the file, which
+  makes it about three times larger on the disk; the limit counts without that. Raising a
+  limit needs a new `FORMAT_VERSION`, because an app with the lower one would drop the rest.
+- **Damage.** Each variant is read by itself: a bad one is left out and named, the others stay.
+  When nothing can be read, the variants cannot be changed until the user decides to start over.
+  In both cases the file is copied to `variants.damaged-<time>.json` before the first
+  write, and without that copy nothing is written. A file with a later `version`, and one that
+  could not be read at all, is never written over.
+- **One tab writes.** The tab that holds the competition, see "One tab per competition". The
+  hand-over, leaving and saving to a file wait for the variants as for the session.
+- **They are content.** A competition with nothing but variants stays in a rebuilt list, is not
+  empty and not deleted, and a variant saved lately keeps it out of the suggestions for deletion
+  (`competitions/src/corridorsContent.ts`, its copies in `desktop/lib`). Deleting a competition
+  deletes the whole folder, and there is no other copy of it than the project file.
+- **2.31.17 and older** never read or write the file: a competition edited, renamed or listed
+  there keeps its variants. But a project file saved there is without them, and it does not say so.
 
 ---
 
@@ -491,7 +535,7 @@ must not be lost, and the index is the only way the start page reaches them.
   from the directories. The user sees how many competitions were found.
 - A missing or empty index is checked against the directories too. Directories
   without content (left by a delete on the web) are skipped. A map session with no
-  route, markers or photos is not content: Map Corridors writes one for any
+  route, markers, photos or variants is not content: Map Corridors writes one for any
   competition id it is opened with, a deleted one included.
 - Name, dates and photo count come from the competition itself. Discipline and
   working folder exist only in the index, so they come from the backup. When the
@@ -529,6 +573,11 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   carry it over, or leave it out with a reason. A new value of a closed list (a flag, a
   colour) keeps `formatVersion`: an app that does not know it says "saved by a newer
   version" about the files that use it, and opens the others.
+- **Variants of a course raise the format to 3** (2027-01-01), in an entry `variants.json`. An app
+  that knows only 2 skips an entry it does not know without a word, so it has to refuse
+  the file ("saved by a newer version"). A competition without variants is saved as format 1
+  or 2, to the byte as before, and opens everywhere (`__tests__/format3.test.ts`).
+  A damaged variant is left out and named, when saving and when opening alike; the competition opens.
 - **An odd stored value costs only itself.** When saving, it is left out alone, never
   with the block around it; `editsLost` and `valuesLost` say so to the user. A photo with
   an unusual id gets another one in the file. When the photos of a block cannot be read
@@ -659,6 +708,8 @@ it: `docs/architecture/project-file-design.md`. The dialogs are in the same pack
   `competitionsIndexParity.test.js` — damaged and unreadable files.
 - `map-corridors/src/__tests__/sessionSafety.test.tsx` — the Map Corridors section
   above, with the real app over an in-memory file system.
+- `map-corridors/src/__tests__/courseVariants.test.tsx`, `src/variants/__tests__/variantEdits.test.ts` —
+  the variants of a course on both storages: damage, a full disk, the order of writes.
 - `landing/e2e-web/two-tabs.spec.ts` — two tabs of one real Chromium: take-over, reload,
   crash, hung tab, Back button, deletion, no Web Locks, phones.
   `shared-storage/__tests__/competitionTab.test.ts`, `indexLock.test.ts` and

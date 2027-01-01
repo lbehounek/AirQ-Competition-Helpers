@@ -127,6 +127,18 @@ new desktop release.
   On a phone the map has nearly the whole screen, and the list is a sheet you pull up.
   "Find an airfield" moves the map there, and a new competition opens the drawing where you drew last.
   "Follow the map" suggests ways for all legs, shows them first and says what they would change.
+- **Save the course, and keep variants of it.** "Save" (Ctrl+S) is first in the bar of the drawing.
+  The first time it asks for a name, then it saves to the variant on screen; "Save as a new
+  variant" (Ctrl+Shift+S) makes another one. The button above the list opens all of them: open,
+  compare, rename, duplicate, delete, or go back to the saved state. "Compare" shows the
+  other course as a dashed grey line with a table of lengths, legs, rules, airspace and photos
+  outside the corridor. Before an edited course is replaced by another variant, the app asks.
+  Everything can be undone, a deleted variant too. Variants are in the file of the
+  competition, and such a file needs this version or a newer one.
+- **Undo and Redo say which step they are about,** such as "Undo: moving TP 3", and a short message
+  after a step offers the opposite. In the drawing the steps last until the page is closed: also
+  after the drawing was closed or the course used. The buttons can be read even when there is
+  nothing to undo. In Czech they are "Zpět" and "Znovu" in the whole app.
 - **The lines a leg can follow are closer to what you see from the air.** Power lines are those of
   110 kV and more, and they go on through a substation. Streams and rivers go on under a road or a
   short bridge over them. On a railway with more tracks a way can change to the other one where

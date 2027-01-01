@@ -11,6 +11,7 @@ import {
   MAP_PATH,
   PROJECT_FORMAT,
   ROUTE_PATH,
+  VARIANTS_PATH,
   photoPath,
   storedListEntry,
   storedMapPicks,
@@ -37,6 +38,7 @@ import {
   type ProjectLocks,
 } from './places';
 import { newNotes, ShapeError, type PhotoName, type ReadNotes } from './shapes';
+import { NO_VARIANTS, NOTHING_LOST, readStoredVariants, storedVariants, VARIANTS_FILE, type CourseVariants, type LostVariants } from './variants';
 import { createZip, ZipTooLargeError, type ZipInput } from './zipWriter';
 
 export interface SaveProjectOptions {
@@ -60,7 +62,7 @@ export interface SaveProjectOptions {
 }
 
 /** A part of the competition that is there and cannot be read. */
-export type UnreadablePart = 'editor' | 'map' | 'route' | 'map-picks';
+export type UnreadablePart = 'editor' | 'map' | 'route' | 'map-picks' | 'variants';
 
 /** A part of the competition that lost single values. */
 export type LossyPart = 'editor' | 'map' | 'list';
@@ -93,6 +95,8 @@ export type SaveProjectResult =
       layoutUnknown: boolean;
       /** The route is there, but the text of the KML it came from is not. */
       originalRouteLost: boolean;
+      /** Variants of the course that are damaged and not in the file. Tell the user. */
+      lostVariants: LostVariants;
       /** Fields nobody decided about, or with nonsense in them. For the log. */
       leftBehind: string[];
     }
@@ -152,10 +156,35 @@ async function readRoute(storage: SafeReadStorage, dir: DirectoryHandle, session
   return typeof text === 'string' && text !== '' ? { state: 'kept' as const, text } : { state: 'lost' as const, text: null };
 }
 
+/**
+ * The variants of the course. Damaged ones must not stop a backup of the rest, but the user
+ * has to hear about them; a file that only cannot be read now stops it, like every other.
+ */
+async function readVariantsPart(
+  storage: SafeReadStorage,
+  dir: DirectoryHandle,
+  notes: ReadNotes,
+): Promise<{ content: CourseVariants; lost: LostVariants }> {
+  const stored = await readPart(storage, dir, VARIANTS_FILE, 'variants').catch((error: unknown) => {
+    if (error instanceof UnreadableError && error.reason === 'damaged') return null; // not an object, so damaged below
+    throw error;
+  });
+  if (stored === undefined) return { content: NO_VARIANTS, lost: NOTHING_LOST };
+  const read = readStoredVariants(stored);
+  if (read.status === 'ok') {
+    for (const problem of read.problems) notes.leftBehind.add(problem);
+    return { content: read.content, lost: read.lost };
+  }
+  notes.leftBehind.add(VARIANTS_FILE);
+  return { content: NO_VARIANTS, lost: { all: true, names: [] } };
+}
+
 interface StoredCompetition {
   editor: EditorDocument | null;
   map: MapDocument | null;
   route: string | null;
+  variants: CourseVariants;
+  lostVariants: LostVariants;
   /** Name inside the editor's session, for a competition the list has lost. */
   nameInSession: string | undefined;
 }
@@ -173,7 +202,11 @@ async function readCompetition(
 
   const mapDir = await existingDir(storage, dir, CORRIDORS_DIR);
   const mapSession = mapDir ? await readPart(storage, mapDir, SESSION_FILE, 'map') : undefined;
-  if (!mapDir || mapSession === undefined) return { editor, map: null, route: null, nameInSession };
+  const { content: variants, lost: lostVariants } = mapDir
+    ? await readVariantsPart(storage, mapDir, notes.map)
+    : { content: NO_VARIANTS, lost: NOTHING_LOST };
+  const common = { editor, variants, lostVariants, nameInSession };
+  if (!mapDir || mapSession === undefined) return { ...common, map: null, route: null };
 
   // The shape first: the route is looked up by a field of the session.
   convert('map', () => mapDocumentFromSession(mapSession, { picks: undefined, originalRoute: 'none' }, newNotes(true)));
@@ -190,7 +223,7 @@ async function readCompetition(
     return { picks: [] };
   });
   const map = convert('map', () => mapDocumentFromSession(mapSession, { picks, originalRoute: route.state }, notes.map));
-  return { editor, map, route: route.text, nameInSession };
+  return { ...common, map, route: route.text };
 }
 
 /** A text as an entry of the archive. */
@@ -258,7 +291,8 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
     // Only the short reads are locked. The photos never change once stored, and saving
     // in the editor must not wait for gigabytes.
     const stored = await locks.withCompetition(id, () => readCompetition(storage, dir, notes));
-    if (!stored.editor && !stored.map) return { status: 'nothing-to-save' };
+    const hasVariants = stored.variants.variants.length > 0;
+    if (!stored.editor && !stored.map && !hasVariants) return { status: 'nothing-to-save' };
 
     // Null also when the list cannot be read: a backup is needed most of all then.
     const listed = await findCompetition(storage, root, id);
@@ -269,6 +303,7 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
       ...(stored.editor ? [await textEntry(EDITOR_PATH, JSON.stringify({ ...stored.editor, layoutMode }))] : []),
       ...(stored.map ? [await textEntry(MAP_PATH, JSON.stringify(stored.map))] : []),
       ...(stored.route !== null ? [await textEntry(ROUTE_PATH, stored.route)] : []),
+      ...(hasVariants ? [await textEntry(VARIANTS_PATH, JSON.stringify(storedVariants(stored.variants)))] : []),
     ];
     const documents = entries.length;
 
@@ -293,7 +328,7 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
 
     const manifest: Manifest = {
       format: PROJECT_FORMAT,
-      formatVersion: formatVersionFor(stored.map),
+      formatVersion: formatVersionFor(stored.map, stored.variants),
       savedAt: now.toISOString(),
       savedBy,
       name: entry.name,
@@ -311,6 +346,7 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
       photoCount: entries.length - documents,
       photoProblems,
       originalRouteLost: stored.map?.originalRoute === 'lost',
+      lostVariants: stored.lostVariants,
       layoutUnknown: stored.editor !== null && layoutMode === undefined,
       ...losses(notes),
     };

@@ -15,7 +15,7 @@ export interface HistoryButtonsProps {
 }
 
 /**
- * Undo and redo. Each says in its tooltip which step it is about. Without room only
+ * Undo and redo. Each says in its tooltip and its name which step it is about. Without room only
  * the arrow is left, which everybody knows, with the name for a screen reader.
  */
 export function HistoryButtons({ history, onUndo, onRedo, blocked = false, showText = false }: HistoryButtonsProps) {
@@ -23,22 +23,26 @@ export function HistoryButtons({ history, onUndo, onRedo, blocked = false, showT
   const button = (name: 'undo' | 'redo', step: ShownStep | null, onClick: () => void) => {
     const keys = historyShortcut(name);
     const label = t(`undo.${name}`);
+    /** With the step, for everybody who cannot see the tooltip. The same words as in the drawing of the course. */
+    const fullName = `${label}: ${step ? t(`undo.step.${step.kind}`) : t('undo.nothing')}`;
     const disabled = blocked || !step;
     const Icon = name === 'undo' ? Undo : Redo;
     return (
-      <Tooltip title={step ? `${label}: ${t(`undo.step.${step.kind}`)} (${keys.shown})` : t(`undo.${name}Nothing`)}>
+      <Tooltip title={step ? `${fullName} (${keys.shown})` : fullName}>
         {/* A disabled button sends no events, so the tooltip needs something around it. */}
         <span>
           <Button
             size="small"
             variant="outlined"
-            aria-label={label}
+            aria-label={fullName}
             aria-keyshortcuts={keys.aria}
             disabled={disabled}
             onClick={onClick}
             startIcon={<Icon />}
             sx={{
               minWidth: 40, minHeight: 40, px: { xs: 0.5, sm: showText ? 1.5 : 1 }, py: 0.5,
+              // Grey, but still read without an effort: 4.8 to 1 on white.
+              '&.Mui-disabled': { color: '#6B7280' },
               '& .MuiButton-startIcon': { ml: 0, mr: showText ? 0.75 : 0 },
               // The narrowest phones: the text of the button before must fit.
               '@media (max-width: 359px)': { minWidth: 36 },

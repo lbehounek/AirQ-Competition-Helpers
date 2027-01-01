@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./drawing": "./src/drawing.ts",
+    "./variants": "./src/variants.ts",
     "./screens": "./src/screens/index.ts"
   },
   "scripts": {

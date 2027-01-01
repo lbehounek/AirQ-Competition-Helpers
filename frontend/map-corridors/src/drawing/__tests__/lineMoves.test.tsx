@@ -54,7 +54,7 @@ describe('a leg whose points lie on nothing', () => {
     act(() => back.focus())
     fireEvent.click(back)
     expect(latest()).toMatchObject({ points: [{ at: WEST }, { at: EAST }, { at: C }], legs: [{ along: 'straight', state: 'done' }, { along: 'straight' }] })
-    expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Zpět' })).toBeDisabled()
+    expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Zpět: není co' })).toBeDisabled()
     expect(screen.queryByText(/posunut o/, { selector: 'p' })).toBeNull()
     // The button went away with what it took back, and until 2027-01-01 the focus with it.
     expect(row('SP → TP 1')).toHaveFocus()

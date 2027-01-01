@@ -1,6 +1,7 @@
 // The only way from the app into course drawing. The drawing itself, with the search and its
 // texts, is loaded when it is first opened, so nothing else here may import from this folder
-// (the airspace for the photo map is in ./airspace).
+// (the airspace for the photo map is in ./airspace, and ./drawingStore, which imports nothing,
+// keeps the steps while the drawing is closed).
 import { Component, lazy, Suspense, useState, type ReactNode } from 'react'
 import { Button, CircularProgress, Stack, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'

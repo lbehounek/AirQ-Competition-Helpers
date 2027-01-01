@@ -1,11 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { GeoJSON } from 'geojson'
 import type { DisciplineConfig } from '@airq/shared-route-core'
 import { isSameCourse, type CourseDrawing, type SettledDrawing } from '@airq/shared-route-network'
 import type { DrawingModeProps } from '../drawing'
+import type { DrawingStore } from '../drawing/drawingStore'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
+import type { CourseVariantsStore } from '../hooks/useCourseVariants'
 import { courseOfDrawing } from './courseOfDrawing'
 import { draftBeside, drawingOfSession, drawingToOpen, isSameDrawing, isSameWork, newDrawingBeside } from './currentCourse'
+import { historyFor, overCourse, type KeptHistory } from './drawingHistory'
 import type { useCourseChange } from './useCourseChange'
 
 /** What an open drawing started from. */
@@ -15,25 +18,33 @@ interface Opened {
   geojson: GeoJSON | null
   /** The drawing of that course; null when nothing can be taken over from it. */
   current: CourseDrawing | null
+  /** The drawing with its steps, also those from before it was closed the last time. */
+  history: DrawingStore
 }
 
 /**
  * Drawing the course over the map: opening it, storing the draft with every change, and
  * using the result. It closes by itself as soon as the course under it is another one.
+ *
+ * The steps that can be taken back live here and not on the screen, so that they outlive it:
+ * looking at the photos, or using the course, is no reason to lose them (2027-01-01).
  */
 export function useCourseDrawing({
-  session, config, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
+  session, config, competitionId, variants: { getVariants, restore }, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
 }: Pick<CorridorSessionStore, 'session' | 'getLiveSession' | 'saveDrawing' | 'saveDrawingDraft'>
   & Pick<ReturnType<typeof useCourseChange>, 'changeCourse'>
-  & { config: DisciplineConfig }) {
+  & { config: DisciplineConfig; competitionId: string | null | undefined; variants: Pick<CourseVariantsStore, 'getVariants' | 'restore'> }) {
   const [opened, setOpened] = useState<Opened | null>(null)
   const geojson = session?.geojson ?? null
+  const kept = useRef<KeptHistory | null>(null)
 
   const openDrawing = useCallback(() => {
     const live = getLiveSession()
     if (!live) return
-    setOpened({ initial: drawingToOpen(live, config), geojson: live.geojson ?? null, current: drawingOfSession(live, config) })
-  }, [getLiveSession, config])
+    const initial = drawingToOpen(live, config), course = live.geojson ?? null
+    kept.current = historyFor(kept.current, { drawing: initial, course, competition: competitionId }, getVariants(), (next) => void restore(next))
+    setOpened({ initial, geojson: course, current: drawingOfSession(live, config), history: kept.current.store })
+  }, [getLiveSession, config, competitionId, getVariants, restore])
   const closeDrawing = useCallback(() => setOpened(null), [])
 
   // The drawing was used, or a file dropped on it has replaced the course. A draft nobody
@@ -59,6 +70,8 @@ export function useCourseDrawing({
 
   /** Use the drawing as the course. Rejects when it cannot be; the drawing then goes on. */
   const onApply = useCallback(async (drawing: SettledDrawing): Promise<void> => {
+    /** The course this drawing becomes; the steps go on over it. */
+    const became: { course: GeoJSON | null } = { course: null }
     const outcome = await changeCourse(async () => {
       const live = getLiveSession()
       if (!live) throw new Error('No competition is open')
@@ -74,18 +87,22 @@ export function useCourseDrawing({
       const replaced = live.geojson ? { geojson: live.geojson, drawing: current ?? newDrawingBeside(live.geojson) } : null
       const { prepared, leftOutLines } = courseOfDrawing(drawing, replaced, config)
       if (!prepared.ok) throw prepared.error
+      became.course = prepared.route.geojson
       // Without an original the KML export contains the corridors, like for a GPX.
       return { source: 'drawing', route: prepared.route, drawing, originalKml: null, leftOutLines }
     })
     if (outcome === 'rejected') throw new Error('The course could not be stored')
+    if (kept.current && became.course && outcome !== 'cancelled') kept.current = overCourse(kept.current, became.course)
     // `not-saved` is on the map, and the banner with the retry says the rest.
     if (outcome !== 'cancelled') closeDrawing()
   }, [changeCourse, getLiveSession, config, saveDrawing, saveDrawingDraft, closeDrawing])
 
   /** What `DrawingMode` needs of all this; null while the photo map is shown. */
-  const drawing = useMemo((): Pick<DrawingModeProps, 'initial' | 'behind' | 'corridorConfig' | 'onDraft' | 'onApply' | 'onClose'> | null => (
+  const drawing = useMemo((): Pick<DrawingModeProps, 'initial' | 'used' | 'history' | 'behind' | 'corridorConfig' | 'onDraft' | 'onApply' | 'onClose'> | null => (
     opened && !isStale ? {
       initial: opened.initial,
+      used: opened.current,
+      history: opened.history,
       // A line without a start or turning points: the only way is to draw over it.
       behind: opened.current ? null : opened.geojson,
       corridorConfig: config,

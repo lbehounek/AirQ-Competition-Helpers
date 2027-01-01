@@ -30,7 +30,9 @@
     "values": "Some values are damaged and will not be in the file. After opening it, check: {{parts}}.",
     "layout": "We do not know whether you print the sheets in landscape or portrait. After opening the file, check it in the Photo Editor.",
     "route": "The route will be in the file, but its original file is lost. Anything extra that was in it is missing from the exported route.",
-    "elsewhere": "The competition is also open in another tab ({{apps}}). Changes that are not saved there yet will not be in the file."
+    "elsewhere": "The competition is also open in another tab ({{apps}}). Changes that are not saved there yet will not be in the file.",
+    "variants": "These variants of the course are damaged and will not be in the file. The course and the photos will be:",
+    "variantsAll": "The variants of the course are damaged and will not be in the file. The course and the photos will be."
   },
   "part": {
     "editor": "Photo Editor",
@@ -46,6 +48,9 @@
     "unusable": "damaged record on the map",
     "item": "{{name}} – {{reason}}",
     "unnamed": "photo without a name"
+  },
+  "variant": {
+    "unnamed": "variant without a name"
   },
   "saveFailed": {
     "unsaved": {
@@ -64,7 +69,8 @@
       "editor": "Photo Editor data",
       "map": "map data",
       "route": "the original route file",
-      "map-picks": "photos handed over from the map to the editor"
+      "map-picks": "photos handed over from the map to the editor",
+      "variants": "variants of the course"
     },
     "nothing-to-save": {
       "title": "There is nothing to save",
@@ -101,6 +107,8 @@
     "noDiscipline": "The file does not say the discipline, so the competition opens as Rally. Check it before you print.",
     "missing": "These photos are missing from the file or cannot be used:",
     "missingHint": "You can open the competition without them and add them again later.",
+    "variants": "These variants of the course are damaged in the file and will not open. The course and the photos are fine:",
+    "variantsAll": "The variants of the course are damaged in the file and will not open. The course and the photos are fine.",
     "submit": "Open",
     "submitWithout": "Open without these photos",
     "finishing": "Finishing…"

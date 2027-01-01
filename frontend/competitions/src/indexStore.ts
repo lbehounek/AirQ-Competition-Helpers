@@ -15,7 +15,7 @@
  * directories, so change the two together.
  */
 import { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE } from './constants';
-import { isUntouchedCorridorsSession } from './corridorsContent';
+import { hasVariants, isUntouchedCorridorsSession, VARIANTS_FILE } from './corridorsContent';
 import { isCompetitionMetadata, isValidDiscipline, validateIndex } from './ops';
 import type { CompetitionMetadata, CompetitionsIndex } from './types';
 
@@ -175,17 +175,23 @@ async function describeCompetition<TDir>(
   const corridorsRead: JsonReadResult<unknown> = corridorsDir
     ? await storage.readJSONResult<unknown>(corridorsDir, 'session.json')
     : { status: 'missing' };
+  const variantsRead: JsonReadResult<unknown> = corridorsDir
+    ? await storage.readJSONResult<unknown>(corridorsDir, VARIANTS_FILE)
+    : { status: 'missing' };
+  // Content whatever the map looks like: the user may have saved a variant and then
+  // cleared the map, or the session may be lost.
+  const withVariants = variantsRead.status === 'unreadable' || (variantsRead.status === 'ok' && hasVariants(variantsRead.data));
   // Any other file there is content: the original KML, or the copy kept of a
   // damaged map.
   const corridorsUntouched =
     corridorsDir !== null &&
     corridorsRead.status === 'ok' &&
     isUntouchedCorridorsSession(corridorsRead.data) &&
-    (await storage.listDirectory(corridorsDir)).every((e) => e.name === 'session.json');
+    (await storage.listDirectory(corridorsDir)).every((e) => e.name === 'session.json' || e.name === VARIANTS_FILE);
 
   // An UNREADABLE session still counts as content: the photos next to it are
   // the user's data, and hiding the competition would hide them.
-  if (sessionRead.status === 'missing' && (corridorsRead.status === 'missing' || corridorsUntouched)) {
+  if (sessionRead.status === 'missing' && !withVariants && (corridorsRead.status === 'missing' || corridorsUntouched)) {
     const photos = has('photos')
       ? await storage.listDirectory(await storage.getDirectoryHandle(dir, 'photos', { create: false }))
       : [];

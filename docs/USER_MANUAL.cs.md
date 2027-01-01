@@ -111,7 +111,8 @@ mapa a později tlačítka v liště nad ní.
    úseku tažením za plus, které se ukáže po najetí myší na čáru; na telefonu na úsek nejdřív
    klepněte. Vybraný bod smaže klávesa **Delete**. Na telefonu nebo klávesnicí můžete také
    posunout mapu a použít **Přidat bod doprostřed mapy** a **Přesunout bod na střed**. Každý
-   krok vrátí **Zpět** (Ctrl+Z).
+   krok vrátí **Zpět** (Ctrl+Z) a zopakuje **Znovu** (Ctrl+Shift+Z); tlačítka říkají, o který krok jde,
+   třeba *„posunutí TP 3“*.
 5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
 
 ##### Úsek podél silnice, řeky, železnice nebo vedení
@@ -155,8 +156,8 @@ Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
   delší a které úseky přijdou o koridor. Trať se změní, až stisknete **Použít návrh**. Úseky,
   které jste vybrali sami, a úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého
   jste potvrdili **Rovně**, a pro úsek ze starší verze, který k silnici začíná přes pole. Úsek,
-  který už podél něčeho vede, návrh nikdy nenarovná. Použitý návrh vrátíte jedním krokem **Zpět**
-  nebo tlačítkem **Vrátit** ve zprávě. Navrhuje jen mezi body, které na silnici, řece, železnici nebo vedení
+  který už podél něčeho vede, návrh nikdy nenarovná. Použitý návrh vrátíte jedním krokem **Zpět**,
+  v liště nebo přímo ve zprávě. Navrhuje jen mezi body, které na silnici, řece, železnici nebo vedení
   leží. Kolik bodů na ničem neleží, napíše ve zprávě; posunete je u vybraného úseku.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
@@ -183,7 +184,29 @@ Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 - Na malé obrazovce se zprávy složí do jednoho řádku, celé je ukáže **Zobrazit**.
 - Tlačítko **?** v horní liště ukáže při kreslení krátkou prohlídku jen k této obrazovce.
 - Kreslení se ukládá samo. Když ho zavřete, mapa i úvodní stránka připomenou **rozkreslenou
-  trať** a můžete pokračovat jindy.
+  trať** a můžete pokračovat jindy. Vracet kroky se dá, dokud stránku nezavřete: i když mezitím
+  kreslení zavřete nebo trať použijete.
+
+##### Uložení a varianty trati
+
+Rozkreslený stav se ukládá sám. **Varianta** je navíc pojmenovaná verze trati: uložíte si ji, zkusíte
+jinou a kdykoli se k ní vrátíte, nebo je porovnáte.
+
+- **Uložit** (Ctrl+S, na Macu ⌘S) poprvé nabídne název a uloží novou variantu. Potom ukládá změny do
+  té, kterou máte na obrazovce. Přepsání vrátí **Zpět**, dokud stránku nezavřete.
+- **Uložit jako novou variantu** (šipka vedle **Uložit**, nebo Ctrl+Shift+S) nechá tu původní, jak
+  je. Variant může být nejvýš 12.
+- Tlačítko s názvem varianty nad seznamem trati otevře **Varianty trati**. Každou tam můžete
+  otevřít, porovnat, přejmenovat, duplikovat nebo smazat. **Použitá trať** označuje tu, podle které jsou
+  koridory a fotky, **Na obrazovce** tu, kterou zrovna kreslíte, a **upraveno** to, že jste ji od uložení změnili.
+- Než otevřete jinou variantu, aplikace se u změněné trati zeptá, jestli ji uložit. Otevření,
+  smazání i **Vrátit k uložené** jdou vzít **Zpět**.
+- **Porovnat** ukáže druhou trať v mapě šedou čárkovanou čarou a vedle sebe délky, úseky, které se
+  liší, porušená pravidla, letecké prostory a fotky mimo koridor. Porovnání zůstane otevřené, i když
+  trať dál upravujete.
+- **Použít trať** použije to, co je na obrazovce. Do žádné varianty přitom nic nezapíše.
+- Varianty jsou v tomto zařízení a v [souboru soutěže](#51-soutěž-v-jednom-souboru). Starší verze aplikace
+  soubor s variantami neotevře.
 
 #### Změna trati
 
@@ -491,7 +514,7 @@ a kruhové označení**; fotku v okně posunete tažením.
 - Hodnotu nastavíte posuvníkem, tlačítky − a +, nebo na číslo klikněte a napište je.
 - **Předchozí** a **další** fotka jsou velké šipky u fotky, nebo šipky na klávesnici. Když
   je vybraný posuvník, šipky na klávesnici mění jen jeho hodnotu.
-- **Použít na vše** nastaví hodnotu u všech fotek na listech, řekne, u kolika, a nabídne **Vrátit**.
+- **Použít na vše** nastaví hodnotu u všech fotek na listech, řekne, u kolika, a nabídne **Zpět**.
 - Šipka v kruhu u nastavení vrátí jen toto nastavení, **Obnovit tuto fotku** dole vrátí
   všechny úpravy otevřené fotky.
 
@@ -530,9 +553,9 @@ Výběr zrušíte klávesou Esc.
 nezařazenou fotkou. **Smazat všechny** v záhlaví nezařazených fotek smaže po jedné otázce všechny
 fotky, které tam jsou; fotky na listech zůstanou.
 
-**Vrátit** a **Znovu** v horní liště vezmou zpět poslední změny listů a nezařazených fotek: přesun,
+**Zpět** a **Znovu** v horní liště vrátí a zopakují poslední změny listů a nezařazených fotek: přesun,
 prohození, odebrání, smazání, zamíchání, rozložení i úpravy fotek. Na klávesnici **Ctrl+Z** a
-**Ctrl+Shift+Z** nebo **Ctrl+Y**. Po smazání a hromadných změnách nabídne Vrátit i zpráva dole. Vracet
+**Ctrl+Shift+Z** nebo **Ctrl+Y**. Po smazání a hromadných změnách nabídne **Zpět** i zpráva dole. Vracet
 se dá, dokud stránku nezavřete, nejvýš 50 kroků. Když mezitím fotky změní mapa, starší kroky
 už vrátit nejde.
 

@@ -5,6 +5,8 @@ import { useI18n } from '../contexts/I18nContext'
 interface SaveFailedAlertProps {
   /** A save is running right now. */
   saving: boolean
+  /** What exactly was not saved and why; missing for the work on the map as a whole. */
+  detail?: string
   onRetry: () => void
 }
 
@@ -12,7 +14,7 @@ interface SaveFailedAlertProps {
  * Shown as long as the last save has failed. It cannot be dismissed: everything
  * done meanwhile exists only in this window (LMC-N04, STO-N06, UX-10).
  */
-export function SaveFailedAlert({ saving, onRetry }: SaveFailedAlertProps) {
+export function SaveFailedAlert({ saving, detail, onRetry }: SaveFailedAlertProps) {
   const { t } = useI18n()
   return (
     <Alert
@@ -40,7 +42,7 @@ export function SaveFailedAlert({ saving, onRetry }: SaveFailedAlertProps) {
         </Button>
       }
     >
-      {t('save.failedDetail')}
+      {detail ?? t('save.failedDetail')}
     </Alert>
   )
 }

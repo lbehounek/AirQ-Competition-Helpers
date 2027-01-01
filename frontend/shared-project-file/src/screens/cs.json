@@ -30,7 +30,9 @@
     "values": "Některé údaje jsou poškozené a v souboru nebudou. Po otevření zkontrolujte: {{parts}}.",
     "layout": "Nevíme, jestli archy tisknete na šířku, nebo na výšku. Po otevření souboru to zkontrolujte ve Foto editoru.",
     "route": "Trať v souboru bude, ale její původní soubor se ztratil. Údaje, které v něm byly navíc, v exportu trati chybí.",
-    "elsewhere": "Soutěž máte otevřenou i na jiné kartě ({{apps}}). Změny, které tam ještě nejsou uložené, v souboru nebudou."
+    "elsewhere": "Soutěž máte otevřenou i na jiné kartě ({{apps}}). Změny, které tam ještě nejsou uložené, v souboru nebudou.",
+    "variants": "Tyto varianty trati jsou poškozené a v souboru nebudou. Trať a fotky v něm budou:",
+    "variantsAll": "Varianty trati jsou poškozené a v souboru nebudou. Trať a fotky v něm budou."
   },
   "part": {
     "editor": "Foto editor",
@@ -46,6 +48,9 @@
     "unusable": "poškozený záznam na mapě",
     "item": "{{name}} – {{reason}}",
     "unnamed": "fotka bez názvu"
+  },
+  "variant": {
+    "unnamed": "varianta bez názvu"
   },
   "saveFailed": {
     "unsaved": {
@@ -64,7 +69,8 @@
       "editor": "data Foto editoru",
       "map": "data mapy",
       "route": "původní soubor trati",
-      "map-picks": "fotky předané z mapy do editoru"
+      "map-picks": "fotky předané z mapy do editoru",
+      "variants": "varianty trati"
     },
     "nothing-to-save": {
       "title": "Není co uložit",
@@ -101,6 +107,8 @@
     "noDiscipline": "V souboru není disciplína, soutěž se otevře jako Rally. Než budete tisknout, zkontrolujte ji.",
     "missing": "Tyto fotky v souboru chybí nebo nejdou použít:",
     "missingHint": "Můžete otevřít soutěž bez nich a nahrát je pak znovu.",
+    "variants": "Tyto varianty trati jsou v souboru poškozené a neotevřou se. Trať a fotky jsou v pořádku:",
+    "variantsAll": "Varianty trati jsou v souboru poškozené a neotevřou se. Trať a fotky jsou v pořádku.",
     "submit": "Otevřít",
     "submitWithout": "Otevřít bez těchto fotek",
     "finishing": "Dokončuji otevření…"
