@@ -47,12 +47,15 @@ const FILE_NAME = /^(?:index\.json|airspace\.json|airfields\.json|LICENCES\.txt|
 export const isDataFile = (name) => FILE_NAME.test(name);
 
 /**
- * The one published version without airfields and without the border of the country. It is
- * enough to build and test a branch, or nothing could be tested before newer data are
- * uploaded; a release refuses it, see `--release`. Its sha256 is in the manifest, so no
- * other data can pass for it. Remove this when the manifest names a later version.
+ * The one published version that is not enough for the app of this commit: its tiles are of
+ * format 1, without the numbers of roads, and the app reads format 2 only. It is enough to
+ * build and test a branch, or nothing could be tested before newer data are uploaded; a
+ * release refuses it, see `--release`. Its sha256 is in the manifest, so no other data can
+ * pass for it. Remove this when the manifest names a later version.
  */
-export const INCOMPLETE_VERSION = '2026-12-30-fe802d2a';
+export const INCOMPLETE_VERSION = '2026-12-30-f3c46099';
+/** `format` of `index.json`: that of the tiles, described in route-network/build_network.py. */
+export const NETWORK_FORMAT = 2;
 
 /** A problem whose message is all a person needs; it is shown without a stack. */
 export class CourseDataProblem extends Error {}
@@ -199,12 +202,15 @@ function jsonOf(files, name) {
 
 /**
  * What the app can do without, but its users cannot (empty = nothing is missing). It only
- * says "not loaded" or "we do not know", and nobody would notice that in a build.
+ * says "not loaded" or "we do not know", and nobody would notice that in a build. So it is
+ * with tiles of another format: they count as damaged, and everything else works.
  */
 export function missingParts(files) {
   const covered = jsonOf(files, 'airspace.json')?.covered;
   const isRing = Array.isArray(covered) && covered.length > 3 && JSON.stringify(covered[0]) === JSON.stringify(covered.at(-1));
+  const format = jsonOf(files, 'index.json')?.format;
   return [
+    ...(format === NETWORK_FORMAT ? [] : [`index.json: the tiles are of format ${format}, the app reads ${NETWORK_FORMAT}, so nothing could be drawn along a road or a river (build_network.py)`]),
     ...(files.has('airfields.json') ? [] : ['airfields.json: missing, so the map has no search of airfields (build_airfields.py)']),
     ...(isRing ? [] : ['airspace.json: no border of the country ("covered"), so the app cannot say where its airspace ends (build_outline.py)']),
   ];
@@ -218,7 +224,7 @@ export function missingParts(files) {
 export function contentProblems(files, version = null) {
   const index = jsonOf(files, 'index.json');
   const layers = index?.layers;
-  if (index?.format !== 1 || typeof layers !== 'object' || layers === null) return ['index.json: missing or unusable'];
+  if (!(index?.format >= 1) || typeof layers !== 'object' || layers === null) return ['index.json: missing or unusable'];
   const tiles = Object.entries(layers).flatMap(([layer, sizes]) =>
     Object.entries(sizes ?? {}).map(([tile, size]) => [`${layer}/${tile}.bin`, size]));
   const expected = new Set(['index.json', 'airspace.json', 'LICENCES.txt', ...tiles.map(([name]) => name)]);
