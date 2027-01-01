@@ -14,6 +14,7 @@ beforeEach(() => { localStorage.clear(); resetFakeMap() })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 const SUGGEST = 'Vést\u00a0podél mapy'
+const OLDER = 'Úseky ze starší verze, které začínají nebo končí mimo svou čáru, nechávám, jak jsou.'
 const north = ([lng, lat]: LngLat, metres: number): LngLat => [lng, lat + metres / 111_195]
 /** Beyond both ends of the river: 200 m west of its start, and 100 m east of its end. */
 const WEST: LngLat = [A[0] - 0.0028, A[1]], EAST: LngLat = [B[0] + 0.0014, B[1]]
@@ -164,6 +165,17 @@ describe('a leg whose points lie on nothing', () => {
     const { latest } = openDrawing({ initial: through([A, B, C]) }, network)
     open('SP → TP 1')
     fireEvent.click(await offered(/^Posunout oba body na železnici \(300\sm\sa\s286\sm\)$/))
+    await waitFor(() => expect(latest().legs[0]).toMatchObject({ along: 'rail', state: 'done' }))
+  })
+
+  // Found by a review on 2027-01-01: only the four shortest pairs were tried, and the through
+  // railway behind a stub at both ends was none of them.
+  it('finds the one railway that joins both points among the stubs around them', async () => {
+    const around = (place: LngLat) => [[north(place, 100), north(place, 130)], [north(place, 650), north(place, 680)]]
+    const network = smallNetwork({ water: [D, north(D, 50)], road: [D, north(D, 50)], rail: [...around(A), ...around(B), [north(A, 600), north(B, 600)]] })
+    const { latest } = openDrawing({ initial: through([A, B, C]) }, network)
+    open('SP → TP 1')
+    fireEvent.click(await offered(/^Posunout oba body na železnici \(600\sm\sa\s\d+\sm\)$/))
     await waitFor(() => expect(latest().legs[0]).toMatchObject({ along: 'rail', state: 'done' }))
   })
 
@@ -335,9 +347,29 @@ describe('"Vést podél mapy" with points on nothing', () => {
     const START = north(A, 600), old = { along: 'water', scenic: true, line: [START, A, RIVER_BEND, B] } as Partial<CourseDrawing['legs'][number]>
     const { onDraft } = openDrawing({ initial: through([START, B], { 0: old }) })
     press(SUGGEST)
-    expect(await screen.findByText('Nic vhodného jsem nenašel, trať zůstala stejná. Úsek vede podél silnice nebo řeky, jen když na ní leží oba jeho body.')).toBeVisible()
+    // It says so, for nothing else tells why this leg got no suggestion.
+    expect(await screen.findByText(`Nic vhodného jsem nenašel, trať zůstala stejná. Úsek vede podél silnice nebo řeky, jen když na ní leží oba jeho body. ${OLDER}`)).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Použít návrh' })).toBeNull()
     expect(onDraft).not.toHaveBeenCalled()
+    cleanup()
+    openDrawing({ initial: through([START, B, C], { 0: old }) })
+    press(SUGGEST)
+    expect(await screen.findByText(/^Návrh změní 1 úsek/)).toBeVisible()
+    expect(screen.getByText(new RegExp(OLDER))).toBeVisible()
+  })
+  it('shows that it still looks for a leg to lead to, and reads the message once', async () => {
+    const network = smallNetwork()
+    openDrawing({ initial: through([D, WEST, EAST]) }, network)
+    press(SUGGEST)
+    const message = await screen.findByText(/^Nic vhodného jsem nenašel/), alert = message.closest('[role=alert]')!
+    const trying = screen.getByRole('button', { name: 'Hledám, který úsek jde posunout…' })
+    expect(trying).toBeDisabled()
+    // What comes later is outside of what a screen reader reads as a whole with every change.
+    expect(alert).not.toContainElement(trying)
+    const text = alert.textContent
+    expect(alert).not.toContainElement(await offered(/^Ukázat úsek TP 1 → FP$/))
+    expect(alert.isConnected && alert.textContent === text).toBe(true)
+    expect(screen.queryByRole('button', { name: /^Hledám, který/ })).toBeNull()
   })
   it('leads only to a leg that has a step to offer, not to one between railways that never meet', async () => {
     const network = smallNetwork({ water: [D, north(D, 50)], road: [north(B, 300), north(C, 300)], rail: [[north(A, 100), north(A, 2000)], [north(B, 100), north(B, 2000)]] })

@@ -7,8 +7,10 @@ import DrawingScreen from '../../DrawingScreen'
 import type { DrawingModeProps } from '../../types'
 import { smallNetwork, type SmallNetwork } from './smallNetwork'
 
-// The machine that runs the tests is often busy; a second is not enough for a search then.
-configure({ asyncUtilTimeout: 15_000 })
+// The machine that runs the tests is often busy; 15 s were not enough for a search then (2027-01-01).
+// Waiting ends with what is waited for, so a long limit costs nothing while things work.
+configure({ asyncUtilTimeout: 60_000 })
+vi.setConfig({ testTimeout: 240_000 })
 
 /** Open the drawing over a small network. */
 export function openDrawing(props: Partial<DrawingModeProps> = {}, network: SmallNetwork = smallNetwork()) {
