@@ -21,6 +21,19 @@ export type SheetKey = 'set1' | 'set2';
 /** The sheets on screen. Precision has one, whatever its second set still holds. */
 export const sheetsOnScreen = (isPrecision: boolean): readonly SheetKey[] => (isPrecision ? ['set1'] : ['set1', 'set2']);
 
+/**
+ * The photos on the sheets on screen and then the unplaced ones, each once. One that is in
+ * both places (only in data of older versions) counts as the one on the sheet, which has the
+ * edits that are printed; taken from both, it was on the sheet twice after any move
+ * (2027-01-01).
+ */
+export function photosOnScreen(session: ApiPhotoSession, isPrecision: boolean): ApiPhoto[] {
+  const all = [...sheetsOnScreen(isPrecision).flatMap(key => session.sets[key].photos), ...(session.candidates?.photos ?? [])];
+  const first = new Map<string, ApiPhoto>();
+  for (const photo of all) if (!first.has(photo.id)) first.set(photo.id, photo);
+  return [...first.values()];
+}
+
 /** Where a photo lies: a place on a sheet on screen, `'tray'`, or null. */
 function placeOf(session: ApiPhotoSession, photoId: string, isPrecision: boolean): { setKey: SheetKey; index: number } | 'tray' | null {
   for (const setKey of sheetsOnScreen(isPrecision)) {
@@ -81,7 +94,7 @@ export function movePhotosToSheet(
   const target = session.sets[setKey];
   const onTarget = new Set(target.photos.map(p => p.id));
   const tray = session.candidates?.photos ?? [];
-  const all = [...sheetsOnScreen(isPrecision).flatMap(key => session.sets[key].photos), ...tray].filter(p => wanted.has(p.id));
+  const all = photosOnScreen(session, isPrecision).filter(p => wanted.has(p.id));
   const incoming = all.filter(p => !onTarget.has(p.id));
   const room = Math.max(0, getGridCapacity(session, isPrecision) - target.photos.length);
   if (at !== undefined && incoming.length > room) return { ...nothing, left: incoming.length };

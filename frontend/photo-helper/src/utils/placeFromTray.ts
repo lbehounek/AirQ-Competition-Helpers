@@ -10,23 +10,26 @@ import { mirrored } from './candidateTransitions';
 import { getGridCapacity } from './getGridCapacity';
 import { settlePlacement } from './mapSyncRules';
 import { placeWaiting, pointsOnRoute } from './mapWaiting';
-import { sheetsOnScreen, takeOffSheets, type MovedPhotos } from './movePhotos';
+import { photosOnScreen, takeOffSheets, type MovedPhotos } from './movePhotos';
 
 type Mode = ApiPhotoSession['mode'];
 type Sheets = ApiPhotoSession['sets'];
 
 export const otherMode = (mode: Mode): Mode => (mode === 'track' ? 'turningpoint' : 'track');
 
-const bucketOf = (mode: Mode) => (mode === 'track' ? 'setsTrack' as const : 'setsTurning' as const);
+/** Where the session keeps the sheets of one kind. */
+export const bucketOf = (mode: Mode) => (mode === 'track' ? 'setsTrack' as const : 'setsTurning' as const);
 const emptySheets = (): Sheets => ({ set1: { title: '', photos: [] }, set2: { title: '', photos: [] } });
 
 /**
  * Tray photos "Place on sheets" of the kind `mode` is about: not the rejected ones, nor
- * those the map means for the other kind of sheet.
+ * those the map means for the other kind of sheet, nor those that lie on these sheets already.
  */
 export const placeableFromTray = (session: ApiPhotoSession, mode: Mode = session.mode): ApiPhoto[] => {
   const foreign = mode === 'track' ? 'pick-turning' : 'pick-track';
-  return (session.candidates?.photos ?? []).filter(p => !p.isPlaceholder && p.flag !== 'reject' && p.flag !== foreign);
+  const { set1, set2 } = mode === session.mode ? session.sets : session[bucketOf(mode)] ?? emptySheets();
+  const placed = new Set([...set1.photos, ...set2.photos].map(p => p.id));
+  return (session.candidates?.photos ?? []).filter(p => !p.isPlaceholder && p.flag !== 'reject' && p.flag !== foreign && !placed.has(p.id));
 };
 
 /** A photo that was on a sheet and was taken off: the last one to get a place again. */
@@ -102,6 +105,8 @@ export function placeAllFromTray(
 export interface MovedToOtherKind extends MovedPhotos {
   /** Photos that are on the sheets of the other kind already; they stay where they were. */
   already: number;
+  /** Those of `left`. Which they are depends on the split on the map, not on their order. */
+  leftIds: readonly string[];
 }
 
 /**
@@ -113,11 +118,12 @@ export function movePhotosToOtherKind(session: ApiPhotoSession, photoIds: readon
   const mode = otherMode(session.mode);
   const there = session[bucketOf(mode)] ?? emptySheets();
   const thereIds = new Set([...there.set1.photos, ...there.set2.photos].map(p => p.id));
-  const here = [...sheetsOnScreen(isPrecision).flatMap(key => session.sets[key].photos), ...(session.candidates?.photos ?? [])]
+  const here = photosOnScreen(session, isPrecision)
     .filter(p => photoIds.includes(p.id) && !p.isPlaceholder);
   const waiting = here.filter(p => !thereIds.has(p.id));
   const { sheets, placed } = fill(session, mode, waiting, isPrecision);
-  const counts = { moved: placed.size, left: waiting.length - placed.size, already: here.length - waiting.length };
+  const leftIds = waiting.filter(p => !placed.has(p.id)).map(p => p.id);
+  const counts = { moved: placed.size, left: leftIds.length, leftIds, already: here.length - waiting.length };
   if (placed.size === 0) return { session, ...counts };
   // Off the sheet first, as by hand: only those that did get a place there.
   return { session: withPlaced(takeOffSheets(session, [...placed], isPrecision).session, mode, sheets, placed), ...counts };

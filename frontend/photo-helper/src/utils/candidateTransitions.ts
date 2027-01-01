@@ -178,7 +178,8 @@ export function demoteSlotToCandidate(
   return bumpVersion({
     ...session,
     sets: { ...session.sets, [setKey]: { ...set, photos: remainingSlotPhotos } },
-    candidates: { photos: [...getCandidatePhotos(session), demoted] },
+    // Once, also when it was there already, see `photosOnScreen`.
+    candidates: { photos: [...getCandidatePhotos(session).filter(p => p.id !== photoId), demoted] },
   });
 }
 

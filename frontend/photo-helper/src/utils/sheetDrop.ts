@@ -54,7 +54,9 @@ export function planDrop(
   const ids = draggedIds(dragged);
   const target = photos[index];
   const newcomers = ids.filter(id => !photos.includes(id)).length;
-  const fits = photos.length + newcomers <= capacity;
+  // A change of the order always fits, also on a sheet that is over its limit: ten photos placed
+  // upright are one too many lying (2027-01-01: only the edge that swaps worked there).
+  const fits = newcomers === 0 || photos.length + newcomers <= capacity;
 
   if (target === undefined) {
     if (!fits) return { hint: 'noRoom', drop: null };

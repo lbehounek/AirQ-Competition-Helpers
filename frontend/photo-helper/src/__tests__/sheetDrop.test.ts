@@ -51,6 +51,14 @@ describe('several photos', () => {
   });
 });
 
+it('on a sheet over its limit the order can still be changed, only nothing can be added (2027-01-01)', () => {
+  const ten = ['a', 'b', 'c', 'd', '5', '6', '7', '8', '9', '10'];
+  expect(planDrop(sheet, cell(5, ten), 'rightEdge')).toEqual({ hint: 'after', drop: { do: 'insert', photoIds: ['b'], at: 6 } });
+  expect(planDrop({ ...sheet, photoIds: ['a', 'b'] }, cell(5, ten), 'right').hint).toBe('after');
+  expect(planDrop(several, cell(5, ten), 'right').hint).toBe('noRoom');
+  expect(planDrop(other, cell(5, ten), 'rightEdge').hint).toBe('swap');
+});
+
 it('files from outside only say where they go', () => {
   expect(planDrop(null, cell(2), 'left')).toEqual({ hint: 'files', drop: null });
 });

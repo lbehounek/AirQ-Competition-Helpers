@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiPhoto, ApiPhotoSession, MapPickMemory } from '../types/api';
 import { movePhotosToSheet, swapPhotos, takeOffSheets } from '../utils/movePhotos';
-import { movePhotosToOtherKind } from '../utils/placeFromTray';
+import { movePhotosToOtherKind, placeAllFromTray } from '../utils/placeFromTray';
 import { computeSheetLabels } from '../utils/sheetLabels';
 import { makeCanvasState, makeEmptySession } from './support/testHelpers';
 
@@ -107,11 +107,27 @@ describe('several photos to the other kind', () => {
     const turning = { set1: { title: '', photos: many('a', '1', '2', '3', '4', '5', '6', '7', '8') }, set2: { title: '', photos: [] } };
     const start = session(many('a', 'blank', 'b'), [], many('t'), { setsTurning: turning });
     const { session: next, ...counts } = movePhotosToOtherKind(start, ['a', 'blank', 'b', 't'], true);
-    expect(counts).toEqual({ moved: 0, left: 2, already: 1 });
+    expect(counts).toEqual({ moved: 0, left: 2, leftIds: ['b', 't'], already: 1 });
     expect(next).toBe(start);
 
     const rally = movePhotosToOtherKind(start, ['a', 'blank', 'b', 't'], false);
     expect(rally).toMatchObject({ moved: 2, left: 0, already: 1 });
     expect(layout(rally.session)).toEqual(['a blank', '', '']);
+  });
+});
+
+describe('a photo on a sheet and among the unplaced ones at once (2027-01-01: every move doubled it)', () => {
+  const start = session(many('a', 'b', 'c'), many('d'), [photo('a', { filename: 'old.jpg' }), photo('t')]);
+  it.each([
+    ['another place on its sheet', () => movePhotosToSheet(start, ['a'], 'set1', false, 3).session, ['b c a', 'd', 'a t']],
+    ['the other sheet', () => movePhotosToSheet(start, ['a'], 'set2', false).session, ['b c', 'd a', 't']],
+    ['off the sheets', () => takeOffSheets(start, ['a'], false).session, ['b c', 'd', 't a']],
+    ['the other kind', () => movePhotosToOtherKind(start, ['a'], false).session, ['b c', 'd', 't']],
+    ['"Place on sheets"', () => placeAllFromTray(start, new Map(), false).session, ['a b c t', 'd', 'a']],
+  ])('%s: it is there once, as it was on the sheet', (_name, move, expected) => {
+    const next = move();
+    expect(layout(next)).toEqual(expected);
+    expect([...next.sets.set1.photos, ...next.sets.set2.photos].map(p => p.filename)).not.toContain('old.jpg');
+    expect((next.setsTurning?.set1.photos ?? []).filter(p => p.id === 'a').length).toBeLessThan(2);
   });
 });

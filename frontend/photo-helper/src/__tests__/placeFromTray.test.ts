@@ -76,7 +76,7 @@ describe('one photo to the sheets of the other kind', () => {
   it('lands there while the screen stays', () => {
     const start = session(many('s', 1), [photo('a', { flag: 'pick' })]);
     const { session: next, ...counts } = movePhotosToOtherKind(start, ['a'], false);
-    expect(counts).toEqual({ moved: 1, left: 0, already: 0 });
+    expect(counts).toEqual({ moved: 1, left: 0, leftIds: [], already: 0 });
     expect(next.mode).toBe('track');
     expect(next.sets).toBe(start.sets);
     expect(ids(next.setsTurning?.set1.photos)).toEqual(['a']);
@@ -89,7 +89,7 @@ describe('one photo to the sheets of the other kind', () => {
     const start = session([], [photo('a')], { setsTurning: pages(3) });
     expect(ids(movePhotosToOtherKind(start, ['a'], false).session.setsTurning?.set2.photos)).toContain('a');
     const full = session([], [photo('a')], { setsTurning: pages(10) });
-    expect(movePhotosToOtherKind(full, ['a'], false)).toEqual({ session: full, moved: 0, left: 1, already: 0 });
+    expect(movePhotosToOtherKind(full, ['a'], false)).toEqual({ session: full, moved: 0, left: 1, leftIds: ['a'], already: 0 });
   });
 
   it('works back from the turning points too', () => {
