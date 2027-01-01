@@ -445,6 +445,35 @@ test.describe('the logo of the map and its credits', () => {
       await expectWholeCourse(page)
     })
   }
+
+  // An error stays until it is closed, and lay over the logo all that time.
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1366, 768]]) {
+    test(`are not under a message at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
+      await page.setViewportSize({ width, height })
+      await prepare(context, baseURL!)
+      await createCompetition(page)
+      const choose = tools(page).locator('input[type="file"]')
+      await choose.setInputFiles(courseFile(LOW))
+      await expect(labels(page)).toHaveCount(4)
+      await choose.setInputFiles(files((name) => testInfo.outputPath(name)).photos)
+      await expect(page.getByText('5 fotek na mapě, 2 bez GPS')).toBeVisible()
+      await choose.setInputFiles({ name: 'poskozena.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no photo') })
+      const error = page.getByRole('alert').filter({ hasText: 'poskozena.jpg' })
+      await expect(error).toBeVisible()
+      const covered = () => error.evaluate((node) => {
+        const message = node.getBoundingClientRect()
+        return ['img[alt="Mapy.com"]', '.maplibregl-ctrl-attrib'].filter((found) => {
+          const { left, top, right, bottom } = document.querySelector(`.map-surface ${found}`)!.getBoundingClientRect()
+          return left < message.right && right > message.left && top < message.bottom && bottom > message.top
+        })
+      })
+      await expect.poll(covered).toEqual([])
+      const info = page.locator('.map-surface .maplibregl-ctrl-attrib-button')
+      if (await info.isVisible() && !(await creditsNow(page)).isOpen) await info.click()
+      await expect.poll(covered).toEqual([])
+      await page.screenshot({ path: testInfo.outputPath('message.png') })
+    })
+  }
 })
 
 test.describe('with a mouse on a computer', () => {

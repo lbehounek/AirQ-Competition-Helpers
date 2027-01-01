@@ -10,12 +10,24 @@ export type AppMessage = {
   sticky?: boolean
 }
 
+/** What the message lies over: the map, the map with the folded photo list under it, or the drawing of the course, which has edges of its own. */
+export type MessagePlace = 'map' | 'mapWithSheet' | 'drawing'
+
+/** The line of the folded photo list, which must stay free. */
+const LINE_PX = TOUCH_PX + 16
+/**
+ * Above the logo and the credits of the map, which must never be covered: an error stays until it
+ * is closed. On a phone the credits have up to three lines until they fold.
+ */
+const aboveCredits = (line: number) => ({ xs: line + 72, sm: line + 44 })
+const BOTTOM = { map: aboveCredits(0), mapWithSheet: aboveCredits(LINE_PX), drawing: undefined } as const
+
 /**
  * The one feedback channel at the bottom of the screen: results of a photo import,
  * hints and failures. At the bottom, as in the editor: at the top it covered the save
  * state, language and help in the bar.
  */
-export function MessageSnackbar({ message, isOverSheet = false, onClose }: { message: AppMessage | null; /** The folded photo list is at the bottom, and its line must stay free. */ isOverSheet?: boolean; onClose: () => void }) {
+export function MessageSnackbar({ message, place, onClose }: { message: AppMessage | null; place: MessagePlace; onClose: () => void }) {
   const { t } = useI18n()
   return (
     <Snackbar
@@ -23,7 +35,7 @@ export function MessageSnackbar({ message, isOverSheet = false, onClose }: { mes
       autoHideDuration={message?.severity === 'error' || message?.sticky ? null : 6000}
       onClose={onClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      sx={isOverSheet ? { bottom: TOUCH_PX + 16 } : undefined}
+      sx={{ bottom: BOTTOM[place] }}
     >
       {message ? (
         <Alert

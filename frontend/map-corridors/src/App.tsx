@@ -1021,7 +1021,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         onStart={() => startTour('auto')}
         onClose={dismissTourOffer}
       />
-      <MessageSnackbar message={snack} isOverSheet={photoSheet !== null} onClose={() => setSnack(null)} />
+      <MessageSnackbar message={snack} place={drawing ? 'drawing' : photoSheet ? 'mapWithSheet' : 'map'} onClose={() => setSnack(null)} />
       {/* Delete-photo confirmation: clicking X on a row (either the photo list
           panel or the no-GPS tray) stores the photoId. The display name is
           resolved at render time from the current marker / tray entry so a
