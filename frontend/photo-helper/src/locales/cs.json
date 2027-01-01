@@ -463,7 +463,11 @@
       "turningPoint": "Foto otočných bodů"
     },
     "error": {
-      "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v kroku Trať a fotky a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
+      "renderFailed": "PDF se nepodařilo vytvořit. Chybí obrazová data, pravděpodobně byla dříve smazána: {{photos}}. Naimportujte fotky znovu v kroku Trať a fotky a pošlete do editoru, nebo je v editoru odeberte z listu, a export zopakujte.",
+      "photoOn": {
+        "track": "{{name}} (fotky trati)",
+        "turningpoint": "{{name}} (otočné body)"
+      },
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
       "overfilled": "PDF se nevytvořilo: na některém listu je víc fotek, než se na něj vejde, a některé by chyběly. Postupujte podle upozornění nad listy a export zopakujte.",

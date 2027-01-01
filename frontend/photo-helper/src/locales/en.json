@@ -450,7 +450,11 @@
       "turningPoint": "TP photos"
     },
     "error": {
-      "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Course and photos and send them to the editor, or remove those cells in the editor, then export again.",
+      "renderFailed": "Couldn't create the PDF. Image data is missing, it was probably deleted earlier: {{photos}}. Re-import the photos in Course and photos and send them to the editor, or take them off the sheet in the editor, then export again.",
+      "photoOn": {
+        "track": "{{name}} (track photos)",
+        "turningpoint": "{{name}} (turning points)"
+      },
       "generic": "Couldn't create the PDF. Please try again.",
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
       "overfilled": "The PDF was not created: a sheet holds more photos than fit on it, and some would be missing. Follow the warning above the sheets, then export again.",

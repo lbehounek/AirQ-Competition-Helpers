@@ -397,12 +397,12 @@ describe('one PDF with both kinds (2026-12-31)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('calls nothing finished when the second half fails', async () => {
+  it('calls nothing finished when the second half fails, and names the photo and its kind (2027-01-01: only a number)', async () => {
     generateJointPDF.mockRejectedValue(Object.assign(new Error('failed'), { renderFailures: [{ photoId: 'o0' }] }));
     await open({ track: sheets(photos('a', 1)), turning: sheets(photos('o', 1), [], ['', '']) });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     clickPdf('all');
-    await screen.findByText(/Některé fotky \(1\) nemají obrazová data/);
+    await screen.findByText(/smazána: o0\.jpg \(otočné body\)\. Naimportujte/);
     expect(screen.queryByTestId('pdf-finished')).toBeNull();
     await waitFor(() => expect(pdfButton()).toBeEnabled());
   });

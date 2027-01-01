@@ -67,6 +67,8 @@ import { checkPart, needsAnswer, whereToFix, type PdfCheckPart } from './utils/c
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
 import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
+import { describeFailedPhotos, failedPhotoIds } from './utils/failedPhotos';
+import { shortFileList } from './utils/shortFileList';
 import { findWaitingTurningPhotos } from './utils/findWaitingTurningPhotos';
 import { findWaitingTrackPhotos } from './utils/findWaitingTrackPhotos';
 import { blockedMapMoves, removedMapPhotos } from './utils/mapSyncRules';
@@ -1011,19 +1013,19 @@ function AppApi() {
       // un-renderable photo — usually missing image bytes from a photo that was
       // deleted earlier). Turn that into a plain-language, actionable message
       // instead of dumping the raw technical string into a native alert().
-      const failures = (error as { renderFailures?: unknown[] } | null)?.renderFailures;
-      const failedCount = Array.isArray(failures) ? failures.length : 0;
+      const failedIds = failedPhotoIds(error);
+      const failedNames = describeFailedPhotos(session, contents, failedIds, (name, kind) => t(`pdf.error.photoOn.${kind}`, { name }));
       // The lazy facade tags an unreachable export chunk (web build: a tab left
       // open across an rsync --delete deploy). "Please try again" is actively
       // wrong there — the browser's module map caches the failed fetch, so every
       // retry fails identically until the page is reloaded. Say so instead.
       const chunkLoadFailed = Boolean((error as { chunkLoadFailed?: boolean } | null)?.chunkLoadFailed);
-      report.failed(chunkLoadFailed ? 'app' : failedCount > 0 ? 'photos' : 'other');
+      report.failed(chunkLoadFailed ? 'app' : failedIds.size > 0 ? 'photos' : 'other');
       setPdfError(
         chunkLoadFailed
           ? t('pdf.error.moduleLoad')
-          : failedCount > 0
-            ? t('pdf.error.renderFailed', { count: failedCount })
+          : failedIds.size > 0
+            ? t('pdf.error.renderFailed', { photos: shortFileList(failedNames, count => t('common.andMore', { count })) })
             : t('pdf.error.generic'),
       );
     } finally {
