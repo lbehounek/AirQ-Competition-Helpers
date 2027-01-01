@@ -22,6 +22,7 @@ export { routeAlong, straightLeg, type Leg } from './routeAlong.ts'
 export { combine } from './combine.ts'
 export { distanceM } from './distance.ts'
 export { legOptions, measureLeg, offeredWays, SEARCHED, wayAlong, type LegOption } from './legOptions.ts'
+export { NEAR_M, nearLines, ON_LINE_M, type NearLine } from './nearLines.ts'
 export { suggest } from './suggest.ts'
 
 // Warnings about a course.
