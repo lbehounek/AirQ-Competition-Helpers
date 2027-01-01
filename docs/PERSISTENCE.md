@@ -459,7 +459,14 @@ Named copies of a drawing, in `corridors/variants.json` beside the session:
 - **`drawing.course` is always null:** a variant belongs to no course. `open` is the variant the
   screen was last saved to or opened from; an unknown id means none.
 - **Every change is a pure function** (`map-corridors/src/variants/variantEdits.ts`): all variants
-  before in, all variants after out, or the reason why not. Undo is `restore` of an older value.
+  before in, all variants after out, or the reason why not. Undo is `restore` of an older value:
+  a step of the drawing holds the variants from before it and after it (`drawing/drawingStore.ts`).
+- **Nothing else about them is stored.** Which variant is on screen, whether it was edited and which one is
+  the used course are comparisons made when they are shown (`variants/onScreen.ts`), so a label
+  can never disagree with the content.
+- **The steps that can be taken back are only in memory,** for as long as the page is open
+  (`routeImport/drawingHistory.ts`). They outlive closing and using the drawing, and begin anew
+  with a course from a file and with another competition.
 - **Limits: 12 variants, 8 MB together, 40 characters of a name,** the same for writing and for
   reading. Measured with the released map data: a course of 5 to 16 legs along roads, railways
   and rivers has 15 to 80 kB, the track of a five-hour flight 0.8 MB. Windows indents the file, which
