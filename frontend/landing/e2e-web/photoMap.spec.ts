@@ -109,6 +109,22 @@ const namesOverPins = (page: Page) => page.evaluate(() => {
   const boxes = (found: string) => [...document.querySelectorAll(found)].map((one) => one.getBoundingClientRect()), pinned = boxes('[data-testid="photo-pin"]')
   return boxes('.map-surface [data-name]').filter((name) => pinned.some((pin) => name.left < pin.right && name.right > pin.left && name.top < pin.bottom && name.bottom > pin.top)).length
 })
+/**
+ * Whether the logo of the map maker and the open credits can be read whole, and which names and
+ * dots of the course are under them. Asked at once, because the credits of a narrow map fold by themselves.
+ */
+const creditsNow = (page: Page) => page.evaluate(() => {
+  const boxOf = (found: string) => document.querySelector(found)!.getBoundingClientRect()
+  const over = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+  const credits = document.querySelector('.map-surface .maplibregl-ctrl-attrib')!, box = credits.getBoundingClientRect()
+  const logo = boxOf('.map-surface img[alt="Mapy.com"]'), area = boxOf('.map-surface')
+  return {
+    isOpen: !credits.classList.contains('maplibregl-compact') || credits.classList.contains('maplibregl-compact-show'),
+    isOverLogo: over(box, logo), isCut: box.left < area.left || box.right > area.right || box.bottom > area.bottom,
+    under: [...document.querySelectorAll('.map-surface [data-name], .map-surface [data-dot]')]
+      .filter((one) => [box, logo].some((cover) => over(one.getBoundingClientRect(), cover))).map((one) => one.textContent || 'dot'),
+  }
+})
 /** All four points are to be seen, and stay so. */
 async function expectWholeCourse(page: Page): Promise<void> {
   await expect(labels(page)).toHaveCount(4)
@@ -229,6 +245,8 @@ test.describe('with a finger on a phone', () => {
           return [[left + 1, top + 1], [right - 1, top + 1], [left + 1, bottom - 1], [right - 1, bottom - 1]]
             .every(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS' || document.elementFromPoint(x, y)?.closest('.maplibregl-map'))
         })).toBe(true)
+        // The buttons would lie over the open credits.
+        await expect(page.locator('.map-surface .maplibregl-compact-show')).toHaveCount(0, { timeout: 1000 })
         await page.screenshot({ path: testInfo.outputPath(`placing-${kind}.png`) })
         await button(page, 'Zrušit').tap()
         await expect(crosshair).toHaveCount(0)
@@ -403,6 +421,30 @@ test.describe('with a finger on a phone', () => {
     }
     await expect(step).toHaveCount(0)
   })
+})
+
+// 2027-01-01: the open credits lay over the end of the logo on a phone, and over the last point everywhere.
+test.describe('the logo of the map and its credits', () => {
+  /** Ends in both lower corners, where the logo and the credits are. */
+  const LOW = { SP: [15.3, 49.44], TP1: [15.35, 49.53], TP2: [15.45, 49.5], FP: [15.5, 49.44] } as const
+  for (const [width, height] of [[280, 653], [320, 568], [390, 844], [440, 956], [844, 390], [820, 1180], [1366, 768], [1920, 1080]]) {
+    test(`are both readable beside the course at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width, height })
+      await prepare(context, baseURL!)
+      await createCompetition(page)
+      await tools(page).locator('input[type="file"]').setInputFiles(courseFile(LOW))
+      await expect(labels(page)).toHaveCount(4)
+      await expect(page.getByText('Uloženo')).toBeVisible()
+      // From the start, as after drawing: the map opens with the course, and its credits are open.
+      await page.reload()
+      await expect(labels(page)).toHaveCount(4)
+      if (!(await creditsNow(page)).isOpen) await page.locator('.map-surface .maplibregl-ctrl-attrib-button').click()
+      await expect.poll(() => creditsNow(page)).toEqual({ isOpen: true, isOverLogo: false, isCut: false, under: [] })
+      await page.screenshot({ path: testInfo.outputPath('credits.png') })
+      await expectWholeCourse(page)
+    })
+  }
 })
 
 test.describe('with a mouse on a computer', () => {

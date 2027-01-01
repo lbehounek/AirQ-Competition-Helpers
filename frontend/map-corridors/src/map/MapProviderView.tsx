@@ -1,4 +1,4 @@
-import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Box } from '@mui/material'
 import { Explore, ZoomOutMap } from '@mui/icons-material'
 import { MapGL, Layer, Source, Marker } from '../mapEngine'
@@ -21,9 +21,9 @@ import { AirspaceMapButton, PhotoMapAirspace } from './PhotoMapAirspace'
 import { boundsOfGeoJson, type Place } from './bounds'
 import { CompareBar } from './CompareBar'
 import { fillRoom } from './fillRoom'
-import { foldCredits } from './foldCredits'
+import { foldCredits, foldNow } from './foldCredits'
 import { PointLabels } from './PointLabels'
-import { coverAt } from './mapRoom'
+import { coverAt, markCredits } from './mapRoom'
 import { OVER_MAP } from './points/overMap'
 import { useFitCourse } from './useFitCourse'
 import { MapItemWindow } from './windows/MapItemWindow'
@@ -374,6 +374,11 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     () => [...(allMarkers ?? []).filter(isMarkerVisibleOnMap), ...(groundMarkerProps?.groundMarkers ?? [])],
     [allMarkers, groundMarkerProps?.groundMarkers],
   )
+  // Before everything that looks at what covers the map.
+  useLayoutEffect(() => {
+    const map = isMapLoaded ? mapRef.current?.getMap() : undefined
+    if (map) markCredits(map.getContainer())
+  }, [isMapLoaded])
   const { showEverything, showPlaces, letGo, hasSomething, hasCourse } = useFitCourse({ mapRef, isMapLoaded, course: uploadedGeojson, draft: props.draft, photos: fitPlaces })
   /** The button: an open window would end up partly outside the screen, so it closes. */
   const showWhole = () => {
@@ -390,6 +395,11 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     const map = isMapLoaded ? mapRef.current?.getMap() : undefined
     return map && foldCredits(map as unknown as Parameters<typeof foldCredits>[0])
   }, [isMapLoaded])
+  // The buttons under the crosshair (placing/PlacingBar.tsx) would lie over open credits.
+  useEffect(() => {
+    const map = isPlacing ? mapRef.current?.getMap() : undefined
+    if (map) foldNow(map.getContainer())
+  }, [isPlacing])
 
   // Destructured so the pins receive App's stable useCallback, not a member read
   // off the always-fresh `props` object.

@@ -37,6 +37,8 @@ new desktop release.
   of it, is under **More** at the end of the row, in groups and with whole words.
 - **Turning the phone** in Course and photos keeps the photo list as it was, with the folded groups
   and the selection, and also an open **More** and the name you are just writing.
+- **The logo and the credits of the map** do not cover each other, and the course with the names
+  of its points is shown beside them in Course and photos.
 - **A tap on the map right after the list of a phone was folded** counts also in the part that the
   list had covered, in Course and photos and while drawing.
 - **The chosen kind of a photo** has the colour of its pins on the map. All chosen kinds were blue.

@@ -794,8 +794,10 @@ function App({ recordedDiscipline = null }: AppProps) {
             className="map-surface"
             sx={{
               flex: 1, minWidth: 0, position: 'relative', ...(photoSheet ? { minHeight: 0, ...photoSheet.aboveSx } : { height: '100%' }),
-              // The logo of the map maker is in the left corner and must never be covered (100 px and its margins).
-              '& .maplibregl-ctrl-attrib, & .mapboxgl-ctrl-attrib': { fontSize: 11, maxWidth: { xs: 'calc(100vw - 124px)', sm: 'none' } },
+              '& .maplibregl-ctrl-attrib, & .mapboxgl-ctrl-attrib': { fontSize: 11 },
+              // The logo of the map maker is in the left corner (100 px and its margins) and must never be covered.
+              // The corner of the credits ends before it, so they get more lines and not more width.
+              '& .maplibregl-ctrl-bottom-right, & .mapboxgl-ctrl-bottom-right': { left: 116 },
               // The pins must not catch a finger that moves the map under the crosshair.
               ...(placing.placed && { '& .maplibregl-marker, & .mapboxgl-marker': { pointerEvents: 'none' } }),
             }}
