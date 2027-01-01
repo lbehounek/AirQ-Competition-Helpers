@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./drawing": "./src/drawing.ts",
+    "./mapSheet": "./src/mapSheet.ts",
     "./screens": "./src/screens/index.ts"
   },
   "scripts": {
