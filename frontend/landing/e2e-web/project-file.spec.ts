@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { handOver, readArchive, SAMPLE, savedBy, SAMPLE_NAME } from '../../shared-project-file/e2e/support/archive'
+import { handOver, readArchive, SAMPLE, savedBy, SAMPLE_NAME, WITH_VARIANTS } from '../../shared-project-file/e2e/support/archive'
 
 // A whole competition in one file (2026-12-29), on the built web bundle: the start page
 // saves and opens it, both apps save it, and nothing is lost on the way or in between.
@@ -486,6 +486,23 @@ test('both apps save what was changed just now', async ({ page, context }) => {
   expect(fromMap.photos).toEqual(fromEditor.photos)
   await page.getByRole('button', { name: 'Nabídka soutěže' }).click()
   await measure(page, 'map-menu')
+})
+
+// 2027-01-01: nothing in the map shows variants of a course yet, and it must keep them all the same.
+test('variants of a course survive opening, the map, and saving again', async ({ page, context }) => {
+  await withoutPicker(context)
+  const before = await readArchive(WITH_VARIANTS)
+  expect(before.variants).toMatchObject({ variants: [{ name: 'A – po silnici' }, { name: 'B – podél „trati“' }] })
+  await page.goto('/')
+  await choose(page, WITH_VARIANTS)
+  await expect(heading(page)).toHaveText(before.name)
+  await page.locator('[data-card="map"]').click()
+  await expect(page.locator('[data-tour="import"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Nabídka soutěže' }).click()
+  await page.getByRole('menuitem', { name: 'Uložit soutěž do souboru' }).click()
+  await expect(dialog(page).locator('[data-action="write"]')).toBeEnabled()
+  const again = await readArchive((await download(page)).path)
+  expect(again.variants).toEqual(before.variants)
 })
 
 // 2026-12-30: the first tab said that everything was saved, but the writing had been
