@@ -540,5 +540,27 @@
       "other": "Zkontrolujte {{count}} věcí, než mapu vytisknete."
     },
     "noGateLines": "{{names}}: do {{limit}} m není brána, která by trať protínala. Body jsou na trati v místě nejblíž popiskům a jsou jen tak přesné jako popisky."
+  },
+  "variants": {
+    "name": "Varianta {{letter}}",
+    "copy": "kopie",
+    "load": {
+      "damaged": "Varianty se nepodařilo přečíst. Trať a fotky jsou v pořádku.",
+      "newer": "Varianty uložila novější verze aplikace, proto je tu nejde otevřít ani měnit. Trať a fotky jsou v pořádku.",
+      "unavailable": "Varianty se teď nepodařilo načíst. Trať a fotky jsou v pořádku. Zkuste to znovu.",
+      "lost": "Tyto varianty jsou poškozené a nejdou otevřít: {{names}}. Ostatní jsou v pořádku.",
+      "unnamed": "varianta bez názvu"
+    },
+    "refused": {
+      "not-ready": "Varianty ještě nejsou načtené. Zkuste to za chvíli.",
+      "too-many": "Variant může být nejvýš {{max}}. Nejdřív některou smažte.",
+      "too-large": "Varianty jsou dohromady příliš velké, nejvýš mohou mít {{max}} MB. Nejdřív některou smažte.",
+      "unusable": "Tuto trať nejde uložit jako variantu.",
+      "missing": "Tato varianta už neexistuje."
+    },
+    "save": {
+      "no-space": "Variantu se nepodařilo uložit, na disku není dost místa. Uvolněte místo a zkuste to znovu.",
+      "failed": "Variantu se nepodařilo uložit. Zkuste to znovu."
+    }
   }
 }
