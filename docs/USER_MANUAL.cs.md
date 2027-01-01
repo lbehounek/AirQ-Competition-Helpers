@@ -140,7 +140,9 @@ mapa a později tlačítka v liště nad ní.
   kterými trať prochází nebo na které ukážete myší, a **zakázané prostory vždy**. Úseky se
   kontrolují proti všem: u úseku stojí jejich počet s ikonou nejzávažnějšího a zakázané jménem,
   celý seznam s výškami uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
-  to píše. Slouží jen pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
+  to píše. **Data jsou jen pro Česko** a jen o prostorech, které začínají pod 5 000 ft nebo
+  FL 50. U úseku, který vede i do zahraničí, to aplikace napíše: že u něj žádný prostor není, tam
+  nic neznamená. Slouží jen pro přípravu trati, před letem platí AIP a NOTAM. Stejné tlačítko je i na mapě s fotkami.
   Pod výběrem jsou také **Licence mapových dat**.
 - Na telefonu na výšku má mapa skoro celou obrazovku a seznam trati je lišta dole. Táhněte ji
   nahoru, nebo na ni klepněte: ukáže se do poloviny a pak celý; z klávesnice šipkami. Klepnutí na
@@ -335,6 +337,9 @@ Co je v KML kromě fotek a pozemních značek, záleží na souboru trati:
 | GPX | Nový soubor s tratí, názvy jejích bodů a koridory tak, jak jsou na mapě. Zůstanou v něm, i když ho načtete a znovu exportujete. |
 | Nakreslená nebo upravená v aplikaci | Nový soubor s tratí, názvy bodů a koridory. Úseky bez koridoru jsou čárkované a po načtení bez koridoru zůstanou. |
 | Bez trati | Jen fotky a pozemní značky. |
+
+**Starší verze aplikace dá úsekům bez koridoru koridor,** když v ní takové KML načtete, a nic
+k tomu nenapíše. Aplikaci na druhém počítači proto nejdřív aktualizujte.
 
 **Exportované KML můžete znovu načíst jako trať.** Start, otočné body, cíl i koridory
 vyjdou stejně. Fotky a pozemní značky z něj se na mapu nenačtou a fotka s názvem `TP1`

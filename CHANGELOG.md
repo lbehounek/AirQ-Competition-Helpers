@@ -122,6 +122,8 @@ new desktop release.
   map under them can be read; each area has its name on the screen once.
   In the drawing a click on airspace lists all of it at that place, and the choice of kinds
   lies over the list and never over the map.
+  **The data hold only Czechia, and only airspace that begins below 5,000 ft or FL 50.** A leg that
+  goes abroad says that there are no data, and so does the list above the legs.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change
   will do: photos and signs outside the corridor or at another point, distances on the answer
   sheet, the start of set 2, names of photos and sheet titles that will no longer fit. Photos are
@@ -132,7 +134,9 @@ new desktop release.
   yourself and those from a file alone, and **Rules** check the legs
   against rally, precision flying or your own limits. They are off at first.
 - **A drawn course in a KML** comes back the same when it is loaded again, including the legs
-  without a corridor, which are now dashed on the map and on the print.
+  without a corridor, which are now dashed on the map and on the print. **An older version of the
+  app gives these legs a corridor** when it loads such a file, without a word; update the app on
+  the other computer first.
 - **Photo Editor: undo and redo** of every change of the sheets and the unplaced photos, by the
   buttons in the bar or Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y. After a removal and after changes of many
   photos a message offers Undo, also in the photo dialog after "Apply to all" and "Same corner

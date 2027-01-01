@@ -7,6 +7,7 @@ import FlightIcon from '@mui/icons-material/Flight'
 import LockIcon from '@mui/icons-material/Lock'
 import MapIcon from '@mui/icons-material/Map'
 import MenuBookIcon from '@mui/icons-material/MenuBook'
+import PublicOffIcon from '@mui/icons-material/PublicOff'
 import { FINGER_BUTTONS, FINGER_PX, TOUCH } from '../layout'
 import { useTexts, type TextKey } from '../texts'
 import { useAirspaceNotice } from './AirspaceWarning'
@@ -77,6 +78,8 @@ export function AirspaceChoice({ airspace, shown, onChange, onReload, note, onCl
       <Stack spacing={0.75}>
         {notice?.node}
         {file && <Fact icon={<EventIcon />} text={t('airspace.day', { day: day(file.data) })} />}
+        {/* Always, also without the data: an empty map abroad must not look like a free sky. */}
+        <Fact icon={<PublicOffIcon />} text={t('airspace.covers')} />
         {note && <Fact icon={<MapIcon />} text={note} />}
         <Fact icon={<MenuBookIcon />} text={t('airspace.onlyPlanning')} />
         <Fact icon={<CopyrightIcon />} text={t('airspace.source')} />

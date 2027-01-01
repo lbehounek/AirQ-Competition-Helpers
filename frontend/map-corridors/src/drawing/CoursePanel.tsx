@@ -36,6 +36,8 @@ export type Offer = Omit<LegOption, 'along' | 'points'> & { along: LegOption['al
 export interface LegView {
   lengthM: number
   areas: readonly Airspace[]
+  /** A part of it is where there are no data about airspace, so `areas` do not say everything. */
+  isOutside: boolean
   breaches: readonly Breach[]
 }
 
@@ -65,8 +67,8 @@ interface Props {
   onShowCorridors: (isShown: boolean) => void
   /** Breaches of the course as a whole; null while it cannot be checked. */
   courseBreaches: readonly Breach[] | null
-  /** Until the airspace is known, a leg without any must not look like a leg that crosses none. */
-  airspaceIs: 'known' | 'loading' | 'missing'
+  /** Until the airspace is known, a leg without any must not look like a leg that crosses none. Without a border nobody knows which legs leave the country. */
+  airspaceIs: 'known' | 'noBorder' | 'loading' | 'missing'
   /** Messages about the whole drawing, above the list. */
   messages: ReactNode
   onSelect: (kind: 'point' | 'leg', id: string) => void
@@ -121,6 +123,8 @@ export function CoursePanel(props: Props) {
       )}
       {drawing.legs.length > 0 && airspaceIs === 'loading' && <Line icon={<CircularProgress size={18} />} color="text.secondary">{t('list.airspaceLoading')}</Line>}
       {drawing.legs.length > 0 && airspaceIs === 'missing' && <Line icon={<WarningAmberIcon />} color="warning.dark">{t('list.airspaceMissing')}</Line>}
+      {drawing.legs.length > 0 && airspaceIs === 'noBorder' && <Line icon={<PublicOffIcon />} color="text.secondary">{t('list.airspaceNoBorder')}</Line>}
+      <OutsideLine legs={legs} />
       {!isEmpty && problems.length > 0 && <OpenBox {...props} problems={problems} />}
 
       {isEmpty && (
@@ -145,6 +149,12 @@ export function CoursePanel(props: Props) {
   )
 }
 
+/** That some legs are where nobody knows about airspace, nothing when none is. */
+function OutsideLine({ legs }: Pick<Props, 'legs'>) {
+  const { t, count } = useTexts(), outside = legs.filter(({ isOutside }) => isOutside).length
+  return outside > 0 && <Line icon={<PublicOffIcon />} color="warning.dark">{t('list.airspaceAbroad', { legs: count('legs', outside) })}</Line>
+}
+
 /** How long the course is and, with a speed, how long it takes. */
 function CourseTotal({ drawing, totalM, speed }: Pick<Props, 'drawing' | 'totalM' | 'speed'>) {
   const { t, km, nm } = useTexts()
@@ -159,7 +169,7 @@ function CourseTotal({ drawing, totalM, speed }: Pick<Props, 'drawing' | 'totalM
 }
 
 /** The line of the sheet on a phone: what to do first, then how long the course is, and whether something is left to decide. */
-export function CourseSummary({ drawing, adding, totalM, speed }: Pick<Props, 'drawing' | 'adding' | 'totalM' | 'speed'>) {
+export function CourseSummary({ drawing, adding, totalM, speed, legs }: Pick<Props, 'drawing' | 'adding' | 'totalM' | 'speed' | 'legs'>) {
   const { t } = useTexts()
   if (!drawing.legs.length) {
     const next = !adding ? 'list.addingOff' : drawing.points.length ? 'list.nextPoint' : 'list.emptyTitle'
@@ -170,6 +180,7 @@ export function CourseSummary({ drawing, adding, totalM, speed }: Pick<Props, 'd
     <Stack component="span" direction="row" spacing={1} sx={{ alignItems: 'center' }}>
       <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />
       {open && <Box component="span" title={t('open.title')} sx={{ display: 'flex', color: open.state === 'searching' ? 'text.secondary' : 'warning.dark' }}>{REASON_ICON[open.state]}</Box>}
+      {legs.some(({ isOutside }) => isOutside) && <Box component="span" sx={{ display: 'flex', color: 'warning.dark' }}><PublicOffIcon fontSize="small" titleAccess={t('leg.airspaceAbroad')} /></Box>}
     </Stack>
   )
 }
@@ -256,7 +267,7 @@ function PointRow({ id, name, isSelected, onSelect, onMoveToCentre, onDelete, on
 function LegRow(props: Props & { index: number; id: string; from: string; to: string; isSelected: boolean }) {
   const { speed, index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
   const texts = useTexts(), { t, km, nm } = texts
-  const leg = drawing.legs[index], { lengthM, areas, breaches } = legs[index], look = LOOK[leg.along]
+  const leg = drawing.legs[index], { lengthM, areas, isOutside, breaches } = legs[index], look = LOOK[leg.along]
   const isOpen = leg.state !== 'done', heading = headingOf(leg)
   return (
     <Box sx={{ ml: 2, pl: 0.5, borderLeft: '4px solid', borderColor: isOpen ? 'grey.400' : look.color, bgcolor: isSelected ? '#F5FAFF' : undefined }}>
@@ -295,6 +306,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
         )}
         <Breaches breaches={breaches} />
         <LegAreas areas={areas} isWhole={isSelected} />
+        {isOutside && <Line icon={<PublicOffIcon />} color="warning.dark">{t('leg.airspaceAbroad')}</Line>}
       </Box>
     </Box>
   )
