@@ -3,6 +3,7 @@ import type { Discipline } from '@airq/shared-discipline'
 import type { DisciplineConfig } from '@airq/shared-route-core'
 import type { CourseDrawing, ReadCourseData, SettledDrawing } from '@airq/shared-route-network'
 import type { MapStyleId } from '../config/mapProviders'
+import type { MapSheet } from '../mapSheet/types'
 import type { PlacedPhoto } from './courseFeatures'
 
 /** What the drawing needs from the application, and what it gives back. */
@@ -32,6 +33,18 @@ export interface DrawingModeProps {
   mapStyleId?: string | null
   /** With it the user can change the base map. It gets only what the user picked, never a replacement. */
   onMapStyleChange?: (id: MapStyleId) => void
+  /** The map sheet of the competition, null for none. Read once, when the drawing opens. */
+  sheet?: MapSheet | null
+  /**
+   * Gets every changed sheet to store it, null when it was taken away. The sheet belongs to the
+   * competition and not to the drawing, so it is stored at once and stays when the drawing is
+   * closed without being used. Without it the drawing has no tool for the sheet.
+   */
+  onSheet?: (sheet: MapSheet | null) => unknown
+  /** What the printed sheet is named after. */
+  competitionName?: string | null
+  /** Where the course was loaded from; the save dialog of the Windows app opens there. */
+  folder?: string | null
   /** Reads the map data and the airspace; for tests. */
   readData?: ReadCourseData
   /**

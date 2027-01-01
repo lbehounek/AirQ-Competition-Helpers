@@ -20,6 +20,8 @@ import { useIsNarrow } from '../components/sheet/useIsNarrow'
 import { SHEET_MS, useSheet } from '../components/sheet/useSheet'
 import { useMapStyle } from '../hooks/useMapStyle'
 import { useAirspaceChoice } from '../airspaceChoice/useAirspaceChoice'
+import { SheetInDrawing, SheetInList } from '../mapSheet/inDrawing'
+import { useSheetInDrawing } from '../mapSheet/useSheetInDrawing'
 import { AirspaceChoice, AirspaceIcon, areasAt, groupOf, inOrder, useAirspace, useAirspaceNotice } from './airspace'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
@@ -53,9 +55,10 @@ const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: poi
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
   initial, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
+  sheet: openedSheet = null, onSheet, competitionName = null, folder = null,
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km, addedKm, count } = texts
-  const { store, worker, drawing, canUndo, canRedo } = useDrawing(initial, readData, onDraft)
+  const { store, worker, drawing } = useDrawing(initial, readData, onDraft)
   // A click must not add a point to a course somebody has just opened to look at.
   const [adding, setAdding] = useState(initial.course === null || !initial.points.length)
   const [selected, setSelected] = useState<Selected | null>(null)
@@ -86,7 +89,10 @@ export default function DrawingScreen({
   const isSheet = useIsNarrow(room, NARROW_PX)
   // The choice of airspace needs room, whatever the list has.
   const map = useRef<CourseMapHandle>(null)
-  const sheet = useSheet({ isRaised: isAirspaceOpen, onRoom: () => map.current?.fillRoom() })
+  /** The map sheet of the competition; its steps are taken back in one line with those of the drawing. */
+  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, store, drawing, room, map, say: setSaid })
+  const canUndo = paper.steps.canUndo(), canRedo = paper.steps.canRedo()
+  const sheet = useSheet({ isRaised: isAirspaceOpen || paper.isOpen, onRoom: () => map.current?.fillRoom() })
   const isFolded = isSheet && sheet.isFolded
   const panel = useRef<HTMLDivElement>(null)
   const airspaceButton = useRef<HTMLButtonElement>(null)
@@ -103,7 +109,7 @@ export default function DrawingScreen({
   const select = (next: Selected | null) => {
     setSelected(next)
     setAskedAt(null)
-    if (next) setAirspaceOpen(false)
+    if (next) { setAirspaceOpen(false); paper.close() }
   }
 
   /** Picked on the map: what can be done with it is in the list, so that comes up. */
@@ -224,6 +230,7 @@ export default function DrawingScreen({
     setMessage(null)
     setNote(null)
     const isChanged = store.edit(change)
+    if (isChanged) paper.steps.drawingStepped()
     if (isChanged && say) setSaid(say)
     return isChanged
   }
@@ -291,11 +298,11 @@ export default function DrawingScreen({
 
   /** One step back or forth. */
   const step = useCallback((direction: 'undo' | 'redo') => {
-    if (!store[direction]()) return
+    if (!paper.steps[direction]()) return
     setMessage(null)
     setNote(null)
     setSaid(latestTexts.current.t(direction === 'undo' ? 'say.undone' : 'say.redone'))
-  }, [store])
+  }, [paper.steps])
   const setAddingTo = (isOn: boolean) => {
     setAdding(isOn)
     setAskedAt(null)
@@ -313,6 +320,7 @@ export default function DrawingScreen({
   /** One step out: what is open over the drawing, then the selection, then adding points. */
   const escape = () => {
     if (askedAt) setAskedAt(null)
+    else if (paper.isOpen) paper.close()
     else if (isAirspaceOpen) closeAirspace()
     else if (change) dropSuggestion()
     else if (selected) select(null)
@@ -462,6 +470,7 @@ export default function DrawingScreen({
           {suggestedOff > 0 && ` ${t('suggest.off', { points: count('off', suggestedOff) })}`}
         </Notice>
       )}
+      <SheetInList paper={paper} />
       {message && (
         // The next step takes the message away, so its button always takes back what it talks about.
         <Notice severity={message.severity} onClose={() => setMessage(null)} isActionLate={message.showsLeg} action={
@@ -495,7 +504,7 @@ export default function DrawingScreen({
           <Tool id={SUGGEST_BUTTON} icon={<AltRouteIcon />} label={t('bar.suggest')} title={t('bar.suggestHint')} disabled={!drawing.legs.length || suggesting !== null || busy !== null} onClick={() => void suggestCourse()} />
           <Tool
             ref={airspaceButton} icon={<AirspaceIcon airspace={airspace} />} label={t('bar.airspace')} isOn={isAirspaceOpen}
-            aria-haspopup="dialog" aria-expanded={isAirspaceOpen} onClick={() => setAirspaceOpen(!isAirspaceOpen)}
+            aria-haspopup="dialog" aria-expanded={isAirspaceOpen} onClick={() => { paper.close(); setAirspaceOpen(!isAirspaceOpen) }}
           />
           <Tool
             icon={<GavelIcon />} label={t('bar.rules')} detail={`: ${rulesName(drawing.rules, t)}`}
@@ -522,6 +531,7 @@ export default function DrawingScreen({
               onMove={move} onInsert={(leg, at) => insertInto(leg, at, false)}
               notices={airspaceNotice ? [airspaceNotice] : []}
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
+              {...(onSheet && paper.onTheMap(() => { setAirspaceOpen(false); select(null) }))}
             />
           </Box>
           <Box inert={busy !== null} data-tour="draw-list" sx={{
@@ -541,8 +551,13 @@ export default function DrawingScreen({
                 <AirspaceChoice airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} onClose={closeAirspace} />
               </Paper>
             )}
+            {paper.isOpen && (
+              <Paper square elevation={0} sx={{ ...PANEL, zIndex: 2 }}>
+                <SheetInDrawing paper={paper} drawing={drawing} corridors={corridorConfig} styleId={styleId} competitionName={competitionName} folder={folder} />
+              </Paper>
+            )}
             {/* It stays under the choice, so that it is where it was when that is closed. */}
-            <Paper ref={panel} inert={isAirspaceOpen} square elevation={0} sx={isSheet ? sheet.contentSx : PANEL}>
+            <Paper ref={panel} inert={isAirspaceOpen || paper.isOpen} square elevation={0} sx={isSheet ? sheet.contentSx : PANEL}>
               <CoursePanel
                 drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? (covered ? 'known' : 'noBorder') : airspace.failure ? 'missing' : 'loading'}
                 showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}

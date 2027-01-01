@@ -100,6 +100,10 @@ interface Props {
   notices: readonly Notice[]
   /** Tools of the map in its corner, such as the choice of the base map. */
   tools?: ReactNode
+  /** What else is drawn in the map, under the course, and can be dragged like its points; the map sheet. */
+  inMap?: (tools: ReturnType<typeof useEdgePanDrag> & { map: ReturnType<MapRef['getMap']> }) => ReactNode
+  /** What else lies over the map and places itself there. */
+  onMap?: ReactNode
 }
 
 /**
@@ -110,7 +114,7 @@ interface Props {
  */
 export function CourseMap({
   ref, drawing, selectedLeg, selectedPoint, offered, hinted, moves, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, mapStyleId, adding, aiming, onAiming,
-  onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools,
+  onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools, inMap, onMap,
 }: Props) {
   const { t } = useTexts()
   const mapRef = useRef<MapRef | null>(null)
@@ -290,6 +294,7 @@ export function CourseMap({
         </Source>
         {map && <AirspaceLayers areas={airspace} crossed={crossed} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} />}
 
+        {map && inMap?.({ map: map.getMap(), ...drag })}
         {map && <MouseHints map={map.getMap()} drawing={drawing} adding={adding} insertAt={insertAt} {...drag} onPickLeg={onPickLeg} onInsert={onInsert} />}
         {insertAt && (
           <InsertPlus id="insert" at={insertAt} title={t('map.insertHere')} {...drag} onClick={() => onInsert(selectedLeg, insertAt)} onInsert={(at) => onInsert(selectedLeg, at)} />
@@ -334,6 +339,7 @@ export function CourseMap({
         [TINY_MAP]: { right: 4, '& .MuiButton-root': { px: '3px', minWidth: 20, fontSize: 11.5, [TOUCH]: { minWidth: FINGER_PX } }, '& .MuiButton-startIcon': { ml: 0, mr: '3px', '& > svg': { fontSize: 16 } } },
       }}>{tools}</Box>}
 
+      {onMap}
       <Crosshair isVisible={aiming} onTouch={adding || selectedPoint !== null} />
       {adding && (
         <Button
