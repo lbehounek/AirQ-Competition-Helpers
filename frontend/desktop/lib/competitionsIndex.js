@@ -93,6 +93,19 @@ const isUntouchedCorridorsSession = (raw) => {
     && CORRIDORS_CONTENT_LISTS.every((key) => isEmptyList(session[key]));
 };
 
+/** Variants of the course, next to the session of the map. */
+const VARIANTS_FILE = 'variants.json';
+
+/**
+ * Does the content of that file hold a variant? Deleting the last one leaves an
+ * empty list there. Anything unexpected counts as variants, because it may be
+ * damaged work of the user.
+ */
+const hasVariants = (raw) => {
+  const variants = asRecord(raw)?.variants;
+  return !(Array.isArray(variants) && variants.length === 0);
+};
+
 /**
  * Build one index entry from a competition's own folder.
  *
@@ -108,15 +121,19 @@ function describeCompetition(competitionsDir, id, hint, now) {
   const sessionRead = readJsonFileResult(path.join(dir, 'session.json'));
   const corridorsDir = path.join(dir, 'corridors');
   const corridorsRead = readJsonFileResult(path.join(corridorsDir, 'session.json'));
+  // Content whatever the map looks like: the user may have saved a variant and then
+  // cleared the map, or the session may be lost.
+  const variantsRead = readJsonFileResult(path.join(corridorsDir, VARIANTS_FILE));
+  const withVariants = variantsRead.status === 'unreadable' || (variantsRead.status === 'ok' && hasVariants(variantsRead.data));
   // Any other file there is content: the original KML, or the copy kept of a
   // damaged map.
   const corridorsUntouched = corridorsRead.status === 'ok'
     && isUntouchedCorridorsSession(corridorsRead.data)
-    && fs.readdirSync(corridorsDir).every((name) => name === 'session.json');
+    && fs.readdirSync(corridorsDir).every((name) => name === 'session.json' || name === VARIANTS_FILE);
 
   // An UNREADABLE session still counts as content: the photos next to it are the
   // user's data, and hiding the competition would hide them.
-  if (sessionRead.status === 'missing' && (corridorsRead.status === 'missing' || corridorsUntouched)) {
+  if (sessionRead.status === 'missing' && !withVariants && (corridorsRead.status === 'missing' || corridorsUntouched)) {
     const photosDir = path.join(dir, 'photos');
     if (!fs.existsSync(photosDir) || fs.readdirSync(photosDir).length === 0) return null;
   }

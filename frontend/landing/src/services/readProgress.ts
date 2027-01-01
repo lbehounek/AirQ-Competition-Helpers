@@ -1,3 +1,4 @@
+import { hasVariants, VARIANTS_FILE } from '@airq/competitions'
 import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage'
 import { editorProgress, isEmptyCompetition, mapProgress, type EditorProgress, type MapProgress } from './progress'
 
@@ -7,7 +8,7 @@ export interface CompetitionProgress {
   editor: EditorProgress | null
   /** Small pictures of the first photos on the sheets, as many as could be read. */
   thumbs: Blob[]
-  /** Known to hold neither a route nor a photo; false also when that is not certain. */
+  /** Known to hold neither a route, nor a variant of one, nor a photo; false also when that is not certain. */
   isEmpty: boolean
 }
 
@@ -23,14 +24,14 @@ export async function readProgress(
   id: string,
 ): Promise<CompetitionProgress> {
   const folder = (parent: DirectoryHandle, name: string) => storage.getDirectoryHandle(parent, name, { create: false })
-  /** `missing` is a competition in which that app was not opened yet, hence `{}`. */
-  const read = async (path: string[]): Promise<unknown> => {
+  /** `missing` is a competition in which that app was not opened yet, hence `{}`. Null: could not be read. */
+  const read = async (path: string[], file = 'session.json', ifMissing: unknown = {}): Promise<unknown> => {
     try {
       const dir = await path.reduce(async (parent, name) => folder(await parent, name), folder(competitionsDir, id))
-      const result = await storage.readJSONResult<unknown>(dir, 'session.json')
-      return result.status === 'ok' ? result.data : result.status === 'missing' ? {} : null
+      const result = await storage.readJSONResult<unknown>(dir, file)
+      return result.status === 'ok' ? result.data : result.status === 'missing' ? ifMissing : null
     } catch (e) {
-      return (e as { name?: string } | null)?.name === 'NotFoundError' ? {} : null
+      return (e as { name?: string } | null)?.name === 'NotFoundError' ? ifMissing : null
     }
   }
   /** The small pictures the apps have already made; photos without one are skipped. */
@@ -47,10 +48,13 @@ export async function readProgress(
 
   const [mapSession, editorSession] = await Promise.all([read(['corridors']), read([])])
   const editor = editorProgress(editorSession)
+  // Read only when nothing else says that there is work: drawings are large.
+  const isEmpty = isEmptyCompetition(mapSession, editorSession)
+    && !hasVariants(await read(['corridors'], VARIANTS_FILE, { variants: [] }))
   return {
     map: mapProgress(mapSession),
     editor,
     thumbs: await readThumbs(editor?.photoIds ?? []),
-    isEmpty: isEmptyCompetition(mapSession, editorSession),
+    isEmpty,
   }
 }

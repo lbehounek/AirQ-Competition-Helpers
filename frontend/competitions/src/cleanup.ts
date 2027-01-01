@@ -6,6 +6,7 @@
 
 import type { CleanupCandidate, CleanupOutcome, CompetitionMetadata, CompetitionsIndex } from './types';
 import type { JsonReadResult } from './indexStore';
+import { laterOf, VARIANTS_FILE, variantsChangedMs } from './corridorsContent';
 import { MAX_AGE_DAYS, MAX_COMPETITIONS } from './constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -88,8 +89,8 @@ export interface CompetitionReader<Dir> {
  * Correct one index entry with what is really on disk.
  *
  * The index alone would mislead a delete dialog twice: Map Corridors saves the
- * route to `corridors/session.json` without touching the index, so a route
- * edited yesterday can look untouched for months; and `photoCount` covers only
+ * route to `corridors/session.json` and its variants to `variants.json` beside
+ * it without touching the index, so a route edited yesterday can look untouched for months; and `photoCount` covers only
  * the photos placed in the editor grid, so a competition full of map photos
  * can read "0 photos". Anything that cannot be read keeps the index value (a
  * competition that was never opened in Map Corridors has no such folder), and
@@ -107,7 +108,7 @@ export async function withFactsFromDisk<Dir>(
 }
 
 /**
- * `withFactsFromDisk`, and `isDated`: false when the map is there and could not be read, so
+ * `withFactsFromDisk`, and `isDated`: false when the map or the variants are there and could not be read, so
  * the last change may be newer than the one given. A swap of the file by another tab is
  * enough for that, and the competition being worked on would be offered for deletion with
  * the old date of the list (2026-12-31).
@@ -127,10 +128,15 @@ async function readFacts<Dir>(
   let routeChangedAt = NaN;
   let isDated = true;
   try {
-    const route = await storage.readJSONResult<{ updatedAt?: unknown } | null>(await openSubdir('corridors'), 'session.json');
-    if (route.status === 'ok') routeChangedAt = Date.parse(String(route.data?.updatedAt));
+    const corridors = await openSubdir('corridors');
+    const route = await storage.readJSONResult<{ updatedAt?: unknown } | null>(corridors, 'session.json');
+    const variants = await storage.readJSONResult<unknown>(corridors, VARIANTS_FILE);
+    routeChangedAt = laterOf(
+      route.status === 'ok' ? Date.parse(String(route.data?.updatedAt)) : NaN,
+      variants.status === 'ok' ? variantsChangedMs(variants.data) : NaN,
+    );
     // A file with just `null` tells no more than a damaged one; Windows sees it the same way.
-    isDated = route.status === 'missing' || (route.status === 'ok' && route.data !== null);
+    isDated = [route, variants].every((read) => read.status === 'missing' || (read.status === 'ok' && read.data !== null));
   } catch (e) {
     // Without the folder the competition was never opened on the map.
     isDated = (e as { name?: string } | null)?.name === 'NotFoundError';

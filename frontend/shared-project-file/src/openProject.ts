@@ -6,7 +6,7 @@
  */
 import { countPhotosOnSheets, createMetadata, type CompetitionMetadata } from '@airq/competitions';
 import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
-import { isLockBusy, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
+import { isLockBusy, isOutOfSpace, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
 import type { CheckedProject } from './checkProject';
 import { editorSessionFromDocument, emptyEditorDocument } from './editorDocument';
@@ -27,6 +27,7 @@ import {
   type ProjectList,
   type ProjectLocks,
 } from './places';
+import { storedVariants, VARIANTS_FILE } from './variants';
 import { canReadEntry, zipEntryBlob } from './zipReader';
 
 export interface OpenProjectOptions {
@@ -71,10 +72,6 @@ export type OpenProjectResult =
 
 /** Says that another tab is in the way, and nothing for any other failure. */
 const busyIfLocked = (error: unknown): { busy?: true } => (isLockBusy(error) ? { busy: true } : {});
-
-/** Full disk. Through the bridge of Electron only the text of the error arrives. */
-const isOutOfSpace = (error: unknown): boolean =>
-  (error as { name?: string } | null)?.name === 'QuotaExceededError' || /ENOSPC|QuotaExceeded/.test(messageOf(error));
 
 /**
  * The file has been overwritten, moved or deleted since it was checked. An error of our
@@ -132,8 +129,10 @@ async function writeFiles(
   }
   stopIfCancelled(signal);
 
-  if (content.map) {
-    const mapDir = await storage.getDirectoryHandle(dir, CORRIDORS_DIR, { create: true });
+  const hasVariants = content.variants.variants.length > 0;
+  const mapDir = content.map || hasVariants ? await storage.getDirectoryHandle(dir, CORRIDORS_DIR, { create: true }) : null;
+  if (mapDir && hasVariants) await storage.writeJSON(mapDir, VARIANTS_FILE, storedVariants(content.variants));
+  if (mapDir && content.map) {
     if (content.route !== null) await storage.writeJSON(mapDir, ORIGINAL_KML_FILE, { text: content.route });
     await storage.writeJSON(mapDir, SESSION_FILE, mapSessionFromDocument(content.map, { competitionId, now }));
     if (content.map.handedOver) await storage.writeJSON(dir, MAP_PICKS_FILENAME, mapPicksFromDocument(content.map, now));

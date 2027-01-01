@@ -100,6 +100,17 @@ const FIXTURES = {
     'competitions/comp-new/corridors/session.json': untouchedMap(),
     'competitions/comp-new/session.json': session({ sets: {} }),
   },
+  // 2027-01-01: variants are saved work, also where the map was cleared or its session is lost.
+  'variants of a course': {
+    'competitions/comp-only/corridors/variants.json': { version: 1, open: null, variants: [{ id: 'v' }] },
+    'competitions/comp-cleared/corridors/session.json': untouchedMap(),
+    'competitions/comp-cleared/corridors/variants.json': { version: 1, open: null, variants: [{ id: 'v' }] },
+    'competitions/comp-torn/corridors/session.json': untouchedMap(),
+    'competitions/comp-torn/corridors/variants.json': '{"half',
+    'competitions/comp-empty/corridors/session.json': untouchedMap(),
+    'competitions/comp-empty/corridors/variants.json': { version: 1, open: null, variants: [] },
+    'competitions/comp-none/corridors/variants.json': { version: 1, open: null, variants: [] },
+  },
   'folders without content': {
     [`competitions/${A}/`]: null, [`competitions/${B}/photos/`]: null,
     'competitions/comp-photos-only/photos/p1.jpg': 'JPEG',
@@ -132,6 +143,7 @@ const EXPECTED_IDS = {
   'a damaged note about opened competitions': ['comp-half'],
   // Regression, 2026-12-23: a deleted competition came back named by its raw id.
   'folders that Map Corridors created again after a delete': [],
+  'variants of a course': ['comp-cleared', 'comp-only', 'comp-torn'],
   'a map session next to other content': [
     'comp-copy', 'comp-ground', 'comp-half', 'comp-list', 'comp-new', 'comp-odd', 'comp-photo', 'comp-tray',
   ],

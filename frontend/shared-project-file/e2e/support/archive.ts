@@ -28,6 +28,8 @@ export function savedBy(platform: 'web' | 'windows'): string {
 export function handOver(platform: 'web' | 'windows', file: string): void {
   if (exchange) fs.copyFileSync(file, path.join(exchange, `${platform}.zip`));
 }
+/** A competition with two variants of its course, in format 3. */
+export const WITH_VARIANTS = fixture('format-3.zip');
 export const SAMPLE_NAME = 'Rallye „Žďár“ 1/2 "finále"';
 
 export interface Archive {
@@ -37,6 +39,8 @@ export interface Archive {
   editor: { layoutMode?: string; sets: Record<'set1' | 'set2', { title: string; photos: unknown[] }> };
   map: unknown;
   route: string | null;
+  /** Variants of the course; null without any. */
+  variants: unknown;
   /** Checksum of every photo by its path. */
   photos: Record<string, string>;
 }
@@ -58,6 +62,7 @@ export async function readArchive(file: string | Buffer): Promise<Archive> {
     editor: json('editor.json'),
     map: json('map.json'),
     route: contents.get('route/original.kml')?.toString('utf8') ?? null,
+    variants: contents.has('variants.json') ? json('variants.json') : null,
     photos: Object.fromEntries(photos.map(([entry, bytes]) => [entry, createHash('sha256').update(bytes).digest('hex')]).sort()),
   };
 }
