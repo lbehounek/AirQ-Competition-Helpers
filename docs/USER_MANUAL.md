@@ -174,8 +174,12 @@ You can also drag the point to the road yourself; zoom in for that.
 - **Airspace** is on the map from the start. The button chooses what the map shows;
   **prohibited, restricted and danger areas are always shown** and cannot be switched off. While you
   are not adding points, a click on airspace lists all of it at that place, with the heights.
-  Airspace is an outline with a light band inside. Only the areas the course crosses or the mouse
-  is over are filled with a pattern, and **prohibited areas always**. Legs are checked against all
+  Airspace is an outline with a soft band on its inner side, and nothing covers the map under
+  it. Each kind has a line of its own, shown in the choice: full and thick for prohibited,
+  restricted and danger areas, full and thin for controlled ones, long dashes for temporary ones,
+  dots for airfields, and a dash and a dot for parachuting and paragliding. Only **prohibited
+  areas are filled**, lightly in red with a sparse hatching. The areas the course crosses or the
+  mouse is over have a stronger outline and a bolder name. Legs are checked against all
   of it: each leg says how many areas it crosses, with the icon of the most serious kind and with
   the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so.
   **The data cover only Czechia,** and only airspace that begins below 5,000 ft or FL 50. A leg that

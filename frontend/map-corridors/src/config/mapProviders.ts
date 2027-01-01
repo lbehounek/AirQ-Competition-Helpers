@@ -1,6 +1,6 @@
 /**
  * Map provider abstraction — supports multiple tile styles from several
- * providers. Ported from the sibling AirQ-Sports repo.
+ * providers.
  *
  * Tokens are set at runtime via `setProviderToken()`. Styles whose required
  * token is missing are filtered out by `getAvailableStyles()`, so the UI

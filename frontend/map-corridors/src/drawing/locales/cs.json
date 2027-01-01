@@ -193,7 +193,7 @@
   "airspace.inactive": "neaktivní {{from}} – {{to}}",
   "airspace.prohibited": "zákaz vletu",
   "airspace.loading": "Načítám letecké prostory…",
-  "airspace.onlyMap": "Výběr mění jen mapu, úseky se kontrolují proti všem prostorům. Vzorkem mapa vyplní zakázané prostory a ty, kterými trať prochází.",
+  "airspace.onlyMap": "Výběr mění jen mapu, úseky se kontrolují proti všem prostorům. Vyplněné jsou jen zakázané prostory. Ty, kterými trať prochází, mají silnější obrys a tučné jméno.",
   "airspace.onlyPlanning": "Jen pro přípravu trati. Před letem platí AIP a NOTAM.",
   "airspace.source": "Zdroj: openAIP, licence CC BY-NC 4.0",
   "find.button": "Najít letiště",
