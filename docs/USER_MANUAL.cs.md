@@ -160,8 +160,12 @@ Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 - **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže;
   **zakázané, omezené a nebezpečné ukazuje vždy** a vypnout je nejde. Když
   zrovna nepřidáváte body, kliknutí na prostor v mapě vypíše všechny, které na tom místě jsou,
-  i s výškami. Prostor má v mapě obrys se světlým pruhem uvnitř. Vzorkem jsou vyplněné jen ty,
-  kterými trať prochází nebo na které ukážete myší, a **zakázané prostory vždy**. Úseky se
+  i s výškami. Prostor má v mapě obrys s jemným pruhem na vnitřní straně a mapu pod sebou
+  ničím nezakrývá. Každý druh má svou čáru, stejnou jako ve výběru: plnou silnou zakázané,
+  omezené a nebezpečné, plnou tenkou řízené, dlouhé čárky dočasné, tečky letiště a čárku
+  s tečkou seskoky a paragliding. Vyplněné jsou jen **zakázané prostory**, světle červeně
+  s řídkým šrafováním. Prostory, kterými trať prochází nebo na které ukážete myší, mají
+  silnější obrys a tučnější jméno. Úseky se
   kontrolují proti všem: u úseku stojí jejich počet s ikonou nejzávažnějšího a zakázané jménem,
   celý seznam s výškami uvidíte po kliknutí na úsek. Dokud se prostory nenačtou, aplikace
   to píše. **Data jsou jen pro Česko** a jen o prostorech, které začínají pod 5 000 ft nebo

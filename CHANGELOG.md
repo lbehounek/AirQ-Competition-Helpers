@@ -133,8 +133,12 @@ new desktop release.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
-  Areas are outlined, and only prohibited ones and those the course crosses are filled, so the
-  map under them can be read; each area has its name on the screen once.
+  An area is an outline with a soft band on its inner side, and each kind has a line of its own
+  (full, dashed, dotted), so the kinds can be told apart without colour. Nothing is filled but
+  the prohibited areas, lightly and with a sparse hatching. The areas the course crosses or the
+  mouse is over have a stronger outline and a bolder name. The towns and roads under them stay
+  readable also where several areas lie over each other; each area has its name on the screen
+  once. The legend in the choice of kinds shows the same lines as the map.
   In the drawing a click on airspace lists all of it at that place, and the choice of kinds
   lies over the list and never over the map.
   **The data hold only Czechia, and only airspace that begins below 5,000 ft or FL 50.** A leg that
