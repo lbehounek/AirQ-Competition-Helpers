@@ -103,11 +103,13 @@ export function PhotoMarkerPopup(props: PhotoMarkerPopupProps) {
                 key={text} size="small" variant={isChosen ? 'contained' : 'outlined'} aria-pressed={isChosen} startIcon={icon}
                 onClick={kind === null ? props.onSkip : choose[kind]}
                 sx={{
-                  justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, minHeight: 40, px: 1, py: 0.25, fontSize: 13, lineHeight: 1.2, boxShadow: 'none',
-                  // The gradient of the theme would hide the colour of the kind.
+                  justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, minHeight: 40, px: 0.75, py: 0.25, fontSize: 13, lineHeight: 1.2, boxShadow: 'none',
+                  // In the window beside a pin the words have little room.
+                  '& .MuiButton-startIcon': { ml: 0, mr: 0.5, ...(!isChosen && { color }) },
                   ...(isChosen
-                    ? { background: color, color: '#fff', borderColor: color, '&:hover': { background: color, filter: 'brightness(0.92)' } }
-                    : { color: 'text.primary', borderColor: 'grey.400', '& .MuiButton-startIcon': { color }, '&:hover': { borderColor: color, bgcolor: 'grey.50' } }),
+                    // Twice the class: with it once, the gradient of the theme wins over the colour of the kind.
+                    ? { '&&': { background: color, color: '#fff', borderColor: color }, '&&:hover': { background: color, filter: 'brightness(0.92)' } }
+                    : { color: 'text.primary', borderColor: 'grey.400', '&:hover': { borderColor: color, bgcolor: 'grey.50' } }),
                   [TOUCH]: { minHeight: 48 },
                 }}
               >
