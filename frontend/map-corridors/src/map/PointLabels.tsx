@@ -3,14 +3,8 @@ import type { GeoJSON } from 'geojson'
 import type { MapRef } from 'react-map-gl/mapbox'
 import type { Place } from './bounds'
 import { watchCovers } from './mapRoom'
-import { PointMarkers, type NamedPoint } from './points/PointMarkers'
-
-/** The points of the course in their order, from the layer that the print has too. */
-export function namedPointsOf(data: GeoJSON): NamedPoint[] {
-  if (data.type !== 'FeatureCollection') return []
-  return data.features.flatMap(({ geometry, properties }, i) => geometry?.type === 'Point' && properties?.name
-    ? [{ id: `${i} ${properties.name}`, name: String(properties.name), at: [geometry.coordinates[0], geometry.coordinates[1]] as const }] : [])
-}
+import { namedPointsOf } from './points/namedPoints'
+import { PointMarkers } from './points/PointMarkers'
 
 /**
  * The points of the course on the screen, drawn the same way as while drawing it: a dot at the

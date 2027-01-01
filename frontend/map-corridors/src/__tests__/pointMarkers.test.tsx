@@ -2,7 +2,7 @@
 
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { namedPointsOf } from '../map/PointLabels'
+import { namedPointsOf } from '../map/points/namedPoints'
 import { boxesOverMap } from '../map/points/overMap'
 import { PointMarkers } from '../map/points/PointMarkers'
 
