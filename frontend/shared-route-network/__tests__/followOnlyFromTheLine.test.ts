@@ -195,16 +195,16 @@ describe('a combined way is no patchwork (2027-01-01)', () => {
 describe('a way is the same whatever was loaded before (2027-01-01)', () => {
   // The search was not bounded, the loaded data were: a leg without a way got one of 52 km
   // after the tiles of its neighbourhood had been loaded for another leg.
-  it('and does not use lines beyond the 8 km around the leg', () => {
+  it('and does not use lines beyond the room around the leg', () => {
     const near = [edge(0, '', 0, 0, 3000, 0), edge(0, '', 37_000, 0, 40_000, 0)]
-    // 10 km to the north the two pieces are joined.
-    const far = [edge(0, '', 0, 0, 0, 9000), edge(0, '', 0, 9000, 40_000, 9000), edge(0, '', 40_000, 9000, 40_000, 0)]
+    // The leg is 28.7 km, so its room is 14.4 km. 16.7 km to the north the two pieces are joined.
+    const far = [edge(0, '', 0, 0, 0, 15_000), edge(0, '', 0, 15_000, 40_000, 15_000), edge(0, '', 40_000, 15_000, 40_000, 0)]
     const fresh = wayAlong({ water: network(...near) }, 'water', at(0, 0), at(40_000, 0))
     expect(wayAlong({ water: network(...near, ...far) }, 'water', at(0, 0), at(40_000, 0))).toEqual(fresh)
     expect(wayAlong({ water: network(...far, ...near) }, 'water', at(0, 0), at(40_000, 0))).toEqual(fresh)
     expect(fresh).toBeNull()
-    // Within the 8 km it is a way.
-    const around = [edge(0, '', 0, 0, 0, 6000), edge(0, '', 0, 6000, 40_000, 6000), edge(0, '', 40_000, 6000, 40_000, 0)]
+    // Within the room it is a way.
+    const around = [edge(0, '', 0, 0, 0, 10_000), edge(0, '', 0, 10_000, 40_000, 10_000), edge(0, '', 40_000, 10_000, 40_000, 0)]
     expect(wayAlong({ water: network(...near, ...around) }, 'water', at(0, 0), at(40_000, 0))).not.toBeNull()
   })
 })
