@@ -84,9 +84,14 @@ export function watchCovers(container: HTMLElement, onChange: () => void, onCred
   const isFolding = creditsFolding()
   // Every one is asked, because each has to remember its size.
   const sizes = new ResizeObserver((entries) => (entries.filter((entry) => !isFolding(entry)).length > 0 ? onChange : onCreditsFolded)())
+  let watched = new Set<Element>()
   const observeAll = () => {
-    sizes.disconnect()
-    area.querySelectorAll(`[${COVER}]`).forEach((element) => sizes.observe(element))
+    // Only those that came or went: a browser reports the size of each element it starts to observe,
+    // so with all of them anew every change in the sheet of a phone looked like a change of the covers.
+    const covers = new Set(area.querySelectorAll(`[${COVER}]`))
+    watched.forEach((element) => { if (!covers.has(element)) sizes.unobserve(element) })
+    covers.forEach((element) => { if (!watched.has(element)) sizes.observe(element) })
+    watched = covers
     // Observing an element again changes nothing.
     levels().forEach((level) => comings.observe(level, { childList: true }))
   }

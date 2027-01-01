@@ -115,7 +115,11 @@ describe('the logo and the credits of a map', () => {
   // 2027-01-01: the list of photos was hidden and shown again, and the course stayed under it.
   it('tell of a cover that comes inside an element over the map, also when that element came later', async () => {
     const observed: Element[] = [], onChange = vi.fn()
-    vi.stubGlobal('ResizeObserver', class { observe(one: Element) { observed.push(one) } disconnect() { observed.length = 0 } })
+    vi.stubGlobal('ResizeObserver', class {
+      observe(one: Element) { observed.push(one) }
+      unobserve(one: Element) { observed.splice(observed.indexOf(one), 1) }
+      disconnect() { observed.length = 0 }
+    })
     const area = document.createElement('div'), map = document.createElement('div'), level = document.createElement('div'), list = document.createElement('div')
     area.setAttribute(MAP_AREA, '')
     area.append(map)
@@ -140,6 +144,27 @@ describe('the logo and the credits of a map', () => {
     Object.entries(mapLevel()).forEach(([name, value]) => level.setAttribute(name, value))
     list.remove()
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(4))
+    stop()
+    vi.unstubAllGlobals()
+  })
+  // 2027-01-01: a browser reports every element it starts to observe, and all were observed anew each time.
+  it('do not tell of the buttons over the map when the list comes into the sheet of a phone', async () => {
+    const onChange = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      tell: (entries: object[]) => void
+      constructor(onSize: (entries: object[]) => void) { this.tell = onSize }
+      observe(target: Element) { queueMicrotask(() => this.tell([{ target, contentRect: { width: 100, height: 40 } }])) }
+      unobserve() {}
+      disconnect() {}
+    })
+    const map = mapWith(['top-left', rect(12, 12, 120, 56)]), sheet = document.createElement('div')
+    Object.entries(mapLevel(true)).forEach(([name, value]) => sheet.setAttribute(name, value))
+    map.append(sheet)
+    const stop = watchCovers(map, onChange)
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    sheet.append(document.createElement('div'))
+    await new Promise((done) => setTimeout(done, 20))
+    expect(onChange).toHaveBeenCalledTimes(1)
     stop()
     vi.unstubAllGlobals()
   })
