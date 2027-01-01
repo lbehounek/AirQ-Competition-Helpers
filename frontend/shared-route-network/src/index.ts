@@ -19,7 +19,7 @@ export {
 
 // Ways for one leg, and which of them to take.
 export { routeAlong, straightLeg, type Leg } from './routeAlong.ts'
-export { SEARCH_MARGIN_KM } from './ends.ts'
+export { SEARCH_MARGIN_KM, searchMarginKm } from './ends.ts'
 export { combine } from './combine.ts'
 export { distanceM } from './distance.ts'
 export { legOptions, measureLeg, offeredWays, SEARCHED, wayAlong, type LegOption } from './legOptions.ts'

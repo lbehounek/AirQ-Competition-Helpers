@@ -1,5 +1,5 @@
 import { MIX_PARTS as PARTS, mixKind, type Layer } from './classes.ts'
-import { boxAround, isInside, SEARCH_MARGIN_KM } from './ends.ts'
+import { boxAround, isInside, searchMarginKm } from './ends.ts'
 import { Network, type LngLat } from './network.ts'
 import type { TileEdge } from './tile.ts'
 
@@ -16,7 +16,7 @@ interface CombinedLine { part: number; kind: number; numbers: string; points: In
  * both lines are cut at every crossing. An edge keeps its class and its road numbers
  * (`mixKind`), so the rules of each kind of line hold in the combination as well.
  *
- * Only lines with both ends within SEARCH_MARGIN_KM of the leg are taken, as in the search
+ * Only lines with both ends within the room of the search (`searchMarginKm`) are taken, as in the search
  * itself (routeAlong.ts). Those are loaded for every search of this leg; a line from farther
  * away is there only when something else asked for its tile before, and the same leg has to
  * get the same way each time. Both ends and not the first one, which is an accident of the map.
@@ -24,7 +24,7 @@ interface CombinedLine { part: number; kind: number; numbers: string; points: In
 export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat, to: LngLat, marginKm: number): Network {
   // The same rectangle whichever of the two points comes first.
   const { west, south, east, north } = boxAround(from, to, marginKm)
-  const loaded = boxAround(from, to, SEARCH_MARGIN_KM)
+  const loaded = boxAround(from, to, searchMarginKm(from, to))
   const lines: CombinedLine[] = []
   PARTS.forEach(({ layer, kinds }, part) => {
     const network = networks[layer]

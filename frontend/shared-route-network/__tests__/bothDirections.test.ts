@@ -34,12 +34,16 @@ describe('the way back is the same way (2027-01-01)', () => {
   })
   // A fork near the first point was not judged (too little of the way behind it), the same fork
   // near the last point was. (Power 49.11289,16.70000 -> 49.06204,16.29377.) Now a fork counts
-  // by its distance to both points. A guard: on so simple a track the code before agreed too.
+  // by its distance to both points.
   it.each([[30, 'is offered'], [80, 'is not offered']])('a way that turns back at a fork %i m from one of its points %s, whichever point it is', (metres, _what) => {
-    // A branch leaves the track backwards, at 160 degrees, and the point lies on the track just before it.
-    const tracks = network(edge(0, 0, 0, 5000, 0), edge(0, 5000, 0, 9000, 0), edge(0, 5000, 0, 1000, 1000, -5000, 9000))
-    const near = at(5000 - metres / 0.7177, 0), far = at(-5000, 9000)
-    const [there, back] = bothWays({ rail: tracks }, 'rail', near, far)
+    // A branch leaves the track straight on, and within 100 m it has curled round to run back: 136 degrees.
+    // It never comes within 25 m of the point, which lies on the track just before the fork.
+    const east = (m: number) => Math.round(5000 + m / 0.7177), north = (m: number) => Math.round(m / 1.11195)
+    const tracks = network(
+      edge(0, 0, 0, 5000, 0), edge(0, 5000, 0, 9000, 0),
+      edge(0, 5000, 0, east(30), north(15), east(-60), north(40), -5000, 9000),
+    )
+    const [there, back] = bothWays({ rail: tracks }, 'rail', at(east(-metres), 0), at(-5000, 9000))
     expect(back).toEqual(there)
     expect(there !== null).toBe(metres < 50)
   })

@@ -1,5 +1,5 @@
 import { lineKind, type Layer } from './classes.ts'
-import { boxAround, isInside, jointsAt, numbersAt, SEARCH_MARGIN_KM, type Box, type Joint } from './ends.ts'
+import { boxAround, isInside, jointsAt, numbersAt, searchMarginKm, type Box, type Joint } from './ends.ts'
 import { Heap } from './heap.ts'
 import { placeKey, toLngLat, type LngLat, type Network } from './network.ts'
 import { rulesOf, type Rules } from './rules.ts'
@@ -49,7 +49,7 @@ export function findWay(network: Network, along: Layer | 'mix', from: LngLat, to
     const found = findWay(network, along, to, from, limits)
     return found && { ...found, points: [...found.points].reverse() }
   }
-  const { marginKm = SEARCH_MARGIN_KM, maxTurnDeg = null } = limits
+  const { marginKm = searchMarginKm(from, to), maxTurnDeg = null } = limits
   const box = boxAround(from, to, marginKm)
   const starts = jointsAt(network, along, from, box), ends = jointsAt(network, along, to, box)
   if (!starts.length || !ends.length) return null
@@ -63,7 +63,7 @@ export function findWay(network: Network, along: Layer | 'mix', from: LngLat, to
 export const isEastOf = (one: LngLat, other: LngLat): boolean => one[0] > other[0] || (one[0] === other[0] && one[1] > other[1])
 
 /** `findWay` as a plain leg. */
-export function routeAlong(network: Network, along: Layer | 'mix', from: LngLat, to: LngLat, marginKm = SEARCH_MARGIN_KM): Leg | null {
+export function routeAlong(network: Network, along: Layer | 'mix', from: LngLat, to: LngLat, marginKm = searchMarginKm(from, to)): Leg | null {
   const found = findWay(network, along, from, to, { marginKm })
   return found && { points: found.points }
 }
@@ -280,6 +280,16 @@ function between(network: Network, start: Joint, end: Joint): number[] {
   return first === start.snap ? part : reversed(part)
 }
 
+/** The end of a followed line, backwards from its last place as x, y, x, y…: at least HEADING_M of it, or all there is. */
+function lastStretch(network: Network, followed: readonly number[]): number[] {
+  const back = [followed[followed.length - 2], followed[followed.length - 1]]
+  for (let i = followed.length - 4, lengthM = 0; i >= 0 && lengthM < HEADING_M; i -= 2) {
+    lengthM += network.metres(followed[i], followed[i + 1], followed[i + 2], followed[i + 3])
+    back.push(followed[i], followed[i + 1])
+  }
+  return back
+}
+
 /**
  * Whether place `i` of a followed line is there only because a long edge was cut in it
  * (cut.ts): the cut added it, and the line goes straight through. A cut where the way turns
@@ -321,8 +331,10 @@ function drawnLine(network: Network, along: Layer | 'mix', from: LngLat, to: Lng
   let turnDeg = 0
   pieces.forEach(({ places, edge, node }, i) => {
     for (let k = 0; k < places.length; k += 2) followed.push(places[k], places[k + 1])
+    if (node === undefined) return
+    const next = pieces[i + 1], back = lastStretch(network, followed)
     // The same measure the search itself uses when it is told not to turn.
-    if (node !== undefined && isFork(network, along, [from, to], edge, node, pieces[i + 1].edge)) turnDeg = Math.max(turnDeg, turnAt(network, reversed(followed), pieces[i + 1].places))
+    if (isFork(network, along, [from, to], edge, node, next.edge)) turnDeg = Math.max(turnDeg, turnAt(network, back, next.places))
   })
   const count = followed.length / 2
   // How far along the followed line each place is.
