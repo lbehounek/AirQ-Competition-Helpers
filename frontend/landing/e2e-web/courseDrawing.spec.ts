@@ -128,6 +128,7 @@ for (const width of [390, 320]) {
     await button(page.getByTestId('empty-map'), 'Nakreslit trať').click()
     await expect(map(page).locator('canvas')).toBeVisible()
     for (const [x, y] of [[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]) await clickMap(page, x, y)
+    await page.getByTestId('sheet-handle').click()
     await expect(row(page, 'TP 1 → FP')).toBeVisible()
     expect(await overflow(page)).toBe(0)
     await button(page, 'Použít trať').click()
@@ -218,7 +219,8 @@ test('the question before a change names every photo that will leave the corrido
   }
 })
 
-for (const [width, height] of [[320, 568], [568, 320], [390, 700]]) {
+// From 420 px of height the map has room for whole messages; on a phone it got there when the list folded.
+for (const [width, height] of [[320, 568], [568, 320], [390, 620]]) {
   test(`leaves the map in view beside its messages at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
     await prepare(context, baseURL!)
     await context.route(/arcgisonline\.com|api\.mapy\.com/, (route) => route.abort())
