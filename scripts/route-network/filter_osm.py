@@ -17,6 +17,8 @@ FOLLOWED = [
     ('railway', 'rail'), ('railway', 'narrow_gauge'),
     ('waterway', 'river'), ('waterway', 'stream'), ('waterway', 'canal'),
     ('power', 'line'),
+    # Not a line: its outline says which power lines meet there, see `power_links`.
+    ('power', 'substation'),
 ]
 
 
