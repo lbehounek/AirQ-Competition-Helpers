@@ -7,7 +7,7 @@ import { act, cleanup, configure, fireEvent, screen } from '@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { answerSearch, insertPoint, keepAllStraight, openSearches, settled, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
 import type { DrawingModeProps } from '..'
-import { moveFor, moveOnto } from '../ontoLine'
+import { moveOnto, stepsFor } from '../ontoLine'
 
 const latest: { drawing?: DrawingModeProps } = {}
 vi.mock('..', () => ({ DrawingMode: (props: DrawingModeProps) => { latest.drawing = props; return <div data-testid="drawing" /> } }))
@@ -51,7 +51,7 @@ it('the question before the change says what points moved onto a road do to corr
   await openDrawing()
 
   const near = { from: [{ along: 'road', distanceM: 300, at: north(A, 300) }], to: [{ along: 'road', distanceM: 800, at: north(B, 800) }] } as const
-  const waiting = moveOnto(latest.drawing!.initial, moveFor(latest.drawing!.initial, 0, near, 'road')!)
+  const waiting = moveOnto(latest.drawing!.initial, stepsFor(latest.drawing!.initial, 0, near, 'road')[0])
   const [search] = openSearches(waiting), line = [near.from[0].at, [15.1, 50.2], near.to[0].at] as const
   await use(answerSearch(waiting, search, { way: { along: 'road', points: line, lengthM: 30_000 } as never, dataVersion: '2026-12-01' }))
   const lines = await asked()

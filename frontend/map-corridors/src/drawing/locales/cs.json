@@ -80,7 +80,7 @@
   "move.elsewhere": "Jiné cesty po posunutí bodu ({{count}})",
   "move.less": "Méně možností",
   "move.nothingAt": "Do 1 km od {{name}} není silnice, polní cesta, železnice, řeka ani vedení.",
-  "move.nothingShared": "Do 1 km od obou bodů není nic společného, podél čeho by úsek mohl vést.",
+  "move.nothingShared": "Do 1 km od obou bodů jsem nenašel nic společného, podél čeho by úsek mohl vést.",
   "line.at.road": "na silnici",
   "line.at.lane": "na polní cestě",
   "line.at.rail": "na železnici",

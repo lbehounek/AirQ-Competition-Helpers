@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { distanceM, type CourseDrawing, type DrawnLeg, type Layer, type LngLat, type NearLine } from '@airq/shared-route-network'
 import type { LegNear } from '../legSearcher'
-import { endsOff, jumpsOf, linesAt, moveFor, moveOnto } from '../ontoLine'
+import { endsOff, jumpsOf, linesAt, moveOnto, stepsFor, tryStep, type Leads } from '../ontoLine'
 import { through } from './support/screen'
 import { A, B, C, D } from './support/smallNetwork'
 
@@ -15,7 +15,9 @@ const near = (from: [Layer, number][], to: [Layer, number][], [a, b]: [LngLat, L
   return { from: sorted(a, from), to: sorted(b, to) }
 }
 const course = through([A, B, C, D])
-const alongs = (of: LegNear, offered: DrawnLeg['along'][] = ['straight'], drawing: CourseDrawing = course, leg = 0) => linesAt(drawing, leg, of, offered).moves.map(({ along }) => along)
+/** Every line leads everywhere. */
+const always: Leads = () => true
+const alongs = (of: LegNear, offered: DrawnLeg['along'][] = ['straight'], drawing: CourseDrawing = course, leg = 0) => linesAt(drawing, leg, of, offered, always).moves.map(({ along }) => along)
 
 describe('the ends of a leg that are off the lines of a kind', () => {
   it('are those farther than 25 m, and those with no such line near', () => {
@@ -41,25 +43,29 @@ describe('the steps that put a leg onto lines', () => {
   it('have those that take the way of a neighbouring leg at the end, and the lane still after the road', () => {
     const drawing = through([A, B, C, D], { 0: { along: 'road' } })
     const of = near([['water', 40], ['road', 3], ['lane', 30]], [['water', 100], ['road', 500], ['lane', 30]], [B, C])
-    expect(alongs(of, ['straight'], drawing, 1)).toEqual(['road', 'lane', 'water'])
+    /** The road of the leg before still ends only in B. */
+    const leads: Leads = ({ from, to, along }) => !(from === A && along === 'road') || to === B
+    expect(linesAt(drawing, 1, of, ['straight'], leads).moves.map(({ along }) => along)).toEqual(['road', 'lane', 'water'])
+    // Until 2027-01-01 a loss was announced that never came, and put the nearest step last.
+    expect(alongs(of, ['straight'], drawing, 1)).toEqual(['water', 'road', 'lane'])
   })
   it('do not repeat what is offered, and what is on the line and still not offered is told apart', () => {
-    const lines = linesAt(course, 0, near([['road', 3], ['rail', 3], ['water', 100]], [['road', 3], ['rail', 3], ['water', 3]]), ['straight', 'road'])
+    const lines = linesAt(course, 0, near([['road', 3], ['rail', 3], ['water', 100]], [['road', 3], ['rail', 3], ['water', 3]]), ['straight', 'road'], always)
     expect([lines.moves.map(({ along }) => along), lines.noWay, lines.nothingAt]).toEqual([['water'], ['rail'], []])
-    expect(linesAt(course, 0, near([['road', 3]], []), ['straight']).nothingAt).toEqual(['to'])
+    expect(linesAt(course, 0, near([['road', 3]], []), ['straight'], always).nothingAt).toEqual(['to'])
   })
   it('do not put both points to one place', () => {
     const close = through([A, [A[0], A[1] + 0.001], C]), at: LngLat = [A[0] + 0.001, A[1]]
     const same = { along: 'road', distanceM: 90, at } as const
-    expect(moveFor(close, 0, { from: [same], to: [same] }, 'road')).toBeNull()
+    expect(stepsFor(close, 0, { from: [same], to: [same] }, 'road')).toEqual([])
   })
   it('send the point of a combination to a road, a railway or a power line, for its water may be a stream', () => {
-    const move = moveFor(course, 0, near([['lane', 30], ['water', 40], ['rail', 90], ['road', 200]], [['road', 3]]), 'mix')!
+    const [move] = stepsFor(course, 0, near([['lane', 30], ['water', 40], ['rail', 90], ['road', 200]], [['road', 3]]), 'mix')
     expect(move.points.map(({ name, onto }) => [name, onto])).toEqual([['SP', 'rail']])
   })
 
   it('move only the points that are off, and the leg waits for its way as one the user chose', () => {
-    const move = moveFor(course, 1, near([['road', 120]], [['road', 20]], [B, C]), 'road')!
+    const [move] = stepsFor(course, 1, near([['road', 120]], [['road', 20]], [B, C]), 'road')
     expect(move.points).toMatchObject([{ id: 'p1', name: 'TP 1', from: B, onto: 'road', distanceM: 120 }])
     const made = moveOnto(course, move)
     expect(made.points.map(({ at }) => at)).toEqual([A, move.points[0].at, C, D])
@@ -68,31 +74,66 @@ describe('the steps that put a leg onto lines', () => {
     expect(made.legs[2]).toBe(course.legs[2])
   })
   it('keep the corridor the user gave to a leg that went along the same thing already', () => {
-    const old = through([A, B, C], { 0: { along: 'road', scenic: false, line: [A, D, B] } }), move = moveFor(old, 0, near([['road', 120]], [['road', 3]]), 'road')!
+    const old = through([A, B, C], { 0: { along: 'road', scenic: false, line: [A, D, B] } }), [move] = stepsFor(old, 0, near([['road', 120]], [['road', 3]]), 'road')
     expect(moveOnto(old, move).legs[0]).toMatchObject({ along: 'road', state: 'searching', scenic: false })
   })
   it('change nothing once the leg is gone', () => {
-    const move = moveFor(course, 0, near([['road', 120]], [['road', 3]]), 'road')!, other = through([C, D])
+    const [move] = stepsFor(course, 0, near([['road', 120]], [['road', 3]]), 'road'), other = through([C, D])
     expect(moveOnto({ ...other, points: other.points.map((point, i) => ({ ...point, id: `x${i}` })) }, move)).toMatchObject({ points: [{ at: C }, { at: D }] })
   })
 
+  // 2027-01-01: one line of each kind was all that was looked at, and a siding hid the railway behind it.
+  describe('are tried one after another', () => {
+    const of = near([['rail', 100], ['rail', 300]], [['rail', 300], ['rail', 40]]), steps = stepsFor(course, 0, of, 'rail')
+    const shifts = steps.map(({ points }) => points.map(({ distanceM: metres }) => metres))
+    it('from the shortest, four at most', () => {
+      expect(shifts).toEqual([[100, 40], [300, 40], [100, 300], [300, 300]])
+      const many = near([['rail', 100], ['rail', 200], ['rail', 300]], [['rail', 100], ['rail', 200], ['rail', 300]])
+      expect(stepsFor(course, 0, many, 'rail')).toHaveLength(4)
+    })
+    it('until one leads to the other point, and nobody looks farther than that', () => {
+      const asked: unknown[] = [], third = steps[2].points.map(({ at }) => at)
+      const { move, wanted } = tryStep(course, steps, ({ from, to }) => { asked.push(from); return from === third[0] && to === third[1] })
+      expect([move?.points, wanted, asked.length]).toEqual([steps[2].points, [], 3])
+    })
+    it('and while one is being looked up, it is asked for and nothing is offered', () => {
+      const { move, wanted } = tryStep(course, steps, ({ from, to }) => (from === steps[0].points[0].at && to === steps[0].points[1].at ? false : undefined))
+      expect([move, wanted]).toEqual([null, [{ from: steps[1].points[0].at, to: steps[1].points[1].at, along: 'rail' }]])
+    })
+    it('and none is offered when none leads there', () => {
+      expect(tryStep(course, steps, () => false)).toEqual({ move: null, wanted: [] })
+    })
+  })
+
+  // 2027-01-01: whether a neighbour goes on was guessed from what it goes along, and wrong both ways.
   describe('say what a neighbouring leg loses', () => {
-    const loses = (leg: Partial<DrawnLeg>, onto: Layer = 'road') => {
+    /** The step that moves B onto a road, when the leg from A to B goes along `leg` and goes on as `goesOn` says. */
+    const tried = (leg: Partial<DrawnLeg>, goesOn: boolean | undefined) => {
       const drawing = through([A, B, C, D], { 0: leg })
-      return moveFor(drawing, 1, near([[onto, 120]], [[onto, 3]], [B, C]), onto)!.loses
+      return tryStep(drawing, stepsFor(drawing, 1, near([['road', 120]], [['road', 3]], [B, C]), 'road'), ({ from }) => (from === A ? goesOn : true))
     }
+    const lost = (along: string) => [{ from: 'SP', to: 'TP 1', along }]
     it.each<[string, Partial<DrawnLeg>, unknown[]]>([
-      ['along a river', { along: 'water', scenic: true }, [{ from: 'SP', to: 'TP 1', along: 'water' }]],
-      ['from the file', { along: 'own', line: [A, D, B] }, [{ from: 'SP', to: 'TP 1', along: 'own' }]],
+      ['along a river', { along: 'water', scenic: true }, lost('water')],
+      ['along the same road', { along: 'road' }, lost('road')],
+      ['along a combination', { along: 'mix' }, lost('mix')],
+      ['from the file', { along: 'own', line: [A, D, B] }, lost('own')],
       ['from the file, but straight', { along: 'own' }, []],
       ['straight', {}, []],
-      ['along the same road', { along: 'road' }, []],
-      ['along a combination, which takes roads', { along: 'mix' }, []],
       ['lost already', { along: 'water', state: 'lost' } as Partial<DrawnLeg>, []],
-    ])('%s', (_name, leg, lost) => { expect(loses(leg)).toEqual(lost) })
+      ['still being looked for', { along: 'water', state: 'searching' } as Partial<DrawnLeg>, []],
+    ])('%s, when nothing leads to the new place', (_name, leg, loses) => { expect(tried(leg, false)).toMatchObject({ move: { loses }, wanted: [] }) })
+    it.each(['water', 'road', 'mix'] as const)('only then: along %s it may go on', (along) => {
+      expect(tried({ along }, true)).toMatchObject({ move: { loses: [] }, wanted: [] })
+    })
+    it('not before it has been looked up', () => {
+      expect(tried({ along: 'water' }, undefined)).toEqual({ move: null, wanted: [{ from: A, to: [B[0], B[1] + 120 / 111_195], along: 'water' }] })
+      // The track of a file cannot be searched, so there is nothing to wait for.
+      expect(tried({ along: 'own', line: [A, D, B] }, undefined)).toMatchObject({ move: { loses: lost('own') }, wanted: [] })
+    })
     it('only when the point they share moves', () => {
       const drawing = through([A, B, C, D], { 0: { along: 'water' } })
-      expect(moveFor(drawing, 1, near([['road', 3]], [['road', 120]], [B, C]), 'road')!.loses).toEqual([])
+      expect(tryStep(drawing, stepsFor(drawing, 1, near([['road', 3]], [['road', 120]], [B, C]), 'road'), ({ along }) => along === 'road').move?.loses).toEqual([])
     })
   })
 })
