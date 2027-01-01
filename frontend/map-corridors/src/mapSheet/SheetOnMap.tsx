@@ -59,25 +59,26 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
         <Layer id="map-sheet-band" type="line" beforeId={beforeId} filter={only('band')} paint={{ 'line-color': INK, 'line-width': 1.25, 'line-opacity': 0.7, 'line-dasharray': [5, 4] }} />
         <Layer id="map-sheet-edge" type="line" beforeId={beforeId} filter={only('edge')} layout={LINE} paint={{ 'line-color': INK, 'line-width': 1.75 }} />
       </Source>
-      {/* Inside the corner of the sheet, like the title of a printed map: there it is in view whenever the sheet is, and the margin it covers is where no point should lie. */}
-      <Marker longitude={lng} latitude={lat} anchor="top-left" style={{ zIndex: isHeld ? 2 : 0, pointerEvents: isHeld ? 'auto' : 'none' }}>
+      {/* Its lower left corner is the corner of the sheet: it stands on the upper edge, outside, and covers nothing of the course. */}
+      <Marker longitude={lng} latitude={lat} anchor="bottom-left" style={{ zIndex: isHeld ? 2 : 0, pointerEvents: isHeld ? 'auto' : 'none' }}>
         <MarkerDragHandle controller={controller} id={SHEET_DRAG} lng={fromLng} lat={fromLat} onCommit={(toLng, toLat) => moveTo([toLng, toLat])}>
           <Box
             component={isHeld ? 'button' : 'div'} type={isHeld ? 'button' : undefined} data-testid="map-sheet-label"
             aria-label={isHeld ? t('handle', { label }) : undefined} aria-hidden={!isHeld} title={isHeld ? t('handle', { label }) : undefined}
             onKeyDown={isHeld ? onKeyDown : undefined}
             sx={{
-              display: 'flex', alignItems: 'center', gap: 0.25, m: 0, mt: '1px', ml: '1px', border: 0, borderRadius: '0 0 6px 0', whiteSpace: 'nowrap',
+              display: 'flex', alignItems: 'center', gap: 0.25, m: 0, mb: '2px', border: 0, borderRadius: '6px 6px 6px 0', whiteSpace: 'nowrap',
               font: '600 12px Inter, Roboto, Arial, sans-serif', letterSpacing: 0.1, boxShadow: 2,
               // Not held it only names the frame, as small and calm as a label of the map.
               ...(isHeld
                 ? { pl: 0.25, pr: 1, py: '5px', bgcolor: INK, color: '#fff', cursor: activeDrag?.id === SHEET_DRAG ? 'grabbing' : 'grab', touchAction: 'none', [TOUCH]: { minHeight: FINGER_PX, fontSize: 13 } }
-                : { px: 0.75, py: '2px', bgcolor: 'rgba(255,255,255,0.92)', color: INK, fontSize: 11, boxShadow: 'none', borderRight: `1px solid ${INK}`, borderBottom: `1px solid ${INK}` }),
+                : { px: 0.75, py: '2px', bgcolor: 'rgba(255,255,255,0.92)', color: INK, fontSize: 11, boxShadow: 'none', border: `1px solid ${INK}` }),
               '&:focus-visible': { outline: '3px solid #ffd54f', outlineOffset: 1 },
               '& svg': { fontSize: 18, opacity: 0.75 },
             }}
           >
-            {isHeld && <DragIndicatorIcon />}{label}
+            {/* Held, it is a handle and says what it does: the panel beside it has the name of the sheet. */}
+            {isHeld ? <><DragIndicatorIcon />{t('handle.short')}</> : label}
           </Box>
         </MarkerDragHandle>
       </Marker>

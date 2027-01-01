@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { ShellLocale } from '@airq/shared-shell/texts'
 import { useI18n } from '../contexts/I18nContext'
 import { groundM } from './geometry'
+import { MARGIN_UNIT, marginShown } from './marginUnit'
 import cs from './locales/cs.json'
 import en from './locales/en.json'
 import type { MapSheet } from './types'
@@ -15,6 +16,8 @@ export interface SheetTexts {
   whole: (value: number) => string
   /** "2,5": one decimal place at most, as the language writes it. */
   decimal: (value: number) => string
+  /** "2 NM": a stored margin with its unit, which is named in marginUnit.ts alone. */
+  margin: (marginNm: number) => string
   /** "A4 · 1 : 200 000 · 57 × 40 km", the name a sheet has on the map and in messages. */
   labelOf: (sheet: MapSheet) => string
   /** "TP 1, TP 2 a TP 3". */
@@ -32,9 +35,10 @@ export function sheetTextsFor(locale: ShellLocale): SheetTexts {
   // No-break spaces in both languages: "200,000" would read as a decimal number to a Czech.
   const whole = (value: number) => Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0')
   const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${t('and')} ${names.at(-1)}`)
+  const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 })
   return {
-    t, whole, listed,
-    decimal: (value) => value.toLocaleString(language, { maximumFractionDigits: 1 }),
+    t, whole, listed, decimal,
+    margin: (marginNm) => `${decimal(marginShown(marginNm))}\u00A0${MARGIN_UNIT.name}`,
     labelOf: (sheet) => {
       const { width, height } = groundM(sheet)
       return t('label', { paper: sheet.paper.toUpperCase(), scale: whole(sheet.scale), width: Math.round(width / 1000), height: Math.round(height / 1000) })

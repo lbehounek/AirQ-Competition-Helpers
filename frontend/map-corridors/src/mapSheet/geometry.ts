@@ -1,5 +1,5 @@
 import type { LngLat } from '@airq/shared-route-network'
-import { CHART } from './projection'
+import { chartAt } from './projection'
 import type { MapSheet, Orientation, Paper } from './types'
 
 /** Metres in a nautical mile. */
@@ -47,8 +47,8 @@ export const centredAt = <T extends Pick<MapSheet, 'lng' | 'lat'>>(sheet: T, [ln
 
 /** The sheet moved by so many metres to the east and to the north, along its own sides. */
 export function movedBy(sheet: MapSheet, eastM: number, northM: number): MapSheet {
-  const [x, y] = CHART.forward([sheet.lng, sheet.lat])
-  return centredAt(sheet, CHART.inverse(x + eastM, y + northM))
+  const chart = chartAt(sheet.lng), [x, y] = chart.forward([sheet.lng, sheet.lat])
+  return centredAt(sheet, chart.inverse(x + eastM, y + northM))
 }
 
 /**
@@ -57,17 +57,17 @@ export function movedBy(sheet: MapSheet, eastM: number, northM: number): MapShee
  * something lies on it, goes through this one function.
  */
 export function toPage(sheet: MapSheet): (at: LngLat) => [x: number, y: number] {
-  const [cx, cy] = CHART.forward([sheet.lng, sheet.lat]), { width, height } = pageMm(sheet), perM = 1000 / sheet.scale
+  const chart = chartAt(sheet.lng), [cx, cy] = chart.forward([sheet.lng, sheet.lat]), { width, height } = pageMm(sheet), perM = 1000 / sheet.scale
   return (at) => {
-    const [x, y] = CHART.forward(at)
+    const [x, y] = chart.forward(at)
     return [width / 2 + (x - cx) * perM, height / 2 - (y - cy) * perM]
   }
 }
 
 /** The place on the Earth for millimetres from the left and the top edge of the page. */
 export function fromPage(sheet: MapSheet): (x: number, y: number) => LngLat {
-  const [cx, cy] = CHART.forward([sheet.lng, sheet.lat]), { width, height } = pageMm(sheet), perMm = sheet.scale / 1000
-  return (x, y) => CHART.inverse(cx + (x - width / 2) * perMm, cy - (y - height / 2) * perMm)
+  const chart = chartAt(sheet.lng), [cx, cy] = chart.forward([sheet.lng, sheet.lat]), { width, height } = pageMm(sheet), perMm = sheet.scale / 1000
+  return (x, y) => chart.inverse(cx + (x - width / 2) * perMm, cy - (y - height / 2) * perMm)
 }
 
 /**
@@ -88,13 +88,27 @@ export function outline(sheet: MapSheet, insetM = 0, parts = 8): LngLat[] {
   return [...ring, ring[0]]
 }
 
+/**
+ * What has to be in view for the sheet to be worked with: its edge, and a tenth of its height
+ * above it, where its handle stands on the upper edge.
+ */
+export const inView = (sheet: MapSheet): LngLat[] => [...outline(sheet), fromPage(sheet)(BORDER_MM, BORDER_MM - mapMm(sheet).height / 10)]
+
 /** The north-west corner of the printed map, where the sheet is held. */
 export const cornerOf = (sheet: MapSheet): LngLat => fromPage(sheet)(BORDER_MM, BORDER_MM)
 
-/** The sheet put so that the north-west corner of its map is at `corner`. */
+/**
+ * The sheet put so that the north-west corner of its map is at `corner`. The projection of a
+ * sheet goes by its middle, so the middle is found in steps: moved by what the corner still
+ * misses. A sheet moves almost without turning, and the third step is below the stored digit.
+ */
 export function heldAt(sheet: MapSheet, corner: LngLat): MapSheet {
-  const [x, y] = CHART.forward(corner), { width, height } = groundM(sheet)
-  return centredAt(sheet, CHART.inverse(x + width / 2, y - height / 2))
+  let held = sheet
+  for (let step = 0; step < 4; step++) {
+    const [lng, lat] = cornerOf(held)
+    held = { ...held, lng: held.lng + corner[0] - lng, lat: held.lat + corner[1] - lat }
+  }
+  return centredAt(sheet, [held.lng, held.lat])
 }
 
 /**
@@ -106,5 +120,5 @@ export function scaleError(sheet: MapSheet): number {
   const at = fromPage(sheet), { width, height } = pageMm(sheet)
   // The scale depends on the latitude alone, and its extremes on a sheet are at its corners or at 50° N.
   const lats = [at(0, 0)[1], at(width / 2, 0)[1], at(0, height)[1], at(width / 2, height)[1], sheet.lat]
-  return Math.max(...lats.map((lat) => Math.abs(CHART.scaleAt(lat) - 1)))
+  return Math.max(...lats.map((lat) => Math.abs(chartAt(sheet.lng).scaleAt(lat) - 1)))
 }

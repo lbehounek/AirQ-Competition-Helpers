@@ -47,7 +47,8 @@ test('a map sheet is laid around the course, moved, and printed at true scale', 
     expect(await sheet()).toBeUndefined()
     await tool.click()
     await expect(panel).toBeVisible()
-    await expect(label).toHaveText('A4 · 1 : 200 000 · 57 × 40 km')
+    await expect(page.getByTestId('map-sheet-name')).toHaveText('A4 · 1 : 200 000 · 57 × 40 km')
+    await expect(label).toHaveText('Posunout list')
     await expect(panel).toContainText('List je umístěn podle trati.')
     await expect.poll(sheet).toMatchObject({ paper: 'a4', orientation: 'landscape', scale: 200_000 })
     const { lng, lat } = (await sheet())!

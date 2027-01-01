@@ -54,13 +54,18 @@ describe('a sheet on the Earth', () => {
     }
   })
 
-  it('stands turned on a map with the north up: 0.7° at Slaný, as the meridians of the chart converge', () => {
-    const [nw, ne] = outline(SLANY_SHEET, 0, 1)
-    // West of 15° E the east end of the upper edge lies farther north.
-    const turn = Math.atan2(ne[1] - nw[1], (ne[0] - nw[0]) * Math.cos(50.4 * Math.PI / 180)) * 180 / Math.PI
-    // (14.03° − 15°) × sin 50° = −0.74° in the middle of the sheet.
-    expect(turn).toBeGreaterThan(0.6)
-    expect(turn).toBeLessThan(0.9)
+  it('stands upright on a map with the north up, and only its sides lean as the meridians do', () => {
+    const [nw, ne, se, sw] = outline(SLANY_SHEET, 0, 1), across = Math.cos(50.2 * Math.PI / 180)
+    const degrees = (radians: number) => radians * 180 / Math.PI
+    // The two ends of the upper edge lie equally far north: with the meridian of the chart, 15° E, it rose by 0.7°.
+    expect(ne[1]).toBeCloseTo(nw[1], 6)
+    expect(se[1]).toBeCloseTo(sw[1], 6)
+    // Each side leans by half the width in degrees of longitude × sin 50°: 0.4° × 0.77 = 0.31° on this A4.
+    // Outwards to the north: the meridians run together there, the sides of the paper do not.
+    const lean = degrees(Math.atan2((sw[0] - nw[0]) * across, nw[1] - sw[1]))
+    expect(lean).toBeGreaterThan(0.27)
+    expect(lean).toBeLessThan(0.35)
+    expect(degrees(Math.atan2((ne[0] - se[0]) * across, ne[1] - se[1]))).toBeCloseTo(lean, 2)
   })
 
   it('is held by the north-west corner of its map', () => {

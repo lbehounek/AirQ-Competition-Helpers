@@ -226,7 +226,8 @@ example 1 km as 5 mm.
   the course has 150 DPI, so that the names of villages can be read on paper. The Mapy.com map is
   not printed, the ESRI one takes its place.
 - The sheet is **laid out like a printed aeronautical chart** (Lambert conformal conic, parallels
-  49° and 51°). On screen it is therefore turned a little, by 0.7° at Slaný. In Czechia the scale
+  49° and 51°) about the meridian through its middle. So it stands upright, north is up in the
+  middle of the page, and only its sides lean slightly towards each other, as meridians do. In Czechia the scale
   is exact to 0.02 %; far from Central Europe the panel says by how much it is off.
 - The sheet belongs to the competition, not to one course: it stays when you change the course or
   close the drawing without using it. It is saved by itself and is part of the competition file.

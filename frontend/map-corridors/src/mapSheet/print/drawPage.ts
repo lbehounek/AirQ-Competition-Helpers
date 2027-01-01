@@ -1,6 +1,8 @@
 import { NM_M } from '../geometry'
 import type { PrintPage } from '../../utils/mapCapture'
+import type { LngLat } from '@airq/shared-route-network'
 import { barOf, type PagePlan } from './pagePlan'
+import { placeNames } from './pointNames'
 
 /** What is written on the page besides the map. */
 export interface PageWords {
@@ -10,7 +12,36 @@ export interface PageWords {
   caption: string
 }
 
+/** A point of the course to name on the page, with where its legs leave it. */
+export interface PagePoint { name: string; at: LngLat; towards: readonly LngLat[] }
+
 const FONT = 'Arial, Helvetica, sans-serif'
+const NAVY = '#1a237e'
+
+/**
+ * The names of the points, each on a white plate with the blue edge of its point: as on the
+ * screen, and readable on any map under it. 3.2 mm letters, a little more than the names of
+ * towns, because these are what the page is read for.
+ */
+function nameThePoints(ctx: CanvasRenderingContext2D, points: readonly PagePoint[], { perMm, map, project }: PagePlan): void {
+  ctx.font = `bold ${3.2 * perMm}px ${FONT}`
+  const spot = (at: LngLat): [number, number] => { const { x, y } = project([at[0], at[1]]); return [x, y] }
+  const spots = points.map(({ name, at, towards }) => ({ name, x: spot(at)[0], y: spot(at)[1], towards: towards.map(spot) }))
+  const plates = placeNames(spots, (name) => ({ width: ctx.measureText(name).width + 2.4 * perMm, height: 5 * perMm }), 2.8 * perMm, map)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineWidth = 0.35 * perMm
+  for (const { name, x, y, width, height } of plates) {
+    ctx.beginPath()
+    if (ctx.roundRect) ctx.roundRect(x, y, width, height, 1.2 * perMm); else ctx.rect(x, y, width, height)
+    ctx.fillStyle = '#fff'
+    ctx.fill()
+    ctx.strokeStyle = NAVY
+    ctx.stroke()
+    ctx.fillStyle = NAVY
+    ctx.fillText(name, x + width / 2, y + height / 2 + 0.15 * perMm)
+  }
+}
 
 /** Lay the drawn map onto the page, cell by cell. */
 function layMap(ctx: CanvasRenderingContext2D, drawn: HTMLCanvasElement, { cells, source }: PagePlan): void {
@@ -49,9 +80,10 @@ function bar(ctx: CanvasRenderingContext2D, x: number, y: number, perMm: number,
 /**
  * What the print of a map needs to draw the page of a sheet (utils/mapCapture.ts): the
  * drawn map is laid onto the page, the white band for the printer is cleared, and the map
- * gets its frame, its scale in kilometres and nautical miles, and the credits.
+ * gets its frame, its scale in kilometres and nautical miles, and the credits. `points` are
+ * named here; a caller that lets the map library write the names gives none.
  */
-export function pageFor(plan: PagePlan, scale: number, words: PageWords): PrintPage {
+export function pageFor(plan: PagePlan, scale: number, words: PageWords, points: readonly PagePoint[] = []): PrintPage {
   const { perMm, map } = plan
   return {
     width: plan.width, height: plan.height, detail: plan.detail, source: { ...plan.source, center: [plan.source.center[0], plan.source.center[1]] },
@@ -61,6 +93,7 @@ export function pageFor(plan: PagePlan, scale: number, words: PageWords): PrintP
     mime: 'image/jpeg',
     draw: (ctx, drawn) => layMap(ctx, drawn, plan),
     finish: (ctx, credits) => {
+      nameThePoints(ctx, points, plan)
       // Whatever was drawn over the edge of the map, such as the name of a photo, ends at the frame.
       ctx.fillStyle = '#fff'
       ctx.fillRect(0, 0, plan.width, map.y)

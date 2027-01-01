@@ -21,7 +21,8 @@ import { findingTexts, type CourseFindings } from './courseFindings'
 import { isClear } from './onSheet'
 import { SheetIcon } from './SheetButton'
 import { useSheetTexts } from './texts'
-import { MAX_MARGIN_NM, ORIENTATIONS, PAPERS, SCALES, type MapSheet } from './types'
+import { MARGIN_UNIT, MAX_MARGIN_SHOWN, marginShown, marginStored } from './marginUnit'
+import { ORIENTATIONS, PAPERS, SCALES, type MapSheet } from './types'
 
 /** What is said once about the last step with the sheet, such as how a course went onto it. */
 export interface SheetNote { severity: 'success' | 'info' | 'warning' | 'error'; text: string }
@@ -128,14 +129,14 @@ export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, o
             {scales.map((scale) => <ToggleButton key={scale} value={scale}>1 : {whole(scale)}</ToggleButton>)}
           </ToggleButtonGroup>
         </Setting>
-        <Setting icon={<PaddingIcon />} label={`${t('margin')}: ${sheet.marginNm ? `${texts.decimal(sheet.marginNm)}\u00A0NM` : t('margin.off')}`} id={ids.margin}>
+        <Setting icon={<PaddingIcon />} label={`${t('margin')}: ${sheet.marginNm ? texts.margin(sheet.marginNm) : t('margin.off')}`} id={ids.margin}>
           <Box sx={{ px: 1.25 }}>
             <Slider
               // A new slider for a new band, so that a step taken back moves it, too.
-              key={sheet.marginNm} size="small" defaultValue={sheet.marginNm} min={0} max={MAX_MARGIN_NM} step={0.5} marks={[0, 2, 4, 6, 8, 10].map((value) => ({ value, label: String(value) }))}
-              valueLabelDisplay="auto" aria-labelledby={ids.margin} getAriaValueText={(value) => `${value} NM`}
+              key={sheet.marginNm} size="small" defaultValue={marginShown(sheet.marginNm)} min={0} max={MAX_MARGIN_SHOWN} step={MARGIN_UNIT.step} marks={MARGIN_UNIT.marks.map((value) => ({ value, label: String(value) }))}
+              valueLabelDisplay="auto" aria-labelledby={ids.margin} getAriaValueText={(value) => `${value} ${MARGIN_UNIT.name}`}
               // Only when it is let go: every place it passed would be a step to take back.
-              onChangeCommitted={(_, value) => onChange({ marginNm: value as number })}
+              onChangeCommitted={(_, value) => onChange({ marginNm: marginStored(value as number) })}
               sx={{ mb: 2, mt: -0.5, '& .MuiSlider-markLabel': { fontSize: 11, top: 24 } }}
             />
           </Box>

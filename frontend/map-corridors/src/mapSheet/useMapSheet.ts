@@ -3,7 +3,7 @@ import { pointNames, type CourseDrawing, type LngLat } from '@airq/shared-route-
 import { SHEET_MS } from '../components/sheet/useSheet'
 import type { DrawingStore } from '../drawing/drawingStore'
 import { fitAround } from './fit'
-import { centredAt, outline } from './geometry'
+import { centredAt, inView } from './geometry'
 import { findingsOn } from './onSheet'
 import type { CourseFindings } from './courseFindings'
 import type { SheetNote } from './SheetPanel'
@@ -55,7 +55,7 @@ export function useMapSheet({ initial, onSave, store, drawing, view, show, say }
   useEffect(() => { latest.current = { sheet, show } })
   useEffect(() => {
     if (!isOpen) return
-    const timer = setTimeout(() => { const now = latest.current; if (now.sheet) now.show(outline(now.sheet)) }, SHEET_MS + 100)
+    const timer = setTimeout(() => { const now = latest.current; if (now.sheet) now.show(inView(now.sheet)) }, SHEET_MS + 100)
     return () => clearTimeout(timer)
   }, [isOpen])
 
@@ -83,15 +83,15 @@ export function useMapSheet({ initial, onSave, store, drawing, view, show, say }
     const bigger = SCALES.filter((scale) => scale > like.scale).sort((a, b) => a - b).find((scale) => fitAround(placesOf(drawing), { ...like, scale }).fit !== 'no')
     const advice = [...(bigger ? [t('fit.advice.scale', { scale: texts.whole(bigger) })] : []), ...(like.paper === 'a4' ? [t('fit.advice.paper')] : [])].join(` ${t('fit.advice.or')} `) || t('fit.advice.none')
     setNote(how === 'clear' ? { severity: 'success', text: t('fit.clear') + turned }
-      : how === 'inMargin' ? { severity: 'warning', text: t('fit.inMargin', { nm: texts.decimal(like.marginNm) }) + turned }
+      : how === 'inMargin' ? { severity: 'warning', text: t('fit.inMargin', { margin: texts.margin(like.marginNm) }) + turned }
         : { severity: 'error', text: t('fit.no', { paper: like.paper.toUpperCase(), scale: texts.whole(like.scale), advice }) })
-    show(outline(fitted))
+    show(inView(fitted))
     return fitted
   }
   /** Open the panel. The first time the sheet appears at once: around the course, or in the middle of the view. */
   const open = () => {
     setOpen(true)
-    if (sheet) return show(outline(sheet))
+    if (sheet) return show(inView(sheet))
     const { centre, isTall } = view(), orientation: Orientation = isTall ? 'portrait' : 'landscape'
     const like: MapSheet = { ...SHEET_DEFAULTS, orientation, lng: centre?.[0] ?? 15, lat: centre?.[1] ?? 50 }
     const laid = drawing.points.length > 1 ? fit(like) : like

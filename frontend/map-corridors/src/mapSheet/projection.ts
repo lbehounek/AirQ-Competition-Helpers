@@ -1,9 +1,12 @@
 import type { LngLat } from '@airq/shared-route-network'
 
 // The projection the sheet is a rectangle in: Lambert's conformal conic with the standard
-// parallels 49° and 51° N, as printed Czech aeronautical charts have it. On the Mercator map
-// of the screen such a sheet is therefore turned a little (0.7° at Slaný) and its sides are
-// not quite parallel. The formulas are those of J. P. Snyder, Map Projections: A Working
+// parallels 49° and 51° N, as printed Czech aeronautical charts have it, and with its straight
+// meridian through the middle of the sheet itself. So the sheet stands upright on the map of
+// the screen, north is up in the middle of the page, and only its sides lean towards each
+// other (0.3° each on an A4 at 1 : 200 000), as the meridians do. With the meridian of the
+// chart, 15° E, the whole sheet stood turned by 0.7° at Slaný, which looked like a fault; the
+// scale is the same either way, because it depends on the latitude alone. The formulas are those of J. P. Snyder, Map Projections: A Working
 // Manual (USGS 1987), pages 107-109, for the ellipsoid; a sphere would be 0.2 % off.
 
 /** An ellipsoid and the cone laid on it. Angles in degrees. */
@@ -66,5 +69,16 @@ export function conic({ a, rf, parallel1, parallel2, originLat, originLng }: Con
   }
 }
 
-/** The projection every sheet is laid out in. */
+/** The projection of the chart itself, with its meridian at 15° E. */
 export const CHART = conic(CZECH_CHART)
+
+let last: { lng: number; chart: Conic } | null = null
+
+/**
+ * The projection a sheet with its middle on the meridian `lng` is laid out in. The last one
+ * is kept: a sheet is asked about many times between two moves.
+ */
+export function chartAt(lng: number): Conic {
+  if (last?.lng !== lng) last = { lng, chart: conic({ ...CZECH_CHART, originLng: lng }) }
+  return last.chart
+}

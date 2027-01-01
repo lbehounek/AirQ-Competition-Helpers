@@ -61,7 +61,12 @@ describe('a drawing on the printed sheet', () => {
   const drawing = through(SLANY_COURSE.map(({ at }) => at))
 
   it('is its legs and its points with their names', () => {
-    const { overlays, courseCredit } = drawingOverlays(drawing, null)
+    const { overlays, courseCredit, points } = drawingOverlays(drawing, null)
+    // The names go onto the page beside the points, not above them where the map library writes.
+    expect(overlays[1].layout).toEqual({ 'text-field': '' })
+    expect(points.map(({ name }) => name)).toEqual(['SP', 'TP 1', 'TP 2', 'TP 3', 'TP 4', 'TP 5', 'TP 6', 'TP 7', 'TP 8', 'FP'])
+    // The first and the last point have one leg, the others two.
+    expect(points.map(({ towards }) => towards.length)).toEqual([1, 2, 2, 2, 2, 2, 2, 2, 2, 1])
     expect(overlays.map(({ id }) => id)).toEqual(['uploaded-geojson', 'exact-points'])
     expect(overlays[1].data.features.map(({ properties }) => properties!.name)).toEqual(['SP', 'TP 1', 'TP 2', 'TP 3', 'TP 4', 'TP 5', 'TP 6', 'TP 7', 'TP 8', 'FP'])
     expect(overlays[0].data.features).toHaveLength(9)

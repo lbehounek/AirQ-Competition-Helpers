@@ -3,7 +3,7 @@ import { slugifyForFilename } from '@airq/shared-storage'
 import type { PrintCaptureResult, PrintPage } from '../../utils/mapCapture'
 import { pageMm } from '../geometry'
 import type { MapSheet } from '../types'
-import { pageFor, type PageWords } from './drawPage'
+import { pageFor, type PagePoint, type PageWords } from './drawPage'
 import { planPage } from './pagePlan'
 import { pdfOfJpeg } from './pdf'
 
@@ -16,11 +16,11 @@ export function sheetFileName(competitionName: string | null, { paper, scale }: 
 /**
  * The sheet as a PDF whose page is exactly the paper, with the map true to scale on it.
  * `capture` draws the page: whoever knows the base map and what lies on it, the drawing or
- * the photo map. `isOtherMap` and `warnings` are those of every print (utils/mapCapture.ts).
+ * the photo map. `points` get their names on plates beside them. `isOtherMap` and `warnings` are those of every print (utils/mapCapture.ts).
  */
-export async function sheetPdf(sheet: MapSheet, words: PageWords & { title: string }, capture: (page: PrintPage) => Promise<PrintCaptureResult>): Promise<PrintCaptureResult> {
+export async function sheetPdf(sheet: MapSheet, words: PageWords & { title: string }, capture: (page: PrintPage) => Promise<PrintCaptureResult>, points: readonly PagePoint[] = []): Promise<PrintCaptureResult> {
   const plan = planPage(sheet)
-  const { blob: picture, warnings, isOtherMap } = await capture(pageFor(plan, sheet.scale, words))
+  const { blob: picture, warnings, isOtherMap } = await capture(pageFor(plan, sheet.scale, words, points))
   const pdf = pdfOfJpeg(new Uint8Array(await picture.arrayBuffer()), plan, pageMm(sheet), words.title)
   return { blob: new Blob([pdf as BlobPart], { type: 'application/pdf' }), warnings, isOtherMap }
 }

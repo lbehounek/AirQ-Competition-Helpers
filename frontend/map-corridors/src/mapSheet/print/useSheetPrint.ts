@@ -46,10 +46,10 @@ export function useSheetPrint({ sheet, drawing, corridors, styleId, competitionN
     setNote(null)
     try {
       const style = getStyleForId(styleId)
+      const { points, ...course } = drawingOverlays(drawing, withCorridors ? corridors : null)
       const { blob, isOtherMap } = await sheetPdf(sheet, pageWords(texts, sheet, competitionName), (page) => captureMapForPrint({
-        page, style, attribution: getStyleAttribution(style), accessToken: getMapboxAccessToken(), markers: [],
-        ...drawingOverlays(drawing, withCorridors ? corridors : null),
-      }))
+        page, style, attribution: getStyleAttribution(style), accessToken: getMapboxAccessToken(), markers: [], ...course,
+      }), points)
       if (await saveSheetPdf(blob, sheetFileName(competitionName, sheet), folder)) {
         setNote({ about: sheet, note: { severity: 'success', text: [t('print.done'), ...(isOtherMap ? [t('print.otherMap')] : [])].join(' ') } })
       }

@@ -5,8 +5,8 @@ import type { MapSheet } from '../types'
 // From a sheet to the numbers its printed page is made with. Nothing here draws: the map
 // library draws a map with the north up (Mercator), and that picture is then laid onto the
 // page piece by piece. Mercator is not true to scale: at Slaný one kilometre is 1.1 % longer
-// at the upper edge of an upright A4 than at its lower edge, and the chart is turned by 0.7°
-// against it, a little more at one side than at the other. Left as it is, a place would lie
+// at the upper edge of an upright A4 than at its lower edge, and the sides of the sheet lean
+// towards each other as the meridians do. Left as it is, a place would lie
 // 0.6 mm from where it belongs in the corners of an A4 and more on an A3.
 
 const MM_PER_INCH = 25.4
