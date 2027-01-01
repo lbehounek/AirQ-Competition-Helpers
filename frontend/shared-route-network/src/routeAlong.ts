@@ -164,11 +164,24 @@ function cheapestWay(
     }
   }
 
-  const placeOf = (index: number, forward: boolean, head: number) => (noTurn ? 2 * index + (forward ? 1 : 0) : head)
+  // Only at a node where a turn can be forbidden: more than two lines, and not roads alone.
+  // Everywhere else the node is the place, as without `noTurn`; in a combination nine nodes of
+  // ten are crossings of roads, and a leg of 480 km took 10.8 s with an edge as the place at each.
+  const judged = new Map<number, boolean>()
+  const isJudged = (node: number) => {
+    let known = judged.get(node)
+    if (known === undefined) {
+      known = at[node].length > 2 && at[node].some((index) => !isRoadIn(noTurn!.along, edges[index].kind))
+      judged.set(node, known)
+    }
+    return known
+  }
+  // Places that are edges come after all the nodes.
+  const placeOf = (index: number, forward: boolean, head: number) => (noTurn && isJudged(head) ? at.length + 2 * index + (forward ? 1 : 0) : head)
   const nodeOf = (place: number) => {
-    if (!noTurn) return place
-    const edge = edges[Math.floor(place / 2)]
-    return place % 2 ? edge.b : edge.a
+    if (place < at.length) return place
+    const edge = edges[Math.floor((place - at.length) / 2)]
+    return (place - at.length) % 2 ? edge.b : edge.a
   }
   const cost = new Map<number, number>()
   const came = new Map<number, Step | Joint>()

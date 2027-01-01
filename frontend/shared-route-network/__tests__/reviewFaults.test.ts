@@ -14,18 +14,18 @@ const zigzag = (halves: number, step: number) => Array.from({ length: halves + 1
 
 describe('the room around a leg grows with the leg (2027-01-01)', () => {
   // Road 6 from Cheb towards Prague, 58 km straight: with 8 km of room for every leg it was followed for 45 %.
-  it('is a quarter of its length, at least 8 and at most 20 km, whichever point comes first', () => {
+  it('is half of its length, at least 8 and at most 20 km, whichever point comes first', () => {
     const east = (km: number): LngLat => [15 + km / 71.77, 50]
-    expect([20, 60, 300].map((km) => Math.round(searchMarginKm([15, 50], east(km))))).toEqual([SEARCH_MARGIN_KM, 15, 20])
+    expect([10, 24, 60, 300].map((km) => Math.round(searchMarginKm([15, 50], east(km))))).toEqual([SEARCH_MARGIN_KM, 12, 20, 20])
     expect(searchMarginKm(east(60), [15, 50])).toBe(searchMarginKm([15, 50], east(60)))
   })
   it('so a road that swings 12 km out on a leg of 60 km is followed', () => {
     const road = network(edge(2, '6', 0, 0, 41_800, 10_790, 83_600, 0))
     const way = wayAlong({ road }, 'road', at(0, 0), at(83_600, 0))
     expect(way!.detour).toBeLessThan(1.1)
-    // On a leg of 30 km the same swing is outside the room.
-    const short = network(edge(2, '6', 0, 0, 20_900, 10_790, 41_800, 0))
-    expect(wayAlong({ road: short }, 'road', at(0, 0), at(41_800, 0))).toBeNull()
+    // On a leg of 20 km the same swing is outside the room of 10 km.
+    const short = network(edge(2, '6', 0, 0, 13_950, 10_790, 27_900, 0))
+    expect(wayAlong({ road: short }, 'road', at(0, 0), at(27_900, 0))).toBeNull()
   })
   it('and a line that leaves the room is not used, not even between two points that lie on it', () => {
     // One piece of river of 3.9 km; with 1 km of room its western end is 77 m outside.
