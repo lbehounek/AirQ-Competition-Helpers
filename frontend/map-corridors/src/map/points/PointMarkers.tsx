@@ -45,6 +45,8 @@ interface Props {
   handling?: PointHandling
 }
 
+/** Half the width of what stands at a place to be left free if possible: photos over each other have a pill 44 px wide. */
+const PILL_HALF = 22
 const NOWHERE: readonly LngLat[] = []
 
 /** The handle goes to the side of the point where the map has more room. */
@@ -58,14 +60,14 @@ function placesNow(map: DrawnMap, points: readonly NamedPoint[], selected: strin
   const rank = (i: number) => (points[i].id === selected ? 0 : i === 0 || i === points.length - 1 ? 1 : 2)
   const order = points.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b)
   const around = (x: number, y: number, half: number): Room => ({ left: x - half, top: y - half, right: x + half, bottom: y + half })
-  const placesOf = (places: readonly LngLat[]) => places.map(([lng, lat]) => map.project([lng, lat])).map(({ x, y }) => around(x, y, 15))
+  const placesOf = (places: readonly LngLat[], half = 15) => places.map(([lng, lat]) => map.project([lng, lat])).map(({ x, y }) => around(x, y, half))
   const taken: Room[] = [...boxesOverMap(box), ...placesOf(avoid)]
   const held = points.findIndex(({ id }) => id === selected)
   if (hasHandle && held >= 0 && isTouch()) taken.push(around(at[held].x + handleSide(map, points[held].at) * HANDLE_PX, at[held].y, TOUCH_PX / 2))
   return placeLabels(
     order.map((i) => ({ id: points[i].id, x: at[i].x, y: at[i].y, ...labelSize(points[i].name), towards: [at[i - 1], at[i + 1]].filter(Boolean) })),
     taken, clientWidth ? { left: EDGE_PX, top: EDGE_PX, right: clientWidth - EDGE_PX, bottom: clientHeight - EDGE_PX } : null,
-    placesOf(better),
+    placesOf(better, PILL_HALF),
   )
 }
 

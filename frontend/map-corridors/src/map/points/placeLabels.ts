@@ -40,6 +40,9 @@ const boxOf = (named: Named, side: Side): Box => {
   return { left: named.x + left, top: named.y + top, right: named.x + left + named.width, bottom: named.y + top + named.height }
 }
 const overlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+/** How much of `a` the others cover, in square pixels. */
+const covered = (a: Box, others: readonly Box[]) => others.filter((b) => overlap(a, b))
+  .reduce((sum, b) => sum + (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)), 0)
 const isWithin = (a: Box, room: Box) => a.left >= room.left && a.right <= room.right && a.top >= room.top && a.bottom <= room.bottom
 
 /** The sides with the one farthest from the legs first; equal ones in the order above, so the same course always looks the same. */
@@ -61,7 +64,7 @@ function sidesFor({ x, y, towards }: Named): Side[] {
  * no free place is null and only its dot is drawn, until there is room in a closer view.
  * `taken` are the tools over the map and whatever else must stay readable. A name goes over
  * the edge of the map (`room`) only when it has no place inside. What is `better` left free is
- * covered rather than a name left out.
+ * covered rather than a name left out, and then as little as possible.
  */
 export function placeLabels(points: readonly Named[], taken: readonly Box[], room: Box | null, better: readonly Box[] = []): Map<string, Side | null> {
   const dots = points.map(({ x, y }): Box => ({ left: x - DOT_R, top: y - DOT_R, right: x + DOT_R, bottom: y + DOT_R }))
@@ -70,7 +73,9 @@ export function placeLabels(points: readonly Named[], taken: readonly Box[], roo
     const isFree = (box: Box) => !names.some((other) => overlap(box, other)) && !taken.some((other) => overlap(box, other)) && !dots.some((dot, k) => k !== i && overlap(box, dot))
     const free = sidesFor(point).filter((side) => isFree(boxOf(point, side)))
     const inside = room ? free.filter((one) => isWithin(boxOf(point, one), room)) : free
-    const side = inside.find((one) => !better.some((other) => overlap(boxOf(point, one), other))) ?? inside[0] ?? free[0] ?? null
+    const cost = (one: Side) => covered(boxOf(point, one), better)
+    // The first of equal ones stays, so without anything `better` free the order of the sides decides as always.
+    const side = (inside.length ? inside : free).reduce<Side | null>((best, one) => (best && cost(best) <= cost(one) ? best : one), null)
     if (side) names.push(boxOf(point, side))
     return [point.id, side]
   }))

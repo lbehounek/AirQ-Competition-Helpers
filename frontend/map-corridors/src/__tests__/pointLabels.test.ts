@@ -64,6 +64,8 @@ describe('the names of the points', () => {
     expect(placeLabels([point], [], room).get('TP1')).toBe('right')
     expect(placeLabels([point], [], room, [better('right')]).get('TP1')).not.toBe('right')
     expect(placeLabels([point], [], room, [{ left: 0, top: 0, right: 400, bottom: 300 }]).get('TP1')).toBe('right')
+    // No side is free of them: the one they cover the least.
+    expect(placeLabels([point], [], room, [{ left: 180, top: 0, right: 400, bottom: 300 }]).get('TP1')).toBe('left')
     expect(placeLabels([point], [{ left: 0, top: 0, right: 400, bottom: 300 }], room).get('TP1')).toBeNull()
   })
 })
