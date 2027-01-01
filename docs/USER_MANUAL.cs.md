@@ -99,10 +99,11 @@ mapa a později tlačítka v liště nad ní.
    doplňuje aplikace sama. S myší vidíte už před kliknutím, jak dlouhý další úsek bude.
    Přidávání skončíte klávesou **Enter** nebo **Esc**, nebo tlačítkem **Přidávat body**.
 2. Klikněte na úsek a vyberte, kudy vede: **Rovně**, **Silnice**, **Polní cesta**,
-   **Železnice**, **Řeka**, **Vysoké napětí** nebo **Kombinace**. Všechny možnosti vidíte
-   najednou v mapě a u každé hned délku. Když na některou najedete myší, v mapě se zvýrazní.
-   Data máme jen pro Česko, jinde vede úsek rovně. U úseků nad 100 km trvá hledání několik
-   sekund; mezitím můžete kreslit dál.
+   **Železnice**, **Řeka**, **Vysoké napětí** nebo **Kombinace**. Nabízí se jen to, na čem leží
+   **oba body úseku**; jak je tam dostat, je [hned pod tímto postupem](#úsek-podél-silnice-řeky-železnice-nebo-vedení).
+   Všechny možnosti vidíte najednou v mapě a u každé hned délku. Když na některou najedete
+   myší, v mapě se zvýrazní. Data máme jen pro Česko, jinde vede úsek rovně. U úseků nad
+   100 km trvá hledání několik sekund; mezitím můžete kreslit dál.
 3. Úsek podél silnice nebo řeky je na začátku **bez koridoru**. Koridor mu zapnete
    přepínačem u úseku; u hodně klikaté řeky vyjde koridor s roztřepenými okraji.
 4. Bod je tečka přesně na svém místě a vedle ní název. Kde by se názvy překrývaly, ukáže se název
@@ -112,6 +113,28 @@ mapa a později tlačítka v liště nad ní.
    posunout mapu a použít **Přidat bod doprostřed mapy** a **Přesunout bod na střed**. Každý
    krok vrátí **Zpět** (Ctrl+Z).
 5. Stiskněte **Použít trať**. Aplikace spočítá koridory a brány a otevře mapu s fotkami.
+
+##### Úsek podél silnice, řeky, železnice nebo vedení
+
+Podél silnice vede úsek, jen když na ní **leží jeho začátek i konec** (do 25 m). Z bodu, který
+na ní neleží, trať nikam neodskočí. Při kliknutí z větší výšky bod skoro nikdy přesně na silnici
+není, a tak ho tam dostanete takto:
+
+1. Klikněte body zhruba tam, kde je chcete mít, a vyberte úsek.
+2. Pod cestami stojí, který bod kde neleží, třeba *„SP ani TP 1 neleží na silnici“*, a pod tím
+   tlačítko **Posunout oba body na silnici (120 m a 40 m)**. Než ho stisknete, najeďte na něj
+   myší: mapa kroužkem ukáže, kam se body posunou.
+3. Po stisknutí se body posunou a úsek rovnou vede po silnici. Jeden krok **Zpět** vrátí obojí.
+
+Aplikace nabízí čáry do 1 km od bodu, nejbližší první; zbylé jsou pod **Další možnosti**. Sama
+žádný bod neposune. Když by posunutím přišel o svou cestu sousední úsek, stojí to pod tlačítkem.
+Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
+
+- **„… vhodná cesta nevede“** znamená, že oba body na takové čáře leží, ale spojení mezi nimi
+  aplikace nenašla, nebo je příliš dlouhé.
+- **„Prvních 840 m vede úsek rovně, teprve potom podél silnice“** uvidíte u tratí ze starší
+  verze, která k silnici vedla i přes pole. Takový úsek zůstane, jak je, dokud bod neposunete nebo nezvolíte
+  **Vést rovně celý úsek**.
 
 - **Najít letiště** (lupa v mapě) přesune mapu na letiště podle názvu, obce nebo kódu, třeba LKTB,
   a označí ho, dokud hledání nezavřete. Kreslení nové soutěže se otevře tam, kde jste kreslili
@@ -129,7 +152,8 @@ mapa a později tlačítka v liště nad ní.
   delší a které úseky přijdou o koridor. Trať se změní, až stisknete **Použít návrh**. Úseky,
   které jste vybrali sami, a úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého
   jste potvrdili **Rovně**. Použitý návrh vrátíte jedním krokem **Zpět** nebo tlačítkem
-  **Vrátit** ve zprávě.
+  **Vrátit** ve zprávě. Navrhuje jen mezi body, které na silnici, řece, železnici nebo vedení
+  leží. Kolik bodů na ničem neleží, napíše ve zprávě; posunete je u vybraného úseku.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
   nikdy nezakážou.

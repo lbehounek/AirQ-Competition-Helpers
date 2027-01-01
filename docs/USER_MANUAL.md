@@ -106,9 +106,11 @@ and so do the buttons above it later.
    points itself. With a mouse you see how long the next leg will be before you click. End
    adding with **Enter** or **Esc**, or with the **Add points** button.
 2. Click a leg and choose what it goes along: **Straight**, **Road**, **Farm track**,
-   **Railway**, **River**, **Power line** or **Combination**. All the choices are drawn on the
-   map together, each with its length; point at one with the mouse and it stands out. There is data for Czechia only; elsewhere a leg is
-   straight. For legs over 100 km the search takes several seconds; you can go on drawing.
+   **Railway**, **River**, **Power line** or **Combination**. Only what **both points of the leg**
+   lie on is offered; how to get them there is [right below these steps](#a-leg-along-a-road-river-railway-or-power-line).
+   All the choices are drawn on the map together, each with its length; point at one with the
+   mouse and it stands out. There is data for Czechia only; elsewhere a leg is straight. For
+   legs over 100 km the search takes several seconds; you can go on drawing.
 3. A leg along a road or a river starts with **no corridor**. The switch at the leg turns the
    corridor on; along a very winding river its edges come out jagged.
 4. A point is a dot exactly at its place with the name beside it. Where names would cover each
@@ -119,6 +121,30 @@ and so do the buttons above it later.
    (Ctrl+Z) takes back every step.
 5. Press **Use this course**. The app computes the corridors and gates and opens the map with
    the photos.
+
+##### A leg along a road, river, railway or power line
+
+A leg goes along a road only when **its start and its end both lie on it** (within 25 m). The
+course never jumps away from a point that does not. A click on a map of a large area is hardly
+ever exactly on a road, so this is how to get the point there:
+
+1. Click the points roughly where you want them and select the leg.
+2. Under the ways it says which point lies where not, such as *"Neither SP nor TP 1 is on a
+   road"*, and below it is the button **Move both points to the road (120 m and 40 m)**. Point at
+   it with the mouse before you press it: rings on the map show where the points will go.
+3. Press it. The points move and the leg goes along the road right away. One **Undo** takes
+   both back.
+
+The app offers lines up to 1 km from a point, the nearest first; the rest are under **More
+choices**. It never moves a point by itself. If a neighbouring leg would lose its way by the
+move, that is said under the button. You can also drag the point to the road yourself; zoom in
+for that.
+
+- **"No suitable way …"** means that both points lie on such a line, but the app found no
+  connection between them, or only one that is much too long.
+- **"The first 840 m of the leg are straight, only then it goes along a road"** appears in courses
+  from an older version, which went to the road over the fields. Such a leg stays as it is until you
+  move the point or choose **Make the whole leg straight**.
 
 - **Find an airfield** (the magnifier on the map) moves the map to an airfield by its name, a
   village or its code, such as LKTB, and marks it until you close the search. The drawing of a new
@@ -137,7 +163,9 @@ and so do the buttons above it later.
   legs would change, how much longer the course would be and which legs would lose their corridor.
   The course changes when you press **Use the suggestion**. Legs you have chosen yourself and legs
   from a file stay as they are, also a leg where you confirmed **Straight**. Take a used suggestion
-  back in one step with **Undo**, or with **Take back** in the message.
+  back in one step with **Undo**, or with **Take back** in the message. It suggests ways only
+  between points that lie on a road, river, railway or power line. The message says how many
+  points lie on none; you can move them when you select their leg.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
   precision flying or your own values. They are off at first, and they only comment on the
   course, they never forbid it.
