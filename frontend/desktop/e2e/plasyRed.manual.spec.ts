@@ -190,7 +190,7 @@ test.describe('Plasy Red — real competition photos', () => {
     //
     // Precision is the discipline the client reported problems with, and it
     // differs from rally in ways only this path exercises: numeric answer-sheet
-    // labels (1..N) instead of letters, a single set (no "Set 2 starts at"), and
+    // labels (1..N) instead of letters, a single set (no "Sheet 2 starts at"), and
     // a 9-slot landscape sheet. FAI precision rules allow 8-10 photos.
     test.setTimeout(600_000);
 
@@ -218,7 +218,7 @@ test.describe('Plasy Red — real competition photos', () => {
     await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
     // Precision is single-set, so the rally-only split selector must be absent.
-    await expect(page.getByRole('combobox', { name: /Set 2 starts at/i })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: /Sheet 2 starts at/i })).toHaveCount(0);
 
     // Categorize every photo as a track pick. Clicking a list row flies the map
     // to that marker and centres it, so a click at the canvas centre lands on

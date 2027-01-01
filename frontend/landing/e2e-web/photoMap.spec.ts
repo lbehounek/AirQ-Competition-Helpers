@@ -153,7 +153,7 @@ test.describe('with a finger on a phone', () => {
     const at = (await listRow(page, 'kostel3.jpg').boundingBox())!.y
     await listRow(page, 'kostel3.jpg').tap()
     await expect(itemWindow(page)).toBeVisible()
-    for (const name of ['Fotka trati', 'Fotka otočného bodu', 'Neutrální', 'Odmítnuté']) {
+    for (const name of ['Fotka trati', 'Fotka otočného bodu', 'Nerozhodnuté', 'Odmítnuté']) {
       const kind = itemWindow(page).getByRole('button', { name })
       await expect.poll(() => isOnTop(kind)).toBe(true)
     }

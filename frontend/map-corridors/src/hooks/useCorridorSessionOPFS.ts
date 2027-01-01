@@ -192,7 +192,7 @@ export type CorridorsSession = {
    * set1↔set2 break (e.g. "TP4"; rally only, ignored by precision/single-set).
    * Picks whose position along the route is at/after this TP export
    * `set: 'set2'`, the rest `set: 'set1'`. Absent/`null` = no break → the editor
-   * uses its default set1→set2→tray fill. Set from the panel's "Set 2 starts at"
+   * uses its default set1→set2→tray fill. Set from the panel's "Sheet 2 starts at"
    * selector. A stale name (route reloaded without that TP) is ignored
    * gracefully (partition yields no split).
    * See docs/photo-map-culling/set-split-suggestion-plan.md.

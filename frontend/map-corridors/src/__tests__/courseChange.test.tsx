@@ -395,7 +395,7 @@ describe('the question about a changed course', () => {
     await openWithPhotos({ setBreakWaypointName: 'TP 2' })
     const { initial } = await openDrawing()
     await use(settled(keepStraight(removePoint(initial, initial.points[2].id), 1))!)
-    expect(await asked()).toContain('Druhá sada začíná v TP 2, který po změně v trati nebude. Vyberte začátek znovu.')
+    expect(await asked()).toContain('List 2 začíná v TP 2, který po změně v trati nebude. Vyberte začátek znovu.')
     fireEvent.mouseDown(screen.getByRole('combobox'))
     const choices = within(screen.getByRole('listbox')).getAllByRole('option').map(({ textContent }) => textContent)
     expect(choices).toEqual(['Vybrat později', 'TP 1', 'TP 2', 'TP 3', 'TP 4'])

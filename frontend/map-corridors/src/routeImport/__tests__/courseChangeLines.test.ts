@@ -60,7 +60,7 @@ it('every other line names what it counts, too', () => {
   })).toEqual([
     '1 fotka bude patřit k jinému úseku: x.jpg', '1 znak bude patřit k jinému úseku: Háček',
     '2 fotkám se změní vzdálenost v odpovědním listu: A, B', '1 znaku se změní vzdálenost v odpovědním listu: Písmeno A',
-    '1 fotka přejde do druhé sady (A); v editoru se přesune na druhý list',
+    '1 fotka přejde na List 2 (A), přesune se i v editoru',
   ])
 })
 

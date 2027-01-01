@@ -34,6 +34,9 @@ new desktop release.
   many photos there are and how many have no GPS, pulled or tapped up in two steps.
 - **The tools of Course and photos** are always one row. What has no room there, on a phone most
   of it, is under **More** at the end of the row, in groups and with whole words.
+- **Course and photos speaks as the Photo Editor does:** the sheets are "Sheet 1" and "Sheet 2"
+  (they were sets). A photo you have not decided about is "Undecided" (it was "Neutral"): it is not
+  sent to the editor, so it is not among the "Unplaced photos" there.
 - **Course and photos:** one window at a time, always whole on the screen, closed with Esc or
   with a click on the map. A point of the course is a dot exactly at its place with the name
   beside it, as while drawing; the name used to lie over the place.

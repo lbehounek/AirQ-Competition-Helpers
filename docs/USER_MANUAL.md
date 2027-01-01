@@ -163,7 +163,7 @@ and so do the buttons above it later.
 **Edit course** also opens a course from a KML or GPX. With the first change of a course from
 a file the app says that the export will no longer have its colours and notes. Before a change
 is used, the app lists what it will do: which photos and signs will be outside the corridor or at
-another point, where set 2 will start, which photo names and sheet titles will no longer fit.
+another point, where Sheet 2 will start, which photo names and sheet titles will no longer fit.
 Photos are listed by their labels, those without one by their leg. Rejected photos and photos of
 turning points are not counted. It also offers to rename photos after the new points.
 
@@ -236,7 +236,7 @@ changes made in it are already saved.
 |---|---|
 | **Track photo** (blue) | Keep it as an en-route photo → editor's track sets. |
 | **Turning-point photo** (purple) | Keep it as a turning-point photo → editor's TP sets. |
-| **Neutral** | Undecided — not sent to the editor. |
+| **Undecided** | You have not chosen yet — not sent to the editor. |
 | **Rejected** | Discard — not sent to the editor. Its label is released for another photo and it has no line in the answer sheet. |
 | **Label (A, B, …)** | Assign the answer-sheet label for scoring. Labels are assigned only here; the editor takes them over. A rejected photo cannot have one. |
 
@@ -257,7 +257,7 @@ nearly all of it. When you open a photo from it, it folds, and **Back to the lis
 where it was.
 
 Photos are grouped by decision: **Turning points – selected**, **Track photos –
-selected**, **Neutral**, **Rejected**, **No GPS**. You can:
+selected**, **Undecided**, **Rejected**, **No GPS**. You can:
 
 - **Drag a row between the two pick groups** to re-flag turning ↔ track.
 - **Rename** a photo (pencil) to a workflow name like `TP1` — the custom name
@@ -288,26 +288,26 @@ clicked (only typing in a text field takes priority):
 Hold a key to keep moving. The compass button in the top-left corner also
 resets to north whenever the map is rotated.
 
-### 3.6 Choose where the sheets split (Rally)
+### 3.6 Choose where Sheet 2 starts (Rally)
 
-Use the **"Set 2 starts at"** selector at the top of the list and pick a route
+Use the **"Sheet 2 starts at"** selector at the top of the list and pick a route
 turning point (TP1, TP2, …):
 
 - **Track photos** are split by the **leg** they belong to: legs from that TP on go
-  to **set 2**, legs before it to **set 1**. It is the same leg the answer sheet
+  to **Sheet 2**, legs before it to **Sheet 1**. It is the same leg the answer sheet
   prints ("from TP 4"), so a photo close to the chosen TP can still belong to the
-  leg that ends there and to set 1.
+  leg that ends there and to Sheet 1.
 - **Turning-point photos** are split by their **name**, never by where they were
   taken. `SP`, `tp4`, `TP 4` or `TP4 (2).jpg` says which point the photo belongs
-  to: points before the chosen TP go to **set 1**, the chosen TP and later ones to
-  **set 2**. The letters and the number must be the same as on your route: when it
+  to: points before the chosen TP go to **Sheet 1**, the chosen TP and later ones to
+  **Sheet 2**. The letters and the number must be the same as on your route: when it
   has `CP 4`, name the photo `CP4`.
 - A name like `DSC_0123.JPG` does not say any point. A message under the selector
   tells how many such photos there are, and the list shows them under **"Sort in
-  the editor"**. Rename them with the pencil and they go to the right set; otherwise
+  the editor"**. Rename them with the pencil and they go to the right sheet; otherwise
   the editor fills them into the sheets in order and you move them there yourself.
 - **The labels (SP, TP1 … FP) are printed by position, not by the name.** A photo that
-  comes to a set later is put at the place of the point its name says (`TP4`, `FP`). When the
+  comes to a sheet later is put at the place of the point its name says (`TP4`, `FP`). When the
   name says no point, or you have sorted the photos differently from the route, it goes to the
   end and the editor asks before the PDF. Always check the order of the turning-point photos in
   the editor and drag them into the order of the route.
@@ -315,12 +315,13 @@ turning point (TP1, TP2, …):
   editor lists it before the PDF. It happens when one point has two photos, a point has none
   or photos are swapped. For a point without a photo, keep its place with **Insert "no
   photo"**. Photos whose name says no point cannot be checked this way.
-- The chosen TP gets a **scissors badge** on the map, and a **"Set 2"** divider
+- The chosen TP gets a **scissors badge** on the map, and a **"Sheet 2"** divider
   appears in the pick groups so you can see the cut.
-- Choose **"No split"** for a single set (the default fill).
+- **"Not chosen (Sheet 1 fills first)"** takes the split away: the editor fills Sheet 1, and what does
+  not fit there goes to Sheet 2.
 
 The turning points come from the **route**, so this works even if none of your
-photos are turning-point photos. Precision competitions are single-set and don't
+photos are turning-point photos. Precision flying has one sheet, so its competitions don't
 show this control.
 
 ### 3.7 Print the map or export it to Google Earth
@@ -606,8 +607,8 @@ browser may delete its data after some time, the file stays with you.
 | A no-GPS photo didn't reach the editor | It's still in the **No GPS tray** — drag it onto the map (on a phone tap it) to place it, then re-send. |
 | A photo you know has GPS landed under **No GPS** | Most often it's a *copy* of the original (from a messaging app, or an export) — those are stripped of GPS on the way and import as a separate photo. Check the filename against the one on the map. If the import instead reported *"could not be opened"*, the file wasn't readable at that moment (moved, or on a card/network drive that dropped out) — put it back and import it again. |
 | The printed map shows only camera filenames | Nothing was renamed or labelled. Rename the photos in the list (pencil icon), or give them answer-sheet labels — either one replaces the filename on the print. See [3.7](#37-print-the-map-or-export-it-to-google-earth). |
-| The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right set in the editor. In both cases check the order inside the set in the editor: labels go by position. See [3.6](#36-choose-where-the-sheets-split-rally). |
-| "Set 2 starts at" selector is missing | You're in **Precision** (single-set), or the **route has no turning points** loaded. |
+| The map says some turning-point photos are to be sorted in the Photo Editor | Their names do not say which point they belong to. Rename them in the list (for example `TP4`), or drag them to the right sheet in the editor. In both cases check the order on the sheet in the editor: labels go by position. See [3.6](#36-choose-where-sheet-2-starts-rally). |
+| "Sheet 2 starts at" selector is missing | You're in **Precision flying** (one sheet), or the **route has no turning points** loaded. |
 | Fewer photos arrived than expected | Check the panel's no-GPS warning; only **picked** photos transfer. |
 | *"The list of competitions … another tab with this app is holding it"* (on the web) | Close the other tabs with the app and press **Try again**. If it does not help, restart the browser. Nothing is deleted. |
 | *"The browser did not open the storage"* (on the web) | Your saved data was not changed. Mostly this is a private window or tab: open the page in a normal one. If you are in a normal one already, restart the browser and check in its settings that the site is allowed to store data. |

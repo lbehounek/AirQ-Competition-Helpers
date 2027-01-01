@@ -493,7 +493,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   } = useMarkerEdits(persistMarkers, openWindow.point)
   const groundMarkerProps = useGroundMarkerProps(groundMarkers, persistGroundMarkers, openWindow.sign)
 
-  // Set/clear the set1↔set2 break from the panel's "Set 2 starts at" selector.
+  // Set/clear the set1↔set2 break from the panel's "Sheet 2 starts at" selector.
   // The selector passes the chosen ROUTE turning point's waypoint name (e.g.
   // "TP4"), or null to clear the split.
   const handleSetBreakChange = useCallback((waypointName: string | null) => {
@@ -929,7 +929,7 @@ function App({ recordedDiscipline = null }: AppProps) {
               setBreakWaypointName={effectiveSetBreakName}
               routeWaypoints={routeWaypoints}
               trackMatchById={markerMatchById}
-              // "Set 2 starts at" selector — the sole way to set the break.
+              // "Sheet 2 starts at" selector — the sole way to set the break.
               // Omitted for precision so the selector is hidden.
               onSetBreakChange={effectiveDiscipline === 'precision' ? undefined : handleSetBreakChange}
               isOpen={photoList.isOpen}

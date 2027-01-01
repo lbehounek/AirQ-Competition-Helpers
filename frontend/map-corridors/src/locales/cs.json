@@ -115,13 +115,13 @@
     "popup": {
       "pickTrack": "Fotka trati",
       "pickTurning": "Fotka otočného bodu",
-      "skip": "Neutrální",
+      "skip": "Nerozhodnuté",
       "reject": "Odmítnuté",
       "thumbMissing": "Náhled není k dispozici",
       "label": "Štítek",
       "labelSet": "Přiřadit štítek",
       "labelUsed": "Již použito",
-      "labelRejected": "Odmítnutá fotka nemá štítek. Nejdřív ji vraťte mezi vybrané nebo neutrální.",
+      "labelRejected": "Odmítnutá fotka nemá štítek. Nejdřív ji vraťte mezi vybrané nebo nerozhodnuté.",
       "enlarge": "Zvětšit fotku",
       "kind": "Co je na fotce"
     },
@@ -156,12 +156,12 @@
       "title": "Fotky",
       "picksTurning": "Otočné body – vybrané",
       "picksTrack": "Traťové foto – vybrané",
-      "setBreakDivider": "Sada 2",
-      "setBreakLabel": "Sada 2 začíná od",
-      "setBreakNone": "Bez rozdělení (jedna sada)",
+      "setBreakDivider": "List 2",
+      "setBreakLabel": "List 2 začíná od",
+      "setBreakNone": "Nevybráno (nejdřív se zaplní List 1)",
       "setBreakToSort": "Zařadit v editoru",
-      "setBreakUnsorted": "Fotky otočných bodů k zařazení ve Foto editoru: {{count}}. Z jejich názvu není poznat, ke kterému bodu patří. Přejmenování, například na „{{example}}“, určí jen sadu. Pořadí v sadě pak zkontrolujte v editoru, popisky se přidělují podle pořadí.",
-      "neutral": "Neutrální",
+      "setBreakUnsorted": "Fotky otočných bodů k zařazení ve Foto editoru: {{count}}. Z jejich názvu není poznat, ke kterému bodu patří. Přejmenování, například na „{{example}}“, určí jen list. Pořadí na listu pak zkontrolujte v editoru, popisky se přidělují podle pořadí.",
+      "neutral": "Nerozhodnuté",
       "rejects": "Odmítnuté",
       "noGps": "Bez GPS",
       "expand": "Zobrazit seznam fotek",
@@ -192,8 +192,8 @@
       "confirm": "Smazat",
       "checking": "Zjišťuji, jestli je fotka i ve Foto editoru…",
       "onSheet": "Fotka je i na listu ve Foto editoru. Tam zůstane, ale nebude mít štítek z mapy.",
-      "inCandidates": "Fotka čeká v Kandidátech ve Foto editoru. Zmizí i odtud.",
-      "putAside": "Fotka je odložená v Kandidátech ve Foto editoru. Zůstane tam, ale nebude mít štítek z mapy.",
+      "inCandidates": "Fotka je ve Foto editoru mezi nezařazenými. Zmizí i odtud.",
+      "putAside": "Fotku jste ve Foto editoru odložili mezi nezařazené. Zůstane tam, ale nebude mít štítek z mapy.",
       "removedInEditor": "Ve Foto editoru jste tuto fotku odebrali. Po smazání ji tam už nepůjde vrátit.",
       "editorUnknown": "Nepodařilo se zjistit, jestli je fotka i ve Foto editoru. Pokud je tam na listu, zůstane na něm, ale nebude mít štítek z mapy."
     },
@@ -306,7 +306,7 @@
     "startEmpty": {
       "action": "Začít s prázdnou mapou",
       "title": "Začít s prázdnou mapou?",
-      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z Kandidátů ve Foto editoru zmizí fotky z mapy, které tam jste sami neodložili z listu. Poškozený soubor zůstane uložený jako kopie vedle nového.",
+      "body": "Trať, umístění a štítky fotek i znaky budete muset zadat znovu. Z nezařazených fotek ve Foto editoru zmizí fotky z mapy, které jste tam sami neodložili z listu. Poškozený soubor zůstane uložený jako kopie vedle nového.",
       "cancel": "Zpět",
       "confirm": "Začít s prázdnou mapou"
     }
@@ -434,7 +434,7 @@
         "reload": "Stránka se načte znovu, až odpovíte.",
         "file": "Soubor se soutěží se připraví, až odpovíte."
       },
-      "split": "Sada 2 začíná od",
+      "split": "List 2 začíná od",
       "splitLater": "Vybrat později",
       "renames": "Přejmenovat fotky: {{list}}",
       "more": "a další ({{count}})"
@@ -490,25 +490,25 @@
         "other": "{{count}} znakům se změní vzdálenost v odpovědním listu: {{list}}"
       },
       "toSet1": {
-        "one": "1 fotka přejde do první sady ({{list}}); v editoru se přesune na první list",
-        "few": "{{count}} fotky přejdou do první sady ({{list}}); v editoru se přesunou na první list",
-        "other": "{{count}} fotek přejde do první sady ({{list}}); v editoru se přesunou na první list"
+        "one": "1 fotka přejde na List 1 ({{list}}), přesune se i v editoru",
+        "few": "{{count}} fotky přejdou na List 1 ({{list}}), přesunou se i v editoru",
+        "other": "{{count}} fotek přejde na List 1 ({{list}}), přesunou se i v editoru"
       },
       "toSet2": {
-        "one": "1 fotka přejde do druhé sady ({{list}}); v editoru se přesune na druhý list",
-        "few": "{{count}} fotky přejdou do druhé sady ({{list}}); v editoru se přesunou na druhý list",
-        "other": "{{count}} fotek přejde do druhé sady ({{list}}); v editoru se přesunou na druhý list"
+        "one": "1 fotka přejde na List 2 ({{list}}), přesune se i v editoru",
+        "few": "{{count}} fotky přejdou na List 2 ({{list}}), přesunou se i v editoru",
+        "other": "{{count}} fotek přejde na List 2 ({{list}}), přesunou se i v editoru"
       },
       "toNoSet": {
-        "one": "1 fotka nebude patřit do žádné sady ({{list}}); zařadíte ji v editoru",
-        "few": "{{count}} fotky nebudou patřit do žádné sady ({{list}}); zařadíte je v editoru",
-        "other": "{{count}} fotek nebude patřit do žádné sady ({{list}}); zařadíte je v editoru"
+        "one": "1 fotka nebude patřit na žádný list ({{list}}); zařadíte ji v editoru",
+        "few": "{{count}} fotky nebudou patřit na žádný list ({{list}}); zařadíte je v editoru",
+        "other": "{{count}} fotek nebude patřit na žádný list ({{list}}); zařadíte je v editoru"
       },
       "nameOther": "Název {{name}} bude znamenat jiný bod",
       "nameNone": "Název {{name}} už nebude odpovídat žádnému bodu",
       "title": "Nadpis listu v editoru zmiňuje {{mention}}, po změně to bude {{now}}.",
       "titleGone": "Nadpis listu v editoru zmiňuje {{mention}}, ten po změně v trati nebude.",
-      "splitLost": "Druhá sada začíná v {{name}}, který po změně v trati nebude. Vyberte začátek znovu."
+      "splitLost": "List 2 začíná v {{name}}, který po změně v trati nebude. Vyberte začátek znovu."
     }
   },
   "placing": {

@@ -113,13 +113,13 @@
     "popup": {
       "pickTrack": "Track photo",
       "pickTurning": "Turning-point photo",
-      "skip": "Neutral",
+      "skip": "Undecided",
       "reject": "Rejected",
       "thumbMissing": "Thumbnail unavailable",
       "label": "Label",
       "labelSet": "Set label",
       "labelUsed": "Already used",
-      "labelRejected": "A rejected photo has no label. First return it to the selected or neutral ones.",
+      "labelRejected": "A rejected photo has no label. First return it to the selected or undecided ones.",
       "enlarge": "Enlarge the photo",
       "kind": "What the photo shows"
     },
@@ -154,12 +154,12 @@
       "title": "Photos",
       "picksTurning": "Turning points – selected",
       "picksTrack": "Track photos – selected",
-      "setBreakDivider": "Set 2",
-      "setBreakLabel": "Set 2 starts at",
-      "setBreakNone": "No split (one set)",
+      "setBreakDivider": "Sheet 2",
+      "setBreakLabel": "Sheet 2 starts at",
+      "setBreakNone": "Not chosen (Sheet 1 fills first)",
       "setBreakToSort": "Sort in the editor",
-      "setBreakUnsorted": "Turning-point photos to sort in the Photo Editor: {{count}}. Their names do not say which point they belong to. Renaming them, for example to \"{{example}}\", only chooses the set. Then check the order inside the set in the editor: labels go by position.",
-      "neutral": "Neutral",
+      "setBreakUnsorted": "Turning-point photos to sort in the Photo Editor: {{count}}. Their names do not say which point they belong to. Renaming them, for example to \"{{example}}\", only chooses the sheet. Then check the order on the sheet in the editor: labels go by position.",
+      "neutral": "Undecided",
       "rejects": "Rejects",
       "noGps": "No GPS",
       "expand": "Show photo list",
@@ -190,8 +190,8 @@
       "confirm": "Delete",
       "checking": "Checking whether the photo is also in Photo Editor…",
       "onSheet": "The photo is also on a sheet in Photo Editor. It stays there, but it will have no label from the map.",
-      "inCandidates": "The photo waits in Candidates in Photo Editor. It will disappear from there as well.",
-      "putAside": "The photo was put aside in Candidates in Photo Editor. It stays there, but it will have no label from the map.",
+      "inCandidates": "The photo is among the unplaced photos in the Photo Editor. It will disappear from there as well.",
+      "putAside": "You put the photo aside among the unplaced ones in the Photo Editor. It stays there, but it will have no label from the map.",
       "removedInEditor": "You removed this photo in Photo Editor. Once deleted here, it cannot be returned there.",
       "editorUnknown": "It could not be checked whether the photo is also in Photo Editor. If it is on a sheet there, it stays, but it will have no label from the map."
     },
@@ -304,7 +304,7 @@
     "startEmpty": {
       "action": "Start with an empty map",
       "title": "Start with an empty map?",
-      "body": "You will have to load the route and place and label the photos and signs again. Photos from the map will disappear from Candidates in Photo Editor, except those you put there yourself from a sheet. The damaged file is kept as a copy next to the new one.",
+      "body": "You will have to load the route and place and label the photos and signs again. Photos from the map will disappear from the unplaced photos in the Photo Editor, except those you put there yourself from a sheet. The damaged file is kept as a copy next to the new one.",
       "cancel": "Back",
       "confirm": "Start with an empty map"
     }
@@ -430,7 +430,7 @@
         "reload": "The page is loaded again once you have answered.",
         "file": "The competition file is prepared once you have answered."
       },
-      "split": "Set 2 starts at",
+      "split": "Sheet 2 starts at",
       "splitLater": "Choose later",
       "renames": "Rename photos: {{list}}",
       "more": "and more ({{count}})"
@@ -479,22 +479,22 @@
         "other": "{{count}} signs will get another distance in the answer sheet: {{list}}"
       },
       "toSet1": {
-        "one": "1 photo will go to set 1 ({{list}}); the editor moves it to the first sheet",
-        "other": "{{count}} photos will go to set 1 ({{list}}); the editor moves them to the first sheet"
+        "one": "1 photo will go to Sheet 1 ({{list}}), in the editor too",
+        "other": "{{count}} photos will go to Sheet 1 ({{list}}), in the editor too"
       },
       "toSet2": {
-        "one": "1 photo will go to set 2 ({{list}}); the editor moves it to the second sheet",
-        "other": "{{count}} photos will go to set 2 ({{list}}); the editor moves them to the second sheet"
+        "one": "1 photo will go to Sheet 2 ({{list}}), in the editor too",
+        "other": "{{count}} photos will go to Sheet 2 ({{list}}), in the editor too"
       },
       "toNoSet": {
-        "one": "1 photo will belong to no set ({{list}}); you place it in the editor",
-        "other": "{{count}} photos will belong to no set ({{list}}); you place them in the editor"
+        "one": "1 photo will belong to no sheet ({{list}}); you place it in the editor",
+        "other": "{{count}} photos will belong to no sheet ({{list}}); you place them in the editor"
       },
       "nameOther": "The name {{name}} will mean another point",
       "nameNone": "The name {{name}} will no longer match any point",
       "title": "A sheet title in the editor says {{mention}}, which will be {{now}}.",
       "titleGone": "A sheet title in the editor says {{mention}}, which will no longer be in the course.",
-      "splitLost": "Set 2 starts at {{name}}, which will no longer be in the course. Choose the start again."
+      "splitLost": "Sheet 2 starts at {{name}}, which will no longer be in the course. Choose the start again."
     }
   },
   "placing": {

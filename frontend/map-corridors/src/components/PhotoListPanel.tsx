@@ -168,7 +168,7 @@ export interface PhotoListPanelProps {
   setBreakWaypointName?: string | null
   /**
    * The route's ordered turning points (SP, TP1…TPn, FP) — the options for the
-   * "Set 2 starts at" selector and the input to the partition.
+   * "Sheet 2 starts at" selector and the input to the partition.
    */
   routeWaypoints?: readonly RouteWaypoint[]
   /**
@@ -177,7 +177,7 @@ export interface PhotoListPanelProps {
    */
   trackMatchById?: Readonly<Record<string, CorridorMatch | null>>
   /**
-   * Set/clear the set1↔set2 break from the panel's "Set 2 starts at" selector,
+   * Set/clear the set1↔set2 break from the panel's "Sheet 2 starts at" selector,
    * by route-TP waypoint name (`null` clears the split). Provided ONLY for rally
    * (precision is single-set) — when omitted, the selector is hidden entirely.
    */
@@ -269,7 +269,7 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
     const byFlag = groupPhotosByFlag(markers, noGpsPhotos)
     return { ...byFlag, picksTurning: orderBySet(byFlag.picksTurning, setByPhotoId) }
   }, [markers, noGpsPhotos, setByPhotoId])
-  // Route turning points (TP1…TPn) — the options for the "Set 2 starts at"
+  // Route turning points (TP1…TPn) — the options for the "Sheet 2 starts at"
   // selector.
   const breakOptions = useMemo(() => listRouteTpOptions(waypoints), [waypoints])
   // Guard the Select value against a stale break name (route reloaded without
@@ -488,12 +488,12 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
           re-run once the element exists. */}
         <ThumbScrollRootContext.Provider value={scrollRoot}>
           <Box ref={attachScrollRoot} onScroll={(event) => { scrolledTo.current = event.currentTarget.scrollTop }} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            {/* "Set 2 starts at" selector — rally only (onSetBreakChange wired)
+            {/* "Sheet 2 starts at" selector — rally only (onSetBreakChange wired)
                 and only once the route has turning points. The chosen route TP
                 becomes the start of set 2: track photos from it on (along the
                 route) and turning-point photos named by it or a later point go to
                 set 2, the editor fills the sheets accordingly, and the pick groups
-                below show a "Set 2" divider at the cut. */}
+                below show a "Sheet 2" divider at the cut. */}
             {!(isInSheet && isShort) && setBreakChoice}
             {(isInSheet && groups.noGps.length > 0 ? NO_GPS_FIRST : GROUP_ORDER).map(key => (
               <GroupSection

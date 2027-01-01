@@ -250,7 +250,7 @@ describe('PhotoListPanel — row actions', () => {
     fireEvent.click(row.querySelector('.photo-row-rename')!)
     expect(row.getAttribute('draggable')).toBe('false')
 
-    // The only textbox on screen — the "Set 2 starts at" select is hidden
+    // The only textbox on screen — the "Sheet 2 starts at" select is hidden
     // because onSetBreakChange is not wired in these props.
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
     expect(row.getAttribute('draggable')).toBe('true')

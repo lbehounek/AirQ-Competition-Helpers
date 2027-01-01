@@ -154,7 +154,7 @@ mapa a později tlačítka v liště nad ní.
 
 **Upravit trať** otevře i trať z KML nebo GPX. Při první změně trati ze souboru aplikace
 řekne, že v exportu už nebudou jeho barvy a poznámky. Než změnu použije, vypíše, co se s ní
-stane: které fotky a znaky budou mimo koridor nebo u jiného bodu, kde bude začínat druhá sada,
+stane: které fotky a znaky budou mimo koridor nebo u jiného bodu, kde bude začínat List 2,
 které názvy fotek a nadpisy listů už nebudou sedět. Fotky vypíše podle štítků; ty, které
 štítek ještě nemají, podle úseku. Odmítnuté fotky a fotky otočných bodů nepočítá. Nabídne také přejmenování fotek podle nových bodů.
 
@@ -169,7 +169,7 @@ které názvy fotek a nadpisy listů už nebudou sedět. Fotky vypíše podle š
 
 Přetáhněte soubor trati **KML/GPX** na mapu. Map Corridors sestaví trať
 (SP → TP1 … TPn → FP) a její navigační koridory. Otočné body, které z trati
-načte, později řídí výběr rozdělení sad.
+načte, později řídí výběr, kde začíná List 2.
 
 Mapa zobrazuje vždy jen jednu trať. Když přetáhnete několik souborů trati, použije se
 první a aplikace ostatní vyjmenuje. Soubor, který je poškozený nebo neobsahuje trať,
@@ -226,7 +226,7 @@ jsou už uložené.
 |---|---|
 | **Fotka trati** (modrá) | Ponechat jako traťovou (en-route) fotku → traťové sady v editoru. |
 | **Fotka otočného bodu** (fialová) | Ponechat jako fotku otočného bodu → sady OB v editoru. |
-| **Neutrální** | Nerozhodnuto — do editoru se neposílá. |
+| **Nerozhodnuté** | Zatím jste nevybrali — do editoru se neposílá. |
 | **Odmítnuté** | Vyřadit — do editoru se neposílá. Štítek se uvolní pro jinou fotku a fotka není v odpovědním listu. |
 | **Štítek (A, B, …)** | Přiřadit štítek odpovědního listu pro hodnocení. Štítky se přiřazují jen tady, editor je přebírá. Odmítnutá fotka štítek mít nemůže. |
 
@@ -246,7 +246,7 @@ Táhněte ji nahoru nebo na ni klepněte: otevře se do poloviny obrazovky, podr
 Když z něj otevřete fotku, sám se složí a **Zpět na seznam** ho vrátí tam, kde byl.
 
 Fotky jsou seskupené podle rozhodnutí: **Otočné body – vybrané**,
-**Traťové foto – vybrané**, **Neutrální**, **Odmítnuté**, **Bez GPS**. Můžete:
+**Traťové foto – vybrané**, **Nerozhodnuté**, **Odmítnuté**, **Bez GPS**. Můžete:
 
 - **Přetáhnout řádek mezi oběma skupinami vybraných** a přeřadit otočný ↔ traťový.
 - **Přejmenovat** fotku (tužka) na pracovní název jako `TP1` — vlastní název ji
@@ -276,26 +276,26 @@ kamkoli (přednost má jen psaní do textového pole):
 Podržením klávesy se pohyb opakuje. Kompas v levém horním rohu také vrátí
 mapu na sever, kdykoli je otočená.
 
-### 3.6 Volba, kde se sady rozdělí (Rally)
+### 3.6 Volba, kde začíná List 2 (Rally)
 
-Použijte výběr **„Sada 2 začíná od"** v horní části seznamu a zvolte otočný bod
+Použijte výběr **„List 2 začíná od"** v horní části seznamu a zvolte otočný bod
 trati (TP1, TP2, …):
 
 - **Traťové fotky** se dělí podle **úseku**, ke kterému patří: úseky od daného TP dál
-  jdou do **Sady 2**, úseky před ním do **Sady 1**. Je to stejný úsek, jaký tiskne
+  jdou na **List 2**, úseky před ním na **List 1**. Je to stejný úsek, jaký tiskne
   odpovědní list („od TP 4“), takže fotka blízko zvoleného TP může ještě patřit
-  k úseku, který tam končí, a do Sady 1.
+  k úseku, který tam končí, a na List 1.
 - **Fotky otočných bodů** se dělí podle **názvu**, nikdy podle místa, kde byly
   vyfoceny. `SP`, `tp4`, `TP 4` nebo `TP4 (2).jpg` říká, ke kterému bodu fotka
-  patří: body před zvoleným TP jdou do **Sady 1**, zvolený TP a další do **Sady 2**.
+  patří: body před zvoleným TP jdou na **List 1**, zvolený TP a další na **List 2**.
   Písmena i číslo musí být stejné jako na vaší trati: má-li trať `CP 4`, pojmenujte
   fotku `CP4`.
 - Název jako `DSC_0123.JPG` neříká žádný bod. Kolik takových fotek je, napíše zpráva
   pod výběrem a v seznamu jsou pod nadpisem **„Zařadit v editoru“**. Když je
-  přejmenujete tužkou, půjdou do správné sady; jinak je editor doplní do sad
+  přejmenujete tužkou, půjdou na správný list; jinak je editor doplní na listy
   popořadě a přesunete je tam sami.
 - **Popisky (SP, TP1 … FP) se tisknou podle pořadí fotek, ne podle názvu.** Fotku, která
-  do sady přijde později, zařadí editor na místo bodu, který říká její název (`TP4`, `FP`).
+  na list přijde později, zařadí editor na místo bodu, který říká její název (`TP4`, `FP`).
   Když název žádný bod neříká nebo jste si fotky přerovnali jinak, než vede trať, přidá ji
   na konec a před PDF se zeptá. Pořadí fotek otočných bodů v editoru vždy zkontrolujte
   a přetáhněte je do pořadí trati.
@@ -304,11 +304,12 @@ trati (TP1, TP2, …):
   nebo jsou fotky přehozené. Bodu bez fotky nechte místo tlačítkem **Vložit „bez fotky“**.
   Fotky, jejichž název bod neříká, takto zkontrolovat nejde.
 - Zvolený TP dostane na mapě odznak nůžek a ve skupinách vybraných se objeví
-  oddělovač **„Sada 2"** v místě řezu.
-- Volba **„Bez rozdělení (jedna sada)"** rozdělení zruší.
+  oddělovač **„List 2"** v místě řezu.
+- Volba **„Nevybráno (nejdřív se zaplní List 1)"** rozdělení zruší: editor plní List 1 a co se na něj
+  nevejde, dá na List 2.
 
 Otočné body pocházejí z **trati**, takže to funguje, i když žádná z vašich fotek
-není fotkou otočného bodu. Soutěže v přesném létání mají jednu sadu a tento
+není fotkou otočného bodu. Soutěže v přesném létání mají jeden list a tento
 ovládací prvek nezobrazují.
 
 ### 3.7 Tisk mapy a export do Google Earth
@@ -586,8 +587,8 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 | Fotka bez GPS nedorazila do editoru | Je stále v **zásobníku Bez GPS** — přetáhněte ji na mapu (na telefonu na ni klepněte) a odešlete znovu. |
 | Fotka, o které víte, že má GPS, skončila v **Bez GPS** | Nejčastěji jde o *kopii* originálu (z messengeru nebo z exportu) — té se cestou GPS odstraní a naimportuje se jako samostatná fotka. Porovnejte název souboru s tím na mapě. Pokud import místo toho hlásil *„nepodařilo se otevřít"*, soubor v tu chvíli nešel přečíst (byl přesunutý, nebo na kartě či síťovém disku, který vypadl) — vraťte ho na místo a naimportujte znovu. |
 | Vytisknutá mapa ukazuje jen názvy souborů z fotoaparátu | Nic není přejmenované ani oštítkované. Přejmenujte fotky v seznamu (ikona tužky), nebo jim nastavte štítky odpovědního listu — obojí název souboru na tisku nahradí. Viz [3.7](#37-tisk-mapy-a-export-do-google-earth). |
-| Mapa hlásí fotky otočných bodů k zařazení ve Foto editoru | Z jejich názvu není poznat, ke kterému bodu patří. Přejmenujte je v seznamu (například `TP4`), nebo je v editoru přetáhněte do správné sady. V obou případech zkontrolujte v editoru pořadí v sadě: popisky se přidělují podle pořadí. Viz [3.6](#36-volba-kde-se-sady-rozdělí-rally). |
-| Chybí výběr „Sada 2 začíná od" | Jste v **přesném létání** (jedna sada), nebo **trať nemá načtené otočné body**. |
+| Mapa hlásí fotky otočných bodů k zařazení ve Foto editoru | Z jejich názvu není poznat, ke kterému bodu patří. Přejmenujte je v seznamu (například `TP4`), nebo je v editoru přetáhněte na správný list. V obou případech zkontrolujte v editoru pořadí na listu: popisky se přidělují podle pořadí. Viz [3.6](#36-volba-kde-začíná-list-2-rally). |
+| Chybí výběr „List 2 začíná od" | Jste v **přesném létání** (jeden list), nebo **trať nemá načtené otočné body**. |
 | Dorazilo méně fotek, než jste čekali | Zkontrolujte upozornění na fotky bez GPS; přenášejí se jen **vybrané** fotky. |
 | *„Seznam soutěží … drží ho jiná karta s touto aplikací“* (na webu) | Zavřete ostatní karty s aplikací a stiskněte **Zkusit znovu**. Pokud to nepomůže, restartujte prohlížeč. Nic se nesmaže. |
 | *„Prohlížeč této stránce neotevřel úložiště“* (na webu) | Uložená data zůstala beze změny. Nejčastěji jde o anonymní okno nebo panel: otevřete stránku v běžném. Pokud už v běžném jste, restartujte prohlížeč a v jeho nastavení zkontrolujte, že má web povoleno ukládat data. |
