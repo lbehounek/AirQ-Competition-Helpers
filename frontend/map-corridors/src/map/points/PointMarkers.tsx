@@ -38,6 +38,8 @@ interface Props {
   selected?: string | null
   /** Other places on the map that a name must not cover, such as the plus on a leg. */
   avoid?: readonly LngLat[]
+  /** Places which a name covers only when it would have no place at all, such as the pins of photos. */
+  avoidIfPossible?: readonly LngLat[]
   /** Any text that is different when something marked with `OVER_MAP` appears or goes away; the names then look for room again. */
   overMapKey?: string
   handling?: PointHandling
@@ -51,21 +53,19 @@ const handleSide = (map: DrawnMap, at: LngLat) => (map.project([at[0], at[1]]).x
 const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
 /** Where the names go now. The points that matter most choose first: the selected one, SP and FP. */
-function placesNow(map: DrawnMap, points: readonly NamedPoint[], selected: string | null, avoid: readonly LngLat[], hasHandle: boolean): Map<string, Side | null> {
+function placesNow(map: DrawnMap, points: readonly NamedPoint[], selected: string | null, avoid: readonly LngLat[], better: readonly LngLat[], hasHandle: boolean): Map<string, Side | null> {
   const box = map.getContainer(), { clientWidth, clientHeight } = box, at = points.map(({ at: [lng, lat] }) => map.project([lng, lat]))
   const rank = (i: number) => (points[i].id === selected ? 0 : i === 0 || i === points.length - 1 ? 1 : 2)
   const order = points.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b)
   const around = (x: number, y: number, half: number): Room => ({ left: x - half, top: y - half, right: x + half, bottom: y + half })
-  const taken: Room[] = boxesOverMap(box)
-  for (const place of avoid) {
-    const { x, y } = map.project([place[0], place[1]])
-    taken.push(around(x, y, 15))
-  }
+  const placesOf = (places: readonly LngLat[]) => places.map(([lng, lat]) => map.project([lng, lat])).map(({ x, y }) => around(x, y, 15))
+  const taken: Room[] = [...boxesOverMap(box), ...placesOf(avoid)]
   const held = points.findIndex(({ id }) => id === selected)
   if (hasHandle && held >= 0 && isTouch()) taken.push(around(at[held].x + handleSide(map, points[held].at) * HANDLE_PX, at[held].y, TOUCH_PX / 2))
   return placeLabels(
     order.map((i) => ({ id: points[i].id, x: at[i].x, y: at[i].y, ...labelSize(points[i].name), towards: [at[i - 1], at[i + 1]].filter(Boolean) })),
     taken, clientWidth ? { left: EDGE_PX, top: EDGE_PX, right: clientWidth - EDGE_PX, bottom: clientHeight - EDGE_PX } : null,
+    placesOf(better),
   )
 }
 
@@ -79,10 +79,10 @@ const keepSame = (before: ReadonlyMap<string, Side | null>, now: ReadonlyMap<str
  * dot there is always as much room as a finger needs. A component of its own, because the names move
  * with the map and only they have to be drawn again then.
  */
-export function PointMarkers({ map, points, selected = null, avoid = NOWHERE, overMapKey = '', handling }: Props) {
+export function PointMarkers({ map, points, selected = null, avoid = NOWHERE, avoidIfPossible = NOWHERE, overMapKey = '', handling }: Props) {
   const [sides, setSides] = useState<ReadonlyMap<string, Side | null>>(new Map())
   const hasHandle = handling !== undefined
-  const place = useCallback(() => setSides((before) => keepSame(before, placesNow(map, points, selected, avoid, hasHandle))), [map, points, selected, avoid, hasHandle])
+  const place = useCallback(() => setSides((before) => keepSame(before, placesNow(map, points, selected, avoid, avoidIfPossible, hasHandle))), [map, points, selected, avoid, avoidIfPossible, hasHandle])
   useEffect(() => {
     let frame = requestAnimationFrame(place)
     const placeSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(place) }
@@ -112,7 +112,8 @@ export function PointMarkers({ map, points, selected = null, avoid = NOWHERE, ov
         )}
       </Box>
     )
-    if (!handling) return <Marker key={id} longitude={lng} latitude={lat} style={{ zIndex: isSelected ? 3 : 2, pointerEvents: 'none' }}>{drawn}</Marker>
+    // Under everything that can be caught.
+    if (!handling) return <Marker key={id} longitude={lng} latitude={lat} style={{ zIndex: 0, pointerEvents: 'none' }}>{drawn}</Marker>
     const held = { controller: handling.controller, id, lng, lat, onCommit: (x: number, y: number) => handling.onMove(id, [x, y]) }
     return [
       <Marker key={id} longitude={lng} latitude={lat} style={{ zIndex: isSelected ? 3 : 2 }}>

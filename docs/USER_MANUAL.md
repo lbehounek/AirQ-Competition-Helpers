@@ -193,6 +193,9 @@ turning point.
 
 Warnings about the course are one line above the map. **Details** shows all of them.
 
+A point of the course is a dot exactly at its place with the name beside it. The name covers a
+photo or a ground marker only when there is no other room for it.
+
 **Show the whole course** in the left upper corner of the map shows the course and the photos
 around it at once. Beside it you turn on **Airspace**, the same as while drawing.
 

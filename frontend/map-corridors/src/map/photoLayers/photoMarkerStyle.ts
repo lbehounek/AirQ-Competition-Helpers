@@ -109,9 +109,7 @@ export function photoMarkerDotStyle(s: {
  *     kept `zIndex: 2` until it was gone.
  * ────────────────────────────────────────────────────────────────────── */
 
-/** The names of the points of the course lie under all the pins, which have to be caught. */
-export const LABEL_MARKER_STYLE: CSSProperties = { zIndex: 0, pointerEvents: 'none' }
-
+/** The points of the course have 0 (points/PointMarkers.tsx) and lie under all the pins, which have to be caught. */
 export const PIN_MARKER_STYLE: CSSProperties = { zIndex: 1 }
 
 /** Raised above neighbouring pins — the active (popup open) or compare-selected pin. */

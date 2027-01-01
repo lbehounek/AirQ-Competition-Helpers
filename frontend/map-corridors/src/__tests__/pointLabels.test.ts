@@ -57,4 +57,13 @@ describe('the names of the points', () => {
     expect(sides.get('0')).not.toBeNull()
     expect([...sides.values()].filter((side) => side === null).length).toBeGreaterThan(20)
   })
+
+  // On the map with photos their pins lie around the points, often on all sides of one.
+  it('leave other places free when they can, and cover them rather than go missing', () => {
+    const point = named('TP1', 200, 150), better = (side: Side) => boxOf(point, side)
+    expect(placeLabels([point], [], room).get('TP1')).toBe('right')
+    expect(placeLabels([point], [], room, [better('right')]).get('TP1')).not.toBe('right')
+    expect(placeLabels([point], [], room, [{ left: 0, top: 0, right: 400, bottom: 300 }]).get('TP1')).toBe('right')
+    expect(placeLabels([point], [{ left: 0, top: 0, right: 400, bottom: 300 }], room).get('TP1')).toBeNull()
+  })
 })

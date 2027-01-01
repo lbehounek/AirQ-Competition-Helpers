@@ -14,7 +14,7 @@ import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 // Reuse the marker edge-pan's eased velocity ramp so the tray's drag-scroll
 // feels identical to the map's, and the easing stays tested in one place.
 import { edgeVelocity } from '../map/useEdgePanDrag'
-import { COVER } from '../map/mapRoom'
+import { coverAt } from '../map/mapRoom'
 import { isMouseClick, TOUCH, TOUCH_PX, useTouch } from './deviceShape'
 
 /** Drag type the map drop handler watches for. Public — MapProviderView imports this. */
@@ -113,7 +113,7 @@ export function NoGpsTray(props: NoGpsTrayProps) {
 
   return (
     <Paper
-      elevation={4} data-tour="nogps" data-testid="nogps-tray" {...{ [COVER]: 'bottom-left' }}
+      elevation={4} data-tour="nogps" data-testid="nogps-tray" {...coverAt('bottom-left')}
       sx={{
         position: 'absolute',
         // Above the logo of the map, which must not be covered (components/MapCredits.tsx).

@@ -60,15 +60,17 @@ function sidesFor({ x, y, towards }: Named): Side[] {
  * The side for the name of every point, in the order in which they matter: a name that finds
  * no free place is null and only its dot is drawn, until there is room in a closer view.
  * `taken` are the tools over the map and whatever else must stay readable. A name goes over
- * the edge of the map (`room`) only when it has no place inside.
+ * the edge of the map (`room`) only when it has no place inside. What is `better` left free is
+ * covered rather than a name left out.
  */
-export function placeLabels(points: readonly Named[], taken: readonly Box[], room: Box | null): Map<string, Side | null> {
+export function placeLabels(points: readonly Named[], taken: readonly Box[], room: Box | null, better: readonly Box[] = []): Map<string, Side | null> {
   const dots = points.map(({ x, y }): Box => ({ left: x - DOT_R, top: y - DOT_R, right: x + DOT_R, bottom: y + DOT_R }))
   const names: Box[] = []
   return new Map(points.map((point, i) => {
     const isFree = (box: Box) => !names.some((other) => overlap(box, other)) && !taken.some((other) => overlap(box, other)) && !dots.some((dot, k) => k !== i && overlap(box, dot))
     const free = sidesFor(point).filter((side) => isFree(boxOf(point, side)))
-    const side = (room && free.find((one) => isWithin(boxOf(point, one), room))) ?? free[0] ?? null
+    const inside = room ? free.filter((one) => isWithin(boxOf(point, one), room)) : free
+    const side = inside.find((one) => !better.some((other) => overlap(boxOf(point, one), other))) ?? inside[0] ?? free[0] ?? null
     if (side) names.push(boxOf(point, side))
     return [point.id, side]
   }))

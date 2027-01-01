@@ -183,6 +183,9 @@ nesprávného otočného bodu.
 
 Upozornění na trať jsou nad mapou v jednom řádku. Celá je ukáže tlačítko **Podrobnosti**.
 
+Bod trati je tečka přesně na svém místě a název vedle ní. Fotku nebo znak název zakryje jen tehdy,
+když pro něj jinde není místo.
+
 Tlačítko **Ukázat celou trať** vlevo nahoře na mapě ukáže najednou trať i fotky kolem ní.
 Vedle něj zapnete **Letecké prostory**, stejné jako při kreslení.
 

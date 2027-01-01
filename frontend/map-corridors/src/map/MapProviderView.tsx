@@ -22,7 +22,8 @@ import { boundsOfGeoJson, type Place } from './bounds'
 import { CompareBar } from './CompareBar'
 import { foldCredits } from './foldCredits'
 import { PointLabels } from './PointLabels'
-import { COVER } from './mapRoom'
+import { coverAt } from './mapRoom'
+import { OVER_MAP } from './points/overMap'
 import { useFitCourse } from './useFitCourse'
 import { MapItemWindow } from './windows/MapItemWindow'
 import { PointDetails } from './windows/PointDetails'
@@ -100,6 +101,9 @@ export type MapProviderViewHandle = {
   /** Bring just these places into view. */
   showPlaces: (places: readonly Place[]) => void
 }
+
+/** The scissors touch the dot of their point from the right upper side, and its name goes elsewhere. */
+const BESIDE_DOT: [number, number] = [14, -14]
 
 const NO_DATA = { type: 'FeatureCollection' as const, features: [] }
 
@@ -688,7 +692,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       }}
       ref={mapRef}
     >
-      {geojsonOverlays?.map((ov) => ov.id === 'exact-points' ? <PointLabels key={ov.id} points={ov.data} /> : (
+      {geojsonOverlays?.map((ov) => ov.id === 'exact-points' ? isMapLoaded && mapRef.current && <PointLabels key={ov.id} map={mapRef.current.getMap()} points={ov.data} pins={fitPlaces} /> : (
         <Source id={ov.id} key={ov.id} type="geojson" data={ov.data}>
           {ov.type === 'line' && lineLayers(ov).map(layer => <Layer key={layer.id} {...layer as LayerProps} />)}
           {ov.type === 'fill' && (
@@ -882,8 +886,8 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           point, read-only confirmation of where set 2 starts (set from the
           panel selector). */}
       {props.setBreakWaypointCoord && (
-        <Marker longitude={props.setBreakWaypointCoord[0]} latitude={props.setBreakWaypointCoord[1]} style={{ zIndex: 1 }}>
-          <div style={{
+        <Marker longitude={props.setBreakWaypointCoord[0]} latitude={props.setBreakWaypointCoord[1]} offset={BESIDE_DOT} style={{ zIndex: 1 }}>
+          <div {...{ [OVER_MAP]: '' }} style={{
             background: '#0891b2',
             color: '#ffffff',
             borderRadius: '50%',
@@ -1088,7 +1092,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           </React.Fragment>
         )
       })()}
-      <Box {...{ [COVER]: 'top-left' }} sx={{ position: 'absolute', top: 12, left: 12, zIndex: 3, display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+      <Box {...coverAt('top-left')} sx={{ position: 'absolute', top: 12, left: 12, zIndex: 3, display: 'flex', alignItems: 'flex-start', gap: 1 }}>
         <PhotoMapAirspace
           map={isMapLoaded ? mapRef.current?.getMap() as unknown as React.ComponentProps<typeof PhotoMapAirspace>['map'] ?? null : null}
           // The course is the lowest of what is drawn here, so the areas lie under all of it.

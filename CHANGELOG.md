@@ -32,7 +32,8 @@ new desktop release.
 - **The tools of Course and photos** are always one row. What has no room there, on a phone most
   of it, is under **More** at the end of the row, in groups and with whole words.
 - **Course and photos:** one window at a time, always whole on the screen, closed with Esc or
-  with a click on the map. The names of the points look as they do while drawing.
+  with a click on the map. A point of the course is a dot exactly at its place with the name
+  beside it, as while drawing; the name used to lie over the place.
 - **Show the whole course** is a button on the map with the photos too. After an import the map
   shows the course with the photos, and the message says how many are on the map and how many
   have no GPS.

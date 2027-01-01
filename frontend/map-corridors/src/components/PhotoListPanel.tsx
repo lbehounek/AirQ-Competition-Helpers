@@ -34,7 +34,7 @@ import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 import { NO_GPS_PHOTO_DRAG_TYPE } from './NoGpsTray'
 import { groupPhotosByFlag } from './groupPhotosByFlag'
 import { flagForGroup, canRecategorize, type PanelGroupKey as GroupKey } from '../recategorize/recategorize'
-import { COVER } from '../map/mapRoom'
+import { coverAt } from '../map/mapRoom'
 import { LOW_SCREEN, SMALL_SCREEN, TOUCH, TOUCH_PX, useShortScreen, useTouch } from './deviceShape'
 import { GROUP_LOOK } from './photoKinds'
 import { PhotoRowMenu } from './PhotoRowMenu'
@@ -397,7 +397,7 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
   if (!isOpen) {
     return (
       <Button
-        variant="outlined" startIcon={<PhotoLibrary />} aria-expanded={false} title={t('photo.list.expand')} data-tour="photos" {...{ [COVER]: 'top-right' }}
+        variant="outlined" startIcon={<PhotoLibrary />} aria-expanded={false} title={t('photo.list.expand')} data-tour="photos" {...coverAt('top-right')}
         onClick={() => onOpenChange?.(true)}
         sx={{
           position: 'absolute', top: 12, right: 12, zIndex: 3, minWidth: 0, minHeight: 36, px: 1.5, py: 0.5, fontSize: 13, boxShadow: 2,
@@ -411,7 +411,7 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
 
   return (
     <Paper
-      elevation={4} data-tour="photos" {...{ [COVER]: 'right' }}
+      elevation={4} data-tour="photos" {...coverAt('right')}
       sx={{
         position: 'absolute',
         top: 12,

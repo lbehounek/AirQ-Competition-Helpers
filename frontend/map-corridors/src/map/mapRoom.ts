@@ -1,13 +1,17 @@
+import { OVER_MAP } from './points/overMap'
+
 /** A part of the map in pixels from its left upper corner. */
 export interface Room { left: number; top: number; right: number; bottom: number }
 
 /** Marks what lies over the map, with where it lies (Cover). */
-export const COVER = 'data-map-cover'
+const COVER = 'data-map-cover'
 /** Marks the area with the map and everything over it. */
 export const MAP_AREA = 'data-map-area'
 
 /** Where a cover lies: a column along the right edge, or something in a corner. */
 export type Cover = 'right' | 'top-left' | 'top-right' | 'bottom-left'
+/** For an element over the map: the course is shown beside it, and the names of its points keep away from it. */
+export const coverAt = (cover: Cover) => ({ [COVER]: cover, [OVER_MAP]: '' })
 /** Less than this must stay free, otherwise the covers are not avoided: there is nowhere to go. */
 const MIN_FREE = { width: 160, height: 110 }
 
