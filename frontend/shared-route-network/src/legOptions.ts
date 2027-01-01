@@ -15,8 +15,9 @@ export interface LegOption extends Leg { along: Layer | 'mix' | 'straight'; leng
  * Longer than this against the straight line is no longer a leg between the two points.
  * Power lines 1.5: of the ways longer than that, 10 of 22 ran past an end or backwards for
  * over a kilometre, of the shorter ones 5 of 88, and only 9 of 300 honest walks along one
- * line were longer. Rivers and roads keep 2.2: a meander or a mountain road is often the
- * only line there (63 of 300 honest railway walks and 9 road walks are above 1.5).
+ * line were longer. The others keep 2.2: a meander, a mountain road or a railway up a valley
+ * is often the only line there (47 of 300 honest river walks, 35 railway and 7 road walks
+ * are above 1.5).
  */
 const MAX_DETOUR: Record<Layer | 'mix', number> = { road: 2.2, lane: 2.2, rail: 2.2, water: 2.2, power: 1.5, mix: 2.2 }
 
@@ -26,8 +27,9 @@ const MAX_DETOUR: Record<Layer | 'mix', number> = { road: 2.2, lane: 2.2, rail: 
  * - roads and lanes: a sharp turn is what a road does (hairpins of I/16, acute junctions), so
  *   forks are not judged. Coming back within 40 m after 300 m of way refused 10 honest road
  *   legs (hairpins, interchanges), after 1000 m none.
- * - railways, rivers, power lines and combinations: a turn of more than 120 degrees at a fork
- *   refused 5, 1 and 1 of the 300 walks, each time because the found way was not the walk.
+ * - railways, rivers, power lines and combinations: the cheapest way turned by more than 120
+ *   degrees at a fork on 9, 3 and 2 of the 300 walks. After the second search, without such
+ *   turns, 4, 12 and 9 walks were not offered: as many as are too long or have no way at all.
  */
 interface TurnLimits {
   /** A change of heading by more than this many degrees at a fork is a turn back; null: forks are not looked at. */
