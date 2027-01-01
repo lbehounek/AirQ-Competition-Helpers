@@ -5,7 +5,7 @@
 // very same searcher as the tests and a browser without workers do here.
 
 import {
-  createTileSource, hasDataAt, LAYERS, nearLines, offeredWays, SEARCH_MARGIN_KM, SEARCHED, wayAlong,
+  createTileSource, hasDataAt, LAYERS, nearLines, offeredWays, searchMarginKm, SEARCHED, wayAlong,
   type Followed, type Layer, type LegOption, type LngLat, type NearLine, type Network, type ReadCourseData, type TileSource,
 } from '@airq/shared-route-network'
 
@@ -70,7 +70,9 @@ export function createLegSearcher(read: ReadCourseData): LegSearcher {
     const tiles = await open()
     const hasData = hasDataAt(tiles.index, from) && hasDataAt(tiles.index, to)
     const networks: Partial<Record<Layer, Network>> = {}
-    if (hasData) await Promise.all(layers.map(async (layer) => { networks[layer] = await tiles.load(layer, [from, to], SEARCH_MARGIN_KM) }))
+    // Exactly the room the search looks in; with less the answer would depend on what was loaded before.
+    const marginKm = searchMarginKm(from, to)
+    if (hasData) await Promise.all(layers.map(async (layer) => { networks[layer] = await tiles.load(layer, [from, to], marginKm) }))
     return { networks, hasData, dataVersion: tiles.index.data }
   }
 
