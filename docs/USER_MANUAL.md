@@ -398,7 +398,7 @@ photos there after one question; photos on the sheets stay.
 
 **Undo** and **Redo** in the bar at the top take back the last changes of the sheets and
 the unplaced photos: moving, swapping, removing, deleting, shuffling, the layout and edits of photos. On the
-keyboard **Ctrl+Z**, and **Ctrl+Shift+Z** or **Ctrl+Y**. After a removal or a change of many
+keyboard **Ctrl+Z**, and **Ctrl+Shift+Z** or **Ctrl+Y** (Cmd on a Mac). After a removal or a change of many
 photos the message at the bottom offers Undo too. You can undo until you close the page, 50 steps
 at most. When the map changes the photos in the meantime, older steps cannot be undone.
 

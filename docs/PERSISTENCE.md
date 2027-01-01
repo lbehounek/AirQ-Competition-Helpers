@@ -128,6 +128,11 @@ A map photo that undo takes off a sheet is marked as one that was placed (`withP
 A photo that only waits goes away when the map lets it go, one that was placed stays, and the
 photo of an older state looks as if it had only waited.
 
+**Known limit:** the map decides by the *stored* session (`whereEditorHolds`). While the editor
+says that it could not save (a full storage) and a photo is on a sheet only on screen, deleting
+that photo on the map in another window deletes its file too. Not caused by undo; the undo
+model keeps out of it.
+
 `__tests__/undoModel.test.tsx` does random work with undo, the map, overlapping saves, a full
 storage and pages that end in the middle, and checks that no photo or file is lost. After a
 change here run more of it: `UNDO_MODEL="1-200x80" pnpm vitest run src/__tests__/undoModel.test.tsx`.
