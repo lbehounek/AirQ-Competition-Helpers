@@ -204,7 +204,7 @@ const removeFromSheet = async (photoId: string) => {
 /** Drag a photo from a sheet into Candidates. */
 const dragToTray = async (photoId: string, setKey: SetKey) => {
   const payload = serializeDragPayload({ kind: 'slot', setKey, photoId, index: 0 });
-  const tray = document.querySelector<HTMLElement>('[data-tour="tray"]')!.firstElementChild!;
+  const tray = screen.getByTestId('tray-drop');
   fireEvent.drop(tray, { dataTransfer: { types: [DRAG_PAYLOAD_MIME], getData: () => payload, files: [], items: [] } });
   await screen.findByTestId(`candidate-thumb-${photoId}`);
   await wait(30);

@@ -262,7 +262,7 @@ describe('4. one question before the PDF, one message after it (2026-12-31)', ()
     await pdfMade(2);
     // One more photo goes back to Candidates.
     const payload = serializeDragPayload({ kind: 'slot', setKey: 'set1', photoId: 'a1', index: 1 });
-    fireEvent.drop(document.querySelector('[data-tour="tray"]')!.firstElementChild!, {
+    fireEvent.drop(screen.getByTestId('tray-drop'), {
       dataTransfer: { types: [DRAG_PAYLOAD_MIME], getData: () => payload, files: [], items: [] },
     });
     await screen.findByTestId('candidate-thumb-a1');

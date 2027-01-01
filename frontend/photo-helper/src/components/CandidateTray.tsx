@@ -256,6 +256,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, borderRadius: 2, bgcolor: 'background.default' }}>
       <Paper
         {...rootProps}
+        data-testid="tray-drop"
         elevation={0}
         sx={{
           flex: 1, minWidth: 0, px: 2, py: 1.25, borderRadius: 2, cursor: 'pointer',
@@ -286,6 +287,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
     {importErrorToast}
     <Paper
       {...rootProps}
+      data-testid="tray-drop"
       elevation={1}
       sx={{
         mb: 2,
