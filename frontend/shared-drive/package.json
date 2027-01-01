@@ -1,0 +1,38 @@
+{
+  "name": "@airq/shared-drive",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./screens": "./src/screens/index.ts",
+    "./testing": "./testing/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@airq/competitions": "workspace:*",
+    "@airq/shared-platform": "workspace:*",
+    "@airq/shared-project-file": "workspace:*",
+    "@airq/shared-shell": "workspace:*",
+    "@airq/shared-storage": "workspace:*",
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "@mui/icons-material": "9.4.0",
+    "@mui/material": "9.4.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "25.3.3",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.1.1",
+    "jsdom": "29.1.1",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "vitest": "5.0.3"
+  }
+}

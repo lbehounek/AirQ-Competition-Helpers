@@ -12,6 +12,7 @@
  * The format and the reasons for it: docs/architecture/project-file-design.md.
  */
 export {
+  contentMark,
   saveProject,
   type LossyPart,
   type SaveProjectOptions,
@@ -35,3 +36,5 @@ export { defaultLocks, storedList, type ProjectList, type ProjectLocks } from '.
 export type { PhotoName } from './shapes';
 export type { LostVariants } from './variants';
 export { FORMAT_VERSION, type LayoutMode } from './documents';
+export { COMPETITIONS_DIR, existingDir } from './places';
+export { toBlob } from './bytes';

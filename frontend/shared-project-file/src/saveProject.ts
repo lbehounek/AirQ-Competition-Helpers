@@ -272,6 +272,41 @@ function losses(notes: Record<LossyPart, ReadNotes>) {
 }
 
 /**
+ * A short mark of what saving would put into the file now, without reading a single photo:
+ * the documents, the name and discipline, and which photos belong to it. Two equal marks
+ * mean two equal files, apart from the time of saving. Null when there is nothing to save
+ * or a part cannot be read. Never rejects.
+ *
+ * WHY: a backup has to know whether the competition changed since it was sent. The date
+ * in the list is written by some changes only, and reading the photos to compare them
+ * would take as long as the backup itself. Photos never change once stored.
+ */
+export async function contentMark(storage: SafeReadStorage, id: string, locks: ProjectLocks = defaultLocks): Promise<string | null> {
+  const notes = { editor: newNotes(true), map: newNotes(true), list: newNotes(true) };
+  try {
+    const { root } = await storage.init();
+    const all = await existingDir(storage, root, COMPETITIONS_DIR);
+    const dir = all && (await existingDir(storage, all, id));
+    if (!dir) return null;
+    const stored = await locks.withCompetition(id, () => readCompetition(storage, dir, notes));
+    if (!stored.editor && !stored.map && stored.variants.variants.length === 0) return null;
+    const listed = await findCompetition(storage, root, id);
+    const content = JSON.stringify([
+      listed?.name || stored.nameInSession || id,
+      listed?.discipline ?? null,
+      stored.editor,
+      stored.map,
+      stored.route,
+      storedVariants(stored.variants),
+      [...wantedPhotos(stored.editor, stored.map).keys()].sort(),
+    ]);
+    return crcText(crc32(new TextEncoder().encode(content)));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Save the competition `id` into one file. Never rejects; every outcome is a result.
  *
  * The apps keep the last changes in memory for a moment, so whoever calls this from
