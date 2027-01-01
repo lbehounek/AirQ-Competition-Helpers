@@ -19,7 +19,7 @@ test('a removed photo comes back by the message, by the button and by the keys',
     await page.getByRole('button', { name: 'Vrátit mezi nezařazené' }).nth(1).click()
     await expect(inTray(page)).toHaveCount(1)
     await expect(message(page)).toContainText('Fotka je zpět mezi nezařazenými.')
-    await message(page).getByRole('button', { name: 'Vrátit' }).click()
+    await message(page).getByRole('button', { name: 'Zpět' }).click()
     await expect.poll(() => names(page)).toEqual(NAMES)
   })
 
@@ -52,7 +52,7 @@ test('a removed photo comes back by the message, by the button and by the keys',
     // The whole app loads again; on a busy machine that took over 20 s.
     await expect.poll(() => names(page), { timeout: 60_000 }).toEqual(NAMES)
     await expect(page.locator('[data-photo-tile] canvas')).toHaveCount(4)
-    await expect(page.getByRole('button', { name: 'Vrátit', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Zpět: není co' })).toBeDisabled()
   })
 })
 
@@ -107,7 +107,7 @@ test('a setting on all photos and "delete all" can be undone too', async ({ page
     await expect(dialog).toContainText('Smazat 4 nezařazené fotky?')
     await dialog.getByRole('button', { name: 'Smazat 4 fotky' }).click()
     await expect(inTray(page)).toHaveCount(0)
-    await message(page).getByRole('button', { name: 'Vrátit' }).click()
+    await message(page).getByRole('button', { name: 'Zpět' }).click()
     await expect(inTray(page)).toHaveCount(4)
   })
 
@@ -120,7 +120,7 @@ test('a setting on all photos and "delete all" can be undone too', async ({ page
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
     await dialog.getByRole('button', { name: 'Použít na vše' }).first().click()
     await expect(dialog.getByRole('status')).toContainText('Jas +5: nastaveno na 4 fotkách na listech')
-    await dialog.getByRole('button', { name: 'Vrátit', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Zpět', exact: true }).click()
     // This photo keeps its own value, the next one has none again.
     await expect(brightness).toHaveValue('5')
     await dialog.getByRole('button', { name: 'Další fotka' }).click()

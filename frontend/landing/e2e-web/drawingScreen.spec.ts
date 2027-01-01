@@ -197,7 +197,7 @@ test('a suggestion is shown on the map and in words, and used as one step', asyn
   await button(notice, 'Použít návrh').click()
   await expect(legs.getByText('Bez koridoru')).toHaveCount(3)
   await page.screenshot({ path: testInfo.outputPath('used.png') })
-  await button(page, 'Zpět').click()
+  await button(page, /^Zpět:/).click()
   await expect(legs.getByText('Bez koridoru')).toHaveCount(2)
 })
 
@@ -238,7 +238,7 @@ test('on a phone the map has the screen and the list is pulled up, tapped and mo
   for (const [x, y] of [[0.3, 0.3], [0.7, 0.45], [0.4, 0.8]] as const) await clickMap(page, x, y)
   // These taps in a view of the whole country lead the course over the border. The folded list has only a mark for it,
   // whose title is the sentence. Failed on 2027-01-01 with the first map data that know the border.
-  await expect(handle).toContainText(/^Celkem \d+,\d\skm · \d+,\d\sNMMimo Česko data o leteckých prostorech nemáme\.$/)
+  await expect(handle).toContainText(/^\d+,\d\skm · \d+,\d\sNMMimo Česko data o leteckých prostorech nemáme\.$/)
   await expect(points(page)).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('line.png') })
 
