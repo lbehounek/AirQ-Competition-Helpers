@@ -27,6 +27,7 @@ import {
   type ProjectList,
   type ProjectLocks,
 } from './places';
+import { storedVariants, VARIANTS_FILE } from './variants';
 import { canReadEntry, zipEntryBlob } from './zipReader';
 
 export interface OpenProjectOptions {
@@ -132,8 +133,10 @@ async function writeFiles(
   }
   stopIfCancelled(signal);
 
-  if (content.map) {
-    const mapDir = await storage.getDirectoryHandle(dir, CORRIDORS_DIR, { create: true });
+  const hasVariants = content.variants.variants.length > 0;
+  const mapDir = content.map || hasVariants ? await storage.getDirectoryHandle(dir, CORRIDORS_DIR, { create: true }) : null;
+  if (mapDir && hasVariants) await storage.writeJSON(mapDir, VARIANTS_FILE, storedVariants(content.variants));
+  if (mapDir && content.map) {
     if (content.route !== null) await storage.writeJSON(mapDir, ORIGINAL_KML_FILE, { text: content.route });
     await storage.writeJSON(mapDir, SESSION_FILE, mapSessionFromDocument(content.map, { competitionId, now }));
     if (content.map.handedOver) await storage.writeJSON(dir, MAP_PICKS_FILENAME, mapPicksFromDocument(content.map, now));

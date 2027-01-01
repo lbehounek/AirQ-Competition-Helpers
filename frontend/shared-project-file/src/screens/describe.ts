@@ -9,9 +9,10 @@ import type { OpenProjectResult } from '../openProject';
 import type { WriteResult } from '../outside';
 import type { PhotoProblem } from '../photos';
 import type { SaveProjectResult } from '../saveProject';
+import type { LostVariants } from '../variants';
 import { projectTexts, sizeText, type ProjectTextKey } from './texts';
 
-/** A message with what happened, what to do, and the photos it is about. */
+/** A message with what happened, what to do, and the photos or variants it is about. */
 export interface Notice {
   severity: 'info' | 'warning' | 'error';
   /** Missing for a warning that is one of several in a list. */
@@ -37,6 +38,19 @@ export const appNames = (locale: ShellLocale, apps: readonly TabApp[]): string =
 export function photoLines(locale: ShellLocale, problems: readonly PhotoProblem[]): string[] {
   const t = projectTexts(locale);
   return problems.map(({ filename, reason }) => t('photo.item', { name: filename || t('photo.unnamed'), reason: t(`photo.${reason}`) }));
+}
+
+/** Variants of the course that are missing: all of them (`all`), or some with their names (`some`). */
+function variantNotices(
+  locale: ShellLocale,
+  lost: LostVariants,
+  keys: { all: ProjectTextKey; some: ProjectTextKey },
+): Notice[] {
+  const t = projectTexts(locale);
+  if (lost.all) return [{ severity: 'warning', lines: [t(keys.all)] }];
+  return lost.names.length > 0
+    ? [{ severity: 'warning', lines: [t(keys.some)], photos: lost.names.map((name) => name || t('variant.unnamed')) }]
+    : [];
 }
 
 /** Needed and free space, as far as it is known. */
@@ -69,6 +83,7 @@ export function saveWarnings(locale: ShellLocale, saved: SavedProject, openIn: r
     ...(saved.valuesLost.length > 0 ? [warning(t('saveWarning.values', { parts: saved.valuesLost.map((part) => t(`part.${part}`)).join(', ') }))] : []),
     ...(saved.layoutUnknown ? [warning(t('saveWarning.layout'))] : []),
     ...(saved.originalRouteLost ? [warning(t('saveWarning.route'))] : []),
+    ...variantNotices(locale, saved.lostVariants, { all: 'saveWarning.variantsAll', some: 'saveWarning.variants' }),
   ];
 }
 
@@ -126,6 +141,7 @@ export function openWarnings(locale: ShellLocale, project: CheckedProject): Noti
     ...(project.photoProblems.length > 0
       ? [{ severity: 'warning' as const, lines: [t('open.missing'), t('open.missingHint')], photos: photoLines(locale, project.photoProblems) }]
       : []),
+    ...variantNotices(locale, project.lostVariants, { all: 'open.variantsAll', some: 'open.variants' }),
     ...(project.discipline ? [] : [{ severity: 'warning' as const, lines: [t('open.noDiscipline')] }]),
   ];
 }

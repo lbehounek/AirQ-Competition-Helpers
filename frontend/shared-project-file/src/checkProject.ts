@@ -12,6 +12,7 @@ import {
   MAP_PATH,
   PROJECT_FORMAT,
   ROUTE_PATH,
+  VARIANTS_PATH,
   editorDocument,
   manifestShape,
   mapDocument,
@@ -26,6 +27,7 @@ import { MAX_MANIFEST_BYTES, MAX_PHOTO_BYTES, MAX_TEXT_BYTES, MAX_TOTAL_BYTES } 
 import { photoType, wantedPhotos, type PhotoProblem } from './photos';
 import { messageOf } from './places';
 import { newNotes, ShapeError, UnknownValueError, type ReadNotes, type Shape } from './shapes';
+import { NO_VARIANTS, NOTHING_LOST, readVariants, type CourseVariants, type LostVariants } from './variants';
 import { isFileReadError, listZip, readZipEntry, ZipError, type ReadBudget, type ZipEntry } from './zipReader';
 
 /** A photo of the file that passed every check. */
@@ -48,6 +50,8 @@ export interface CheckedProject {
    * included. Empty means complete; otherwise the user decides.
    */
   photoProblems: PhotoProblem[];
+  /** Variants of the course that are damaged and will be missing. Tell the user. */
+  lostVariants: LostVariants;
   /** Space the content needs. */
   totalBytes: number;
   /** Fields this version of the app does not know. For the log. */
@@ -59,6 +63,7 @@ export interface CheckedProject {
     editor: EditorDocument | null;
     map: MapDocument | null;
     route: string | null;
+    variants: CourseVariants;
     photos: CheckedPhoto[];
   };
 }
@@ -188,8 +193,8 @@ function checkVersion(text: string): NewerFormat {
     ...(typeof savedBy === 'string' ? { savedBy: savedBy.slice(0, 40) } : {}),
   };
   if (version > FORMAT_VERSION) throw new CheckError(newer);
-  // Version 2 only has more in it than version 1, so there is nothing to convert. A later
-  // version converts older files here, step by step, before anything else looks at them.
+  // Each version so far only has more in it than the one before, so there is nothing to
+  // convert. A later version converts older files here, step by step, before anything else looks at them.
   return newer;
 }
 
@@ -198,6 +203,29 @@ function listedFiles(manifest: Manifest): Map<string, Manifest['files'][number]>
   const listed = new Map(manifest.files.map((file) => [file.path, file]));
   if (listed.size !== manifest.files.length) throw damaged('The manifest lists a file twice');
   return listed;
+}
+
+/**
+ * The variants of the course from `readText`, the text of their file or null without one.
+ * They are an addition: whatever is wrong with them, the course and the photos open, and the
+ * user hears what is missing. Only something of a newer app still ends the check.
+ */
+async function checkVariants(
+  readText: () => Promise<string | null>,
+  { notes, newer }: { notes: ReadNotes; newer: NewerFormat },
+): Promise<{ content: CourseVariants; lost: LostVariants }> {
+  try {
+    const text = await readText();
+    return text === null ? { content: NO_VARIANTS, lost: NOTHING_LOST } : readVariants(JSON.parse(text), 'variants', notes);
+  } catch (error) {
+    if (error instanceof UnknownValueError) throw new CheckError(newer);
+    const isDamaged = error instanceof SyntaxError || error instanceof ShapeError
+      || (error instanceof CheckError && error.result.status === 'damaged')
+      || (error instanceof ZipError && error.problem === 'damaged');
+    if (!isDamaged) throw error;
+    notes.leftBehind.add(VARIANTS_PATH);
+    return { content: NO_VARIANTS, lost: { all: true, names: [] } };
+  }
 }
 
 /** Everything `checkProjectFile` does; ends early by throwing. */
@@ -237,7 +265,8 @@ async function check(file: ByteSource, { signal, onProgress }: CheckProjectOptio
   const editorText = await document(EDITOR_PATH);
   const mapText = await document(MAP_PATH);
   const route = await document(ROUTE_PATH);
-  if (editorText === null && mapText === null) throw damaged('There is no content');
+  const { content: variants, lost: lostVariants } = await checkVariants(() => document(VARIANTS_PATH), { notes, newer });
+  if (editorText === null && mapText === null && variants.variants.length === 0) throw damaged('There is no content');
   const editor = editorText === null ? null : parse(EDITOR_PATH, editorText, editorDocument, { notes, newer });
   const map = mapText === null ? null : parse(MAP_PATH, mapText, mapDocument, { notes, newer });
   if ((map?.originalRoute === 'kept') !== (route !== null)) throw damaged('The original route does not match the map');
@@ -293,9 +322,10 @@ async function check(file: ByteSource, { signal, onProgress }: CheckProjectOptio
     savedBy: manifest.savedBy,
     photoCount: photos.length,
     photoProblems,
+    lostVariants,
     totalBytes,
     leftBehind: [...notes.leftBehind].sort(),
-    content: { file, manifest, editor, map, route, photos },
+    content: { file, manifest, editor, map, route, variants, photos },
   };
 }
 
