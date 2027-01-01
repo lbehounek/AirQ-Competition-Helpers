@@ -40,6 +40,21 @@ describe('the lines near a place', () => {
     it('are one when a point on the first lies on the other as well, as on the two tracks of a railway', () => {
       expect(distances(lines(beside(100), beside(112), beside(300)))).toEqual([100, 300])
     })
+    // 2027-01-01: a brook that joins the river behind the point hid the river.
+    it('are two when they meet near the place and are not of one class, as a brook and its river', () => {
+      const mixed = new Network(), river = beside(400), brook = [1_505_000, metres(100), 1_505_200, metres(100), 1_507_000, metres(400)]
+      mixed.add([{ kind: 0, points: Int32Array.from([...river.slice(0, 2), 1_507_000, metres(400)]) }, { kind: 0, points: Int32Array.from([1_507_000, metres(400), ...river.slice(2)]) }, { kind: 2, points: Int32Array.from(brook) }])
+      expect(distances(mixed)).toEqual([100, 400])
+    })
+    it('say which of them meet anywhere, and every line a point put there would lie on', () => {
+      const parts = (network: Network, place: LngLat = at) => nearLines({ rail: network }, place).map(({ parts: of }) => of)
+      const [[stub], [main]] = parts(lines(beside(100, 1_504_900, 1_505_100), beside(300)))
+      expect(stub).not.toBe(main)
+      const far = beside(300), [west, north] = far, joined = lines([west, north, 1_530_000, north], [1_530_000, north, 1_530_000, metres(-500)], beside(100, 1_504_900, 1_505_100))
+      const [, [here]] = parts(joined), [[there]] = parts(joined, [15.299, 49.997])
+      expect(there).toBe(here)
+      expect(parts(lines(beside(100), beside(112)))[0]).toHaveLength(2)
+    })
     it('are two when they meet only farther away', () => {
       const [west, north, east] = beside(100), south = metres(-200)
       expect(distances(lines([west, north, east, north], [east, north, 1_530_000, metres(0)], [1_530_000, metres(0), east, south], [east, south, west, south]))).toEqual([100, 200])
