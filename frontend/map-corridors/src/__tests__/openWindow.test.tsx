@@ -66,8 +66,8 @@ describe('the open window of the photo map', () => {
 })
 
 /** A window of this size, for the media queries. */
-const stubScreen = (width: number, height: number) => vi.stubGlobal('matchMedia', (media: string) => ({
-  matches: media.split(',').some((one) => [...one.matchAll(/\((min|max)-(width|height): ([\d.]+)px\)/g)]
+const stubScreen = (width: number, height: number, isFinger = true) => vi.stubGlobal('matchMedia', (media: string) => ({
+  matches: media.split(',').some((one) => (isFinger || !one.includes('coarse')) && [...one.matchAll(/\((min|max)-(width|height): ([\d.]+)px\)/g)]
     .every(([, limit, side, px]) => (limit === 'min' ? 1 : -1) * ((side === 'width' ? width : height) - Number(px)) >= 0)),
   media, addEventListener() {}, removeEventListener() {},
 }))
@@ -88,6 +88,18 @@ describe('the photo list', () => {
     const { makeRoom } = list.current
     act(() => list.current.sheet!.onPull({ px: 300, abovePx: 500 }))
     expect(list.current.makeRoom).toBe(makeRoom)
+  })
+
+  // 2026-12-31: the window of the photos without GPS lay over the tools of a map 130 px high.
+  it('has the photos without GPS in it on a phone, and while it is folded beside the map they have their window', () => {
+    const shown = (...screen: Parameters<typeof stubScreen>) => { stubScreen(...screen); return renderHook(() => usePhotoList()).result }
+    expect(shown(390, 844).current.hasNoGps).toBe(true)
+    expect(shown(1366, 768).current.hasNoGps).toBe(false)
+    expect(shown(1366, 480, false).current.hasNoGps).toBe(false)
+    const sideways = shown(568, 320)
+    expect(sideways.current.hasNoGps).toBe(true)
+    act(() => sideways.current.setOpen(false))
+    expect(sideways.current.hasNoGps).toBe(false)
   })
 
   it.each([[568, 320], [844, 390], [1366, 768]])('stays open beside a map in a window of %i x %i', (width, height) => {

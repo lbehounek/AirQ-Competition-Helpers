@@ -31,9 +31,11 @@ new desktop release.
   enough for a finger, and a photo is renamed in a window of its own.
 - **On a phone the map of Course and photos has nearly the whole screen.** The photo list is a
   sheet at the bottom, the same as the list of the course while drawing: one line that says how
-  many photos there are and how many have no GPS, pulled or tapped up in two steps.
+  many photos there are and how many have no GPS, pulled or tapped up in two steps. On a phone held
+  sideways the same list stands beside the map, and the photos without GPS are the first in both.
 - **The tools of Course and photos** are always one row. What has no room there, on a phone most
   of it, is under **More** at the end of the row, in groups and with whole words.
+- **The chosen kind of a photo** has the colour of its pins on the map. All chosen kinds were blue.
 - **Course and photos speaks as the Photo Editor does:** the sheets are "Sheet 1" and "Sheet 2"
   (they were sets). A photo you have not decided about is "Undecided" (it was "Neutral"): it is not
   sent to the editor, so it is not among the "Unplaced photos" there.

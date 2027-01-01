@@ -213,8 +213,8 @@ type — no mode toggle):
 - Photos **without GPS** collect in a **"No GPS" tray** at the edge of the map.
   Drag each onto its real location to place it (or click its row in the list to drop a
   provisional pin you then move).
-  **On a phone or tablet** tap the photo (on an upright phone they are the first in the photo
-  list at the bottom), move the map under the cross and choose **Place here**. A photo place and
+  **On a phone or tablet** tap the photo (on a phone they are the first in the photo
+  list), move the map under the cross and choose **Place here**. A photo place and
   a ground marker from the bar above the map are placed the same way
   (on a phone they are under **More**).
 
@@ -317,8 +317,8 @@ turning point (TP1, TP2, …):
   photo"**. Photos whose name says no point cannot be checked this way.
 - The chosen TP gets a **scissors badge** on the map, and a **"Sheet 2"** divider
   appears in the pick groups so you can see the cut.
-- **"Not chosen (Sheet 1 fills first)"** takes the split away: the editor fills Sheet 1, and what does
-  not fit there goes to Sheet 2.
+- **"When Sheet 1 is full"** takes the split away: what does not fit on Sheet 1, the editor puts on
+  Sheet 2.
 
 The turning points come from the **route**, so this works even if none of your
 photos are turning-point photos. Precision flying has one sheet, so its competitions don't

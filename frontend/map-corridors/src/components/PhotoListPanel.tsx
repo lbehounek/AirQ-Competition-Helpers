@@ -22,7 +22,7 @@ import {
   Typography,
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
-import { Check, ChevronRight, Close, CompareArrows, ContentCut, EditOutlined, ExpandLess, ExpandMore, PanToolAlt, PhotoLibrary, SendOutlined } from '@mui/icons-material'
+import { Check, ChevronRight, Close, CompareArrows, ContentCut, EditOutlined, ExpandLess, ExpandMore, LocationOff, PanToolAlt, PhotoLibrary, SendOutlined } from '@mui/icons-material'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
 import {
   type CorridorMatch, countTurningPicksToSort, listRouteTpOptions, type NoGpsPhoto, noGpsPhotoDisplayName,
@@ -35,7 +35,7 @@ import { NO_GPS_PHOTO_DRAG_TYPE } from './NoGpsTray'
 import { groupPhotosByFlag } from './groupPhotosByFlag'
 import { flagForGroup, canRecategorize, type PanelGroupKey as GroupKey } from '../recategorize/recategorize'
 import { coverAt } from '../map/mapRoom'
-import { LOW_SCREEN, TOUCH, TOUCH_PX, useShortScreen, useTouch } from './deviceShape'
+import { LOW_SCREEN, TOUCH, TOUCH_PX, useLowPhone, useShortScreen, useTouch } from './deviceShape'
 import { GROUP_LOOK } from './photoKinds'
 import { PhotoRowMenu } from './PhotoRowMenu'
 import { normalizeRename } from './RenamePhotoDialog'
@@ -218,6 +218,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
   const { t } = useI18n()
   const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, trackMatchById, onSetBreakChange, isOpen = true, isInSheet = false, onOpenChange } = props
   const isTouch = useTouch(), isShort = useShortScreen()
+  // Also the only place of the photos without GPS there, see openWindow/usePhotoList.ts.
+  const isOfPhone = useLowPhone() || isInSheet
   // The list's own scroll box, published to the rows through
   // ThumbScrollRootContext. A callback ref into state (rather than a plain
   // ref) so mounting it re-renders and the rows' observers pick it up; it
@@ -475,6 +477,10 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
       {!isInSheet && <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', px: 1, py: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>
         <PhotoLibrary fontSize="small" sx={{ color: 'text.secondary', mr: 0.5 }} />
         <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', flex: 1 }}>{t('photo.list.title')}</Typography>
+        {/* As in the line of the sheet; there is no window on the map that would say it. */}
+        {isOfPhone && groups.noGps.length > 0 && <Typography variant="caption" data-tour="nogps" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mr: 1 }}>
+          <LocationOff fontSize="small" sx={{ color: 'text.secondary' }} />{t('photo.sheet.noGps', { count: groups.noGps.length })}
+        </Typography>}
         <Badge badgeContent={groups.total} max={999} color="primary" sx={{ '& .MuiBadge-badge': { position: 'static', transform: 'none' } }} />
         <Tooltip title={t('photo.list.collapse')}>
           <IconButton size="small" onClick={() => onOpenChange?.(false)} aria-label={t('photo.list.collapse')} sx={{ [TOUCH]: { width: TOUCH_PX, height: TOUCH_PX } }}>
@@ -494,8 +500,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
                 route) and turning-point photos named by it or a later point go to
                 set 2, the editor fills the sheets accordingly, and the pick groups
                 below show a "Sheet 2" divider at the cut. */}
-            {!(isInSheet && isShort) && setBreakChoice}
-            {(isInSheet && groups.noGps.length > 0 ? NO_GPS_FIRST : GROUP_ORDER).map(key => (
+            {!(isOfPhone && isShort) && setBreakChoice}
+            {(isOfPhone && groups.noGps.length > 0 ? NO_GPS_FIRST : GROUP_ORDER).map(key => (
               <GroupSection
                 key={key}
                 groupKey={key}
@@ -539,7 +545,7 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
               />
             ))}
             {/* Above the photos there was no room left for one of them on a small phone. */}
-            {isInSheet && isShort && setBreakChoice}
+            {isOfPhone && isShort && setBreakChoice}
             {/* Under the button it would leave no room for a photo on a low screen. */}
             {isShort && notPlaced && <Box sx={{ px: 1, pb: 1 }}>{notPlaced}</Box>}
           </Box>
@@ -570,8 +576,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
           </Tooltip>
         </Box>
       )}
-      {/* In a sheet every line counts, and with nothing chosen the button does nothing. */}
-      {onSendToEditor && (!isInSheet || pickCount > 0 || sending) && (
+      {/* On a phone every line counts, and with nothing chosen the button does nothing. */}
+      {onSendToEditor && (!isOfPhone || pickCount > 0 || sending) && (
         <Box sx={{ p: 1, borderTop: '1px solid', borderColor: 'divider' }}>
           <Button
             fullWidth

@@ -244,7 +244,9 @@ test.describe('with a finger on a phone', () => {
     const map = (await page.locator('.map-surface').boundingBox())!, list = (await page.locator('[data-tour="photos"]').boundingBox())!
     expect(list.x).toBeGreaterThanOrEqual(map.x + map.width - 1)
     expect(map.height).toBeGreaterThan(180)
-    await expect(listRow(page, 'kostel1.jpg')).toBeVisible()
+    // The photos without GPS are in the list, so their window does not lie over the small map.
+    await expect(page.getByTestId('nogps-tray')).toHaveCount(0)
+    await expect(listRow(page, 'bez1.jpg')).toBeInViewport()
     await expectWholeCourse(page)
   })
 

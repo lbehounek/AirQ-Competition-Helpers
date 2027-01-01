@@ -18,7 +18,7 @@
       "nogps": {
         "title": "Fotky bez GPS",
         "body": "Přetáhněte je na místo, kde vznikly. Fotka, která není na mapě, se do Foto editoru nepřenese.",
-        "bodyTouch": "Klepněte na fotku (na telefonu ji najdete v seznamu dole) a umístěte ji na mapu. Fotka, která není na mapě, se do Foto editoru nepřenese."
+        "bodyTouch": "Klepněte na fotku (na telefonu ji najdete v seznamu fotek) a umístěte ji na mapu. Fotka, která není na mapě, se do Foto editoru nepřenese."
       },
       "keyboard": {
         "title": "Mapu ovládá i klávesnice",
@@ -158,7 +158,7 @@
       "picksTrack": "Traťové foto – vybrané",
       "setBreakDivider": "List 2",
       "setBreakLabel": "List 2 začíná od",
-      "setBreakNone": "Nevybráno (nejdřív se zaplní List 1)",
+      "setBreakNone": "Až bude List 1 plný",
       "setBreakToSort": "Zařadit v editoru",
       "setBreakUnsorted": "Fotky otočných bodů k zařazení ve Foto editoru: {{count}}. Z jejich názvu není poznat, ke kterému bodu patří. Přejmenování, například na „{{example}}“, určí jen list. Pořadí na listu pak zkontrolujte v editoru, popisky se přidělují podle pořadí.",
       "neutral": "Nerozhodnuté",

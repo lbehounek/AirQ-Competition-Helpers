@@ -892,10 +892,10 @@ function App({ recordedDiscipline = null }: AppProps) {
               onProvisionalCancel={handleProvisionalCancel}
               onReload={handleReload}
             />
-            {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. A phone has them in the list. */}
+            {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. An open list of a phone has them itself. */}
             {placing.placed ? (
               <PlacingBar placed={placing.placed} onPlace={placing.place} onCancel={placing.cancel} />
-            ) : !photoSheet && <NoGpsTray
+            ) : !photoList.hasNoGps && <NoGpsTray
               photos={noGpsPhotos}
               open={tray.isOpen}
               onToggleOpen={tray.toggle}

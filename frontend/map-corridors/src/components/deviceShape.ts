@@ -29,6 +29,8 @@ const useQuery = (query: string): boolean => useMediaQuery(query, { noSsr: true 
 export const useSmallScreen = (): boolean => useQuery(SMALL_QUERY)
 /** Whether the photo list stands beside the map as a column. */
 export const useLowScreen = (): boolean => useQuery(LOW_QUERY)
+/** Whether the list beside the map belongs to a phone, which has no room for anything else over the map. */
+export const useLowPhone = (): boolean => useQuery(`${LOW_QUERY} and ${TOUCH_QUERY}`)
 /** Whether what is unfolded over the map should begin folded. */
 export const useShortScreen = (): boolean => useQuery(SHORT_QUERY)
 /** Whether the user points with a finger: no dragging from the toolbar, no double click, no keys. */

@@ -53,3 +53,26 @@ describe('the photo list of a phone', () => {
     expect(handle()).toHaveTextContent(/^Fotky 1$/)
   })
 })
+
+// A phone held sideways has the same list beside the map, without the sheet.
+describe('the photo list beside the map of a phone', () => {
+  const beside = (isPhone: boolean) => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: isPhone, media, addEventListener() {}, removeEventListener() {} }))
+    render(<I18nProvider><PhotoListPanel
+      markers={markers} noGpsPhotos={waiting('bez1.jpg')} storage={null} photosDir={null}
+      onMarkerClick={() => {}} onPhotoDelete={() => {}} onPhotoRename={() => {}} onNoGpsPhotoClick={() => {}}
+    /></I18nProvider>)
+    return Boolean(screen.getByText('bez1.jpg').compareDocumentPosition(screen.getByText('kostel1.jpg')) & Node.DOCUMENT_POSITION_FOLLOWING)
+  }
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('says how many photos have no GPS and has them first', () => {
+    expect(beside(true)).toBe(true)
+    expect(document.querySelector('[data-tour="nogps"]')).toHaveTextContent('1 bez GPS')
+  })
+
+  it('stays as it was on a computer, where they have their window', () => {
+    expect(beside(false)).toBe(false)
+    expect(document.querySelector('[data-tour="nogps"]')).toBeNull()
+  })
+})

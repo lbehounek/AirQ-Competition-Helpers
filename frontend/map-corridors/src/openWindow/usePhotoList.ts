@@ -1,16 +1,17 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useLowScreen, useSmallScreen } from '../components/deviceShape'
+import { useLowPhone, useLowScreen, useSmallScreen } from '../components/deviceShape'
 import type { SheetHeight } from '../components/sheet/sheetHeight'
 import { useSheet } from '../components/sheet/useSheet'
 
 /**
  * Whether the photo list is open. Beside or over a wide map it is, until the user folds it.
  * On an upright phone it is a `sheet` under the map: folded to one line at first, and it
- * folds to show a photo.
+ * folds to show a photo. An open list of a phone has the photos without GPS too (`hasNoGps`), so
+ * they need no window of their own over the map.
  */
 export function usePhotoList() {
-  const isLow = useLowScreen()
+  const isLow = useLowScreen(), isLowPhone = useLowPhone()
   const isSheet = useSmallScreen() && !isLow
   const sheet = useSheet(), { height, setHeight } = sheet
   const [isOpenBeside, setOpenBeside] = useState(true)
@@ -25,5 +26,8 @@ export function usePhotoList() {
   }, [setHeight])
   /** Back to the list from a photo that was opened by its row, as high as it was. */
   const comeBack = useCallback(() => setHeight(before.current), [setHeight])
-  return { sheet: isSheet ? sheet : null, isOpen: isSheet ? !sheet.isFolded : isOpenBeside, setOpen: setOpenBeside, makeRoom, comeBack }
+  return {
+    sheet: isSheet ? sheet : null, hasNoGps: isSheet || (isLowPhone && isOpenBeside),
+    isOpen: isSheet ? !sheet.isFolded : isOpenBeside, setOpen: setOpenBeside, makeRoom, comeBack,
+  }
 }

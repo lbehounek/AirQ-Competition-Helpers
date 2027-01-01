@@ -203,8 +203,7 @@ souboru — žádné přepínání režimu):
 - Fotky **bez GPS** se shromáždí v zásobníku **„Bez GPS"** u okraje mapy.
   Každou přetáhněte na její skutečné místo (nebo kliknutím na řádek v seznamu vpravo
   umístěte předběžný špendlík, který pak posunete).
-  **Na telefonu nebo tabletu** na fotku klepněte (na telefonu na výšku jsou první v seznamu fotek
-  dole), posuňte mapu pod kříž a dejte
+  **Na telefonu nebo tabletu** na fotku klepněte (na telefonu jsou první v seznamu fotek), posuňte mapu pod kříž a dejte
   **Umístit sem**. Stejně se tam umisťuje místo fotky a znak z lišty nad mapou
   (na telefonu jsou pod tlačítkem **Více**).
 
@@ -305,8 +304,7 @@ trati (TP1, TP2, …):
   Fotky, jejichž název bod neříká, takto zkontrolovat nejde.
 - Zvolený TP dostane na mapě odznak nůžek a ve skupinách vybraných se objeví
   oddělovač **„List 2"** v místě řezu.
-- Volba **„Nevybráno (nejdřív se zaplní List 1)"** rozdělení zruší: editor plní List 1 a co se na něj
-  nevejde, dá na List 2.
+- Volba **„Až bude List 1 plný"** rozdělení zruší: co se na List 1 nevejde, dá editor na List 2.
 
 Otočné body pocházejí z **trati**, takže to funguje, i když žádná z vašich fotek
 není fotkou otočného bodu. Soutěže v přesném létání mají jeden list a tento
