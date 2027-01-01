@@ -93,7 +93,8 @@ test('the keyboard stays among the unplaced photos (2027-01-01: it fell to the t
   await expect(tile(3)).toBeFocused()
 
   await page.keyboard.press('Control+Space')
-  await page.getByRole('button', { name: 'Zrušit výběr' }).first().press('Enter')
+  // Exact: the mark on each photo is called so too, with the name of the photo.
+  await page.getByRole('button', { name: 'Zrušit výběr', exact: true }).press('Enter')
   await expect(tile(3)).toBeFocused()
 })
 
