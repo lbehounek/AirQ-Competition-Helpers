@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { courseDataReader, createTileSource, encodeTile, hasDataAt, LAYERS, type CourseDataError, type LngLat } from '../src/index.ts'
+import { courseDataReader, createTileSource, distanceM, encodeTile, hasDataAt, LAYERS, wayAlong, type CourseDataError, type LngLat } from '../src/index.ts'
 
 const tile = encodeTile([{ kind: 1, points: Int32Array.from([1_501_000, 5_001_000, 1_512_300, 5_004_700]) }])
 const LAYERS_OF_DATA = { water: { '75_250': 9, '74_250': 9 }, lane: { '75_250': 9 } }
@@ -73,6 +73,62 @@ describe('the map data', () => {
 })
 
 // 2026-12-31: a server that accepted the request and never answered left the search waiting for ever.
+// 2027-01-01: distances were measured at the latitude of the first tile that came, so the same
+// leg got another way each time: 88 of 151 real ones, by up to 18 m.
+describe('the way of a leg', () => {
+  const units = (...degrees: number[]) => Int32Array.from(degrees, (value) => Math.round(value * 100_000))
+  // A river across four tiles, 30 km from the south to the north, and one far away.
+  const TILES = {
+    '75_249': units(15.02, 49.82, 15.09, 49.9, 15.05, 50), '75_250': units(15.05, 50, 15.12, 50.09, 15.04, 50.2),
+    '75_251': units(15.04, 50.2, 15.1, 50.31, 15.03, 50.4), '75_243': units(15.02, 48.62, 15.1, 48.7),
+  }
+  const NAMES = Object.keys(TILES) as (keyof typeof TILES)[]
+  const sizes = Object.fromEntries(NAMES.map((name) => [name, 9]))
+  const [FROM, TO, FAR]: LngLat[] = [[15.04, 49.87], [15.09, 50.35], [15.05, 48.64]]
+
+  /** Map data whose tiles come in the given order, whatever order they are asked for in. */
+  async function sourceIn(order: readonly string[]) {
+    const waiting = new Map<string, () => void>()
+    const { read } = server({ 'index.json': JSON.stringify({ ...index, layers: { water: sizes } }), ...Object.fromEntries(NAMES.map((name) => [`water/${name}.bin`, encodeTile([{ kind: 0, points: TILES[name] }])])) })
+    const source = await createTileSource(async (path) => {
+      const content = await read(path)
+      if (path !== 'index.json') await new Promise<void>((resolve) => { waiting.set(path.slice(6, -4), resolve) })
+      return content
+    })
+    return async (...leg: [LngLat, LngLat]) => {
+      const loading = source.load('water', leg, 8)
+      for (const name of order) {
+        // Until it is asked for, or it is clear that this leg does not need it.
+        await new Promise((resolve) => { setTimeout(resolve, 5) })
+        waiting.get(name)?.()
+      }
+      return wayAlong({ water: await loading }, 'water', ...leg)
+    }
+  }
+  const [south, middle, north] = NAMES
+
+  it('is the same in whatever order the tiles come', async () => {
+    const expected = await (await sourceIn([south, middle, north]))(FROM, TO)
+    expect(expected!.points).toHaveLength(9)
+    for (const order of [[south, north, middle], [middle, south, north], [middle, north, south], [north, south, middle], [north, middle, south]]) {
+      expect(await (await sourceIn(order))(FROM, TO)).toEqual(expected)
+    }
+  })
+  it('is the same after other legs were searched in the same data', async () => {
+    const wayOf = await sourceIn(NAMES)
+    expect(await wayOf(FAR, [15.09, 48.69])).not.toBeNull()
+    expect(await wayOf(FROM, TO)).toEqual(await (await sourceIn(NAMES))(FROM, TO))
+  })
+  it('says exactly how much of it follows nothing, also at the border', async () => {
+    const way = await (await sourceIn(NAMES))([15.02, 48.61], [15.1, 48.7])
+    // The river begins 1.1 km to the north, and ends in the other point.
+    expect(way!.gapM).toBeCloseTo(distanceM(way!.points.slice(0, 2)), 6)
+    const beside = await (await sourceIn(NAMES))([15.0, 48.62], [15.1, 48.7])
+    expect(beside!.gapM).toBeCloseTo(distanceM(beside!.points.slice(0, 2)), 6)
+    expect(beside!.lengthM).toBeCloseTo(distanceM(beside!.points), 6)
+  })
+})
+
 describe('a request that hangs', () => {
   afterEach(() => { vi.useRealTimers() })
   /** A reader whose answers the test gives by hand: `parts` sends bytes, null ends the file. */

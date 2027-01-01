@@ -4,11 +4,12 @@
 // there is no step for Undo and nothing to save. That includes an id or a leg that is not
 // there (any more): a click can arrive after an undo removed what it was meant for.
 
+import { distanceM } from '../distance.ts'
 import type { LngLat } from '../network.ts'
 import { creditOf } from './credits.ts'
 import { isStraight, lineThrough, nearestOnLine, samePlace } from './line.ts'
 import { pointsWith, pointsWithout } from './names.ts'
-import type { Along, CourseDrawing, DrawnLeg, Followed } from './types.ts'
+import type { Along, CourseDrawing, DrawnLeg, Followed, Line } from './types.ts'
 
 /**
  * Whether a leg along a road, a river, a railway or anything else on the map starts without
@@ -139,7 +140,18 @@ export function removePoint(drawing: CourseDrawing, id: string): CourseDrawing {
 const withLeg = (drawing: CourseDrawing, leg: number, now: DrawnLeg): CourseDrawing =>
   ({ ...drawing, legs: drawing.legs.map((old, i) => (i === leg ? now : old)) })
 
-const sameLine = (a: readonly LngLat[], b: readonly LngLat[]) => a.length === b.length && a.every((place, i) => samePlace(place, b[i]))
+/**
+ * Whether two lines are one way: within ON_LINE_M of each other all along. Not only place by
+ * place: the search starts a leg at the foot of its point on the line, so for one half of a
+ * leg cut in two it gives a line a few centimetres beside the one the half already has.
+ */
+function isOneWay(a: Line, b: Line): boolean {
+  if (a.length === b.length && a.every((place, i) => samePlace(place, b[i]))) return true
+  // The same places there and back once more are another way.
+  if (Math.abs(distanceM(a) - distanceM(b)) > 2 * ON_LINE_M) return false
+  const isOn = (line: Line, places: Line) => places.every((place) => nearestOnLine(line, place).distanceM <= ON_LINE_M)
+  return isOn(a, b) && isOn(b, a)
+}
 
 /**
  * A way offered for a leg: a `LegOption` of the search, or the track of a file with its
@@ -158,7 +170,7 @@ function withWay(drawing: CourseDrawing, leg: number, way: OfferedWay, dataVersi
   const from = drawing.points[leg].at, to = drawing.points[leg + 1].at, { along, source } = way
   const line = along === 'straight' ? [from, to] as const : lineThrough(from, way.points, to)
   const isSame = old.along === along && old.state !== 'lost'
-  if (isSame && old.state === 'done' && sameLine(old.line, line)) {
+  if (isSame && old.state === 'done' && isOneWay(old.line, line)) {
     return (old.chosen === true) === isChosen ? drawing : withLeg(drawing, leg, marked(old, isChosen))
   }
   const scenic = isSame ? old.scenic : way.scenic ?? startsScenic(along)

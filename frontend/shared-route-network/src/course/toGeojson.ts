@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, GeoJSON, Geometry, Position } from 'geojson'
-import { distanceM } from '../legOptions.ts'
+import { distanceM } from '../distance.ts'
 import type { LngLat } from '../network.ts'
 import { creditOf } from './credits.ts'
 import { featuresOf, isDeclared, LEG_PROPERTY } from './declaredLegs.ts'

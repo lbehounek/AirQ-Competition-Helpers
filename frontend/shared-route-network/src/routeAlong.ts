@@ -1,4 +1,5 @@
 import { COST } from './classes.ts'
+import { distanceM } from './distance.ts'
 import { toLngLat, type LngLat, type Network, type Snap } from './network.ts'
 
 /** A leg from one point to another. `gapM`: how much of it, at both ends, follows nothing. */
@@ -96,7 +97,9 @@ export function routeAlong(network: Network, layer: keyof typeof COST, from: Lng
     const last = points[points.length - 1]
     if (point[0] !== last[0] || point[1] !== last[1]) points.push(point)
   }
-  return { points, gapM: start.gapM + end.gapM }
+  // Shown to the user, so not in the flat metres of the search.
+  const gapOf = (place: LngLat, { x, y }: Snap) => distanceM([place, toLngLat(x, y)])
+  return { points, gapM: gapOf(from, start) + gapOf(to, end) }
 }
 
 function pointsOf(points: Int32Array): LngLat[] {
