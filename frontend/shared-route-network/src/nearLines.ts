@@ -1,5 +1,4 @@
 import { LAYERS, type Layer } from './classes.ts'
-import { distanceM } from './distance.ts'
 import { toLngLat, type LngLat, type Network, type Snap } from './network.ts'
 
 /**
@@ -21,7 +20,11 @@ export const NEAR_M = 1000
  */
 const LINES_OF_A_LAYER = 3
 
-/** A line near a place: how far it is, and its own place nearest to that one. */
+/**
+ * A line near a place: how far it is, and its own place nearest to that one. The distance is the
+ * one the search goes by (`Snap.gapM`), not that to `at`, which is rounded to the grid: with two
+ * measures a point could lie on a line here and beside it there, and its leg was told nothing true.
+ */
 export interface NearLine { readonly along: Layer; readonly distanceM: number; readonly at: LngLat }
 
 /** The place of a snap. To the grid of the map data, about 1 m: it is stored and shown as a turning point. */
@@ -33,12 +36,12 @@ const placeOf = ({ x, y }: Snap): LngLat => toLngLat(Math.round(x), Math.round(y
  * there is hardly ever a second one. And a line that runs through a place already taken, as the
  * other track of a railway does, is nothing new either: a point put there lies on both.
  */
-function separatePlaces(network: Network, place: LngLat): LngLat[] {
-  const near = network.nearest(place, NEAR_M, Infinity), open = new Set(near.map(({ edge }) => edge)), places: LngLat[] = []
+function separatePlaces(network: Network, place: LngLat): { at: LngLat; distanceM: number }[] {
+  const near = network.nearest(place, NEAR_M, Infinity), open = new Set(near.map(({ edge }) => edge)), places: { at: LngLat; distanceM: number }[] = []
   for (const snap of near) {
     if (!open.has(snap.edge)) continue
     const at = placeOf(snap)
-    places.push(at)
+    places.push({ at, distanceM: snap.gapM })
     if (places.length === LINES_OF_A_LAYER) break
     // Everything that belongs to this line is no longer open; the list grows while it is gone through.
     const line = [snap.edge, ...network.nearest(at, ON_LINE_M, Infinity).map(({ edge }) => edge)]
@@ -59,6 +62,6 @@ function separatePlaces(network: Network, place: LngLat): LngLat[] {
 export function nearLines(networks: Partial<Record<Layer, Network>>, place: LngLat): NearLine[] {
   return LAYERS.flatMap((along) => {
     const network = networks[along]
-    return network ? separatePlaces(network, place).map((at) => ({ along, distanceM: distanceM([place, at]), at })) : []
+    return network ? separatePlaces(network, place).map((found) => ({ along, ...found })) : []
   }).sort((a, b) => a.distanceM - b.distanceM)
 }

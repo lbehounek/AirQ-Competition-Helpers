@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { distanceM, nearLines, Network, ON_LINE_M, type LngLat } from '../src/index.ts'
+import { distanceM, nearLines, Network, ON_LINE_M, routeAlong, type LngLat } from '../src/index.ts'
 
 const lines = (...all: number[][]) => { const made = new Network(); made.add(all.map((points) => ({ kind: 0, points: Int32Array.from(points) }))); return made }
 const line = (...points: number[]) => lines(points)
@@ -21,6 +21,18 @@ describe('the lines near a place', () => {
     const [{ at }] = nearLines({ road: slanted }, [15.03, 50.018])
     expect(nearLines({ road: slanted }, at)[0].distanceM).toBeLessThan(2)
     expect(distanceM([at, nearLines({ road: slanted }, at)[0].at])).toBeLessThan(ON_LINE_M)
+  })
+
+  // 2027-01-02: the distance was measured to the place rounded to the grid, the search measures to
+  // the exact one. A point 25.02 m from a road lay on it for the screen (24.73 m) and not for the
+  // search, so its leg got neither the way nor the step onto the road.
+  it('lie as far as the search measures, so a point said to lie on a line can follow it', () => {
+    const road = line(1_500_000, 5_000_000, 1_507_003, 5_003_001), end: LngLat = [15.07003, 50.03001]
+    const around = Array.from({ length: 400 }, (_, i): LngLat => [15.02 + i * 1.37e-5, 50.00857 + i * 0.5871e-5 + 0.00024 + (i % 20) * 2e-6])
+    const on = around.filter((at) => nearLines({ road }, at)[0].distanceM <= ON_LINE_M)
+    expect(on.length).toBeGreaterThan(50)
+    expect(on.length).toBeLessThan(350)
+    expect(on.filter((at) => !routeAlong(road, 'road', at, end))).toEqual([])
   })
 
   // 2027-01-01: only the nearest line of a layer was given, so a siding hid the railway behind it.
