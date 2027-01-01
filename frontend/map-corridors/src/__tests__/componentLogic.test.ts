@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { NO_GPS_PHOTO_DRAG_TYPE } from '../components/NoGpsTray'
-import { labelButtonState } from '../components/PhotoMarkerPopup'
+import { labelButtonState } from '../components/LetterPicker'
 import { compareNoGpsPhotos, type NoGpsPhoto } from '@airq/shared-route-core'
 
 function ngp(over: Partial<NoGpsPhoto>): NoGpsPhoto {

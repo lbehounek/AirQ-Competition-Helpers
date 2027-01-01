@@ -1,8 +1,7 @@
-// First-run guided tour for Map Corridors, built on driver.js (MIT, framework-
-// agnostic — no React-19 peer-dep risk). Steps mix element-anchored highlights
-// (import button, send button, help button — all present at load) with centered
-// explanatory steps for features that only exist AFTER the user imports data
-// (categorize, set-split), so the tour works on a brand-new empty competition.
+// The guided tour of the photo map, built on driver.js (MIT, framework-agnostic). Every step
+// points at something that is on the screen now, so a new competition has a short one, and
+// the photos are explained when there are some. The twelve steps before were mostly about
+// things nobody saw, and in the words of a mouse also on a phone (2026-12-31).
 
 import { tourProgressText, type ShellLocale } from '@airq/shared-shell/texts';
 import { reportTour, type TourStart } from '@airq/shared-usage';
@@ -10,62 +9,43 @@ import type { Config, Driver, DriveStep } from 'driver.js';
 // The stylesheet stays EAGER (≈3 kB): keeping it in `index-*.css` avoids a
 // runtime <style> injection from an async chunk under Electron's `app://`.
 import 'driver.js/dist/driver.css';
+import './tourTouch.css';
 
 /** Bumped if the tour changes materially → re-shows once for returning users.
  *  v2: added the keyboard-navigation step (client asked for the map rotation
- *  controls twice — they were shipped but nothing in the app taught them). */
-export const ONBOARDING_KEY = 'airq.mapCorridors.onboarding.v2';
+ *  controls twice — they were shipped but nothing in the app taught them).
+ *  v3: drawing the course (2026-12-30). */
+export const ONBOARDING_KEY = 'airq.mapCorridors.onboarding.v3';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
-/**
- * Build the ordered tour steps from the i18n translator. Pure + exported so the
- * step set (anchors, order, completeness) is unit-testable without a DOM.
- * Element-less steps render as a centered modal (driver.js behaviour).
- */
-export function buildTourSteps(t: T): DriveStep[] {
-  const centered = (key: string): DriveStep => ({
-    popover: { title: t(`app.tour.${key}.title`), description: t(`app.tour.${key}.body`) },
-  });
-  return [
-    // Basics first (most important), then the detailed features.
-    centered('welcome'),
-    {
-      element: '[data-tour="import"]',
-      popover: {
-        title: t('app.tour.import.title'),
-        description: t('app.tour.import.body'),
-        side: 'bottom',
-        align: 'start',
-      },
-    },
-    centered('nogps'),       // drag a no-GPS photo onto the map to give it a location
-    centered('categorize'),  // track vs turning; re-sort by dragging between groups
-    centered('labels'),      // assign answer-sheet letters in the photo popup
-    centered('compare'),     // compare variants of the same point, pick the best
-    centered('split'),       // "Set 2 starts at" — where the sheets split (rally)
-    centered('maptools'),    // map style, ground markers, print, export KML, answer sheet
-    centered('keyboard'),    // arrows pan, Shift|Ctrl+arrows rotate/tilt, N/U/R
-    {
-      // The primary "Send to editor" button in the right-side panel footer.
-      element: '[data-tour="send"]',
-      popover: {
-        title: t('app.tour.send.title'),
-        description: t('app.tour.send.body'),
-        side: 'left',
-        align: 'end',
-      },
-    },
-    {
-      element: '[data-tour="help"]',
-      popover: {
-        title: t('app.tour.help.title'),
-        description: t('app.tour.help.body'),
-        side: 'bottom',
-        align: 'end',
-      },
-    },
-  ];
+/** The steps in their order, by the `data-tour` of what each points at. */
+const STEPS: readonly { key: string; side: 'top' | 'bottom' | 'left'; align: 'start' | 'end'; hasTouchText?: boolean; isMouseOnly?: boolean }[] = [
+  { key: 'draw', side: 'bottom', align: 'start', hasTouchText: true },
+  { key: 'import', side: 'bottom', align: 'start', hasTouchText: true },
+  { key: 'nogps', side: 'top', align: 'start', hasTouchText: true },
+  { key: 'photos', side: 'left', align: 'start', hasTouchText: true },
+  { key: 'send', side: 'left', align: 'end' },
+  { key: 'results', side: 'bottom', align: 'end' },
+  { key: 'keyboard', side: 'top', align: 'start', isMouseOnly: true },
+  { key: 'help', side: 'bottom', align: 'end' },
+];
+
+/** Whether something with this `data-tour` can be seen, or scrolled to, now. */
+const isInPage = (key: string): boolean => {
+  const element = document.querySelector(`[data-tour="${key}"]`);
+  return element !== null && element.getClientRects().length > 0;
+};
+
+/** The first steps are for everybody; the others only when their part is on the screen. */
+export function buildTourSteps(t: T, { isTouch, isOnScreen }: { isTouch: boolean; isOnScreen: (key: string) => boolean }): DriveStep[] {
+  return STEPS
+    // The keyboard moves the map wherever the focus is, so there is nothing to point at.
+    .filter(({ key, isMouseOnly }) => (isMouseOnly ? !isTouch : isOnScreen(key)))
+    .map(({ key, side, align, hasTouchText, isMouseOnly }) => ({
+      ...(!isMouseOnly && { element: `[data-tour="${key}"]` }),
+      popover: { title: t(`app.tour.${key}.title`), description: t(`app.tour.${key}.${isTouch && hasTouchText ? 'bodyTouch' : 'body'}`), side, align },
+    }));
 }
 
 /**
@@ -76,7 +56,7 @@ export function buildTourSteps(t: T): DriveStep[] {
 export type DriverFactory = (options?: Config) => Driver;
 
 /** Load driver.js (≈26 kB) on demand — one `import()` → one async chunk. */
-const loadDriver = (): Promise<DriverFactory> => import('driver.js').then((m) => m.driver);
+export const loadDriver = (): Promise<DriverFactory> => import('driver.js').then((m) => m.driver);
 
 /**
  * Swallow-and-log a tour start failure. A tour is started from an onClick or a
@@ -84,7 +64,7 @@ const loadDriver = (): Promise<DriverFactory> => import('driver.js').then((m) =>
  * an optional nicety, so a missing chunk (web build, tab open across a deploy)
  * must never break the click that triggered it.
  */
-const onTourFailure = (err: unknown): void => {
+export const onTourFailure = (err: unknown): void => {
   console.error(
     '[onboarding] tour failed to start — on the web build a new version was probably deployed; reload the page',
     err,
@@ -99,9 +79,18 @@ const onTourFailure = (err: unknown): void => {
 export function runMapCorridorsTour(
   driver: DriverFactory, t: T, locale: ShellLocale, start: TourStart = 'manual',
 ): Driver {
-  const steps = buildTourSteps(t);
-  const report = reportTour('main', start, steps.length);
+  const steps = buildTourSteps(t, { isTouch: window.matchMedia?.('(pointer: coarse)').matches ?? false, isOnScreen: isInPage });
+  return runTour(driver, { tour: 'main', steps, t, locale, start, popoverClass: 'airq-tour' });
+}
+
+/** Show the steps of a tour with the buttons, the progress and the reports every tour of this app has. */
+export function runTour(
+  driver: DriverFactory,
+  { tour, steps, t, locale, start, ...look }: { tour: Parameters<typeof reportTour>[0]; steps: DriveStep[]; t: T; locale: ShellLocale; start: TourStart } & Pick<Config, 'popoverClass'>,
+): Driver {
+  const report = reportTour(tour, start, steps.length);
   const d: Driver = driver({
+    ...look,
     showProgress: true,
     // Without it driver.js says "1 of 11" in the Czech app too (2026-12-28).
     progressText: tourProgressText(locale),

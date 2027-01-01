@@ -80,7 +80,9 @@ export function CompetitionHeader({ competition, discipline, onRename, onDiscipl
 
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-      <Typography variant="h4" component="h1" tabIndex={-1} sx={{ minWidth: 0, overflowWrap: 'anywhere', mr: 1 }}>{competition.name}</Typography>
+      {/* It gets the focus when a competition is opened, so that a screen reader says its
+          name. Nothing can be done with it, so a frame would only look like a fault. */}
+      <Typography variant="h4" component="h1" tabIndex={-1} sx={{ minWidth: 0, overflowWrap: 'anywhere', mr: 1, outline: 'none' }}>{competition.name}</Typography>
       <DisciplineToggle value={discipline} onChange={changeDiscipline} disabled={busy} />
       {/* Together, or a long name left the last one alone on a line of its own. */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, ml: { sm: 'auto' } }}>

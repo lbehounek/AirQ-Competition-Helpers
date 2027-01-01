@@ -188,8 +188,8 @@ function checkVersion(text: string): NewerFormat {
     ...(typeof savedBy === 'string' ? { savedBy: savedBy.slice(0, 40) } : {}),
   };
   if (version > FORMAT_VERSION) throw new CheckError(newer);
-  // Version 1 is the first one. A later version converts older files here, step by
-  // step, before anything else looks at them.
+  // Version 2 only has more in it than version 1, so there is nothing to convert. A later
+  // version converts older files here, step by step, before anything else looks at them.
   return newer;
 }
 

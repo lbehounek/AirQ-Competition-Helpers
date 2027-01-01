@@ -1,5 +1,5 @@
 /**
- * The three documents inside a project file, format version 1.
+ * The three documents inside a project file, format versions 1 and 2.
  *
  * This is a described format, not a copy of the storage: an app may change how it
  * keeps its session, and files saved earlier still open. What raises `FORMAT_VERSION`:
@@ -8,10 +8,13 @@
  *     it with `newer-format`, and still opens all files that do not. Values are never
  *     removed from a list: files with them exist.
  *   - another meaning of a field or a value, or a removed field: yes.
+ *   - something an older app must not leave out without a word: yes, for the files that
+ *     have it. That is all version 2 is, see `formatVersionFor` in mapDocument.ts.
  * Full reasoning: docs/architecture/project-file-design.md.
  */
 import { DISCIPLINES } from '@airq/shared-discipline';
 import { crc32, crcText } from './crc32';
+import { drawingField } from './drawing';
 import {
   ShapeError,
   aboutPhoto,
@@ -37,7 +40,8 @@ import {
 } from './shapes';
 
 export const PROJECT_FORMAT = 'airq-project';
-export const FORMAT_VERSION = 1;
+/** The newest version this app reads. What it writes: `formatVersionFor` in mapDocument.ts. */
+export const FORMAT_VERSION = 2;
 
 /** Fixed names inside the archive. Nothing else is ever read from it. */
 export const MANIFEST_PATH = 'manifest.json';
@@ -219,6 +223,7 @@ export const storedEditorSession = record({
   id: leftOut('a new one is given on opening'),
   version: leftOut('counts the edits, it is not a version of the data'),
   competition_name: leftOut('a copy; the name in the list decides and is in the manifest'),
+  unusedPhotoFiles: leftOut('files of removed photos waiting to be deleted on this computer'),
 });
 
 // ------------------------------------------------------------------- map.json
@@ -290,6 +295,9 @@ const mapFieldsFor = <T extends { photoId?: string; name: string; displayName?: 
   noGpsPhotos: orElse(noGpsPhotos, () => []),
   noGpsTrayOpen: optional(flag),
   setBreakWaypointName: optional(text),
+  /** What the course was drawn from, and a drawing that is not finished. */
+  drawing: drawingField,
+  drawingDraft: drawingField,
 });
 
 export const mapDocument = record({

@@ -26,7 +26,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** One year; safe only because the content hash is part of the file name. */
+/**
+ * One year; safe only because the content hash is part of the address: of the file name
+ * in `assets/`, of the version directory for the map data (scripts/fetch-course-data.mjs).
+ */
 export const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 // Vite's own file-name alphabet. Anything else could act as glob syntax inside
@@ -45,35 +48,58 @@ export function appPrefixes(publicDir) {
   return ['/', ...subApps];
 }
 
+/** Names of the files, or of the directories, directly in one directory of a bundle, sorted. */
+function namesIn(publicDir, urlDir, isWanted) {
+  const dir = join(publicDir, urlDir);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => isWanted(e) && PLAIN_NAME.test(e.name))
+    .map((e) => e.name)
+    .sort();
+}
+const filesIn = (publicDir, urlDir) => namesIn(publicDir, urlDir, (e) => e.isFile());
+const directoriesIn = (publicDir, urlDir) => namesIn(publicDir, urlDir, (e) => e.isDirectory());
+
 /**
  * Content-hashed files one app shipped, as sorted names (empty = no assets/).
  * Vite puts only hashed output in `assets/`; un-hashed files such as vite.svg
  * live beside index.html and must keep revalidating.
  */
 export function hashedAssets(publicDir, prefix) {
-  const dir = join(publicDir, prefix, 'assets');
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && PLAIN_NAME.test(e.name))
-    .map((e) => e.name)
-    .sort();
+  return filesIn(publicDir, `${prefix}assets/`);
+}
+
+/** Where the bundle has the map data of course drawing, one directory per version. */
+export const COURSE_DATA = '/map-corridors/course-data/';
+
+/**
+ * The shipped map data, per directory: `[{ dir: '/map-corridors/course-data/<version>/road/',
+ * names: ['75_251.bin', ...] }]`, the directory of a version before its layers. Empty
+ * without data; whether they are complete is for scripts/check-web-bundle.mjs to say.
+ */
+export function courseDataFiles(publicDir) {
+  return directoriesIn(publicDir, COURSE_DATA)
+    .map((version) => `${COURSE_DATA}${version}/`)
+    .flatMap((dir) => [dir, ...directoriesIn(publicDir, dir).map((layer) => `${dir}${layer}/`)])
+    .map((dir) => ({ dir, names: filesIn(publicDir, dir) }));
 }
 
 /**
  * The committed config bound to a build. Returns a new firebase.json object:
- * `hosting.public` set to `publicValue`, plus one immutable rule per app that
- * names its shipped assets. The rules come LAST because matching rules apply in
+ * `hosting.public` set to `publicValue`, plus one immutable rule per directory of
+ * assets and of map data, naming the shipped files. The rules come LAST because matching rules apply in
  * order and the later value wins over the catch-all `no-cache`. Were that ever
  * to change, assets would only fall back to revalidation, and
  * scripts/check-web-hosting.mjs would report it after the deploy.
  */
 export function buildHostingConfig(firebaseJson, publicDir, publicValue = publicDir) {
   const config = structuredClone(firebaseJson);
-  const rules = appPrefixes(publicDir)
-    .map((prefix) => ({ prefix, names: hashedAssets(publicDir, prefix) }))
+  const assets = appPrefixes(publicDir)
+    .map((prefix) => ({ dir: `${prefix}assets/`, names: hashedAssets(publicDir, prefix) }));
+  const rules = [...assets, ...courseDataFiles(publicDir)]
     .filter(({ names }) => names.length > 0)
-    .map(({ prefix, names }) => ({
-      source: `${prefix}assets/@(${names.join('|')})`,
+    .map(({ dir, names }) => ({
+      source: `${dir}@(${names.join('|')})`,
       headers: [{ key: 'Cache-Control', value: IMMUTABLE }],
     }));
   config.hosting.public = publicValue;

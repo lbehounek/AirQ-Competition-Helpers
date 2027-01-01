@@ -26,7 +26,7 @@ async function prepare(context: BrowserContext, baseURL: string) {
   await context.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin, (route) =>
     route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG }))
   await context.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) {
+    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) {
       window.localStorage.setItem(key, 'e2e')
     }
   })
@@ -36,7 +36,7 @@ async function prepare(context: BrowserContext, baseURL: string) {
 async function createCompetition(page: Page, name: string): Promise<string> {
   await page.goto('/')
   await page.getByRole('textbox').fill(name)
-  await page.getByRole('button', { name: 'Začít umístěním fotek' }).click()
+  await page.getByRole('button', { name: 'Začít tratí' }).click()
   await page.waitForURL((url) => url.pathname === MAP)
   return new URL(page.url()).searchParams.get('competitionId')!
 }
@@ -87,19 +87,19 @@ async function openWithPhoto(page: Page, id: string) {
   await open(page, EDITOR, id)
   // While the editor finishes opening, the sheet says that it is working and takes no
   // files. A person cannot click it then, this helper could (2026-12-30).
-  await expect(page.getByText('Klikněte, přetáhněte').first()).toBeVisible()
-  // The first input, in the toolbar, adds candidates; the next one belongs to the sheet.
-  await page.locator('input[type="file"]').nth(1).setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
+  await expect(page.getByText('Klikněte, nebo sem přetáhněte fotky').first()).toBeVisible()
+  // The first two, in the bar and in the middle of the page, add candidates.
+  await page.locator('[data-tour="sheets"] input[type="file"]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
   await expect.poll(async () => JSON.parse((await stored(page, `competitions/${id}/session.json`)) ?? 'null')?.sets.set1.photos.length).toBe(1)
 }
 
 /** Type a title of the first sheet, without waiting until it is saved. */
 async function typeTitle(page: Page, text: string) {
-  await page.getByRole('heading', { level: 4 }).first().click()
+  await page.locator('[data-tour="sheets"] h2').first().click()
   await page.getByRole('textbox').first().fill(text)
   await page.keyboard.press('Enter')
 }
-const title = (page: Page) => page.getByRole('heading', { level: 4 }).first()
+const title = (page: Page) => page.locator('[data-tour="sheets"] h2').first()
 
 test.beforeEach(({ context, baseURL }) => prepare(context, baseURL!))
 
@@ -284,6 +284,10 @@ test('nor the deletion on the start page', async ({ page: editor, context }) => 
   expect(JSON.parse((await stored(start, 'competitions-index.json'))!).competitions).toEqual([])
 })
 
+/** Does another tab see that the editor has something it could not store (`unsavedEdits.ts`)? */
+const hasUnsavedSign = (page: Page, id: string) => page.evaluate(async (name) =>
+  (await navigator.locks.query()).held!.some((lock) => lock.name === name), `airq-unsaved-${id}`)
+
 test('a save that cannot get its lock is reported and can be repeated', async ({ page: editor, context }) => {
   const id = await createCompetition(editor, 'Zamčené ukládání')
   await openWithPhoto(editor, id)
@@ -294,10 +298,28 @@ test('a save that cannot get its lock is reported and can be repeated', async ({
   await typeTitle(editor, 'SP - TP9')
   const alert = editor.getByRole('alert').filter({ hasText: 'Poslední změny nejsou uložené' })
   await expect(alert).toBeVisible()
+  // Meanwhile the map in another tab keeps the files of all photos (2027-01-01).
+  const map = await context.newPage()
+  await open(map, MAP, id)
+  expect(await hasUnsavedSign(map, id)).toBe(true)
   await start.close()
   await alert.getByRole('button').click()
   await expect.poll(() => storedTitle(editor, id)).toBe('SP - TP9')
   await expect(alert).toHaveCount(0)
+  await expect.poll(() => hasUnsavedSign(map, id)).toBe(false)
+})
+
+test('the sign about unsaved edits ends with the tab of the editor', async ({ page: editor, context }) => {
+  const id = await createCompetition(editor, 'Zavřený editor')
+  await openWithPhoto(editor, id)
+  const start = await context.newPage()
+  await start.goto('/')
+  await holdSaveLock(start, id)
+  await typeTitle(editor, 'SP - TP9')
+  // From the edit on, not only once the save has failed.
+  await expect.poll(() => hasUnsavedSign(start, id)).toBe(true)
+  await editor.close({ runBeforeUnload: false })
+  await expect.poll(() => hasUnsavedSign(start, id)).toBe(false)
 })
 
 test('a reload keeps the competition also while another tab waits in sight', async ({ page: first, context }) => {
@@ -345,7 +367,7 @@ test('a new competition on the start page leaves the one open elsewhere alone', 
   await press(start, 'Začít novou soutěž')
   await press(start, 'Pokračovat bez uložení')
   await start.getByRole('textbox').fill('Nová')
-  await press(start, 'Začít umístěním fotek')
+  await press(start, 'Začít tratí')
   await start.waitForURL((url) => url.pathname === MAP)
   await isOpen(start)
   await typeTitle(editor, 'SP - TP6')

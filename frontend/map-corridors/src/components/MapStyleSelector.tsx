@@ -6,6 +6,7 @@ import {
   Paper,
   MenuList,
   MenuItem,
+  ListItemIcon,
   ClickAwayListener,
   Grow,
   Box,
@@ -90,7 +91,8 @@ export const MapStyleSelector: React.FC<Props> = ({
   const renderLabel = (category: string, provider: string) => (
     <span>
       {category}
-      <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' }, fontWeight: 400 }}>: {provider}</Box>
+      {/* The class is for a parent that is narrow in a wide window (drawing/CourseMap.tsx). */}
+      <Box component="span" className="map-provider" sx={{ display: { xs: 'none', sm: 'inline' }, fontWeight: 400 }}>: {provider}</Box>
     </span>
   )
 
@@ -109,6 +111,7 @@ export const MapStyleSelector: React.FC<Props> = ({
                     onClick={() => handleMenuSelect(s.id)}
                     sx={{ fontSize: '0.8125rem', minWidth: 140 }}
                   >
+                    <ListItemIcon>{category === 'Streets' ? <Signpost fontSize="small" /> : <SatelliteAlt fontSize="small" />}</ListItemIcon>
                     {s.label}
                   </MenuItem>
                 ))}

@@ -10,15 +10,18 @@ export const isWindowsApp = (): boolean =>
 
 /**
  * Leave for the start page. This tears the page down, so with a competition open the
- * caller must have dealt with unsaved work first. Never rejects: when the main process
- * refuses, the page stays and the reason is in the log.
+ * caller must have dealt with unsaved work first. Resolves false when the main process
+ * refuses: the page stays, and whatever the caller has stopped for the way has to go on. The
+ * reason is in the log. Never rejects.
  */
-export async function goToStart(): Promise<void> {
+export async function goToStart(): Promise<boolean> {
   try {
     if (window.electronAPI) await window.electronAPI.goHome();
     else window.location.href = '/';
+    return true;
   } catch (error) {
     console.error('Failed to open the start page:', error);
+    return false;
   }
 }
 

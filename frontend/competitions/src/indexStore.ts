@@ -99,11 +99,18 @@ const asText = (value: unknown): string | undefined =>
 const asDate = (value: unknown): string | undefined =>
   typeof value === 'string' && !Number.isNaN(new Date(value).getTime()) ? value : undefined;
 
-/** `photos.length` of one persisted set, 0 for anything malformed. */
+/** Photos of one persisted set without its "no photo" cells, 0 for anything malformed. */
 const countPhotos = (set: unknown): number => {
   const photos = asRecord(set)?.photos;
-  return Array.isArray(photos) ? photos.length : 0;
+  return Array.isArray(photos) ? photos.filter((photo) => !asRecord(photo)?.isPlaceholder).length : 0;
 };
+
+/**
+ * How many photos lie on both sheets, for the list of competitions. A cell left without a
+ * photo on purpose is no photo; the list counted it as one (2026-12-31).
+ */
+export const countPhotosOnSheets = (sets: unknown): number =>
+  countPhotos(asRecord(sets)?.set1) + countPhotos(asRecord(sets)?.set2);
 
 /**
  * Creation time encoded in a `comp-<ms>-<rand>` id, or `undefined`. Better than
@@ -207,7 +214,7 @@ async function describeCompetition<TDir>(
     createdAt,
     lastModified: asDate(session?.updatedAt) ?? asDate(hint?.lastModified) ?? createdAt,
     photoCount: session
-      ? countPhotos(sets?.set1) + countPhotos(sets?.set2)
+      ? countPhotosOnSheets(sets)
       : typeof hint?.photoCount === 'number'
         ? hint.photoCount
         : 0,

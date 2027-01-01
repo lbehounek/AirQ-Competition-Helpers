@@ -3,6 +3,21 @@
 exports[`the course on the map > is drawn for precision 1`] = `
 [
   {
+    "credit": undefined,
+    "dashedWhen": [
+      "==",
+      [
+        "downcase",
+        [
+          "to-string",
+          [
+            "get",
+            "airqScenic",
+          ],
+        ],
+      ],
+      "true",
+    ],
     "id": "uploaded-geojson",
     "paint": {
       "line-color": "#d32f2f",
@@ -63,6 +78,21 @@ exports[`the course on the map > is drawn for precision 1`] = `
 exports[`the course on the map > is drawn for rally 1`] = `
 [
   {
+    "credit": undefined,
+    "dashedWhen": [
+      "==",
+      [
+        "downcase",
+        [
+          "to-string",
+          [
+            "get",
+            "airqScenic",
+          ],
+        ],
+      ],
+      "true",
+    ],
     "id": "uploaded-geojson",
     "paint": {
       "line-color": "#d32f2f",

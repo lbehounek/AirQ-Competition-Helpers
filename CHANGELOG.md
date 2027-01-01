@@ -13,9 +13,51 @@ new desktop release.
 ## [Unreleased]
 
 ### Changed
-- **One bar in both tools:** competition › Photo Placement › Photo Editor, then the
+- **Photo Placement is now called "Course and photos"** ("Trať a fotky" in Czech), because the
+  course can be made there too. The start page says when the course is ready and when an
+  unfinished one is waiting.
+- **Web version: the map is Mapy.com** in a new competition, and in older ones whose saved map
+  the web does not have. A map you chose and which works stays. When Mapy.com cannot be loaded,
+  the ESRI map takes its place with a message, and your choice stays saved. **The Windows app
+  does not have Mapy.com yet** and stays on the ESRI maps.
+- **The printed map never uses Mapy.com,** ESRI takes its place. The credit of
+  OpenStreetMap is printed with a course that goes along roads or rivers.
+- **A route file asks before it replaces** a course drawn in the app or an unfinished drawing.
+  A replaced course can be brought back until the page is closed.
+- **Course and photos on a phone:** a photo, a ground marker or a point opens as a sheet over
+  everything, and **Back to the list** returns to the same place in the photo list. A photo
+  without GPS, a photo place and a ground marker are placed with a cross in the middle of the
+  map and **Place here**. Held sideways, the list stands beside the map. Buttons are large
+  enough for a finger, and a photo is renamed in a window of its own.
+- **On a phone the map of Course and photos has nearly the whole screen.** The photo list is a
+  sheet at the bottom, the same as the list of the course while drawing: one line that says how
+  many photos there are and how many have no GPS, pulled or tapped up in two steps. On a phone held
+  sideways the same list stands beside the map, and the photos without GPS are the first in both.
+- **The tools of Course and photos** are always one row. What has no room there, on a phone most
+  of it, is under **More** at the end of the row, in groups and with whole words.
+- **Turning the phone** in Course and photos keeps the photo list as it was, with the folded groups
+  and the selection, and also an open **More** and the name you are just writing.
+- **The logo and the credits of the map** do not cover each other, no message lies over them, and
+  the course with the names of its points is shown beside them in Course and photos.
+- **A tap on the map right after the list of a phone was folded** counts also in the part that the
+  list had covered, in Course and photos and while drawing.
+- **The chosen kind of a photo** has the colour of its pins on the map. All chosen kinds were blue.
+- **Course and photos speaks as the Photo Editor does:** the sheets are "Sheet 1" and "Sheet 2"
+  (they were sets), and photos on no sheet there are "Unplaced photos" (they were Candidates).
+- **Course and photos:** one window at a time, always whole on the screen, closed with Esc or
+  with a click on the map. A point of the course is a dot exactly at its place with the name
+  beside it, as while drawing; the name used to lie over the place.
+- **Show the whole course** is a button on the map with the photos too. After an import the map
+  shows the course with the photos, and the message says how many are on the map and how many
+  have no GPS.
+- **Warnings about a course** are one line with the details on demand.
+- **Airspace** chosen on the map with the photos is remembered. Prohibited, restricted and danger
+  areas are always there, and while drawing, too; they cannot be switched off.
+- **The tour of Course and photos** is shorter, points only at what is on the screen and speaks
+  about tapping on a touch screen.
+- **One bar in both tools:** competition › Course and photos › Photo Editor, then the
   save state, language and help. It replaces two different headers. The competition
-  name is now visible in Photo Placement too, and the language can be switched in
+  name is now visible in Course and photos too, and the language can be switched in
   both tools. The tools are called the same everywhere ("Foto editor" in Czech).
 - **The guided tours of both tools no longer start by themselves.** They are offered on the first
   visit and start from the question mark in the bar.
@@ -26,14 +68,95 @@ new desktop release.
   competitions", with the last change and the number of photos, and can be searched when
   there are more than 8. On the web, earlier competitions stay under "Older competitions".
 - **Windows app:** the folder of a new competition is chosen in the form and is optional;
-  the folder window no longer opens by itself. Photo Placement opens right after the
+  the folder window no longer opens by itself. Course and photos opens right after the
   competition is created. The tour of the old start page is gone.
 - **Windows app:** the question before a delete names the last change and the number of
   photos, so that competitions of the same name can be told apart.
+- **The photo opens over the whole window.** It is as large as the window allows, all settings
+  are in one column beside it (below it on a phone), and the arrows to the previous and next
+  photo are always in sight. "Apply to all" says on how many photos the value was set, and the
+  red "Reset all" is a quiet "Reset this photo".
+- **One check before the PDF** instead of several questions in a row. It also lists unplaced
+  photos, empty cells on the first sheet and a title that still says "TPX".
+- **The PDF button says what it prints**, for example "PDF: track photos (2 sheets)". With track
+  photos and turning points it offers each of them, or **everything in one PDF**, track photos
+  first. The check before such a PDF covers both. When the PDF is ready, its name is shown.
+  Czech PDF files have Czech names, with the local time instead of UTC. The offer to delete
+  unused photos after an export is gone; "Delete all" above the unplaced photos does it when
+  you want, after one question, and can be undone.
 - **Web version only:** competitions are created, renamed and deleted on the start
   page only; the Photo Editor no longer has its own second set of these controls.
+- **Photo Editor:** the X on a sheet takes the photo off it, back to the unplaced ones, with its
+  edits. It used to delete it for good. Only the bin of an unplaced photo deletes, and that can be
+  undone too.
+- **Every PDF page has an empty margin of 5 mm**, so that a common printer does not cut the
+  photos. They are a little smaller; their shape, crop and order are the same.
+- **PDF:** a very long competition name no longer runs off the page and no longer adds pages
+  with nothing but a part of the title. It is printed smaller instead.
+- **Photo Editor:** all tools are in one bar that stays in sight, with the PDF button always
+  there; the layout, photo format and labels are under "Sheet settings". An empty editor says
+  how to begin and shows small previews of the sheets instead of two large empty boxes.
+- **Photo Editor:** dragging shows what will happen before you drop: swap, insert before or after,
+  replace, or move to the end. Unplaced photos stay in sight while you scroll the sheets.
+- **One name for one thing:** the sheets are "Sheet 1" and "Sheet 2" for track photos and turning
+  points alike (they were "Set 1" and "Page 1"), photos that are on no sheet are "Unplaced photos"
+  (they were "Candidates"), and the discipline is "Precision flying". In Czech "List 1", "List 2",
+  "Nezařazené fotky" and "Přesné létání". Titles you have written, files and what is printed
+  stay as they were.
 
 ### Added
+- **Draw the course on the map.** Click SP, the turning points and FP, and choose for each leg
+  whether it goes straight or along a road, farm track, railway, river, power line or a
+  combination of them. Lengths are shown at once. The data cover Czechia, and the Windows app
+  has them inside. The drawing is saved with every step and can be finished another day.
+  The ways are searched beside the page, so you can go on drawing while a long leg is searched.
+  With a mouse the next leg and its length are shown before the click, a plus on every leg
+  inserts a point, and the way you point at stands out. Delete removes the selected point, Esc
+  goes one step out and Enter ends adding. The question mark shows a short tour of this screen.
+  The corridors and gates are on the map while you draw, exactly as the course will get them.
+  Straight legs show their true heading, and with a ground speed typed in, all legs their time.
+  A point is a dot exactly at its place with the name beside it, and names do not cover each other.
+  On a phone the map has nearly the whole screen, and the list is a sheet you pull up.
+  "Find an airfield" moves the map there, and a new competition opens the drawing where you drew last.
+  "Follow the map" suggests ways for all legs, shows them first and says what they would change.
+- **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
+  checked against all airspace, also the kinds switched off on the map, and the app says when it
+  is still loading or missing. Also on the map with the photos. For planning only.
+  Areas are outlined, and only prohibited ones and those the course crosses are filled, so the
+  map under them can be read; each area has its name on the screen once.
+  In the drawing a click on airspace lists all of it at that place, and the choice of kinds
+  lies over the list and never over the map.
+  **The data hold only Czechia, and only airspace that begins below 5,000 ft or FL 50.** A leg that
+  goes abroad says that there are no data, and so does the list above the legs.
+- **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change
+  will do: photos and ground markers outside the corridor or at another point, distances on the
+  answer sheet, the start of Sheet 2, names of photos and sheet titles that will no longer fit. Photos are
+  named by their labels, and those without one by their leg. Photos stay where they
+  are, and the previous course can be restored. Afterwards **Show on the map** highlights those
+  outside the corridor until you move or reject them.
+- **Suggest** finds a more interesting way through your points and leaves the legs you chose
+  yourself and those from a file alone, and **Rules** check the legs
+  against rally, precision flying or your own limits. They are off at first.
+- **A drawn course in a KML** comes back the same when it is loaded again, including the legs
+  without a corridor, which are now dashed on the map and on the print. **An older version of the
+  app gives these legs a corridor** when it loads such a file, without a word; update the app on
+  the other computer first.
+- **Photo Editor: undo and redo** of every change of the sheets and the unplaced photos, by the
+  buttons in the bar or Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y. After a removal and after changes of many
+  photos a message offers Undo, also in the photo dialog after "Apply to all" and "Same corner
+  on all photos". The photo files are kept until undo is not possible any more.
+- **Photo Editor: swap two photos.** Drop a photo on the middle of another one and they change
+  places, also between the two sheets; on its edge it goes before or after it, as until now.
+- **Photo Editor: select several photos,** on the sheets and among the unplaced ones, with Ctrl or
+  Shift and a click, by the keyboard, or with "Select" on a tablet. Then move them together to a
+  sheet, off it, or to the other kind of photos, swap two of them, or delete unplaced ones.
+  Each is one step for Undo.
+- **Photo Editor: "Place on sheets"** above the unplaced photos fills the free places in the order the
+  photos were taken.
+- **Photo Editor:** a line says how many photos on the map have not been sent to the editor yet
+  and leads to the map.
+- **Photo Editor by the keyboard:** Tab and the arrows go from photo to photo, Enter opens one
+  and Delete takes it off its sheet. An empty editor has its own short tour.
 - **A competition in one file:** save the route, photos, sheets and settings to one ZIP
   file, as a backup or for another computer, and open it again. Files from the web open
   in the Windows app and the other way round. Saving is on the start page next to every
@@ -56,35 +179,74 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
-- **Leaving Photo Placement while photos or a route were still being imported** opened the next
+- **Course and photos:** the end of the course stayed under the photo list or outside the
+  screen, because the map did not count with what lies over it and stopped half way when its
+  size changed.
+- **Course and photos:** a photo without GPS still counted as not placed until its kind was
+  chosen.
+- **On a phone** the credits of the map no longer cover the logo of its maker.
+- **Print Map** shows that the map is being prepared and cannot be started twice.
+- **A map opened without the internet** loads as soon as the connection is back, or with "Try
+  again". The Windows app with a Mapbox token now also says when its map did not load.
+- **Windows app with a Mapbox token:** the names of the points no longer vanish after a change
+  from a Mapbox map to another one. Names on Mapbox maps are in another font now.
+- **On a phone** the messages about the map and the course fold into one line, so the map stays
+  in view.
+- **Start page:** a "no photo" place on a turning-point sheet is no longer counted as a photo,
+  neither in the list of the other competitions.
+- **Photo Editor:** an unplaced photo dropped on a "no photo" place left behind an entry that could
+  not be shown. The place is now simply taken.
+- **Photo Editor:** sending a photo to the other kind of sheets says whether they are full or the
+  photo is there already; until now one message said both. "Add photos" is no longer cut short on
+  a notebook.
+- **Photo Editor:** a photo deleted in Course and photos kept its picture only when the editor
+  had already saved it. With a full storage, a photo that lay on a sheet could lose its only
+  file. The file now stays as long as the editor in another tab has anything unsaved.
+- **Photo Editor:** a PDF that cannot be made names the photos without a picture and says whether
+  they are track photos or turning points. It gave only their number.
+- **Photo Editor:** the keyboard goes on at the next photo after an unplaced one was deleted or
+  sent away, and at the selected photo after selecting was ended. It fell to the top of the page.
+- **Photo Editor:** of more photos sent to the other kind of sheets, those without room stay
+  selected. A sheet with one photo too many can be put in another order, and a photo which was
+  on a sheet and unplaced at once is no longer doubled by a move.
+- **Photo Editor:** the PDF no longer begins with "photo 0 of 0", and the letters or numbers
+  switch is hidden on turning-point sheets, where it changed nothing.
+- **Labels are readable on bright photos:** the white letter has a dark outline, on the
+  screen, in the photo dialog and in the PDF. "No photo" cells are printed with their label;
+  it was missing in the PDF.
+- **An arrow key on a slider in the photo dialog** changed the value and also went to the next
+  photo, so a few presses edited a row of photos.
+- **Leaving Course and photos while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it,
-  and it stays when a file was refused, so that the message can be read.
-- **After the update,** open each competition you still work on once in Photo Placement and
+  also when it is loaded anew after an update of the app, and also for files added during the
+  wait. It stays when a file was refused, so that the message can be read, and a question about
+  replacing the course waits for your answer.
+- **After the update,** open each competition you still work on once in Course and photos and
   then in the Photo Editor. The labels and the split into sets are then passed on by the new
   rules. If its course has curved or dashed legs, crosses itself or uses the split into sets,
   print the answer sheet and the photo sheets again.
 
 *Which turning point a photo is measured from*
 
-- **Photo Placement:** a photo or ground marker on a curved leg could get the previous
+- **Course and photos:** a photo or ground marker on a curved leg could get the previous
   turning point, and a distance from it, on the answer sheet. The leg is now found by the
   drawn route, not by the straight line between the turning points. It does not matter in
   which order and direction the lines are drawn in the file. How the distance is measured
   did not change.
-- **Photo Placement:** where the route crosses itself, a photo inside two corridors got the
+- **Course and photos:** where the route crosses itself, a photo inside two corridors got the
   turning point of whichever came first; now the nearer leg decides. A photo on a dashed leg
   that crosses a corridor stays with the dashed leg, except right after SP and after a
   turning point, where the rules allow no photos.
-- **Photo Placement:** a leg also takes no photo right after SP or after a turning point
+- **Course and photos:** a leg also takes no photo right after SP or after a turning point
   when another leg may hold it and has no corridor there, for example a dashed leg
   crossing the first one 2 NM after SP.
-- **Photo Placement:** a gate that crosses the route exactly in one of its points could be
+- **Course and photos:** a gate that crosses the route exactly in one of its points could be
   overlooked. The finish was then reported as having no gate, and in one order of the
   lines it moved by 300 m.
-- **Photo Placement:** a course file with hundreds or thousands of separate lines no
+- **Course and photos:** a course file with hundreds or thousands of separate lines no
   longer freezes the page. When there are too many to follow, the legs are measured as
   straight lines and a warning above the map says so.
-- **Photo Placement:** a dashed leg whose dashes are drawn backwards or stored out of
+- **Course and photos:** a dashed leg whose dashes are drawn backwards or stored out of
   order was lost, and its turning point could move by kilometres. It is now joined like
   any other dashed leg.
 
@@ -99,16 +261,16 @@ new desktop release.
 - **Photo Editor:** a photo from the map that has no label there is printed without one
   when the map uses labels. It used to get the next free letter, which could be the one of
   a marker placed on the map without a photo, and was then scored by that marker.
-- **Photo Placement:** a rejected photo releases its label and is no longer in the
+- **Course and photos:** a rejected photo releases its label and is no longer in the
   answer sheet. When comparing photos, the winner takes over the label of a rejected
   one if it has none. A turning-point winner takes none, because it is not measured.
 
 *Photos on the right sheet*
 
-- **Photo Placement:** a track photo near the turning point where set 2 starts could be
+- **Course and photos:** a track photo near the turning point where set 2 starts could be
   printed with the previous turning point and still go to set 2. The set now follows the
   answer sheet.
-- **Photo Placement:** with "Set 2 starts at", turning-point photos were split by where they
+- **Course and photos:** with "Set 2 starts at", turning-point photos were split by where they
   were taken, so a photo could land on the wrong sheet. They are now split by their name
   (`tp4`, `TP 4`, `SP`). The map says how many photos have a name that does not tell the
   point; these you sort in the Photo Editor or rename. Check the order inside each set in
@@ -123,42 +285,42 @@ new desktop release.
   two swapped photos shifted the labels behind them without a word. The editor now lists
   before the PDF every photo whose label differs from the point in its name.
 - **Photo Editor:** a photo renamed on the map keeps up with the new name also when it is
-  already on a sheet, not only in Candidates.
+  already on a sheet, not only an unplaced one.
 - **Photo Editor:** the texts shown in place of a picture are no longer in English in the
   Czech app.
 - **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
   to a set 2 any more. Photos sent there disappeared from the screen and from the printed
-  sheet. When you open a competition that still has some, they return to
-  Candidates with their edits, and a message says how many.
+  sheet. When you open a competition that still has some, they become
+  unplaced photos with their edits, and a message says how many.
 - **Photo Editor, precision flying:** a sheet takes at most 9 turning-point photos (SP, up
-  to 7 turning points and FP) everywhere: when adding files, sending from the map or from
-  Candidates. The rest waits in Candidates. A sheet saved earlier with 10 opens, says so, and
-  can be exported once one photo is taken off.
+  to 7 turning points and FP) everywhere: when adding files, sending from the map or placing
+  them by hand. The rest waits among the unplaced photos. A sheet saved earlier with 10
+  opens, says so, and can be exported once one photo is taken off.
 - **Photo Editor:** when turning-point photos from the map do not fit on the sheet (more than 9
-  in precision, more than 10 on a page in rally), a message says how many wait in Candidates.
+  in precision, more than 10 on a page in rally), a message says how many are left unplaced.
   In rally such photos used to be left out without a word.
 - **Photo Editor:** switching a set of 10 photos to landscape no longer warns that the 10th
   photo will be hidden. All ten are shown and printed there (5×2). The tour said the same.
 - **Photo Editor:** a photo from the map that you removed came back at the next visit or
-  right before the PDF. It now stays removed. A line under Candidates says which photos
+  right before the PDF. It now stays removed. A line under the unplaced photos says which photos
   you removed and can return them with their edits.
 - **Photo Editor:** a photo removed from the track sheet that is a turning point on the map
   comes to the turning-point sheet by itself, with its edits, and the other way round.
 - **Photo Editor:** a photo picked on the map at the same time as the split was changed could
-  stay in Candidates, although its sheet had free places. It is now placed after the others
+  stay unplaced, although its sheet had free places. It is now placed after the others
   have moved.
-- **Photo Editor:** the buttons under a candidate no longer push the last photo off a full
+- **Photo Editor:** the buttons under an unplaced photo no longer push the last photo off a full
   sheet. A message says that the sheet is full; drop the photo on the one it should replace.
-- **Photo Editor:** the offer to delete unused candidates after a PDF no longer includes
+- **Photo Editor:** the offer to delete unused photos after a PDF no longer includes
   photos from the map that belong to the other kind of sheets. After the track PDF it offered
   to delete a turning point that was still waiting for its own.
 - **Photo Editor:** a photo open for editing kept its old place when the map moved it to
   another sheet, and edits made after that were lost.
-- **Photo Editor:** a photo put aside from a sheet into Candidates stays there when it is
+- **Photo Editor:** a photo taken off a sheet stays among the unplaced ones when it is
   deleted or no longer picked on the map. It used to disappear with its picture. Picked on
   the map again, it comes back to its sheet, or a message says that there is no room for it.
-- **Photo Editor:** a photo you moved to the other set by hand was moved back, or put into
-  Candidates, when the map had a split. It now moves only when its set changes on the map,
+- **Photo Editor:** a photo you moved to the other set by hand was moved back, or taken
+  off the sheets, when the map had a split. It now moves only when its set changes on the map,
   and never leaves its sheet because the other one is full.
 - **Both tools:** deleting a photo on the map also destroyed its picture on the sheet in the
   Photo Editor. It now stays on the sheet, without a label from the map, and the question
@@ -167,20 +329,20 @@ new desktop release.
 *Adding photos*
 
 - **Photo Editor:** files are never left out without a word. When more photos are added than
-  fit, the sheet is filled and the rest waits in Candidates, and a message says how many went
+  fit, the sheet is filled and the rest stays unplaced, and a message says how many went
   where. Until now the whole batch could disappear.
 - **Photo Editor:** files that cannot be used (HEIC from an iPhone, another type, over 20 MB,
   empty or damaged) are listed by name with the reason, and the good ones are added. For HEIC
   the message says how to get a JPG. An empty or damaged file is no longer put on the sheet.
 - **Photo Editor:** the rules are the same for every way of adding photos, and a drop anywhere
-  in the window works; those photos go to Candidates. A JPG without a proper type, for example
+  in the window works; those photos become unplaced ones. A JPG without a proper type, for example
   from a network folder, is recognised by its content.
 - **Photo Editor:** several photos dropped on one free place were added twice.
 - **Photo Editor:** on a phone, long file names made the sheet several times wider than the
   screen.
 - **Photo Editor (Windows app):** when more than 200 files are chosen at once, the ones left
   out are named. The file window also offers "All files".
-- **Photo Placement:** the message after an import names each refused file with the reason, in
+- **Course and photos:** the message after an import names each refused file with the reason, in
   the same words as the editor. An unknown type used to be reported as "0 photos are damaged".
 
 *Check before the PDF*
@@ -210,16 +372,16 @@ new desktop release.
 
 *Map*
 
-- **Photo Placement (Windows app):** without a Mapbox token the map was blank, although
+- **Course and photos (Windows app):** without a Mapbox token the map was blank, although
   an ESRI map was selected and its tiles were downloaded. The ESRI maps are now drawn
   without any token, on screen and on the printed map; the token only adds the Mapbox maps.
-- **Photo Placement (Windows app):** a Mapbox token saved while the map was open did
+- **Course and photos (Windows app):** a Mapbox token saved while the map was open did
   nothing until the next start of the page. A message now offers to load the map again
   and saves your work first.
-- **Photo Placement:** when the graphics card gave up during the print of the map, an
+- **Course and photos:** when the graphics card gave up during the print of the map, an
   empty sheet was saved as if it had worked. The app now says so and saves nothing, and
   it says so at once, also when it happens while the map is still loading.
-- **Photo Placement:** the printed map always named Mapbox and OpenStreetMap as its source,
+- **Course and photos:** the printed map always named Mapbox and OpenStreetMap as its source,
   also when an ESRI or a Mapy.com map was printed. It now names the source of the printed map.
 - **Windows app:** the window for the Mapbox token said that satellite imagery requires it.
   It now says that the token is optional and only adds the Mapbox maps. This window and
@@ -255,7 +417,7 @@ new desktop release.
   older address, for example a bookmark, still worked by the old one: other labels, sheets and
   corridors. It now starts with the discipline set on the start page. The same goes for the
   Photo Editor opened from an address without a competition, which opens the active one.
-- **Photo Placement:** a damaged point in the stored corridors or route no longer stops or
+- **Course and photos:** a damaged point in the stored corridors or route no longer stops or
   freezes the page.
 - **Photo Editor:** the page layout of a competition where it was never chosen was known
   only to the browser it was open in. It is stored with the competition now.
@@ -289,29 +451,29 @@ new desktop release.
 - **Start page:** the two buttons of the clean-up offer have icons like all the others.
 - **Start page (web version):** an older competition with an unreadable date showed
   "Changed Invalid Date"; it shows the date it was created. "Open" shows that it is working.
-- **Photo Placement (web version):** the name of the competition was missing in the
+- **Course and photos (web version):** the name of the competition was missing in the
   header, in the exported KML and on the printed map.
 - **Both tools (web version):** the browser tab has an icon and a name in the chosen
   language; the icon used to be a missing file.
-- **Photo Placement:** a route loaded from a GPX can be exported to KML, with the names of
+- **Course and photos:** a route loaded from a GPX can be exported to KML, with the names of
   its points and the corridors. The button used to answer that the original KML is not
   available. It is now there for every route, also without corridors, and for a map with
   photos or ground markers only.
-- **Photo Placement:** the KML export no longer writes the name of the competition over the
+- **Course and photos:** the KML export no longer writes the name of the competition over the
   start point. The exported file had no SP, and no corridors when it was loaded again.
   Files exported by versions 2.1 to 2.31 have this fault: export them again from the
   original. Files from versions before 2.1 contain the start point twice, so they still
   load with all corridors.
-- **Photo Placement:** an exported KML loaded as a route gives the same course. A photo
+- **Course and photos:** an exported KML loaded as a route gives the same course. A photo
   named like a turning point was read as one and a real corridor disappeared. Photos,
   ground markers and corridors of an earlier export are left out, the app says how many
   photos and markers that was, and the next export replaces them instead of adding a
   second copy.
-- **Photo Placement:** Czech letters in the names of a route file saved as windows-1250 are
+- **Course and photos:** Czech letters in the names of a route file saved as windows-1250 are
   read correctly.
 - **Czech texts:** "answer sheet", "Editor fotek" and the "1 of 11" of the tours were
   English or named differently from the rest.
-- **Photo Placement:** the warnings about a loaded route (a leg without a corridor, a
+- **Course and photos:** the warnings about a loaded route (a leg without a corridor, a
   moved gate, an unrecognised point) are in the chosen language; they were always English.
 - **Start page (web version):** on phones the "New competition" button was beyond
   the right edge of the screen; the competition bar now wraps.

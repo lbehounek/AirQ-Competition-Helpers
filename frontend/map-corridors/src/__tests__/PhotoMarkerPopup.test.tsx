@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { PhotoMarkerPopup, type PhotoMarkerPopupProps } from '../components/PhotoMarkerPopup'
+import { ThemeProvider } from '@mui/material'
+import { theme } from '@airq/shared-shell'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
 
 // A3 (2026-05-30) split the single "Include" button into two category
@@ -42,7 +44,7 @@ function renderPopup(overrides: Partial<PhotoMarkerPopupProps> = {}) {
     onReject,
     ...overrides,
   }
-  render(<PhotoMarkerPopup {...props} />)
+  render(<ThemeProvider theme={theme}><PhotoMarkerPopup {...props} /></ThemeProvider>)
   const trackBtn = screen.getByRole('button', { name: 'photo.popup.pickTrack' })
   const turningBtn = screen.getByRole('button', { name: 'photo.popup.pickTurning' })
   return { props, onIncludeTrack, onIncludeTurning, onSkip, onReject, trackBtn, turningBtn }
@@ -107,6 +109,12 @@ describe('PhotoMarkerPopup — track/turning button wiring', () => {
     const { trackBtn, turningBtn } = renderPopup({ flag: 'pick-turning' })
     expect(turningBtn).toHaveClass('MuiButton-contained')
     expect(trackBtn).toHaveClass('MuiButton-outlined')
+  })
+
+  // 2027-01-01: the blue gradient of the theme won over the colour of every chosen kind.
+  it('the chosen kind has the colour of its pins on the map', () => {
+    const { turningBtn } = renderPopup({ flag: 'pick-turning' })
+    expect(getComputedStyle(turningBtn).background).toBe('rgb(123, 31, 162)')
   })
 
   it('no flag (un-categorized) leaves BOTH category buttons outlined', () => {

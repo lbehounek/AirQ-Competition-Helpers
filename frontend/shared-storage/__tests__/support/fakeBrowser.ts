@@ -2,7 +2,7 @@
  * Several tabs of one browser, as far as Web Locks and BroadcastChannel go.
  *
  * jsdom has neither. What the tests rely on follows the Web Locks specification:
- * requests for one name are served in order, `ifAvailable` never waits, `steal`
+ * requests for one name are served in order, `shared` ones together, `ifAvailable` never waits, `steal`
  * takes the lock from its holder, whose request then rejects with `AbortError`,
  * and the locks of a page that goes away are freed.
  *
@@ -15,12 +15,14 @@ import type { TabChannel, TabEnvironment, TabMessage } from '../../src/tabLocks'
 interface Request {
   page: FakePage;
   name: string;
+  shared: boolean;
   grant: () => void;
 }
 
 interface Held {
   page: FakePage;
   name: string;
+  shared: boolean;
   /** Tell the holder that somebody took the lock. */
   steal: () => void;
 }
@@ -52,7 +54,7 @@ export class FakeBrowser {
   serve(): void {
     for (const request of [...this.queue]) {
       const first = this.queue.find((r) => r.name === request.name) === request;
-      if (!first || this.held.some((h) => h.name === request.name)) continue;
+      if (!first || this.held.some((h) => h.name === request.name && !(h.shared && request.shared))) continue;
       this.queue.splice(this.queue.indexOf(request), 1);
       request.grant();
     }
@@ -101,11 +103,13 @@ export class FakePage {
     const options = (b ? a : {}) as LockOptions;
     const run = (b ?? a) as (lock: unknown) => unknown;
     const { browser } = this;
+    const shared = options.mode === 'shared';
     return new Promise((resolve, reject) => {
       const grant = () => {
         const entry: Held = {
           page: this,
           name,
+          shared,
           steal: () => this.hear(() => reject(new DOMException('The lock was stolen', 'AbortError'))),
         };
         browser.held.push(entry);
@@ -132,7 +136,7 @@ export class FakePage {
       }
       const holdsList = browser.held.some((h) => h.page === this && h.name === 'airq-competitions-index');
       if (holdsList && name !== 'airq-competitions-index') browser.outOfOrder.push(name);
-      const request: Request = { page: this, name, grant };
+      const request: Request = { page: this, name, shared, grant };
       browser.queue.push(request);
       options.signal?.addEventListener('abort', () => {
         if (!browser.queue.includes(request)) return;
@@ -145,7 +149,7 @@ export class FakePage {
   };
 
   private query = async (): Promise<LockManagerSnapshot> => {
-    const info = ({ page, name }: { page: FakePage; name: string }) => ({ name, clientId: page.clientId, mode: 'exclusive' as const });
+    const info = ({ page, name, shared }: Request | Held) => ({ name, clientId: page.clientId, mode: shared ? 'shared' as const : 'exclusive' as const });
     return { held: this.browser.held.map(info), pending: this.browser.queue.map(info) };
   };
 

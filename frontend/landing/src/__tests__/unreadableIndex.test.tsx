@@ -171,7 +171,7 @@ describe('start page over an unreadable list of competitions', { timeout: 60_000
     await openPage()
     await waitForText('Seznam soutěží byl poškozený')
     expect(container.textContent).not.toContain('neznáme disciplínu')
-    expect(button('Precision')!.getAttribute('aria-pressed')).toBe('true')
+    expect(button('Přesné létání')!.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('reports a change that could not be stored and leaves the list alone', async () => {

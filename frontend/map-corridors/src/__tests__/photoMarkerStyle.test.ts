@@ -48,6 +48,10 @@ describe('photoMarkerBoxShadow', () => {
     expect(shadow).toBe(
       '0 0 0 3px #ffffff, 0 0 0 5px #9c27b0, 0 0 0 3px rgba(255,255,255,0.9), 0 0 10px 4px rgba(25,118,210,0.65)',
     )
+    // Outside the corridor of a changed course: under the other halos, so that all are seen.
+    expect(photoMarkerBoxShadow({ isActive: false, isSelected: true, moved: true, isHighlighted: true })).toBe(
+      '0 0 0 3px #ffffff, 0 0 0 5px #9c27b0, 0 0 0 3px #ffffff, 0 0 0 8px #d32f2f',
+    )
     // The moved shadow must NOT appear once a halo is on it.
     expect(shadow).not.toContain('0 1px 2px rgba(0,0,0,0.25)')
   })

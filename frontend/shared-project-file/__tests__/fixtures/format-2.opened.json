@@ -1,0 +1,500 @@
+{
+ "createdAt": "2026-05-30T07:00:00.000Z",
+ "updatedAt": "2026-06-02T07:00:00.000Z",
+ "mapStyleId": "mapy-aerial",
+ "discipline": "rally",
+ "use1NmAfterSp": true,
+ "geojson": {
+  "type": "FeatureCollection",
+  "features": [
+   {
+    "type": "Feature",
+    "properties": {
+     "name": "SP"
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      14.1,
+      49.9
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "properties": {
+     "name": "TP 1"
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      14.2,
+      49.95
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "properties": {
+     "name": "TP 2"
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      14.3,
+      49.9
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "properties": {
+     "name": "FP"
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      14.4,
+      49.95
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "properties": {
+     "airqLeg": 0,
+     "airqScenic": true,
+     "airqSource": "© OpenStreetMap contributors"
+    },
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       14.1,
+       49.9
+      ],
+      [
+       14.15,
+       49.94
+      ],
+      [
+       14.2,
+       49.95
+      ]
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "properties": {
+     "airqLeg": 1,
+     "airqScenic": false
+    },
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       14.2,
+       49.95
+      ],
+      [
+       14.3,
+       49.9
+      ]
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "properties": {
+     "airqLeg": 2,
+     "airqScenic": false,
+     "airqSource": "Mapa „Žďár“"
+    },
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       14.3,
+       49.9
+      ],
+      [
+       14.35,
+       49.91
+      ],
+      [
+       14.4,
+       49.95
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ "leftSegments": {
+  "type": "FeatureCollection",
+  "features": [
+   {
+    "type": "Feature",
+    "properties": {
+     "name": "Trať „A“",
+     "stroke-width": 2
+    },
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       14.1,
+       49.91
+      ],
+      [
+       14.2,
+       49.96
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ "rightSegments": {
+  "type": "FeatureCollection",
+  "features": [
+   {
+    "type": "Feature",
+    "properties": {
+     "name": "Trať „A“",
+     "stroke-width": 2
+    },
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       14.1,
+       49.89
+      ],
+      [
+       14.2,
+       49.94
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ "gates": {
+  "type": "FeatureCollection",
+  "features": [
+   {
+    "type": "Feature",
+    "properties": {
+     "name": "Trať „A“",
+     "stroke-width": 2
+    },
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       14.1,
+       49.89
+      ],
+      [
+       14.1,
+       49.91
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ "points": {
+  "type": "FeatureCollection",
+  "features": [
+   {
+    "type": "Feature",
+    "properties": {
+     "role": "SP"
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      14.1,
+      49.9
+     ]
+    }
+   }
+  ]
+ },
+ "exactPoints": {
+  "type": "FeatureCollection",
+  "features": []
+ },
+ "groundMarkers": [
+  {
+   "id": "g1",
+   "lng": 14.18,
+   "lat": 49.95,
+   "type": "LETTER_A"
+  }
+ ],
+ "noGpsPhotos": [
+  {
+   "photoId": "pm-44444444-2222-3333-4444-555555555555",
+   "filename": "bez-gps.png",
+   "displayName": "Rybník",
+   "timestamp": "2026-05-31T08:20:00",
+   "contentHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ ],
+ "noGpsTrayOpen": false,
+ "setBreakWaypointName": "TP3",
+ "drawing": {
+  "version": 1,
+  "course": "162256db5d85ec",
+  "points": [
+   {
+    "id": "p0",
+    "at": [
+     14.1,
+     49.9
+    ]
+   },
+   {
+    "id": "p1",
+    "at": [
+     14.2,
+     49.95
+    ]
+   },
+   {
+    "id": "p2",
+    "at": [
+     14.3,
+     49.9
+    ]
+   },
+   {
+    "id": "p3",
+    "at": [
+     14.4,
+     49.95
+    ]
+   }
+  ],
+  "legs": [
+   {
+    "along": "water",
+    "state": "done",
+    "scenic": true,
+    "line": [
+     [
+      14.1,
+      49.9
+     ],
+     [
+      14.15,
+      49.94
+     ],
+     [
+      14.2,
+      49.95
+     ]
+    ]
+   },
+   {
+    "along": "straight",
+    "state": "done",
+    "scenic": false,
+    "line": [
+     [
+      14.2,
+      49.95
+     ],
+     [
+      14.3,
+      49.9
+     ]
+    ]
+   },
+   {
+    "along": "own",
+    "state": "done",
+    "scenic": false,
+    "line": [
+     [
+      14.3,
+      49.9
+     ],
+     [
+      14.35,
+      49.91
+     ],
+     [
+      14.4,
+      49.95
+     ]
+    ],
+    "source": "Mapa „Žďár“"
+   }
+  ],
+  "rules": {
+   "kind": "fai",
+   "discipline": "rally"
+  },
+  "dataVersion": "2026-12"
+ },
+ "drawingDraft": {
+  "version": 1,
+  "course": "162256db5d85ec",
+  "points": [
+   {
+    "id": "p0",
+    "at": [
+     14.1,
+     49.9
+    ],
+    "name": "SP"
+   },
+   {
+    "id": "p1",
+    "at": [
+     14.21,
+     49.96
+    ],
+    "name": "CP 1 A"
+   },
+   {
+    "id": "p2",
+    "at": [
+     14.3,
+     49.9
+    ],
+    "name": "CP 3"
+   },
+   {
+    "id": "p3",
+    "at": [
+     14.4,
+     49.95
+    ],
+    "name": "FP"
+   }
+  ],
+  "legs": [
+   {
+    "along": "water",
+    "state": "searching",
+    "scenic": true,
+    "line": [
+     [
+      14.1,
+      49.9
+     ],
+     [
+      14.21,
+      49.96
+     ]
+    ]
+   },
+   {
+    "along": "road",
+    "state": "noData",
+    "scenic": true,
+    "line": [
+     [
+      14.21,
+      49.96
+     ],
+     [
+      14.3,
+      49.9
+     ]
+    ]
+   },
+   {
+    "along": "own",
+    "state": "done",
+    "scenic": true,
+    "line": [
+     [
+      14.3,
+      49.9
+     ],
+     [
+      14.35,
+      49.91
+     ],
+     [
+      14.4,
+      49.95
+     ]
+    ],
+    "source": "Mapa „Žďár“"
+   }
+  ],
+  "rules": {
+   "kind": "own",
+   "limits": {
+    "legMinNm": 5,
+    "legMaxNm": null,
+    "legsMin": 2,
+    "legsMax": 16,
+    "totalMinNm": null,
+    "totalMaxNm": 99.5,
+    "turnMax": 135,
+    "straightOnly": false
+   }
+  },
+  "dataVersion": "2026-12"
+ },
+ "id": "COMPETITION",
+ "version": 1,
+ "markers": [
+  {
+   "id": "m1",
+   "lng": 14.1235,
+   "lat": 49.9877,
+   "name": "pm-11111111-2222-3333-4444-555555555555.JPG",
+   "displayName": "Kostel svatého Jiří",
+   "label": "A",
+   "capturedAt": {
+    "lng": 14.123456789,
+    "lat": 49.987654321,
+    "altitude": 412.5,
+    "timestamp": "2026-05-31T08:15:30"
+   },
+   "photoId": "pm-11111111-2222-3333-4444-555555555555",
+   "flag": "pick-track",
+   "labelUpdatedAt": "2026-06-01T10:00:00.000Z",
+   "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "id": "m2",
+   "lng": 14.15,
+   "lat": 49.92,
+   "name": "IMG_10.JPG",
+   "capturedAt": {
+    "lng": 14.15,
+    "lat": 49.92
+   },
+   "photoId": "pm-22222222-2222-3333-4444-555555555555",
+   "flag": "pick-turning"
+  },
+  {
+   "id": "m3",
+   "lng": 14.16,
+   "lat": 49.93,
+   "name": "IMG_9.JPG",
+   "label": "C",
+   "photoId": "pm-33333333-2222-3333-4444-555555555555",
+   "flag": "reject"
+  },
+  {
+   "id": "m4",
+   "lng": 14.17,
+   "lat": 49.94,
+   "name": "jen bod",
+   "label": "E"
+  }
+ ],
+ "originalKmlFile": null
+}

@@ -4,11 +4,14 @@ export type ShellLocale = 'cz' | 'en';
 const TEXTS = {
   cz: {
     steps: 'Kroky přípravy soutěže',
-    map: 'Umístění fotek',
-    mapShort: 'Umístění',
+    map: 'Trať a fotky',
+    mapShort: 'Trať',
     editor: 'Foto editor',
     editorShort: 'Editor',
     competition: 'Soutěž',
+    // The same words as on the start page (`discipline` in landing).
+    precision: 'Přesné létání',
+    rally: 'Rally',
     newCompetition: 'Nová soutěž',
     needsCompetition: 'Nejdřív založte soutěž',
     saving: 'Ukládám…',
@@ -50,11 +53,13 @@ const TEXTS = {
   },
   en: {
     steps: 'Steps of preparing a competition',
-    map: 'Photo Placement',
-    mapShort: 'Placement',
+    map: 'Course and photos',
+    mapShort: 'Course',
     editor: 'Photo Editor',
     editorShort: 'Editor',
     competition: 'Competition',
+    precision: 'Precision flying',
+    rally: 'Rally',
     newCompetition: 'New competition',
     needsCompetition: 'Create a competition first',
     saving: 'Saving…',

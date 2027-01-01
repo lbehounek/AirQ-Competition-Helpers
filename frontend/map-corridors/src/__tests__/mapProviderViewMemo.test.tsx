@@ -32,6 +32,8 @@ const dragMock = vi.hoisted(() => {
 
 vi.mock('react-map-gl/maplibre', async () => (await import('./mocks/reactMapGl')).reactMapGlMock)
 vi.mock('../contexts/I18nContext', () => ({ useI18n: i18nSpy }))
+// It reads the texts too and would be counted; it has a test of its own.
+vi.mock('../map/PhotoMapAirspace', () => ({ PhotoMapAirspace: () => null, AirspaceMapButton: () => null }))
 vi.mock('../components/usePhotoThumbUrl', () => ({
   usePhotoThumbUrl: () => ({ url: null, state: 'missing' as const }),
 }))
@@ -72,6 +74,7 @@ function makeProps(): Props {
     onMarkerDragEnd: vi.fn(),
     onMarkerClick: vi.fn(),
     onCompareVariants: vi.fn(),
+    onReload: vi.fn(),
     groundMarkerProps: {
       groundMarkers: [],
       activeGroundMarkerId: null,

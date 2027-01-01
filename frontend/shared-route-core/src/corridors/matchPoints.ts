@@ -246,10 +246,12 @@ function matchInsideCorridors(
  */
 function distanceToCorridorTrackM(target: [number, number], waypoint: RouteWaypoint | undefined): number {
   if (!waypoint?.trackToNext) return Infinity
-  const latestStartM = polylineLengthM(waypoint.trackToNext) - GATE_MARGIN_M
-  const startM = Math.max(0, Math.min(waypoint.photosFromM ?? 0, latestStartM))
-  return nearestBeyond(target, waypoint.trackToNext, startM)?.distanceM ?? Infinity
+  return nearestBeyond(target, waypoint.trackToNext, corridorStartM(waypoint, waypoint.trackToNext))?.distanceM ?? Infinity
 }
+
+/** How far along `track` the corridor of the leg starting in `waypoint` begins. */
+const corridorStartM = ({ photosFromM = 0 }: RouteWaypoint, track: ReadonlyArray<[number, number]>): number =>
+  Math.max(0, Math.min(photosFromM, polylineLengthM(track) - GATE_MARGIN_M))
 
 /** The corridor with the closest `startCoord` within the sanity cap; the fallback for a route without waypoints. */
 function matchNearestStart(m: PointForMatching, corridorPolygons: ReadonlyArray<CorridorPolygon>): CorridorMatch | null {
@@ -372,6 +374,23 @@ function legThatMayHoldPhoto(
 
   // The nearest leg takes part as well: it may cross its own first miles.
   return nearestLegHolding(target, waypoints) ?? nearest.index
+}
+
+/** Extra width in `isBesideLeg`; in precision a photo on the track itself lies on the very border. */
+const BESIDE_RESERVE_M = 1
+
+/**
+ * Whether a point lies beside the part of leg `index` that may hold photos, not further
+ * than a corridor reaches there. The same for a leg that has no corridor. Measured to the
+ * track and not to the drawn corridor, which misses places on the outside of a sharp bend.
+ */
+export function isBesideLeg(target: [number, number], waypoints: ReadonlyArray<RouteWaypoint>, index: number): boolean {
+  const { photosBesideM } = waypoints[index]
+  if (!photosBesideM || index >= waypoints.length - 1) return false
+  const track = legLine(waypoints, index)
+  const beside = nearestBeyond(target, track, corridorStartM(waypoints[index], track))
+  return beside !== null && !beside.atStart && !beside.atEnd
+    && beside.distanceM <= (beside.onLeft ? photosBesideM.left : photosBesideM.right) + BESIDE_RESERVE_M
 }
 
 /**

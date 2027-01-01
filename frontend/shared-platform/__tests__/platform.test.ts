@@ -24,17 +24,17 @@ it('knows the Windows app by its bridge', () => {
 
 describe('the way to the start page', () => {
   it('is an address on the web', async () => {
-    await goToStart();
+    expect(await goToStart()).toBe(true);
     expect(place.href).toBe('/');
   });
 
-  it('is a call in the Windows app; a failed one leaves the page as it is', async () => {
+  it('is a call in the Windows app; a failed one leaves the page as it is and says so', async () => {
     const goHome = vi.fn(async () => {});
     setBridge({ goHome });
-    await goToStart();
+    expect(await goToStart()).toBe(true);
     expect(goHome).toHaveBeenCalledTimes(1);
     goHome.mockRejectedValue(new Error('gone'));
-    await goToStart();
+    expect(await goToStart()).toBe(false);
     expect(console.error).toHaveBeenCalledTimes(1);
     expect(place.href).toBe('here');
   });

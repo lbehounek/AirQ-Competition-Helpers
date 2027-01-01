@@ -14,6 +14,10 @@
  *  - every shipped asset arrives with its own content type and the immutable
  *    cache header. This includes MapLibre's worker, which once "loaded" as HTML
  *    and left a grey map with no error;
+ *  - the index of the map data, the airspace, the airfields and one tile arrive as they were built
+ *    and with the immutable header, while a tile that does not exist and data of another
+ *    version are an uncached 404. A sample, not every file: each check would download
+ *    the whole country, and the month has a limit;
  *  - no Mapbox-shaped token is in ANY served page or script. The older check
  *    read only vendor-map, while tokens are inlined into the app's index chunk
  *    (SEC-20).
@@ -21,18 +25,20 @@
  * Every check fails CLOSED: a request that errors is a failure, not a pass.
  * Only paths and header values are printed, never a matched token.
  *
- * NOT detected: a Mapy.com key, which has no recognisable shape. That one is
- * prevented at build time, where build-web.sh blanks the variables.
+ * NOT detected: a Mapy.com key, which has no recognisable shape. Which one gets in is
+ * decided at build time: build-web.sh takes it from one variable only, and checks in which
+ * files it ended up (check-map-key.mjs).
  *
  * Exit codes: 0 all pass, 1 any failure, 2 usage error.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 import { LIVE_HTML_MARKER } from './check-framing-headers.mjs';
-import { appPrefixes, hashedAssets } from './hosting-config.mjs';
+import { COURSE_DATA, appPrefixes, courseDataFiles, hashedAssets } from './hosting-config.mjs';
 
 /** Mapbox public/secret tokens are JWTs with a fixed prefix (as in build-web.sh). */
 const TOKEN = /(pk|sk)\.ey[A-Za-z0-9_.-]{20,}/;
@@ -43,11 +49,30 @@ const CONTENT_TYPES = [
 ];
 
 /**
- * Everything to request for a bundle: `[{ kind: 'entry'|'missing'|'asset', path }]`.
+ * What to request of the map data. A `data` target carries the `content` of the file that
+ * was built. Throws when the bundle has none, like `targetsFor`.
+ */
+function courseDataTargets(publicDir) {
+  const [version, ...layers] = courseDataFiles(publicDir);
+  const layer = layers.find(({ names }) => names.length > 0);
+  if (!version || !layer) throw new Error(`no map data under ${COURSE_DATA}`);
+  // Data made before 2026-12-31 have no airfields.
+  const lists = ['index.json', 'airspace.json', 'airfields.json'].filter((name) => version.names.includes(name));
+  const data = [...lists.map((name) => `${version.dir}${name}`), `${layer.dir}${layer.names[0]}`];
+  return [
+    ...data.map((path) => ({ kind: 'data', path, content: readFileSync(join(publicDir, path)) })),
+    { kind: 'missing', path: `${layer.dir}0_${Date.now()}.bin` },
+    // What a page opened before a deploy asks for: the version that is gone.
+    { kind: 'missing', path: `${COURSE_DATA}no-such-version-${Date.now()}/index.json` },
+  ];
+}
+
+/**
+ * Everything to request for a bundle: `[{ kind: 'entry'|'missing'|'asset'|'data', path }]`.
  * Throws when an app has no assets, because a check over nothing would pass.
  */
 export function targetsFor(publicDir) {
-  return appPrefixes(publicDir).flatMap((prefix) => {
+  const ofApps = appPrefixes(publicDir).flatMap((prefix) => {
     const names = hashedAssets(publicDir, prefix);
     if (names.length === 0) throw new Error(`no built assets under ${prefix}assets/`);
     // Sub-apps also answer deep links through their rewrite; the landing at "/"
@@ -60,13 +85,28 @@ export function targetsFor(publicDir) {
       ...names.map((name) => ({ kind: 'asset', path: `${prefix}assets/${name}` })),
     ];
   });
+  return [...ofApps, ...courseDataTargets(publicDir)];
 }
 
 /**
- * Judge one response `{ status, contentType, cacheControl, body }` for a target.
+ * Whether a file of the map data arrived as it was built. A server may unpack a tile on
+ * the way; the app reads both forms.
+ */
+function isSameData(content, bytes) {
+  if (content.equals(bytes)) return true;
+  try {
+    return gunzipSync(content).equals(bytes);
+  } catch {
+    return false; // not a packed file, so there is no second form
+  }
+}
+
+/**
+ * Judge one response `{ status, contentType, cacheControl, bytes }` for a target.
  * Pure; returns the list of problems (empty = pass).
  */
-export function judge({ kind, path }, { status, contentType, cacheControl, body }) {
+export function judge({ kind, path, content }, { status, contentType, cacheControl, bytes }) {
+  const body = bytes.toString('utf8');
   const problems = [];
   const want = kind === 'missing' ? 404 : 200;
   if (status !== want) problems.push(`status ${status}, expected ${want}`);
@@ -84,7 +124,12 @@ export function judge({ kind, path }, { status, contentType, cacheControl, body 
     if (type ? !type.test(contentType) : /^text\/html\b/.test(contentType)) {
       problems.push(`served as "${contentType}"`);
     }
-    if (!/\bimmutable\b/.test(cacheControl)) problems.push(`cache-control "${cacheControl}", expected immutable`);
+  }
+  if (kind === 'data' && !isSameData(content, bytes)) {
+    problems.push(/^text\/html\b/.test(contentType) ? 'a page instead of the data' : 'not the file that was built');
+  }
+  if ((kind === 'asset' || kind === 'data') && !/\bimmutable\b/.test(cacheControl)) {
+    problems.push(`cache-control "${cacheControl}", expected immutable`);
   }
   if (TOKEN.test(body)) problems.push('contains a Mapbox token');
   return problems;
@@ -102,7 +147,7 @@ async function check(baseUrl, target) {
       status: response.status,
       contentType: response.headers.get('content-type') ?? '',
       cacheControl: response.headers.get('cache-control') ?? '',
-      body: await response.text(),
+      bytes: Buffer.from(await response.arrayBuffer()),
     });
   } catch (error) {
     return [`request failed: ${error.message}`];

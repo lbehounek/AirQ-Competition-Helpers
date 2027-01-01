@@ -89,7 +89,7 @@ describe('saving', () => {
   it.each<[Partial<SavedProject>, RegExp]>([
     [{ photoProblems: [{ photoId: '1', filename: 'IMG_1.jpg', reason: 'missing' }] }, /v souboru nebudou.*IMG_1\.jpg – soubor fotky chybí/],
     [{ editsLost: [{ photoId: '2', filename: 'IMG_2.jpg' }, { photoId: '3', filename: '' }] }, /ořez, písmeno.*IMG_2\.jpg \| fotka bez názvu/],
-    [{ valuesLost: ['editor', 'map', 'list'] }, /Foto editor, Umístění fotek, název a disciplína soutěže/],
+    [{ valuesLost: ['editor', 'map', 'list'] }, /Foto editor, Trať a fotky, název a disciplína soutěže/],
     [{ layoutUnknown: true }, /na šířku, nebo na výšku/],
     [{ originalRouteLost: true }, /původní soubor se ztratil/],
   ])('warns before the file is written: %o', (part, expected) => {
@@ -99,7 +99,7 @@ describe('saving', () => {
     expect(say((locale) => notices(locale)[0])).toMatch(expected);
   });
   it('says that another tab may hold newer changes', () => {
-    expect(say((locale) => saveWarnings(locale, saved, ['editor', 'map'])[0])).toContain('(Foto editor, Umístění fotek)');
+    expect(say((locale) => saveWarnings(locale, saved, ['editor', 'map'])[0])).toContain('(Foto editor, Trať a fotky)');
   });
 });
 

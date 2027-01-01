@@ -14,6 +14,8 @@ export interface RouteSketch {
 
 export interface MapProgress {
   hasRoute: boolean
+  /** A course, or a change of it, was drawn and not used yet. */
+  hasDraft: boolean
   /** Photos with a position, without the rejected ones. */
   placed: number
   /** Photos waiting beside the map because they have no GPS position. */
@@ -60,6 +62,14 @@ function linesOf(geojson: unknown): [number, number][][] {
     .filter((line) => line.length > 1)
 }
 
+/** The legs of an unfinished drawing, shown while there is no course yet. */
+function draftLinesOf(draft: unknown): [number, number][][] {
+  if (!isObject(draft)) return []
+  return list(draft.legs)
+    .map(({ line }) => (Array.isArray(line) ? line.flatMap((p) => (Array.isArray(p) ? position(p[0], p[1]) : [])) : []))
+    .filter((line) => line.length > 1)
+}
+
 /**
  * Scale the route and the photos into one square, north up, keeping the shape.
  * A degree of longitude is shorter than one of latitude; without the cosine a
@@ -91,9 +101,10 @@ export function mapProgress(session: unknown): MapProgress | null {
   const lines = linesOf(session.geojson)
   return {
     hasRoute: lines.length > 0,
+    hasDraft: isObject(session.drawingDraft),
     placed: kept.length,
     withoutPosition: list(session.noGpsPhotos).length,
-    sketch: sketchOf(lines, kept.flatMap((m) => position(m.lng, m.lat))),
+    sketch: sketchOf(lines.length > 0 ? lines : draftLinesOf(session.drawingDraft), kept.flatMap((m) => position(m.lng, m.lat))),
   }
 }
 
@@ -106,8 +117,11 @@ export function editorProgress(session: unknown): EditorProgress | null {
   if (!isObject(session)) return null
   // `sets` is what is open in the editor; the copy of the same kind may be older.
   const openIsTurning = session.mode === 'turningpoint'
-  const track = photosOf(openIsTurning ? session.setsTrack : session.sets)
-  const turning = photosOf(openIsTurning ? session.sets : session.setsTurning)
+  // A cell left without a photo on purpose is not a photo: three photos and one such cell
+  // were "Fotek otočných bodů: 4" (2026-12-31).
+  const realPhotosOf = (sets: unknown) => photosOf(sets).filter((p) => p.isPlaceholder !== true)
+  const track = realPhotosOf(openIsTurning ? session.setsTrack : session.sets)
+  const turning = realPhotosOf(openIsTurning ? session.sets : session.setsTurning)
   const waiting = isObject(session.candidates) ? list(session.candidates.photos) : []
   return {
     track: track.length,
@@ -136,9 +150,11 @@ export function isEmptyCompetition(mapSession: unknown, editorSession: unknown):
 
 /**
  * The step to offer first: the editor once photos are on the sheets, or once
- * every photo has its place on the map; the map in all other cases.
+ * every photo has its place on the map; the map in all other cases, and always while a
+ * drawing of the course waits to be used, because it can still change the sheets.
  */
 export function nextStep(map: MapProgress | null, editor: EditorProgress | null): 'map' | 'editor' {
+  if (map?.hasDraft) return 'map'
   if (editor && editor.track + editor.turning + editor.waiting > 0) return 'editor'
   return map && map.placed > 0 && map.withoutPosition === 0 ? 'editor' : 'map'
 }

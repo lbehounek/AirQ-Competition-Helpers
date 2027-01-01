@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol, ipcMain, shell, globalShortcut, Menu, dialog, net, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, shell, globalShortcut, Menu, dialog, net, clipboard, nativeImage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -144,6 +144,27 @@ function setupProtocol() {
       return new Response('Not Found', { status: 404 });
     }
   });
+}
+
+// What the app calls itself towards the server of the Mapy.com tiles: the same name in
+// every version. The one Electron sends by itself changes with each. Do not change it.
+const MAP_TILES_USER_AGENT = 'AirQ-Competition-Helpers';
+
+/**
+ * Send that name with every request for the tiles, and with no other request. A page
+ * cannot do it: the browser does not let a map library set this header. Never throws,
+ * because without the name there may be another map, but without a window there is no app.
+ */
+function nameAppToMapTiles() {
+  try {
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://api.mapy.com/*'] }, ({ requestHeaders }, send) => {
+      // The header may be there in another case, and two of them would be sent.
+      const others = Object.entries(requestHeaders).filter(([name]) => name.toLowerCase() !== 'user-agent');
+      send({ requestHeaders: { ...Object.fromEntries(others), 'User-Agent': MAP_TILES_USER_AGENT } });
+    });
+  } catch (err) {
+    console.warn('The map tiles will be asked for under the default name:', err);
+  }
 }
 
 function createWindow() {
@@ -1287,7 +1308,7 @@ const menuTranslations = {
     navigation: 'Navigation',
     home: 'Home',
     photoHelper: 'Photo Editor',
-    mapCorridors: 'Photo Placement',
+    mapCorridors: 'Course and photos',
     back: 'Back',
     forward: 'Forward',
     reload: 'Reload',
@@ -1318,7 +1339,7 @@ const menuTranslations = {
     navigation: 'Navigace',
     home: 'Domů',
     photoHelper: 'Foto editor',
-    mapCorridors: 'Umístění fotek',
+    mapCorridors: 'Trať a fotky',
     back: 'Zpět',
     forward: 'Vpřed',
     reload: 'Obnovit',
@@ -1497,10 +1518,10 @@ app.whenReady().then(async () => {
   if (!isOnlyInstance) return;
   // Clear disk cache in dev so rebuilt files are always loaded fresh
   if (isDev) {
-    const { session } = require('electron');
     await session.defaultSession.clearCache();
   }
   setupProtocol();
+  nameAppToMapTiles();
   createMenu();
   createWindow();
 

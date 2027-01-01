@@ -11,7 +11,7 @@
       "downloadDesktop": "Download the Windows app"
     },
     "documentTitle": "Competition preparation · AirQ",
-    "intro": "Place competition photos on the route, arrange them and print them. The photos stay in your browser.",
+    "intro": "Draw the course, place competition photos on it and print them. The photos stay in your browser.",
     "close": "Close"
   },
   "competition": {
@@ -60,7 +60,7 @@
     "name": "Competition name",
     "namePlaceholder": "e.g. Spring Rally 2027",
     "discipline": "Discipline",
-    "start": "Start with photo placement",
+    "start": "Start with the course",
     "starting": "Creating the competition…",
     "newKeepsOld": "“{{name}}” stays saved among the older competitions.",
     "rename": "Rename",
@@ -91,7 +91,7 @@
     "configLost": "The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {{file}}."
   },
   "discipline": {
-    "precision": "Precision",
+    "precision": "Precision flying",
     "rally": "Rally"
   },
   "measuring": {
@@ -107,8 +107,10 @@
     "signal": "If your browser sends the Global Privacy Control signal, we measure nothing."
   },
   "progress": {
-    "route": "Route loaded",
-    "noRoute": "No route yet",
+    "route": "Course ready",
+    "noRoute": "No course yet",
+    "draft": "Unfinished course",
+    "draftChange": "Unfinished change of the course",
     "placed": "Photos on the map: {{count}}",
     "noPhotos": "No photos yet",
     "withoutPosition": "Photos without a position: {{count}}",
@@ -141,7 +143,7 @@
   },
   "desktop": {
     "app": {
-      "intro": "Place competition photos on the route, arrange them and print them. The photos stay on this computer."
+      "intro": "Draw the course, place competition photos on it and print them. The photos stay on this computer."
     },
     "competition": {
       "loadFailed": "The list of competitions could not be loaded. Your saved data was not changed. Try again; if that does not help, restart the app.",

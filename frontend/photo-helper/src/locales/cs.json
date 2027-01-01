@@ -5,22 +5,22 @@
     "done": "Rozumím",
     "welcome": {
       "title": "Vítejte ve Foto editoru",
-      "body": "Krátká prohlídka, jak rozmístit fotky do tisknutelných odpovědních listů. Můžete ji kdykoli spustit znovu tlačítkem ?."
+      "body": "Krátká prohlídka, jak rozmístit fotky na listy a vytisknout je. Můžete ji kdykoli spustit znovu tlačítkem ?."
     },
     "sets": {
       "title": "Vaše odpovědní listy",
       "titlePrecision": "Váš odpovědní list",
-      "body": "Fotky odeslané z aplikace Umístění fotek dorazí předtříděné do Sady 1 a Sady 2 (dvě stránky odpovědního listu, pouze rally). Traťové fotky a fotky otočných bodů jdou do odpovídajících sad.",
-      "bodyPrecision": "Fotky odeslané z aplikace Umístění fotek se rozmístí na jeden odpovědní list. Přetáhněte je do mřížky v pořadí, ve kterém se mají vytisknout."
+      "body": "Fotky odeslané z kroku Trať a fotky dorazí rovnou na List 1 a List 2 (v Přesném létání je list jen jeden). Fotky trati a fotky otočných bodů mají každé své listy.",
+      "bodyPrecision": "Fotky odeslané z kroku Trať a fotky se rozmístí na jeden odpovědní list. Přetáhněte je do mřížky v pořadí, ve kterém se mají vytisknout."
     },
     "layout": {
-      "title": "Rozvržení stránky",
-      "body": "Zvolte orientaci stránky: na šířku se vejde 9 fotek na stránku, na výšku 10. Sada s 10 fotkami se i na šířku zobrazí a vytiskne celá (mřížka 5×2).",
+      "title": "Nastavení listu",
+      "body": "Zvolte orientaci stránky: na šířku se na list vejde 9 fotek, na výšku 10. List s 10 fotkami se i na šířku zobrazí a vytiskne celý (mřížka 5×2).",
       "bodyPrecision": "Zvolte orientaci stránky: na šířku se vejde 9 traťových fotek, na výšku 10. Fotek otočných bodů je nejvýše 9 (SP, až 7 otočných bodů a FP), ať zvolíte cokoli."
     },
     "edit": {
       "title": "Úprava fotky",
-      "body": "Dále se editor automaticky otevře na jedné z vašich fotek a ukáže vám nástroje. Kdykoli klikněte na fotku a upravte ji – tlačítko ? v rohu editoru tuto prohlídku zopakuje."
+      "body": "Dále se editor sám otevře na jedné z vašich fotek a ukáže vám nástroje. Kdykoli jindy na fotku klikněte. Tlačítko ? v rohu tuto prohlídku zopakuje."
     },
     "editorTour": {
       "photo": {
@@ -29,7 +29,7 @@
       },
       "controls": {
         "title": "Nástroje úprav",
-        "body": "Okolo fotky: Jas, Kontrast, Ostrost, Vyvážení bílé (Modrá↔Žlutá, Zelená↔Purpurová), Přiblížení, poloha štítku, kruhové překrytí a Zobrazit originál. Resetujte vše najednou nebo každý ovladač zvlášť; šipky přejdou na předchozí / další fotku."
+        "body": "Vedle fotky (na telefonu pod ní) jsou jas, kontrast, ostrost, vyvážení bílé, přiblížení, roh popisku a kruh. „Použít na vše“ nastaví hodnotu všem fotkám na listech, „Obnovit tuto fotku“ vrátí původní vzhled. Šipkami u fotky přejdete na další."
       },
       "replay": {
         "title": "Spustit znovu",
@@ -41,21 +41,39 @@
       "body": "Každé políčko je označené (čísla OB / SP·FP) pro odpovědní list. Můžete nastavit polohu štítku; číslování zůstává správné i kolem zástupných míst „bez fotky“."
     },
     "tray": {
-      "title": "Zásobník kandidátů",
-      "body": "Fotky, které se nevejdou na plnou stránku, čekají v zásobníku kandidátů nahoře – přetáhněte kteroukoli do volného místa. Přetažením fotky z políčka zpět do zásobníku ji z listu odeberete."
+      "title": "Nezařazené fotky",
+      "body": "Tady čekají fotky, které nejsou na žádném listu. Přetáhněte je na list, nebo je rozmístěte všechny najednou. Tlačítkem „Vybrat“ označíte víc fotek a přesunete je spolu. Křížek na listu vrátí fotku sem, smaže ji až koš."
     },
     "placeholder": {
       "title": "Chybějící otočný bod",
       "body": "Nemáte fotku otočného bodu? Na prázdném políčku otočného bodu použijte „Vložit bez fotky“ a rezervujte pozici prázdnou označenou buňkou, aby zůstalo okolní číslování správné."
     },
     "export": {
-      "title": "Exportujte PDF",
-      "body": "Až listy vypadají správně, vyexportujte je do PDF připraveného k tisku."
+      "title": "Vytvořte PDF",
+      "body": "Vyberte, co chcete vytisknout: všechno v jednom PDF, jen fotky trati, nebo jen otočné body. Než PDF vznikne, editor upozorní na to, co na listech chybí."
     },
     "help": {
       "title": "Spusťte kdykoli znovu",
       "body": "Tuto prohlídku otevřete znovu kdykoli tímto tlačítkem ?.",
       "button": "Zobrazit prohlídku"
+    },
+    "empty": {
+      "load": {
+        "title": "Načtěte fotky",
+        "body": "Vyberte je tímto tlačítkem, přetáhněte kamkoli do okna, nebo vložte přes Ctrl+V. Přijdou mezi nezařazené fotky a odtud je rozmístíte na listy."
+      },
+      "mode": {
+        "title": "Trať, nebo otočné body",
+        "body": "Každý druh fotek má své vlastní listy. Tady mezi nimi přepínáte."
+      },
+      "sheets": {
+        "title": "Listy k tisku",
+        "body": "Tady uvidíte listy tak, jak se vytisknou. Kliknutím na fotku ji upravíte. Přetáhnete-li ji doprostřed jiné, prohodí se; na kraj jiné, vloží se vedle ní."
+      },
+      "pdf": {
+        "title": "PDF k tisku",
+        "body": "Až jsou listy hotové, vytvoříte z nich PDF. Prohlídku kdykoli zopakujete tlačítkem ?."
+      }
     }
   },
   "app": {
@@ -65,7 +83,14 @@
   },
   "modal": {
     "prevPhoto": "Předchozí fotka",
-    "nextPhoto": "Další fotka"
+    "nextPhoto": "Další fotka",
+    "position": "{{name}}, {{index}} z {{count}}",
+    "photoWithoutLabel": "Fotografie",
+    "appliedToAll": {
+      "one": "{{what}}: nastaveno na {{count}} fotce na listech",
+      "few": "{{what}}: nastaveno na {{count}} fotkách na listech",
+      "other": "{{what}}: nastaveno na {{count}} fotkách na listech"
+    }
   },
   "photoFormat": {
     "title": "Formát fotografií",
@@ -82,7 +107,8 @@
         "name": "16:9",
         "description": "Širokoúhlý"
       }
-    }
+    },
+    "changing": "Měním formát fotek…"
   },
   "layout": {
     "title": "Rozložení",
@@ -101,7 +127,7 @@
   },
   "photoLabels": {
     "title": "Popisky fotografií",
-    "fromMap": "Určuje mapa – podle štítků z aplikace Umístění fotek.",
+    "fromMap": "Určuje mapa – podle štítků z kroku Trať a fotky.",
     "types": {
       "letters": {
         "name": "Písmena",
@@ -126,53 +152,54 @@
   },
   "turningpoint": {
     "photos": "Fotky otočných bodů",
-    "page1": "Stránka 1",
-    "page2": "Stránka 2",
-    "roomForTenth": "Vejde se ještě 10. fotka. Přetáhněte soubor na mřížku, nebo ji sem pošlete z Kandidátů."
+    "roomForTenth": "Vejde se ještě 10. fotka. Přetáhněte ji na kraj jiné fotky, nebo ji sem pošlete tlačítkem z nezařazených fotek."
   },
   "competition": {
     "numbered": "Soutěž {{number}}"
   },
   "actions": {
-    "title": "Akce",
     "shuffle": {
       "name": "Zamíchat"
-    },
-    "generatePdf": "Vytvořit PDF"
+    }
   },
   "sets": {
-    "set1": "Sada 1",
-    "set2": "Sada 2",
+    "set1": "List 1",
+    "set2": "List 2",
     "title": {
-      "placeholder": "Zadejte název pro {{setName}}..."
+      "placeholder": "Zadejte název pro {{setName}}...",
+      "edit": "Upravit název listu",
+      "save": "Uložit název",
+      "cancel": "Zrušit úpravu názvu"
     },
-    "overfilled": "{{setName}}: počet fotek je {{count}}, ale na stránku se jich vejde jen {{limit}}. Skrytých fotek: {{hidden}} – v PDF by chyběly. Odebírejte fotky nebo je přetahujte do Kandidátů, dokud jich nezbude {{limit}}; skryté fotky se pak zobrazí.",
-    "returnedFromSet2": "Přesné létání má jen jednu sadu, proto jsme fotky ze sady 2 vrátili do Kandidátů. Počet fotek: {{count}}. Nic se nesmazalo, úpravy zůstaly."
+    "overfilled": "{{setName}}: počet fotek je {{count}}, ale na list se jich vejde jen {{limit}}. Skrytých fotek: {{hidden}} – v PDF by chyběly. Vracejte fotky z listu mezi nezařazené, dokud jich nezbude {{limit}}; skryté fotky se pak zobrazí.",
+    "returnedFromSet2": "Přesné létání má jen jeden list, proto jsme fotky z druhého listu vrátili mezi nezařazené. Počet fotek: {{count}}. Nic se nesmazalo, úpravy zůstaly."
   },
   "upload": {
-    "supported": "Podporované: JPEG, PNG (max {{maxSize}}MB každý)",
-    "clickOrDrop": "Klikněte, přetáhněte nebo vložte (Ctrl+V) obrázky",
-    "dropImages": "Přetáhněte obrázky sem",
-    "processing": "Zpracovávání fotografií...",
-    "slotsAvailable": "{{count}} {{slotText}} k dispozici",
-    "slot": "místo",
-    "slots": "míst",
+    "supported": "JPG nebo PNG, nejvýš {{maxSize}} MB",
+    "clickOrDrop": "Klikněte, nebo sem přetáhněte fotky",
+    "dropImages": "Pusťte fotky sem",
+    "processing": "Zpracovávám fotky…",
     "electronDialogFailed": "Výběr fotek se nepodařilo otevřít. Zkuste to znovu, nebo přetáhněte soubory z Průzkumníka.",
     "workingDirPersistFailed": "Fotky byly načteny, ale pracovní složku se nepodařilo uložit pro příští použití.",
     "clipboardEmpty": "Není co vložit — ve schránce nejsou žádné fotky JPEG/PNG ani odkazy na soubory.",
     "clipboardReadFailed": "Schránku se nepodařilo přečíst. Zkuste fotky znovu zkopírovat, nebo je přetáhněte z Průzkumníka.",
-    "addFilesFailed": "Fotky byly načteny, ale nepodařilo se je uložit. Zkuste to znovu nebo zkontrolujte volné místo."
+    "addFilesFailed": "Fotky byly načteny, ale nepodařilo se je uložit. Zkuste to znovu nebo zkontrolujte volné místo.",
+    "places": {
+      "one": "{{count}} místo",
+      "few": "{{count}} místa",
+      "other": "{{count}} míst"
+    }
   },
   "importControl": {
     "label": "Načíst fotky",
     "tooltip": "Klikněte pro výběr fotek, přetáhněte sem, nebo vložte přes Ctrl+V"
   },
   "importResult": {
-    "onSheet": "{{count}} na archu",
-    "inTray": "{{count}} v Kandidátech",
+    "onSheet": "{{count}} na listu",
+    "inTray": "{{count}} mezi nezařazenými",
     "nothing": "Žádná fotka nebyla přidána",
-    "trayHint": "Fotky v Kandidátech se netisknou. Na arch je dostanete přetažením do políčka.",
-    "lastIsFp": "Poslední fotka na archu se tiskne jako FP. Zkontrolujte, zda je to ta správná.",
+    "trayHint": "Nezařazené fotky se netisknou. Na list je dostanete přetažením do políčka.",
+    "lastIsFp": "Poslední fotka na listu se tiskne jako FP. Zkontrolujte, zda je to ta správná.",
     "notAdded": "Nepřidáno: {{count}}",
     "more": "a další ({{count}})",
     "heicHint": "JPG získáte tak, že fotku otevřete v počítači a uložíte jako JPG. Aby iPhone fotil rovnou do JPG, zvolte v něm Nastavení › Fotoaparát › Formáty › Nejkompatibilnější.",
@@ -188,14 +215,18 @@
     }
   },
   "photo": {
-    "clickToEdit": "Klikněte pro úpravu",
-    "deleteTooltip": "Smazat fotografii",
+    "clickToEdit": "Upravit",
     "noPhotoCell": "Bez fotky",
     "addNoPhoto": "Vložit „bez fotky“",
-    "noPhotoFilename": "Bez fotky"
+    "noPhotoFilename": "Bez fotky",
+    "toCandidates": "Vrátit mezi nezařazené",
+    "removeNoPhoto": "Zrušit „bez fotky“",
+    "tile": "Fotka {{label}}, {{name}}",
+    "trayTile": "Nezařazená fotka {{name}}",
+    "noPhotoTile": "Bez fotky, {{label}}",
+    "withoutLabel": "bez popisku"
   },
   "controls": {
-    "imageAdjustments": "Úpravy obrázku",
     "brightness": "Jas",
     "contrast": "Kontrast",
     "sharpness": "Ostrost",
@@ -206,13 +237,11 @@
     "autoShort": "Auto",
     "labelPosition": "Pozice popisku",
     "syncLabelToAll": "Sjednotit roh u všech fotek",
-    "resetAll": "Obnovit vše",
     "preview": "Náhled",
     "resetBrightness": "Obnovit jas",
     "resetContrast": "Obnovit kontrast",
     "resetSharpness": "Obnovit ostrost",
     "zoom": "Přiblížení",
-    "basicColor": "Základní barvy",
     "resetZoom": "Obnovit přiblížení",
     "resetTemperature": "Obnovit teplotu",
     "resetTint": "Obnovit odstín",
@@ -221,7 +250,6 @@
     "showOriginal": "Zobrazit originál",
     "showEdited": "Zobrazit upravené",
     "photoLabel": "Fotografie {{label}}",
-    "zoomAndSharpness": "Přiblížení a ostrost",
     "closeEditor": "Zavřít editor",
     "circleOverlay": "Kruhové označení",
     "circleMode": {
@@ -233,17 +261,16 @@
       "red": "Červená",
       "yellow": "Žlutá",
       "removeCircle": "Odstranit kruh"
-    }
-  },
-  "session": {
-    "instructions": {
-      "title": "Vítejte ve Foto editoru!",
-      "subtitle": "Zde je návod, jak začít:",
-      "step1": "1. Nahrajte fotografie do Sady 1 a Sady 2 pomocí oblastí pro přetahování výše",
-      "step2": "2. Klikněte na libovolnou fotografii pro úpravu jasu, kontrastu, ořezu a pozice",
-      "step3": "3. Fotografie jsou automaticky označeny (A, B, C...) podle požadavků soutěže",
-      "step4": "4. Vygenerujte finální PDF, až budete připraveni - bude naformátováno pro tisk A4",
-      "tips": "💡 Tipy: Můžete přetahovat fotografie pro změnu pořadí a použít tlačítko zamíchat pro náhodné pořadí!"
+    },
+    "resetPhoto": "Obnovit tuto fotku",
+    "typeValue": "Kliknutím zadáte hodnotu",
+    "less": "{{what}}: méně",
+    "more": "{{what}}: více",
+    "corner": {
+      "top-left": "Vlevo nahoře",
+      "top-right": "Vpravo nahoře",
+      "bottom-left": "Vlevo dole",
+      "bottom-right": "Vpravo dole"
     }
   },
   "storage": {
@@ -256,7 +283,7 @@
   },
   "errors": {
     "noActiveCompetition": "Není zvolena žádná aktivní soutěž, do které by šlo přidat fotografie.",
-    "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} kandidátských souborů. Mohou stále zabírat úložiště.",
+    "candidateDeletePartialFailure": "Nepodařilo se smazat {{failed}} z {{total}} souborů nezařazených fotek. Mohou stále zabírat úložiště.",
     "updateFailed": "Změnu se nepodařilo provést. Zkuste to prosím znovu."
   },
   "common": {
@@ -264,36 +291,102 @@
     "delete": "Smazat",
     "close": "Zavřít",
     "selected": "Vybráno",
-    "andMore": "a další ({{count}})"
+    "andMore": "a další ({{count}})",
+    "cancel": "Zrušit"
   },
   "candidates": {
-    "title": "Kandidáti ({{count}})",
-    "poolLabel": "Zásobník kandidátů",
-    "addMore": "Přidat další",
+    "title": "Nezařazené fotky ({{count}})",
+    "poolLabel": "Nezařazené fotky",
+    "addMore": "Přidat fotky",
     "hideRejects": "Skrýt vyřazené",
-    "emptyHint": "Sem přetáhněte další fotografie — kteroukoli pak přetáhněte do políčka, aby se dostala do tisku",
-    "dragHint": "Přetáhněte miniaturu na prázdné políčko, nebo použijte tlačítka pod každou fotografií.",
-    "crossSetHint": "Přesun mezi sadami jde přes Kandidáty. Přetáhněte fotografii nejprve sem a pak do druhé sady.",
-    "allFiltered": "Všichni kandidáti jsou skryti filtrem.",
+    "emptyHint": "Žádná fotka nečeká. Sem můžete přetáhnout fotku z listu nebo přidat další soubory.",
+    "dragHint": "Přetáhněte fotku na list, nebo použijte tlačítka pod ní.",
+    "allFiltered": "Všechny nezařazené fotky skrývá filtr.",
     "thumbMissing": "Obrázek není k dispozici",
     "flag": {
       "pick": "Označit jako vybrané",
       "reject": "Označit jako vyřazené"
     },
-    "sendToSet1": "Přesunout do sady 1",
-    "sendToSet2": "Přesunout do sady 2",
-    "sendToTP": "Poslat do fotek otočných bodů",
-    "sheetFull": "{{sheet}}: není tu volné místo, fotka zůstala v Kandidátech. Přetáhněte ji na fotku, kterou má nahradit, nebo nejdřív na listu uvolněte místo.",
-    "cleanup": {
-      "title": "Smazat nepoužité kandidáty?",
-      "message": "Máte {{count}} kandidátských fotografií, které nejsou v žádné sadě. Smazat je a uvolnit přibližně {{size}} MB úložiště?",
-      "keep": "Ponechat kandidáty",
-      "delete": "Smazat {{count}} kandidátů",
-      "error": "Smazání kandidátů selhalo. Některé soubory mohou stále zabírat úložiště.",
-      "allPromoted": "Nic se nesmazalo (vybraných fotek: {{count}}). Než jste mazání potvrdili, dostaly se na listy, nebo je mapa určila pro druhý typ listů."
-    },
+    "sendToSet1": "Přesunout na List 1",
+    "sendToSet2": "Přesunout na List 2",
+    "sendToTP": "Přesunout k otočným bodům",
     "handoff": {
       "unavailable": "Synchronizace s mapou není k dispozici — výběry provedené v mapě se zde neobjeví, dokud nebude úložiště obnoveno."
+    },
+    "dropBack": "Pustíte-li fotku sem, vrátí se z listu mezi nezařazené.",
+    "placeAll": "Rozmístit na listy",
+    "placingAll": "Rozmisťuji…",
+    "placeAllHint": "Doplní volná místa na listech, fotky seřadí podle času pořízení",
+    "placeAllNoRoom": "Na listech není volné místo pro žádnou z těchto fotek",
+    "placedLeft": {
+      "one": "{{count}} se nevešla a zůstala mezi nezařazenými.",
+      "few": "{{count}} se nevešly a zůstaly mezi nezařazenými.",
+      "other": "{{count}} se jich nevešlo a zůstalo mezi nezařazenými."
+    },
+    "placedByName": {
+      "one": "{{count}} nemá čas pořízení, proto je na konci podle názvu.",
+      "few": "{{count}} nemají čas pořízení, proto jsou na konci podle názvu.",
+      "other": "{{count}} jich nemá čas pořízení, proto jsou na konci podle názvu."
+    },
+    "placedAllByName": "Žádná nemá čas pořízení, proto jsou seřazené podle názvu.",
+    "sendToTrack": "Přesunout k fotkám trati",
+    "delete": "Smazat fotku",
+    "collapse": "Sbalit nezařazené fotky",
+    "expand": "Rozbalit nezařazené fotky",
+    "otherKindFull": {
+      "turningpoint": {
+        "one": "Na listech otočných bodů není volné místo. Fotka zůstala, kde byla.",
+        "few": "Na listech otočných bodů není volné místo. {{count}} fotky zůstaly, kde byly.",
+        "other": "Na listech otočných bodů není volné místo. {{count}} fotek zůstalo, kde bylo."
+      },
+      "track": {
+        "one": "Na listech trati není volné místo. Fotka zůstala, kde byla.",
+        "few": "Na listech trati není volné místo. {{count}} fotky zůstaly, kde byly.",
+        "other": "Na listech trati není volné místo. {{count}} fotek zůstalo, kde bylo."
+      }
+    },
+    "deleteAll": {
+      "button": "Smazat všechny",
+      "title": {
+        "one": "Smazat {{count}} nezařazenou fotku?",
+        "few": "Smazat {{count}} nezařazené fotky?",
+        "other": "Smazat {{count}} nezařazených fotek?"
+      },
+      "text": "Fotky na listech zůstanou. Hned poté můžete smazání vrátit.",
+      "confirm": {
+        "one": "Smazat {{count}} fotku",
+        "few": "Smazat {{count}} fotky",
+        "other": "Smazat {{count}} fotek"
+      },
+      "forOtherKind": {
+        "turningpoint": {
+          "one": "{{count}} z nich čeká na listy otočných bodů.",
+          "few": "{{count}} z nich čekají na listy otočných bodů.",
+          "other": "{{count}} z nich čeká na listy otočných bodů."
+        },
+        "track": {
+          "one": "{{count}} z nich čeká na listy trati.",
+          "few": "{{count}} z nich čekají na listy trati.",
+          "other": "{{count}} z nich čeká na listy trati."
+        }
+      }
+    },
+    "sheetFull": {
+      "one": "{{sheet}}: není tu volné místo, fotka zůstala, kde byla. Přetáhněte ji na fotku, se kterou se má prohodit, nebo nejdřív na listu uvolněte místo.",
+      "few": "{{sheet}}: není tu volné místo, {{count}} fotky zůstaly, kde byly. Nejdřív na listu uvolněte místo.",
+      "other": "{{sheet}}: není tu volné místo, {{count}} fotek zůstalo, kde bylo. Nejdřív na listu uvolněte místo."
+    },
+    "otherKindAlready": {
+      "turningpoint": {
+        "one": "Tato fotka už na listech otočných bodů je. Nic se nezměnilo.",
+        "few": "Tyto {{count}} fotky už na listech otočných bodů jsou. Nic se nezměnilo.",
+        "other": "Těchto {{count}} fotek už na listech otočných bodů je. Nic se nezměnilo."
+      },
+      "track": {
+        "one": "Tato fotka už na listech trati je. Nic se nezměnilo.",
+        "few": "Tyto {{count}} fotky už na listech trati jsou. Nic se nezměnilo.",
+        "other": "Těchto {{count}} fotek už na listech trati je. Nic se nezměnilo."
+      }
     }
   },
   "photoStatus": {
@@ -303,7 +396,7 @@
   },
   "labelCheck": {
     "title": "Zkontrolujte popisky fotografií",
-    "intro": "Štítky se přiřazují na mapě v aplikaci Umístění fotek. PDF teď nemusí odpovídat odpovědnímu listu:",
+    "intro": "Štítky se přiřazují na mapě v kroku Trať a fotky. PDF teď nemusí odpovídat odpovědnímu listu:",
     "duplicate": "Popisek {{label}} má více fotek:",
     "unlabelled": "Nemají štítek a vytisknou se bez popisku:",
     "notInAnswerSheet": "Jejich štítek z mapy patří k jiné disciplíně a v odpovědním listu není:",
@@ -313,34 +406,28 @@
     "otherPoint": "Podle názvu na mapě patří k jinému bodu:",
     "placeOfPoint": "{{sheet}}, {{position}}. fotka: {{name}} patří k {{named}}, vytiskne se {{label}}",
     "place": "{{sheet}}, {{position}}. fotka: {{name}} (vytiskne se {{label}})",
-    "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}",
-    "back": "Zpět",
-    "exportAnyway": "Exportovat i tak"
+    "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}"
   },
   "turningWaiting": {
-    "message": "Na stránku otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají v Kandidátech a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
+    "message": "Na list otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají mezi nezařazenými a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
     "title": "Na listu chybí fotky z mapy",
-    "inCandidates": "V Kandidátech čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}.",
-    "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Přetáhněte je odtud do Kandidátů a pak na list otočných bodů.",
-    "removed": "Některé fotky jste odebrali z traťového listu a na mapě jsou teď označené jako otočné body. Počet: {{count}}. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list otočných bodů.",
-    "unreadable": "Obrázek těchto otočných bodů z mapy se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
+    "inCandidates": "Mezi nezařazenými čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}.",
+    "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Vyberte je a pošlete je tlačítkem na listy otočných bodů.",
+    "removed": "Některé fotky jste odebrali z traťového listu a na mapě jsou teď označené jako otočné body. Počet: {{count}}. Pod nezařazenými fotkami klikněte na Vrátit mezi nezařazené a pak je přetáhněte na list otočných bodů.",
+    "unreadable": "Obrázek těchto otočných bodů z mapy se nepodařilo přečíst, proto nejsou na listu ani mezi nezařazenými. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
     "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
-    "back": "Zpět",
-    "exportAnyway": "Exportovat i tak",
     "titleUnmarked": "Na listu jsou fotky, které na mapě nejsou otočné body",
     "unmarked": "Tyto fotky už na mapě nejsou označené jako otočné body, ale v PDF budou mít jejich popisky:",
-    "unmarkedHint": "Pokud na list nepatří, odeberte je z něj nebo je přetáhněte do Kandidátů."
+    "unmarkedHint": "Pokud na list nepatří, vraťte je mezi nezařazené."
   },
   "trackWaiting": {
-    "message": "Tyto traťové fotky z mapy nejsou na žádném listu, čekají v Kandidátech a nevytisknou se: {{files}}. Přetáhněte je na list. Když je plný, nejdřív na něm uvolněte místo. Fotky, které tisknout nechcete, v Kandidátech smažte.",
+    "message": "Tyto traťové fotky z mapy nejsou na žádném listu, čekají mezi nezařazenými a nevytisknou se: {{files}}. Přetáhněte je na list. Když je plný, nejdřív na něm uvolněte místo. Fotky, které tisknout nechcete, mezi nezařazenými smažte.",
     "title": "Na listech chybí traťové fotky z mapy",
     "consequence": "Tyto fotky jsou na mapě vybrané jako traťové, ale v PDF nebudou.",
-    "inTray": "Čekají v Kandidátech. Přetáhněte je odtud na list, nebo je tam smažte:",
-    "onTurningSheets": "Leží na listech otočných bodů. Přetáhněte je odtud do Kandidátů a pak na traťový list:",
-    "removed": "Odebrali jste je z listu otočných bodů. Klikněte pod Kandidáty na Vrátit do Kandidátů a pak je přetáhněte na list:",
-    "unreadable": "Jejich obrázek se nepodařilo přečíst, proto nejsou na listu ani v Kandidátech. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
-    "back": "Zpět",
-    "exportAnyway": "Exportovat i tak"
+    "inTray": "Čekají mezi nezařazenými. Přetáhněte je odtud na list, nebo je tam smažte:",
+    "onTurningSheets": "Leží na listech otočných bodů. Vyberte je tam a pošlete je tlačítkem na listy trati:",
+    "removed": "Odebrali jste je z listu otočných bodů. Pod nezařazenými fotkami klikněte na Vrátit mezi nezařazené a pak je přetáhněte na list:",
+    "unreadable": "Jejich obrázek se nepodařilo přečíst, proto nejsou na listu ani mezi nezařazenými. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:"
   },
   "mapChanges": {
     "title": "Fotky na listech se změnily podle mapy",
@@ -361,7 +448,7 @@
   },
   "removedPhotos": {
     "message": "Odebrané fotky z mapy ({{count}}): {{files}}",
-    "return": "Vrátit do Kandidátů",
+    "return": "Vrátit mezi nezařazené",
     "returning": "Vracím…"
   },
   "pdf": {
@@ -376,10 +463,14 @@
       "turningPoint": "Foto otočných bodů"
     },
     "error": {
-      "renderFailed": "PDF se nepodařilo vytvořit. Některé fotky ({{count}}) nemají obrazová data a nelze je vykreslit – pravděpodobně byly dříve smazány. Naimportujte je znovu v aplikaci Umístění fotek a pošlete do editoru, nebo je v editoru odeberte, a export zopakujte.",
+      "renderFailed": "PDF se nepodařilo vytvořit. Chybí obrazová data, pravděpodobně byla dříve smazána: {{photos}}. Naimportujte fotky znovu v kroku Trať a fotky a pošlete do editoru, nebo je v editoru odeberte z listu, a export zopakujte.",
+      "photoOn": {
+        "track": "{{name}} (fotky trati)",
+        "turningpoint": "{{name}} (otočné body)"
+      },
       "generic": "PDF se nepodařilo vytvořit. Zkuste to prosím znovu.",
       "moduleLoad": "Modul pro export PDF se nepodařilo načíst — pravděpodobně byla nasazena nová verze. Načtěte stránku znovu a zkuste to znovu.",
-      "overfilled": "PDF se nevytvořilo: v sadě je víc fotek, než se vejde na stránku, a některé by chyběly. Postupujte podle upozornění nad sadami a export zopakujte.",
+      "overfilled": "PDF se nevytvořilo: na některém listu je víc fotek, než se na něj vejde, a některé by chyběly. Postupujte podle upozornění nad listy a export zopakujte.",
       "sheetsChanged": "PDF se zatím nevytvořilo: fotky na listech se mezitím změnily. Zkontrolujte listy a export spusťte znovu."
     },
     "mapNotRead": "Štítky z mapy se nepodařilo načíst. V PDF jsou ty, které editor načetl naposledy. Porovnejte je s odpovědním listem.",
@@ -388,7 +479,43 @@
       "readingMap": "Načítám údaje z mapy…",
       "rendering": "Vykresluji fotku {{done}} z {{total}}…",
       "composing": "Sestavuji PDF…",
-      "saving": "Ukládám…"
+      "saving": "Ukládám…",
+      "preparing": "Připravuji PDF…"
+    },
+    "create": "Vytvořit PDF",
+    "allOrder": "Nejdřív fotky trati, pak otočné body",
+    "button": {
+      "all": {
+        "one": "PDF: vše ({{count}} list)",
+        "few": "PDF: vše ({{count}} listy)",
+        "other": "PDF: vše ({{count}} listů)"
+      },
+      "track": {
+        "one": "PDF: fotky trati ({{count}} list)",
+        "few": "PDF: fotky trati ({{count}} listy)",
+        "other": "PDF: fotky trati ({{count}} listů)"
+      },
+      "turningpoint": {
+        "one": "PDF: otočné body ({{count}} list)",
+        "few": "PDF: otočné body ({{count}} listy)",
+        "other": "PDF: otočné body ({{count}} listů)"
+      }
+    },
+    "buttonEmpty": {
+      "all": "PDF: vše",
+      "track": "PDF: fotky trati",
+      "turningpoint": "PDF: otočné body"
+    },
+    "noPhotos": "Na listech ještě nejsou fotky.",
+    "done": "PDF je hotové: {{name}}",
+    "onlyThisKind": {
+      "track": "Obsahuje jen fotky trati. Otočné body v něm nejsou.",
+      "turningpoint": "Obsahuje jen otočné body. Fotky trati v něm nejsou."
+    },
+    "file": {
+      "track": "fotky-trati",
+      "turningPoint": "otocne-body",
+      "all": "fotky-trati-a-otocne-body"
     }
   },
   "startup": {
@@ -422,5 +549,174 @@
     "body": "Něco se nepodařilo uložit a zůstalo to jen v paměti. Když teď odejdete, přijdete o to.",
     "stay": "Zůstat v editoru",
     "leave": "Odejít bez uložení"
+  },
+  "undo": {
+    "title": "Vrátit a zopakovat změny",
+    "undo": "Vrátit",
+    "redo": "Znovu",
+    "show": "Zobrazit",
+    "undoNothing": "Není co vrátit",
+    "redoNothing": "Není co zopakovat",
+    "takenBack": "Vráceno: {{step}}.",
+    "step": {
+      "add": "přidání fotek",
+      "move": "přesun fotky",
+      "place": "umístění fotky",
+      "placeAll": "rozmístění na listy",
+      "toTurning": "přesun k otočným bodům",
+      "toTrack": "přesun k fotkám trati",
+      "toTray": "odebrání z listu",
+      "delete": "smazání fotky",
+      "deleteUnused": "smazání nepoužitých fotek",
+      "noPhoto": "vložení „bez fotky“",
+      "removeNoPhoto": "zrušení „bez fotky“",
+      "returnRemoved": "návrat odebraných fotek",
+      "shuffle": "zamíchání",
+      "layout": "změna rozložení",
+      "mode": "přepnutí druhu fotek",
+      "title": "změna názvu listu",
+      "edit": "úprava fotky",
+      "applyToAll": "úprava všech fotek",
+      "toSheet": "přesun fotek na list",
+      "swap": "prohození fotek"
+    },
+    "done": {
+      "toTurning": {
+        "one": "Fotka je na listu otočných bodů.",
+        "few": "{{count}} fotky jsou na listech otočných bodů.",
+        "other": "{{count}} fotek je na listech otočných bodů."
+      },
+      "toTrack": {
+        "one": "Fotka je na listu trati.",
+        "few": "{{count}} fotky jsou na listech trati.",
+        "other": "{{count}} fotek je na listech trati."
+      },
+      "toTray": {
+        "one": "Fotka je zpět mezi nezařazenými.",
+        "few": "{{count}} fotky jsou zpět mezi nezařazenými.",
+        "other": "{{count}} fotek je zpět mezi nezařazenými."
+      },
+      "delete": {
+        "one": "Fotka je smazaná.",
+        "few": "{{count}} fotky jsou smazané.",
+        "other": "{{count}} fotek je smazaných."
+      },
+      "deleteUnused": {
+        "one": "{{count}} nepoužitá fotka je smazaná.",
+        "few": "{{count}} nepoužité fotky jsou smazané.",
+        "other": "{{count}} nepoužitých fotek je smazaných."
+      },
+      "removeNoPhoto": {
+        "one": "Místo „bez fotky“ je zrušené.",
+        "few": "{{count}} místa „bez fotky“ jsou zrušená.",
+        "other": "{{count}} míst „bez fotky“ je zrušených."
+      },
+      "returnRemoved": {
+        "one": "Odebraná fotka je zpět mezi nezařazenými.",
+        "few": "{{count}} odebrané fotky jsou zpět mezi nezařazenými.",
+        "other": "{{count}} odebraných fotek je zpět mezi nezařazenými."
+      },
+      "placeAll": {
+        "one": "{{count}} fotka je nově na listech.",
+        "few": "{{count}} fotky jsou nově na listech.",
+        "other": "{{count}} fotek je nově na listech."
+      },
+      "shuffle": "Fotky jsou zamíchané.",
+      "layout": "Rozložení listů je změněné.",
+      "applyToAll": "Změna platí pro všechny fotky na listech.",
+      "toSheet": {
+        "one": "{{sheet}}: přibyla {{count}} fotka.",
+        "few": "{{sheet}}: přibyly {{count}} fotky.",
+        "other": "{{sheet}}: přibylo {{count}} fotek."
+      },
+      "swap": {
+        "one": "Fotky jsou prohozené.",
+        "few": "Fotky jsou prohozené.",
+        "other": "Fotky jsou prohozené."
+      }
+    },
+    "left": {
+      "one": "{{count}} se nevešla a zůstala, kde byla.",
+      "few": "{{count}} se nevešly a zůstaly, kde byly.",
+      "other": "{{count}} se jich nevešlo a zůstalo, kde bylo."
+    },
+    "already": {
+      "one": "{{count}} už tam je.",
+      "few": "{{count}} už tam jsou.",
+      "other": "{{count}} už jich tam je."
+    }
+  },
+  "dropHint": {
+    "replace": "Nahradit",
+    "place": "Umístit sem",
+    "before": "Vložit před",
+    "after": "Vložit za",
+    "toEnd": "Přesunout na konec",
+    "files": "Přidat na tento list",
+    "replaceNamed": "Nahradit {{label}}",
+    "swap": "Prohodit",
+    "swapNamed": "Prohodit s {{label}}",
+    "noRoom": "Tolik se jich nevejde"
+  },
+  "sheetSettings": {
+    "title": "Nastavení listu"
+  },
+  "emptyEditor": {
+    "title": "Začněte načtením fotek",
+    "body": "Přetáhněte je sem, vložte přes Ctrl+V, nebo je vyberte. Pak je jedním tlačítkem rozmístíte na listy.",
+    "choose": "Vybrat fotky"
+  },
+  "mapPhotos": {
+    "message": {
+      "one": "Na mapě máte {{count}} fotku, která sem ještě není poslaná.",
+      "few": "Na mapě máte {{count}} fotky, které sem ještě nejsou poslané.",
+      "other": "Na mapě máte {{count}} fotek, které sem ještě nejsou poslané."
+    },
+    "goToMap": "Přejít na mapu"
+  },
+  "pdfCheck": {
+    "title": "Než vytvoříte PDF",
+    "fix": "Doplnit",
+    "correct": "Opravit",
+    "exportAnyway": "Vytvořit i tak",
+    "tray": {
+      "one": "Mezi nezařazenými zůstala {{count}} fotka, v PDF nebude",
+      "few": "Mezi nezařazenými zůstaly {{count}} fotky, v PDF nebudou",
+      "other": "Mezi nezařazenými zůstalo {{count}} fotek, v PDF nebudou"
+    },
+    "freeCells": {
+      "one": "{{first}} má {{count}} prázdné místo, i když {{second}} už má fotky",
+      "few": "{{first}} má {{count}} prázdná místa, i když {{second}} už má fotky",
+      "other": "{{first}} má {{count}} prázdných míst, i když {{second}} už má fotky"
+    },
+    "titles": "V názvu listu zůstalo TPX, tak se i vytiskne",
+    "titleOf": "{{sheet}}: {{title}}"
+  },
+  "selection": {
+    "start": "Vybrat",
+    "end": "Zrušit výběr",
+    "none": "Klikněte na fotky",
+    "selected": {
+      "one": "Vybraná {{count}} fotka",
+      "few": "Vybrané {{count}} fotky",
+      "other": "Vybráno {{count}} fotek"
+    },
+    "photos": {
+      "one": "{{count}} fotka",
+      "few": "{{count}} fotky",
+      "other": "{{count}} fotek"
+    },
+    "keys": "Mezerník vybírá, Enter přejde sem, Shift vybere řadu",
+    "tools": "Co udělat s vybranými fotkami",
+    "selectPhoto": "Vybrat: {{name}}",
+    "unselectPhoto": "Zrušit výběr: {{name}}",
+    "toTray": "Nezařazené",
+    "toTrayHint": "Vrátit z listů mezi nezařazené",
+    "toTurning": "Otočné body",
+    "toTrack": "Trať",
+    "swap": "Prohodit",
+    "swapHint": "Prohodí místa dvou vybraných fotek",
+    "delete": "Smazat",
+    "deleteHint": "Smaže vybrané nezařazené fotky. Fotky na listech nejdřív vraťte mezi nezařazené."
   }
 }

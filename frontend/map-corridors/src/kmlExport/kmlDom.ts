@@ -35,6 +35,16 @@ const position = (c: readonly number[]): string => c.slice(0, 3).filter(Number.i
 export const coordinatesElement = (doc: Document, coords: readonly (readonly number[])[]): Element =>
   kmlElement(doc, 'coordinates', coords.filter(c => Number.isFinite(c[0]) && Number.isFinite(c[1])).map(position).join('\n'))
 
+/** Fields that the next import reads: what is ours, and what a line of the course says about itself. Empty for none. */
+export const extendedData = (doc: Document, fields: Record<string, string | undefined>): Element[] => {
+  const data = Object.entries(fields).filter((f): f is [string, string] => !!f[1]).map(([name, value]) => {
+    const el = kmlElement(doc, 'Data', [kmlElement(doc, 'value', value)])
+    el.setAttribute('name', name)
+    return el
+  })
+  return data.length > 0 ? [kmlElement(doc, 'ExtendedData', data)] : []
+}
+
 /** Parse a KML file; null when it is damaged or something else (a GPX, for example). */
 export function parseKml(text: string): Document | null {
   const doc = new DOMParser().parseFromString(text, 'application/xml')

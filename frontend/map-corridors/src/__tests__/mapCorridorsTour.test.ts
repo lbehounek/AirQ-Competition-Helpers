@@ -9,23 +9,6 @@ import {
 import en from '../locales/en.json';
 import cs from '../locales/cs.json';
 
-// Every app.tour.* key the feature references — not just buildTourSteps' steps,
-// but also the driver button labels (startMapCorridorsTour). A missing key in either locale renders the raw key to users.
-const ALL_TOUR_KEYS = [
-  'app.tour.next', 'app.tour.prev', 'app.tour.done',
-  'app.tour.welcome.title', 'app.tour.welcome.body',
-  'app.tour.import.title', 'app.tour.import.body',
-  'app.tour.nogps.title', 'app.tour.nogps.body',
-  'app.tour.categorize.title', 'app.tour.categorize.body',
-  'app.tour.labels.title', 'app.tour.labels.body',
-  'app.tour.compare.title', 'app.tour.compare.body',
-  'app.tour.split.title', 'app.tour.split.body',
-  'app.tour.maptools.title', 'app.tour.maptools.body',
-  'app.tour.keyboard.title', 'app.tour.keyboard.body',
-  'app.tour.send.title', 'app.tour.send.body',
-  'app.tour.help.title', 'app.tour.help.body',
-];
-
 // Echo translator: returns the key so we can assert which keys the steps use,
 // and a real-locale lookup to assert every key the tour references exists.
 const echo = (k: string) => k;
@@ -38,53 +21,38 @@ function lookup(dict: Record<string, unknown>) {
   };
 }
 
+const EVERYTHING = { isTouch: false, isOnScreen: () => true };
+const anchorsOf = (options: Parameters<typeof buildTourSteps>[1]) => buildTourSteps(echo, options).map(({ element }) => element);
+
 describe('buildTourSteps', () => {
-  it('produces the ordered steps with the expected element anchors', () => {
-    const steps = buildTourSteps(echo);
-    expect(steps).toHaveLength(11);
-    // Anchored steps target stable [data-tour] selectors present at load.
-    expect(steps[1].element).toBe('[data-tour="import"]');
-    expect(steps[9].element).toBe('[data-tour="send"]');
-    expect(steps[10].element).toBe('[data-tour="help"]');
-    // The detailed/data-dependent steps are centered (no element).
-    for (const i of [0, 2, 3, 4, 5, 6, 7, 8]) {
-      expect(steps[i].element, `step ${i} should be centered`).toBeUndefined();
-    }
-  })
-
-  it('teaches the keyboard controls (they exist but nothing else surfaces them)', () => {
-    const steps = buildTourSteps(echo);
-    expect(steps[8].popover?.title).toBe('app.tour.keyboard.title');
-  })
-
-  it('numbers the visible steps consecutively in both locales', () => {
-    // A renumbering slip ("7." twice, or a skipped "8.") is invisible in code
-    // review but glaring to the user stepping through the tour.
-    for (const dict of [en, cs]) {
-      const numbers = buildTourSteps(lookup(dict))
-        .map(s => /^(\d+)\./.exec(s.popover?.title ?? '')?.[1])
-        .filter((n): n is string => n !== undefined)
-        .map(Number);
-      expect(numbers).toEqual(Array.from({ length: numbers.length }, (_, i) => i + 1));
-    }
+  it('has a step for each part of the page, in the order of the work', () => {
+    expect(anchorsOf(EVERYTHING)).toEqual([
+      '[data-tour="draw"]', '[data-tour="import"]', '[data-tour="nogps"]', '[data-tour="photos"]', '[data-tour="send"]',
+      '[data-tour="results"]',
+      undefined, // the keyboard belongs to the whole map
+      '[data-tour="help"]',
+    ]);
   });
 
-  it('every key the tour references resolves in EN', () => {
-    expect(() => buildTourSteps(lookup(en))).not.toThrow();
+  // Twelve steps, most of them about nothing on the screen (2026-12-31).
+  it('leaves out what is not on the screen', () => {
+    const isNewCompetition = (key: string) => ['draw', 'import', 'results', 'help'].includes(key);
+    expect(anchorsOf({ isTouch: true, isOnScreen: isNewCompetition })).toEqual(['draw', 'import', 'results', 'help'].map((key) => `[data-tour="${key}"]`));
   });
 
-  it('every key the tour references resolves in CS (parity)', () => {
-    expect(() => buildTourSteps(lookup(cs))).not.toThrow();
-  });
-});
-
-describe('i18n parity — ALL tour keys (steps + buttons)', () => {
-  it.each(['en', 'cs'])('every tour key resolves in %s', (loc) => {
-    const dict = loc === 'en' ? en : cs;
-    const get = lookup(dict);
-    for (const key of ALL_TOUR_KEYS) {
-      expect(() => get(key), `missing ${key} in ${loc}`).not.toThrow();
+  // "Klikněte", "Ctrl", "dvojklikem" and the keys on a phone (2026-12-31).
+  it('speaks to a finger on a touch screen', () => {
+    for (const [dict, mouse] of [[cs, /klik|Ctrl|kláves|přetáh/i], [en, /click|Ctrl|key|drag/i]] as const) {
+      const texts = buildTourSteps(lookup(dict), { ...EVERYTHING, isTouch: true }).map(({ popover }) => popover?.description).join(' ');
+      expect(texts).not.toMatch(mouse);
     }
+    expect(anchorsOf({ ...EVERYTHING, isTouch: true })).not.toContain(undefined);
+  });
+
+  it.each([['en', en], ['cs', cs]] as const)('has all its texts in %s', (_, dict) => {
+    const t = lookup(dict);
+    for (const isTouch of [true, false]) expect(() => buildTourSteps(t, { ...EVERYTHING, isTouch })).not.toThrow();
+    for (const button of ['next', 'prev', 'done']) expect(() => t(`app.tour.${button}`)).not.toThrow();
   });
 });
 

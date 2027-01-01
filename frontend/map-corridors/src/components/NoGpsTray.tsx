@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Box, IconButton, Paper, Tooltip, Typography } from '@mui/material'
-import { Close, ExpandLess, ExpandMore } from '@mui/icons-material'
+import { Close, ExpandLess, ExpandMore, LocationOff } from '@mui/icons-material'
 import type { StorageInterface, DirectoryHandle } from '@airq/shared-storage'
 import { compareNoGpsPhotos, type NoGpsPhoto, noGpsPhotoDisplayName } from '@airq/shared-route-core'
 import { useI18n } from '../contexts/I18nContext'
@@ -14,6 +14,8 @@ import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 // Reuse the marker edge-pan's eased velocity ramp so the tray's drag-scroll
 // feels identical to the map's, and the easing stays tested in one place.
 import { edgeVelocity } from '../map/useEdgePanDrag'
+import { coverAt } from '../map/mapRoom'
+import { isMouseClick, TOUCH, TOUCH_PX, useTouch } from './deviceShape'
 
 /** Drag type the map drop handler watches for. Public — MapProviderView imports this. */
 export const NO_GPS_PHOTO_DRAG_TYPE = 'application/x-airq-no-gps-photo'
@@ -39,11 +41,14 @@ export interface NoGpsTrayProps {
    * preview (lightbox). Undefined leaves the thumbnail drag-only.
    */
   onPreview?: (photoId: string) => void
+  /** Tapping a thumbnail, or Enter on it: nothing can be dragged with those. */
+  onPlace?: (photoId: string) => void
 }
 
 export function NoGpsTray(props: NoGpsTrayProps) {
   const { t } = useI18n()
-  const { photos, open, onToggleOpen, storage, photosDir, onPhotoDelete, onPreview } = props
+  const { photos, open, onToggleOpen, storage, photosDir, onPhotoDelete, onPreview, onPlace } = props
+  const hint = t(useTouch() ? 'photo.tray.tapHint' : 'photo.tray.dragHint')
 
   const sorted = useMemo(() => [...photos].sort(compareNoGpsPhotos), [photos])
 
@@ -108,10 +113,11 @@ export function NoGpsTray(props: NoGpsTrayProps) {
 
   return (
     <Paper
-      elevation={4}
+      elevation={4} data-tour="nogps" data-testid="nogps-tray" {...coverAt('bottom-left')}
       sx={{
         position: 'absolute',
-        bottom: 12,
+        // Above the logo of the map, which must not be covered (components/MapCredits.tsx).
+        bottom: 44,
         left: 12,
         zIndex: 25,
         // On a phone 20 % would be narrower than one thumbnail.
@@ -122,11 +128,14 @@ export function NoGpsTray(props: NoGpsTrayProps) {
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', px: 1, py: 0.5, gap: 0.5 }}>
-        <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', flex: 1 }}>
+        <LocationOff sx={{ fontSize: 18, color: 'text.secondary' }} />
+        <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', flex: 1, lineHeight: 1.25 }}>
           {t('photo.tray.title', { count: sorted.length })}
+          {/* With a finger there is no tooltip to say it. */}
+          {open && <Box component="span" sx={{ display: 'none', fontWeight: 400, [TOUCH]: { display: 'block' } }}>{hint}</Box>}
         </Typography>
         <Tooltip title={open ? t('photo.tray.collapse') : t('photo.tray.expand')}>
-          <IconButton size="small" onClick={onToggleOpen} aria-label={open ? t('photo.tray.collapse') : t('photo.tray.expand')}>
+          <IconButton size="small" onClick={onToggleOpen} aria-label={open ? t('photo.tray.collapse') : t('photo.tray.expand')} sx={{ [TOUCH]: { width: TOUCH_PX, height: TOUCH_PX, mr: -0.5 } }}>
             {open ? <ExpandMore fontSize="small" /> : <ExpandLess fontSize="small" />}
           </IconButton>
         </Tooltip>
@@ -157,10 +166,11 @@ export function NoGpsTray(props: NoGpsTrayProps) {
               photo={p}
               storage={storage}
               photosDir={photosDir}
-              dragHint={t('photo.tray.dragHint')}
+              hint={hint}
               onDelete={onPhotoDelete}
               deleteTooltip={t('photo.deleteTooltip')}
               onPreview={onPreview}
+              onPlace={onPlace}
             />
           ))}
         </Box>
@@ -173,12 +183,13 @@ function NoGpsTrayThumb(props: {
   photo: NoGpsPhoto
   storage: StorageInterface | null
   photosDir: DirectoryHandle | null
-  dragHint: string
+  hint: string
   onDelete: (photoId: string) => void | Promise<void>
   deleteTooltip: string
   onPreview?: (photoId: string) => void
+  onPlace?: (photoId: string) => void
 }) {
-  const { photo, storage, photosDir, dragHint, onDelete, deleteTooltip, onPreview } = props
+  const { photo, storage, photosDir, hint, onDelete, deleteTooltip, onPreview, onPlace } = props
   const { url, state } = usePhotoThumbUrl(storage, photosDir, photo.photoId)
   // Custom name when set, else the camera filename — shown in the tooltip,
   // a11y labels, and the no-thumb placeholder.
@@ -195,11 +206,18 @@ function NoGpsTrayThumb(props: {
         '&:hover .nogps-thumb-delete': { opacity: 1 },
       }}
     >
-      <Tooltip title={`${label} — ${dragHint}`} placement="top" enterDelay={300}>
+      <Tooltip title={`${label} — ${hint}`} placement="top" enterDelay={300}>
         <Box
           draggable
-          role="img"
-          aria-label={`${label}. ${dragHint}.`}
+          role="button"
+          tabIndex={0}
+          onClick={(e: React.MouseEvent) => { if (!isMouseClick(e)) onPlace?.(photo.photoId) }}
+          onKeyDown={(e: React.KeyboardEvent) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            onPlace?.(photo.photoId)
+          }}
+          aria-label={`${label}. ${hint}.`}
           onDragStart={(e: React.DragEvent) => {
             e.dataTransfer.setData(NO_GPS_PHOTO_DRAG_TYPE, photo.photoId)
             e.dataTransfer.effectAllowed = 'move'
@@ -271,6 +289,8 @@ function NoGpsTrayThumb(props: {
               bgcolor: 'rgba(200, 35, 51, 1)',
               opacity: 1,
             },
+            // The badge stays small so that the photo is seen; what a finger hits is larger.
+            [TOUCH]: { opacity: 0.9, '&::after': { content: '""', position: 'absolute', top: -4, right: -4, width: TOUCH_PX, height: TOUCH_PX } },
           }}
         >
           <Close sx={{ fontSize: 14 }} />

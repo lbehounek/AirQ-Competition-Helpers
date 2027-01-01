@@ -85,6 +85,13 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      # Every build needs the map data of course drawing; a release also all their parts, the
+      # list of airfields and the border of the country. A branch may be built with the last
+      # published ones. First, because the whole build would be for nothing.
+      - name: Check that the map data are good enough for a release
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: node scripts/fetch-course-data.mjs --release
+
       - name: Build start page
         working-directory: frontend
         env:
@@ -97,11 +104,32 @@ jobs:
           VITE_DESKTOP_BUILD: 'true'
         run: pnpm --filter @airq/photo-helper build
 
+      # The key of Mapy.com for the Windows app, restricted to it. Empty while the secret
+      # does not exist: the app then draws the maps of Esri, and a release warns about it below.
+      # This step also downloads the map data of course drawing and fails without them.
       - name: Build Map Corridors
         working-directory: frontend
         env:
           VITE_DESKTOP_BUILD: 'true'
+          VITE_MAPYCZ_TOKEN: ${{ secrets.MAPYCZ_TOKEN_WINDOWS }}
         run: pnpm --filter @airq/map-corridors build
+
+      # Not a failure: the app works on the maps of Esri. But nobody would notice a key that
+      # was lost, so a release says it, also on its summary page. Only whether there is one.
+      - name: Warn when the release has no key of Mapy.com
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.MAPYCZ_TOKEN_WINDOWS != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then
+            echo "This release has a key of Mapy.com."
+            exit 0
+          fi
+          text="This Windows release has no key of Mapy.com (secret MAPYCZ_TOKEN_WINDOWS is empty): its maps are those of ESRI."
+          echo "::warning title=No key of Mapy.com::$text"
+          echo "> [!WARNING]
+          > $text" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Get version
         id: get_version
@@ -161,6 +189,13 @@ jobs:
           $landing = 'dist/win-unpacked/resources/landing'
           if (-not (Test-Path "$landing/index.html") -or (Test-Path "$landing/t.js")) {
             Write-Error "expected the Windows build of the start page in $landing"
+            exit 1
+          }
+          # The map data of course drawing, whole and in one version. The app would start
+          # without them and only offer nothing for a drawn leg.
+          node ../../scripts/fetch-course-data.mjs --check dist/win-unpacked/resources/map-corridors/course-data
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error 'the map data in the Windows package are missing or damaged'
             exit 1
           }
           Get-ChildItem dist/*.exe | Format-Table Name, Length

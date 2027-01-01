@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test'
 // has no such storage at all, so what Safari lacks is taken away from Chromium.
 
 const NAME = 'Web List 2026'
-const CREATE = 'Začít umístěním fotek'
+const CREATE = 'Začít tratí'
 
 /** Answer everything outside with nothing: no map tiles, no usage reports. */
 test.beforeEach(({ context, baseURL }) =>
@@ -40,14 +40,14 @@ test('a hung tab does not keep the list from the others', async ({ page, context
   await expect(page.locator('[data-card="map"]')).toBeEnabled()
 
   await test.step('a change says that the other tab is in the way', async () => {
-    await page.getByRole('button', { name: 'Precision', exact: true }).click()
+    await page.getByRole('button', { name: 'Přesné létání', exact: true }).click()
     await expect(page.getByText('drží jiná karta')).toBeVisible()
     await fitsPhones(page)
   })
   await test.step('and works once that tab is closed', async () => {
     await hung.close()
-    await page.getByRole('button', { name: 'Precision', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Precision', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Přesné létání', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Přesné létání', exact: true })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 

@@ -34,6 +34,7 @@ export {
 } from './guards';
 export {
   whereEditorHolds,
+  editorMayRestore,
   mapHolds,
   isMapSession,
   isEditorSession,

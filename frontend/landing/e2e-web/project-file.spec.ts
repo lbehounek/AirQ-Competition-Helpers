@@ -15,7 +15,7 @@ async function prepare(context: BrowserContext, baseURL: string) {
   await context.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin, (route) =>
     route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG }))
   await context.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
+    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
   })
 }
 /** A browser that only knows downloads, as Firefox and Safari. */
@@ -241,7 +241,9 @@ test.describe('with a competition open', () => {
     await expect(editor.locator('[data-tab-gate]')).toHaveCount(0)
     const before = await photos()
     await editor.locator('input[type="file"]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
-    await expect.poll(photos).toBe(before + 1)
+    // `toPass` asks again after an error as well: the browser refuses to read a file that the
+    // editor is just replacing. The app does the same, see `readFile` in `opfsStorage.ts`.
+    await expect(async () => expect(await photos()).toBe(before + 1)).toPass({ timeout: 10_000 })
     expect((await stored(page)).ids).toHaveLength(2)
   })
 
@@ -467,7 +469,7 @@ test('both apps save what was changed just now', async ({ page, context }) => {
     return archive
   }
   await page.locator('[data-card="editor"]').click()
-  const title = page.getByRole('heading', { level: 4 }).first()
+  const title = page.locator('[data-tour="sheets"] h2').first()
   await title.click()
   await page.getByRole('textbox').first().fill('SP - TP9')
   await page.keyboard.press('Enter')
@@ -527,7 +529,7 @@ test('a tab taken over while it writes the file finishes it first', async ({ pag
   await expect(dialog(first)).toHaveCount(0)
   const [yesterday] = await file()
 
-  await first.getByRole('heading', { level: 4 }).first().click()
+  await first.locator('[data-tour="sheets"] h2').first().click()
   await first.getByRole('textbox').first().fill('SP - TP9')
   await first.keyboard.press('Enter')
   await first.evaluate(() => (window as unknown as { pause: () => void }).pause())

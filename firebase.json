@@ -5,8 +5,8 @@
     "rewrites": [
       { "source": "/photo-helper/!(assets)", "destination": "/photo-helper/index.html" },
       { "source": "/photo-helper/!(assets)/**", "destination": "/photo-helper/index.html" },
-      { "source": "/map-corridors/!(assets)", "destination": "/map-corridors/index.html" },
-      { "source": "/map-corridors/!(assets)/**", "destination": "/map-corridors/index.html" }
+      { "source": "/map-corridors/!(assets|course-data)", "destination": "/map-corridors/index.html" },
+      { "source": "/map-corridors/!(assets|course-data)/**", "destination": "/map-corridors/index.html" }
     ],
     "headers": [
       {

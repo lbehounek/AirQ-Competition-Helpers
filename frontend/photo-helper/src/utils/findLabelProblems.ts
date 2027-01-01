@@ -125,9 +125,3 @@ export function findLabelProblems(input: LabelCheckInput): LabelProblems | null 
   const problems: LabelProblems = { duplicates, unlabelled, notInAnswerSheet, notMeasured, onMarker, otherPoint: [] };
   return Object.values(problems).some(list => list.length > 0) ? problems : null;
 }
-
-/** True when both list the same photos for the same reasons. */
-export function sameLabelProblems(a: LabelProblems | null, b: LabelProblems | null): boolean {
-  // Plain data built by the one function above, so the key order is always the same.
-  return JSON.stringify(a) === JSON.stringify(b);
-}

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node ../../scripts/fetch-course-data.mjs && tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
@@ -19,6 +19,7 @@
     "@airq/shared-platform": "workspace:*",
     "@airq/shared-project-file": "workspace:*",
     "@airq/shared-route-core": "workspace:*",
+    "@airq/shared-route-network": "workspace:*",
     "@airq/shared-shell": "workspace:*",
     "@airq/shared-storage": "workspace:*",
     "@airq/shared-usage": "workspace:*",

@@ -1,6 +1,6 @@
 ---
 name: web-deploy
-description: Build and deploy the web bundle (landing + Photo Helper + Map Corridors) to Firebase Hosting, manually, from a developer machine. Use when publishing a preview channel or production, or when diagnosing a deployed-only defect.
+description: Build and deploy the web bundle (landing + Photo Helper + Map Corridors) to Firebase Hosting, manually, from a developer machine. Use when publishing a preview channel or production, when diagnosing a deployed-only defect, when replacing a Mapy.com key, or when looking at the transfer limit.
 ---
 
 # Web Deploy
@@ -23,6 +23,11 @@ bash scripts/deploy-web.sh                 # -> web-preview channel, expires 7d
 bash scripts/deploy-web.sh live            # -> production
 bash scripts/build-web.sh                  # build + guards only, no deploy
 ```
+
+The build needs the map data of course drawing and downloads them by itself. When it says
+that they are missing, see the skill `course-data`. A deploy to `live` also stops when they have no airfields
+or no border of the country (`REFUSING TO RELEASE`); a preview only says so. **New map data reach the web only by a
+deploy from here**: merging the pull request with the new manifest changes nothing online.
 
 `deploy-web.sh` builds, deploys, then **verifies the deployed origin** and exits
 non-zero if that verification fails. Do not announce a deploy it did not pass.
@@ -88,29 +93,39 @@ Rules that follow from that:
 
 - **Check the pixels, not the status code**, when judging a tile provider.
 - **Check the `content-type`**, not just the status, for any asset. A missing
-  chunk is a 404 since 2026-12-23, but other missing files under a sub-app still
-  return `200 text/html` from its rewrite.
+  chunk is a 404 since 2026-12-23 and a missing file of the map data since
+  2026-12-30, but other missing files under a sub-app still return
+  `200 text/html` from its rewrite.
 - Decode a minified stack against the **real sourcemap for the deployed bytes**.
   Rebuilding with `--sourcemap true` does not change the emitted JS, so the
   chunk hash stays identical and the map decodes exactly what the user ran.
 
 ## Guards that must never be weakened
 
-`build-web.sh` refuses to finish if either fails:
+`build-web.sh` refuses to finish if any fails:
 
-1. **No map token in the artifact.** The build strips `VITE_MAPBOX_TOKEN` /
+1. **No Mapbox token in the artifact.** The build strips `VITE_MAPBOX_TOKEN` /
    `VITE_MAPYCZ_TOKEN`, then greps the built files for a `pk.`/`sk.` JWT. It
    checks the artifact rather than the intent, because the export can be
    defeated by an edited script or a stray `.env`. It only ever prints file
    *names*, never a matched value.
 2. **MapLibre worker asset present.** Only an artifact check can catch its
    absence; no unit test can see the bundle.
+3. **Map data of course drawing**: exactly those the manifest names, every file, in
+   one version (`check-web-bundle.mjs`, which also checks the page tag). An older
+   version beside them would only cost storage and transfer.
 
 `deploy-web.sh` then runs `scripts/check-web-hosting.mjs` against the live origin:
 every form of the entry URLs is the app with `no-cache`, a missing chunk is an
 uncached 404, every shipped asset (the worker included) has its own content type
 and the immutable header, and no Mapbox token is in **any** served page or script.
-A Mapy.com key has no recognisable shape, so it is only prevented at build time.
+Of the map data it checks the index, the airspace, one tile, one tile that does not
+exist and one version that does not exist; not every file, because of the transfer limit.
+A Mapy.com key has no recognisable shape, so which one gets in is decided and checked at
+build time, where it is known (see "Map keys").
+
+4. **The key of Mapy.com, when there is one**, is in the map tool and nowhere else
+   (`check-map-key.mjs`, see "Map keys").
 
 **Every guard must fail CLOSED.** This bit us twice in review. Under
 `set -euo pipefail` a non-matching `grep` inside `$(...)` kills the script
@@ -134,10 +149,10 @@ exists. A plain `**/*.js` → `immutable` rule therefore froze missing chunks to
 (measured live 2026-12-23, SEC-04): `200 text/html, immutable` through the SPA
 rewrite, and `404, immutable` outside it. So:
 
-- `firebase.json` sets `no-cache` on everything and keeps `assets/` out of the
-  sub-app rewrites. On its own it is safe, only slower.
-- `scripts/hosting-config.mjs` adds one immutable rule per app, naming the hashed
-  files of that build. **Do not put an extension-based long-cache rule back.**
+- `firebase.json` sets `no-cache` on everything and keeps `assets/` and the map
+  data in `course-data/` out of the sub-app rewrites. On its own it is safe, only slower.
+- `scripts/hosting-config.mjs` adds one immutable rule per app and one per directory
+  of the map data, naming the files of that build. **Do not put an extension-based long-cache rule back.**
 
 Later rules override earlier ones for the same header. The emulator engine does
 this; Firebase's documentation says only that rules apply in order. Deploy to a
@@ -310,11 +325,58 @@ Consequences worth remembering:
 - maplibre-gl must stay **>= 6.4.1**: GHSA-jrc7-96c5-q579 is a critical
   `DOM.sanitize()` XSS affecting <= 6.4.0.
 
-## Tokens and custom domains
+## Usage limits
 
-The public build carries **no** Mapbox token, by decision. Users supply their
-own at runtime; Firebase Auth / Google SSO is deferred. Until that UI exists the
-keyless ESRI styles are the only base maps in the browser.
+10 GB of transfer **a month** are free, and 10 GB of storage. Above the transfer **the
+whole site is switched off until the next month**, the photo editor included; above the
+storage nothing more can be deployed. Look after a deploy with new map data, and weekly
+while course drawing is new: Firebase console → Hosting → *Usage*, or for the whole project
+https://console.firebase.google.com/project/airq-competition-helpers/usage
+
+Every kept release may count into the storage with its map data. Limit how many are kept:
+Hosting → Release history → menu ⋮ → *Release storage settings*.
+
+## Map keys
+
+| Build | Variable | Where it is set |
+|---|---|---|
+| web | `MAPYCZ_TOKEN_WEB` | environment of the machine that runs `deploy-web.sh` |
+| Windows release | `MAPYCZ_TOKEN_WINDOWS` | secret of the GitHub repository, used by one step of `build-desktop.yml` |
+
+- Each build takes only its own; without it the maps are those of Esri.
+- **`deploy-web.sh live` stops without `MAPYCZ_TOKEN_WEB`**, before it builds anything: the
+  release would look good and everybody would have another map. Publishing without the key on
+  purpose: `LIVE_WITHOUT_MAPY_KEY=1 bash scripts/deploy-web.sh live`. A preview needs no key.
+- With a key, `build-web.sh` looks for it in the finished files (`scripts/check-map-key.mjs`)
+  and fails unless it is in a script of `map-corridors/` and nowhere else. It prints yes or no
+  and names of files, never the value.
+- **The Windows app has no key for now, by decision** (as of 2026-12-31): its maps are those of
+  ESRI, or the user puts in a key of their own. A release build then shows the warning "No key
+  of Mapy.com" on the page of its run; it is not a failure. Once the secret is set the next
+  release has Mapy.com, and the manual and the changelog have to say so.
+- `VITE_MAPYCZ_TOKEN` in the shell or in `.env`
+  is for work on a developer's machine and never gets into the web.
+- A key in a build **can be read by every visitor**. What protects it is its restriction
+  in the Mapy.com console: map tiles only, for the web the addresses
+  `airq-competition-helpers.web.app`, `airq-competition-helpers.firebaseapp.com` and the
+  preview channels `airq-competition-helpers--*.web.app`, for Windows the User-Agent
+  that the app sends.
+- Never print a key, and never write one into git, a pull request or a log. Set the
+  secret from standard input: `gh secret set MAPYCZ_TOKEN_WINDOWS < file`.
+
+**Replacing a key** (misuse, or by mistake published without a restriction):
+
+1. Make a new key with the same restriction. Leave the old one working for now.
+2. Web: set `MAPYCZ_TOKEN_WEB` and run `bash scripts/deploy-web.sh live`. Windows: set the
+   secret and release a new version.
+3. Look at the maps in both.
+4. Delete the old key. Pages open since before the deploy, and Windows versions without an
+   update, change to the maps of Esri from then on. When the misuse costs more than that,
+   delete it first.
+
+The public build carries **no** Mapbox token, by decision.
+
+## Custom domains
 
 Custom domain: Firebase Console → Hosting → Add custom domain. Adding one does
 **not** authorise it for Firebase Auth — that needs Authentication → Settings →

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
-import { launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
+import { chooseMapFiles, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
 import { writeGpsJpeg } from './gpsPhoto';
 
 // Regression E2E for the client report of 2026-07-23: in a PRECISION
@@ -89,8 +89,8 @@ test('precision: photos that all carry GPS land on the map, none in the No GPS l
   await navigateToApp(page, 'map-corridors', compId);
   await expect(page.locator('#root')).not.toBeEmpty();
 
-  await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...photos]);
-  await expect(page.getByText(/Imported 3 photos/i)).toBeVisible();
+  await chooseMapFiles(page, [ROUTE_KML, ...photos]);
+  await expect(page.getByText(/3 photos on the map/i)).toBeVisible();
 
   // The client's precondition: nothing should be in the tray at all.
   await expect(page.getByText(NO_GPS_WARNING)).toHaveCount(0);
@@ -107,11 +107,11 @@ test('re-importing the same photos adds no duplicate and no ghost tray entry', a
   const { page, pageErrors } = launched;
   const compId = 'e2e-ghost-2';
   await navigateToApp(page, 'map-corridors', compId);
-  await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...photos]);
-  await expect(page.getByText(/Imported 3 photos/i)).toBeVisible();
+  await chooseMapFiles(page, [ROUTE_KML, ...photos]);
+  await expect(page.getByText(/3 photos on the map/i)).toBeVisible();
 
   // Import the very same files again — content-hash dedup should skip them all.
-  await page.locator('input[type="file"]').setInputFiles(photos);
+  await chooseMapFiles(page, photos);
   await expect(page.getByText(/already imported/i)).toBeVisible();
 
   const session = readSession(launched.userDataDir, compId);
@@ -126,8 +126,8 @@ test('no photo is ever in both the map and the No GPS list, across an editor rou
   const { page, pageErrors } = launched;
   const compId = 'e2e-ghost-3';
   await navigateToApp(page, 'map-corridors', compId);
-  await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...photos]);
-  await expect(page.getByText(/Imported 3 photos/i)).toBeVisible();
+  await chooseMapFiles(page, [ROUTE_KML, ...photos]);
+  await expect(page.getByText(/3 photos on the map/i)).toBeVisible();
 
   // Leave for the editor and come back — the reported ghost appeared after a
   // trip through Photo Helper, so the session must survive the round trip with
@@ -166,7 +166,7 @@ test('overlapping imports of the SAME files do not bypass dedup', async () => {
   const compId = 'e2e-ghost-4';
   await navigateToApp(page, 'map-corridors', compId);
   const input = page.locator('input[type="file"]');
-  await input.setInputFiles([ROUTE_KML]);
+  await chooseMapFiles(page, [ROUTE_KML]);
 
   // A batch big enough that the first run is demonstrably still working when
   // the second starts — with three files the import finishes in milliseconds
@@ -185,7 +185,7 @@ test('overlapping imports of the SAME files do not bypass dedup', async () => {
   // resolves once the change event is dispatched, not when the import settles.
   await input.setInputFiles(many);
   await input.setInputFiles(many);
-  await expect(page.getByText(/Importing|Imported|already imported/i).first()).toBeVisible();
+  await expect(page.getByText(/Importing|photos on the map|already imported/i).first()).toBeVisible();
   await page.waitForTimeout(8000); // let both runs settle
 
   const session = readSession(launched.userDataDir, compId);
@@ -209,7 +209,7 @@ test('overlapping imports of DIFFERENT files keep every photo exactly once', asy
   ];
 
   const input = page.locator('input[type="file"]');
-  await input.setInputFiles([ROUTE_KML]);
+  await chooseMapFiles(page, [ROUTE_KML]);
   await input.setInputFiles(photos);
   await input.setInputFiles(second); // overlaps the first batch
   await page.waitForTimeout(3000);
@@ -240,8 +240,8 @@ test('a MIXED batch keeps both the markers and the tray entries', async () => {
     writeGpsJpeg(path.join(photoDir, 'NOGPS_2.JPG'), { dateTimeOriginal: '2026:07:20 12:01:00' }),
   ];
 
-  await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...photos, ...noGps]);
-  await expect(page.getByText(/Imported 5 photos/i)).toBeVisible();
+  await chooseMapFiles(page, [ROUTE_KML, ...photos, ...noGps]);
+  await expect(page.getByText(/3 photos on the map, 2 without GPS/i)).toBeVisible();
 
   const session = readSession(launched.userDataDir, compId);
   expect(session!.markers, 'the GPS photos must survive the mixed import').toHaveLength(3);

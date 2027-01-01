@@ -11,20 +11,25 @@
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
-import { checkWebHosting } from './check-web-hosting.mjs';
-import { REPO_ROOT } from './hosting-config.mjs';
+import { checkWebHosting, judge, targetsFor } from './check-web-hosting.mjs';
+import { sampleData, writeFiles } from './course-data.fixture.mjs';
+import { REPO_ROOT, courseDataFiles } from './hosting-config.mjs';
 import { serveWeb } from './serve-web.mjs';
 
 const HTML = '<!doctype html><div id="root"></div>';
 // Assembled at run time so that no secret scanner mistakes it for a real token.
 const FAKE_TOKEN = ['pk', `ey${'J'.repeat(40)}`].join('.');
 
+const sample = sampleData();
+const DATA = `/map-corridors/course-data/${sample.manifest.version}/`;
+
 /** Write a small bundle with the real layout and return its directory. */
-function writeBundle(overrides = {}) {
+function writeBundle(overrides = {}, data = sample) {
   const dir = join(mkdtempSync(join(tmpdir(), 'web-hosting-')), 'public');
   const files = {
     'index.html': HTML,
@@ -43,6 +48,7 @@ function writeBundle(overrides = {}) {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), body);
   }
+  writeFiles(join(dir, 'map-corridors/course-data', data.manifest.version), data.files);
   return dir;
 }
 
@@ -78,6 +84,31 @@ describe('committed firebase.json served by the Hosting engine (SEC-04 / PAR-MC-
   test('a file without a hash in its name is not frozen for a year', async () => {
     const { status, cache, type } = await get('/photo-helper/vite.svg');
     assert.deepEqual({ status, cache, type }, { status: 200, cache: 'no-cache', type: 'image/svg+xml' });
+  });
+
+  // 2026-12-30: a missing tile must not be index.html, which a page would take for data,
+  // and a 404 kept for a year would outlive the deploy that brings the tile back.
+  test('map data: every shipped file is kept for a year, everything else is an uncached 404', async () => {
+    for (const name of sample.files.keys()) {
+      const { status, cache } = await get(DATA + name);
+      assert.deepEqual({ status, cache }, { status: 200, cache: 'public, max-age=31536000, immutable' }, name);
+    }
+    for (const path of [`${DATA}road/1_1.bin`, `${DATA}nolayer/75_240.bin`, `${DATA}road`, DATA, '/map-corridors/course-data', '/map-corridors/course-data/2025-01-01-00000000/index.json']) {
+      const { status, cache } = await get(path);
+      assert.deepEqual({ status, cache }, { status: 404, cache: 'no-cache' }, path);
+    }
+  });
+  test('an address that only begins like the map data is still a page of the app', async () => {
+    assert.equal((await get('/map-corridors/course-data-help')).status, 200);
+  });
+  test('the rules still work with as many tiles as a whole country has', async () => {
+    const country = sampleData({ tiles: 500 });
+    const { server, baseUrl } = await serveWeb(writeBundle({}, country));
+    const root = `${baseUrl}/map-corridors/course-data/${country.manifest.version}/lane/`;
+    const answers = await Promise.all(['75_240', '109_253', '1_1'].map((tile) => fetch(`${root}${tile}.bin`)));
+    server.close();
+    assert.deepEqual(answers.map((a) => `${a.status} ${a.headers.get('cache-control')}`),
+      ['200 public, max-age=31536000, immutable', '200 public, max-age=31536000, immutable', '404 no-cache']);
   });
 
   // Review of 2026-12-23: the apps carry the competition id in their address, and
@@ -142,6 +173,40 @@ describe('the check itself catches a bad origin', () => {
     const dir = writeBundle({ 'map-corridors/assets/index-DDDD4444.js': `const t="${FAKE_TOKEN}"` });
     const problems = await problemsWith(dir);
     assert.deepEqual(problems, ['asset /map-corridors/assets/index-DDDD4444.js: contains a Mapbox token']);
+  });
+
+  test('a page instead of the map data, as before 2026-12-30, is reported', async () => {
+    const problems = await problemsWith(writeBundle(), {
+      rewrites: [{ source: '/map-corridors/!(assets)/**', destination: '/map-corridors/index.html' }],
+      headers: [{ source: '**', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }],
+    });
+    assert.equal(problems.filter((p) => /^missing \/map-corridors\/course-data\/.*status 200, expected 404/.test(p)).length, 2, problems.join('\n'));
+  });
+
+  test('the lists of the map data are asked for, the airfields only when the data have them (2026-12-31)', async () => {
+    const asked = (data) => targetsFor(writeBundle({}, data)).filter(({ kind }) => kind === 'data').map(({ path }) => path.split('/').slice(4).join('/'));
+    assert.deepEqual(asked(sample), ['index.json', 'airspace.json', 'airfields.json', 'lane/75_240.bin']);
+    const older = new Map(sample.files);
+    older.delete('airfields.json');
+    assert.deepEqual(asked({ ...sample, files: older }), ['index.json', 'airspace.json', 'lane/75_240.bin']);
+  });
+
+  test('a tile is judged by its content', () => {
+    const content = sample.files.get('road/75_240.bin');
+    const target = { kind: 'data', path: 'tile', content };
+    const answer = { status: 200, contentType: 'application/octet-stream', cacheControl: 'public, max-age=31536000, immutable', bytes: content };
+    assert.deepEqual(judge(target, answer), []);
+    assert.deepEqual(judge(target, { ...answer, bytes: gunzipSync(content) }), [], 'unpacked on the way');
+    assert.deepEqual(judge(target, { ...answer, contentType: 'text/html; charset=utf-8', bytes: Buffer.from(HTML) }), ['a page instead of the data']);
+    assert.deepEqual(judge(target, { ...answer, bytes: content.subarray(1) }), ['not the file that was built']);
+    assert.deepEqual(judge(target, { ...answer, cacheControl: 'no-cache' }), ['cache-control "no-cache", expected immutable']);
+  });
+
+  test('a bundle without map data is an error, not a clean result', async () => {
+    const dir = writeBundle();
+    renameSync(join(dir, 'map-corridors/course-data'), `${dir}-data`);
+    assert.deepEqual(courseDataFiles(dir), []);
+    await assert.rejects(checkWebHosting('http://127.0.0.1:9', dir), /no map data/);
   });
 
   test('an unreachable origin fails every request instead of passing', async () => {

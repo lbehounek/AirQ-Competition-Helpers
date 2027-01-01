@@ -1,31 +1,54 @@
-import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { MapGL, Layer, Source, Marker, Popup } from '../mapEngine'
-import type { MapRef } from 'react-map-gl/mapbox'
-import type { GeoJSON, Geometry, Position } from 'geojson'
-import type { LngLatBoundsLike, LngLatLike, StyleSpecification } from 'mapbox-gl'
+import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Box } from '@mui/material'
+import { Explore, ZoomOutMap } from '@mui/icons-material'
+import { MapGL, Layer, Source, Marker } from '../mapEngine'
+import type { LayerProps, MapRef } from 'react-map-gl/mapbox'
+import { lineLayers } from './lineLayers'
+import type { GeoJSON } from 'geojson'
+import type { StyleSpecification } from 'mapbox-gl'
 import { isWindowsApp } from '@airq/shared-platform'
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
-import { getStyleAttribution } from '../config/mapProviders'
+import { getStyleAttribution, LABEL_OPTIONS } from '../config/mapProviders'
+import { useBaseMapWatch } from '../hooks/useMapStyle'
+import { MapCredits } from '../components/MapCredits'
+import { createNoticeBoard } from '../components/notices'
+import { baseMapNotices } from '../drawing/baseMapNotices'
+import { MapNotices } from '../drawing/MapNotice'
+import { creditHtml } from './creditHtml'
+import { AirspaceMapButton, PhotoMapAirspace } from './PhotoMapAirspace'
+import { boundsOfGeoJson, type Place } from './bounds'
+import { CompareBar } from './CompareBar'
+import { fillRoom } from './fillRoom'
+import { foldCredits, foldNow } from './foldCredits'
+import { PointLabels } from './PointLabels'
+import { coverAt, markCredits } from './mapRoom'
+import { OVER_MAP } from './points/overMap'
+import { useFitCourse } from './useFitCourse'
+import { MapItemWindow } from './windows/MapItemWindow'
+import { PointDetails } from './windows/PointDetails'
+import { SignDetails } from './windows/SignDetails'
 import { captureMapForPrint } from '../utils/mapCapture'
 import type { PrintCaptureResult } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
 import {
-  buildPhotoMarkerPrintLabel, GROUND_MARKER_TYPES, type GroundMarker, type GroundMarkerType, type PhotoFlag,
+  buildPhotoMarkerPrintLabel, type GroundMarker, type GroundMarkerType, type PhotoFlag,
   type PhotoMarker,
 } from '@airq/shared-route-core'
-import { ALL_PHOTO_LABELS, type PhotoLabel } from '@airq/shared-discipline'
+import type { PhotoLabel } from '@airq/shared-discipline'
 import { CaptureDotsLayer } from './photoLayers/CaptureDotsLayer'
 import { useMarkerFan } from './photoLayers/useMarkerFan'
 import { resolveFanOffset } from './photoLayers/markerOffset'
 import { useEdgePanDrag } from './useEdgePanDrag'
 import type { ClickMods } from './useEdgePanDrag'
 import { PhotoMarkerPin } from './PhotoMarkerPin'
+import { placeKey } from '../outsideCorridor/outsidePlaces'
 import { isPhotoMoved } from './photoLayers/captureFeatures'
-import { FAN_PILL_BUTTON_STYLE, FAN_PILL_MARKER_STYLE } from './photoLayers/photoMarkerStyle'
+import { FAN_PILL_BUTTON_STYLE, FAN_PILL_MARKER_STYLE, HIGHLIGHT_SHADOW, HIT_HALO_STYLE, PIN_MARKER_STYLE, RAISED_MARKER_STYLE } from './photoLayers/photoMarkerStyle'
 import { decideCompareOrSelect } from './compareSelection'
 import { MarkerDragHandle } from './MarkerDragHandle'
+import { useSmallScreen } from '../components/deviceShape'
 import { PhotoMarkerPopup } from '../components/PhotoMarkerPopup'
 import { MAX_COMPARE_VARIANTS } from '../components/PhotoListPanel'
 import { NO_GPS_PHOTO_DRAG_TYPE } from '../components/NoGpsTray'
@@ -53,6 +76,10 @@ export type Overlay = {
   // `Record<string, unknown>` is narrow enough to catch typos without enumerating the union here.
   paint?: Record<string, unknown>
   layout?: Record<string, unknown>
+  /** Only for lines: those that fit this filter are dashed. */
+  dashedWhen?: unknown[]
+  /** Whom to credit for the data, '' for nobody. On the map and on the print. */
+  credit?: string
 }
 
 export type MapProviderViewHandle = {
@@ -70,7 +97,29 @@ export type MapProviderViewHandle = {
    * Used to drop a provisional no-GPS placement pin at the view center.
    */
   getCenter: () => { lng: number; lat: number } | null
+  /** Take the size of the place on the page at once, without waiting for the library to notice. */
+  fillRoom: () => void
+  /** Bring the whole course and the photos around it into view, with `more` places that are only on their way in. */
+  showEverything: (more?: readonly Place[]) => void
+  /** Bring just these places into view. */
+  showPlaces: (places: readonly Place[]) => void
 }
+
+/** The scissors touch the dot of their point from the right upper side, and its name goes elsewhere. */
+const BESIDE_DOT: [number, number] = [14, -14]
+
+const NO_DATA = { type: 'FeatureCollection' as const, features: [] }
+
+/**
+ * A credit among those of the base map. The map library shows only the credits of sources
+ * something is drawn from, and a source cannot get another one later, so this one has a
+ * source of its own with nothing in it.
+ */
+const Credit = ({ text }: { text: string }) => (
+  <Source id="course-credit" type="geojson" data={NO_DATA} attribution={creditHtml(text)}>
+    <Layer id="course-credit" type="line" />
+  </Source>
+)
 
 /** Ground markers and the edits of them. One object, so that the memo compares one prop. */
 export type GroundMarkerCallbacks = {
@@ -97,6 +146,8 @@ export type MapProviderViewProps = {
    * provider registry.
    */
   mapStyle: string | StyleSpecification
+  /** Id of the map that is drawn, for its logo. */
+  mapStyleId?: string
   /** Mapbox access token — required for `mapbox://` styles, optional otherwise. */
   mapboxAccessToken?: string
   geojsonOverlays?: Overlay[]
@@ -164,6 +215,20 @@ export type MapProviderViewProps = {
   onProvisionalDrag?: (lng: number, lat: number) => void
   onProvisionalCommit?: (flag: PhotoFlag | null) => void
   onProvisionalCancel?: () => void
+  /** The open photo came from the photo list; the way back to it. */
+  onBackToList?: () => void
+  /** A click on the map beside everything on it. */
+  onMapClick?: () => void
+  /** Something is being placed with the crosshair: the pins must not catch the fingers that move the map. */
+  isPlacing?: boolean
+  /** The photos and signs to be highlighted, by `placeKey`. */
+  highlighted?: ReadonlySet<string>
+  onPhotoRename?: (photoId: string, name: string) => void
+  onPhotoDelete?: (photoId: string) => void
+  /** Points of an unfinished drawing, shown when there is no course yet. */
+  draft?: readonly (readonly [number, number])[]
+  /** Saves everything and loads the page anew. */
+  onReload: () => void
 }
 
 /**
@@ -179,10 +244,13 @@ export type MapProviderViewProps = {
  */
 export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProviderViewProps>(function MapProviderView(props, ref) {
   const { mapStyle, mapboxAccessToken, geojsonOverlays } = props
+  const isSmall = useSmallScreen()
 
   const { t } = useI18n()
 
   const mapRef = useRef<MapRef | null>(null)
+  const baseMap = useBaseMapWatch(mapRef, mapStyle), { events: tileEvents } = baseMap
+  const [noticeBoard] = useState(createNoticeBoard)
   const [isMapLoaded, setIsMapLoaded] = useState(false)
   // Live map bearing (degrees). Kept in sync via onMove so the reset-to-north
   // compass can rotate its needle and hide itself once the map is north-up.
@@ -194,7 +262,6 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   const resetNorth = useCallback(() => {
     mapRef.current?.getMap()?.easeTo({ bearing: 0, duration: 400 })
   }, [])
-  const [confirmDeleteForId, setConfirmDeleteForId] = useState<string | null>(null)
   // Phase 5/13: which photo marker has its popup open. Lifted to App (Phase
   // 13) so the side panel can highlight the same photo — this component is now
   // controlled. Aliased to the same names the rest of the file already uses so
@@ -297,6 +364,43 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   // each PhotoMarkerPin can be told "you are/aren't the dragged one" without
   // every OTHER pin's props changing on every drag frame.
   const draggingId = activeDrag?.id ?? null
+
+  const uploadedGeojson = useMemo(() => {
+    return geojsonOverlays?.find((o) => o.id === 'uploaded-geojson')?.data
+  }, [geojsonOverlays])
+
+  const { markers: allMarkers, onMapClick, isPlacing = false, groundMarkerProps } = props
+  const fitPlaces = useMemo(
+    () => [...(allMarkers ?? []).filter(isMarkerVisibleOnMap), ...(groundMarkerProps?.groundMarkers ?? [])],
+    [allMarkers, groundMarkerProps?.groundMarkers],
+  )
+  // Before everything that looks at what covers the map.
+  useLayoutEffect(() => {
+    const map = isMapLoaded ? mapRef.current?.getMap() : undefined
+    if (map) markCredits(map.getContainer())
+  }, [isMapLoaded])
+  const { showEverything, showPlaces, letGo, hasSomething, hasCourse } = useFitCourse({ mapRef, isMapLoaded, course: uploadedGeojson, draft: props.draft, photos: fitPlaces })
+  /** The button: an open window would end up partly outside the screen, so it closes. */
+  const showWhole = () => {
+    onMapClick?.()
+    showEverything()
+  }
+  // The map stays where the user works with something.
+  const isWorking = isPlacing || draggingId !== null || Boolean(
+    activePhotoMarkerId ?? props.activeMarkerId ?? groundMarkerProps?.activeGroundMarkerId ?? props.provisionalPlacement,
+  )
+  useEffect(() => { if (isWorking) letGo() }, [isWorking, letGo])
+
+  useEffect(() => {
+    const map = isMapLoaded ? mapRef.current?.getMap() : undefined
+    return map && foldCredits(map as unknown as Parameters<typeof foldCredits>[0])
+  }, [isMapLoaded])
+  // The buttons under the crosshair (placing/PlacingBar.tsx) would lie over open credits.
+  useEffect(() => {
+    const map = isPlacing ? mapRef.current?.getMap() : undefined
+    if (map) foldNow(map.getContainer())
+  }, [isPlacing])
+
   // Destructured so the pins receive App's stable useCallback, not a member read
   // off the always-fresh `props` object.
   const { onMarkerDragEnd } = props
@@ -336,11 +440,12 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       // Claim the key only once we know we'll act on it — stops the browser
       // from also scrolling a panel on PageUp/PageDown or arrows.
       e.preventDefault()
+      letGo()
       applyMapKeyAction(map, action)
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [])
+  }, [letGo])
 
   // Attach native DnD listeners on the canvas to support custom marker drops.
   // The three props are destructured OUTSIDE the effect so its dependency list
@@ -348,7 +453,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   // `groundMarkerProps`, the canvas listeners are attached once instead of being
   // torn down and re-added on every App render. (Also silences the long-standing
   // exhaustive-deps warning this effect carried.)
-  const { onMarkerAdd, groundMarkerProps, onNoGpsPhotoPlaced } = props
+  const { onMarkerAdd, onNoGpsPhotoPlaced } = props
   useEffect(() => {
     if (!isMapLoaded || !mapRef.current) return
     const map = mapRef.current.getMap()
@@ -367,6 +472,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     }
     const onDrop = (e: DragEvent) => {
       if (!mapRef.current) return
+      letGo()
       const dt = e.dataTransfer
       if (!dt) return
       const types = Array.from(dt.types)
@@ -405,7 +511,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       canvas.removeEventListener('dragover', onDragOver)
       canvas.removeEventListener('drop', onDrop)
     }
-  }, [isMapLoaded, onMarkerAdd, groundMarkerProps, onNoGpsPhotoPlaced])
+  }, [isMapLoaded, onMarkerAdd, groundMarkerProps, onNoGpsPhotoPlaced, letGo])
 
   // No MapGL.onClick / interactiveLayerIds needed in the
   // "every-photo-is-a-Marker" model — clicks land directly on the
@@ -423,68 +529,6 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
     }
   }, [props.markers, activePhotoMarkerId, setActivePhotoMarkerId])
 
-  const uploadedGeojson = useMemo(() => {
-    return geojsonOverlays?.find((o) => o.id === 'uploaded-geojson')?.data
-  }, [geojsonOverlays])
-
-  function computeBbox(geojson: GeoJSON | null | undefined): [[number, number], [number, number]] | null {
-    if (!geojson) return null
-    let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity
-
-    function processPosition(pos: Position | Position[] | Position[][] | Position[][][]) {
-      if (!Array.isArray(pos)) return
-      if (typeof pos[0] === 'number' && typeof pos[1] === 'number') {
-        const lng = pos[0] as number
-        const lat = pos[1] as number
-        if (Number.isFinite(lng) && Number.isFinite(lat)) {
-          if (lng < minLng) minLng = lng
-          if (lat < minLat) minLat = lat
-          if (lng > maxLng) maxLng = lng
-          if (lat > maxLat) maxLat = lat
-        }
-        return
-      }
-      for (const p of pos as Position[] | Position[][] | Position[][][]) processPosition(p)
-    }
-
-    function processGeometry(geom: Geometry | null | undefined) {
-      if (!geom) return
-      if (geom.type === 'GeometryCollection') {
-        for (const g of geom.geometries) processGeometry(g)
-        return
-      }
-      processPosition(geom.coordinates)
-    }
-
-    if (geojson.type === 'FeatureCollection') {
-      for (const f of geojson.features) processGeometry(f.geometry)
-    } else if (geojson.type === 'Feature') {
-      processGeometry(geojson.geometry)
-    } else {
-      processGeometry(geojson)
-    }
-
-    if (!Number.isFinite(minLng) || !Number.isFinite(minLat) || !Number.isFinite(maxLng) || !Number.isFinite(maxLat)) {
-      return null
-    }
-    return [[minLng, minLat], [maxLng, maxLat]]
-  }
-
-  useEffect(() => {
-    if (!isMapLoaded || !uploadedGeojson) return
-    const bounds = computeBbox(uploadedGeojson)
-    const ref = mapRef.current
-    if (!bounds || !ref) return
-
-    // If it's a single point, fly to it with a high zoom
-    const isPoint = bounds[0][0] === bounds[1][0] && bounds[0][1] === bounds[1][1]
-    if (isPoint) {
-      ref.flyTo({ center: bounds[0] as LngLatLike, zoom: 18, duration: 600 })
-      return
-    }
-    ref.fitBounds(bounds as LngLatBoundsLike, { padding: 40, maxZoom: 19, duration: 600 })
-  }, [isMapLoaded, uploadedGeojson])
-
   // Only block the map when the currently selected style *needs* a Mapbox
   // token we don't have. Non-mapbox styles (OSM, Mapy.cz, ESRI) work with
   // no token, so we must not show the "configure token" wall for them.
@@ -495,7 +539,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       // Compute bbox from the track overlay
       const trackOverlay = (geojsonOverlays || []).find(ov => ov.id === 'uploaded-geojson')
       if (!trackOverlay) throw new Error('No track data to print')
-      const bbox = computeBbox(trackOverlay.data)
+      const bbox = boundsOfGeoJson(trackOverlay.data)
       if (!bbox) throw new Error('Could not compute track bounds')
 
       // Only include track line and exact-point labels — no corridors, no gates.
@@ -509,6 +553,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           type: ov.type as 'line' | 'circle',
           paint: ov.paint,
           layout: ov.layout,
+          dashedWhen: ov.dashedWhen,
         }))
 
       // Match the live map: rejected photos are hidden on screen, so the print
@@ -534,15 +579,17 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       }))
 
       return captureMapForPrint({
-        bbox: bbox as [[number, number], [number, number]],
+        bbox,
         style: mapStyle,
         attribution: getStyleAttribution(mapStyle),
+        courseCredit: trackOverlay.credit,
         accessToken: mapboxAccessToken,
         overlays: printOverlays,
         markers: printMarkers,
         groundMarkers: printGroundMarkers,
       })
     },
+    fillRoom: () => fillRoom(mapRef.current?.getMap()),
     flyToPhotoMarker(markerId: string) {
       const marker = props.markers?.find(m => m.id === markerId)
       if (!marker) return
@@ -555,6 +602,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       const center: [number, number] = isPickFlag(marker.flag)
         ? [marker.lng, marker.lat]
         : [marker.capturedAt?.lng ?? marker.lng, marker.capturedAt?.lat ?? marker.lat]
+      letGo()
       map.flyTo({ center, zoom: Math.max(map.getZoom(), 14), duration: 700 })
       // Also open the photo popup so the panel click is a one-step
       // action (fly + preview + actions). KML/click markers don't have
@@ -570,7 +618,9 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       const c = map.getCenter()
       return { lng: c.lng, lat: c.lat }
     },
-  }), [geojsonOverlays, props.markers, props.groundMarkerProps?.groundMarkers, mapStyle, mapboxAccessToken, setActivePhotoMarkerId])
+    showEverything: (more) => showEverything(more),
+    showPlaces,
+  }), [geojsonOverlays, props.markers, props.groundMarkerProps?.groundMarkers, mapStyle, mapboxAccessToken, setActivePhotoMarkerId, letGo, showEverything, showPlaces])
 
   if (needsToken) {
     return (
@@ -623,10 +673,15 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   }
 
   return (
+    <>
     <MapGL
       mapStyle={mapStyle}
       mapboxAccessToken={mapboxAccessToken}
       {...preserveDrawingBufferProps}
+      // Mapbox GL reads this one, and only its own type knows it.
+      {...LABEL_OPTIONS as object}
+      onError={tileEvents.onError}
+      onSourceData={tileEvents.onSourceData}
       // Built-in keyboard handler off: it only works while the canvas has
       // focus and would double-handle keys next to our window-level
       // Google-Earth-style handler above (see keyboardNav.ts).
@@ -644,14 +699,16 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       // A click on the empty map (not a marker — those are DOM overlays and
       // don't raise the map's `click`) clears any pending compare selection,
       // the same way clicking off a selection deselects elsewhere.
-      onClick={() => { if (selectedPhotoMarkerIds.length) clearPhotoSelection() }}
+      // It also closes the open window.
+      onClick={() => {
+        if (selectedPhotoMarkerIds.length) clearPhotoSelection()
+        onMapClick?.()
+      }}
       ref={mapRef}
     >
-      {geojsonOverlays?.map((ov) => (
+      {geojsonOverlays?.map((ov) => ov.id === 'exact-points' ? isMapLoaded && mapRef.current && <PointLabels key={ov.id} map={mapRef.current.getMap()} points={ov.data} pins={fitPlaces} /> : (
         <Source id={ov.id} key={ov.id} type="geojson" data={ov.data}>
-          {ov.type === 'line' && (
-            <Layer id={`${ov.id}-line`} type="line" paint={{ 'line-color': '#00b3ff', 'line-width': 3, ...(ov.paint || {}) }} layout={ov.layout ?? {}} />
-          )}
+          {ov.type === 'line' && lineLayers(ov).map(layer => <Layer key={layer.id} {...layer as LayerProps} />)}
           {ov.type === 'fill' && (
             <Layer id={`${ov.id}-fill`} type="fill" paint={{ 'fill-color': '#1d4ed8', 'fill-opacity': 0.25, ...(ov.paint || {}) }} layout={ov.layout ?? {}} />
           )}
@@ -681,6 +738,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           ]}
         </Source>
       ))}
+      {geojsonOverlays?.map(ov => ov.credit && <Credit key={ov.credit} text={ov.credit} />)}
       {/* Photo overlay layers: ghost dot at captured location + dashed
           line back to the live subject pin. Both only emit features for
           photos the user has dragged (capturedAt ≠ lng/lat). Unmoved
@@ -737,6 +795,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           <Marker
             longitude={pos.lng}
             latitude={pos.lat}
+            style={PIN_MARKER_STYLE}
           >
             <MarkerDragHandle
               controller={dragController}
@@ -756,7 +815,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 border: '1px solid #333333',
                 cursor: 'pointer',
                 position: 'relative'
-              }} />
+              }}><div style={HIT_HALO_STYLE} /></div>
               {/* Letter label near the marker */}
               {m.label && (
                 <div style={{
@@ -775,137 +834,20 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
             </MarkerDragHandle>
           </Marker>
           {props.activeMarkerId === m.id && (
-            <Popup longitude={m.lng} latitude={m.lat} anchor="top" closeButton={true} closeOnMove={false}
+            <MapItemWindow
+              mapRef={mapRef} lng={m.lng} lat={m.lat} title={t('popup.pointTitle')}
               onClose={() => props.onMarkerClick?.(null)}
             >
-              <div style={{ minWidth: 220, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <label style={{ fontSize: 12, color: '#374151' }}>{t('popup.name')}</label>
-                <input
-                  type="text"
-                  value={m.name}
-                  onChange={(e) => props.onMarkerNameChange?.(m.id, e.target.value.slice(0, 30))}
-                  placeholder={t('photo.renamePlaceholder')}
-                  style={{
-                    padding: '6px 8px',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 6,
-                    fontSize: 14
-                  }}
-                />
-                {/* Distance info */}
-                <div style={{ fontSize: 12, color: '#374151' }}>
-                  {props.markerDistanceNmById && props.markerDistanceNmById[m.id] != null
-                    ? (<span>{t('popup.distance', { nm: props.markerDistanceNmById[m.id]!.toFixed(2) })}</span>)
-                    : (<span>{t('popup.outside')}</span>)}
-                </div>
-                <div style={{ fontSize: 12, color: '#374151', marginTop: 6 }}>{t('popup.label')}</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', gap: 6 }}>
-                  {(props.availableLabels ?? ALL_PHOTO_LABELS).map((L) => {
-                    const used = (props.usedLabels || []).includes(L)
-                    const isCurrent = m.label === L
-                    const disabled = used && !isCurrent
-                    return (
-                      <button
-                        key={L}
-                        onClick={() => !disabled && props.onMarkerLabelChange?.(m.id, L)}
-                        disabled={disabled}
-                        title={disabled ? t('photo.popup.labelUsed') : `${t('photo.popup.labelSet')} ${L}`}
-                        style={{
-                          padding: '4px 0',
-                          borderRadius: 6,
-                          border: '1px solid #cbd5e1',
-                          background: isCurrent ? '#1d4ed8' : '#ffffff',
-                          color: isCurrent ? '#ffffff' : (disabled ? '#9ca3af' : '#111827'),
-                          cursor: disabled ? 'not-allowed' : 'pointer',
-                          fontWeight: 600,
-                          fontSize: 12
-                        }}
-                      >{L}</button>
-                    )
-                  })}
-                </div>
-                {confirmDeleteForId === m.id ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                    <div style={{ fontSize: 12, color: '#374151' }}>{t('popup.confirmDelete')}</div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        onClick={() => setConfirmDeleteForId(null)}
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: 6,
-                          border: '1px solid #e5e7eb',
-                          background: '#ffffff',
-                          color: '#111827',
-                          cursor: 'pointer',
-                          fontSize: 13
-                        }}
-                      >
-                        {t('popup.cancel')}
-                      </button>
-                      <button
-                        onClick={() => { props.onMarkerDelete?.(m.id); setConfirmDeleteForId(null); props.onMarkerClick?.(null) }}
-                        style={{
-                          background: '#ef4444',
-                          color: 'white',
-                          border: 'none',
-                          borderRadius: 6,
-                          padding: '6px 10px',
-                          fontSize: 13,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {t('popup.delete')}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-                    <button
-                      onClick={() => props.onMarkerLabelClear?.(m.id)}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #e5e7eb',
-                        background: '#ffffff',
-                        color: '#111827',
-                        cursor: 'pointer',
-                        fontSize: 13
-                      }}
-                    >
-                      {t('popup.clear')}
-                    </button>
-                    <button
-                      onClick={() => setConfirmDeleteForId(m.id)}
-                      style={{
-                        background: '#ef4444',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: 6,
-                        padding: '6px 10px',
-                        fontSize: 13,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {t('popup.delete')}
-                    </button>
-                    <button
-                      onClick={() => props.onMarkerClick?.(null)}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #1d4ed8',
-                        background: '#1d4ed8',
-                        color: '#ffffff',
-                        cursor: 'pointer',
-                        fontSize: 13
-                      }}
-                    >
-                      {t('popup.ok')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </Popup>
+              <PointDetails
+                marker={m} distanceNm={props.markerDistanceNmById?.[m.id] ?? null}
+                availableLabels={props.availableLabels} usedLabels={props.usedLabels}
+                onNameChange={(name) => props.onMarkerNameChange?.(m.id, name)}
+                onLabelChange={(label) => props.onMarkerLabelChange?.(m.id, label)}
+                onLabelClear={() => props.onMarkerLabelClear?.(m.id)}
+                onDelete={() => { props.onMarkerDelete?.(m.id); props.onMarkerClick?.(null) }}
+                onClose={() => props.onMarkerClick?.(null)}
+              />
+            </MapItemWindow>
           )}
         </React.Fragment>
         )
@@ -944,6 +886,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
             moved={isPhotoMoved(m)}
             isActive={activePhotoMarkerId === m.id}
             isSelected={selectedIdSet.has(m.id)}
+            isHighlighted={props.highlighted?.has(placeKey({ kind: 'photo', id: m.id })) ?? false}
             isDragging={dragging}
             fanDx={fan ? fan[0] : 0}
             fanDy={fan ? fan[1] : 0}
@@ -957,8 +900,8 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           point, read-only confirmation of where set 2 starts (set from the
           panel selector). */}
       {props.setBreakWaypointCoord && (
-        <Marker longitude={props.setBreakWaypointCoord[0]} latitude={props.setBreakWaypointCoord[1]} style={{ zIndex: 1 }}>
-          <div style={{
+        <Marker longitude={props.setBreakWaypointCoord[0]} latitude={props.setBreakWaypointCoord[1]} offset={BESIDE_DOT} style={{ zIndex: 1 }}>
+          <div {...{ [OVER_MAP]: '' }} style={{
             background: '#0891b2',
             color: '#ffffff',
             borderRadius: '50%',
@@ -985,11 +928,13 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           return null
         }
         const pos = liveDragPos(gm.id, gm.lng, gm.lat)
+        const isHighlighted = props.highlighted?.has(placeKey({ kind: 'sign', id: gm.id })) ?? false
         return (
           <React.Fragment key={`gm-${gm.id}`}>
             <Marker
               longitude={pos.lng}
               latitude={pos.lat}
+              style={PIN_MARKER_STYLE}
             >
               <MarkerDragHandle
                 controller={dragController}
@@ -1001,15 +946,16 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 onCommit={(lng, lat) => { gmp.onGroundMarkerDragEnd(gm.id, lng, lat); gmp.onGroundMarkerClick(gm.id) }}
                 onClick={() => gmp.onGroundMarkerClick(gm.id)}
               >
-                <div style={{
+                <div data-testid="sign-pin" data-highlighted={isHighlighted || undefined} style={{
                   width: LIVE_MARKER_DOT_PX,
                   height: LIVE_MARKER_DOT_PX,
                   borderRadius: LIVE_MARKER_DOT_BORDER_RADIUS_PX,
                   background: '#FF9800',
                   border: '1px solid #333333',
+                  boxShadow: isHighlighted ? HIGHLIGHT_SHADOW : undefined,
                   cursor: 'pointer',
                   position: 'relative'
-                }} />
+                }}><div style={HIT_HALO_STYLE} /></div>
                 {/* Type icon label near the marker */}
                 <div style={{
                   position: 'absolute',
@@ -1026,58 +972,16 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
               </MarkerDragHandle>
             </Marker>
             {gmp.activeGroundMarkerId === gm.id && (
-              <Popup longitude={gm.lng} latitude={gm.lat} anchor="top" closeButton closeOnMove={false}
+              <MapItemWindow
+                mapRef={mapRef} lng={gm.lng} lat={gm.lat} title={t('groundPopup.type')}
                 onClose={() => gmp.onGroundMarkerClick(null)}
               >
-                <div style={{ minWidth: 200, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 12, color: '#374151' }}>{t('groundPopup.type')}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4 }}>
-                    {GROUND_MARKER_TYPES.map(type => {
-                      const TypeIcon = GROUND_MARKER_ICON[type]
-                      const isCurrent = gm.type === type
-                      return (
-                        <button
-                          key={type}
-                          onClick={() => gmp.onGroundMarkerTypeChange(gm.id, type)}
-                          title={t(`groundTypes.${type}`)}
-                          style={{
-                            padding: 4,
-                            borderRadius: 6,
-                            border: isCurrent ? '2px solid #1d4ed8' : '1px solid #cbd5e1',
-                            background: isCurrent ? '#eff6ff' : '#ffffff',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <TypeIcon size={20} />
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-                    <button
-                      onClick={() => { gmp.onGroundMarkerDelete(gm.id); gmp.onGroundMarkerClick(null) }}
-                      style={{
-                        background: '#ef4444', color: 'white', border: 'none', borderRadius: 6,
-                        padding: '6px 10px', fontSize: 13, cursor: 'pointer'
-                      }}
-                    >
-                      {t('popup.delete')}
-                    </button>
-                    <button
-                      onClick={() => gmp.onGroundMarkerClick(null)}
-                      style={{
-                        padding: '6px 10px', borderRadius: 6, border: '1px solid #1d4ed8',
-                        background: '#1d4ed8', color: '#ffffff', cursor: 'pointer', fontSize: 13
-                      }}
-                    >
-                      {t('popup.ok')}
-                    </button>
-                  </div>
-                </div>
-              </Popup>
+                <SignDetails
+                  type={gm.type} onTypeChange={(type) => gmp.onGroundMarkerTypeChange(gm.id, type)}
+                  onDelete={() => { gmp.onGroundMarkerDelete(gm.id); gmp.onGroundMarkerClick(null) }}
+                  onClose={() => gmp.onGroundMarkerClick(null)}
+                />
+              </MapItemWindow>
             )}
           </React.Fragment>
         )
@@ -1100,27 +1004,21 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
         // than the (now-empty) true GPS point under the cluster. `resolveFanOffset`
         // returns [0,0] (never undefined) when un-fanned — the <Popup> wrapper has
         // the same falsy-offset-ignored bug as <Marker> (see markerOffset.ts).
+        const photoName = marker.displayName ?? marker.name
+        const photoId = marker.photoId
         const fanOffset = resolveFanOffset(photoFan.offsets.get(popupId))
         return (
-          <Popup
-            longitude={marker.lng}
-            latitude={marker.lat}
-            anchor="top"
-            offset={fanOffset}
-            closeButton
-            closeOnMove={false}
-            // Default Mapbox Popup auto-closes on any map click, which
-            // races setActivePhotoMarkerId when the user clicks a
-            // different marker — net state ends up null and the popup
-            // appears stuck. closeOnClick=false lets the React state be
-            // the single source of truth for popup visibility.
-            closeOnClick={false}
+          <MapItemWindow
+            // Another photo is another window, with its own place.
+            key={popupId}
+            mapRef={mapRef} lng={marker.lng} lat={marker.lat} offset={fanOffset}
+            title={photoName}
             onClose={() => setActivePhotoMarkerId(null)}
-            maxWidth="240px"
+            onBackToList={props.onBackToList}
           >
             <PhotoMarkerPopup
-              photoId={marker.photoId}
-              filename={marker.displayName ?? marker.name}
+              photoId={photoId}
+              filename={photoName}
               originalFilename={marker.displayName ? marker.name : undefined}
               timestamp={marker.capturedAt?.timestamp}
               flag={marker.flag}
@@ -1141,15 +1039,18 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
               }}
               onSkip={() => {
                 props.onPhotoSkip?.(popupId)
-                setActivePhotoMarkerId(null)
+                // In the sheet the letters and the way back to the list are still to be used.
+                if (!isSmall) setActivePhotoMarkerId(null)
               }}
               onReject={() => {
                 props.onPhotoReject?.(popupId)
-                setActivePhotoMarkerId(null)
+                if (!isSmall) setActivePhotoMarkerId(null)
               }}
-              onPreview={props.onPhotoPreview ? () => props.onPhotoPreview?.(marker.photoId!) : undefined}
+              onPreview={props.onPhotoPreview && (() => props.onPhotoPreview?.(photoId))}
+              onRename={props.onPhotoRename && ((name) => props.onPhotoRename?.(photoId, name))}
+              onDelete={props.onPhotoDelete && (() => props.onPhotoDelete?.(photoId))}
             />
-          </Popup>
+          </MapItemWindow>
         )
       })()}
       {/* Phase 14 — provisional no-GPS placement: a draggable pin at the map
@@ -1166,6 +1067,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
             <Marker
               longitude={provPos.lng}
               latitude={provPos.lat}
+              style={RAISED_MARKER_STYLE}
             >
               <MarkerDragHandle
                 controller={dragController}
@@ -1185,19 +1087,14 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 }} />
               </MarkerDragHandle>
             </Marker>
-            <Popup
-              longitude={provPos.lng}
-              latitude={provPos.lat}
-              anchor="top"
-              closeButton
-              closeOnMove={false}
-              closeOnClick={false}
+            <MapItemWindow
+              mapRef={mapRef} lng={provPos.lng} lat={provPos.lat} title={prov.filename}
               onClose={() => props.onProvisionalCancel?.()}
-              maxWidth="240px"
             >
               <PhotoMarkerPopup
                 photoId={prov.photoId}
                 filename={prov.filename}
+                isNew
                 storage={props.photoStorage}
                 photosDir={props.photoDir}
                 onIncludeTrack={() => props.onProvisionalCommit?.('pick-track')}
@@ -1205,109 +1102,50 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 onSkip={() => props.onProvisionalCommit?.(null)}
                 onReject={() => props.onProvisionalCommit?.('reject')}
               />
-            </Popup>
+            </MapItemWindow>
           </React.Fragment>
         )
       })()}
-      {/* Reset-to-north compass — appears only when the map is rotated. The
-          needle rotates by -bearing so "N" keeps pointing at true north as the
-          map turns; clicking eases the bearing back to 0 (so does the N key). */}
-      {isRotated && (
-        <button
-          type="button"
-          onClick={resetNorth}
-          aria-label={t('photo.map.resetNorth')}
-          title={t('photo.map.resetNorthTooltip')}
-          style={{
-            position: 'absolute', top: 12, left: 12, zIndex: 25,
-            width: 40, height: 40, borderRadius: '50%', border: 'none',
-            background: 'rgba(33,33,33,0.94)', color: '#fff', cursor: 'pointer',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.4)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: 0,
-          }}
-        >
-          <span style={{
-            display: 'inline-flex', flexDirection: 'column', alignItems: 'center',
-            transform: `rotate(${-bearing}deg)`, transition: 'transform 120ms linear',
-            lineHeight: 1,
-          }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#ff5252' }}>N</span>
-            <span style={{ fontSize: 14, marginTop: -2 }}>▲</span>
-          </span>
-        </button>
-      )}
+      <Box {...coverAt('top-left')} sx={{ position: 'absolute', top: 12, left: 12, zIndex: 3, display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+        <PhotoMapAirspace
+          map={isMapLoaded ? mapRef.current?.getMap() as unknown as React.ComponentProps<typeof PhotoMapAirspace>['map'] ?? null : null}
+          // The course is the lowest of what is drawn here, so the areas lie under all of it.
+          beforeId={geojsonOverlays?.some(({ id }) => id === 'uploaded-geojson') ? 'uploaded-geojson-line' : undefined}
+          onReload={props.onReload} board={noticeBoard}
+        />
+        {hasSomething && (
+          <AirspaceMapButton isIconOnly icon={<ZoomOutMap />} label={t(hasCourse ? 'photo.map.showAll' : 'photo.map.showAllPhotos')} disabled={!isMapLoaded} onClick={showWhole} />
+        )}
+        {/* Only while the map is turned. The needle keeps pointing to the north. */}
+        {isRotated && (
+          <AirspaceMapButton
+            isIconOnly icon={<Explore color="error" sx={{ transform: `rotate(${-bearing}deg)` }} />} label={t('photo.map.resetNorthTooltip')}
+            onClick={resetNorth}
+          />
+        )}
+      </Box>
       {/* Floating compare bar — appears when ≥1 photo is map-selected
           (Ctrl/Cmd/Shift-click or via a cluster pill of >3). Enabled for 2–3;
           disabled with a hint when over the cap, mirroring the side panel. */}
-      {props.onCompareVariants && selectedCompareMarkers.length >= 1 && (() => {
-        const n = selectedCompareMarkers.length
-        const tooMany = n > MAX_COMPARE_VARIANTS
-        const ready = n >= 2 && !tooMany
-        return (
-          <div style={{
-            position: 'absolute',
-            bottom: 20,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 30,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            background: 'rgba(33,33,33,0.94)',
-            color: '#ffffff',
-            padding: '8px 10px 8px 14px',
-            borderRadius: 24,
-            boxShadow: '0 2px 10px rgba(0,0,0,0.4)',
-            fontSize: 13,
-          }}>
-            <span style={{ fontWeight: 600 }}>
-              {t('photo.list.compareSelected', { count: n })}
-            </span>
-            {tooMany && (
-              <span style={{ color: '#ffcc80', fontSize: 12 }}>
-                {t('photo.list.compareLimitTip', { max: MAX_COMPARE_VARIANTS })}
-              </span>
-            )}
-            <button
-              type="button"
-              disabled={!ready}
-              onClick={() => {
-                if (!ready) return
-                props.onCompareVariants?.(selectedCompareMarkers)
-                clearPhotoSelection()
-              }}
-              style={{
-                height: 28,
-                padding: '0 14px',
-                borderRadius: 14,
-                border: 'none',
-                background: ready ? '#9c27b0' : '#616161',
-                color: '#ffffff',
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: ready ? 'pointer' : 'not-allowed',
-              }}
-            >⇄ {t('photo.map.compareAction')}</button>
-            <button
-              type="button"
-              onClick={clearPhotoSelection}
-              aria-label={t('photo.list.clearSelection')}
-              title={t('photo.list.clearSelection')}
-              style={{
-                height: 28,
-                width: 28,
-                borderRadius: '50%',
-                border: 'none',
-                background: 'transparent',
-                color: '#ffffff',
-                fontSize: 16,
-                cursor: 'pointer',
-              }}
-            >✕</button>
-          </div>
-        )
-      })()}
+      {onCompareVariants && selectedCompareMarkers.length >= 1 && (
+        <CompareBar
+          t={t} count={selectedCompareMarkers.length} max={MAX_COMPARE_VARIANTS} onClear={clearPhotoSelection}
+          onCompare={() => {
+            onCompareVariants(selectedCompareMarkers)
+            clearPhotoSelection()
+          }}
+        />
+      )}
     </MapGL>
+    {props.mapStyleId && <MapCredits mapStyleId={props.mapStyleId} />}
+    {/* At the top: the photos without GPS and the compare bar are at the bottom. */}
+    {/* Beside the buttons which the corner has here over those of the drawing; on a narrow map they are above the notices. */}
+    <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', '@media (min-width: 480px)': { left: isRotated ? 104 : hasSomething ? 56 : 0 } }}>
+    <MapNotices
+      place="top" board={noticeBoard}
+      notices={baseMapNotices(baseMap, { replaced: t('photo.map.replaced'), blank: t('photo.map.blank'), retry: t('photo.map.retry'), retrying: t('photo.map.retrying') })}
+    />
+    </Box>
+    </>
   )
 }))

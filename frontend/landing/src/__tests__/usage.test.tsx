@@ -79,7 +79,7 @@ const typeName = async (value: string) => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
-const FIRST_VISIT = /Začít umístěním fotek|Start with photo placement/
+const FIRST_VISIT = /Začít tratí|Start with the course/
 
 describe('the start page', { timeout: 60_000 }, () => {
   it('reports a new competition by the number of them, never by its name', async () => {
@@ -95,7 +95,7 @@ describe('the start page', { timeout: 60_000 }, () => {
       await act(async () => {})
       expect(container.querySelector('h1')?.textContent).toBe(NAME)
     })
-    await click(/^Precision$/)
+    await click(/^Přesné létání$/)
     expect(await reported('discipline_changed')).toEqual({ discipline: 'precision' })
     expect(JSON.stringify(send.mock.calls)).not.toMatch(/Tajná|comp-/)
   })

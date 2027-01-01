@@ -2,6 +2,8 @@ import { gl, setEngineAccessToken } from '../mapEngine'
 import type { LngLatBoundsLike, StyleSpecification } from 'mapbox-gl'
 import type { GeoJSON } from 'geojson'
 import { PRESERVE_DRAWING_BUFFER_OPTIONS } from '../config/drawingBuffer'
+import { getStyleAttribution, LABEL_OPTIONS, printStyle } from '../config/mapProviders'
+import { lineLayers } from '../map/lineLayers'
 import { groundMarkerSvgString } from '../components/GroundMarkerIcons'
 import type { GroundMarkerType } from '@airq/shared-route-core'
 import { PRINT_GROUND_ICON_SIZE, PRINT_MARKER_DOT_RADIUS } from './markerSizes'
@@ -14,6 +16,8 @@ type OverlayConfig = {
   // `Record<string, unknown>` is narrow enough to catch typos without enumerating it.
   paint?: Record<string, unknown>
   layout?: Record<string, unknown>
+  /** Lines that fit this filter are dashed. */
+  dashedWhen?: unknown[]
 }
 
 type MarkerConfig = {
@@ -36,10 +40,15 @@ type GroundMarkerPrintConfig = {
 
 type PrintOptions = {
   bbox: [[number, number], [number, number]] // [[minLng, minLat], [maxLng, maxLat]]
-  /** `mapbox://` URL, hosted style JSON URL, or an inline `StyleSpecification`. */
+  /**
+   * `mapbox://` URL, hosted style JSON URL, or an inline `StyleSpecification`: the map on
+   * screen. One that may not be printed is replaced here, so that no caller can forget it.
+   */
   style: string | StyleSpecification
-  /** Whom to credit for that style; the caller knows the providers, this file does not. */
+  /** Whom to credit for that style. A replacement brings its own credit. */
   attribution: string
+  /** Whom to credit for the lines of the course; printed with whatever map there is. */
+  courseCredit?: string
   accessToken?: string
   overlays: OverlayConfig[]
   markers: MarkerConfig[]
@@ -52,6 +61,8 @@ type PrintOptions = {
 export type PrintCaptureResult = {
   blob: Blob
   warnings: string[]
+  /** The sheet has another base map than the screen (`printStyle`), which the user has to know. */
+  isOtherMap: boolean
 }
 
 /**
@@ -140,7 +151,9 @@ export function resolveLabelCollisions(
  * Auto-detects landscape vs portrait from the track bounding box.
  */
 export async function captureMapForPrint(options: PrintOptions): Promise<PrintCaptureResult> {
-  const { bbox, style, attribution, accessToken, overlays, markers } = options
+  const { bbox, accessToken, overlays, markers } = options
+  const style = printStyle(options.style)
+  const attribution = style === options.style ? options.attribution : getStyleAttribution(style)
   const warnings: string[] = []
 
   const dims = detectOrientation(bbox)
@@ -156,8 +169,8 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
   document.body.appendChild(container)
 
   if (accessToken) {
-    // Goes to the map library directly instead of through `setProviderToken`, so
-    // this utility stays free of the mapProviders module. The caller is expected to
+    // Goes to the map library directly instead of through `setProviderToken`, so that
+    // a print changes nothing for the map on screen. The caller is expected to
     // pass the same value the rest of the app uses (`getMapboxAccessToken()`), so
     // this is normally a no-op write. If a caller ever passes a different value, the
     // module-scoped `_tokens.mapbox` will briefly lag until the next `setProviderToken`.
@@ -176,6 +189,8 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     container,
     style,
     ...PRESERVE_DRAWING_BUFFER_OPTIONS,
+    // A style behind an address keeps its own fonts here: this map never changes to another one.
+    ...(typeof style !== 'string' && LABEL_OPTIONS),
     interactive: false,
     fadeDuration: 0,
     attributionControl: false,
@@ -224,13 +239,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
         const printPaint = isTrack
           ? { ...basePaint, 'line-width': 12 }
           : { ...basePaint, 'line-width': Math.max(6, (basePaint['line-width'] as number) * 4) }
-        map.addLayer({
-          id: `${ov.id}-line`,
-          type: 'line',
-          source: ov.id,
-          paint: printPaint,
-          layout: ov.layout ?? {},
-        })
+        for (const layer of lineLayers({ ...ov, paint: printPaint })) map.addLayer({ ...layer, source: ov.id } as Parameters<typeof map.addLayer>[0])
       } else if (ov.type === 'circle') {
         map.addLayer({
           id: `${ov.id}-circles`,
@@ -466,13 +475,19 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
       }
     }
 
-    // Attribution
-    const attrSize = Math.round(10 * scaleX)
+    // Whom to credit. 22 px are 1.9 mm on the paper; with the 10 px of before 2026-12-30
+    // nobody could read it.
+    const attrSize = Math.round(22 * scaleX)
     ctx.font = `${attrSize}px Arial, sans-serif`
     ctx.textAlign = 'right'
     ctx.textBaseline = 'bottom'
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
-    ctx.fillText(attribution, offscreen.width - 8 * scaleX, offscreen.height - 4 * scaleY)
+    const credits = [attribution, options.courseCredit].filter(Boolean).join(' · ')
+    const [creditX, creditY] = [offscreen.width - PRINT_EDGE_MARGIN_PX, offscreen.height - PRINT_EDGE_MARGIN_PX / 2]
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+    ctx.lineWidth = 5 * scaleX
+    ctx.strokeText(credits, creditX, creditY)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'
+    ctx.fillText(credits, creditX, creditY)
 
     const encoded = new Promise<Blob>((resolve, reject) => {
       offscreen.toBlob(b => {
@@ -483,7 +498,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // Making the PNG waits for the drawing, so a reset during it is known by its end.
     // `contextLost` comes first in the race: a loss wins over a finished (blank) PNG.
     const blob = await Promise.race([contextLost, encoded])
-    return { blob, warnings }
+    return { blob, warnings, isOtherMap: style !== options.style }
   } finally {
     map.remove()
     document.body.removeChild(container)

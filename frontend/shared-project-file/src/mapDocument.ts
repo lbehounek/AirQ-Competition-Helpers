@@ -1,5 +1,6 @@
 /** Between `corridors/session.json` of Photo Placement and `map.json`. */
 import { storedMapPicks, storedMapSession, type MapDocument } from './documents';
+import { declaresLegs, isDrawingOf } from './drawing';
 import type { ReadNotes } from './shapes';
 
 /** The file the original KML is written to on opening; the first of the two the map uses. */
@@ -23,7 +24,8 @@ export function mapDocumentFromSession(
   { picks, originalRoute }: { picks: unknown; originalRoute: MapDocument['originalRoute'] },
   notes: ReadNotes,
 ): MapDocument {
-  const map = storedMapSession.read(session, '', notes);
+  // The drawing of a course that was replaced since stays behind: the map ignores it, too.
+  const { drawing, ...map } = storedMapSession.read(session, '', notes);
   const byPhoto = new Map(picks === undefined
     ? []
     : storedMapPicks.read(picks, 'map-picks', notes).picks.map((pick) => [pick.photoId, pick]));
@@ -31,6 +33,7 @@ export function mapDocumentFromSession(
   return {
     ...map,
     ...(mapStyleId ? { mapStyleId } : {}),
+    ...(drawing && isDrawingOf(drawing, map.geojson) ? { drawing } : {}),
     markers: map.markers.map((marker) => {
       const { set: sheet, point, pointLabel } = (marker.photoId ? byPhoto.get(marker.photoId) : undefined) ?? {};
       return { ...marker, ...(sheet ? { sheet } : {}), ...(point !== undefined ? { point } : {}), ...(pointLabel ? { pointLabel } : {}) };
@@ -39,6 +42,20 @@ export function mapDocumentFromSession(
     handedOver: picks !== undefined,
   };
 }
+
+/**
+ * The version of the format for a file with this map. An app that knows only version 1
+ * computes the corridors anew from the course and guesses the legs from the shapes of the
+ * lines: it would print another course than the one that was drawn. And it would open the
+ * file without the draft and lose it with the next save. So both make it version 2, which
+ * such an app refuses with "update the app". Every other file stays one that it opens.
+ *
+ * Rules set for a course from a file do not make it version 2: such an app opens the file with
+ * the same course and drops the rules without a word. They only comment on the course and
+ * nothing printed depends on them, so that is better than not opening at all. The manual says it.
+ */
+export const formatVersionFor = (map: MapDocument | null): 1 | 2 =>
+  (map && (map.drawingDraft || declaresLegs(map.geojson)) ? 2 : 1);
 
 /** The document as the session of the new competition `competitionId`. */
 export function mapSessionFromDocument(document: MapDocument, { competitionId, now }: { competitionId: string; now: string }) {

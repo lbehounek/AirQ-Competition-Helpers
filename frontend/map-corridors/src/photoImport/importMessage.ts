@@ -2,7 +2,9 @@
 // not, by name and reason. The wording follows the editor's message
 // (photo-helper/src/components/PhotoImportMessage.tsx), so that the same photo is
 // refused with the same words in both apps.
+import type { ShellLocale } from '@airq/shared-shell/texts'
 import type { AppMessage } from '../components/MessageSnackbar'
+import { countedText } from '../utils/wording'
 import type { ChunkedImportResult } from './importPhotosInChunks'
 import type { ImportFailure, ImportFailureReason } from './types'
 
@@ -35,8 +37,18 @@ export function describeFailures(failed: readonly ImportFailure[], t: Translate)
   return [t('photo.import.notAdded', { count: failed.length }), ...parts].join(' ')
 }
 
+/**
+ * Where the new photos are: "5 fotek na mapě, 2 bez GPS". Only how many had come in did not
+ * say that some of them still wait for their place (2026-12-31).
+ */
+function whereTheyAre(photos: ChunkedImportResult['ok'], t: Translate, locale: ShellLocale): string {
+  const placed = photos.filter(({ exif }) => exif.capturedAt).length, others = photos.length - placed
+  if (placed === 0) return countedText(t, locale, 'photo.import.noGps', others)
+  return countedText(t, locale, 'photo.import.onMap', placed) + (others > 0 ? t('photo.import.andNoGps', { count: others }) : '')
+}
+
 /** The message after a whole batch. `total` is the number of files the user gave. */
-export function importMessage(result: ChunkedImportResult, total: number, t: Translate): AppMessage {
+export function importMessage(result: ChunkedImportResult, total: number, t: Translate, locale: ShellLocale): AppMessage {
   const dupCount = result.duplicates?.length ?? 0
   const dupSuffix = dupCount > 0 ? ` ${t('photo.import.duplicatesSkipped', { count: dupCount })}` : ''
   if (result.notSaved > 0) {
@@ -52,9 +64,7 @@ export function importMessage(result: ChunkedImportResult, total: number, t: Tra
   if (result.failed.length === 0) {
     return {
       severity: 'success',
-      text: (result.ok.length === 1
-        ? t('photo.import.successOne')
-        : t('photo.import.success', { count: result.ok.length })) + dupSuffix,
+      text: whereTheyAre(result.ok, t, locale) + dupSuffix,
     }
   }
   if (result.ok.length === 0) {

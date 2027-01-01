@@ -6,8 +6,8 @@ import { readMapToken } from '../config/mapToken'
 import { getMapboxAccessToken } from '../config/mapProviders'
 
 interface Props {
-  /** Stores everything; resolves false when that failed. */
-  onSave: () => Promise<boolean>
+  /** Stores everything and loads the page again; resolves only when the page stays. */
+  onReload: () => Promise<boolean>
   /** True while something runs that a reload would cut off, such as a photo import. */
   busy: boolean
 }
@@ -20,7 +20,7 @@ interface Props {
  * render. The page does not reload by itself, because the user may be in the middle
  * of something; until then the map on screen keeps working with the old token.
  */
-export function MapTokenNotice({ onSave, busy }: Props) {
+export function MapTokenNotice({ onReload, busy }: Props) {
   const { t } = useI18n()
   const [changed, setChanged] = useState(false)
   const [reloading, setReloading] = useState(false)
@@ -36,11 +36,11 @@ export function MapTokenNotice({ onSave, busy }: Props) {
     return () => { cancelled = true; stop?.() }
   }, [])
 
-  /** Save, then reload. When saving fails, stay; the save error is shown next to this. */
+  /** When the page stays, the button can be pressed again. A save error is shown next to this. */
   const reload = async () => {
     setReloading(true)
-    if (await onSave()) window.location.reload()
-    else setReloading(false)
+    await onReload()
+    setReloading(false)
   }
 
   if (!changed) return null

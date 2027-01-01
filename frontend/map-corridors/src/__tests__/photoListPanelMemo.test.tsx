@@ -250,7 +250,7 @@ describe('PhotoListPanel — row actions', () => {
     fireEvent.click(row.querySelector('.photo-row-rename')!)
     expect(row.getAttribute('draggable')).toBe('false')
 
-    // The only textbox on screen — the "Set 2 starts at" select is hidden
+    // The only textbox on screen — the "Sheet 2 starts at" select is hidden
     // because onSetBreakChange is not wired in these props.
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
     expect(row.getAttribute('draggable')).toBe('true')
@@ -363,21 +363,17 @@ describe('PhotoListPanel — thumbnail I/O gating', () => {
 })
 
 // 2026-12-28: on a phone the open list covered most of the map right after an import.
-describe('PhotoListPanel on a phone', () => {
-  const width = window.innerWidth
-  afterEach(() => { window.innerWidth = width })
-
-  it('starts folded and opens on request', () => {
-    window.innerWidth = 375
-    render(<PhotoListPanel {...makeProps()} />)
+// When it is open is decided by openWindow/usePhotoList.ts.
+describe('PhotoListPanel folded', () => {
+  it('says how many photos there are and asks to be opened', () => {
+    const onOpenChange = vi.fn()
+    const { rerender } = render(<PhotoListPanel {...makeProps()} isOpen={false} onOpenChange={onOpenChange} />)
     expect(screen.queryByText('a.jpg')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'photo.list.expand' }))
+    fireEvent.click(screen.getByTitle('photo.list.expand'))
+    expect(onOpenChange).toHaveBeenCalledWith(true)
+    rerender(<PhotoListPanel {...makeProps()} isOpen onOpenChange={onOpenChange} />)
     expect(screen.getByText('a.jpg')).toBeTruthy()
-  })
-
-  it('starts open on a computer', () => {
-    window.innerWidth = 1280
-    render(<PhotoListPanel {...makeProps()} />)
-    expect(screen.getByText('a.jpg')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('photo.list.collapse'))
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
 })

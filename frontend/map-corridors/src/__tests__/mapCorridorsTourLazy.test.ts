@@ -61,7 +61,8 @@ describe('mapCorridorsTour — lazy driver.js', () => {
     expect(state.driverEvaluated).toBe(true);
 
     const cfg = captured as Config;
-    expect(cfg.steps).toEqual(tour.buildTourSteps(t));
+    expect(cfg.steps).toEqual(tour.buildTourSteps(t, { isTouch: false, isOnScreen: () => false }));
+    expect(cfg.steps).toHaveLength(1);
     expect(cfg.nextBtnText).toBe('app.tour.next');
     expect(cfg.prevBtnText).toBe('app.tour.prev');
     expect(cfg.doneBtnText).toBe('app.tour.done');
@@ -103,7 +104,7 @@ describe('mapCorridorsTour — lazy driver.js', () => {
   it('keeps the public surface the App and existing tests rely on', async () => {
     const tour = await import('../onboarding/mapCorridorsTour');
 
-    expect(tour.ONBOARDING_KEY).toBe('airq.mapCorridors.onboarding.v2');
+    expect(tour.ONBOARDING_KEY).toBe('airq.mapCorridors.onboarding.v3');
     for (const fn of [
       tour.buildTourSteps,
       tour.startMapCorridorsTour,

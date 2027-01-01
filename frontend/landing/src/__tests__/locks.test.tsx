@@ -196,7 +196,7 @@ describe('deleting a competition that is open in another tab (STO-11, 2026-12-29
       </I18nProvider>,
     ))
     await show(['map', 'editor'])
-    expect(document.querySelector('[role="alert"]')!.textContent).toContain('(Umístění fotek, Foto editor)')
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('(Trať a fotky, Foto editor)')
     await show([])
     expect(document.querySelector('[role="alert"]')).toBeNull()
     await act(async () => root.unmount())

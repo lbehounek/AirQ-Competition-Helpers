@@ -37,10 +37,10 @@ const asText = (value) => (typeof value === 'string' && value.trim().length > 0 
 /** Return a string `Date` can parse, or `undefined`. */
 const asDate = (value) =>
   (typeof value === 'string' && !Number.isNaN(new Date(value).getTime()) ? value : undefined);
-/** `photos.length` of one persisted set, 0 for anything malformed. */
+/** Photos of one persisted set without its "no photo" cells, 0 for anything malformed. */
 const countPhotos = (set) => {
   const photos = asRecord(set)?.photos;
-  return Array.isArray(photos) ? photos.length : 0;
+  return Array.isArray(photos) ? photos.filter((photo) => !asRecord(photo)?.isPlaceholder).length : 0;
 };
 const isDiscipline = (value) => value === 'precision' || value === 'rally';
 
@@ -77,16 +77,19 @@ const isIntactIndex = (raw) =>
 const CORRIDORS_CONTENT_LISTS = ['markers', 'groundMarkers', 'noGpsPhotos'];
 
 /**
- * Is this the session Map Corridors creates by merely being opened: no route and
- * nothing placed? A missing field counts as empty, but a value of any unexpected
- * type counts as content, because it may be damaged work of the user.
+ * Is this the session Map Corridors creates by merely being opened: no route, no
+ * unfinished drawing of one and nothing placed? A missing field counts as empty,
+ * but a value of any unexpected type counts as content, because it may be damaged
+ * work of the user.
  */
 const isUntouchedCorridorsSession = (raw) => {
   const session = asRecord(raw);
   if (!session || Array.isArray(raw)) return false;
+  const isMissing = (value) => value === undefined || value === null;
   const isEmptyList = (value) =>
-    value === undefined || value === null || (Array.isArray(value) && value.length === 0);
-  return (session.geojson === undefined || session.geojson === null)
+    isMissing(value) || (Array.isArray(value) && value.length === 0);
+  return isMissing(session.geojson)
+    && isMissing(session.drawingDraft)
     && CORRIDORS_CONTENT_LISTS.every((key) => isEmptyList(session[key]));
 };
 

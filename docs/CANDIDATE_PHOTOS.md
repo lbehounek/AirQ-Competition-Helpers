@@ -30,7 +30,7 @@ printed.
 | Drop heuristic | Smart: `>= capacity → candidates`, `< capacity → slots` | No new prompt; today's small-drop UX preserved |
 | Reject state | 3-state: `pick` / `neutral` / `reject` | User asked for it. Rejects stay visible but greyed; filter to hide |
 | Compare view | Out of scope for v1 | User said deferrable |
-| Post-export cleanup | Offer to delete unused candidates after successful PDF | Storage hygiene |
+| Post-export cleanup | Offer to delete unused candidates after successful PDF. Replaced on 2026-12-31 by "Delete all" in the header of the tray | Storage hygiene |
 | Pool scope | Global per session (not per mode) | Simpler; mode-switching while culling is rare. v2 can split if needed |
 | PR strategy | Single feature PR, draft | User asked |
 
@@ -98,8 +98,9 @@ All three extend to handle `session.candidates` the same way. The candidate
 photos use the same `photos/` directory in the competition folder — photo IDs
 are unique across slots and candidates, so there's no collision.
 
-`calculatePhotoCount` is **unchanged** — competition metadata's `photoCount`
-is the *slot* count (what the user sees as "ready to print"). Candidate count
+The `photoCount` of the list of competitions is the *slot* count (what the user sees as
+"ready to print") without "no photo" cells (since 2026-12-31): `countPhotosOnSheets` in
+`competitions/src/indexStore.ts`, repeated in `desktop/lib/competitionsIndex.js`. Candidate count
 is shown separately in the tray header.
 
 ---
@@ -110,6 +111,19 @@ is shown separately in the tray header.
 
 Above Set 1 in `AppApi.tsx`. Hidden when `candidates.photos.length === 0` so
 existing UX is untouched for users who don't use the feature.
+
+**On screen the tray is called "Nezařazené fotky" / "Unplaced photos"** and the sheets "List 1/2" /
+"Sheet 1/2" for both kinds of photos (since 2026-12-31; before "Kandidáti", "Sada" and
+"Stránka"). In the code, the stored files and this document they stay `candidates`, `set1` and
+`set2`. It is not the "Neutrální" of the map: such a photo was not chosen and never gets here.
+
+**Since 2026-12-31:** the X on a sheet returns a photo here with its edits; only the bin here
+deletes, and undo brings the photo back. "Delete all" in the header (`DeleteAllCandidates.tsx`)
+asks once, with the count and how many of the photos wait for the other kind of sheets, and is
+one step for undo. "Place on sheets" (`utils/placeFromTray.ts`) fills the
+free cells of the sheets on screen by the time the photos were taken (`utils/captureTime.ts`),
+otherwise by name. Nothing is placed by itself after an upload. In a window of at least
+900 x 700 the tray stays in sight while the sheets scroll, so a photo can be dragged to any row.
 
 ```
 ┌─ Candidates (23 total) ──────────────────────────────────── [collapse] ┐
@@ -146,8 +160,8 @@ existing UX is untouched for users who don't use the feature.
   photo has no bytes at all (placeholder / lost file).
 - Small flag badge: `★` (yellow), no badge (neutral), `✗` (red)
 - Click → opens the same `PhotoEditorApi` modal as slot photos
-- Right-click / long-press → context menu (Pick / Neutral / Reject / Delete / Send to Set 1 / Send to Set 2)
-- Draggable → drag source for slot promotion
+- Buttons under it: to sheet 1, to sheet 2, to the other kind, delete
+- Draggable, alone or with the other selected photos
 
 ### Filter
 
@@ -177,20 +191,38 @@ place; otherwise defer.
 `dataTransfer` payload encodes source via a `kind` field:
 
 ```
-text/plain  = JSON.stringify({ kind: 'slot', setKey, index, photoId })
-              or { kind: 'tray', photoId }
+application/x-airq-photo = JSON.stringify({ kind: 'slot', setKey, index, photoId, photoIds? })
+                           or { kind: 'tray', photoId, photoIds? }
 ```
+
+`photoIds` are several selected photos dragged by one of them. What a drop does and the hint shown
+before it come from one function, `planDrop` in `utils/sheetDrop.ts`; the moves themselves are pure
+functions in `utils/movePhotos.ts`.
 
 | Source | Target | Effect |
 |---|---|---|
-| Tray thumb | Empty slot | Promote: insert at slot index, shift others; clear flag |
-| Tray thumb | Occupied slot | **Swap**: target slot's photo goes back to tray as a pick; tray photo takes the slot, flag cleared |
-| Buttons "Send to Set 1/2", "Send to TP photos" | A sheet with room | The first free cell |
-| The same buttons | A full sheet | **Nothing moves**, a message says that the sheet is full (see below) |
-| Slot photo | Tray (any drop within tray container) | Demote: photo enters tray as a pick (category of the sheet for map photos, and `keptOff`) |
-| Slot photo | Slot (same set) | Existing reorder behavior, unchanged |
-| Slot photo | Slot (other set, rally-track) | Out of scope — two-step (slot → tray → slot) |
-| Tray thumb | Tray | No-op in v1 (manual sort deferred) |
+| One photo, from anywhere | The **middle** of a photo | **Swap**, also between the two sheets. A photo replaced by an unplaced one becomes unplaced itself; a "no photo" cell only disappears |
+| One photo | The **edge** (28 %) of a photo | Gets in before or after it. On a full sheet, or where it would not move, the edge swaps too |
+| Several photos | Left or right half of a photo | Get in before or after it, together; when not all fit, nothing happens and the hint says so |
+| Anything | A free cell | To the end of the sheet |
+| Slot photos | Tray (any drop within tray container) | Off the sheet (category of the sheet for map photos, and `keptOff`) |
+| Buttons to a sheet or to the other kind | Sheets with room | The first free cells, as many as fit |
+| The same buttons | Full sheets | **Nothing moves**, a message says so. When the photo is on the sheets of the other kind already, it says that instead |
+
+### Selecting several photos (2026-12-31)
+
+Ctrl/Cmd + click, Shift + click for a range, the circle in the corner of a photo, "Select" in the
+header of the tray for touch, Ctrl+Space and Shift+arrows by the keyboard. The tools
+(`SelectionBar`) are at the bottom: to a sheet, off the sheets, to the other kind, swap two, delete
+unplaced ones. Each is one edit, so one step for undo. `utils/photoSelection.ts` is the pure part,
+`hooks/usePhotoSelection.ts` the state and `hooks/usePlacement.ts` the tools. A long press does
+**not** select: on tablets it is how the browser begins to drag.
+
+**Letters of the map after a swap:** without letters from the map labels follow the places. A
+letter from the map belongs to its photo and goes with it, so a swap changes neither the map nor
+the answer sheet printed there. Across sheets it counts as a decision of the user
+(`settlePlacement`), as two moves by hand did: the split on the map does not move the photos back
+until it changes for them.
 
 ### Adding files
 
@@ -217,8 +249,8 @@ in `desktop/lib/photoFiles.js` (it cannot import TypeScript), a test keeps the t
 JPG or PNG, up to 20 MB, not empty, and the picture must decode. A photo with a nonstandard
 or missing type is recognised by its content. HEIC is refused with a hint how to get a JPG.
 
-**The message** (`PhotoImportMessage`) says where the photos went ("9 na archu,
-3 v Kandidátech") and names every refused file with the reason, at most five names per
+**The message** (`PhotoImportMessage`) says where the photos went ("9 na listu,
+3 mezi nezařazenými") and names every refused file with the reason, at most five names per
 reason and then a count. It stays until closed when something was refused. Nothing is
 shown when everything went where it was aimed. No zone may filter files on its own
 (`accept` or `maxFiles` of react-dropzone): what a zone filters out never reaches the
@@ -343,13 +375,9 @@ Candidates can return it with its crop and adjustments.
   there without a word, and the photo before it was printed as FP. A photo deleted in
   Candidates was removed as what the map says it is, except when it had been taken off a
   sheet of the kind on screen: that is the same decision in two steps.
-- **The clean-up after a PDF leaves the photos of the other kind alone** (`unusedAfterPdf`,
-  2026-12-30). A turning point waiting in Candidates is not unused after the track PDF, its
-  own PDF is still to come. The offer used to count it, and the deletion was remembered as a
-  decision about the turning points: no message, no question, and the photo before it was
-  printed as FP. Whether a photo is of the other kind is asked again after the click,
-  because a sync may have changed it while the question was open. Deleting such a photo in
-  Candidates one by one is still the user's decision.
+- **A photo of the other kind is not mentioned before a PDF** (`trayWithoutOtherKind`): a
+  turning point waiting in Candidates is not missing in the track PDF, its own PDF is still
+  to come.
 - The sync itself takes photos out of Candidates by `dropUnsentCandidate`, which is not
   a removal by the user.
 
@@ -566,8 +594,8 @@ photo; the grid, the edit dialog and the PDF only show its result.
 
 **What the export button does, in this order** (`handleGeneratePDF` in `AppApi.tsx`).
 Everything after step 1 looks at the session as it is AFTER the sync, never at the
-one on screen when the button was clicked. Each kind of sheet gets at most two
-questions, one after the other.
+one on screen when the button was clicked. There is one question at most, with everything
+in it (`PdfCheckDialog`, 2026-12-31); until then up to two dialogs followed each other.
 
 1. Read `map-picks.json` once more (`useMapPicksSync`). If another tab took the competition
    over meanwhile, stop: this page shows only that (`docs/PERSISTENCE.md`).
@@ -577,14 +605,45 @@ questions, one after the other.
    refuses when the user himself changed the sheets while the map was being read, also by
    photos added before and placed only now. With letters from the map the order of its
    photos is free; the letters of photos added in the editor are compared.
-4. Turning-point sheets: ask when a photo that the map marks as a turning point is
-   not on them, or one it does not mark is, see "Turning points that do not fit are announced".
-5. Track sheets: ask when a track photo of the map is on no track sheet, see "Track photos
-   that are on no sheet are announced too".
-6. Ask about the labels (`utils/findLabelProblems.ts`), see below.
+4. Put the check together (`utils/checkBeforePdf.ts`) and ask once if it found anything that
+   the user has not agreed to.
+   - Turning-point sheets: a photo that the map marks as a turning point is
+     not on them, or one it does not mark is, see "Turning points that do not fit are announced".
+   - Track sheets: a track photo of the map is on no track sheet, see "Track photos
+     that are on no sheet are announced too".
+   - Labels (`utils/findLabelProblems.ts`), see below.
+   - Notes: other photos left in the tray, except rejected ones, those the user took off a
+     sheet of this kind and those meant for the other kind; empty cells on the first sheet
+     although the second has photos added in the editor (when the map split them, the gap is
+     its decision); "TPX" in the title of a sheet that is printed.
 
-"Export anyway" starts again from step 1 and passes only if the list the user agreed
-to is still the same. If the file cannot be read, the PDF is made and a warning says so.
+"Create anyway" starts again from step 1 and passes only if nothing has been added to what
+the user agreed to (`keysOfCheck`, `needsAnswer`). An agreement is forgotten as soon as the
+thing is gone (`useAgreedNotes`), so an undo that brings it back makes the PDF ask again. The labels count as a whole: another list
+asks again. The notes may be on purpose, so the agreement to them holds until the page is
+loaded again or they change; everything else is asked before each PDF. The question closes by
+itself when a sync has solved it. If the file cannot be read, the PDF is made and the message
+about it says so.
+
+**Two kinds, three PDFs** (2026-12-31): with photos of both kinds the button (`toolbar/PdfTools`)
+opens a menu: everything, track photos, turning points, each with its number of sheets. With one
+kind it prints at once.
+
+- A single PDF of the kind that is not on screen switches the mode first and exports once the
+  sheets are shown, so that the check speaks about what the user sees.
+- The PDF with everything (`utils/exportSheets.ts`) leaves the screen alone. Steps 2 to 4 run for
+  both kinds, each on the session as if its sheets were shown (`sessionShowing`). A refusal or
+  changes from the map switch to the sheets they are about. The question groups its findings by
+  kind and lists the leftovers in the tray once; "Add them" goes to the kind with a finding,
+  the one on screen first (`whereToFix`).
+- Its pages are the pages of the two single PDFs, track photos first. Nothing is stored until all
+  are rendered, so a failure in the second half leaves no half PDF.
+
+**Margin** (2026-12-31): 5 mm on all sides (`utils/pdfMargin.ts`), because common printers cannot
+print to the edge and cut the photos. The page is laid out on the whole paper as before and then
+made smaller as one picture, so proportions and crops do not change. The scale comes from the
+whole grid, also its empty cells: both sheets of a competition have photos of one size. A title
+longer than the page is made smaller; it used to run over the edges.
 
 **Check of the labels, turning points** (2026-12-30): a photo printed with another label
 than its name on the map asks for (`TP4` printed as TP5). Labels go by the place, so a
@@ -609,17 +668,10 @@ the map without a letter the answer sheet has a line for. A dialog lists them an
 offers to go back or to export anyway. Photos added in the editor are not
 reported: they were never on the map, so nobody expects them in the answer sheet.
 
-Post-export, if the export succeeds and the tray is non-empty:
-
-```
-Dialog: "Delete N unused candidate photos?"
-Body:   "You have N candidate photos that aren't in the final set.
-         Removing them frees ~NN MB and keeps storage tidy."
-Buttons: [Keep candidates]  [Delete N candidates]
-```
-
-Estimate ~3 MB per photo. Dialog dismisses if the user closes the PDF preview without
-acting.
+**After the export** the message under the bar says the name of the file. The offer to
+delete unused candidates that used to come here was removed on 2026-12-31: it was the only
+thing said after an export, with a red main button, and nothing said that the PDF was ready.
+Candidates are deleted one by one or all at once in the tray, or with the whole competition.
 
 ---
 
@@ -650,7 +702,7 @@ acting.
 4. Hook surface: `usePhotoSessionOPFS` mirror (legacy path parity)
 5. `CandidateTray` component
 6. `PhotoGridApi` drop-target accepts `kind=tray`; tray accepts `kind=slot`
-7. `AppApi` mounts tray, wires actions, post-export cleanup dialog
+7. `AppApi` mounts tray, wires actions, post-export cleanup dialog (gone since 2026-12-31)
 8. Locales (en + cs with diacritics)
 9. Unit tests (smart-drop, state transitions, persistence roundtrip)
 
@@ -671,9 +723,9 @@ Single PR, single squash on merge.
 1. Drop 30 photos on empty session → all in tray, slots empty.
 2. Drag 5 tray thumbs into set1 → labels A–E appear.
 3. Drag a slot photo back to tray → label disappears; tray badge shows `★`.
-4. Drag a tray thumb onto an occupied slot → swap; old slot photo back in tray.
+4. Drag a tray thumb onto the middle of an occupied slot → swap; old slot photo back in tray. Onto its edge → it gets in between.
 5. Flag a tray photo as reject → greyed, badge `✗`. Toggle "Hide rejects" → vanishes.
-6. Export PDF → only slot photos appear. Dialog offers to delete N candidates.
+6. Export PDF → only slot photos appear. "Delete all" in the tray asks with the count, and undo brings the photos back.
 7. Switch mode track ↔ turningpoint → candidates unchanged; slots swap as today.
 8. Refresh page → tray repopulates from OPFS with flags + canvasState intact.
 

@@ -18,7 +18,7 @@ vi.mock('../map/MapProviderView', () => ({
     },
     ref,
   ): ReactNode {
-    useImperativeHandle(ref, () => ({ getCenter: () => ({ lng: 14, lat: 50 }) }))
+    useImperativeHandle(ref, () => ({ getCenter: () => ({ lng: 14, lat: 50 }), fillRoom: () => {} }))
     return provisionalPlacement
       ? createElement('button', { onClick: () => onProvisionalCommit?.('pick-track') }, 'commit')
       : null

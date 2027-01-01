@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GeoJSON } from 'geojson'
 import type { Discipline } from '@airq/shared-discipline'
+import type { CourseDrawing } from '@airq/shared-route-network'
 import {
-  type ComputedRoute, dropNoGpsPhotosWithMarkers, type GroundMarker, type NoGpsPhoto, type PhotoFlag,
-  type PhotoMarker, sanitizeGroundMarkers, sanitizeNoGpsPhotos, sanitizePhotoMarkers,
+  type ComputedRoute, dropNoGpsPhotosWithMarkers, type GroundMarker, type NoGpsPhoto, noGpsPhotoDisplayName, type PhotoFlag,
+  type PhotoMarker, photoMarkerDisplayName, sanitizeGroundMarkers, sanitizeNoGpsPhotos, sanitizePhotoMarkers,
 } from '@airq/shared-route-core'
 import { isWindowsApp } from '@airq/shared-platform'
 import {
@@ -17,6 +18,7 @@ import {
 import { discardPendingMapPicks } from '../handoff/mapPicksWriter'
 import { DAMAGED_MAP_SESSION_PREFIX } from '@airq/shared-handoff'
 import { readEditorHolding, type EditorHoldingAnswer } from '../session/editorHolding'
+import { drawingOfCourse, isBlankDrawing, isDraftOutdated, restoreDrawings, withDrawings } from './drawingFields'
 import { useSerialQueue } from './useSerialQueue'
 
 /**
@@ -190,12 +192,16 @@ export type CorridorsSession = {
    * set1↔set2 break (e.g. "TP4"; rally only, ignored by precision/single-set).
    * Picks whose position along the route is at/after this TP export
    * `set: 'set2'`, the rest `set: 'set1'`. Absent/`null` = no break → the editor
-   * uses its default set1→set2→tray fill. Set from the panel's "Set 2 starts at"
+   * uses its default set1→set2→tray fill. Set from the panel's "Sheet 2 starts at"
    * selector. A stale name (route reloaded without that TP) is ignored
    * gracefully (partition yields no split).
    * See docs/photo-map-culling/set-split-suggestion-plan.md.
    */
   setBreakWaypointName?: string | null
+  /** What the current course was drawn from. A course from a file has one only once rules were set for it (`isReadFromCourse`); see drawingFields.ts. */
+  drawing?: CourseDrawing | null
+  /** A drawing that is not applied yet, saved while the user draws. */
+  drawingDraft?: CourseDrawing | null
 }
 
 /**
@@ -250,6 +256,83 @@ export function computeRenamedPhoto(
     ? noGpsPhotos
     : noGpsPhotos.map((p, i) => (i === noGpsIdx ? { ...p, displayName: nextDisplayName } : p))
   return { markers: nextMarkers, noGpsPhotos: nextNoGps }
+}
+
+/**
+ * New names for several photos: the name each one is expected to have, and the one it gets.
+ * Names as the user sees them, so the camera file name for a photo nobody renamed.
+ */
+export type PhotoRenames = Readonly<Record<string, { readonly from: string; readonly to: string }>>
+
+/**
+ * Pure transform behind the renaming that goes with a changed course ("tp4" is "tp5" now).
+ * A photo is renamed only while its name still equals `from`: one that was deleted or renamed
+ * since the user agreed stays as it is. Each photo is looked up by its id, so names that
+ * change places among photos do not get in each other's way.
+ *
+ * `applied` holds what was really renamed; only that may be taken back later. Otherwise a
+ * photo the user himself had called "tp5" would become "tp4" by an undo (`reverseRenames`).
+ */
+export function applyPhotoRenames(
+  session: Pick<CorridorsSession, 'markers' | 'noGpsPhotos'>,
+  renames: PhotoRenames,
+): { markers: readonly PhotoMarker[]; noGpsPhotos: readonly NoGpsPhoto[]; applied: PhotoRenames } {
+  let photos = { markers: session.markers, noGpsPhotos: session.noGpsPhotos || [] }
+  const nameOf = (photoId: string): string | undefined => {
+    const marker = photos.markers.find(m => m.photoId === photoId)
+    if (marker) return photoMarkerDisplayName(marker)
+    const waiting = photos.noGpsPhotos.find(p => p.photoId === photoId)
+    return waiting && noGpsPhotoDisplayName(waiting)
+  }
+  const applied = Object.entries(renames).flatMap(([photoId, { from, to }]) => {
+    const renamed = nameOf(photoId) === from ? computeRenamedPhoto(photos, photoId, to) : null
+    if (!renamed) return []
+    photos = renamed
+    // Not `to` itself, which may have been trimmed: the way back compares with this one.
+    return [[photoId, { from, to: nameOf(photoId) ?? to }] as const]
+  })
+  return { ...photos, applied: Object.fromEntries(applied) }
+}
+
+/** The patch that takes `applied` back. */
+export const reverseRenames = (applied: PhotoRenames): PhotoRenames =>
+  Object.fromEntries(Object.entries(applied).map(([photoId, { from, to }]) => [photoId, { from: to, to: from }]))
+
+/** What is stored together with a new course, in the same write; see `commitRoute`. */
+export interface RouteExtras {
+  /**
+   * What the course was drawn from. Stored with the checksum of the new course. Left out or
+   * null for a course that was not drawn: the drawing of the replaced one never stays.
+   */
+  drawing?: CourseDrawing | null
+  /**
+   * The draft from now on, null for none. Only while it still is `from`, the very object: a
+   * step the user made meanwhile is stored as another one, and that one stays. Left out, the
+   * stored draft stays as well.
+   */
+  draft?: { readonly from: CourseDrawing | null; readonly to: CourseDrawing | null }
+  /**
+   * Another start of set 2. Like the names, only while it still is `from`: the user may
+   * have chosen another one meanwhile.
+   */
+  split?: { readonly from: string | null; readonly to: string | null }
+  renames?: PhotoRenames
+  /** Called once with the photos that were really renamed, for `reverseRenames`. Not for `rejected`. */
+  onRenamed?: (applied: PhotoRenames) => void
+}
+
+/**
+ * Everything that a new course replaces, to be able to go back (`getRouteSnapshot`). The
+ * photos are not in it on purpose: what the user does with them meanwhile has to stay.
+ */
+export interface RouteSnapshot {
+  route: ComputedRoute
+  originalKml: string | null
+  /** The course has a KML that cannot be read. After going back it counts as one without. */
+  originalKmlLost: boolean
+  drawing: CourseDrawing | null
+  draft: CourseDrawing | null
+  setBreakWaypointName: string | null
 }
 
 /**
@@ -314,7 +397,7 @@ function restoreSession(id: string, asRec: Record<string, unknown>): CorridorsSe
   // Logic extracted to `resolveMapStyleIdFromPersisted` for unit tests.
   const mapStyleId = resolveMapStyleIdFromPersisted(asRec, defaultSession(id).mapStyleId)
   const noGpsTrayOpen = resolveNoGpsTrayOpen(asRec, defaultSession(id).noGpsTrayOpen)
-  return {
+  return withDrawings({
     ...defaultSession(id),
     ...(asRec as Partial<CorridorsSession>),
     mapStyleId,
@@ -325,7 +408,7 @@ function restoreSession(id: string, asRec: Record<string, unknown>): CorridorsSe
     noGpsTrayOpen,
     setBreakWaypointName: resolveSetBreakWaypointName(asRec),
     originalKmlFile: resolveOriginalKmlFile(asRec),
-  }
+  }, restoreDrawings(asRec))
 }
 
 /** Is `value` something a session can be restored from? */
@@ -359,7 +442,9 @@ const defaultSession = (id: string): CorridorsSession => ({
   version: 1,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
-  mapStyleId: 'mapbox-streets',
+  // The map with the most Czech names. Without its key another one is drawn, and this
+  // stays stored (`useMapStyle`).
+  mapStyleId: 'mapy-basic',
   discipline: 'rally',
   use1NmAfterSp: false,
   geojson: null,
@@ -1055,10 +1140,15 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
    *
    * Call it only with a route that has already been parsed and built; calls must
    * not overlap (`useRouteImport` queues them).
+   *
+   * `extras` go into the same write, so the course, its drawing, the split into sets and
+   * the names of photos are stored together or not at all. They are applied to the photos
+   * there are at that moment: no list of photos is ever taken from the caller.
    */
   const commitRoute = useCallback(async (
     computed: ComputedRoute,
     originalKml: string | null,
+    { drawing, draft, split, renames = {}, onRenamed }: RouteExtras = {},
   ): Promise<CommitRouteOutcome> => {
     if (!sessionRef.current) return 'rejected'
     const storage = storageRef.current
@@ -1082,13 +1172,25 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     // another competition may have been opened.
     const current = sessionRef.current
     if (!current || sessionDirRef.current !== dir) return 'rejected'
-    const saved = await persistSession({
+    const { markers, noGpsPhotos, applied } = applyPhotoRenames(current, renames)
+    const stillSplit = split !== undefined && (current.setBreakWaypointName ?? null) === split.from
+    const stillDraft = draft !== undefined && (current.drawingDraft ?? null) === draft.from
+    const saving = persistSession(withDrawings({
       ...current,
       ...computed,
       originalKmlFile,
+      markers,
+      noGpsPhotos,
+      ...(stillSplit ? { setBreakWaypointName: split.to } : {}),
       version: current.version + 1,
       updatedAt: new Date().toISOString(),
-    })
+    }, {
+      drawing: drawingOfCourse(drawing, computed.geojson),
+      drawingDraft: stillDraft ? draft.to : current.drawingDraft,
+    }))
+    // Now and not after the write: the names are already changed on the map.
+    onRenamed?.(applied)
+    const saved = await saving
     return saved ? 'saved' : 'not-saved'
   }, [persistSession])
 
@@ -1109,6 +1211,69 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     if (file === undefined && text === '') return { text: null, expected: false }
     return { text: typeof text === 'string' && text !== '' ? text : null, expected: true }
   }, [])
+
+  /**
+   * The course as it is now, with all that `commitRoute` replaces. Null without a session.
+   * Call it in the same queue as `commitRoute`: that one writes the files of the KML in turns.
+   */
+  const getRouteSnapshot = useCallback(async (): Promise<RouteSnapshot | null> => {
+    const { text, expected } = await loadOriginalKml()
+    // Read after the wait: a step in the drawing or another start of set 2 made during it would
+    // be missing after going back. The course itself cannot change meanwhile, see the queue.
+    const current = sessionRef.current
+    if (!current) return null
+    const { geojson, leftSegments, rightSegments, gates, points, exactPoints } = current
+    return {
+      route: { geojson, leftSegments, rightSegments, gates, points, exactPoints },
+      originalKml: text,
+      originalKmlLost: expected && text === null,
+      drawing: current.drawing ?? null,
+      draft: current.drawingDraft ?? null,
+      setBreakWaypointName: current.setBreakWaypointName ?? null,
+    }
+  }, [loadOriginalKml])
+
+  /**
+   * Store the unfinished drawing, or remove it with null. The course stays as it is. Resolves
+   * whether it is stored, also for a draft that did not change but could not be saved before.
+   */
+  const saveDrawingDraft = useCallback(async (draft: CourseDrawing | null): Promise<boolean> => {
+    const current = sessionRef.current
+    if (!current) return false
+    const drawingDraft = draft && !isBlankDrawing(draft) ? draft : null
+    if ((current.drawingDraft ?? null) === drawingDraft) return flushSession()
+    return persistSession(withDrawings({
+      ...current,
+      version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+    }, { drawing: current.drawing, drawingDraft }))
+  }, [flushSession, persistSession])
+
+  /**
+   * Store what the current course was drawn from, with `drawingDraft` as the unfinished drawing
+   * (null for none). For new rules of a course that stays exactly as it is. Nothing else is
+   * written: going through `commitRoute` meant reading the original KML and storing it again,
+   * and one failed read took the file away for good (2026-12-31). Resolves whether it is
+   * stored; if not, it stays owed like any other edit.
+   */
+  const saveDrawing = useCallback(async (drawing: CourseDrawing, drawingDraft: CourseDrawing | null): Promise<boolean> => {
+    const current = sessionRef.current
+    if (!current) return false
+    return persistSession(withDrawings({
+      ...current,
+      version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+    }, { drawing: drawingOfCourse(drawing, current.geojson), drawingDraft }))
+  }, [persistSession])
+
+  // Kept, because it reads the whole course: the session changes with every edit of a photo,
+  // and the draft with every edit of the drawing. Undefined without a draft.
+  const draftBegunWith = session?.drawingDraft?.course
+  const geojson = session?.geojson
+  const draftIsOutdated = useMemo(
+    () => draftBegunWith !== undefined && isDraftOutdated(draftBegunWith, geojson),
+    [draftBegunWith, geojson],
+  )
 
   const setComputedData = useCallback(async (payload: ComputedRoute) => {
     const current = sessionRef.current
@@ -1151,6 +1316,11 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     setComputedData,
     commitRoute,
     loadOriginalKml,
+    getRouteSnapshot,
+    saveDrawing,
+    saveDrawingDraft,
+    /** The course was changed since the draft was begun; say so before going on with it. */
+    draftIsOutdated,
     // loading and saving
     retryLoad,
     flushSession,

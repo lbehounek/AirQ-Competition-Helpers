@@ -88,8 +88,17 @@ What follows from it:
   is left out of `session.json` and returned in `unsavedPhotos`; the next save
   tries it again.
 - **Files are deleted last.** The hook deletes the file of a removed photo only
-  after the `session.json` without it is on disk. `deletePhotosByIds` leaves the file of
+  after the `session.json` without it is on disk, so after the save of the newest state only:
+  one that ends late may have written an older list of photos. `deletePhotosByIds` leaves the file of
   a `pm-` photo alone while the map still has it (`services/mapPhotoFiles.ts`).
+- **A file waits for undo** (2026-12-31, `utils/removedPhotoFiles.ts`). The ids of removed
+  photos stand in `session.unusedPhotoFiles`, written in the same file as the removal. The
+  file goes once no session in the undo history has the photo. The history lives in the page
+  only, so after a reload or a crash the next start deletes the listed files. A photo
+  is therefore always either in its place or in that list, and at worst a file is left over
+  until the next start. Only listed files are deleted, never "all files nobody knows": the map
+  may just be adding one. The map asks the same list before it deletes a photo file
+  (`editorMayRestore`).
 - **The index leaves the hot path.** The editor reports only `photoCount`, through
   `services/competitionsList.ts`; the owner of the list adds `lastModified`. The name
   belongs to the start page: the editor would put an old one back after a rename. The
@@ -102,6 +111,42 @@ What follows from it:
   then applies the owed index patches. Per-entry isolation: one failure never
   blocks the others, a `NotFoundError` (directory gone) drops that payload for
   good, and the first error is rethrown at the end.
+
+### Undo and redo (2026-12-31)
+
+`utils/sessionHistory.ts` (pure) and `hooks/useSessionHistory.ts`. An edit of the user goes
+through `updateCurrentCompetition(updater, { step })`; the step keeps the session from before,
+which shares all unchanged photos. Edits of one photo by the same control within 1 s are one
+step. Undo is itself an edit of the live session: it is published and saved like any other.
+
+**An update without a `step` is a change from outside** (the map). When it touches a photo, it
+empties the history: an older state would undo a newer decision made on the map, and the next
+sync would do it again. When it only notes something, the note goes into every step. Another
+tab cannot interfere, because a competition is open in one tab (below).
+
+A map photo that undo takes off a sheet is marked as one that was placed (`withPlacedMarked`).
+A photo that only waits goes away when the map lets it go, one that was placed stays, and the
+photo of an older state looks as if it had only waited.
+
+**The stored session may be behind the screen** (2027-01-01). The map decides by the *stored*
+session (`whereEditorHolds`). A photo it sent after `session.json` stopped being writable (a full
+storage) is on a sheet only on screen; deleted on the map in another tab, it lost its only file.
+So from every edit until the save that includes it has succeeded, the editor holds a shared Web
+Lock, `airq-unsaved-<id>` (`useUnsavedSign`, `shared-storage/src/unsavedEdits.ts`). While anybody
+holds it, `readEditorHolding` of the map answers `unknown`: the photo is deleted from the map, its
+file stays and the question says that the editor could not be asked.
+
+- Nobody waits for that lock, the map only looks whether it is held. It cannot block the map, the
+  start page, a deletion or a second tab of the editor.
+- It is released when saving works again, when the editor leaves the screen (the competition was
+  given up to another tab or deleted), and by the browser when the tab is closed or crashes.
+- The price of `unknown` is at worst a file that nobody needs.
+- Without Web Locks (Safari before 15.4) there is no sign and the limit remains. The Windows app
+  needs none: it has one window, so the map and the editor are never open at once.
+
+`__tests__/undoModel.test.tsx` does random work with undo, the map, overlapping saves, a full
+storage and pages that end in the middle, and checks that no photo or file is lost. After a
+change here run more of it: `UNDO_MODEL="1-200x80" pnpm vitest run src/__tests__/undoModel.test.tsx`.
 
 ### Invariants a change must not break
 
@@ -343,6 +388,39 @@ the session of the map, rally.
   the source, never the export. `loadOriginalKml` tells a lost base from a route that never
   had one (`null`, or an empty text in a session from an older version), and the export
   warns about the former.
+- **A drawn course has two fields of its own.** `drawing` is what the current course was drawn
+  from: points, legs with what each goes along, and the rules it is checked against.
+  `drawingDraft` is a drawing that was not used yet; it is stored with every change, and also
+  while there is no course at all. Both name the course they belong to by a checksum of
+  `geojson` (`course`; null for the first course). A `drawing` of another course is ignored, so
+  an older version of the app that replaces the course leaves nothing misleading behind. A
+  damaged field is dropped and the course stays (`shared-project-file/src/drawing.ts`).
+- **A course changes in one place,** `routeImport/useCourseChange.ts`, whether it comes from a
+  file, from the drawing or back. Preparing and storing run in a queue; the question to the
+  user does not, because another tab taking the competition over waits for that queue. After
+  the answer the change is prepared and compared again, and asked about again when it would
+  say something else. `commitRoute` stores the course, the KML it is exported from, both
+  drawings, the start of set 2 and the new photo names in one write of the session.
+- **What the user does during a change stays.** The drawing takes no step while its course is
+  being used or the page is about to load anew (`DrawingStore.hold`). `commitRoute` replaces
+  the draft and the start of set 2 only while they still are the ones the change began with;
+  steps stored after the drawing that is used stay as a draft of the new course.
+- **New rules alone** store only `drawing` and `drawingDraft` (`saveDrawing`). The course and
+  its original KML are neither read nor written, so an unreadable file cannot get lost.
+- **Choosing the way a leg has already** changes only the mark `chosen` of the leg. It is stored
+  the same way and at once, without a draft: there is no unfinished change to remind of. For a
+  leg of a file nothing is stored, because no suggestion replaces it.
+- **A `drawing` does not mean a drawn course:** one from a file gets it with its first rules.
+  `isReadFromCourse` tells the two apart, and only a drawn one is announced as lost.
+- **Rules outlive the course:** a file loaded over a course with rules keeps them (`drawingOfFile`),
+  so the check is not switched off without a word.
+- **The start of set 2 is a name,** so it is mapped to the new name of its point, under precision
+  as well, where nothing shows it. A name that says no point of the replaced course is dropped:
+  the new course may have such a point, and set 2 would start there by itself.
+- **Going back is held in memory** until the page closes. It restores the same fields and
+  leaves alone what the user has changed since: photos, renamed photos, a new start of set 2.
+- **The editor's files are only read.** Its sheet titles are compared with the changed course
+  (`session/editorTitles.ts`) and reported, never rewritten.
 - **Photo imports are recorded every 20 photos** (`importPhotosInChunks`), so an
   interrupted import leaves at most one chunk of unreferenced photo files.
 - **Leaving** through Home or the editor button also runs `saveEverything`, and asks
@@ -354,6 +432,15 @@ the session of the map, rally.
   longer comes. The desktop menu shortcuts have only this last, best-effort step.
   In a browser, `beforeunload` asks while something is unsaved; not on desktop, where
   Electron would silently refuse to close the window.
+- **Loading the page anew after an update** (`session/useReload.ts`) stores the same as leaving
+  and waits for running imports, from the photo map and from the drawing alike. When
+  something cannot be stored, the page stays and says so. The same when the page is still there
+  after 15 s, because the user has stopped the loading in the browser.
+- **Files that come during such a wait** are taken in, and the wait goes on until no import runs
+  at all (`session/useFinishWork.ts`). A question about the course stays open and says what
+  waits for the answer; only the hand-over to another tab closes it, because that tab covers it.
+  Once everything is stored and the next page is loading, new files are refused with a message
+  (`session/useGoingAway.ts`).
 
 ---
 

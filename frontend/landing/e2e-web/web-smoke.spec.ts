@@ -56,14 +56,14 @@ async function watch(page: Page, baseURL: string): Promise<Watch> {
       seen.lostReports++
       return route.abort('addressunreachable')
     }
-    if (/\/tile\//.test(url)) seen.tiles.push(url)
+    if (/\/(tile|maptiles)\//.test(url)) seen.tiles.push(url)
     await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: BLANK_PNG })
   })
 
   // First-run tours cover the page. Same keys as desktop/e2e/electronApp.ts;
   // after a version bump the Home click below is blocked and names the overlay.
   await page.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) {
+    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) {
       window.localStorage.setItem(key, 'e2e')
     }
   })
@@ -91,7 +91,7 @@ async function collectReports(page: Page): Promise<Report[]> {
 /** Start page: fill in the form and go on; ends on the map. */
 async function createCompetition(page: Page, name: string) {
   await page.getByRole('textbox').fill(name)
-  await page.getByRole('button', { name: /^Začít umístěním fotek$|^Start with photo placement$/ }).click()
+  await page.getByRole('button', { name: /^Začít tratí$|^Start with the course$/ }).click()
   await page.waitForURL((url) => url.pathname === '/map-corridors/')
 }
 /** A step in the shared bar; the same one on every page. */
@@ -105,7 +105,7 @@ test('start page → map → editor → start page in the built web bundle', asy
   await test.step('create a competition; it opens the map', async () => {
     await page.goto('/')
     // Not the default, so the checks below prove that the choice is handed over.
-    await page.getByRole('button', { name: 'Precision', exact: true }).click()
+    await page.getByRole('button', { name: 'Přesné létání', exact: true }).click()
     await createCompetition(page, name)
   })
 
@@ -113,7 +113,7 @@ test('start page → map → editor → start page in the built web bundle', asy
   const isOn = async (id: 'home' | 'map' | 'editor') => {
     await expect(step(page, id)).toHaveAttribute('aria-current', 'page')
     await expect(step(page, 'home')).toContainText(name)
-    await expect(step(page, 'home')).toContainText('Precision')
+    await expect(step(page, 'home')).toContainText('Přesné létání')
   }
   const handedOver = () => {
     const params = new URL(page.url()).searchParams

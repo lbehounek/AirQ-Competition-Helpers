@@ -3,11 +3,21 @@ import type { TourStart } from '@airq/shared-usage'
 import { useI18n } from '../contexts/I18nContext'
 import { markTourSeen, scheduleAutoStartTour, startMapCorridorsTour } from './mapCorridorsTour'
 
+/** The tour of the drawing screen, loaded when it is asked for: its texts come with the drawing only. */
+const startDrawingTour: typeof startMapCorridorsTour = (t, locale, start) => {
+  void import('./drawingTour')
+    .then((tour) => tour.startDrawingTour(t, locale, start))
+    .catch((error) => console.error('[onboarding] the tour of the drawing did not start:', error))
+}
+
 /**
  * Onboarding tour. On the first visit it is only OFFERED: it used to start by
  * itself and dim the page before the user had seen it (2026-12-28).
+ *
+ * `isDrawing`: the course is being drawn. The steps of the main tour point at tools which
+ * are not there then, so the "?" button shows the few of the drawing (2026-12-31).
  */
-export function useTour() {
+export function useTour(isDrawing = false) {
   const { t, locale } = useI18n()
   const [tourOffered, setTourOffered] = useState(false)
   // Mount-once, with "seen" marked only when the offer really appears; see
@@ -15,6 +25,8 @@ export function useTour() {
   useEffect(() => scheduleAutoStartTour(() => setTourOffered(true)), [])
   /** `auto` = from the offer, `manual` = from the "?" button. */
   const startTour = (start: TourStart) => {
+    // This says nothing about the photos, so the main tour is still to be offered.
+    if (isDrawing) return startDrawingTour(t, locale, start)
     // The offer would lie over the tour and offer what is already running.
     setTourOffered(false)
     markTourSeen()

@@ -9,8 +9,9 @@
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { editorDocument, manifestShape, mapDocument } from '../src/documents';
+import { listZip, zipEntryBlob } from '../src/zipReader';
 import { BACKENDS, competitionFiles, type Backend } from './support/backends';
-import { check, open } from './support/results';
+import { check, open, save } from './support/results';
 
 const fixture = (name: string) => fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -28,6 +29,20 @@ describe.each(BACKENDS)('a file of version 1 on $name', ({ create }) => {
       .replaceAll(competition.id, 'COMPETITION')
       .replaceAll((files['session.json'] as { id: string }).id, 'SESSION');
     expect(JSON.parse(opened)).toEqual(JSON.parse(fixture('format-1.opened.json').toString()));
+  });
+
+  // Whoever does not draw must not get files that an older app refuses to open.
+  it('is saved again as version 1, with the same map to the byte', async () => {
+    backend = create();
+    const file = new File([fixture('format-1.zip')], 'format-1.zip');
+    const { competition } = await open(backend.storage, file);
+    const saved = await save(backend.storage, competition.id);
+    expect((await check(saved.file)).content.manifest.formatVersion).toBe(1);
+    const map = async (zip: Blob) => {
+      const entry = (await listZip(zip)).find(({ name }) => name === 'map.json')!;
+      return (await zipEntryBlob(zip, entry)).text();
+    };
+    expect(await map(saved.file)).toBe(await map(file));
   });
 
   it('opens the same when the Windows app has saved it', async () => {
@@ -81,7 +96,8 @@ describe('closed lists', () => {
     const known = new Map(shape.fields('').map((field) => [field.path, field.values ?? []]));
     for (const [path, expected] of Object.entries(values)) expect(known.get(path), path).toEqual(expect.arrayContaining(expected));
     // Nothing forgotten above: the same fields as in the sheets on screen repeat in the others.
-    const lists = [...known].filter(([path, list]) => list.length > 0 && !/^(?:sets\.set2|setsTrack|setsTurning|(?:candidates|removedMapPhotos).*canvasState)/.test(path));
+    // The drawings came with version 2 and have their list in format2.test.ts.
+    const lists = [...known].filter(([path, list]) => list.length > 0 && !/^drawing/.test(path) && !/^(?:sets\.set2|setsTrack|setsTurning|(?:candidates|removedMapPhotos).*canvasState)/.test(path));
     expect(lists.map(([path]) => path).sort()).toEqual(Object.keys(values).sort());
   });
 });

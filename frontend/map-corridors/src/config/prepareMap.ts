@@ -1,21 +1,24 @@
 /**
- * What has to be settled before the first render: the Mapbox token and, with it,
- * the map library.
+ * What has to be settled before the first render: the keys of the maps and, with the one of
+ * Mapbox, the map library.
  */
 import { chooseMapEngine } from '../mapEngine'
 import { setProviderToken } from './mapProviders'
 import { readMapToken } from './mapToken'
 
 /**
- * Read the token once, choose the library by it and offer the Mapbox styles to
- * match. Never rejects.
+ * Read both keys once, choose the library and offer the maps to match. Never rejects.
  *
- * The three belong together: MapLibre cannot open a `mapbox://` style, so without
- * Mapbox GL the token must not reach the list of styles. A competition saved with a
- * Mapbox style then falls back to Esri, exactly as without a token.
+ * MapLibre cannot open a `mapbox://` style, so without Mapbox GL its token must not reach the
+ * list of styles. A competition saved with a Mapbox style is then drawn on another map,
+ * exactly as without a token.
+ *
+ * The key of Mapy.com belongs here as well: read later, every opening first loaded a screen
+ * of tiles of the Esri map, which nobody wanted (2026-12-31).
  */
 export async function prepareMap(): Promise<void> {
-  const token = await readMapToken('mapbox')
-  const engine = await chooseMapEngine(token)
-  setProviderToken('mapbox', engine === 'mapbox' ? token : null)
+  const [mapbox, mapy] = await Promise.all([readMapToken('mapbox'), readMapToken('mapy')])
+  const engine = await chooseMapEngine(mapbox)
+  setProviderToken('mapbox', engine === 'mapbox' ? mapbox : null)
+  setProviderToken('mapy', mapy)
 }

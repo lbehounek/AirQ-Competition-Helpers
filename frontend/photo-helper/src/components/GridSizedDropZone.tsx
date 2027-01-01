@@ -1,75 +1,69 @@
 import React, { useState } from 'react';
-import {
-  Box,
-  Typography,
-  Paper,
-  CircularProgress,
-  Alert
-} from '@mui/material';
+import { Alert, Box, CircularProgress, Paper, Typography } from '@mui/material';
 import { CloudUpload } from '@mui/icons-material';
 import { MAX_PHOTO_BYTES } from '@airq/shared-storage';
 import { useI18n } from '../contexts/I18nContext';
 import { useAspectRatio } from '../contexts/AspectRatioContext';
 import { usePhotoDropZone, type OnPhotoFiles } from '../hooks/usePhotoDropZone';
+import { usePlural } from '../hooks/usePlural';
 import { parseDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
-import { dispatchSlotDrop } from '../utils/slotDropDispatch';
+import { useCurrentDrag } from '../utils/currentDrag';
+import { planDrop, type SheetDrop } from '../utils/sheetDrop';
+import { SheetPreview } from './sheets/SheetPreview';
 
 interface GridSizedDropZoneProps {
   onFilesDropped: OnPhotoFiles;
-  // NB: no `setName`. Unlike `DropZone` (which names the set in its
-  // "set is full" message), this zone only ever renders for an EMPTY set, so
-  // every string it shows is set-agnostic — the prop was accepted and dropped.
   /** Free places, only shown: what does not fit goes to Candidates (LPH-12). */
   maxPhotos: number;
+  /** Columns of the sheet, for its small picture. */
+  columns?: number;
+  /** Two where one drop fills both pages: the first turning points of a rally. */
+  sheets?: 1 | 2;
   loading?: boolean;
   /** Files are being checked and saved. Shown, but more files can still be dropped. */
   processing?: boolean;
   error?: string | null;
-  /**
-   * Which set this empty drop zone fills. Required to recognise a cross-set
-   * slot drag (a slot photo from the *other* set) so we can route it to the
-   * rejection hint instead of silently swallowing it. Defaults to 'set1'.
-   */
-  setKey?: 'set1' | 'set2';
-  /**
-   * Candidate-tray → set promotion. The set is empty here, so the dropped
-   * candidate always lands in slot 0. Mirrors `PhotoGridApi`'s prop of the
-   * same name so an empty set accepts tray drops just like a populated grid.
-   */
-  onCandidateDropped?: (candidateId: string) => void;
-  /** A slot photo from the other set was dropped here (v1 doesn't support cross-set). */
-  onCrossSetDropRejected?: () => void;
+  /** Photos dropped here from the other sheet or Candidates, as on a sheet with photos. */
+  onPhotosDropped?: (drop: SheetDrop) => void;
 }
 
+/**
+ * An empty sheet: a small picture of it and what can be done, all of it a drop target.
+ *
+ * It used to be as large as the full sheet, 940 px. On a laptop only the tip of a cloud
+ * was in sight, and the text that says what to do was below the fold (2026-12-31).
+ */
 export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
   onFilesDropped,
   maxPhotos,
+  columns = 3,
+  sheets = 1,
   loading = false,
   processing = false,
   error = null,
-  setKey = 'set1',
-  onCandidateDropped,
-  onCrossSetDropRejected
+  onPhotosDropped,
 }) => {
   const { t } = useI18n();
+  const plural = usePlural();
   const { currentRatio } = useAspectRatio();
 
   const zone = usePhotoDropZone(onFilesDropped, { disabled: loading });
-  const { isDragActive } = zone;
   const isWorking = loading || processing || zone.isImporting;
 
-  // Internal candidate-tray drag channel. react-dropzone above owns the native
-  // file-drop path (`dataTransfer.files`); here we layer the app's
-  // `application/x-airq-photo` protocol on top so dropping a tray thumb onto an
-  // EMPTY set works just like dropping onto a populated `PhotoGridApi` grid.
-  // Same compose-through-getRootProps pattern as `CandidateTray` — our handlers
-  // only act when the internal MIME is present, leaving file drops to dropzone.
+  // The app's own `application/x-airq-photo` drags, on top of the file drops that
+  // react-dropzone owns: a photo from Candidates or from the other sheet can be dropped on
+  // an EMPTY sheet just like on one with photos. Our handlers act only when that type is
+  // present. The photos go to one sheet, also where files would fill two.
   const [dropActive, setDropActive] = useState(false);
+  const active = zone.isDragActive || dropActive;
+  const cell = { index: 0, photos: [], capacity: maxPhotos / sheets };
+  const dragged = useCurrentDrag();
+  const hasNoRoom = dropActive && dragged !== null && planDrop(dragged, cell, 'left').hint === 'noRoom';
 
   const handleInternalDragOver = (e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes(DRAG_PAYLOAD_MIME)) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
+    e.dataTransfer.dropEffect = hasNoRoom ? 'none' : 'move';
     setDropActive(true);
   };
 
@@ -82,104 +76,25 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
     if (!e.dataTransfer.types.includes(DRAG_PAYLOAD_MIME)) return;
     e.preventDefault();
 
-    // Reuse the same unit-tested dispatch the grid uses. The set is empty, so
-    // the only meaningful outcomes are `promote` (tray photo → slot 0) and
-    // `cross-set-rejected` (a slot photo dragged from the other set).
-    const action = dispatchSlotDrop({
-      payload: parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME)),
-      textPlain: e.dataTransfer.getData('text/plain'),
-      files: [],
-      dropIndex: 0,
-      setKey,
-    });
-
-    if (action.kind === 'promote') {
-      if (onCandidateDropped) onCandidateDropped(action.photoId);
-    } else if (action.kind === 'cross-set-rejected') {
-      if (onCrossSetDropRejected) onCrossSetDropRejected();
-    }
+    const payload = parseDragPayload(e.dataTransfer.getData(DRAG_PAYLOAD_MIME));
+    const { drop } = planDrop(payload, cell, 'left');
+    if (drop) onPhotosDropped?.(drop);
   };
 
-  // Determine styling based on state
-  const getDropZoneStyles = () => {
-    if (loading) {
-      return {
-        borderColor: 'grey.300',
-        backgroundColor: 'grey.50',
-        cursor: 'not-allowed',
-        opacity: 0.7
-      };
-    }
-    
-    // `dropActive` = a candidate-tray thumb is being dragged over (internal
-    // payload, which react-dropzone's `isDragActive` doesn't pick up). Show the
-    // same active glow so the empty set reads as a valid drop target.
-    if (isDragActive || dropActive) {
-      return {
-        borderColor: 'primary.main',
-        backgroundColor: 'primary.light',
-        color: 'primary.dark'
-      };
-    }
-
-    return {
-      borderColor: 'grey.400',
-      backgroundColor: 'grey.50',
-      cursor: 'pointer',
-      '&:hover': {
-        borderColor: 'primary.main',
-        backgroundColor: 'primary.light'
-      }
-    };
-  };
-
-  const getStatusText = () => {
-    // First: a second batch may be dropped while the first one is worked on.
-    if (isDragActive || dropActive) {
-      return t('upload.dropImages');
-    }
-
-    if (isWorking) {
-      return t('upload.processing');
-    }
-
-    return t('upload.clickOrDrop');
-  };
-
-  const getSubText = () => {
-    if (isWorking || isDragActive || dropActive) {
-      return null;
-    }
-    
-    const slotText = maxPhotos !== 1 ? t('upload.slots') : t('upload.slot');
-    const slotsAvailable = t('upload.slotsAvailable', { count: maxPhotos, slotText });
-    return t('upload.supported', { maxSize: MAX_PHOTO_BYTES / 1024 / 1024 }) + ` • ${slotsAvailable}`;
-  };
-
-  // Calculate grid cell aspect ratio based on current ratio
-  const aspectRatio = currentRatio.ratio;
+  // First the drag: a second batch may be dropped while the first one is worked on.
+  const status = hasNoRoom ? t('dropHint.noRoom') : active ? t('upload.dropImages') : isWorking ? t('upload.processing') : t('upload.clickOrDrop');
 
   return (
-    <Box sx={{ p: 2 }}>
-      {/* Error Display */}
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
+    <Box>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       {/* The native window did not open, or the folder could not be remembered. */}
       {zone.importError && (
-        <Alert
-          severity="warning"
-          sx={{ mb: 2, cursor: 'pointer' }}
-          onClose={zone.clearImportError}
-        >
+        <Alert severity="warning" sx={{ mb: 2, cursor: 'pointer' }} onClose={zone.clearImportError}>
           {zone.importError}
         </Alert>
       )}
 
-      {/* Grid-Sized Drop Zone */}
       <Paper
         {...zone.getZoneProps({
           // Chain our internal tray-drop handlers through react-dropzone so the
@@ -188,65 +103,31 @@ export const GridSizedDropZone: React.FC<GridSizedDropZoneProps> = ({
           onDragLeave: handleInternalDragLeave,
           onDrop: handleInternalDrop,
         })}
-        elevation={isDragActive ? 4 : 1}
+        elevation={0}
         sx={{
-          width: '100%',
-          border: 2,
-          borderStyle: 'dashed',
-          borderRadius: 2,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: 2,
-          aspectRatio: `${3 * aspectRatio} / 3`, // 3 columns by 3 rows with current aspect ratio
-          textAlign: 'center',
-          justifyContent: 'center',
-          alignItems: 'center',
-          transition: 'all 0.2s ease-in-out',
-          position: 'relative',
-          ...getDropZoneStyles()
+          display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: 'center', justifyContent: 'center',
+          gap: { xs: 1.5, sm: 3 }, p: { xs: 2, sm: 2.5 }, borderRadius: 2,
+          border: '2px dashed', borderColor: active ? 'primary.main' : 'grey.400',
+          bgcolor: active ? 'rgba(25, 118, 210, 0.10)' : 'grey.50',
+          cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1,
+          '&:hover': loading ? undefined : { borderColor: 'primary.main', bgcolor: 'rgba(25, 118, 210, 0.05)' },
+          '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '2px' },
         }}
       >
         <input {...zone.getInputProps()} />
-        
-        {/* Content spans all grid cells */}
-        <Box sx={{ 
-          gridColumn: '1 / -1',
-          gridRow: '1 / -1',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          alignItems: 'center',
-          height: '100%',
-          p: 2
-        }}>
-          {/* Upload Icon */}
-          <Box sx={{ mb: 2 }}>
-            {isWorking ? (
-              <CircularProgress size={48} color="primary" />
-            ) : (
-              <CloudUpload sx={{ fontSize: 48, color: 'text.secondary' }} />
-            )}
-          </Box>
-
-          {/* Status Text */}
-          <Typography 
-            variant="h6" 
-            component="p" 
-            sx={{ 
-              mb: 1,
-              fontWeight: 500,
-              color: 'text.primary'
-            }}
-          >
-            {getStatusText()}
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          {Array.from({ length: sheets }, (_, i) => (
+            <SheetPreview key={i} cells={maxPhotos / sheets} columns={columns} ratio={currentRatio.ratio} active={active} />
+          ))}
+        </Box>
+        <Box sx={{ minWidth: 0, maxWidth: 360, textAlign: { xs: 'center', sm: 'left' } }}>
+          <Typography component="p" sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'center', sm: 'flex-start' }, gap: 1, fontWeight: 600, color: active ? 'primary.dark' : 'text.primary' }}>
+            {isWorking ? <CircularProgress size={22} /> : <CloudUpload aria-hidden sx={{ color: 'primary.main' }} />}
+            <span>{status}</span>
           </Typography>
-
-          {/* Subtext */}
-          {getSubText() && (
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
-              {getSubText()}
+          {!isWorking && !active && (
+            <Typography variant="body2" sx={{ mt: 0.5, color: 'text.secondary' }}>
+              {t('upload.supported', { maxSize: MAX_PHOTO_BYTES / 1024 / 1024 })} • {plural('upload.places', maxPhotos)}
             </Typography>
           )}
         </Box>

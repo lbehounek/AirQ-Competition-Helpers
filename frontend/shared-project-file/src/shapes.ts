@@ -97,7 +97,7 @@ type RecordType<F> = {
 };
 
 /** A shape without inner fields. */
-const leaf = <T>(expected: string, accept: (value: unknown) => value is T): Shape<T> => ({
+export const leaf = <T>(expected: string, accept: (value: unknown) => value is T): Shape<T> => ({
   read(value, path) {
     if (!accept(value)) throw new ShapeError(path, expected);
     return value;

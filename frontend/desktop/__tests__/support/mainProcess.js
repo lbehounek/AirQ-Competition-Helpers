@@ -65,6 +65,7 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
   const windows = [];
   const listeners = new Map();
   const calls = [];
+  const headerRules = [];
   let menuTemplate = null;
   let serve = null;
   const clipboard = {
@@ -146,7 +147,12 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
     net: { fetch: async (url) => new Response(fileURLToPath(url)) },
     clipboard,
     nativeImage: {},
-    session: { defaultSession: { clearCache: async () => {} } },
+    session: {
+      defaultSession: {
+        clearCache: async () => {},
+        webRequest: { onBeforeSendHeaders: ({ urls }, listener) => { headerRules.push({ urls, listener }); } },
+      },
+    },
   };
 
   process.resourcesPath = resourcesPath;
@@ -166,6 +172,14 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
     }),
     menuLabels: () => menuTemplate.map((m) => m.label),
     request: (url) => serve({ url }),
+    /** The headers a request to `url` leaves with, and the patterns that touched it. */
+    sentHeaders: async (url, requestHeaders) => {
+      const [scheme, rest] = url.split('://');
+      const rules = headerRules.filter(({ urls }) => urls.some((one) => one === `${scheme}://${rest.split('/')[0]}/*`));
+      let headers = requestHeaders;
+      for (const { listener } of rules) headers = (await new Promise((send) => { listener({ url, requestHeaders: headers }, send); })).requestHeaders;
+      return headers;
+    },
     channels: () => [...handlers.keys()],
     bridge: () => {
       // The two things a page meets on the way: values arrive as copies, and an

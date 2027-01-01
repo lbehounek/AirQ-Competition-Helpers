@@ -59,7 +59,8 @@ Fotky se ukládají bez komprese (JPG se zmenšit nedá), JSON také. Zápis je 
 
 - `manifest.json`: `{ "format": "airq-project", "formatVersion": 1, … }`.
 - Novější číslo, než aplikace zná → „Soubor je z novější verze aplikace“, nic se neotevře. Starší číslo → převod po krocích 1 → 2 → 3; každý převod má test nad skutečným souborem té verze, který zůstává v repu navždy.
-- Přidání nepovinného pole verzi nezvedá. Změna významu nebo odebrání ano.
+- **Verze 2 (2026-12-30)** = soutěž s tratí nakreslenou v aplikaci nebo s rozkreslenou tratí. Zapíše se, jen když v ní něco takového je; ostatní soubory zůstávají ve verzi 1 a otevře je i starší aplikace. V `map.json` přibyla pole `drawing` (z čeho je trať nakreslená) a `drawingDraft` (nedokončené kreslení). Je to nepovinný doplněk, verzi ale zvedá: starší aplikace by z takové trati četla úseky a koridory jinak a rozkreslenou trať by bez řeči zahodila. Poškozené pole se vynechá, trať a fotky se otevřou. **Známé omezení (2026-12-31):** pravidla nastavená k trati ze souboru jsou také v poli `drawing`, ale soubor zůstává ve verzi 1. Starší aplikace ho otevře, trať spočítá stejně a pravidla bez řeči vynechá. Verzi kvůli tomu nezvedáme: pravidla nic netisknou a soubor by se ve starší aplikaci neotevřel vůbec. Příručka to říká (5.1).
+- Přidání nepovinného pole jinak verzi nezvedá. Změna významu nebo odebrání ano.
 - Nová hodnota v uzavřeném seznamu (příznak fotky, barva kroužku, disciplína) verzi také nezvedá. Starší aplikace o souboru, který ji používá, řekne „z novější verze aplikace“, ne „poškozený“; ostatní soubory otevře dál. Hodnoty se ze seznamů neodebírají. (Doplněno 2026-12-29 po kontrole.)
 - Dnešní `session.version` počítá úpravy, **není** to verze dat. Do souboru se nepřenáší jako verze.
 

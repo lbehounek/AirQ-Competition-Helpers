@@ -14,9 +14,11 @@ export {
   corridorConfig,
   type DisciplineConfig,
 } from './corridors/preciseCorridor'
-export { buildContinuousTrack, calculateDistance } from './corridors/segments'
+export { calculateDistance } from './corridors/segments'
+// Under its old name: whoever asks about the track of a course must get the declared legs too.
+export { courseTrack as buildContinuousTrack, type Declaration } from './corridors/declaredCourse'
 export { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
-export { buildCourseMatcher } from './corridors/courseMatcher'
+export { buildCourseMatcher, type StoredCourse } from './corridors/courseMatcher'
 export {
   matchPointsToCorridors,
   type CorridorMatch,
@@ -24,6 +26,18 @@ export {
 } from './corridors/matchPoints'
 export { matchPointsIncremental } from './corridors/markerMatchCache'
 export { isMeasurablePhoto, measurableMarkers } from './corridors/measurableMarkers'
+export { creditsOf } from './corridors/courseCredits'
+export {
+  compareCourses,
+  hasCourseChanges,
+  type ComparedCourse,
+  type CourseChanges,
+  type Placed,
+  type CourseComparison,
+  type DrawnCourse,
+  type LegName,
+} from './courseChange/compareCourses'
+export { renamePatch, type PhotoNameChange, type TitleChange } from './courseChange/namedPoints'
 export { distancesNm, fromPointNames } from './answerSheet/answerSheet'
 export { filedWaypointIndex, waypointLabels } from './setSplit/filedWaypoint'
 export {

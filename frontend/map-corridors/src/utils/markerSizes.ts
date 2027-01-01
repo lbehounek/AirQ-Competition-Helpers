@@ -22,7 +22,8 @@ export const LIVE_GROUND_MARKER_ICON_PX = 24     // was 16
 // pixels beyond the visible dot WITHOUT affecting marker layout or the label
 // offsets (which are measured from the dot in normal flow). Markers were
 // "extremely small, hard to click / very sensitive" — feedback 2026-05-30.
-export const LIVE_MARKER_HIT_PX = 38
+// 44 is the least a finger hits reliably (2026-12-31).
+export const LIVE_MARKER_HIT_PX = 44
 
 /* ──────────────────────────────────────────────────────────────────────
  *  Printed / PNG map capture (mapCapture.ts)

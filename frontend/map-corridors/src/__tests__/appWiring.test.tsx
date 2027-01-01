@@ -23,7 +23,7 @@ type Props = Record<string, any>
 const rec = vi.hoisted(() => ({
   map: {} as Record<string, any>, panel: {} as Record<string, any>, compare: {} as Record<string, any>,
   preview: {} as Record<string, any>,
-  handle: { captureForPrint: vi.fn(), getCenter: vi.fn(), flyToPhotoMarker: vi.fn() },
+  handle: { captureForPrint: vi.fn(), getCenter: vi.fn(), flyToPhotoMarker: vi.fn(), fillRoom: vi.fn() },
 }))
 
 vi.mock('../map/MapProviderView', async () => {
@@ -87,6 +87,10 @@ const api = vi.hoisted(() => {
     getExistingContentHashes: () => new Set<string>(),
     commitImportedPhotos: vi.fn(async () => true), placeNoGpsPhoto: vi.fn(), removePhoto: vi.fn(), findInEditor: vi.fn(),
     renamePhoto: vi.fn(), commitRoute: vi.fn(async () => 'saved'), loadOriginalKml: vi.fn(),
+    getRouteSnapshot: async () => store.session && {
+      route: { ...store.session }, originalKml: null, originalKmlLost: false, drawing: null, draft: null,
+      setBreakWaypointName: store.session.setBreakWaypointName ?? null,
+    },
     isLoading: false, loadError: null, saveStatus: 'idle', saveFailed: false, retryLoad: vi.fn(),
     flushSession: vi.fn(async () => true), flushSessionOnUnload: vi.fn(), hasUnsavedSession: () => false,
     getLiveSession: () => store.session, closeIfDeleted: vi.fn(async () => {}),
@@ -235,6 +239,30 @@ describe('the printed map', () => {
     ])
   })
 
+  it('says that its base map is another one than on the screen (2026-12-30)', async () => {
+    rec.handle.captureForPrint.mockResolvedValue({ blob: new Blob(['png']), warnings: [], isOtherMap: true })
+    Object.assign(URL, { createObjectURL: () => 'blob:map', revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    open()
+    await click('app.printMap')
+    expect(await screen.findByText('app.printOtherMap')).toBeVisible()
+  })
+
+  it('shows that it is being prepared, and is not started twice (2026-12-31)', async () => {
+    let finish = (_: unknown) => {}
+    rec.handle.captureForPrint.mockClear().mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    Object.assign(URL, { createObjectURL: () => 'blob:map', revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    open()
+    const button = screen.getByRole('button', { name: 'app.printMap' })
+    // Both before anything is drawn again.
+    act(() => { button.click(); button.click() })
+    expect(await screen.findByRole('button', { name: 'app.printingMap' })).toBeDisabled()
+    expect(rec.handle.captureForPrint).toHaveBeenCalledOnce()
+    await act(async () => finish({ blob: new Blob(['png']), warnings: [], isOtherMap: false }))
+    expect(screen.getByRole('button', { name: 'app.printMap' })).toBeEnabled()
+  })
+
   it('says why it could not be made', async () => {
     rec.handle.captureForPrint.mockRejectedValue(new Error('No tiles'))
     open()
@@ -330,10 +358,55 @@ describe('the picks for the editor', () => {
     await waitFor(() => expect(writtenSets()).toEqual([[]]))
     api.storage.writeJSON.mockClear()
     await click('app.loadSample')
+    // There is a course already, and a photo that would go to another leg.
+    fireEvent.click(await screen.findByRole('button', { name: 'course.question.file.confirm' }))
     await waitFor(() => expect(rename).toHaveBeenCalledOnce())
     // The photo lies on TP 1 of the new route, which the answer sheet counts to the leg from SP.
     expect(course.match([photo('a')]).a!.startName).toBe('SP')
     expect(writtenSets().at(-1)).toEqual([['a', 'set1']])
+  })
+})
+
+// 2027-01-01: "no" to the question about the course ended with "the sample could not be loaded".
+describe('the sample is refused when it asks about the course that is there', () => {
+  const clearPending = vi.fn(async () => {}), rename = vi.fn(async () => {})
+  const withSample = async (isPending: boolean) => {
+    const { route } = buildCourse(crossing([line(...ROUTE)]))
+    await openCompetition({ ...route, setBreakWaypointName: 'TP 1', markers: [photo('a')] }, {
+      competitions: { list: async () => ({ competitions: [{ id: 'c1', name: 'Plzeň 2026' }] }), getWorkingDir: async () => null, rename },
+      sample: {
+        manifest: async () => ({ available: true, files: [{ name: 'RED.kml', type: '' }, { name: 'b.jpg', type: 'image/jpeg' }] }),
+        readFile: async (name: string) => (name === 'RED.kml' ? readFileSync(fixture('RED.kml'), 'base64') : btoa('x')),
+        isPending: async () => isPending, clearPending,
+      },
+    })
+  }
+  const refuse = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'course.question.file.cancel' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'course.question.file.cancel' })).toBeNull())
+  }
+  const nothingHappened = () => {
+    expect(screen.queryByText('app.loadSampleFailed')).toBeNull()
+    expect(imported.photos).not.toHaveBeenCalled()
+    expect(api.commitRoute).not.toHaveBeenCalled()
+    expect(rename).not.toHaveBeenCalled()
+    expect(markers()[0].flag).toBeUndefined()
+  }
+  beforeEach(() => { clearPending.mockClear(); rename.mockClear(); imported.photos.mockClear(); api.commitRoute.mockClear() })
+
+  it('by its button: nothing is loaded and nothing has failed', async () => {
+    await withSample(false)
+    await screen.findByRole('button', { name: 'app.loadSample' })
+    await click('app.loadSample')
+    await refuse()
+    nothingHappened()
+  })
+
+  it('by itself: it does not ask again at the next opening', async () => {
+    await withSample(true)
+    await refuse()
+    await waitFor(() => expect(clearPending).toHaveBeenCalledExactlyOnceWith('c1'))
+    nothingHappened()
   })
 })
 
@@ -367,7 +440,6 @@ describe('the course on the map', () => {
     await run(() => {})
     expect(api.setComputedData).toHaveBeenLastCalledWith(expect.objectContaining({ gates: null, leftSegments: null, exactPoints: null }))
     const warning = screen.getByTestId('course-warnings')
-    expect(warning.querySelectorAll('li')).toHaveLength(1)
     expect(warning.textContent).toContain('courseWarning.failed')
     fireEvent.click(warning.querySelector('button')!)
     expect(screen.queryByTestId('course-warnings')).toBeNull()

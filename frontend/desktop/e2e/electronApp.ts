@@ -1,4 +1,4 @@
-import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -48,13 +48,13 @@ export async function launchApp(extraArgs: readonly string[] = []): Promise<Laun
   // before app code, so the auto-start gate sees the flags already set.
   //
   // Every version of each key is set, not just the current one: the tour keys
-  // are deliberately bumped (`…onboarding.v2`) whenever the tour changes
+  // are deliberately bumped (`…onboarding.v3`) whenever the tour changes
   // materially so returning users see it once, and a bump that forgot to update
   // this list would silently un-suppress the tour and flake every spec here.
   await page.addInitScript(() => {
     const keys = [
       'airq.mapCorridors.onboarding.v1',
-      'airq.mapCorridors.onboarding.v2',
+      'airq.mapCorridors.onboarding.v3',
       'airq.photoHelper.onboarding.v1',
     ];
     try {
@@ -113,4 +113,31 @@ export async function closeApp(launched: LaunchedApp): Promise<void> {
   } catch {
     /* best-effort cleanup */
   }
+}
+
+/**
+ * Choose files for the map. The app takes none until the stored competition is open, and keeps
+ * the field disabled meanwhile. Nobody can click it then, but `setInputFiles` does not ask, and
+ * the files were lost on a slow computer (CI, 2027-01-01).
+ */
+export async function chooseMapFiles(page: Page, files: string | string[]): Promise<void> {
+  const field = page.locator('input[type="file"]');
+  await expect(field).toBeEnabled();
+  await field.setInputFiles(files);
+}
+
+/**
+ * The button which prints the map, wherever it is now: in the row of tools, or under
+ * "More" when the row has no room for it. The row measures itself, so the place depends
+ * on the window and on how many base maps there are to choose from (a Mapbox token adds some).
+ */
+export async function findPrintMap(page: Page): Promise<Locator> {
+  const print = page.getByRole('button', { name: 'Print Map' });
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  // Only a loaded course can be printed; before that "More" would be opened in vain.
+  await expect(page.getByRole('button', { name: 'Edit course' })).toBeVisible();
+  await expect(print.or(more).first()).toBeVisible();
+  if (!(await print.isVisible())) await more.click();
+  await expect(print).toBeVisible();
+  return print;
 }

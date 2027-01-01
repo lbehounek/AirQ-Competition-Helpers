@@ -5,22 +5,22 @@
     "done": "Got it",
     "welcome": {
       "title": "Welcome to the Photo Editor",
-      "body": "A quick tour of how to lay your photos into the printable answer sheets. You can replay it anytime from the ? button."
+      "body": "A short tour of how to place photos on sheets and print them. You can run it again any time with the ? button."
     },
     "sets": {
       "title": "Your answer sheets",
       "titlePrecision": "Your answer sheet",
-      "body": "Photos sent from Photo Placement arrive pre-sorted into Set 1 and Set 2 (the two answer-sheet pages, rally only). Track and turning-point photos go to their matching sets.",
-      "bodyPrecision": "Photos sent from Photo Placement are laid out on a single answer sheet. Drag them into the grid in the order you want them printed."
+      "body": "Photos sent from Course and photos arrive right on Sheet 1 and Sheet 2 (precision flying has only one sheet). Track photos and turning-point photos each have their own sheets.",
+      "bodyPrecision": "Photos sent from Course and photos are laid out on a single answer sheet. Drag them into the grid in the order you want them printed."
     },
     "layout": {
-      "title": "Page layout",
-      "body": "Choose the page orientation: landscape fits 9 photos per page, portrait fits 10. A set of 10 photos is shown and printed whole in landscape too (5×2 grid).",
+      "title": "Sheet settings",
+      "body": "Choose the page orientation: a landscape sheet fits 9 photos, a portrait one 10. A sheet with 10 photos is shown and printed whole in landscape too (5×2 grid).",
       "bodyPrecision": "Choose the page orientation: landscape fits 9 track photos, portrait fits 10. Turning-point photos are at most 9 (SP, up to 7 turning points and FP), whichever you choose."
     },
     "edit": {
       "title": "Edit a photo",
-      "body": "Next, the editor opens automatically on one of your photos to show you the tools. Any time, click a photo to edit it — and the ? in the editor's corner replays this walkthrough."
+      "body": "Next, the editor opens by itself on one of your photos and shows you the tools. Any other time, click a photo. The ? button in the corner repeats this tour."
     },
     "editorTour": {
       "photo": {
@@ -29,7 +29,7 @@
       },
       "controls": {
         "title": "Editing tools",
-        "body": "Around the photo: Brightness, Contrast, Sharpness, White Balance (Blue↔Yellow, Green↔Magenta), Zoom, the label position, a circle overlay and Show Original. Reset all at once or each control on its own; the arrows move to the previous / next photo."
+        "body": "Beside the photo (below it on a phone) are brightness, contrast, sharpness, white balance, zoom, the label corner and a circle. \"Apply to all\" sets the value on all photos on the sheets, \"Reset this photo\" brings back the original look. The arrows at the photo go to the next one."
       },
       "replay": {
         "title": "Replay",
@@ -41,21 +41,39 @@
       "body": "Each cell is labelled (TP numbers / SP·FP) for the answer sheet. You can set the label position; numbering stays correct around \"no photo\" placeholders."
     },
     "tray": {
-      "title": "Candidate tray",
-      "body": "Photos that don't fit a full sheet wait in the candidate tray at the top — drag any of them into an open slot. Drag a slot photo back to the tray to remove it from the sheet."
+      "title": "Unplaced photos",
+      "body": "Photos that are on no sheet wait here. Drag them onto a sheet, or place them all at once. With \"Select\" you mark several photos and move them together. The cross on a sheet returns a photo here; only the bin deletes it."
     },
     "placeholder": {
       "title": "Missing turning point",
       "body": "No photo of a turning point? On an empty turning-point slot use \"Insert no photo\" to reserve the position with a blank labelled cell, so the surrounding numbering stays correct."
     },
     "export": {
-      "title": "Export the PDF",
-      "body": "When the sheets look right, export them to a print-ready PDF."
+      "title": "Create the PDF",
+      "body": "Choose what to print: everything in one PDF, the track photos only, or the turning points only. Before the PDF is made, the editor points out what is missing on the sheets."
     },
     "help": {
       "title": "Replay anytime",
       "body": "Open this tour again whenever you need it from this ? button.",
       "button": "Show the tour"
+    },
+    "empty": {
+      "load": {
+        "title": "Load photos",
+        "body": "Choose them with this button, drop them anywhere in the window, or paste them with Ctrl+V. They come to the unplaced photos, and from there you place them on the sheets."
+      },
+      "mode": {
+        "title": "Track or turning points",
+        "body": "Each kind of photos has its own sheets. Switch between them here."
+      },
+      "sheets": {
+        "title": "Sheets to print",
+        "body": "Here you will see the sheets as they will be printed. Click a photo to edit it. Drag it onto the middle of another one and they change places; onto its edge and it goes next to it."
+      },
+      "pdf": {
+        "title": "PDF to print",
+        "body": "When the sheets are ready, make a PDF of them. Repeat this tour any time with the ? button."
+      }
     }
   },
   "app": {
@@ -65,7 +83,13 @@
   },
   "modal": {
     "prevPhoto": "Previous photo",
-    "nextPhoto": "Next photo"
+    "nextPhoto": "Next photo",
+    "position": "{{name}}, {{index}} of {{count}}",
+    "photoWithoutLabel": "Photo",
+    "appliedToAll": {
+      "one": "{{what}}: set on {{count}} photo on the sheets",
+      "other": "{{what}}: set on {{count}} photos on the sheets"
+    }
   },
   "photoFormat": {
     "title": "Photo Format",
@@ -82,7 +106,8 @@
         "name": "16:9",
         "description": "Widescreen"
       }
-    }
+    },
+    "changing": "Changing the photo format…"
   },
   "layout": {
     "title": "Layout",
@@ -101,7 +126,7 @@
   },
   "photoLabels": {
     "title": "Photo Labels",
-    "fromMap": "Set by the map: labels come from Photo Placement.",
+    "fromMap": "Set by the map: labels come from Course and photos.",
     "types": {
       "letters": {
         "name": "Letters",
@@ -126,42 +151,42 @@
   },
   "turningpoint": {
     "photos": "Turning Point Photos",
-    "page1": "Page 1",
-    "page2": "Page 2",
-    "roomForTenth": "A 10th photo still fits. Drag the file onto the grid, or send it here from Candidates."
+    "roomForTenth": "A 10th photo still fits. Drag it to the edge of another photo, or send it here with a button from the unplaced photos."
   },
   "competition": {
     "numbered": "Competition {{number}}"
   },
   "actions": {
-    "title": "Actions",
     "shuffle": {
       "name": "Shuffle"
-    },
-    "generatePdf": "Generate PDF"
+    }
   },
   "sets": {
-    "set1": "Set 1",
-    "set2": "Set 2",
+    "set1": "Sheet 1",
+    "set2": "Sheet 2",
     "title": {
-      "placeholder": "Enter title for {{setName}}..."
+      "placeholder": "Enter title for {{setName}}...",
+      "edit": "Edit the sheet title",
+      "save": "Save the title",
+      "cancel": "Cancel editing the title"
     },
-    "overfilled": "{{setName}} holds {{count}} photos, but the page has only {{limit}} cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Remove photos or drag them to Candidates until {{limit}} are left; the hidden ones then appear.",
-    "returnedFromSet2": "Precision flying has only one set, so the photos from set 2 were returned to Candidates. Number of photos: {{count}}. Nothing was deleted and your edits were kept."
+    "overfilled": "{{setName}} holds {{count}} photos, but it has only {{limit}} cells. {{hidden}} photo(s) are not visible and would be missing from the PDF. Return photos from the sheet to the unplaced ones until {{limit}} are left; the hidden ones then appear.",
+    "returnedFromSet2": "Precision flying has only one sheet, so the photos from the second one were returned to the unplaced photos. Number of photos: {{count}}. Nothing was deleted and your edits were kept."
   },
   "upload": {
-    "supported": "Supported: JPEG, PNG (max {{maxSize}}MB each)",
-    "clickOrDrop": "Click, drop, or paste (Ctrl+V) images",
-    "dropImages": "Drop images here",
-    "processing": "Processing photos...",
-    "slotsAvailable": "{{count}} {{slotText}} available",
-    "slot": "slot",
-    "slots": "slots",
+    "supported": "JPG or PNG, up to {{maxSize}} MB",
+    "clickOrDrop": "Click, or drop photos here",
+    "dropImages": "Drop the photos here",
+    "processing": "Processing photos…",
     "electronDialogFailed": "Could not open the photo picker. Try again, or drag photos from File Explorer.",
     "workingDirPersistFailed": "Photos imported, but the working folder could not be saved for next time.",
     "clipboardEmpty": "Nothing to paste — the clipboard has no JPEG/PNG photos or file references.",
     "clipboardReadFailed": "Could not read the clipboard. Try copying the photos again, or drag them from File Explorer.",
-    "addFilesFailed": "Photos were read, but could not be stored. Try again, or check available disk space."
+    "addFilesFailed": "Photos were read, but could not be stored. Try again, or check available disk space.",
+    "places": {
+      "one": "{{count}} place",
+      "other": "{{count}} places"
+    }
   },
   "importControl": {
     "label": "Add photos",
@@ -169,9 +194,9 @@
   },
   "importResult": {
     "onSheet": "{{count}} on the sheet",
-    "inTray": "{{count}} in Candidates",
+    "inTray": "{{count}} unplaced",
     "nothing": "No photo was added",
-    "trayHint": "Photos in Candidates are not printed. Drag them onto a slot to put them on the sheet.",
+    "trayHint": "Unplaced photos are not printed. Drag them onto a cell to put them on the sheet.",
     "lastIsFp": "The last photo on the sheet prints as FP. Check that it is the right one.",
     "notAdded": "Not added: {{count}}",
     "more": "and {{count}} more",
@@ -188,14 +213,18 @@
     }
   },
   "photo": {
-    "clickToEdit": "Click to Edit",
-    "deleteTooltip": "Delete photo",
+    "clickToEdit": "Edit",
     "noPhotoCell": "No photo",
     "addNoPhoto": "Insert \"no photo\"",
-    "noPhotoFilename": "No photo"
+    "noPhotoFilename": "No photo",
+    "toCandidates": "Return to unplaced photos",
+    "removeNoPhoto": "Remove “no photo”",
+    "tile": "Photo {{label}}, {{name}}",
+    "trayTile": "Unplaced photo {{name}}",
+    "noPhotoTile": "No photo, {{label}}",
+    "withoutLabel": "without a label"
   },
   "controls": {
-    "imageAdjustments": "Image Adjustments",
     "brightness": "Brightness",
     "contrast": "Contrast",
     "sharpness": "Sharpness",
@@ -206,13 +235,11 @@
     "autoShort": "Auto",
     "labelPosition": "Label Position",
     "syncLabelToAll": "Sync corner to all photos",
-    "resetAll": "Reset All",
     "preview": "Preview",
     "resetBrightness": "Reset brightness",
     "resetContrast": "Reset contrast",
     "resetSharpness": "Reset sharpness",
     "zoom": "Zoom",
-    "basicColor": "Basic Color",
     "resetZoom": "Reset zoom",
     "resetTemperature": "Reset temperature",
     "resetTint": "Reset tint",
@@ -221,7 +248,6 @@
     "showOriginal": "Show Original",
     "showEdited": "Show Edited",
     "photoLabel": "Photo {{label}}",
-    "zoomAndSharpness": "Zoom and Sharpness",
     "closeEditor": "Close editor",
     "circleOverlay": "Circle Overlay",
     "circleMode": {
@@ -233,17 +259,16 @@
       "red": "Red",
       "yellow": "Yellow",
       "removeCircle": "Remove Circle"
-    }
-  },
-  "session": {
-    "instructions": {
-      "title": "Welcome to Photo Editor!",
-      "subtitle": "Here's how to get started:",
-      "step1": "1. Upload photos to Set 1 and Set 2 using the drag & drop zones above",
-      "step2": "2. Click on any photo to edit brightness, contrast, cropping and positioning",
-      "step3": "3. Photos are automatically labeled (A, B, C...) for competition requirements",
-      "step4": "4. Generate your final PDF when ready - it will be formatted for A4 printing",
-      "tips": "💡 Tips: You can drag photos to reorder them, and use the shuffle button to randomize order!"
+    },
+    "resetPhoto": "Reset this photo",
+    "typeValue": "Click to type a value",
+    "less": "{{what}}: less",
+    "more": "{{what}}: more",
+    "corner": {
+      "top-left": "Top left",
+      "top-right": "Top right",
+      "bottom-left": "Bottom left",
+      "bottom-right": "Bottom right"
     }
   },
   "storage": {
@@ -256,7 +281,7 @@
   },
   "errors": {
     "noActiveCompetition": "No active competition to add photos to",
-    "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} candidate files. They may still occupy storage.",
+    "candidateDeletePartialFailure": "Failed to delete {{failed}} of {{total}} files of unplaced photos. They may still occupy storage.",
     "updateFailed": "The change could not be made. Please try again."
   },
   "common": {
@@ -264,36 +289,91 @@
     "delete": "Delete",
     "close": "Close",
     "selected": "Selected",
-    "andMore": "and {{count}} more"
+    "andMore": "and {{count}} more",
+    "cancel": "Cancel"
   },
   "candidates": {
-    "title": "Candidates ({{count}})",
-    "poolLabel": "Candidate pool",
-    "addMore": "Add more",
+    "title": "Unplaced photos ({{count}})",
+    "poolLabel": "Unplaced photos",
+    "addMore": "Add photos",
     "hideRejects": "Hide rejected",
-    "emptyHint": "Drop extra photos here — drag any onto a slot to use it in the print set",
-    "dragHint": "Drag a thumbnail onto an empty slot to add it to the print set, or use the toolbar buttons below each photo.",
-    "crossSetHint": "Cross-set moves go via the Candidates tray. Drag the photo there, then drag it into the other set.",
-    "allFiltered": "All candidates are hidden by the filter.",
+    "emptyHint": "No photo is waiting. Drag a photo here from a sheet, or add more files.",
+    "dragHint": "Drag a photo onto a sheet, or use the buttons below it.",
+    "allFiltered": "All unplaced photos are hidden by the filter.",
     "thumbMissing": "Image unavailable",
     "flag": {
       "pick": "Mark as pick",
       "reject": "Mark as rejected"
     },
-    "sendToSet1": "Send to Set 1",
-    "sendToSet2": "Send to Set 2",
-    "sendToTP": "Send to TP photos",
-    "sheetFull": "{{sheet}}: there is no free place, so the photo stayed in Candidates. Drop it on the photo it should replace, or make room on the sheet first.",
-    "cleanup": {
-      "title": "Delete unused candidates?",
-      "message": "You have {{count}} candidate photos that aren't in the final set. Delete them to free ~{{size}} MB of storage?",
-      "keep": "Keep candidates",
-      "delete": "Delete {{count}} candidates",
-      "error": "Failed to delete candidates. Some files may still occupy storage.",
-      "allPromoted": "Nothing was deleted (photos chosen: {{count}}). Before you confirmed, they got on the sheets or the map gave them to the other kind of sheets."
-    },
+    "sendToSet1": "Move to Sheet 1",
+    "sendToSet2": "Move to Sheet 2",
+    "sendToTP": "Move to turning points",
     "handoff": {
       "unavailable": "Cross-app sync with the map view is unavailable — picks made in the map won't appear here until storage is restored."
+    },
+    "dropBack": "Drop the photo here to return it from the sheet to the unplaced ones.",
+    "placeAll": "Place on sheets",
+    "placingAll": "Placing…",
+    "placeAllHint": "Fills the free places on the sheets, in the order the photos were taken",
+    "placeAllNoRoom": "There is no free place on the sheets for any of these photos",
+    "placedLeft": {
+      "one": "{{count}} did not fit and stayed unplaced.",
+      "other": "{{count}} did not fit and stayed unplaced."
+    },
+    "placedByName": {
+      "one": "{{count}} does not say when it was taken, so it is at the end, by name.",
+      "other": "{{count}} do not say when they were taken, so they are at the end, by name."
+    },
+    "placedAllByName": "None of them says when it was taken, so they are in the order of their names.",
+    "sendToTrack": "Move to track photos",
+    "delete": "Delete photo",
+    "collapse": "Collapse unplaced photos",
+    "expand": "Expand unplaced photos",
+    "otherKindFull": {
+      "turningpoint": {
+        "one": "The turning-point sheets have no free place. The photo stayed where it was.",
+        "other": "The turning-point sheets have no free place. {{count}} photos stayed where they were."
+      },
+      "track": {
+        "one": "The track sheets have no free place. The photo stayed where it was.",
+        "other": "The track sheets have no free place. {{count}} photos stayed where they were."
+      }
+    },
+    "deleteAll": {
+      "button": "Delete all",
+      "title": {
+        "one": "Delete {{count}} unplaced photo?",
+        "other": "Delete {{count}} unplaced photos?"
+      },
+      "text": "Photos on the sheets stay. You can undo it right after.",
+      "confirm": {
+        "one": "Delete {{count}} photo",
+        "other": "Delete {{count}} photos"
+      },
+      "forOtherKind": {
+        "turningpoint": {
+          "one": "{{count}} of them is waiting for the turning-point sheets.",
+          "other": "{{count}} of them are waiting for the turning-point sheets."
+        },
+        "track": {
+          "one": "{{count}} of them is waiting for the track sheets.",
+          "other": "{{count}} of them are waiting for the track sheets."
+        }
+      }
+    },
+    "sheetFull": {
+      "one": "{{sheet}}: there is no free place, so the photo stayed where it was. Drop it on the photo it should change places with, or make room on the sheet first.",
+      "other": "{{sheet}}: there is no free place, so {{count}} photos stayed where they were. Make room on the sheet first."
+    },
+    "otherKindAlready": {
+      "turningpoint": {
+        "one": "This photo is on the turning-point sheets already. Nothing has changed.",
+        "other": "These {{count}} photos are on the turning-point sheets already. Nothing has changed."
+      },
+      "track": {
+        "one": "This photo is on the track sheets already. Nothing has changed.",
+        "other": "These {{count}} photos are on the track sheets already. Nothing has changed."
+      }
     }
   },
   "photoStatus": {
@@ -303,7 +383,7 @@
   },
   "labelCheck": {
     "title": "Check the photo labels",
-    "intro": "Labels are assigned on the map, in Photo Placement. As it is now, the PDF may not match the answer sheet:",
+    "intro": "Labels are assigned on the map, in Course and photos. As it is now, the PDF may not match the answer sheet:",
     "duplicate": "Label {{label}} is on more than one photo:",
     "unlabelled": "Without a label, printed without one:",
     "notInAnswerSheet": "The label from the map belongs to the other discipline and is not in the answer sheet:",
@@ -313,34 +393,28 @@
     "otherPoint": "By the name on the map they belong to another point:",
     "placeOfPoint": "{{sheet}}, photo {{position}}: {{name}} belongs to {{named}}, prints as {{label}}",
     "place": "{{sheet}}, photo {{position}}: {{name}} (prints as {{label}})",
-    "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}",
-    "back": "Go back",
-    "exportAnyway": "Export anyway"
+    "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}"
   },
   "turningWaiting": {
-    "message": "A turning-point page takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait in Candidates and will not be printed. Labels follow the order, so the last photo on the sheet is printed as FP. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
+    "message": "A turning-point sheet takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait among the unplaced photos and will not be printed. Labels follow the order, so the last photo on the sheet is printed as FP. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
     "title": "Photos from the map are missing on the sheet",
-    "inCandidates": "Photos marked on the map as turning points are waiting in Candidates. Number of photos: {{count}}.",
-    "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Drag them from there to Candidates and then onto the turning-point sheet.",
-    "removed": "You removed some photos from a track sheet, and the map now marks them as turning points. Number of photos: {{count}}. Under Candidates, click Return to Candidates and then drag them onto the turning-point sheet.",
-    "unreadable": "The pictures of these turning points from the map could not be read, so they are neither on the sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
+    "inCandidates": "Photos marked on the map as turning points are waiting among the unplaced photos. Number of photos: {{count}}.",
+    "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Select them and send them to the turning-point sheets with the button.",
+    "removed": "You removed some photos from a track sheet, and the map now marks them as turning points. Number of photos: {{count}}. Below the unplaced photos, click Return to unplaced photos and then drag them onto the turning-point sheet.",
+    "unreadable": "The pictures of these turning points from the map could not be read, so they are neither on the sheet nor among the unplaced photos. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
     "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
-    "back": "Go back",
-    "exportAnyway": "Export anyway",
     "titleUnmarked": "Photos on the sheet are not turning points on the map",
     "unmarked": "These photos are no longer marked as turning points on the map, but the PDF will label them as such:",
-    "unmarkedHint": "If they do not belong on the sheet, remove them or drag them to Candidates."
+    "unmarkedHint": "If they do not belong on the sheet, return them to the unplaced photos."
   },
   "trackWaiting": {
-    "message": "These track photos from the map are on no sheet. They wait in Candidates and will not be printed: {{files}}. Drag them onto a sheet. If it is full, make room on it first. Delete the photos you do not want to print in Candidates.",
+    "message": "These track photos from the map are on no sheet. They wait among the unplaced photos and will not be printed: {{files}}. Drag them onto a sheet. If it is full, make room on it first. Delete the photos you do not want to print there.",
     "title": "Track photos from the map are missing on the sheets",
     "consequence": "These photos are picked on the map as track photos, but they will not be in the PDF.",
-    "inTray": "They wait in Candidates. Drag them from there onto a sheet, or delete them there:",
-    "onTurningSheets": "They are on the turning-point sheets. Drag them from there to Candidates and then onto a track sheet:",
-    "removed": "You removed them from a turning-point sheet. Under Candidates, click Return to Candidates and then drag them onto a sheet:",
-    "unreadable": "Their pictures could not be read, so they are neither on a sheet nor in Candidates. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
-    "back": "Go back",
-    "exportAnyway": "Export anyway"
+    "inTray": "They wait among the unplaced photos. Drag them from there onto a sheet, or delete them there:",
+    "onTurningSheets": "They are on the turning-point sheets. Select them there and send them to the track sheets with the button:",
+    "removed": "You removed them from a turning-point sheet. Below the unplaced photos, click Return to unplaced photos and then drag them onto a sheet:",
+    "unreadable": "Their pictures could not be read, so they are neither on a sheet nor among the unplaced photos. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:"
   },
   "mapChanges": {
     "title": "The photos on the sheets have changed to match the map",
@@ -361,7 +435,7 @@
   },
   "removedPhotos": {
     "message": "Removed photos from the map ({{count}}): {{files}}",
-    "return": "Return to Candidates",
+    "return": "Return to unplaced photos",
     "returning": "Returning…"
   },
   "pdf": {
@@ -376,10 +450,14 @@
       "turningPoint": "TP photos"
     },
     "error": {
-      "renderFailed": "Couldn't create the PDF. Some photos ({{count}}) have no image data and can't be rendered — they were probably deleted earlier. Re-import them in Photo Placement and send them to the editor, or remove those cells in the editor, then export again.",
+      "renderFailed": "Couldn't create the PDF. Image data is missing, it was probably deleted earlier: {{photos}}. Re-import the photos in Course and photos and send them to the editor, or take them off the sheet in the editor, then export again.",
+      "photoOn": {
+        "track": "{{name}} (track photos)",
+        "turningpoint": "{{name}} (turning points)"
+      },
       "generic": "Couldn't create the PDF. Please try again.",
       "moduleLoad": "The PDF export module couldn't be loaded — a new version was probably deployed. Reload the page and try again.",
-      "overfilled": "The PDF was not created: a set holds more photos than fit on its page, and some would be missing. Follow the warning above the sets, then export again.",
+      "overfilled": "The PDF was not created: a sheet holds more photos than fit on it, and some would be missing. Follow the warning above the sheets, then export again.",
       "sheetsChanged": "The PDF was not created yet: the photos on the sheets have changed meanwhile. Check the sheets and export again."
     },
     "mapNotRead": "The labels could not be read from the map. The PDF has the ones the editor read last. Compare them with the answer sheet.",
@@ -388,7 +466,40 @@
       "readingMap": "Reading the map…",
       "rendering": "Rendering photo {{done}} of {{total}}…",
       "composing": "Composing PDF…",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "preparing": "Preparing the PDF…"
+    },
+    "create": "Create PDF",
+    "allOrder": "Track photos first, then turning points",
+    "button": {
+      "all": {
+        "one": "PDF: everything ({{count}} sheet)",
+        "other": "PDF: everything ({{count}} sheets)"
+      },
+      "track": {
+        "one": "PDF: track photos ({{count}} sheet)",
+        "other": "PDF: track photos ({{count}} sheets)"
+      },
+      "turningpoint": {
+        "one": "PDF: turning points ({{count}} sheet)",
+        "other": "PDF: turning points ({{count}} sheets)"
+      }
+    },
+    "buttonEmpty": {
+      "all": "PDF: everything",
+      "track": "PDF: track photos",
+      "turningpoint": "PDF: turning points"
+    },
+    "noPhotos": "There are no photos on the sheets yet.",
+    "done": "The PDF is ready: {{name}}",
+    "onlyThisKind": {
+      "track": "It has the track photos only, without the turning points.",
+      "turningpoint": "It has the turning points only, without the track photos."
+    },
+    "file": {
+      "track": "enroute-photos",
+      "turningPoint": "tp-photos",
+      "all": "enroute-and-tp-photos"
     }
   },
   "startup": {
@@ -422,5 +533,157 @@
     "body": "Something could not be saved and exists only in memory. If you leave now, it will be lost.",
     "stay": "Stay in the editor",
     "leave": "Leave without saving"
+  },
+  "undo": {
+    "title": "Undo and redo",
+    "undo": "Undo",
+    "redo": "Redo",
+    "show": "Show",
+    "undoNothing": "Nothing to undo",
+    "redoNothing": "Nothing to redo",
+    "takenBack": "Undone: {{step}}.",
+    "step": {
+      "add": "adding photos",
+      "move": "moving a photo",
+      "place": "placing a photo",
+      "placeAll": "placing on sheets",
+      "toTurning": "moving to turning points",
+      "toTrack": "moving to track photos",
+      "toTray": "taking a photo off the sheet",
+      "delete": "deleting a photo",
+      "deleteUnused": "deleting unused photos",
+      "noPhoto": "inserting “no photo”",
+      "removeNoPhoto": "removing “no photo”",
+      "returnRemoved": "returning removed photos",
+      "shuffle": "shuffling",
+      "layout": "changing the layout",
+      "mode": "switching the kind of photos",
+      "title": "changing a sheet title",
+      "edit": "editing a photo",
+      "applyToAll": "editing all photos",
+      "toSheet": "moving photos to a sheet",
+      "swap": "swapping photos"
+    },
+    "done": {
+      "toTurning": {
+        "one": "The photo is on a turning-point sheet.",
+        "other": "{{count}} photos are on the turning-point sheets."
+      },
+      "toTrack": {
+        "one": "The photo is on a track sheet.",
+        "other": "{{count}} photos are on the track sheets."
+      },
+      "toTray": {
+        "one": "The photo is back among the unplaced ones.",
+        "other": "{{count}} photos are back among the unplaced ones."
+      },
+      "delete": {
+        "one": "The photo is deleted.",
+        "other": "{{count}} photos are deleted."
+      },
+      "deleteUnused": {
+        "one": "{{count}} unused photo is deleted.",
+        "other": "{{count}} unused photos are deleted."
+      },
+      "removeNoPhoto": {
+        "one": "The “no photo” place is removed.",
+        "other": "{{count}} “no photo” places are removed."
+      },
+      "returnRemoved": {
+        "one": "The removed photo is back among the unplaced ones.",
+        "other": "{{count}} removed photos are back among the unplaced ones."
+      },
+      "placeAll": {
+        "one": "{{count}} photo placed on the sheets.",
+        "other": "{{count}} photos placed on the sheets."
+      },
+      "shuffle": "The photos are shuffled.",
+      "layout": "The sheet layout is changed.",
+      "applyToAll": "The change applies to all photos on the sheets.",
+      "toSheet": {
+        "one": "{{sheet}}: {{count}} photo added.",
+        "other": "{{sheet}}: {{count}} photos added."
+      },
+      "swap": {
+        "one": "The photos have changed places.",
+        "other": "The photos have changed places."
+      }
+    },
+    "left": {
+      "one": "{{count}} did not fit and stayed where it was.",
+      "other": "{{count}} did not fit and stayed where they were."
+    },
+    "already": {
+      "one": "{{count}} is there already.",
+      "other": "{{count}} are there already."
+    }
+  },
+  "dropHint": {
+    "replace": "Replace",
+    "place": "Place here",
+    "before": "Insert before",
+    "after": "Insert after",
+    "toEnd": "Move to the end",
+    "files": "Add to this sheet",
+    "replaceNamed": "Replace {{label}}",
+    "swap": "Swap",
+    "swapNamed": "Swap with {{label}}",
+    "noRoom": "Not enough room"
+  },
+  "sheetSettings": {
+    "title": "Sheet settings"
+  },
+  "emptyEditor": {
+    "title": "Start by loading photos",
+    "body": "Drop them here, paste them with Ctrl+V, or choose them. Then place them on the sheets with one button.",
+    "choose": "Choose photos"
+  },
+  "mapPhotos": {
+    "message": {
+      "one": "There is {{count}} photo on the map that has not been sent here yet.",
+      "other": "There are {{count}} photos on the map that have not been sent here yet."
+    },
+    "goToMap": "Go to the map"
+  },
+  "pdfCheck": {
+    "title": "Before you create the PDF",
+    "fix": "Add them",
+    "correct": "Correct it",
+    "exportAnyway": "Create anyway",
+    "tray": {
+      "one": "{{count}} photo is left unplaced and will not be in the PDF",
+      "other": "{{count}} photos are left unplaced and will not be in the PDF"
+    },
+    "freeCells": {
+      "one": "{{first}} has {{count}} empty cell although {{second}} already has photos",
+      "other": "{{first}} has {{count}} empty cells although {{second}} already has photos"
+    },
+    "titles": "The title of a sheet still says TPX and will be printed like that",
+    "titleOf": "{{sheet}}: {{title}}"
+  },
+  "selection": {
+    "start": "Select",
+    "end": "Cancel selection",
+    "none": "Click the photos",
+    "selected": {
+      "one": "{{count}} photo selected",
+      "other": "{{count}} photos selected"
+    },
+    "photos": {
+      "one": "{{count}} photo",
+      "other": "{{count}} photos"
+    },
+    "keys": "Space selects, Enter comes here, Shift takes a range",
+    "tools": "What to do with the selected photos",
+    "selectPhoto": "Select: {{name}}",
+    "unselectPhoto": "Unselect: {{name}}",
+    "toTray": "Unplaced",
+    "toTrayHint": "Return from the sheets to the unplaced photos",
+    "toTurning": "Turning points",
+    "toTrack": "Track",
+    "swap": "Swap",
+    "swapHint": "Two selected photos change places",
+    "delete": "Delete",
+    "deleteHint": "Deletes the selected unplaced photos. Return photos from the sheets to the unplaced ones first."
   }
 }

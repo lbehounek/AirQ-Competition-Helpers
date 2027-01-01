@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-const START = /^Začít umístěním fotek$|^Start with photo placement$/
+const START = /^Začít tratí$|^Start with the course$/
 const NEW = /^Začít novou soutěž$|^Start a new competition$/
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
 const card = (page: Page, step: 'map' | 'editor') => page.locator(`[data-card="${step}"]`)
@@ -65,12 +65,12 @@ test.describe('Start page — core flow', () => {
     await createCompetition(page, 'Discipline Test')
     const pressed = (name: string) => page.getByRole('button', { name, exact: true })
     await expect(pressed('Rally')).toHaveAttribute('aria-pressed', 'true')
-    await pressed('Precision').click()
-    await expect(pressed('Precision')).toHaveAttribute('aria-pressed', 'true')
+    await pressed('Přesné létání').click()
+    await expect(pressed('Přesné létání')).toHaveAttribute('aria-pressed', 'true')
     // The bar follows what is stored, so the write is finished before the reload.
-    await expect(page.locator('[data-step="home"]')).toContainText('Precision')
+    await expect(page.locator('[data-step="home"]')).toContainText('Přesné létání')
     await page.reload()
-    await expect(pressed('Precision')).toHaveAttribute('aria-pressed', 'true')
+    await expect(pressed('Přesné létání')).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('6. deletes the current competition and opens the other one', async ({ page }) => {

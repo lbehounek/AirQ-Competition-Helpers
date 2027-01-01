@@ -64,3 +64,7 @@ export function groupPhotosByFlag(
     total: picksTurning.length + picksTrack.length + neutral.length + rejects.length + noGps.length,
   }
 }
+
+/** How many photos the list has: those on the map and those that wait for their place. */
+export const countPhotos = (markers: readonly PhotoMarker[], noGpsPhotos: readonly NoGpsPhoto[]): number =>
+  markers.filter(({ photoId }) => photoId).length + noGpsPhotos.length

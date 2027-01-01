@@ -21,7 +21,7 @@ describe('the package needs no browser', () => {
     const code = codeOf(file)
     expect(code).not.toMatch(/\b(window|document|navigator|localStorage|DOMParser|XMLSerializer|electronAPI)\s*[.(?[]/)
     const imported = [...code.matchAll(/from '([^'.][^']*)'/g)].map(m => m[1])
-    expect(imported.filter(name => !/^(@airq\/shared-(discipline|handoff)|@turf\/[a-z-]+|@tmcw\/togeojson|geojson)$/.test(name))).toEqual([])
+    expect(imported.filter(name => !/^(@airq\/shared-(discipline|handoff|route-network)|@turf\/[a-z-]+|@tmcw\/togeojson|geojson)$/.test(name))).toEqual([])
   })
 
   it('builds a route and matches a photo in plain Node', () => {

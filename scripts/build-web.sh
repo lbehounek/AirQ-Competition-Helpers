@@ -12,10 +12,18 @@
 # Prerequisites:
 #   - pnpm installed
 #   - `pnpm install --frozen-lockfile` has run (or `pnpm install` for local dev)
-#   - Map tokens: intentionally NOT supplied for a public web build. Vite inlines
-#     `import.meta.env.VITE_*` at build time, so anything set here ends up
-#     readable in the shipped JS. Built without them, Map Corridors renders no
-#     base map until the user supplies their own token at runtime (UI pending).
+#   - The map data of course drawing are published. The build of Map Corridors
+#     downloads them (scripts/fetch-course-data.mjs) and fails without them. It only
+#     warns about the last version without all parts; deploy-web.sh live refuses that.
+#
+# Environment:
+#   MAPYCZ_TOKEN_WEB   optional key of Mapy.com restricted to the web's addresses. It ends
+#                      up readable in the shipped JS, because Vite inlines
+#                      `import.meta.env.VITE_*`; the restriction is what protects it.
+#                      Without it the maps are those of Esri, and deploy-web.sh refuses to
+#                      publish them to production. No other map token is ever taken from the
+#                      environment or from a .env file.
+#   WEB_OUT            output directory, see below.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -45,14 +53,30 @@ WEB_OUT="${WEB_OUT:-public}"
 # happens to be set up for desktop work.
 export VITE_MAPBOX_TOKEN=
 export VITE_MAPYCZ_TOKEN=
+# The one key the web may have comes from a variable of its own name, because
+# VITE_MAPYCZ_TOKEN is what a .env for desktop work sets, with a key not restricted to the
+# web. The name has no VITE_ in front, otherwise Vite could publish it by itself. Only the
+# map tool is built with it, see below.
+if [[ -n "${MAPYCZ_TOKEN_WEB:-}" && ! "$MAPYCZ_TOKEN_WEB" =~ ^[A-Za-z0-9_-]{20,200}$ ]]; then
+  # A pasted quote, space or line break would only show as maps that do not load.
+  echo "REFUSING TO CONTINUE — MAPYCZ_TOKEN_WEB does not look like a key of Mapy.com." >&2
+  echo "It may hold only letters, digits, '-' and '_'. The value is not printed." >&2
+  exit 1
+fi
+export -n MAPYCZ_TOKEN_WEB # from here on only for this script, not for what it starts
+if [ -n "${MAPYCZ_TOKEN_WEB:-}" ]; then
+  echo "=== Mapy.com key of the web: set ==="
+else
+  echo "=== Mapy.com key of the web: not set, the maps will be those of Esri ==="
+fi
 # Read only by map/providers.ts, which nothing imports today. Blanked as well so
-# that a future import cannot publish the key unnoticed (SEC-20): like the Mapy
-# token it has no recognisable shape, so the scan below could not find it.
+# that a future import cannot publish the key unnoticed (SEC-20): like the Mapy.com
+# key it has no recognisable shape, so the scan below could not find it.
 export VITE_MAPTILER_KEY=
 
 echo "=== Building sub-apps (photo-helper, map-corridors, landing) ==="
 pnpm --dir frontend --filter @airq/photo-helper build
-pnpm --dir frontend --filter @airq/map-corridors build
+VITE_MAPYCZ_TOKEN="${MAPYCZ_TOKEN_WEB:-}" pnpm --dir frontend --filter @airq/map-corridors build
 pnpm --dir frontend --filter @airq/landing build
 
 echo "=== Assembling $WEB_OUT/ tree ==="
@@ -77,7 +101,7 @@ cp -a frontend/map-corridors/dist    "$WEB_OUT"/map-corridors
 # precedence — and the failure is silent and public. This check does not care how
 # a token got in; it refuses to let one leave the machine. Only file NAMES are
 # printed; the matched value is never echoed.
-echo "=== Checking the bundle for leaked map tokens ==="
+echo "=== Checking the bundle for leaked Mapbox tokens ==="
 # Fail closed. `grep -r ... 2>/dev/null || true` over a missing or empty tree
 # prints nothing and would otherwise be reported as "no tokens found" — a clean
 # verdict reached without reading a single byte. Establish there is something to
@@ -93,11 +117,11 @@ if [ -n "$LEAKED" ]; then
   echo "REFUSING TO CONTINUE — a Mapbox token is present in the built bundle." >&2
   echo "Anything in $WEB_OUT/ is world-readable once deployed. Affected files:" >&2
   echo "$LEAKED" | sed 's/^/  /' >&2
-  echo "Rebuild in a shell without VITE_MAPBOX_TOKEN / VITE_MAPYCZ_TOKEN set," >&2
+  echo "Rebuild in a shell without VITE_MAPBOX_TOKEN set," >&2
   echo "and check for a .env the sub-apps' envDir may be loading." >&2
   exit 1
 fi
-echo "No map tokens found in $WEB_OUT/ ($FILE_COUNT files scanned)."
+echo "No Mapbox tokens found in $WEB_OUT/ ($FILE_COUNT files scanned)."
 # NOTE: this only detects MAPBOX-shaped tokens. It is not a general secret
 # scanner — a Firebase API key or anything else would pass. Widen the pattern
 # here if the web build ever starts carrying other credentials.
@@ -125,10 +149,18 @@ if ! ls "$WEB_OUT"/map-corridors/assets/maplibre-gl-worker-*.js >/dev/null 2>&1;
 fi
 echo "MapLibre worker asset present."
 
-# Without the tag every app works and only the usage numbers are missing, so
-# nobody would notice. Exits non-zero, which stops this script (set -e).
-echo "=== Checking the page tag ==="
+# Without the tag every app works and only the usage numbers are missing, and without the
+# map data only the offers for a drawn leg, and without its worker the search only stops
+# the page for seconds, so nobody would notice either. Exits non-zero,
+# which stops this script (set -e).
+echo "=== Checking the page tag, the search worker and the map data ==="
 node scripts/check-web-bundle.mjs "$WEB_OUT"
+
+# What the shell had set says nothing about the files, and maps of Esri look like a success.
+if [ -n "${MAPYCZ_TOKEN_WEB:-}" ]; then
+  echo "=== Checking where the key of Mapy.com is ==="
+  MAP_KEY="$MAPYCZ_TOKEN_WEB" node scripts/check-map-key.mjs "$WEB_OUT"
+fi
 
 echo "=== Web bundle ready at $REPO_ROOT/$WEB_OUT ==="
 du -sh "$WEB_OUT"/* 2>/dev/null | sort

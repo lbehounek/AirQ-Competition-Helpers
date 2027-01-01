@@ -67,6 +67,7 @@ vi.mock('../photoImport/importPhotoFiles', () => ({
 
 import { competitionTab } from '@airq/shared-storage'
 import App from '../App'
+import { createKmlExport } from '../kmlExport/createKmlExport'
 import { I18nProvider } from '../contexts/I18nContext'
 import cs from '../locales/cs.json'
 import en from '../locales/en.json'
@@ -532,7 +533,7 @@ describe('photos and a session that cannot be stored (PAR-MC-N11, UX-N04, LMC-16
     await settle()
     expect(screen.getByText('Importuji 24 z 25 fotek…')).toBeInTheDocument()
     await act(async () => { releaseSave() })
-    await waitFor(() => expect(screen.getByText('Naimportováno 25 fotek')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('25 fotek na mapě')).toBeInTheDocument())
     expect((await readJson(SESSION)).markers).toHaveLength(1 + 25)
   })
 
@@ -614,7 +615,10 @@ describe('route files (LMC-08, PAR-MC-N02, UX-08, SEC-N04, LMC-N05, PAR-MC-N12)'
     await pick(file('short.kml', kml('SHORT').replaceAll('14.3,50.0', '14.08,50.0')))
     expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('SHORT')
     // The points without a gate line are named in both.
-    const warnings = (await screen.findByTestId('course-warnings')).textContent!
+    const notice = await screen.findByTestId('course-warnings')
+    const details = within(notice).queryByRole('button', { name: 'Podrobnosti' })
+    if (details) fireEvent.click(details)
+    const warnings = notice.textContent!
     expect(warnings.includes('SP → TP1: úsek má jen')).toBe(warned)
   })
 
@@ -670,6 +674,18 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     expect((await readJson(SESSION)).markers).toHaveLength(2)
   })
 
+  // 2026-12-31: with the start page the map refused files for 15 s, saying that it was closing.
+  it.each(destinations)('takes files again at once when it fails to open %s', async (_where, name, opened) => {
+    await openMap()
+    opened.mockRejectedValue(new Error('refused'))
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    await settle()
+    await pick(file('new.kml', kml('NEW')))
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
+    expect(screen.queryByText(/protože se tato stránka právě zavírá/)).toBeNull()
+  })
+
   it.each(destinations)('waits for a route import still running before opening %s (2026-12-30)', async (_where, name, opened) => {
     await openMap()
     const release = await startRouteImport()
@@ -709,6 +725,45 @@ describe('leaving the map (STO-20, UX-N11, PAR-MC-19)', () => {
     await waitFor(() => expect(screen.getByTestId('route-notice')).toHaveTextContent(/new\.kml se nepodařilo uložit/))
     await waitFor(() => expect(latest.panel!.sending).toBe(false))
     expect(opened).not.toHaveBeenCalled()
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  it.each(destinations)('stays when the only photo was refused meanwhile, and opens %s on the next click (2026-12-31)', async (_where, name, opened) => {
+    await openMap()
+    let decoded!: () => void
+    decodeGate = () => new Promise((r) => { decoded = r })
+    await startPicking(file('bad.jpg'))
+    await until(() => decoded !== undefined)
+    await click(name)
+    await act(async () => { decoded() })
+    expect(await screen.findByText(/bad\.jpg/)).toBeInTheDocument()
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+    expect((await readJson(SESSION)).markers).toHaveLength(1)
+
+    await click(name)
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+  })
+
+  // The course is loaded, but the user has to read that the photos in its file were not.
+  it.each(destinations)('stays when the pins of the file were ignored, and opens %s on the next click (2026-12-31)', async (_where, name, opened) => {
+    await openMap()
+    const { kml: withPins } = await createKmlExport({
+      originalKml: kml('NEW'), route: route('NEW') as unknown as Parameters<typeof createKmlExport>[0]['route'], corridorLines: [],
+      markers: [marker('pm-9')] as Parameters<typeof createKmlExport>[0]['markers'], groundMarkers: [], docName: 'NEW',
+    })
+    let release: (() => void) | null = null
+    holdWrite = (n) => (n.startsWith('original-kml') ? new Promise((r) => { release = r }) : undefined)
+    await startPicking(file('new.kml', withPins))
+    await until(() => release !== null)
+    await click(name)
+    await act(async () => { release!() })
+    await waitFor(() => expect(screen.getByTestId('route-notice')).toHaveTextContent(/fotky a znaky z dřívějšího exportu \(1\)/))
+    await waitFor(() => expect(latest.panel!.sending).toBe(false))
+    expect(opened).not.toHaveBeenCalled()
+    expect(JSON.stringify((await readJson(SESSION)).geojson)).toContain('NEW')
 
     await click(name)
     await waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
@@ -826,7 +881,8 @@ describe('texts', () => {
       typeof value === 'object' && value !== null
         ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}.${k}`))
         : [prefix]
-    expect(keys(cs).sort()).toEqual(keys(en).sort())
+    // Czech has one more form of a word after a number (2 fotky, 5 fotek).
+    expect(keys(cs).filter(key => !key.endsWith('.few')).sort()).toEqual(keys(en).sort())
   })
 })
 

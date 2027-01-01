@@ -34,7 +34,7 @@
   },
   "part": {
     "editor": "Photo Editor",
-    "map": "Photo Placement",
+    "map": "Course and photos",
     "list": "the name and discipline of the competition"
   },
   "photo": {
@@ -111,7 +111,7 @@
     "leftovers": "Some unfinished data could not be deleted. We will try again when the start page opens next time.",
     "not-a-project": {
       "title": "This is not a saved competition",
-      "body": "Choose a ZIP file made with the button Save to a file. The route and photos are added later, in Photo Placement."
+      "body": "Choose a ZIP file made with the button Save to a file. The route and photos are added later, in Course and photos."
     },
     "newer-format": {
       "title": "The file is from a newer version of the app",

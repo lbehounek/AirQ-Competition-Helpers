@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
-import { launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
+import { chooseMapFiles, findPrintMap, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
 
 // MANUAL / REAL-DATA spec — the "Plasy Red" competition (18 June 2026).
 //
@@ -86,8 +86,8 @@ test.describe('Plasy Red — real competition photos', () => {
     await expect(page.locator('#root')).not.toBeEmpty();
 
     const started = Date.now();
-    await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...ALL_PHOTOS]);
-    await expect(page.getByText(/Imported \d+ photos/i)).toBeVisible({ timeout: 240_000 });
+    await chooseMapFiles(page, [ROUTE_KML, ...ALL_PHOTOS]);
+    await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
     const elapsedMs = Date.now() - started;
 
     const session = readSession(launched.userDataDir, compId);
@@ -125,8 +125,8 @@ test.describe('Plasy Red — real competition photos', () => {
     await navigateToApp(page, 'map-corridors', compId);
 
     const input = page.locator('input[type="file"]');
-    await input.setInputFiles([ROUTE_KML, ...ALL_PHOTOS]);
-    await expect(page.getByText(/Imported \d+ photos/i)).toBeVisible({ timeout: 240_000 });
+    await chooseMapFiles(page, [ROUTE_KML, ...ALL_PHOTOS]);
+    await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
     await input.setInputFiles(ALL_PHOTOS);
     await expect(page.getByText(/already imported/i)).toBeVisible({ timeout: 240_000 });
@@ -159,10 +159,10 @@ test.describe('Plasy Red — real competition photos', () => {
     }, outPng);
 
     await navigateToApp(page, 'map-corridors', compId);
-    await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...TURNING, ...TRACK]);
-    await expect(page.getByText(/Imported \d+ photos/i)).toBeVisible({ timeout: 240_000 });
+    await chooseMapFiles(page, [ROUTE_KML, ...TURNING, ...TRACK]);
+    await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
-    await page.getByRole('button', { name: /Print Map/i }).click();
+    await (await findPrintMap(page)).click();
 
     // The capture renders an offscreen map and waits for tiles, so allow time.
     await expect.poll(() => fs.existsSync(outPng), { timeout: 180_000, intervals: [1000] }).toBe(true);
@@ -190,7 +190,7 @@ test.describe('Plasy Red — real competition photos', () => {
     //
     // Precision is the discipline the client reported problems with, and it
     // differs from rally in ways only this path exercises: numeric answer-sheet
-    // labels (1..N) instead of letters, a single set (no "Set 2 starts at"), and
+    // labels (1..N) instead of letters, a single set (no "Sheet 2 starts at"), and
     // a 9-slot landscape sheet. FAI precision rules allow 8-10 photos.
     test.setTimeout(600_000);
 
@@ -214,11 +214,11 @@ test.describe('Plasy Red — real competition photos', () => {
     await navigateToApp(page, 'map-corridors', compId);
     expect(page.url(), 'the sub-app must be told it is precision').toContain('discipline=precision');
 
-    await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...TRACK]);
-    await expect(page.getByText(/Imported \d+ photos/i)).toBeVisible({ timeout: 240_000 });
+    await chooseMapFiles(page, [ROUTE_KML, ...TRACK]);
+    await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
     // Precision is single-set, so the rally-only split selector must be absent.
-    await expect(page.getByRole('combobox', { name: /Set 2 starts at/i })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: /Sheet 2 starts at/i })).toHaveCount(0);
 
     // Categorize every photo as a track pick. Clicking a list row flies the map
     // to that marker and centres it, so a click at the canvas centre lands on
@@ -287,7 +287,7 @@ test.describe('Plasy Red — real competition photos', () => {
 
     await page.screenshot({ path: path.join(SHOTS, '03-precision-editor.png'), fullPage: true });
 
-    await page.getByRole('button', { name: /Generate PDF/i }).click();
+    await page.locator('button[data-tour="export"]').click();
     await expect.poll(() => fs.existsSync(outPdf), { timeout: 240_000, intervals: [1000] }).toBe(true);
 
     const pdf = fs.readFileSync(outPdf);
