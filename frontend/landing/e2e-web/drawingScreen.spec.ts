@@ -1,5 +1,5 @@
 import { devices, expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { button, clickMap, drawFourPoints, map, overflow } from '../../map-corridors/e2e/support/drawing'
+import { button, clickMap, drawFourPoints, followRoad, map, overflow, row } from '../../map-corridors/e2e/support/drawing'
 import { createCompetition, prepare } from './support'
 
 // How the screen for drawing a course answers to a mouse, to keys and to a finger, with the
@@ -182,19 +182,48 @@ test('a suggestion is shown on the map and in words, and used as one step', asyn
   await openDrawing(page, context, baseURL!)
   await drawFourPoints(page)
   const legs = page.getByRole('list', { name: 'Body a úseky trati' })
+  // Ways are suggested only between points on a line. These two legs put all four points on a
+  // road, and they stay as they are, being chosen by the user; so the suggestion is for the middle one.
+  for (const leg of ['SP → TP 1', 'TP 2 → FP']) await followRoad(page, leg)
   // The selected leg has a switch with the same words as a leg without a corridor.
   await page.keyboard.press('Escape')
+  await expect(legs.getByText('Bez koridoru')).toHaveCount(2)
   await button(page, /^Vést/).click()
   const notice = page.getByRole('alert').filter({ hasText: /^Návrh změní \d úsek/ })
   await expect(notice).toContainText(/trať \+\d+,\d\skm/, { timeout: 120_000 })
   await page.waitForTimeout(800)
   await page.screenshot({ path: testInfo.outputPath('suggested.png') })
-  await expect(legs.getByText('Bez koridoru')).toHaveCount(0)
+  await expect(legs.getByText('Bez koridoru')).toHaveCount(2)
   await button(notice, 'Použít návrh').click()
-  await expect(legs.getByText('Bez koridoru').first()).toBeVisible()
+  await expect(legs.getByText('Bez koridoru')).toHaveCount(3)
   await page.screenshot({ path: testInfo.outputPath('used.png') })
   await button(page, 'Zpět').click()
-  await expect(legs.getByText('Bez koridoru')).toHaveCount(0)
+  await expect(legs.getByText('Bez koridoru')).toHaveCount(2)
+})
+
+// 2027-01-01: a click on a map of the whole country lies on no road, so nothing was offered there
+// and nobody said why. PASSES ONLY AFTER JOINING with the search that offers a way only between
+// points on a line: the one before it offers a road from 4 km away, and then no step is needed.
+test('a leg whose points are off the roads says so, and one button puts them there', async ({ page, context, baseURL }, testInfo) => {
+  await openDrawing(page, context, baseURL!)
+  await drawFourPoints(page)
+  await row(page, 'SP → TP 1').click()
+  const move = button(page, /^Posunout oba body na silnici \(\d+\sm\sa\s\d+\sm\)$/), targets = map(page).getByTestId('target')
+  await expect(page.getByText(/^SP ani TP 1 neleží na /)).toBeVisible()
+  await expect(button(page, /^Silnice/)).toHaveCount(0)
+  await expect(targets).toHaveCount(0)
+  await move.hover()
+  await expect(targets).toHaveCount(2)
+  await page.screenshot({ path: testInfo.outputPath('targets.png') })
+  await move.click()
+  await expect(targets).toHaveCount(0)
+  await expect(page.getByText(/^SP posunut o \d+\sm a TP 1 o \d+\sm na silnici\.$/).first()).toBeVisible()
+  await expect(button(page, /^Silnice/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(row(page, 'SP → TP 1')).toContainText('Silnice')
+  // One step back for the points and the way.
+  await page.keyboard.press('Control+z')
+  await expect(row(page, 'SP → TP 1')).toContainText('Rovně')
+  await expect(move).toBeVisible()
 })
 
 test('on a phone the map has the screen and the list is pulled up, tapped and moved by keys', async ({ browser, baseURL }, testInfo) => {

@@ -40,5 +40,20 @@ export async function chooseWay(page: Page, leg: string, way: RegExp): Promise<v
   await ways.getByRole('button', { name: way, pressed: true }).waitFor()
 }
 
+/**
+ * Let a leg go along a road. A click on a map of the whole country is hardly ever on one, so
+ * first the button has to put its points there. Works also where the road is offered at once.
+ */
+export async function followRoad(page: Page, leg: string, timeout = 30_000): Promise<void> {
+  const head = row(page, leg)
+  if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
+  const ways = page.getByRole('group', { name: `Kudy povede úsek ${leg}` }), road = ways.getByRole('button', { name: /^Silnice/ })
+  await ways.getByText('Hledám cesty…').waitFor({ state: 'hidden', timeout })
+  if (!await road.count()) await button(page, /^Posunout .* na silnici \(/).first().click()
+  else if (await road.getAttribute('aria-pressed') !== 'true') await road.click()
+  await ways.getByRole('button', { name: /^Silnice/, pressed: true }).waitFor({ timeout })
+  await ways.getByText('Hledám cesty…').waitFor({ state: 'hidden', timeout })
+}
+
 /** How many pixels of the page reach over the right edge of the window. */
 export const overflow = (page: Page) => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth))

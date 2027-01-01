@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { writeGpsJpeg } from '../../desktop/e2e/gpsPhoto'
 import { test, expect, type Page } from '@playwright/test'
-import { button, chooseWay, clickMap, drawFourPoints, map, overflow, question, row } from '../../map-corridors/e2e/support/drawing'
+import { button, chooseWay, clickMap, drawFourPoints, followRoad, map, overflow, question, row } from '../../map-corridors/e2e/support/drawing'
 import { createCompetition, prepare } from './support'
 
 // Drawing a course on the built web bundle (2026-12-30), with the real map data that are
@@ -31,7 +31,7 @@ test('a course is drawn, used, changed, taken back, exported and loaded again', 
 
   await test.step('draw, and let a leg follow a road', async () => {
     await drawFourPoints(page)
-    await chooseWay(page, 'SP → TP 1', /^Silnice/)
+    await followRoad(page, 'SP → TP 1')
     await expect(row(page, 'SP → TP 1')).toContainText('Bez koridoru')
     await expect(map(page).locator('a[href="https://www.openstreetmap.org/copyright"]')).toHaveText('© OpenStreetMap contributors')
     await expect.poll(async () => (await session(page, id)).drawingDraft?.legs[0].along).toBe('road')
@@ -118,7 +118,7 @@ test('a tab from before an update says so, saves the course and loads itself ane
   isOld = false
   await button(page, 'Uložit a načíst znovu').first().click()
   await button(page.getByTestId('course-draft'), 'Pokračovat v kreslení').click()
-  await chooseWay(page, 'SP → TP 1', /^Silnice/)
+  await followRoad(page, 'SP → TP 1')
 })
 
 for (const width of [390, 320]) {
@@ -160,9 +160,10 @@ test('the page stays usable while the ways of a leg of 300 km are searched', asy
   const start = Date.now()
   await clickMap(page, 0.83, 0.5)
   const ways = page.getByRole('group', { name: 'Kudy povede úsek SP → FP' })
-  await expect(ways.getByText('Hledám cesty…')).toBeVisible()
   expect(page.workers().some((worker) => worker.url().includes('/legSearch.worker-'))).toBe(true)
-  await expect(ways.getByRole('button', { name: /^Kombinace/ })).toBeVisible({ timeout: 60_000 })
+  // The long search begins when both points lie on a line.
+  await followRoad(page, 'SP → FP', 90_000)
+  await expect(ways.getByRole('button', { name: /^Silnice/ })).toBeVisible()
   const pause = await page.evaluate(() => (window as unknown as { longestPause: number }).longestPause)
   console.log(`searched in ${Date.now() - start} ms, longest pause of the page ${Math.round(pause)} ms`)
   // The combination alone takes about 3 s and cannot be interrupted.
