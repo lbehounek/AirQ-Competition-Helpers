@@ -18,7 +18,10 @@ import type { Along, CourseDrawing, DrawnLeg, Followed, Line } from './types.ts'
  */
 export const FOLLOWED_LEGS_START_SCENIC = true
 
-/** Up to this far from the line of a leg, a new point is on it and the line is only cut in two. */
+/**
+ * Up to this far from the line of a leg, a new point is on it and the line is only cut in two.
+ * Not `ON_LINE_M` of nearLines.ts: that one is about a line of the map, this one about the drawn line.
+ */
 const ON_LINE_M = 1
 
 /** Whether a leg starts scenic when the user chooses what it goes along. */
@@ -57,10 +60,19 @@ function legBetween(leg: DrawnLeg, from: LngLat, to: LngLat): DrawnLeg {
   return marked(leg.along === 'own' ? lostTrack(from, to) : searchingLeg(leg.along, from, to, scenicAgain(leg)), leg.chosen)
 }
 
-/** The two legs that a new point makes of one. A point on the line keeps the line, and nothing is searched. */
+/**
+ * The two legs that a new point makes of one. A point on the followed line keeps the line,
+ * and nothing is searched.
+ *
+ * Not so on the first and the last piece of the line. There the leg goes from its point to
+ * the line, and in a drawing from before 2027-01-01 that piece may lead up to 4 km straight
+ * across the fields: a point put on it got two "done" legs along a road that touched no road.
+ * Whether such a piece follows anything only the search can tell, so both halves are searched.
+ */
 function cutLeg(leg: DrawnLeg, from: LngLat, at: LngLat, to: LngLat): [DrawnLeg, DrawnLeg] {
   const near = nearestOnLine(leg.line, at)
-  if (leg.state !== 'done' || leg.along === 'straight' || near.distanceM > ON_LINE_M) return [legBetween(leg, from, at), legBetween(leg, at, to)]
+  const isOnJoint = near.after === 0 || near.after === leg.line.length - 2
+  if (leg.state !== 'done' || leg.along === 'straight' || near.distanceM > ON_LINE_M || (isOnJoint && leg.along !== 'own')) return [legBetween(leg, from, at), legBetween(leg, at, to)]
   return [
     { ...leg, line: lineThrough(from, leg.line.slice(0, near.after + 1), at) },
     { ...leg, line: lineThrough(at, leg.line.slice(near.after + 1), to) },
