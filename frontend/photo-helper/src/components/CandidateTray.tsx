@@ -55,6 +55,7 @@ import { setCurrentDrag, useCurrentDrag } from '../utils/currentDrag';
 import { draggedIds, parseDragPayload, serializeDragPayload, type DragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
 import type { DirectoryHandle } from '@airq/shared-storage';
 import type { ApiPhoto, ApiPhotoSession, CandidateFlag } from '../types/api';
+import { unlessClickedAway } from '../utils/closeMessage';
 
 // Pick (star) / reject (block) flagging in the candidate tray is intentionally
 // hidden: that selection workflow now lives in the Map Corridors app, and
@@ -177,7 +178,7 @@ export const CandidateTray: React.FC<CandidateTrayProps> = ({
     <Snackbar
       open={Boolean(importError)}
       autoHideDuration={8000}
-      onClose={clearImportError}
+      onClose={unlessClickedAway(clearImportError)}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       message={importError ?? ''}
     />

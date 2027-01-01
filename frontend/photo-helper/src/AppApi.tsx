@@ -91,6 +91,7 @@ import { goToPlacement } from './utils/goToPlacement';
 import { goToStart } from '@airq/shared-platform';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto, ApiPhotoSession } from './types/api';
+import { unlessClickedAway } from './utils/closeMessage';
 
 /** Bring the place where something can be added before the PDF into view. */
 function showPlaceToFix(place: 'tray' | 'sheets'): void {
@@ -1413,7 +1414,7 @@ function AppApi() {
       <Snackbar
         open={Boolean(pdfError)}
         autoHideDuration={14000}
-        onClose={() => setPdfError(null)}
+        onClose={unlessClickedAway(() => setPdfError(null))}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert severity="error" variant="filled" onClose={() => setPdfError(null)} sx={{ maxWidth: 560 }}>
@@ -1431,7 +1432,7 @@ function AppApi() {
       <Snackbar
         open={Boolean(pasteError)}
         autoHideDuration={8000}
-        onClose={clearPasteError}
+        onClose={unlessClickedAway(clearPasteError)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={pasteError ?? ''}
       />

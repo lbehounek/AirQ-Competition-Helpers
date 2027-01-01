@@ -470,6 +470,8 @@ test.describe('the logo of the map and its credits', () => {
       await expect.poll(covered).toEqual([])
       const info = page.locator('.map-surface .maplibregl-ctrl-attrib-button')
       if (await info.isVisible() && !(await creditsNow(page)).isOpen) await info.click()
+      // The click beside it must not close it (2027-01-01).
+      await expect(error).toBeVisible()
       await expect.poll(covered).toEqual([])
       await page.screenshot({ path: testInfo.outputPath('message.png') })
     })

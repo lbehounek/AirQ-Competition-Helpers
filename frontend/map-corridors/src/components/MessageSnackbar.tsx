@@ -33,7 +33,9 @@ export function MessageSnackbar({ message, place, onClose }: { message: AppMessa
     <Snackbar
       open={message !== null}
       autoHideDuration={message?.severity === 'error' || message?.sticky ? null : 6000}
-      onClose={onClose}
+      // A click elsewhere is no answer to a message: it took an error away before it was read
+      // (2027-01-01). The cross, Escape and, for those that do not stay, the time close it.
+      onClose={(_event, reason) => { if (reason !== 'clickaway') onClose() }}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       sx={{ bottom: BOTTOM[place] }}
     >

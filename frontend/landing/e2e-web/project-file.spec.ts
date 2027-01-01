@@ -243,7 +243,8 @@ test.describe('with a competition open', () => {
     await editor.locator('input[type="file"]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
     // `toPass` asks again after an error as well: the browser refuses to read a file that the
     // editor is just replacing. The app does the same, see `readFile` in `opfsStorage.ts`.
-    await expect(async () => expect(await photos()).toBe(before + 1)).toPass({ timeout: 10_000 })
+    // A busy computer was still preparing the photo after 10 s.
+    await expect(async () => expect(await photos()).toBe(before + 1)).toPass({ timeout: 30_000 })
     expect((await stored(page)).ids).toHaveLength(2)
   })
 
