@@ -22,6 +22,7 @@ import { saveFailureReporter, track } from '@airq/shared-usage'
 import { SaveProjectDialog } from '@airq/shared-project-file/screens'
 import { competitionTab } from '@airq/shared-storage'
 import { useMapPrint } from './hooks/useMapPrint'
+import { PrintChoice } from './mapSheet/PrintChoice'
 import { useMapStyle } from './hooks/useMapStyle'
 import {
   getStyleForId,
@@ -146,6 +147,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     getRouteSnapshot,
     saveDrawing,
     saveDrawingDraft,
+    saveMapSheet,
     draftIsOutdated,
     loadOriginalKml,
     isLoading,
@@ -686,7 +688,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     }
   }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKml, setRouteNotice, t, competitionId, competitionName, importedKmlDir])
 
-  const { printMap, printingMap } = useMapPrint({ mapRef, competitionName, folder: importedKmlDir, onNotice: setSnack })
+  const { printMap, printingMap, printAs, askingWhatToPrint, stopAsking } = useMapPrint({ mapRef, competitionName, folder: importedKmlDir, onNotice: setSnack, sheet: session?.mapSheet })
 
   const handleTakeBack = useCallback(async () => {
     try {
@@ -847,6 +849,8 @@ function App({ recordedDiscipline = null }: AppProps) {
                 mapStyleId={mapStyleId}
                 onMapStyleChange={handleMapStyleChange}
                 reload={saveAndReload}
+                sheet={session?.mapSheet ?? null} onSheet={saveMapSheet}
+                competitionName={competitionName} folder={importedKmlDir}
               />
             ) : (<>
             <MapProviderView
@@ -1002,6 +1006,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         photosDir={photosDir}
         onClose={() => setPreviewPhotoId(null)}
       />
+      {askingWhatToPrint && session?.mapSheet && <PrintChoice sheet={session.mapSheet} onChoose={(what) => void printAs(what)} onClose={stopAsking} />}
       <AnswerSheetDialog
         open={isAnswerSheetOpen}
         onClose={() => setAnswerSheetOpen(false)}

@@ -38,8 +38,41 @@ type GroundMarkerPrintConfig = {
   type: GroundMarkerType
 }
 
+/**
+ * A page that is laid out by somebody else than this file: the map sheet (mapSheet/print),
+ * which is true to scale and therefore not the map as the library draws it. Without one the
+ * course is fitted into an A4 and the picture of the library is the page.
+ */
+export type PrintPage = {
+  /** The finished picture in pixels. */
+  width: number
+  height: number
+  /** The map to draw first, with the north up: its size in pixels, its middle and its zoom. */
+  source: { width: number; height: number; center: [number, number]; zoom: number }
+  /**
+   * How many pixels of the drawn map make one pixel of the finished picture, 1 when left out.
+   * With less than 1 the names in the tiles of the base map come out bigger on the paper;
+   * lines, points and names drawn here are made thinner by the same number, so that they
+   * end as wide on the paper as always.
+   */
+  detail?: number
+  /** Where a place lies on the finished picture. */
+  project: (at: [number, number]) => { x: number; y: number }
+  /** Lays the drawn map onto the finished picture. */
+  draw: (ctx: CanvasRenderingContext2D, drawn: HTMLCanvasElement) => void
+  /** How far from the edge of the picture names have to stay, in pixels. */
+  edge: number
+  /** Draws what the page has of its own over everything else, and the credits. */
+  finish: (ctx: CanvasRenderingContext2D, credits: string) => void
+  /** A page of 300 dpi is a photograph of a map; as a PNG it would be several times bigger. */
+  mime: 'image/jpeg'
+}
+
 type PrintOptions = {
-  bbox: [[number, number], [number, number]] // [[minLng, minLat], [maxLng, maxLat]]
+  /** What the map is fitted to, unless a `page` says where it lies. */
+  bbox?: [[number, number], [number, number]] // [[minLng, minLat], [maxLng, maxLat]]
+  /** The page to draw, when it is not the course fitted into an A4. */
+  page?: PrintPage
   /**
    * `mapbox://` URL, hosted style JSON URL, or an inline `StyleSpecification`: the map on
    * screen. One that may not be printed is replaced here, so that no caller can forget it.
@@ -151,12 +184,16 @@ export function resolveLabelCollisions(
  * Auto-detects landscape vs portrait from the track bounding box.
  */
 export async function captureMapForPrint(options: PrintOptions): Promise<PrintCaptureResult> {
-  const { bbox, accessToken, overlays, markers } = options
+  const { bbox, page, accessToken, overlays, markers } = options
+  if (!page && !bbox) throw new Error('Nothing says what part of the map to print')
   const style = printStyle(options.style)
   const attribution = style === options.style ? options.attribution : getStyleAttribution(style)
   const warnings: string[] = []
 
-  const dims = detectOrientation(bbox)
+  const dims = page ? { width: page.source.width, height: page.source.height } : detectOrientation(bbox!)
+  /** The finished picture, which only a page of its own makes another size than the drawn map. */
+  const out = page ?? dims
+  const edge = page?.edge ?? PRINT_EDGE_MARGIN_PX
 
   // Create hidden container
   const container = document.createElement('div')
@@ -226,7 +263,13 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     boostSettlementLabels(map)
 
     // Fit to track bounds
-    map.fitBounds(bbox as LngLatBoundsLike, { padding: PADDING, duration: 0 })
+    if (page) map.jumpTo({ center: page.source.center, zoom: page.source.zoom })
+    else map.fitBounds(bbox as LngLatBoundsLike, { padding: PADDING, duration: 0 })
+    const project = page ? page.project : (at: [number, number]) => map.project(at)
+    /** A width or a size as it has to be drawn to end right in the finished picture. */
+    const detail = page?.detail ?? 1
+    const sized = (paint: Record<string, unknown>) => Object.fromEntries(Object.entries(paint).map(([key, value]) => (
+      [key, typeof value === 'number' && /-(width|radius)$/.test(key) ? value * detail : value])))
 
     // Add GeoJSON overlays (track line, gates, exact-point labels)
     for (const ov of overlays) {
@@ -239,23 +282,23 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
         const printPaint = isTrack
           ? { ...basePaint, 'line-width': 12 }
           : { ...basePaint, 'line-width': Math.max(6, (basePaint['line-width'] as number) * 4) }
-        for (const layer of lineLayers({ ...ov, paint: printPaint })) map.addLayer({ ...layer, source: ov.id } as Parameters<typeof map.addLayer>[0])
+        for (const layer of lineLayers({ ...ov, paint: sized(printPaint) })) map.addLayer({ ...layer, source: ov.id } as Parameters<typeof map.addLayer>[0])
       } else if (ov.type === 'circle') {
         map.addLayer({
           id: `${ov.id}-circles`,
           type: 'circle',
           source: ov.id,
-          paint: { 'circle-radius': 0, 'circle-color': '#000000', ...(ov.paint || {}) },
+          paint: sized({ 'circle-radius': 0, 'circle-color': '#000000', ...(ov.paint || {}) }),
         })
         map.addLayer({
           id: `${ov.id}-labels`,
           type: 'symbol',
           source: ov.id,
-          paint: { 'text-color': '#000000', 'text-halo-color': '#ffffff', 'text-halo-width': 4 },
+          paint: sized({ 'text-color': '#000000', 'text-halo-color': '#ffffff', 'text-halo-width': 4 }),
           layout: {
             'text-field': ['get', 'name'],
             'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
-            'text-size': 36,
+            'text-size': 36 * detail,
             'text-offset': [0, -2],
             'text-anchor': 'bottom',
             'text-allow-overlap': true,
@@ -282,11 +325,12 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // this is supersampling, so print quality doesn't suffer.
     const mapCanvas = map.getCanvas()
     const offscreen = document.createElement('canvas')
-    offscreen.width = dims.width
-    offscreen.height = dims.height
+    offscreen.width = out.width
+    offscreen.height = out.height
     const ctx = offscreen.getContext('2d')
     if (!ctx) throw new Error('Failed to create 2D canvas context — image may be too large for this device')
-    ctx.drawImage(mapCanvas, 0, 0, dims.width, dims.height)
+    if (page) page.draw(ctx, mapCanvas)
+    else ctx.drawImage(mapCanvas, 0, 0, dims.width, dims.height)
 
     // With the output normalized to `dims`, `map.project()` CSS-pixel coords
     // map 1:1 onto the offscreen canvas. Kept as named constants because the
@@ -306,7 +350,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // Dots first, then every pill on top — otherwise a nudged pill belonging to
     // one photo can be overdrawn by a later photo's dot.
     const projected = markers.map(m => {
-      const px = map.project([m.lng, m.lat])
+      const px = project([m.lng, m.lat])
       return { text: m.text, x: px.x * scaleX, y: px.y * scaleY }
     })
 
@@ -353,10 +397,10 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
           // A too-wide name now starts at the margin and runs off the right,
           // so the first ~80 characters stay readable.
           x: Math.max(
-            padX + PRINT_EDGE_MARGIN_PX,
+            padX + edge,
             Math.min(
               p.x + markerRadius + 4 * scaleX,
-              dims.width - w - padX - PRINT_EDGE_MARGIN_PX,
+              out.width - w - padX - edge,
             ),
           ),
           y: p.y,
@@ -365,7 +409,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
         }
       })
     const pillYs = resolveLabelCollisions(
-      pills, Math.round(4 * scaleY), dims.height - PRINT_EDGE_MARGIN_PX,
+      pills, Math.round(4 * scaleY), out.height - edge,
     )
 
     pills.forEach((pill, i) => {
@@ -425,7 +469,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
       const iconPad = 4 * scaleX
       const pillRadius = 4 * scaleX
       for (const gm of gms) {
-        const px = map.project([gm.lng, gm.lat])
+        const px = project([gm.lng, gm.lat])
         const x = px.x * scaleX
         const y = px.y * scaleY
         // Yellow dot marks the exact position.
@@ -478,22 +522,26 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // Whom to credit. 22 px are 1.9 mm on the paper; with the 10 px of before 2026-12-30
     // nobody could read it.
     const attrSize = Math.round(22 * scaleX)
-    ctx.font = `${attrSize}px Arial, sans-serif`
-    ctx.textAlign = 'right'
-    ctx.textBaseline = 'bottom'
     const credits = [attribution, options.courseCredit].filter(Boolean).join(' · ')
-    const [creditX, creditY] = [offscreen.width - PRINT_EDGE_MARGIN_PX, offscreen.height - PRINT_EDGE_MARGIN_PX / 2]
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
-    ctx.lineWidth = 5 * scaleX
-    ctx.strokeText(credits, creditX, creditY)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'
-    ctx.fillText(credits, creditX, creditY)
+    if (page) {
+      page.finish(ctx, credits)
+    } else {
+      ctx.font = `${attrSize}px Arial, sans-serif`
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'bottom'
+      const [creditX, creditY] = [offscreen.width - PRINT_EDGE_MARGIN_PX, offscreen.height - PRINT_EDGE_MARGIN_PX / 2]
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+      ctx.lineWidth = 5 * scaleX
+      ctx.strokeText(credits, creditX, creditY)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'
+      ctx.fillText(credits, creditX, creditY)
+    }
 
     const encoded = new Promise<Blob>((resolve, reject) => {
       offscreen.toBlob(b => {
         if (b) resolve(b)
         else reject(new Error('Canvas toBlob returned null'))
-      }, 'image/png')
+      }, page?.mime ?? 'image/png', 0.92)
     })
     // Making the PNG waits for the drawing, so a reset during it is known by its end.
     // `contextLost` comes first in the race: a loss wins over a finished (blank) PNG.
