@@ -59,7 +59,7 @@ export { createSerialQueue, type SerialQueue } from './serialQueue';
 
 // Shared by the pages that keep one competition open while another page may
 // rename or delete it.
-export { wasCompetitionDeleted, withSessionLock } from './competitionFolder';
+export { competitionOfPath, wasCompetitionDeleted, withSessionLock } from './competitionFolder';
 
 // Every change of the list of competitions, wherever it is made.
 export { withIndexLock } from './indexLock';
@@ -84,6 +84,8 @@ export {
   type DeletionWait,
   type TabApp,
 } from './tabLocks';
+// What the editor has on screen and could not store yet, for the map before it deletes a file.
+export { hasUnsavedEdits, showUnsavedEdits } from './unsavedEdits';
 
 import type { SafeReadStorage, StorageType } from './types';
 import { isWindowsApp } from '@airq/shared-platform';

@@ -525,8 +525,8 @@ Mřížky se vytisknou ve zvoleném rozložení (na výšku / na šířku) s pod
 každého listu je prázdný okraj 5 mm, aby běžná tiskárna fotky neořízla. Tiskněte ve skutečné
 velikosti (100 %).
 Když je PDF hotové, editor pod lištou napíše název souboru. Pokud některé fotce chybí
-obrazová data, export zobrazí srozumitelnou hlášku s návodem (znovu naimportovat
-nebo odebrat dotčené buňky) místo nesrozumitelné chyby.
+obrazová data, PDF se nevytvoří a hláška tyto fotky vyjmenuje i s tím, jestli jsou mezi fotkami
+trati, nebo otočnými body. Poradí je znovu naimportovat, nebo odebrat z listu.
 
 Těsně před exportem editor znovu načte údaje z mapy. Když se tím na listech něco změní, PDF
 se zatím nevytvoří: porovnejte vypsané změny s listy, klikněte na **Zkontrolováno** a export

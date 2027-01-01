@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { MAP_PICKS_FILENAME, whereEditorHolds } from '@airq/shared-handoff';
 import type { DirectoryHandle } from '@airq/shared-storage';
+import { FakeBrowser, installLocks } from '../../../shared-storage/__tests__/support/fakeBrowser';
 import { useCompetitionSystem } from '../hooks/useCompetitionSystem';
 import { competitionService } from '../services/competitionService';
 import type { ApiPhotoSession } from '../types/api';
@@ -24,6 +25,7 @@ import { OpfsLikeStorage, installBlobUrls, makeGate, makeImageFile, openAllGates
 import { makeCanvasState, resetCompetitionServiceCaches } from './support/testHelpers';
 
 let storage: OpfsLikeStorage;
+let uninstallLocks = () => {};
 vi.mock('@airq/shared-storage', async () => ({
   ...(await vi.importActual<typeof import('@airq/shared-storage')>('@airq/shared-storage')),
   initStorage: vi.fn(async () => storage),
@@ -40,7 +42,7 @@ const [, FROM, TO, STEPS] = (/^(\d+)-(\d+)x(\d+)$/.exec(process.env.UNDO_MODEL ?
 const SEEDS = FROM > 0 ? Array.from({ length: TO - FROM + 1 }, (_, i) => FROM + i) : [4, 8, 27, 29];
 
 beforeEach(() => { for (const how of ['log', 'warn', 'error'] as const) vi.spyOn(console, how).mockImplementation(() => {}); });
-afterEach(() => { openAllGates(); cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { openAllGates(); cleanup(); uninstallLocks(); vi.restoreAllMocks(); });
 
 /** Random numbers from 0 to 1 that a seed repeats (mulberry32). */
 const randomFrom = (seed: number) => () => {
@@ -65,7 +67,11 @@ async function work(seed: number): Promise<string | null> {
   installBlobUrls(storage);
   resetCompetitionServiceCaches(competitionService);
 
+  // Real locks, for the sign about edits that are not stored. Those of a page go with it.
+  const browser = new FakeBrowser();
   const openPage = async () => {
+    uninstallLocks();
+    uninstallLocks = installLocks(browser.open('editor'));
     const page = renderHook(() => useCompetitionSystem());
     await waitFor(() => { openSome(99); expect(page.result.current.loading).toBe(false); expect(page.result.current.session).not.toBeNull(); }, { timeout: 20_000 });
     return page;
@@ -158,6 +164,7 @@ async function work(seed: number): Promise<string | null> {
     const wrong = random() < 0.5 ? await check() : null;
     if (wrong) return wrong;
     page.unmount();
+    browser.pages.at(-1)!.close();
     held.splice(0).forEach(write => write.end());
     const beforeWrite = storage.beforeWrite;
     storage.beforeWrite = () => { throw new Error('the page is gone'); };
@@ -177,15 +184,12 @@ async function work(seed: number): Promise<string | null> {
   const newFiles = (count: number) => Array.from({ length: count }, () => makeImageFile(`${files++}.jpg`));
   const wish = (): OnMap => ({ flag: pick(['pick-track', 'pick-turning'] as const), ...(random() < 0.5 ? { set: pick(['set1', 'set2'] as const) } : {}) });
   /**
-   * The map lets a photo go. Saved first: what the map does then goes by what is stored. So
-   * not while the editor says that it could not save, with a full storage: the map cannot
-   * know then what is on the sheets, and deletes the file of a photo that is there only on
-   * screen. That has nothing to do with undo, and this model does not look for it.
+   * The map lets a photo go. Saved first, as far as the storage has room: what the map does
+   * then goes by what is stored, or by the sign that something is not.
    */
   const letGo = async (how: (id: string) => Promise<void>) => {
     if (map.photos.size === 0) return;
     await settle();
-    if (editor().saveProblem?.sessionFailed) return;
     const id = pick([...map.photos.keys()]);
     if (['sheet', 'aside'].includes(whereEditorHolds(live(), id) ?? '')) promised.add(id);
     await how(id);

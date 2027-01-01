@@ -128,10 +128,21 @@ A map photo that undo takes off a sheet is marked as one that was placed (`withP
 A photo that only waits goes away when the map lets it go, one that was placed stays, and the
 photo of an older state looks as if it had only waited.
 
-**Known limit:** the map decides by the *stored* session (`whereEditorHolds`). While the editor
-says that it could not save (a full storage) and a photo is on a sheet only on screen, deleting
-that photo on the map in another window deletes its file too. Not caused by undo; the undo
-model keeps out of it.
+**The stored session may be behind the screen** (2027-01-01). The map decides by the *stored*
+session (`whereEditorHolds`). A photo it sent after `session.json` stopped being writable (a full
+storage) is on a sheet only on screen; deleted on the map in another tab, it lost its only file.
+So from every edit until the save that includes it has succeeded, the editor holds a shared Web
+Lock, `airq-unsaved-<id>` (`useUnsavedSign`, `shared-storage/src/unsavedEdits.ts`). While anybody
+holds it, `readEditorHolding` of the map answers `unknown`: the photo is deleted from the map, its
+file stays and the question says that the editor could not be asked.
+
+- Nobody waits for that lock, the map only looks whether it is held. It cannot block the map, the
+  start page, a deletion or a second tab of the editor.
+- It is released when saving works again, when the editor leaves the screen (the competition was
+  given up to another tab or deleted), and by the browser when the tab is closed or crashes.
+- The price of `unknown` is at worst a file that nobody needs.
+- Without Web Locks (Safari before 15.4) there is no sign and the limit remains. The Windows app
+  needs none: it has one window, so the map and the editor are never open at once.
 
 `__tests__/undoModel.test.tsx` does random work with undo, the map, overlapping saves, a full
 storage and pages that end in the middle, and checks that no photo or file is lost. After a

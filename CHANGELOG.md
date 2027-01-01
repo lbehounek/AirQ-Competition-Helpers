@@ -191,6 +191,16 @@ new desktop release.
 - **Photo Editor:** sending a photo to the other kind of sheets says whether they are full or the
   photo is there already; until now one message said both. "Add photos" is no longer cut short on
   a notebook.
+- **Photo Editor:** a photo deleted in Course and photos kept its picture only when the editor
+  had already saved it. With a full storage, a photo that lay on a sheet could lose its only
+  file. The file now stays as long as the editor in another tab has anything unsaved.
+- **Photo Editor:** a PDF that cannot be made names the photos without a picture and says whether
+  they are track photos or turning points. It gave only their number.
+- **Photo Editor:** the keyboard goes on at the next photo after an unplaced one was deleted or
+  sent away, and at the selected photo after selecting was ended. It fell to the top of the page.
+- **Photo Editor:** of more photos sent to the other kind of sheets, those without room stay
+  selected. A sheet with one photo too many can be put in another order, and a photo which was
+  on a sheet and unplaced at once is no longer doubled by a move.
 - **Photo Editor:** the PDF no longer begins with "photo 0 of 0", and the letters or numbers
   switch is hidden on turning-point sheets, where it changed nothing.
 - **Labels are readable on bright photos:** the white letter has a dark outline, on the

@@ -54,6 +54,7 @@ import { usePhotoMoves, type PhotoMoves } from './usePhotoMoves';
 import { placeAllFromTray, placeableFromTray, type PlacedAll } from '../utils/placeFromTray';
 import { readCaptureTimes } from '../utils/captureTime';
 import { useSessionHistory, type HistoryView } from './useSessionHistory';
+import { useUnsavedSign } from './useUnsavedSign';
 import { createPlaceholderPhoto } from '../utils/placeholderPhoto';
 import { collectSessionContentHashes, type FileWithHash } from '../utils/contentHash';
 import { competitionTab, createSerialQueue } from '@airq/shared-storage';
@@ -415,6 +416,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     while (runningSavesRef.current.size > 0) await Promise.allSettled(runningSavesRef.current);
   }, []);
 
+  const unsavedSign = useUnsavedSign();
+
   /** Record what is unsaved, for the screen and for the next flush. */
   const publishSaveProblem = useCallback((problem: SaveProblem | null) => {
     saveProblemRef.current = problem;
@@ -437,10 +440,11 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       history.clear();
       publishSaveProblem(null);
       setSavedInVisit(false);
+      unsavedSign.hide();
     }
     currentCompetitionRef.current = next;
     setCurrentCompetition(next);
-  }, [history, publishSaveProblem]);
+  }, [history, publishSaveProblem, unsavedSign]);
 
   const getLiveCompetition = useCallback(() => currentCompetitionRef.current, []);
 
@@ -708,6 +712,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
    * retry, and the next successful save of any kind includes it.
    */
   const persistCompetition = useCallback((competition: Competition): Promise<boolean> => trackSave((async () => {
+    // Until what is on screen is on disk: the map goes by what is stored (2027-01-01).
+    unsavedSign.show(competition.id);
     try {
       const { unsavedPhotos } = await competitionService.updateCompetition(competition);
       const live = currentCompetitionRef.current;
@@ -720,7 +726,10 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       // file on disk may still list a photo that was taken back or deleted since, and with
       // its picture gone a page that ended just then opened with a dead photo (2026-12-31).
       // The save of the newer state follows and frees the files.
-      if (live === competition) await freeUnusedFiles(competition.id);
+      if (live === competition) {
+        unsavedSign.hide();
+        await freeUnusedFiles(competition.id);
+      }
       return true;
     } catch (err) {
       console.error('Failed to save competition:', err);
@@ -732,7 +741,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
       }
       return false;
     }
-  })()), [closeIfDeleted, freeUnusedFiles, publishSaveProblem, trackSave]);
+  })()), [closeIfDeleted, freeUnusedFiles, publishSaveProblem, trackSave, unsavedSign]);
 
   const saveAgain = useCallback(async () => {
     const live = currentCompetitionRef.current;

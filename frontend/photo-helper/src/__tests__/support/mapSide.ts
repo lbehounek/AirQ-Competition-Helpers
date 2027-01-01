@@ -4,7 +4,7 @@
  * map-corridors does.
  */
 import { MAP_PICKS_FILENAME, editorMayRestore, whereEditorHolds } from '@airq/shared-handoff';
-import type { DirectoryHandle } from '@airq/shared-storage';
+import { hasUnsavedEdits, type DirectoryHandle } from '@airq/shared-storage';
 import type { useCompetitionSystem } from '../../hooks/useCompetitionSystem';
 import { syncMapPicksOnce } from '../../hooks/useMapPicksSync';
 import type { ApiPhotoSession } from '../../types/api';
@@ -42,10 +42,11 @@ export function makeMapSide(storage: OpfsLikeStorage, competitionId: string, edi
       photos.set(id, wish);
       await store();
     },
-    /** Delete a photo. Its file goes too, unless the stored session of the editor needs it. */
+    /** Delete a photo. Its file goes too, unless the editor needs it: see `readEditorHolding` of the map. */
     async remove(id: string) {
       photos.delete(id);
       await store();
+      if (await hasUnsavedEdits(competitionId)) return;
       const editorSession = await storage.readJSON<unknown>(dir, 'session.json');
       if (whereEditorHolds(editorSession, id) || editorMayRestore(editorSession, id)) return;
       await storage.deletePhotoFile(photosDir, id).catch(() => {});

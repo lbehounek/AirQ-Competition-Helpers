@@ -284,6 +284,10 @@ test('nor the deletion on the start page', async ({ page: editor, context }) => 
   expect(JSON.parse((await stored(start, 'competitions-index.json'))!).competitions).toEqual([])
 })
 
+/** Does another tab see that the editor has something it could not store (`unsavedEdits.ts`)? */
+const hasUnsavedSign = (page: Page, id: string) => page.evaluate(async (name) =>
+  (await navigator.locks.query()).held!.some((lock) => lock.name === name), `airq-unsaved-${id}`)
+
 test('a save that cannot get its lock is reported and can be repeated', async ({ page: editor, context }) => {
   const id = await createCompetition(editor, 'Zamčené ukládání')
   await openWithPhoto(editor, id)
@@ -294,10 +298,28 @@ test('a save that cannot get its lock is reported and can be repeated', async ({
   await typeTitle(editor, 'SP - TP9')
   const alert = editor.getByRole('alert').filter({ hasText: 'Poslední změny nejsou uložené' })
   await expect(alert).toBeVisible()
+  // Meanwhile the map in another tab keeps the files of all photos (2027-01-01).
+  const map = await context.newPage()
+  await open(map, MAP, id)
+  expect(await hasUnsavedSign(map, id)).toBe(true)
   await start.close()
   await alert.getByRole('button').click()
   await expect.poll(() => storedTitle(editor, id)).toBe('SP - TP9')
   await expect(alert).toHaveCount(0)
+  await expect.poll(() => hasUnsavedSign(map, id)).toBe(false)
+})
+
+test('the sign about unsaved edits ends with the tab of the editor', async ({ page: editor, context }) => {
+  const id = await createCompetition(editor, 'Zavřený editor')
+  await openWithPhoto(editor, id)
+  const start = await context.newPage()
+  await start.goto('/')
+  await holdSaveLock(start, id)
+  await typeTitle(editor, 'SP - TP9')
+  // From the edit on, not only once the save has failed.
+  await expect.poll(() => hasUnsavedSign(start, id)).toBe(true)
+  await editor.close({ runBeforeUnload: false })
+  await expect.poll(() => hasUnsavedSign(start, id)).toBe(false)
 })
 
 test('a reload keeps the competition also while another tab waits in sight', async ({ page: first, context }) => {

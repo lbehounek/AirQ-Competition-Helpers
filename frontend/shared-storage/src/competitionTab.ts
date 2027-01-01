@@ -9,6 +9,7 @@
 // The browser frees the lock when a tab closes, reloads or crashes. A live tab
 // gives it up when another one asks for it, after saving; a tab that does not
 // answer can have it taken. See docs/PERSISTENCE.md, "One tab per competition".
+import { competitionOfPath } from './competitionFolder';
 import { signalAfter } from './lockRequest';
 import {
   askForLock,
@@ -119,10 +120,6 @@ function leaveNote(key: string, value: string): void {
     // as above
   }
 }
-
-/** Id of the competition whose folder `path` is in, or null for shared files. */
-const competitionOfPath = (path: string): string | null =>
-  /\/(?:competitions|sessions)\/([^/]+)/.exec(path)?.[1] ?? null;
 
 /** Wait for `ms`. */
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));

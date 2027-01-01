@@ -8,6 +8,8 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeBrowser, installLocks } from '../../../shared-storage/__tests__/support/fakeBrowser'
+import { showUnsavedEdits } from '../../../shared-storage/src/unsavedEdits'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
 import type { PhotoListPanel } from '../components/PhotoListPanel'
 
@@ -132,6 +134,39 @@ describe('STO-12, LPH-06 2026-12-29: a photo deleted on the map that Photo Edito
     await confirm(dialog)
     await waitFor(async () => expect(await fileOf('pm-1')).toBeNull())
     expect(await fileOf('pm-2')).toBe('JPEG')
+  })
+
+  it('2027-01-01: the editor cannot store what it has on screen: the picture stays', async () => {
+    const browser = new FakeBrowser()
+    const uninstallLocks = installLocks(browser.open('map'))
+    const editor = browser.open('editor')
+    try {
+      // A full storage: the stored session does not know the photo on the sheet.
+      await editorHas({})
+      showUnsavedEdits('comp-1', editor.environment())
+      const dialog = await askToDelete()
+      const said = dialog.textContent
+      await confirm(dialog)
+      expect(said).toContain(texts.editorUnknown)
+      expect(await fileOf('pm-1')).toBe('JPEG')
+    } finally {
+      uninstallLocks()
+    }
+  })
+
+  it('once that editor is closed, a picture nobody needs goes again', async () => {
+    const browser = new FakeBrowser()
+    const uninstallLocks = installLocks(browser.open('map'))
+    const editor = browser.open('editor')
+    try {
+      await editorHas({})
+      showUnsavedEdits('comp-1', editor.environment())
+      editor.close()
+      await confirm(await askToDelete())
+      await waitFor(async () => expect(await fileOf('pm-1')).toBeNull())
+    } finally {
+      uninstallLocks()
+    }
   })
 
   it('the editor takes the photo between the question and the answer: the picture stays', async () => {

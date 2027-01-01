@@ -2,6 +2,10 @@ import { isUntouchedCorridorsSession } from '../../competitions/src/corridorsCon
 import { runWithLock, sessionLockName } from './lockRequest';
 import type { DirectoryHandle, SafeReadStorage } from './types';
 
+/** Id of the competition whose folder `path` is in, or null for shared files. */
+export const competitionOfPath = (path: string): string | null =>
+  /\/(?:competitions|sessions)\/([^/]+)/.exec(path)?.[1] ?? null;
+
 const isNotFound = (e: unknown): boolean => (e as { name?: string } | null)?.name === 'NotFoundError';
 
 /**
