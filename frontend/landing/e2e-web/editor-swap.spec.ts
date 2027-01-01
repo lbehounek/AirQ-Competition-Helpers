@@ -4,6 +4,9 @@ import { NAMES, inTray, message, names, onSheets, openWithPhotos } from './suppo
 // 2026-12-31: two photos could change places only through an empty cell or the unplaced
 // photos, and every photo had to be moved on its own. Real drags, real keys, real taps.
 
+// Both sheets in sight: the mouse of the test cannot scroll while it drags.
+test.use({ viewport: { width: 1280, height: 2000 } })
+
 const [A, B, C, D] = NAMES
 const tools = (page: Page) => page.getByTestId('selection-bar')
 
@@ -22,6 +25,8 @@ async function drag(page: Page, from: Locator, to: Locator, part: number, hint: 
   // The browser begins to drag only after a few pixels, and the page learns of a place by moves on it.
   await page.mouse.move(start.x + start.width / 2 + 12, start.y + start.height / 2 + 6, { steps: 3 })
   await page.mouse.move(end.x + end.width * part, end.y + end.height / 2, { steps: 6 })
+  // The first event on a cell says only that the drag has come; a real mouse repeats the next one all the time.
+  await page.mouse.move(end.x + end.width * part, end.y + end.height / 2 + 1)
   await expect(page.locator('[data-hint]')).toHaveAttribute('data-hint', hint)
   await page.mouse.up()
 }
@@ -37,6 +42,7 @@ test('a drop on the middle swaps, on the edge inserts, and the hint says which',
   await drag(page, onSheets(page).nth(0), onSheets(page).nth(2), 0.93, 'after')
   await expect.poll(() => names(page)).toEqual([B, C, A, D])
   await page.keyboard.press('Control+z')
+  await expect.poll(() => names(page)).toEqual(NAMES)
   await drag(page, onSheets(page).nth(3), onSheets(page).nth(1), 0.07, 'before')
   await expect.poll(() => names(page)).toEqual([A, D, B, C])
 })

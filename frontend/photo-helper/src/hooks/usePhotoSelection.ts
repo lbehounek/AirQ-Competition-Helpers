@@ -52,8 +52,14 @@ export function usePhotoSelection(session: ApiPhotoSession | null, isPrecision: 
     return true;
   });
   const draggedWith = useStableCallback((id: string) => (shown.ids.has(id) ? groups.flat().filter(other => shown.ids.has(other)) : [id]));
-  const goToTools = useStableCallback(() =>
-    document.getElementById(SELECTION_TOOLS_ID)?.querySelector<HTMLElement>('button:not(:disabled)')?.focus());
+  const goToTools = useStableCallback(() => {
+    // The first one that takes the focus. The bar has a button only for narrow windows, which
+    // comes first and is hidden elsewhere: Enter then did nothing (2027-01-01).
+    for (const button of document.getElementById(SELECTION_TOOLS_ID)?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []) {
+      button.focus();
+      if (document.activeElement === button) return;
+    }
+  });
 
   /** Select nothing but these; without any, selecting is over. */
   const keepOnly = useStableCallback((ids: readonly string[]) => {
