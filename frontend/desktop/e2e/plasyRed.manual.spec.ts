@@ -287,7 +287,7 @@ test.describe('Plasy Red — real competition photos', () => {
 
     await page.screenshot({ path: path.join(SHOTS, '03-precision-editor.png'), fullPage: true });
 
-    await page.getByRole('button', { name: /Generate PDF/i }).click();
+    await page.locator('button[data-tour="export"]').click();
     await expect.poll(() => fs.existsSync(outPdf), { timeout: 240_000, intervals: [1000] }).toBe(true);
 
     const pdf = fs.readFileSync(outPdf);

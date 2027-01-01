@@ -81,6 +81,9 @@ export interface ApiPhoto {
    * (`returnSet2ToTray`). The map sync removes tray photos the map no longer
    * sends; this one was already placed on a sheet, so it must not be thrown away
    * for that. Cleared, like `flag`, when the photo is placed again.
+   *
+   * An undo that takes a map photo off a sheet sets it for the same reason
+   * (`withPlacedMarked`, 2026-12-31). The name stays, because it is stored.
    */
   returnedFromSet2?: boolean;
   /**
@@ -136,6 +139,7 @@ export interface ApiPhotoSession {
     set2: ApiPhotoSet;
   };
   /**
+   * "Unplaced photos" on screen, "Candidates" until 2026-12-31; the stored name stays.
    * Slotless workspace pool of photos the user is still triaging. Photos here
    * never appear in the PDF; the export logic in `buildPdfSets` reads `sets`
    * only. Global (not per-mode) — see docs/CANDIDATE_PHOTOS.md "Data model".
@@ -187,4 +191,10 @@ export interface ApiPhotoSession {
   removedMapPhotos?: ApiPhoto[];
   /** Absent in sessions from before 2026-12-29, until the next sync with the map. */
   mapPicks?: MapPickMemory[];
+  /**
+   * Ids of removed photos whose files are still stored, because the removal can be undone.
+   * They are in no other list of the session. The next start of the editor deletes the
+   * files, see `utils/removedPhotoFiles` (2026-12-31). Absent = none.
+   */
+  unusedPhotoFiles?: string[];
 }

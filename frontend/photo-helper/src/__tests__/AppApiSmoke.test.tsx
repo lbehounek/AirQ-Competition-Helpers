@@ -18,6 +18,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 // own body (the thing under test) rather than spinning up OPFS, WebGL, etc.
 vi.mock('../hooks/useCompetitionSystem', () => ({
   useCompetitionSystem: () => ({
+    history: { undo: null, redo: null },
     // session null → early return of the start-up screen after the full body runs.
     session: null,
     sessionId: null,
@@ -30,10 +31,10 @@ vi.mock('../hooks/useCompetitionSystem', () => ({
     // on the loading path, so bare stubs suffice.
     addPhotosToSet: vi.fn(), removePhoto: vi.fn(), updatePhotoState: vi.fn(),
     updateSetTitle: vi.fn(), updateSessionMode: vi.fn(), updateLayoutMode: vi.fn(),
-    getSessionStats: vi.fn(), clearError: vi.fn(),
+    getSessionStats: () => ({ totalPhotos: 0, set1Photos: 0, set2Photos: 0 }), clearError: vi.fn(),
     updateStorageStats: vi.fn(), addPhotosToCandidates: vi.fn(), addExistingCandidate: vi.fn(),
     importPickToSets: vi.fn(), reconcilePlacedToSets: vi.fn(), removeCandidate: vi.fn(),
-    promoteCandidateToSlot: vi.fn(), addPlaceholderToSet: vi.fn(), demoteSlotToCandidate: vi.fn(),
+    addPlaceholderToSet: vi.fn(), dropOnSheet: vi.fn(), swapTwo: vi.fn(), moveToSheet: vi.fn(), moveToOtherKind: vi.fn(), takeOffSheets: vi.fn(),
     setCandidateFlag: vi.fn(), applyMapLabels: vi.fn(),
     deleteCandidates: vi.fn(),
     // Not invoked at mount — only from the pagehide/visibility handlers and

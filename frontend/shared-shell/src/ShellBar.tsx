@@ -128,7 +128,7 @@ export function ShellBar({
             component="span"
             sx={{ px: 0.9, borderRadius: 1.5, fontSize: 12, bgcolor: 'rgba(255,255,255,0.22)', [PHONE]: { display: 'none' } }}
           >
-            {competition.discipline === 'precision' ? 'Precision' : 'Rally'}
+            {t(competition.discipline)}
           </Box>
         )}
       </ButtonBase>

@@ -2,11 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   canvasSizeFor,
   resolveGridBackingWidth,
-  resolveCanvasWidth,
+  fitPhoto,
+  resolveLargeBackingWidth,
   GRID_CANVAS_MIN_WIDTH,
   GRID_CANVAS_MAX_WIDTH,
   GRID_CANVAS_QUANTUM,
-  LARGE_CANVAS_WIDTH,
+  LARGE_CANVAS_MAX_WIDTH,
 } from '../utils/canvasSizing';
 
 // The sizing policy is the one place where "how many pixels does every mounted
@@ -65,17 +66,27 @@ describe('resolveGridBackingWidth', () => {
   });
 });
 
-describe('resolveCanvasWidth', () => {
-  it('pins the modal at LARGE_CANVAS_WIDTH regardless of measurement or DPR', () => {
-    // The modal's drag/wheel math divides CSS deltas by canvas.width/BASE_WIDTH,
-    // so its backing width must equal its CSS width — measurement must not leak in.
-    expect(resolveCanvasWidth('large', 5000, 3)).toBe(LARGE_CANVAS_WIDTH);
-    expect(resolveCanvasWidth('large', null, 1)).toBe(LARGE_CANVAS_WIDTH);
-    expect(resolveCanvasWidth('large', 120, 1)).toBe(LARGE_CANVAS_WIDTH);
+describe('the photo in the dialog', () => {
+  it.each([
+    // [what, area, ratio, expected width × height]
+    ['a small laptop: the height decides', { width: 820, height: 640 }, 4 / 3, [820, 615]],
+    ['a wide area', { width: 1400, height: 900 }, 4 / 3, [1200, 900]],
+    ['a phone', { width: 304, height: 336 }, 4 / 3, [304, 228]],
+    ['a wide photo', { width: 1400, height: 900 }, 16 / 9, [1400, 788]],
+  ] as const)('fills the space and stays inside it: %s', (_what, area, ratio, [width, height]) => {
+    const fitted = fitPhoto(area, ratio);
+    expect(fitted).toEqual({ width, height });
+    expect(fitted.width).toBeLessThanOrEqual(area.width);
+    expect(fitted.height).toBeLessThanOrEqual(Math.ceil(area.height));
   });
 
-  it('delegates the grid to resolveGridBackingWidth', () => {
-    expect(resolveCanvasWidth('grid', 380, 1.25)).toBe(500);
-    expect(resolveCanvasWidth('grid', null, 1.25)).toBe(GRID_CANVAS_MIN_WIDTH);
+  it('is never smaller than something one can look at, also in no space at all', () => {
+    expect(fitPhoto({ width: 5, height: 3 }, 4 / 3)).toEqual({ width: 120, height: 90 });
+  });
+
+  it.each([
+    [304, 1, 400], [304, 3, 1000], [820, 1, 900], [1356, 1, LARGE_CANVAS_MAX_WIDTH], [820, 2, LARGE_CANVAS_MAX_WIDTH], [120, 1, 300], [600, Number.NaN, 600],
+  ])('%i CSS px at DPR %d is drawn %i px wide', (cssWidth, dpr, expected) => {
+    expect(resolveLargeBackingWidth(cssWidth, dpr)).toBe(expected);
   });
 });

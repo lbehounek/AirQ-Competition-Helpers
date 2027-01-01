@@ -111,7 +111,7 @@ describe('the competition in the bar', () => {
     }))
     await open()
     await until(() => label('home') === 'Jarní rally')
-    expect(step('home').textContent).toContain('Precision')
+    expect(step('home').textContent).toContain('Přesné létání')
     expect(step('map').getAttribute('aria-current')).toBe('page')
 
     await click(button('Exportovat KML')!)

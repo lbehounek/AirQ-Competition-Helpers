@@ -55,8 +55,37 @@ new desktop release.
   competition is created. The tour of the old start page is gone.
 - **Windows app:** the question before a delete names the last change and the number of
   photos, so that competitions of the same name can be told apart.
+- **The photo opens over the whole window.** It is as large as the window allows, all settings
+  are in one column beside it (below it on a phone), and the arrows to the previous and next
+  photo are always in sight. "Apply to all" says on how many photos the value was set, and the
+  red "Reset all" is a quiet "Reset this photo".
+- **One check before the PDF** instead of several questions in a row. It also lists unplaced
+  photos, empty cells on the first sheet and a title that still says "TPX".
+- **The PDF button says what it prints**, for example "PDF: track photos (2 sheets)". With track
+  photos and turning points it offers each of them, or **everything in one PDF**, track photos
+  first. The check before such a PDF covers both. When the PDF is ready, its name is shown.
+  Czech PDF files have Czech names, with the local time instead of UTC. The offer to delete
+  unused photos after an export is gone; "Delete all" above the unplaced photos does it when
+  you want, after one question, and can be undone.
 - **Web version only:** competitions are created, renamed and deleted on the start
   page only; the Photo Editor no longer has its own second set of these controls.
+- **Photo Editor:** the X on a sheet takes the photo off it, back to the unplaced ones, with its
+  edits. It used to delete it for good. Only the bin of an unplaced photo deletes, and that can be
+  undone too.
+- **Every PDF page has an empty margin of 5 mm**, so that a common printer does not cut the
+  photos. They are a little smaller; their shape, crop and order are the same.
+- **PDF:** a very long competition name no longer runs off the page and no longer adds pages
+  with nothing but a part of the title. It is printed smaller instead.
+- **Photo Editor:** all tools are in one bar that stays in sight, with the PDF button always
+  there; the layout, photo format and labels are under "Sheet settings". An empty editor says
+  how to begin and shows small previews of the sheets instead of two large empty boxes.
+- **Photo Editor:** dragging shows what will happen before you drop: swap, insert before or after,
+  replace, or move to the end. Unplaced photos stay in sight while you scroll the sheets.
+- **One name for one thing:** the sheets are "Sheet 1" and "Sheet 2" for track photos and turning
+  points alike (they were "Set 1" and "Page 1"), photos that are on no sheet are "Unplaced photos"
+  (they were "Candidates"), and the discipline is "Precision flying". In Czech "List 1", "List 2",
+  "Nezařazené fotky" and "Přesné létání". Titles you have written, files and what is printed
+  stay as they were.
 
 ### Added
 - **Draw the course on the map.** Click SP, the turning points and FP, and choose for each leg
@@ -91,6 +120,22 @@ new desktop release.
   against rally, precision flying or your own limits. They are off at first.
 - **A drawn course in a KML** comes back the same when it is loaded again, including the legs
   without a corridor, which are now dashed on the map and on the print.
+- **Photo Editor: undo and redo** of every change of the sheets and the unplaced photos, by the
+  buttons in the bar or Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y. After a removal and after changes of many
+  photos a message offers Undo, also in the photo dialog after "Apply to all" and "Same corner
+  on all photos". The photo files are kept until undo is not possible any more.
+- **Photo Editor: swap two photos.** Drop a photo on the middle of another one and they change
+  places, also between the two sheets; on its edge it goes before or after it, as until now.
+- **Photo Editor: select several photos,** on the sheets and among the unplaced ones, with Ctrl or
+  Shift and a click, by the keyboard, or with "Select" on a tablet. Then move them together to a
+  sheet, off it, or to the other kind of photos, swap two of them, or delete unplaced ones.
+  Each is one step for Undo.
+- **Photo Editor: "Place on sheets"** above the unplaced photos fills the free places in the order the
+  photos were taken.
+- **Photo Editor:** a line says how many photos on the map have not been sent to the editor yet
+  and leads to the map.
+- **Photo Editor by the keyboard:** Tab and the arrows go from photo to photo, Enter opens one
+  and Delete takes it off its sheet. An empty editor has its own short tour.
 - **A competition in one file:** save the route, photos, sheets and settings to one ZIP
   file, as a backup or for another computer, and open it again. Files from the web open
   in the Windows app and the other way round. Saving is on the start page next to every
@@ -126,6 +171,20 @@ new desktop release.
   from a Mapbox map to another one. Names on Mapbox maps are in another font now.
 - **On a phone** the messages about the map and the course fold into one line, so the map stays
   in view.
+- **Start page:** a "no photo" place on a turning-point sheet is no longer counted as a photo,
+  neither in the list of the other competitions.
+- **Photo Editor:** an unplaced photo dropped on a "no photo" place left behind an entry that could
+  not be shown. The place is now simply taken.
+- **Photo Editor:** sending a photo to the other kind of sheets says whether they are full or the
+  photo is there already; until now one message said both. "Add photos" is no longer cut short on
+  a notebook.
+- **Photo Editor:** the PDF no longer begins with "photo 0 of 0", and the letters or numbers
+  switch is hidden on turning-point sheets, where it changed nothing.
+- **Labels are readable on bright photos:** the white letter has a dark outline, on the
+  screen, in the photo dialog and in the PDF. "No photo" cells are printed with their label;
+  it was missing in the PDF.
+- **An arrow key on a slider in the photo dialog** changed the value and also went to the next
+  photo, so a few presses edited a row of photos.
 - **Leaving Course and photos while photos or a route were still being imported** opened the next
   page at once and the rest of the import was lost without a word. The page now waits for it,
   also when it is loaded anew after an update of the app, and also for files added during the
@@ -195,42 +254,42 @@ new desktop release.
   two swapped photos shifted the labels behind them without a word. The editor now lists
   before the PDF every photo whose label differs from the point in its name.
 - **Photo Editor:** a photo renamed on the map keeps up with the new name also when it is
-  already on a sheet, not only in Candidates.
+  already on a sheet, not only an unplaced one.
 - **Photo Editor:** the texts shown in place of a picture are no longer in English in the
   Czech app.
 - **Photo Editor, precision flying:** there is one set of photos, so no photo can be sent
   to a set 2 any more. Photos sent there disappeared from the screen and from the printed
-  sheet. When you open a competition that still has some, they return to
-  Candidates with their edits, and a message says how many.
+  sheet. When you open a competition that still has some, they become
+  unplaced photos with their edits, and a message says how many.
 - **Photo Editor, precision flying:** a sheet takes at most 9 turning-point photos (SP, up
-  to 7 turning points and FP) everywhere: when adding files, sending from the map or from
-  Candidates. The rest waits in Candidates. A sheet saved earlier with 10 opens, says so, and
-  can be exported once one photo is taken off.
+  to 7 turning points and FP) everywhere: when adding files, sending from the map or placing
+  them by hand. The rest waits among the unplaced photos. A sheet saved earlier with 10
+  opens, says so, and can be exported once one photo is taken off.
 - **Photo Editor:** when turning-point photos from the map do not fit on the sheet (more than 9
-  in precision, more than 10 on a page in rally), a message says how many wait in Candidates.
+  in precision, more than 10 on a page in rally), a message says how many are left unplaced.
   In rally such photos used to be left out without a word.
 - **Photo Editor:** switching a set of 10 photos to landscape no longer warns that the 10th
   photo will be hidden. All ten are shown and printed there (5×2). The tour said the same.
 - **Photo Editor:** a photo from the map that you removed came back at the next visit or
-  right before the PDF. It now stays removed. A line under Candidates says which photos
+  right before the PDF. It now stays removed. A line under the unplaced photos says which photos
   you removed and can return them with their edits.
 - **Photo Editor:** a photo removed from the track sheet that is a turning point on the map
   comes to the turning-point sheet by itself, with its edits, and the other way round.
 - **Photo Editor:** a photo picked on the map at the same time as the split was changed could
-  stay in Candidates, although its sheet had free places. It is now placed after the others
+  stay unplaced, although its sheet had free places. It is now placed after the others
   have moved.
-- **Photo Editor:** the buttons under a candidate no longer push the last photo off a full
+- **Photo Editor:** the buttons under an unplaced photo no longer push the last photo off a full
   sheet. A message says that the sheet is full; drop the photo on the one it should replace.
-- **Photo Editor:** the offer to delete unused candidates after a PDF no longer includes
+- **Photo Editor:** the offer to delete unused photos after a PDF no longer includes
   photos from the map that belong to the other kind of sheets. After the track PDF it offered
   to delete a turning point that was still waiting for its own.
 - **Photo Editor:** a photo open for editing kept its old place when the map moved it to
   another sheet, and edits made after that were lost.
-- **Photo Editor:** a photo put aside from a sheet into Candidates stays there when it is
+- **Photo Editor:** a photo taken off a sheet stays among the unplaced ones when it is
   deleted or no longer picked on the map. It used to disappear with its picture. Picked on
   the map again, it comes back to its sheet, or a message says that there is no room for it.
-- **Photo Editor:** a photo you moved to the other set by hand was moved back, or put into
-  Candidates, when the map had a split. It now moves only when its set changes on the map,
+- **Photo Editor:** a photo you moved to the other set by hand was moved back, or taken
+  off the sheets, when the map had a split. It now moves only when its set changes on the map,
   and never leaves its sheet because the other one is full.
 - **Both tools:** deleting a photo on the map also destroyed its picture on the sheet in the
   Photo Editor. It now stays on the sheet, without a label from the map, and the question
@@ -239,13 +298,13 @@ new desktop release.
 *Adding photos*
 
 - **Photo Editor:** files are never left out without a word. When more photos are added than
-  fit, the sheet is filled and the rest waits in Candidates, and a message says how many went
+  fit, the sheet is filled and the rest stays unplaced, and a message says how many went
   where. Until now the whole batch could disappear.
 - **Photo Editor:** files that cannot be used (HEIC from an iPhone, another type, over 20 MB,
   empty or damaged) are listed by name with the reason, and the good ones are added. For HEIC
   the message says how to get a JPG. An empty or damaged file is no longer put on the sheet.
 - **Photo Editor:** the rules are the same for every way of adding photos, and a drop anywhere
-  in the window works; those photos go to Candidates. A JPG without a proper type, for example
+  in the window works; those photos become unplaced ones. A JPG without a proper type, for example
   from a network folder, is recognised by its content.
 - **Photo Editor:** several photos dropped on one free place were added twice.
 - **Photo Editor:** on a phone, long file names made the sheet several times wider than the

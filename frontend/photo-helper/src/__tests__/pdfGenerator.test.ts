@@ -16,6 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React from 'react';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
+import cs from '../locales/cs.json';
 import { makeCanvasState } from './support/testHelpers';
 
 // ---------------------------------------------------------------------------
@@ -129,6 +130,11 @@ const flushMicrotasks = async () => {
 const photoSrcs = () =>
   imageProps.filter((p) => typeof p.key === 'string' && p.key.startsWith('photo-')).map((p) => p.src);
 
+/** What the canvas measures for any text, in its own pixels. */
+let textWidth = 10;
+
+type PdfProgressLike = { phase: string; done: number; total: number };
+
 describe('generatePDF', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -153,7 +159,7 @@ describe('generatePDF', () => {
       fillRect: vi.fn(),
       strokeRect: vi.fn(),
       fillText: vi.fn(),
-      measureText: vi.fn(() => ({ width: 10 })),
+      measureText: vi.fn(() => ({ width: textWidth })),
       scale: vi.fn(),
       translate: vi.fn(),
       rotate: vi.fn(),
@@ -453,10 +459,100 @@ describe('generatePDF', () => {
       const set1 = makeSet('Set 1', 1);
 
       await expect(generatePDF(set1, EMPTY_SET, 's1')).rejects.toThrow('compose failed');
-      await expect(generatePDF(set1, EMPTY_SET, 's1')).resolves.toBeUndefined();
+      await expect(generatePDF(set1, EMPTY_SET, 's1')).resolves.toMatch(/\.pdf$/);
 
       expect(acquireMock).toHaveBeenCalledTimes(2);
       error.mockRestore();
+    });
+  });
+
+  // 2026-12-31: Czech files were called "enroute-photos-…", and nothing said the name.
+  describe('the name of the file', () => {
+    const inCzech = (key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], cs) as string;
+    const make = async (mode: 'track' | 'turningpoint') => {
+      const { generatePDF } = await loadModule();
+      return generatePDF(makeSet('Set 1', 1), EMPTY_SET, 's1', 4 / 3, 'Pohár Plasy', 'landscape', inCzech, mode, 'c1');
+    };
+    afterEach(() => { delete (window as { electronAPI?: unknown }).electronAPI; });
+
+    it.each([['track', 'fotky-trati'], ['turningpoint', 'otocne-body']] as const)('is in the language of the page and is returned (%s)', async (mode, prefix) => {
+      expect(await make(mode)).toMatch(new RegExp(`^${prefix}-pohar-plasy-[\\d-]+\\.pdf$`));
+    });
+
+    it.each<[string, string | null, string | null]>([
+      ['the one chosen in the Windows window', 'C:\\Soutěže\\moje fotky.pdf', 'moje fotky.pdf'],
+      ['none when that window was closed', null, null],
+    ])('%s', async (_name, savedPath, expected) => {
+      Object.assign(window, { electronAPI: { savePdf: vi.fn(async () => savedPath) } });
+      expect(await make('track')).toBe(expected);
+    });
+  });
+
+  describe('margin and long titles (2026-12-31)', () => {
+    /** Space between everything on the pages and the edges of an A4, the smallest of all four sides. */
+    const nearestEdge = (layout: 'landscape' | 'portrait') => {
+      const [width, height] = layout === 'landscape' ? [841.89, 595.28] : [595.28, 841.89];
+      return Math.min(...imageProps.map(({ style }) => {
+        const box = style as { left: number; top: number; width: number; height: number };
+        return Math.min(box.left, box.top, width - box.left - box.width, height - box.top - box.height);
+      }));
+    };
+
+    // Until then a name this long made the title taller than the page. It was cut off, and
+    // the PDF had it alone on an additional page before each sheet.
+    it.each([
+      ['landscape', 4 / 3], ['landscape', 3 / 2], ['landscape', 16 / 9], ['portrait', 4 / 3], ['portrait', 16 / 9],
+    ] as const)('keeps 5 mm free around a %s page with photos of %f and a very long name', async (layout, ratio) => {
+      const { generatePDF } = await loadModule();
+      textWidth = 4000;
+      try {
+        await generatePDF(makeSet('SP - TP5', 9), makeSet('TP5 - FP', 2, 'q'), 's', ratio, 'Mistrovství '.repeat(12), layout);
+      } finally {
+        textWidth = 10;
+      }
+      expect(imageProps).toHaveLength(13);
+      expect(nearestEdge(layout)).toBeGreaterThanOrEqual(5 / 25.4 * 72);
+    });
+  });
+
+  describe('one PDF with both kinds (2026-12-31)', () => {
+    const t = (key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], cs) as string;
+    const parts = (onScreen: 'track' | 'turningpoint' = 'track') => [
+      { mode: 'track' as const, set1: makeSet('SP - TP5', 2, 'a'), set2: makeSet('TP5 - FP', 1, 'b'), onScreen: onScreen === 'track' },
+      { mode: 'turningpoint' as const, set1: makeSet('', 2, 'o'), set2: EMPTY_SET, onScreen: onScreen === 'turningpoint' },
+    ];
+    const common = { aspectRatio: 4 / 3, layoutMode: 'landscape' as const, competitionName: 'Pohár', t };
+    /** Photos on the page with their place, without the title. */
+    const places = () => imageProps.filter(p => String(p.key).startsWith('photo-')).map(p => [p.key, p.style]);
+
+    it('has the pages of the two single PDFs one after the other', async () => {
+      const module = await loadModule();
+      await module.generatePDF(parts()[0].set1, parts()[0].set2, 's', 4 / 3, 'Pohár', 'landscape', t, 'track');
+      await module.generatePDF(parts()[1].set1, parts()[1].set2, 's', 4 / 3, 'Pohár', 'landscape', t, 'turningpoint');
+      const single = { places: places(), renders: renderMock.mock.calls.map(call => [call[3], call[13]]) };
+      imageProps.length = 0;
+      renderMock.mockClear();
+      const progress: PdfProgressLike[] = [];
+      const name = await module.generateJointPDF(parts(), { ...common, onProgress: p => progress.push({ ...p }) });
+      expect({ places: places(), renders: renderMock.mock.calls.map(call => [call[3], call[13]]) }).toEqual(single);
+      expect(name).toMatch(/^fotky-trati-a-otocne-body-pohar-/);
+      expect(progress.at(-1)).toEqual({ phase: 'save', done: 5, total: 5 });
+    });
+
+    it('makes no file when a photo of the second half cannot be rendered', async () => {
+      const { generateJointPDF } = await loadModule();
+      renderMock.mockImplementation(async (...args: unknown[]) => { if (args[3] === 'O2') throw new Error('no picture'); });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // The same photo is on the track sheet on screen, with the label of that sheet.
+      const canvas = document.body.appendChild(document.createElement('canvas'));
+      canvas.dataset.photoId = 'o2';
+      try {
+        await expect(generateJointPDF(parts(), common)).rejects.toMatchObject({ renderFailures: [{ photoId: 'o2' }] });
+        expect(pdfMock).not.toHaveBeenCalled();
+      } finally {
+        canvas.remove();
+        renderMock.mockImplementation(async () => {});
+      }
     });
   });
 
@@ -466,7 +562,7 @@ describe('generatePDF', () => {
 
       await expect(
         generatePDF(makeSet('Set 1', 2), EMPTY_SET, 's1', 4 / 3, 'Cup', 'portrait', undefined, 'turningpoint', 'comp-1'),
-      ).resolves.toBeUndefined();
+      ).resolves.toMatch(/\.pdf$/);
     });
 
     it('renders every cell of both pages with the resize cache bypassed', async () => {

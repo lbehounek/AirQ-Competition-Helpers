@@ -223,6 +223,7 @@ export const storedEditorSession = record({
   id: leftOut('a new one is given on opening'),
   version: leftOut('counts the edits, it is not a version of the data'),
   competition_name: leftOut('a copy; the name in the list decides and is in the manifest'),
+  unusedPhotoFiles: leftOut('files of removed photos waiting to be deleted on this computer'),
 });
 
 // ------------------------------------------------------------------- map.json

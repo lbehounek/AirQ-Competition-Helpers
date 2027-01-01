@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  draggedIds,
   parseDragPayload,
   serializeDragPayload,
   DRAG_PAYLOAD_MIME,
@@ -33,6 +34,12 @@ describe('parseDragPayload', () => {
     expect(parseDragPayload('42')).toBeNull();
     expect(parseDragPayload('true')).toBeNull();
     expect(parseDragPayload('null')).toBeNull();
+  });
+
+  it('several photos at once: all of them, or only the grabbed one when the list makes no sense', () => {
+    const read = (photoIds: unknown) => draggedIds(parseDragPayload(JSON.stringify({ kind: 'tray', photoId: 'a', photoIds }))!);
+    expect(read(['b', 'a'])).toEqual(['b', 'a']);
+    for (const broken of [undefined, 'ab', ['b'], ['a', ''], ['a', 1], []]) expect(read(broken)).toEqual(['a']);
   });
 
   it('parses a valid tray payload', () => {

@@ -87,19 +87,19 @@ async function openWithPhoto(page: Page, id: string) {
   await open(page, EDITOR, id)
   // While the editor finishes opening, the sheet says that it is working and takes no
   // files. A person cannot click it then, this helper could (2026-12-30).
-  await expect(page.getByText('Klikněte, přetáhněte').first()).toBeVisible()
-  // The first input, in the toolbar, adds candidates; the next one belongs to the sheet.
-  await page.locator('input[type="file"]').nth(1).setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
+  await expect(page.getByText('Klikněte, nebo sem přetáhněte fotky').first()).toBeVisible()
+  // The first two, in the bar and in the middle of the page, add candidates.
+  await page.locator('[data-tour="sheets"] input[type="file"]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: BLANK_PNG })
   await expect.poll(async () => JSON.parse((await stored(page, `competitions/${id}/session.json`)) ?? 'null')?.sets.set1.photos.length).toBe(1)
 }
 
 /** Type a title of the first sheet, without waiting until it is saved. */
 async function typeTitle(page: Page, text: string) {
-  await page.getByRole('heading', { level: 4 }).first().click()
+  await page.locator('[data-tour="sheets"] h2').first().click()
   await page.getByRole('textbox').first().fill(text)
   await page.keyboard.press('Enter')
 }
-const title = (page: Page) => page.getByRole('heading', { level: 4 }).first()
+const title = (page: Page) => page.locator('[data-tour="sheets"] h2').first()
 
 test.beforeEach(({ context, baseURL }) => prepare(context, baseURL!))
 

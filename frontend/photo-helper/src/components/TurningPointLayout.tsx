@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo } from 'react';
-import { Box, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { GridSizedDropZone } from './GridSizedDropZone';
 import { PhotoGridApi } from './PhotoGridApi';
+import { SheetCard } from './sheets/SheetCard';
 import { useI18n } from '../contexts/I18nContext';
 import { computeSheetLabels } from '../utils/sheetLabels';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
@@ -9,6 +10,7 @@ import type { OnPhotoFiles } from '../hooks/usePhotoDropZone';
 import { useLayoutMode } from '../contexts/LayoutModeContext';
 import { gridShapeFor } from '../utils/gridShapeFor';
 import { getGridCapacity } from '../utils/getGridCapacity';
+import type { SheetDrop } from '../utils/sheetDrop';
 
 interface TurningPointLayoutProps {
   set1: ApiPhotoSet;
@@ -27,12 +29,8 @@ interface TurningPointLayoutProps {
   onPhotoClick: (photo: ApiPhoto, setKey: 'set1' | 'set2') => void;
   onPhotoUpdate: (setKey: 'set1' | 'set2', photoId: string, canvasState: ApiPhoto['canvasState']) => void;
   onPhotoRemove: (setKey: 'set1' | 'set2', photoId: string) => void;
-  onPhotoMove: (setKey: 'set1' | 'set2', fromIndex: number, toIndex: number) => void;
-  /**
-   * Optional tray → slot promotion handler. AppApi passes one per set key; if
-   * omitted, candidate drops on a slot are ignored (back-compat).
-   */
-  onCandidateDropped?: (setKey: 'set1' | 'set2', candidateId: string, slotIndex: number) => void;
+  /** Photos dropped on a page, from it, the other one or Candidates (`utils/sheetDrop`). */
+  onPhotosDropped: (setKey: 'set1' | 'set2', drop: SheetDrop) => void;
   /** Insert a "no photo" placeholder at a slot in the given set (turning-point only). */
   onAddPlaceholder?: (setKey: 'set1' | 'set2', slotIndex: number) => void;
   totalPhotoCount: number;
@@ -52,12 +50,11 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   error,
   onFilesDropped,
   onInitialFilesDropped,
-  onCandidateDropped,
+  onPhotosDropped,
   onAddPlaceholder,
   onPhotoClick,
   onPhotoUpdate,
   onPhotoRemove,
-  onPhotoMove,
   totalPhotoCount,
   isPrecision = false
 }) => {
@@ -93,26 +90,12 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   const handleSet2Remove = useCallback((photoId: string) => onPhotoRemove('set2', photoId), [onPhotoRemove]);
   const handleSet1Click = useCallback((photo: ApiPhoto) => onPhotoClick(photo, 'set1'), [onPhotoClick]);
   const handleSet2Click = useCallback((photo: ApiPhoto) => onPhotoClick(photo, 'set2'), [onPhotoClick]);
-  const handleSet1Move = useCallback(
-    (fromIndex: number, toIndex: number) => onPhotoMove('set1', fromIndex, toIndex),
-    [onPhotoMove],
-  );
-  const handleSet2Move = useCallback(
-    (fromIndex: number, toIndex: number) => onPhotoMove('set2', fromIndex, toIndex),
-    [onPhotoMove],
-  );
+  const handleSet1Drop = useCallback((drop: SheetDrop) => onPhotosDropped('set1', drop), [onPhotosDropped]);
+  const handleSet2Drop = useCallback((drop: SheetDrop) => onPhotosDropped('set2', drop), [onPhotosDropped]);
   const handleSet1Files = useCallback<OnPhotoFiles>((...files) => onFilesDropped('set1', ...files), [onFilesDropped]);
   const handleSet2Files = useCallback<OnPhotoFiles>((...files) => onFilesDropped('set2', ...files), [onFilesDropped]);
-  // These three stay conditionally undefined — the grid treats "absent" as
+  // These two stay conditionally undefined — the grid treats "absent" as
   // "this affordance does not exist", so a wrapper must not be substituted.
-  const handleSet1Candidate = useMemo(
-    () => (onCandidateDropped ? (id: string, idx: number) => onCandidateDropped('set1', id, idx) : undefined),
-    [onCandidateDropped],
-  );
-  const handleSet2Candidate = useMemo(
-    () => (onCandidateDropped ? (id: string, idx: number) => onCandidateDropped('set2', id, idx) : undefined),
-    [onCandidateDropped],
-  );
   const handleSet1AddPlaceholder = useMemo(
     () => (onAddPlaceholder ? (idx: number) => onAddPlaceholder('set1', idx) : undefined),
     [onAddPlaceholder],
@@ -126,10 +109,6 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   const handleInitialFiles = useCallback<OnPhotoFiles>(
     (...files) => (onInitialFilesDropped ? onInitialFilesDropped(...files) : onFilesDropped('set1', ...files)),
     [onInitialFilesDropped, onFilesDropped],
-  );
-  const handleInitialCandidate = useMemo(
-    () => (onCandidateDropped ? (id: string) => onCandidateDropped('set1', id, 0) : undefined),
-    [onCandidateDropped],
   );
 
   // As many cells as the set may hold, in both orientations. Logic is in
@@ -152,47 +131,42 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
       </Typography>
     );
 
+  /** Heading of a sheet. Its name is given, unlike the titles of the track sheets. */
+  const heading = (text: string) => (
+    <Typography variant="h5" component="h2" color="primary">{text}</Typography>
+  );
+
   return (
     <Box>
       {shownPhotoCount === 0 ? (
         /* Empty - Show Grid-Sized DropZone in Grid 1 position */
-        <Paper elevation={3} sx={{ p: 4, mb: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="h6" color="primary" sx={{ fontWeight: 600, textAlign: 'center' }}>
-              {t('turningpoint.photos')}
-            </Typography>
-          </Box>
+        <SheetCard heading={heading(t('turningpoint.photos'))}>
           <GridSizedDropZone
             onFilesDropped={handleInitialFiles}
             maxPhotos={initialDropMax}
+            columns={layoutMode === 'portrait' ? 2 : maxPerSet > 9 ? 5 : 3}
+            sheets={isPrecision ? 1 : 2}
             loading={loading}
             processing={processing}
             error={error}
-            // The empty TP zone's file drops default to set1, so candidate-tray
-            // drops land there too (an empty set always fills slot 0).
-            setKey="set1"
-            onCandidateDropped={handleInitialCandidate}
+            // Photos of the page itself go to its first sheet, also when files fill both.
+            onPhotosDropped={handleSet1Drop}
           />
-        </Paper>
+        </SheetCard>
       ) : (
         /* Has photos - Show both grids */
         (() => {
           const Set1 = (
-            <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="h6" color="primary" sx={{ fontWeight: 600, textAlign: 'center' }}>
-                  {t('turningpoint.page1')}
-                </Typography>
-              </Box>
+            <SheetCard heading={heading(t('sets.set1'))}>
               <PhotoGridApi
                 photoSet={set1}
                 setKey="set1"
                 onPhotoUpdate={handleSet1Update}
                 onPhotoRemove={handleSet1Remove}
                 onPhotoClick={handleSet1Click}
-                onPhotoMove={handleSet1Move}
                 onFilesDropped={handleSet1Files}
-                onCandidateDropped={handleSet1Candidate}
+                onPhotosDropped={handleSet1Drop}
+                capacity={maxPerSet}
                 onAddPlaceholder={handleSet1AddPlaceholder}
                 labels={turningPointLabels.set1}
                 labelMode="turningpoint"
@@ -200,25 +174,20 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 columnsOverride={set1Grid.columns}
               />
               {roomForOneMore(set1.photos.length, set1Grid.slots)}
-            </Paper>
+            </SheetCard>
           );
 
           const Set2 = (
-            <Paper elevation={3} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'primary.light' }}>
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="h6" color="primary" sx={{ fontWeight: 600, textAlign: 'center' }}>
-                  {t('turningpoint.page2')}
-                </Typography>
-              </Box>
+            <SheetCard heading={heading(t('sets.set2'))}>
               <PhotoGridApi
                 photoSet={set2}
                 setKey="set2"
                 onPhotoUpdate={handleSet2Update}
                 onPhotoRemove={handleSet2Remove}
                 onPhotoClick={handleSet2Click}
-                onPhotoMove={handleSet2Move}
                 onFilesDropped={handleSet2Files}
-                onCandidateDropped={handleSet2Candidate}
+                onPhotosDropped={handleSet2Drop}
+                capacity={maxPerSet}
                 onAddPlaceholder={handleSet2AddPlaceholder}
                 labels={turningPointLabels.set2}
                 labelMode="turningpoint"
@@ -226,7 +195,7 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
                 columnsOverride={set2Grid.columns}
               />
               {roomForOneMore(set2.photos.length, set2Grid.slots)}
-            </Paper>
+            </SheetCard>
           );
 
           // Precision: only ever render the first set (no second page).

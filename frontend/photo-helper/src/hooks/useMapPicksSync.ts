@@ -27,7 +27,7 @@ import type { ApiPhoto, CandidateFlag } from '../types/api';
 import { reportPhotosAdded } from '../usageReports';
 import { readMapLabels, type MapLabels } from '../utils/applyMapLabels';
 import type { MapPickWish } from '../utils/mapSyncRules';
-import { wasOnSheet } from '../utils/mapWaiting';
+import { flagWhenUnsent, wasOnSheet } from '../utils/mapWaiting';
 import { createDefaultCanvasState } from './usePhotoSessionOPFS';
 
 // Re-export so existing call sites that imported MapPickEntry from
@@ -189,11 +189,9 @@ export async function syncMapPicksOnce(
     // of precision's non-existent set 2 (LPH-14), it must not disappear with its picture
     // at the next look at the map (2026-12-29).
     if (wasOnSheet(local)) {
-      // But its category came from the sheet it lay on, and the map no longer marks
-      // it. With `pick-turning` kept, the question before the PDF called it a turning
-      // point from the map for good, and nothing on the map could stop that.
-      if (local.flag === 'pick-turning' || local.flag === 'pick-track') {
-        await session.setCandidateFlag(local.id, 'pick');
+      const flag = flagWhenUnsent(local.flag);
+      if (flag && flag !== local.flag) {
+        await session.setCandidateFlag(local.id, flag);
         updates++;
       }
       continue;

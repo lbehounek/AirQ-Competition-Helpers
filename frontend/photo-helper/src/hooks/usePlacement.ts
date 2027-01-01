@@ -1,0 +1,139 @@
+import { useState } from 'react';
+import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import { sheetsOnScreen, type SheetKey } from '../utils/movePhotos';
+import { otherMode } from '../utils/placeFromTray';
+import type { MoveOutcome, PhotoMoves } from './usePhotoMoves';
+import { SELECTION_TOOLS_ID, type usePhotoSelection } from './usePhotoSelection';
+import { useStableCallback } from './useStableCallback';
+
+/** Why photos stayed where they were, when none of them could move. */
+export interface Refusal {
+  why: 'full' | 'already';
+  /** The sheet, or the kind of sheets that are not on screen. */
+  where: SheetKey | ApiPhotoSession['mode'];
+  count: number;
+}
+
+/** Which tools for the selected photos make sense now. */
+export interface SelectionTools {
+  count: number;
+  toSheet: Record<SheetKey, boolean>;
+  toTray: boolean;
+  toOtherKind: boolean;
+  swap: boolean;
+  delete: boolean;
+}
+
+interface PlacementInput {
+  session: ApiPhotoSession | null;
+  isPrecision: boolean;
+  moves: PhotoMoves;
+  /** Delete unplaced photos, as one step. */
+  deletePhotos: (photoIds: string[]) => Promise<unknown>;
+  selection: ReturnType<typeof usePhotoSelection>;
+}
+
+/** The refusal of a move, null when at least one photo has moved. */
+const refusalOf = ({ moved, left, already }: MoveOutcome, where: Refusal['where']): Refusal | null =>
+  moved > 0 || left + already === 0 ? null : { why: left > 0 ? 'full' : 'already', where, count: left || already };
+
+/**
+ * Where the user sends photos by buttons and keys, one or all the selected ones: what it
+ * does, what the message says when it cannot be done, and what stays selected.
+ */
+export function usePlacement({ session, isPrecision, moves, deletePhotos, selection }: PlacementInput) {
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const { ids } = selection.forPhotos;
+
+  const selectedOn = (photos: readonly ApiPhoto[] = []) => photos.filter(p => ids.has(p.id));
+  const onSheet = {
+    set1: selectedOn(session?.sets.set1.photos),
+    set2: isPrecision ? [] : selectedOn(session?.sets.set2.photos),
+  };
+  const inTray = selectedOn(session?.candidates?.photos);
+  const onSheets = [...onSheet.set1, ...onSheet.set2];
+
+  const tools: SelectionTools = {
+    count: ids.size,
+    toSheet: { set1: ids.size > onSheet.set1.length, set2: ids.size > onSheet.set2.length },
+    toTray: onSheets.length > 0,
+    toOtherKind: [...onSheets, ...inTray].some(p => !p.isPlaceholder),
+    // Two unplaced photos have no places to exchange.
+    swap: ids.size === 2 && onSheets.length > 0,
+    // Photos on the sheets are never deleted, only taken off, and "delete" must not do
+    // something else to each half of the selection.
+    delete: inTray.length > 0 && onSheets.length === 0,
+  };
+
+  /** To a sheet. One photo without the selection, or all the selected ones. */
+  const toSheet = useStableCallback(async (photoIds: readonly string[], setKey: SheetKey) => {
+    const outcome = await moves.moveToSheet(photoIds, setKey);
+    setRefusal(refusalOf(outcome, setKey));
+    return outcome;
+  });
+  const toOtherKind = useStableCallback(async (photoIds: readonly string[]) => {
+    if (!session) return undefined;
+    const where = otherMode(session.mode);
+    const outcome = await moves.moveToOtherKind(photoIds);
+    setRefusal(refusalOf(outcome, where));
+    return outcome;
+  });
+
+  /**
+   * After a tool was used: selecting is over, unless some photos found no place. Those stay
+   * selected, so that they can be sent elsewhere right away. The button that had the focus
+   * is gone then, so it goes to the first photo, or Tab would begin at the top of the page.
+   */
+  const finish = (staying: readonly string[]) => {
+    const [first] = ids;
+    const hadFocus = document.activeElement?.closest(`#${SELECTION_TOOLS_ID}`);
+    selection.keepOnly(staying);
+    if (!hadFocus || staying.length > 0) return;
+    requestAnimationFrame(() => document
+      .querySelector<HTMLElement>(`[data-photo-tile="${CSS.escape(first)}"], [data-tray-photo="${CSS.escape(first)}"]`)
+      ?.focus({ preventScroll: true }));
+  };
+  const selected = [...ids];
+
+  /** The tools for the selected photos. */
+  const forSelected = {
+    toSheet: async (setKey: SheetKey) => {
+      const incoming = [...sheetsOnScreen(isPrecision).filter(key => key !== setKey).flatMap(key => onSheet[key]), ...inTray];
+      const outcome = await toSheet(selected, setKey);
+      // Those that fit are the first ones, see `movePhotosToSheet`.
+      if (outcome && outcome.moved > 0) finish(incoming.slice(outcome.moved).map(p => p.id));
+    },
+    // Not waited for: the change is on screen at once, and only its save takes time.
+    toTray: () => {
+      void moves.takeOffSheets(selected);
+      finish([]);
+    },
+    toOtherKind: async () => {
+      const outcome = await toOtherKind(selected);
+      // Otherwise the message says why, and nothing has changed.
+      if (outcome && outcome.moved > 0) finish([]);
+    },
+    swap: () => {
+      void moves.swapTwo(selected[0], selected[1]);
+      finish([]);
+    },
+    delete: () => {
+      void deletePhotos(inTray.map(p => p.id));
+      finish([]);
+    },
+  };
+
+  /**
+   * Delete pressed on a photo, or its X: also for the others selected in the same place, as
+   * everywhere else. What is selected in the other place stays.
+   */
+  const withSelected = (photoId: string, there: readonly ApiPhoto[]) =>
+    (there.some(p => p.id === photoId) ? there.map(p => p.id) : [photoId]);
+  const takeOff = useStableCallback((photoId: string) => { void moves.takeOffSheets(withSelected(photoId, onSheets)); });
+  const unplacedToDelete = (photoId: string) => withSelected(photoId, inTray);
+
+  return {
+    tools, forSelected, toSheet, toOtherKind, takeOff, unplacedToDelete,
+    refusal, closeRefusal: () => setRefusal(null),
+  };
+}

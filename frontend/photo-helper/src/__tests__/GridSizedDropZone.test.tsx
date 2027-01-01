@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { GridSizedDropZone } from '../components/GridSizedDropZone';
-import { serializeDragPayload, DRAG_PAYLOAD_MIME } from '../utils/dragPayload';
+import { serializeDragPayload, DRAG_PAYLOAD_MIME, type DragPayload } from '../utils/dragPayload';
 
 // Regression cover for the empty-set drag-drop bug: dropping a candidate-tray
 // thumb onto an EMPTY set (which renders GridSizedDropZone, not PhotoGridApi)
@@ -58,7 +58,6 @@ function renderZone(overrides: Partial<React.ComponentProps<typeof GridSizedDrop
   const props: React.ComponentProps<typeof GridSizedDropZone> = {
     onFilesDropped: vi.fn(),
     maxPhotos: 9,
-    setKey: 'set1',
     ...overrides,
   };
   const result = render(<GridSizedDropZone {...props} />);
@@ -72,40 +71,35 @@ afterEach(() => {
 });
 
 describe('GridSizedDropZone — candidate-tray drop channel (empty-set fix)', () => {
-  it('fires onCandidateDropped with the photo id when a tray payload is dropped', () => {
-    const onCandidateDropped = vi.fn();
-    const { dropTarget } = renderZone({ onCandidateDropped });
+  it.each([
+    ['an unplaced photo', { kind: 'tray', photoId: 'p1' }, ['p1']],
+    // Until 2026-12-31 a photo of the other sheet was refused here.
+    ['a photo of the other sheet', { kind: 'slot', setKey: 'set2', index: 0, photoId: 'slot-x' }, ['slot-x']],
+    ['several at once', { kind: 'tray', photoId: 'p1', photoIds: ['p1', 'p2'] }, ['p1', 'p2']],
+  ] as const)('takes %s', (_name, payload, photoIds) => {
+    const onPhotosDropped = vi.fn();
+    const { dropTarget } = renderZone({ onPhotosDropped });
     fireEvent.drop(dropTarget, {
-      dataTransfer: makeDataTransfer({
-        [DRAG_PAYLOAD_MIME]: serializeDragPayload({ kind: 'tray', photoId: 'p1' }),
-      }),
+      dataTransfer: makeDataTransfer({ [DRAG_PAYLOAD_MIME]: serializeDragPayload(payload as DragPayload) }),
     });
-    expect(onCandidateDropped).toHaveBeenCalledTimes(1);
-    expect(onCandidateDropped).toHaveBeenCalledWith('p1');
+    expect(onPhotosDropped.mock.calls).toEqual([[{ do: 'insert', photoIds, at: 0 }]]);
   });
 
-  it('routes a cross-set slot drop to onCrossSetDropRejected (not onCandidateDropped)', () => {
-    const onCandidateDropped = vi.fn();
-    const onCrossSetDropRejected = vi.fn();
-    const { dropTarget } = renderZone({ setKey: 'set1', onCandidateDropped, onCrossSetDropRejected });
+  it('more photos than the sheet holds are refused whole, not torn apart', () => {
+    const onPhotosDropped = vi.fn();
+    const { dropTarget } = renderZone({ onPhotosDropped, maxPhotos: 1 });
     fireEvent.drop(dropTarget, {
-      dataTransfer: makeDataTransfer({
-        // A slot photo dragged from the OTHER set (set2) onto this empty set1.
-        [DRAG_PAYLOAD_MIME]: serializeDragPayload({
-          kind: 'slot', setKey: 'set2', index: 0, photoId: 'slot-x',
-        }),
-      }),
+      dataTransfer: makeDataTransfer({ [DRAG_PAYLOAD_MIME]: serializeDragPayload({ kind: 'tray', photoId: 'p1', photoIds: ['p1', 'p2'] }) }),
     });
-    expect(onCrossSetDropRejected).toHaveBeenCalledTimes(1);
-    expect(onCandidateDropped).not.toHaveBeenCalled();
+    expect(onPhotosDropped).not.toHaveBeenCalled();
   });
 
-  it('does not hijack a native file drop (no internal payload → onCandidateDropped untouched)', () => {
-    const onCandidateDropped = vi.fn();
-    const { dropTarget } = renderZone({ onCandidateDropped });
+  it('does not hijack a native file drop (no internal payload → onPhotosDropped untouched)', () => {
+    const onPhotosDropped = vi.fn();
+    const { dropTarget } = renderZone({ onPhotosDropped });
     // A plain drop with no internal MIME — react-dropzone owns this path; our
-    // handler must bail out and leave onCandidateDropped alone.
+    // handler must bail out and leave onPhotosDropped alone.
     fireEvent.drop(dropTarget, { dataTransfer: makeDataTransfer() });
-    expect(onCandidateDropped).not.toHaveBeenCalled();
+    expect(onPhotosDropped).not.toHaveBeenCalled();
   });
 });

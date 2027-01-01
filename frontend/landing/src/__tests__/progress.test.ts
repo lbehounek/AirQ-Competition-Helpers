@@ -36,6 +36,11 @@ describe('mapProgress', () => {
 })
 
 describe('editorProgress', () => {
+  it('a cell left without a photo is not counted as one (2026-12-31)', () => {
+    const turning = { set1: { photos: [...photos(3, 't').photos, { id: 'none', isPlaceholder: true }] }, set2: photos(0) }
+    expect(editorProgress({ mode: 'turningpoint', sets: turning })).toMatchObject({ turning: 3, photoIds: ['t0', 't1', 't2'] })
+  })
+
   it('counts both kinds of sheets whichever is open, and the photos beside them', () => {
     const track = { set1: photos(9), set2: photos(7, 'q') }
     const turning = { set1: photos(8, 't'), set2: photos(0) }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   buildTourSteps,
   buildEditorTourSteps,
+  buildEmptyTourSteps,
   shouldAutoStartTour,
   markTourSeen,
   scheduleAutoStartTour,
@@ -17,6 +18,8 @@ const ALL_TOUR_KEYS = [
   'tour.welcome.title', 'tour.welcome.body',
   'tour.sets.title', 'tour.sets.body',
   'tour.sets.titlePrecision', 'tour.sets.bodyPrecision',
+  'tour.empty.load.title', 'tour.empty.load.body', 'tour.empty.mode.title', 'tour.empty.mode.body',
+  'tour.empty.sheets.title', 'tour.empty.sheets.body', 'tour.empty.pdf.title', 'tour.empty.pdf.body',
   'tour.layout.title', 'tour.layout.body', 'tour.layout.bodyPrecision',
   'tour.edit.title', 'tour.edit.body',
   'tour.labels.title', 'tour.labels.body',
@@ -63,6 +66,12 @@ describe('photoHelper buildTourSteps', () => {
       '[data-tour="editor-photo"]',
       '[data-tour="editor"]',
       '[data-tour="editor-help"]',
+    ]);
+  });
+
+  it('an editor without photos has a short tour, every step of it on something visible (2026-12-31)', () => {
+    expect(buildEmptyTourSteps(echo).map((s) => s.element)).toEqual([
+      '[data-tour="import"]', '[data-tour="mode"]', '[data-tour="sheets"]', '[data-tour="export"]',
     ]);
   });
 

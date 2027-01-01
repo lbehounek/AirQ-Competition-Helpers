@@ -231,6 +231,19 @@ async function setup() {
   return result;
 }
 
+/**
+ * End what can be undone, as a photo from the map does: only then the files of removed
+ * photos go (2026-12-31, `utils/removedPhotoFiles`).
+ */
+async function endUndo(result: Awaited<ReturnType<typeof setup>>) {
+  await act(async () => {
+    await result.current.addExistingCandidate({
+      id: 'pm-end', sessionId: '', url: '', filename: 'end.jpg', canvasState: makeCanvasState(), label: '', flag: 'pick',
+    });
+  });
+  expect(result.current.history.undo).toBeNull();
+}
+
 describe('useCompetitionSystem — smart-drop integration (PR #62 review G1)', () => {
   it('LPH-12: addPhotosToSet fills the sheet and puts only the rest into the tray (2026-12-29)', async () => {
     const result = await setup();
@@ -287,7 +300,7 @@ describe('useCompetitionSystem — smart-drop integration (PR #62 review G1)', (
   });
 });
 
-describe('useCompetitionSystem — promoteCandidateToSlot capacity clamp (PR #62 review G5 / C1)', () => {
+describe('useCompetitionSystem — an unplaced photo and a full sheet (PR #62 review G5 / C1)', () => {
   it('clamps slotIndex >= capacity to capacity - 1 so swap-on-full fires instead of append', async () => {
     const result = await setup();
     // Fill set1 with 9 slot photos.
@@ -305,30 +318,19 @@ describe('useCompetitionSystem — promoteCandidateToSlot capacity clamp (PR #62
     const slotIdsBefore = result.current.session!.sets.set1.photos.map(p => p.id);
     const candidateId = result.current.session!.candidates!.photos[0].id;
 
-    // Pass slotIndex = 9 (== capacity) — pre-clamp this APPENDED past
-    // capacity (PR #62 review C1). The clamp must redirect to index 8 so
-    // the swap branch fires instead.
+    // Behind the last photo there is no place: it must not end past the capacity (C1).
     await act(async () => {
-      await result.current.promoteCandidateToSlot(candidateId, 'set1', 9);
+      await result.current.dropOnSheet('set1', { do: 'insert', photoIds: [candidateId], at: 9 });
     });
+    expect(result.current.session!.sets.set1.photos.map(p => p.id)).toEqual(slotIdsBefore);
+
+    await act(async () => { await result.current.swapTwo(candidateId, slotIdsBefore[8]); });
 
     expect(result.current.session!.sets.set1.photos.length).toBe(9);
     expect(result.current.session!.sets.set1.photos[8].id).toBe(candidateId);
     // The displaced photo (formerly at index 8) is now back in the tray.
     expect(result.current.session!.candidates!.photos.map(p => p.id))
       .toContain(slotIdsBefore[8]);
-  });
-
-  it('clamps negative slotIndex to 0', async () => {
-    const result = await setup();
-    await act(async () => {
-      await result.current.addPhotosToCandidates([makeFile('cand.jpg')]);
-    });
-    const candidateId = result.current.session!.candidates!.photos[0].id;
-    await act(async () => {
-      await result.current.promoteCandidateToSlot(candidateId, 'set1', -5);
-    });
-    expect(result.current.session!.sets.set1.photos.map(p => p.id)).toEqual([candidateId]);
   });
 
   it('mirrors slot mutation into active mode bucket so mode-switch round-trip preserves it', async () => {
@@ -338,7 +340,7 @@ describe('useCompetitionSystem — promoteCandidateToSlot capacity clamp (PR #62
     });
     const candidateId = result.current.session!.candidates!.photos[0].id;
     await act(async () => {
-      await result.current.promoteCandidateToSlot(candidateId, 'set1', 0);
+      await result.current.moveToSheet([candidateId], 'set1');
     });
     // After promote: setsTrack (active mode bucket) MUST mirror sets.
     const session = result.current.session!;
@@ -400,6 +402,7 @@ describe('useCompetitionSystem — deleteCandidates and clearAllCandidates (PR #
     });
 
     expect(result.current.session!.candidates!.photos.map(p => p.id)).toEqual([keepId]);
+    await endUndo(result);
     // OPFS file for deleted ids is gone; keepId's file remains.
     const compId = result.current.currentCompetition!.id;
     const photosDir = { path: `/competitions/${compId}/photos` } as DirectoryHandle;
@@ -421,25 +424,22 @@ describe('useCompetitionSystem — deleteCandidates and clearAllCandidates (PR #
     expect(result.current.session!.candidates!.photos.length).toBe(1);
   });
 
-  it('deleteCandidates RETHROWS on OPFS partial failure so the cleanup dialog stays open', async () => {
+  // Until 2026-12-31 the files went at once and a failure kept the dialog open. Now they go
+  // when nothing can be undone any more, so there is nobody to tell.
+  it('a file that cannot be deleted stays in the list for the next start', async () => {
     const result = await setup();
-    await act(async () => {
-      await result.current.addPhotosToCandidates([makeFile('boom.jpg')]);
-    });
+    await act(async () => { await result.current.addPhotosToCandidates([makeFile('boom.jpg')]); });
     const id = result.current.session!.candidates!.photos[0].id;
+    const deletePhotoFile = vi.spyOn(storageMock, 'deletePhotoFile').mockRejectedValue(new Error('simulated OPFS error'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    // Stub deletePhotoFile to throw — exercises the CRIT-3 wiring where
-    // `{ failed }` from the service causes `deleteCandidates` to throw,
-    // which the AppApi cleanup dialog catches to stay open + show Snackbar.
-    const original = storageMock.deletePhotoFile.bind(storageMock);
-    storageMock.deletePhotoFile = (async (dir, fileId) => {
-      if (fileId === id) throw new Error('simulated OPFS error');
-      return original(dir, fileId);
-    }) as typeof storageMock.deletePhotoFile;
-
-    await expect(
-      act(async () => { await result.current.deleteCandidates([id]); })
-    ).rejects.toThrow(/candidateDeletePartialFailure/);
+    await act(async () => { await result.current.deleteCandidates([id]); });
+    await endUndo(result);
+    expect(deletePhotoFile).toHaveBeenCalledTimes(1);
+    // Not tried again with every save, and not forgotten either.
+    await act(async () => { await result.current.updateSetTitles({ set1: 'x' }); });
+    expect(deletePhotoFile).toHaveBeenCalledTimes(1);
+    expect(result.current.session!.unusedPhotoFiles).toEqual([id]);
   });
 
   it('clearAllCandidates wipes the pool via deleteCandidates', async () => {
@@ -535,10 +535,10 @@ describe('useCompetitionSystem — deleteCandidates snapshot-drift result (PR #6
     // the post-first-promote state — chaining them in one act leaves the
     // closure-captured `result.current.session` stale.
     await act(async () => {
-      await result.current.promoteCandidateToSlot(snapshotIds[0], 'set1', 0);
+      await result.current.moveToSheet([snapshotIds[0]], 'set1');
     });
     await act(async () => {
-      await result.current.promoteCandidateToSlot(snapshotIds[1], 'set1', 1);
+      await result.current.moveToSheet([snapshotIds[1]], 'set1');
     });
     expect(result.current.session!.candidates!.photos.length).toBe(0);
 
@@ -577,7 +577,7 @@ describe('useCompetitionSystem — deleteCandidates snapshot-drift result (PR #6
 
     // Promote one between snapshot and delete.
     await act(async () => {
-      await result.current.promoteCandidateToSlot(ids[0], 'set1', 0);
+      await result.current.moveToSheet([ids[0]], 'set1');
     });
 
     let returnValue: { deleted: number; skipped: number } | undefined;
@@ -719,7 +719,7 @@ describe('useCompetitionSystem — addExistingCandidate sequential race (handoff
   // editor, re-sent 9 from corridors, and only 7 returned because `removePhoto`
   // lacked the pm- guard its sibling delete paths already had, so it stranded the
   // shared bytes for the deleted photos.
-  it('removePhoto KEEPS the OPFS file for a pm-prefixed photo placed in a set', async () => {
+  it('takeOffSheets KEEPS the OPFS file for a pm-prefixed photo placed in a set', async () => {
     const result = await setup();
     const compId = result.current.currentCompetition!.id;
     const photosDir = { path: `/competitions/${compId}/photos` } as DirectoryHandle;
@@ -741,12 +741,12 @@ describe('useCompetitionSystem — addExistingCandidate sequential race (handoff
         label: '',
         flag: 'pick',
       });
-      await result.current.promoteCandidateToSlot(pmId, 'set1', 0);
+      await result.current.moveToSheet([pmId], 'set1');
     });
     expect(result.current.session!.sets.set1.photos.map(p => p.id)).toContain(pmId);
 
     await act(async () => {
-      await result.current.removePhoto('set1', pmId);
+      await result.current.takeOffSheets([pmId]);
     });
 
     // Removed from the set (what the user wanted)...
@@ -789,11 +789,12 @@ describe('useCompetitionSystem — addExistingCandidate sequential race (handoff
     await act(async () => {
       await result.current.deleteCandidates([pmId, localId]);
     });
+    expect(result.current.session!.candidates!.photos).toHaveLength(0);
+    await endUndo(result);
 
     const remainingFiles = (await storageMock.listDirectory(photosDir)).map(e => e.name);
     expect(remainingFiles).toContain(pmId);       // pm- preserved for map-corridors
     expect(remainingFiles).not.toContain(localId); // local fully removed
-    expect(result.current.session!.candidates!.photos.length).toBe(0);
   });
 });
 
@@ -849,8 +850,9 @@ describe('useCompetitionSystem — candidate deletes invalidate the thumb tier',
     const { pending, savePhotoThumb, release } = await startParkedGeneration(id, photosDir);
 
     await act(async () => { await del(result, id); });
+    await endUndo(result);
 
-    // The generation only finishes AFTER the delete — the realistic order.
+    // The generation only finishes AFTER the file is gone — the realistic order.
     release();
     expect(await pending).toBeNull();
     expect(savePhotoThumb).not.toHaveBeenCalled();

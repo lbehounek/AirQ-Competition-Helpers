@@ -44,6 +44,16 @@ export function whereEditorHolds(editorSession: unknown, photoId: string): Edito
 }
 
 /**
+ * Whether the user has just removed the photo in the editor and can still take that back
+ * there (2026-12-31). The editor deletes the file itself once he cannot, or at its next
+ * start, so the map must leave it alone.
+ */
+export function editorMayRestore(editorSession: unknown, photoId: string): boolean {
+  const unused = at(editorSession, 'unusedPhotoFiles');
+  return Array.isArray(unused) && unused.includes(photoId);
+}
+
+/**
  * Copies the map keeps in `corridors/` when the user replaces a damaged session by an
  * empty one. The photos of the damaged one are on the new map no more, but someone may
  * still rescue them from the copy, so their files must stay.

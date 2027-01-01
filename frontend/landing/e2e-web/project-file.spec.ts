@@ -469,7 +469,7 @@ test('both apps save what was changed just now', async ({ page, context }) => {
     return archive
   }
   await page.locator('[data-card="editor"]').click()
-  const title = page.getByRole('heading', { level: 4 }).first()
+  const title = page.locator('[data-tour="sheets"] h2').first()
   await title.click()
   await page.getByRole('textbox').first().fill('SP - TP9')
   await page.keyboard.press('Enter')
@@ -529,7 +529,7 @@ test('a tab taken over while it writes the file finishes it first', async ({ pag
   await expect(dialog(first)).toHaveCount(0)
   const [yesterday] = await file()
 
-  await first.getByRole('heading', { level: 4 }).first().click()
+  await first.locator('[data-tour="sheets"] h2').first().click()
   await first.getByRole('textbox').first().fill('SP - TP9')
   await first.keyboard.press('Enter')
   await first.evaluate(() => (window as unknown as { pause: () => void }).pause())

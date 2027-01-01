@@ -25,6 +25,8 @@ import {
 import { PM_PHOTO_ID_PREFIX } from '@airq/shared-handoff';
 import { photosKeptForMap } from './mapPhotoFiles';
 import { resolveDiscipline } from '../utils/parseDiscipline';
+// By path, not as `@airq/competitions`: see TECH_DEBT #22.
+import { countPhotosOnSheets } from '../../../competitions/src/indexStore';
 import { competitionsList } from './competitionsList';
 
 /**
@@ -544,7 +546,7 @@ export class CompetitionService {
 
   // Utility methods
   private calculatePhotoCount(session: ApiPhotoSession): number {
-    return session.sets.set1.photos.length + session.sets.set2.photos.length;
+    return countPhotosOnSheets(session.sets);
   }
 
   private sanitizeSessionForStorage(session: ApiPhotoSession): ApiPhotoSession {

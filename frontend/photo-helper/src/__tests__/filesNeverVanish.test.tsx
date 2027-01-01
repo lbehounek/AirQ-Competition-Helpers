@@ -153,7 +153,7 @@ const addPhotos = () => screen.getByTitle(cs.importControl.tooltip);
 /** The empty sheet, or the first empty slot of a sheet with photos. */
 const emptyPlace = () =>
   screen.getAllByText(cs.upload.clickOrDrop)[0].closest('[role=presentation]')!;
-const occupiedSlot = () => screen.getAllByLabelText(cs.photo.deleteTooltip)[0];
+const occupiedSlot = () => screen.getAllByLabelText(cs.photo.toCandidates)[0];
 const tray = () => screen.getByText(cs.candidates.addMore).closest('[role=presentation]')!;
 const emptyTray = () => screen.getByText(cs.candidates.poolLabel).closest('[role=presentation]')!;
 
@@ -192,7 +192,7 @@ async function expectNothingVanished(place: 'set1' | 'tray', before: string[] = 
   await waitFor(async () => { expect((await saved())[place]).toEqual([...before, ...GOOD]); });
   for (const [, reason] of REFUSED) expect(text).toMatch(reason);
   expect(text).toContain('Nepřidáno: 6');
-  expect(text).toContain(place === 'set1' ? '3 na archu' : '3 v Kandidátech');
+  expect(text).toContain(place === 'set1' ? '3 na listu' : '3 mezi nezařazenými');
 }
 
 describe('UX-03 (2026-12-29): the web app names every file it does not take', () => {
@@ -243,7 +243,7 @@ describe('UX-03 (2026-12-29): the web app names every file it does not take', ()
     expect((await message()).textContent).toContain('prvni.txt');
     drop(emptyPlace(), [makeFile('druha.txt', '', 'text'), makeImageFile('ok.jpg')]);
     await waitFor(async () => { expect((await message()).textContent).toContain('prvni.txt, druha.txt'); });
-    expect((await message()).textContent).toContain('1 na archu');
+    expect((await message()).textContent).toContain('1 na listu');
     fireEvent.click(screen.getByLabelText(cs.common.close));
     expect(screen.queryByTestId('photo-import-message')).toBeNull();
   });
@@ -275,7 +275,7 @@ describe('LPH-12 (2026-12-29): more photos than free places', () => {
     });
     if (fits === 12) return;
     const text = (await message()).textContent!;
-    expect(text).toContain(`${fits} na archu, ${12 - fits} v Kandidátech`);
+    expect(text).toContain(`${fits} na listu, ${12 - fits} mezi nezařazenými`);
     // The last photo on the sheet is printed as FP, which is now a chance one.
     expect(text.includes('jako FP')).toBe('mode' in state);
   });
@@ -284,12 +284,13 @@ describe('LPH-12 (2026-12-29): more photos than free places', () => {
     await openEditor({ onSheet: 1 });
     drop(emptyPlace(), twelve());
     await waitFor(async () => { expect((await saved()).tray).toHaveLength(4); });
-    fireEvent.click(screen.getAllByLabelText(cs.photo.deleteTooltip)[0]);
+    fireEvent.click(screen.getAllByLabelText(cs.photo.toCandidates)[0]);
     await waitFor(async () => { expect((await saved()).set1).toHaveLength(8); });
     drop(emptyPlace(), twelve());
     await waitFor(async () => { expect((await message()).textContent).toContain('Už v soutěži je: a0.jpg'); });
     const { set1, tray: waiting } = await saved();
-    expect([...set1, ...waiting].sort()).toEqual(names(0, 12).sort());
+    // And the one taken off the sheet, which waits in Candidates since 2026-12-31.
+    expect([...set1, ...waiting].sort()).toEqual([...names(0, 12), 's0.jpg'].sort());
   });
 
   it('what fits goes to the sheet also between files that are refused', async () => {
@@ -298,7 +299,7 @@ describe('LPH-12 (2026-12-29): more photos than free places', () => {
     await waitFor(async () => {
       expect(await saved()).toMatchObject({ set1: expect.arrayContaining(['dobra.jpg', 'bez_typu']), tray: ['stary_typ.jfif'] });
     });
-    expect((await message()).textContent).toContain('2 na archu, 1 v Kandidátech');
+    expect((await message()).textContent).toContain('2 na listu, 1 mezi nezařazenými');
   });
 });
 
@@ -347,6 +348,6 @@ describe('LPH-N10 (2026-12-29): the Windows app', () => {
       expect(set1).toHaveLength(9);
       expect(waiting).toEqual(['a7.jpg', 'a8.jpg', 'a9.jpg', 'a10.jpg', 'a11.jpg']);
     });
-    expect((await message()).textContent).toContain('7 na archu, 5 v Kandidátech');
+    expect((await message()).textContent).toContain('7 na listu, 5 mezi nezařazenými');
   });
 });
