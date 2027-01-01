@@ -109,7 +109,8 @@ export function promoteCandidateToSlot(
     return bumpVersion({
       ...session,
       sets: { ...session.sets, [setKey]: { ...set, photos } },
-      candidates: { photos: [...remainingCandidates, ...demoted] },
+      // Damaged data had the displaced photo in the tray already; it must not be there twice.
+      candidates: { photos: [...remainingCandidates.filter((p) => p.id !== displaced.id), ...demoted] },
     });
   }
 

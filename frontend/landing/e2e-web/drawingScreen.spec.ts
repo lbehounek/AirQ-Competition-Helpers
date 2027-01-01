@@ -476,7 +476,7 @@ for (const [width, height, isTouch] of [[320, 568, true], [844, 390, true], [136
       await page.waitForTimeout(400)
     }
     const list = page.getByRole('list', { name: 'Body a úseky trati' })
-    await expect(page.getByText('Mimo Česko data o leteckých prostorech nemáme. Vede tam 1 úsek.')).toBeVisible()
+    await expect(page.getByText('Mimo Česko data o leteckých prostorech nemáme. Za hranicí: 1 úsek.')).toBeVisible()
     await expect(list.getByText('Mimo Česko data o leteckých prostorech nemáme.')).toHaveCount(1)
     await shot('legs')
     expect(await overflow(page)).toBe(0)

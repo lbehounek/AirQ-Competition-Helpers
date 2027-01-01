@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { boundsOf, boundsOfEverything, boundsOfGeoJson, type Bounds } from '../map/bounds'
 import { CREDITS_MS, foldCredits } from '../map/foldCredits'
-import { coverAt, markCredits, roomBeside, roomOf, watchCovers, type Cover } from '../map/mapRoom'
+import { coverAt, MAP_AREA, MAP_LEVEL, markCredits, roomBeside, roomOf, watchCovers, type Cover } from '../map/mapRoom'
 import { paddingFor } from '../map/useFitCourse'
 import { placePopup } from '../map/windows/placePopup'
 
@@ -111,6 +111,28 @@ describe('the logo and the credits of a map', () => {
     expect(roomOf(mapWith(rest, LOGO, CREDITS)).bottom).toBe(130)
     const low = ['top-left', rect(0, 0, 390, 470)] as [Cover, ReturnType<typeof rect>]
     expect(roomOf(mapWith(low, LOGO, CREDITS))).toEqual({ left: 0, top: 470, right: 390, bottom: 600 })
+  })
+  // 2027-01-01: the list of photos was hidden and shown again, and the course stayed under it.
+  it('tell of a cover that comes inside an element over the map, also when that element came later', async () => {
+    const observed: Element[] = [], onChange = vi.fn()
+    vi.stubGlobal('ResizeObserver', class { observe(one: Element) { observed.push(one) } disconnect() { observed.length = 0 } })
+    const area = document.createElement('div'), map = document.createElement('div'), level = document.createElement('div'), list = document.createElement('div')
+    area.setAttribute(MAP_AREA, '')
+    area.append(map)
+    Object.entries(MAP_LEVEL).forEach(([name, value]) => level.setAttribute(name, value))
+    Object.entries(coverAt('right')).forEach(([name, value]) => list.setAttribute(name, value))
+    const stop = watchCovers(map, onChange)
+    const wrapper = document.createElement('div')
+    wrapper.append(level)
+    area.append(wrapper)
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    level.append(list)
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(2))
+    expect(observed).toEqual([list])
+    list.remove()
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(3))
+    stop()
+    vi.unstubAllGlobals()
   })
   it('tell when the credits open and when they fold, so that the map can stay where it is then', () => {
     let tell: (entries: object[]) => void = () => {}

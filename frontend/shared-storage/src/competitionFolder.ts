@@ -2,9 +2,13 @@ import { isUntouchedCorridorsSession } from '../../competitions/src/corridorsCon
 import { runWithLock, sessionLockName } from './lockRequest';
 import type { DirectoryHandle, SafeReadStorage } from './types';
 
-/** Id of the competition whose folder `path` is in, or null for shared files. */
+/**
+ * Id of the competition whose folder `path` is in, or null for shared files. The web has
+ * slashes in its paths, the Windows app backslashes: with slashes only, no competition was
+ * found there and the map never deleted a photo file (2027-01-01).
+ */
 export const competitionOfPath = (path: string): string | null =>
-  /\/(?:competitions|sessions)\/([^/]+)/.exec(path)?.[1] ?? null;
+  /[\\/](?:competitions|sessions)[\\/]([^\\/]+)/.exec(path)?.[1] ?? null;
 
 const isNotFound = (e: unknown): boolean => (e as { name?: string } | null)?.name === 'NotFoundError';
 

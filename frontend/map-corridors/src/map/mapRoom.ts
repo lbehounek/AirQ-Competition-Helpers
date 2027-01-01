@@ -7,6 +7,9 @@ export interface Room { left: number; top: number; right: number; bottom: number
 const COVER = 'data-map-cover'
 /** Marks the area with the map and everything over it. */
 export const MAP_AREA = 'data-map-area'
+/** Marks an element over the map whose children may be covers, such as the one around the photo list. */
+const LEVEL = 'data-map-level'
+export const MAP_LEVEL = { [LEVEL]: '' }
 
 /** Where a cover lies: a column along the right edge, or something in a corner. The logo of the map maker is at the left and the credits at the right of the bottom edge. */
 export type Cover = 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'logo' | 'credits'
@@ -84,11 +87,13 @@ export function watchCovers(container: HTMLElement, onChange: () => void, onCred
   const observeAll = () => {
     sizes.disconnect()
     area.querySelectorAll(`[${COVER}]`).forEach((element) => sizes.observe(element))
+    // Observing an element again changes nothing.
+    levels().forEach((level) => comings.observe(level, { childList: true }))
   }
   // Only the elements directly over the map: the map library changes its own ones all the time.
-  const levels = new Set([area, container.closest('.map-surface') ?? area])
+  // The marked ones are looked for again each time, they may come later than the map.
   const comings = new MutationObserver(() => { observeAll(); onChange() })
-  levels.forEach((level) => comings.observe(level, { childList: true }))
+  const levels = () => [area, container.closest('.map-surface') ?? area, ...area.querySelectorAll(`[${LEVEL}]`)]
   observeAll()
   return () => { sizes.disconnect(); comings.disconnect() }
 }

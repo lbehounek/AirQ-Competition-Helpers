@@ -117,6 +117,13 @@ describe('several photos to the other kind', () => {
 });
 
 describe('a photo on a sheet and among the unplaced ones at once (2027-01-01: every move doubled it)', () => {
+  it('is unplaced once after a swap, and placing all gives it one place', () => {
+    const swapped = swapPhotos(session(many('a', 'b'), [], many('a', 't')), 't', 'a', false);
+    expect(layout(swapped)).toEqual(['t b', '', 'a']);
+    // Also when the list of unplaced photos came doubled already.
+    const doubled = { ...swapped, candidates: { photos: many('a', 'a') } };
+    expect(layout(placeAllFromTray(doubled, new Map(), false).session)[0].split(' ').sort()).toEqual(['a', 'b', 't']);
+  });
   const start = session(many('a', 'b', 'c'), many('d'), [photo('a', { filename: 'old.jpg' }), photo('t')]);
   it.each([
     ['another place on its sheet', () => movePhotosToSheet(start, ['a'], 'set1', false, 3).session, ['b c a', 'd', 'a t']],

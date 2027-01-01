@@ -33,7 +33,7 @@ describe('how far the airspace reaches', () => {
     expect(leg('TP 3 → FP')).toHaveTextContent(NO_DATA)
     expect(leg('SP → TP 1')).not.toHaveTextContent('Mimo Česko')
     expect(leg('TP 1 → TP 2').querySelector('[data-testid="PublicOffIcon"]')).not.toBeNull()
-    expect(screen.getByText(`${NO_DATA} Vede tam 3 úseky.`)).toBeInTheDocument()
+    expect(screen.getByText(`${NO_DATA} Za hranicí: 3 úseky.`)).toBeInTheDocument()
     expect(screen.queryByText(NO_BORDER)).toBeNull()
   })
 

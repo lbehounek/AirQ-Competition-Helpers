@@ -521,6 +521,23 @@ test.describe('with a mouse on a computer', () => {
     await expect(page.locator('[data-highlighted]')).toHaveCount(0)
   })
 
+  // 2027-01-01: shown again, the list lay over the last turning point until the page was loaded anew.
+  test('the course moves aside each time the list is hidden and shown again', async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000)
+    await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+    /** How far to the right the course goes, in pixels. */
+    const rightOfCourse = () => page.locator('.map-surface [data-dot]').evaluateAll((all) => Math.max(...all.map((dot) => dot.getBoundingClientRect().right)))
+    await expectWholeCourse(page)
+    const beside = await rightOfCourse()
+    for (let i = 0; i < 2; i += 1) {
+      await button(page, 'Skrýt seznam fotek').click()
+      await expect.poll(rightOfCourse).toBeGreaterThan(beside + 50)
+      await page.locator('button[data-tour="photos"]').click()
+      await expect.poll(rightOfCourse).toBeLessThan(beside + 5)
+      await expectWholeCourse(page)
+    }
+  })
+
   test('the whole course is beside the list, and one window at a time is whole on the screen', async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000)
     await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))

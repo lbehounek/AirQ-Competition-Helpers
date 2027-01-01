@@ -3,6 +3,7 @@ import { Box } from '@mui/material'
 import { LocationOff, PhotoLibrary } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
 import { SheetHandle } from './sheet/SheetHandle'
+import { MAP_LEVEL } from '../map/mapRoom'
 import type { Sheet } from './sheet/useSheet'
 
 /** An element that is there only for React; its children lie as if it were not. */
@@ -29,7 +30,8 @@ export function PhotoSheet({ sheet, total, noGps, children }: { sheet: Sheet | n
           {noGps > 0 && <Box component="span" data-tour="nogps" sx={part}><LocationOff />{t('photo.sheet.noGps', { count: noGps })}</Box>}
         </Box>
       </SheetHandle>}
-      <Box sx={sheet ? { ...sheet.contentSx, overflowY: 'hidden', display: 'flex', flexDirection: 'column' } : NO_BOX}>{children}</Box>
+      {/* The list and the button which opens it take turns in here, and the map has to know. */}
+      <Box {...MAP_LEVEL} sx={sheet ? { ...sheet.contentSx, overflowY: 'hidden', display: 'flex', flexDirection: 'column' } : NO_BOX}>{children}</Box>
     </Box>
   )
 }
