@@ -13,7 +13,7 @@ export async function openWithPhotos(page: Page, baseURL: string) {
   await page.context().route((url) => /^https?:$/.test(url.protocol) && !isOwn(url.href), (route) => route.abort())
   // Tours cover the page. Same keys as in web-smoke.spec.ts.
   await page.addInitScript(() => {
-    for (const key of ['airq.mapCorridors.onboarding.v2', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
+    for (const key of ['airq.mapCorridors.onboarding.v3', 'airq.photoHelper.onboarding.v1']) window.localStorage.setItem(key, 'e2e')
   })
   await page.goto('/')
   await page.getByRole('textbox').fill('Undo 2026')

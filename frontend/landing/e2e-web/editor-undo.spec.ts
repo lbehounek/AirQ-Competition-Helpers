@@ -77,6 +77,26 @@ test('the sheets can be worked with by the keyboard alone', async ({ page, baseU
   await expect(page.locator('.MuiModal-root')).toHaveCount(0)
 })
 
+test('the keyboard stays among the unplaced photos (2027-01-01: it fell to the top of the page)', async ({ page, baseURL }) => {
+  await openWithPhotos(page, baseURL!)
+  const tray = page.locator('[data-tray-photo]')
+  const ids = await tray.evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute('data-tray-photo')))
+  const tile = (i: number) => page.locator(`[data-tray-photo="${ids[i]}"]`)
+
+  await tile(1).focus()
+  await page.keyboard.press('Delete')
+  await expect(tray).toHaveCount(3)
+  await expect(tile(2)).toBeFocused()
+  // The button under the photo goes away with it.
+  await tile(2).locator('xpath=..').getByRole('button', { name: 'Smazat fotku' }).press('Enter')
+  await expect(tray).toHaveCount(2)
+  await expect(tile(3)).toBeFocused()
+
+  await page.keyboard.press('Space')
+  await page.getByRole('button', { name: 'Zrušit výběr' }).first().press('Enter')
+  await expect(tile(3)).toBeFocused()
+})
+
 test('a setting on all photos and "delete all" can be undone too', async ({ page, baseURL }) => {
   await openWithPhotos(page, baseURL!)
   const dialog = page.getByRole('dialog')
