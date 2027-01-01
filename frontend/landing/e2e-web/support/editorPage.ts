@@ -17,7 +17,7 @@ export async function openWithPhotos(page: Page, baseURL: string) {
   })
   await page.goto('/')
   await page.getByRole('textbox').fill('Undo 2026')
-  await page.getByRole('button', { name: /^Začít umístěním fotek$/ }).click()
+  await page.getByRole('button', { name: /^Začít tratí$/ }).click()
   await page.waitForURL((url) => url.pathname === '/map-corridors/')
   await page.locator('[data-step="editor"]').click()
   await page.waitForURL((url) => url.pathname === '/photo-helper/')
