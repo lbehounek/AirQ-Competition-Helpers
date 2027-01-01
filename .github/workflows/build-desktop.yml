@@ -85,6 +85,13 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      # Every build needs the map data of course drawing; a release also all their parts, the
+      # list of airfields and the border of the country. A branch may be built with the last
+      # published ones. First, because the whole build would be for nothing.
+      - name: Check that the map data are good enough for a release
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: node scripts/fetch-course-data.mjs --release
+
       - name: Build start page
         working-directory: frontend
         env:

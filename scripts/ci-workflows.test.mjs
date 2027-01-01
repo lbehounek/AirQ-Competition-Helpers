@@ -276,6 +276,17 @@ describe('no Windows release before its checks (TST-07 / SEC-07 / SEC-N06, 2026-
     assert.doesNotMatch(String(jobs[publishers[0]].if), /always|failure|cancelled/);
   });
 
+  // 2027-01-01: data without the airfields would have gone out with the next release, unnoticed.
+  test('the map data of a release are checked before anything is built, those of a branch are not', () => {
+    const { steps } = jobs['build-windows'];
+    const at = steps.findIndex((s) => s.run === 'node scripts/fetch-course-data.mjs --release');
+    assert.ok(at >= 0, 'the check is gone');
+    assert.equal(steps[at].if, "startsWith(github.ref, 'refs/tags/desktop-v')");
+    assert.ok(at < steps.findIndex((s) => / build$/.test(s.run ?? '')));
+    const others = Object.entries(workflows).filter(([file, { text }]) => file !== 'build-desktop.yml' && text.includes('--release'));
+    assert.deepEqual(others.map(([file]) => file), []);
+  });
+
   describe('a version that is already public is never rebuilt (review of #149, 2026-12-23)', () => {
     const { steps } = jobs[withStep((s) => s.uses?.startsWith('softprops/action-gh-release@'))[0]];
     const at = steps.findIndex((s) => /gh release view .*isDraft/.test(s.run ?? ''));

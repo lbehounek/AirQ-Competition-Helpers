@@ -10,7 +10,7 @@ Too large for git, so git holds only a manifest and every build downloads one ar
 ```
 scripts/route-network/   filter_osm.py -> build_network.py ->\
                          build_airfields.py ----------------->\
-                         build_airspace.py ------------------> pack_archive.mjs
+                         build_airspace.py -> build_outline.py -> pack_archive.mjs
    -> course-data-<version>.tar      asset of the GitHub Release course-data-<version>
    -> course-data.json               the manifest, frontend/map-corridors/course-data.json
 
@@ -37,7 +37,8 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    python scripts/route-network/filter_osm.py czech-republic.osm.pbf filtered.osm.pbf
    python scripts/route-network/build_network.py filtered.osm.pbf network CZ czech-republic.osm.pbf
    python scripts/route-network/build_airfields.py czech-republic.osm.pbf network/airfields.json   # the whole country, not the filtered file
-   python scripts/route-network/build_airspace.py CZ airspace.json     # needs OPENAIP_API_KEY in the environment
+   python scripts/route-network/build_airspace.py CZ areas.json     # needs OPENAIP_API_KEY in the environment
+   python scripts/route-network/build_outline.py czech-republic.osm.pbf CZ areas.json airspace.json   # adds the border, see "How far the airspace reaches"
    ```
 
    Tunnels are left out, except those of railways up to 300 m from end to end
@@ -54,7 +55,7 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    rebuilt, one a yard, and one a siding that no tag tells from the others.
 
    For new airspace only, use the network and the airfields of the last archive (`tar -xf`)
-   and run just the last line. For new roads only, take `airspace.json` from the last archive,
+   and run just the last two lines. For new roads only, take `airspace.json` from the last archive,
    not from a working directory. `network` must be a new directory: tiles left from an older
    build are refused, and so are airfields of another day than the network.
 
@@ -69,7 +70,8 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    node scripts/route-network/pack_archive.mjs network airspace.json out
    ```
 
-   It refuses missing or unreadable tiles, a layer the app does not know, and empty airspace.
+   It refuses missing or unreadable tiles, a layer the app does not know, empty airspace, and
+   data without the airfields or without the border of the country.
    Read the area, the number of files and the size it prints: a single region has the same
    shape as the country.
 
@@ -119,6 +121,40 @@ node scripts/fetch-course-data.mjs --archive "out/course-data-$V.tar"
 Do not push that manifest before step 3: every other build would look for an archive that is
 not there. Back to the published data: `git checkout -- frontend/map-corridors/course-data.json`.
 
+## Complete enough for a release
+
+Without `airfields.json` the search of airfields only says that the list did not load, and
+without the border of the country (`covered` in `airspace.json`) the app only says that it does
+not know where its airspace ends. No build would show either, so the check asks for both
+(2027-01-01). One version is exempt, the one published before: `INCOMPLETE_VERSION` in
+`scripts/fetch-course-data.mjs`, `2026-12-30-fe802d2a`.
+
+| Where | With that version |
+|---|---|
+| a build on a computer, `test.yml`, `build-web.yml`, `e2e.yml`, a preview of the web | passes and prints what is missing |
+| `deploy-web.sh live` and a Windows release (tag `desktop-v…`) | stops before the build: `fetch-course-data.mjs --release` |
+
+So a branch can be tested before new data are uploaded, and nothing reaches users without them.
+When the manifest names a later version the exemption has nothing to apply to; delete the
+constant and the tests that name it.
+
+## How far the airspace reaches
+
+openAIP gives the areas of one country. A place abroad without any looks the same as one that
+has none, so a course across the border looked free of prohibited areas (2027-01-01).
+`build_outline.py` adds the border to `airspace.json` as `covered`: one closed ring of
+`[longitude, latitude]`, from the relation `boundary=administrative`, `admin_level=2` with the
+given `ISO3166-1` code in the same extract the network is made of.
+
+- Simplified to 50 m (`TOLERANCE_M`), the greatest distance is printed at the end. The Czech
+  border is 125,669 places in the map and 5,173 in the file: 100 kB, 34 kB over the network.
+  A leg nearer to the border than that can be told wrong.
+- It stops for a border that is not exactly one ring (an exclave, a piece missing in the map).
+- The areas and everything else in the file stay byte for byte, so the border can be added
+  to an `airspace.json` from an older archive without asking openAIP again.
+- In the app: `leaves(line, ring)` of `@airq/shared-route-network`. A file without `covered`
+  still loads; the app then says that it does not know where the data end.
+
 ## Messages
 
 | Message | What it means |
@@ -127,6 +163,8 @@ not there. Back to the published data: `git checkout -- frontend/map-corridors/c
 | `is not on GitHub` | the manifest was committed before the upload, or the release was deleted |
 | `not the one the manifest names` | with `--archive`: the new manifest was not copied first, see above. Otherwise the asset was replaced or damaged. Do not change the checksum to make it pass; find out why |
 | `could not be downloaded` | the network; run the build again |
+| `airfields.json: missing`, `airspace.json: no border of the country` | the data were made without `build_airfields.py` or `build_outline.py`, see "Complete enough for a release" |
+| `REFUSING TO RELEASE` | the manifest still names the version without them; steps 1 to 5 |
 | `is damaged` | the manifest was edited by hand |
 
 A half download or two builds at once cannot leave broken data: the directory gets its name
@@ -161,7 +199,7 @@ of the two `aeroway=heliport` of the country has a runway inside, so there is no
 In the app: `readAirfields(read)` and `findAirfields(airfields, query, limit)` of
 `@airq/shared-route-network`, and the hook `useAirfields()` in `src/drawing/`, which says
 whether the list is loading or why it did not come. Data made before 2026-12-31 have no such
-file: builds still accept them, and the list then fails as `missing`.
+file, and the list then fails as `missing`.
 
 ## In the app
 
@@ -189,6 +227,6 @@ file: builds still accept them, and the list then fails as `missing`.
 ## Licences
 
 `LICENCES.txt` travels with the data and the app shows it under the airspace button.
-OpenStreetMap: ODbL, credit visible in the app with a link, on the print without it.
+OpenStreetMap (also the border inside `airspace.json`): ODbL, credit visible in the app with a link, on the print without it.
 openAIP: CC BY-NC 4.0, credit visible, **no commercial use**, so the app has to stay free. The
 airspace is a help for preparing a course, never a replacement of the AIP and NOTAM.

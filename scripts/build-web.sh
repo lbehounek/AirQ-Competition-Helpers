@@ -13,7 +13,8 @@
 #   - pnpm installed
 #   - `pnpm install --frozen-lockfile` has run (or `pnpm install` for local dev)
 #   - The map data of course drawing are published. The build of Map Corridors
-#     downloads them (scripts/fetch-course-data.mjs) and fails without them.
+#     downloads them (scripts/fetch-course-data.mjs) and fails without them. It only
+#     warns about the last version without all parts; deploy-web.sh live refuses that.
 #
 # Environment:
 #   MAPYCZ_TOKEN_WEB   optional key of Mapy.com restricted to the web's addresses. It ends

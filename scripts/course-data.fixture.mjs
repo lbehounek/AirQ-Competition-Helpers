@@ -19,7 +19,7 @@ import { packCourseData } from './route-network/pack_archive.mjs';
  */
 export function sampleData({ tiles = 2, airspace = '2026-12-30', change = () => {} } = {}) {
   const source = new Map([
-    ['airspace.json', Buffer.from(JSON.stringify({ format: 1, data: airspace, attribution: 'test', areas: [{ name: 'LKXX CTR' }] }))],
+    ['airspace.json', Buffer.from(JSON.stringify({ format: 1, data: airspace, attribution: 'test', covered: [[15, 50], [16, 50], [16, 51], [15, 50]], areas: [{ name: 'LKXX CTR' }] }))],
     ['airfields.json', Buffer.from(JSON.stringify({ format: 1, data: '2026-12-01', attribution: 'test', airfields: [{ name: 'Testov', code: 'LKXX', kind: 'airfield', at: [15.1, 50.1] }] }))],
   ]);
   const layers = {};

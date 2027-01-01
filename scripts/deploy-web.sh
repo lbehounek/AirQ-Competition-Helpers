@@ -54,6 +54,12 @@ if [ "$CHANNEL" = "live" ] && ! bash -c '[ -n "${MAPYCZ_TOKEN_WEB:-}" ]'; then
   echo "=== WITHOUT the key of Mapy.com on purpose: production gets the maps of Esri ==="
 fi
 
+# Data without the list of airfields or without the border of the country build without an
+# error, and the app would only say "not loaded". Before the build, which takes minutes.
+if [ "$CHANNEL" = "live" ]; then
+  node scripts/fetch-course-data.mjs --release
+fi
+
 echo "=== Building (channel: $CHANNEL, out: $WEB_OUT) ==="
 WEB_OUT="$WEB_OUT" bash scripts/build-web.sh
 
