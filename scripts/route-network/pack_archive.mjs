@@ -41,7 +41,10 @@ index.json, airfields.json and the directories ${LAYERS.join(', ')}
   scripts/route-network of the source code of the application.
 
 airspace.json
-  Airspace by openAIP, https://www.openaip.net, as of ${airspace}.
+  The border of the country ("covered") contains information from OpenStreetMap, (c)
+  OpenStreetMap contributors, as of ${network}, under the ODbL as above.
+  Changes: joined into one line and simplified to 50 m.
+  Everything else is airspace by openAIP, https://www.openaip.net, as of ${airspace}.
   Available under Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0),
   so it must not be used commercially.
   https://creativecommons.org/licenses/by-nc/4.0/
@@ -67,7 +70,6 @@ export function packCourseData(source) {
   files.set('LICENCES.txt', Buffer.from('-'));
   const problems = contentProblems(files);
   const layers = problems.length ? [] : Object.keys(JSON.parse(files.get('index.json').toString('utf8')).layers);
-  if (!files.has('airfields.json')) problems.push('airfields.json: missing');
   if (!problems.length && layers.sort().join() !== [...LAYERS].sort().join()) {
     problems.push(`layers ${layers.join(', ')}; the app knows ${LAYERS.join(', ')}`);
   }

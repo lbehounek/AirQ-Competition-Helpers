@@ -24,8 +24,7 @@ export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat,
   const lines: Array<{ kind: number; points: Int32Array; cuts: Array<{ at: number; x: number; y: number }> }> = []
   PARTS.forEach(({ layer, kinds }, kind) => {
     for (const { kind: own, points } of networks[layer]?.edges ?? []) {
-      const [x, y] = points
-      if (kinds.includes(own) && x >= west && x <= east && y >= south && y <= north) lines.push({ kind, points, cuts: [] })
+      if (kinds.includes(own) && reaches(points, west, south, east, north)) lines.push({ kind, points, cuts: [] })
     }
   })
 
@@ -61,6 +60,21 @@ export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat,
   const network = new Network()
   network.add(lines.flatMap(split))
   return network
+}
+
+/**
+ * Whether the box around a line has something in common with a rectangle. All of the line
+ * counts: where it begins is an accident of the map. By its first place alone a railway that
+ * only came into the area was left out, and the same leg was up to 4 km longer with the line
+ * stored the other way round (2027-01-01).
+ */
+function reaches(points: Int32Array, west: number, south: number, east: number, north: number): boolean {
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity
+  for (let i = 0; i < points.length; i += 2) {
+    w = Math.min(w, points[i]); e = Math.max(e, points[i])
+    s = Math.min(s, points[i + 1]); n = Math.max(n, points[i + 1])
+  }
+  return w <= east && e >= west && s <= north && n >= south
 }
 
 /** Where two segments cross: the place, and how far along each of them it is. */

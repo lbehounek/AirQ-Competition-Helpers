@@ -10,7 +10,7 @@ import RefreshIcon from '@mui/icons-material/Refresh'
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt'
 import UndoIcon from '@mui/icons-material/Undo'
 import {
-  appendPoint, applyProblems, areasOnTheWay, breaches, chooseWay, insertPoint, isKept, isSameCourse, keepAllStraight, keepStraight, limitsOf,
+  appendPoint, applyProblems, areasOnTheWay, breaches, chooseWay, insertPoint, isInside, isKept, isSameCourse, keepAllStraight, keepStraight, leaves, limitsOf,
   measureLeg, movePoint, nearestOnLine, newPointId, pointNames, removePoint, setScenic, settled, type CourseDrawing, type LngLat,
 } from '@airq/shared-route-network'
 import { MapStyleSelector } from '../components/MapStyleSelector'
@@ -119,6 +119,9 @@ export default function DrawingScreen({
   const asked = useMemo(() => (askedAt ? { at: askedAt, areas: areasAt(askedAt, areas) } : null), [askedAt, areas])
   const measured = useMemo(() => drawing.legs.map(({ line }) => measureLeg(line)), [drawing.legs])
   const crossed = useMemo(() => drawing.legs.map(({ line }) => areasOnTheWay(line, areas)), [drawing.legs, areas])
+  /** How far the data about airspace reach; null while nobody knows, also in files made before 2027-01-01. */
+  const covered = airspace.file?.covered?.length ? airspace.file.covered : null
+  const isOutside = useMemo(() => drawing.legs.map(({ line }) => covered !== null && leaves(line, covered)), [drawing.legs, covered])
   const allCrossed = useMemo(() => [...new Set(crossed.flat())], [crossed])
   const totalM = measured.reduce((sum, { lengthM }) => sum + lengthM, 0)
   const isSettled = drawing.legs.every(({ state }) => state === 'done')
@@ -126,7 +129,7 @@ export default function DrawingScreen({
     const limits = limitsOf(drawing.rules)
     return limits && isSettled ? breaches(measured, limits) : null
   }, [drawing.rules, isSettled, measured])
-  const legViews: LegView[] = measured.map(({ lengthM }, i) => ({ lengthM, areas: crossed[i], breaches: broken?.filter((breach) => 'at' in breach && breach.at === i) ?? [] }))
+  const legViews: LegView[] = measured.map(({ lengthM }, i) => ({ lengthM, areas: crossed[i], isOutside: isOutside[i], breaches: broken?.filter((breach) => 'at' in breach && breach.at === i) ?? [] }))
 
   // ---- The ways of the selected leg, and of all legs while a course is being suggested
   const active = leg ? endsOf(drawing, selectedLeg) : null
@@ -135,9 +138,13 @@ export default function DrawingScreen({
   const found = active ? worker.offers(active) : undefined
   const offers = offersOf(drawing, selectedLeg, initial, found?.options)
   const hinted = hint && hint.leg === selected?.id ? offers.find(({ along }) => along === hint.along) ?? null : null
+  // The tiles of the map data reach over the border, and there they are empty. So a place abroad
+  // is told by the border as well, or the reason would be that nothing leads there.
+  const isAbroad = (at: LngLat) => covered !== null && !isInside(at, covered)
+  const hasOnlyStraight = offers.length === 1 && active !== null && (isAbroad(active.from) || isAbroad(active.to))
   const offersView: OffersView = {
     offers,
-    state: found ? (found.hasData ? 'known' : 'abroad') : active && worker.hasFailed(active) ? 'failed' : 'searching',
+    state: found ? (found.hasData && !hasOnlyStraight ? 'known' : 'abroad') : active && worker.hasFailed(active) ? 'failed' : 'searching',
   }
 
   /** Always of the drawing as it is now: the user may go on drawing before the answer. */
@@ -460,7 +467,7 @@ export default function DrawingScreen({
           }}>
             {isSheet && (
               <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }}>
-                <CourseSummary drawing={drawing} adding={adding} totalM={totalM} speed={speed} />
+                <CourseSummary drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
               </SheetHandle>
             )}
             {isAirspaceOpen && (
@@ -474,7 +481,7 @@ export default function DrawingScreen({
             {/* It stays under the choice, so that it is where it was when that is closed. */}
             <Paper ref={panel} inert={isAirspaceOpen} square elevation={0} sx={isSheet ? sheet.contentSx : PANEL}>
               <CoursePanel
-                drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? 'known' : airspace.failure ? 'missing' : 'loading'}
+                drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? (covered ? 'known' : 'noBorder') : airspace.failure ? 'missing' : 'loading'}
                 showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}
                 totalM={totalM} speed={speed} onSpeed={setSpeed} sheet={isSheet ? (isFolded ? 'folded' : 'open') : null} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
                 onSelect={(kind, id) => {

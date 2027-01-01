@@ -5,6 +5,7 @@
  *   node scripts/fetch-course-data.mjs                    download and unpack, unless already here
  *   node scripts/fetch-course-data.mjs --archive <file>   the same from a file on this disk
  *   node scripts/fetch-course-data.mjs --check <dir>      is <dir> a course-data directory ready to ship?
+ *   node scripts/fetch-course-data.mjs --release          the first form, and stop unless they are good enough for users
  *
  * Git holds only the manifest, frontend/map-corridors/course-data.json: the version and
  * the sha256 of one archive, an asset of a GitHub Release. The first form is a part of the
@@ -44,6 +45,14 @@ const ATTEMPTS = 3;
 /** Every name a file of the data can have; nothing else is ever written or served. */
 const FILE_NAME = /^(?:index\.json|airspace\.json|airfields\.json|LICENCES\.txt|[a-z]{1,20}\/\d{1,6}_\d{1,6}\.bin)$/;
 export const isDataFile = (name) => FILE_NAME.test(name);
+
+/**
+ * The one published version without airfields and without the border of the country. It is
+ * enough to build and test a branch, or nothing could be tested before newer data are
+ * uploaded; a release refuses it, see `--release`. Its sha256 is in the manifest, so no
+ * other data can pass for it. Remove this when the manifest names a later version.
+ */
+export const INCOMPLETE_VERSION = '2026-12-30-fe802d2a';
 
 /** A problem whose message is all a person needs; it is shown without a stack. */
 export class CourseDataProblem extends Error {}
@@ -189,17 +198,30 @@ function jsonOf(files, name) {
 }
 
 /**
- * What is missing, left over or unusable in a set of files (empty = complete). What has
- * to be there is said by `index.json`, the same list the app asks by.
+ * What the app can do without, but its users cannot (empty = nothing is missing). It only
+ * says "not loaded" or "we do not know", and nobody would notice that in a build.
  */
-export function contentProblems(files) {
+export function missingParts(files) {
+  const covered = jsonOf(files, 'airspace.json')?.covered;
+  const isRing = Array.isArray(covered) && covered.length > 3 && JSON.stringify(covered[0]) === JSON.stringify(covered.at(-1));
+  return [
+    ...(files.has('airfields.json') ? [] : ['airfields.json: missing, so the map has no search of airfields (build_airfields.py)']),
+    ...(isRing ? [] : ['airspace.json: no border of the country ("covered"), so the app cannot say where its airspace ends (build_outline.py)']),
+  ];
+}
+
+/**
+ * What is missing, left over or unusable in a set of files (empty = complete). What has
+ * to be there is said by `index.json`, the same list the app asks by. `version` is the one
+ * the files are said to be, see `INCOMPLETE_VERSION`.
+ */
+export function contentProblems(files, version = null) {
   const index = jsonOf(files, 'index.json');
   const layers = index?.layers;
   if (index?.format !== 1 || typeof layers !== 'object' || layers === null) return ['index.json: missing or unusable'];
   const tiles = Object.entries(layers).flatMap(([layer, sizes]) =>
     Object.entries(sizes ?? {}).map(([tile, size]) => [`${layer}/${tile}.bin`, size]));
   const expected = new Set(['index.json', 'airspace.json', 'LICENCES.txt', ...tiles.map(([name]) => name)]);
-  // Archives made before 2026-12-31 have no airfields and stay usable; the packer asks for them.
   const airfields = files.has('airfields.json') ? jsonOf(files, 'airfields.json') : null;
   if (files.has('airfields.json')) expected.add('airfields.json');
   const airspace = jsonOf(files, 'airspace.json');
@@ -208,6 +230,7 @@ export function contentProblems(files) {
     // An empty list would look exactly like a country without any airspace.
     ...(airspace?.format === 1 && Array.isArray(airspace.areas) && airspace.areas.length ? [] : ['airspace.json: missing or unusable']),
     ...(!files.has('airfields.json') || (airfields?.format === 1 && Array.isArray(airfields.airfields) && airfields.airfields.length) ? [] : ['airfields.json: unusable']),
+    ...(version === INCOMPLETE_VERSION ? [] : missingParts(files)),
     ...(files.get('LICENCES.txt')?.length ? [] : ['LICENCES.txt: missing']),
     ...tiles.filter(([name]) => !files.has(name)).map(([name]) => `${name}: missing`),
     ...tiles.filter(([name, size]) => files.has(name) && files.get(name).length !== size).map(([name]) => `${name}: size differs from index.json`),
@@ -240,7 +263,7 @@ export function directoryProblems(dir, manifest) {
   } catch (error) {
     return [error.message];
   }
-  const problems = contentProblems(files);
+  const problems = contentProblems(files, manifest.version);
   if (problems.length) return problems;
   if (files.size !== manifest.files) return [`holds ${files.size} files, the manifest says ${manifest.files}`];
   return sha256(writeArchive(files)) === manifest.sha256 ? [] : ['content differs from the published data'];
@@ -363,8 +386,9 @@ export async function fetchCourseData({
 
 /** The command line; returns the exit code. */
 async function main([option, path, ...rest]) {
-  if (rest.length || (option && !path) || ![undefined, '--archive', '--check'].includes(option)) {
-    console.error('usage: fetch-course-data.mjs [--archive <file> | --check <course-data directory>]');
+  const wantsPath = ['--archive', '--check'].includes(option);
+  if (rest.length || Boolean(path) !== wantsPath || !(wantsPath || [undefined, '--release'].includes(option))) {
+    console.error('usage: fetch-course-data.mjs [--archive <file> | --check <course-data directory> | --release]');
     return 2;
   }
   const manifest = publishedManifest();
@@ -376,7 +400,18 @@ async function main([option, path, ...rest]) {
   }
   const { dir, alreadyHere } = await fetchCourseData({ manifest, archive: path ?? null });
   console.log(`Map data ${manifest.version} ${alreadyHere ? 'are already in' : 'unpacked into'} ${dir}`);
-  return 0;
+  const verdict = verdictOn(missingParts(readDirectory(dir)), manifest.version, option === '--release');
+  if (verdict) (verdict.stops ? console.error : console.warn)(verdict.text);
+  return verdict?.stops ? 1 : 0;
+}
+
+/** What to say about data with parts missing, and whether that stops the work; null when nothing is missing. */
+export function verdictOn(missing, version, isRelease) {
+  if (!missing.length) return null;
+  const end = isRelease
+    ? 'REFUSING TO RELEASE. Publish newer data first: .claude/skills/course-data/SKILL.md.'
+    : 'Enough to build and test a branch. A release refuses them: .claude/skills/course-data/SKILL.md.';
+  return { stops: isRelease, text: `\nThe map data ${version} are incomplete:\n  ${missing.join('\n  ')}\n${end}\n` };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

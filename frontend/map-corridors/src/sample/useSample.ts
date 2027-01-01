@@ -3,6 +3,7 @@ import type { AppMessage } from '../components/MessageSnackbar'
 import { useI18n } from '../contexts/I18nContext'
 import { classifyFiles } from '../fileDrop/classifyFiles'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
+import type { RouteImportOutcome } from '../routeImport/useRouteImport'
 
 /**
  * The sample competition of local demo builds: whether there is one, loading it on request,
@@ -12,7 +13,7 @@ export function useSample({
   competitionId, storage, competitionDir, setMarkers: persistMarkers, importRoute, importPhotos, saveEverything, onImportStarted, onRenamed, showMessage,
 }: Pick<CorridorSessionStore, 'storage' | 'competitionDir' | 'setMarkers'> & {
   competitionId: string | null
-  importRoute: (files: File[]) => Promise<boolean>
+  importRoute: (files: File[]) => Promise<RouteImportOutcome>
   importPhotos: (files: File[]) => Promise<unknown>
   saveEverything: () => Promise<boolean>
   /** Called before the files are taken in, for a page that is being left (useFinishWork.ts). */
@@ -34,17 +35,17 @@ export function useSample({
   // Load the bundled sample competition (local demo builds) through the normal
   // import pipeline: read each bundled file via Electron, rebuild File objects,
   // and route KML → importRoute, images → importPhotos (same as a manual drop).
-  // Returns true only if the sample actually imported — the auto-import effect
-  // uses this to decide whether to consume the `.sample-pending` marker, so a
+  // `stored` only if the sample actually imported — the auto-import effect
+  // uses the outcome to decide whether to consume the `.sample-pending` marker, so a
   // failed/early-returned import is retried on the next open instead of being
   // permanently cleared.
-  const loadSample = useCallback(async (): Promise<boolean> => {
+  const loadSample = useCallback(async (): Promise<RouteImportOutcome> => {
     const electronAPI = window.electronAPI
     const api = electronAPI?.sample
-    if (!api?.manifest || !api?.readFile) return false
+    if (!api?.manifest || !api?.readFile) return 'failed'
     try {
       const manifest = await api.manifest()
-      if (!manifest?.available || !manifest.files?.length) return false
+      if (!manifest?.available || !manifest.files?.length) return 'failed'
       const files: File[] = []
       for (const f of manifest.files) {
         const b64 = await api.readFile(f.name)
@@ -53,10 +54,11 @@ export function useSample({
       }
       const { kml, image } = classifyFiles(files)
       onImportStarted()
-      const [routeLoaded] = await Promise.all([
-        kml.length > 0 ? importRoute(kml) : true,
-        importPhotos(image),
-      ])
+      // The course first: it can ask whether to replace the one that is there, and after
+      // "no" nothing of the sample may come, and nothing has failed (2027-01-01).
+      const route = kml.length > 0 ? await importRoute(kml) : 'stored'
+      if (route === 'cancelled') return route
+      await importPhotos(image)
       // Auto-pick the imported sample photos as TRACK photos so the demo is
       // complete end to end: the picks cross the handoff and the Photo Editor
       // shows them (otherwise the editor stays empty — feedback). Only flags
@@ -66,7 +68,7 @@ export function useSample({
         prev.map(m => (m.photoId && !m.flag) ? { ...m, flag: 'pick-track' as const } : m))
       // The imports report their own failures instead of throwing. Without this
       // check the sample would count as loaded and never be retried.
-      if (!routeLoaded || !sessionSaved) throw new Error('The sample was not stored')
+      if (route === 'failed' || !sessionSaved) throw new Error('The sample was not stored')
       // Write ALL picks to the handoff file now, rather than waiting for the debounced
       // [markers] effect. Without this, opening the editor right after import races the
       // 300ms debounce and lands on a partial/empty map-picks.json — the "editor shows
@@ -80,11 +82,11 @@ export function useSample({
         await electronAPI.competitions.rename(competitionId, sampleName)
         onRenamed(sampleName)
       }
-      return true
+      return 'stored'
     } catch (err) {
       console.error('[sample] load failed:', err)
       showMessage({ severity: 'error', text: t('app.loadSampleFailed') })
-      return false
+      return 'failed'
     }
   }, [importRoute, importPhotos, persistMarkers, saveEverything, t, competitionId, onImportStarted, onRenamed, showMessage])
 
@@ -101,12 +103,12 @@ export function useSample({
     void (async () => {
       try {
         if (!(await api.isPending(competitionId))) return
-        // Only consume the pending marker if the import actually succeeded —
-        // otherwise leave it so the next open retries (loadSample swallows its
-        // own errors and resolves either way).
+        // A failed import leaves the pending marker, so the next open retries (loadSample
+        // swallows its own errors and resolves either way). After "no" it must not ask
+        // again at every open; the sample can still be loaded by its button.
         // The guard stays set: this effect also runs when the route changes, so
         // re-arming it here would import again and again while saving fails.
-        if (await loadSample()) await api.clearPending?.(competitionId)
+        if (await loadSample() !== 'failed') await api.clearPending?.(competitionId)
       } catch (e) {
         console.warn('[sample] auto-import failed:', e)
         sampleAutoImportRef.current = false

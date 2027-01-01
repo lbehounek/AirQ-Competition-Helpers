@@ -26,7 +26,7 @@ export { suggest } from './suggest.ts'
 
 // Warnings about a course.
 export { breaches, FAI_RULES, METRES_PER_NM, turnBetween, type Breach, type CourseRules } from './courseRules.ts'
-export { areasOnTheWay, isInside, type Airspace, type AirspaceFile, type AirspaceKind } from './airspace.ts'
+export { areasOnTheWay, isInside, leaves, type Airspace, type AirspaceFile, type AirspaceKind } from './airspace.ts'
 
 // The drawn course: what is stored, and every edit of it.
 export {

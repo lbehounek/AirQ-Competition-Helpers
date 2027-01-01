@@ -5,7 +5,7 @@ others, which have licences of their own.
 
 | Data | Used for | Licence and credit |
 |---|---|---|
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) | roads, railways, rivers and power lines a leg can follow, and the list of airfields | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap contributors |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | roads, railways, rivers and power lines a leg can follow, the list of airfields, and the border of the country in the airspace file | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap contributors |
 | [openAIP](https://www.openaip.net) | airspace shown over the map | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), openAIP |
 | [Mapy.com](https://mapy.com) | base map on the screen | © Seznam.cz a.s. and others; logo and link on the map |
 | Esri, Mapbox | base maps on the screen and in the print | credit on the map and on the print |

@@ -147,8 +147,9 @@ and so do the buttons above it later.
   Airspace is an outline with a light band inside. Only the areas the course crosses or the mouse
   is over are filled with a pattern, and **prohibited areas always**. Legs are checked against all
   of it: each leg says how many areas it crosses, with the icon of the most serious kind and with
-  the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so. It is
-  for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
+  the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so.
+  **The data cover only Czechia,** and only airspace that begins below 5,000 ft or FL 50. A leg that
+  also goes abroad says so: no airspace at it means nothing there. It is for planning the course only; before a flight, AIP and NOTAM apply. The same button is on
   the map with the photos. The **Licences of the map data** are under the choice.
 - On a phone held upright the map has nearly the whole screen and the list of the course is a line
   at the bottom. Pull it up or tap it: it opens to a half and then fully; with a keyboard use the
@@ -350,6 +351,9 @@ What the KML contains besides the photos and ground markers depends on the route
 | GPX | A new file with the route, the names of its points and the corridors as shown on the map. They stay in it when you load this file and export it again. |
 | Drawn or changed in the app | A new file with the course, the names of its points and the corridors. Legs without a corridor are dashed, and they stay without one when the file is loaded. |
 | No route | Only the photos and ground markers. |
+
+**An older version of the app gives the legs without a corridor one** when you load such a KML
+in it, and says nothing about it. So update the app on the other computer first.
 
 **You can load the exported KML again as a route.** The start point, turning points,
 finish point and corridors come out the same. The photos and ground markers in it are not

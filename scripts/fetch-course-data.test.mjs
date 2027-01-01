@@ -22,7 +22,7 @@ import { courseData } from '../frontend/map-corridors/courseDataPlugin.ts';
 import { LAYERS } from '../frontend/shared-route-network/src/classes.ts';
 import { sampleData, writeFiles } from './course-data.fixture.mjs';
 import {
-  archiveUrl, directoryProblems, fetchCourseData, publishedManifest, readArchive, readManifest, sha256, shippedProblems, versionOf, writeArchive,
+  archiveUrl, contentProblems, directoryProblems, fetchCourseData, INCOMPLETE_VERSION, missingParts, publishedManifest, readArchive, readManifest, sha256, shippedProblems, verdictOn, versionOf, writeArchive,
 } from './fetch-course-data.mjs';
 import { REPO_ROOT } from './hosting-config.mjs';
 
@@ -35,6 +35,9 @@ const manifestFor = (bytes, changes = {}) => {
   const version = versionOf(manifest.airspace, sum);
   return { ...manifest, sha256: sum, bytes: bytes.length, version, archive: `course-data-${version}.tar`, ...changes };
 };
+
+/** airspace.json of `from` with another border of the country, or with none. */
+const withoutBorder = (from, covered) => Buffer.from(JSON.stringify({ ...JSON.parse(from.get('airspace.json')), covered }));
 
 /** Unpack `bytes` from a local file into a new directory; returns the error or null, and what is on the disk. */
 async function unpack(bytes, forManifest = manifestFor(bytes)) {
@@ -78,6 +81,8 @@ describe('the archive', () => {
       'a tile of another size than the index says': [(f) => f.set('road/75_240.bin', Buffer.from('x')), /road\/75_240\.bin: size differs/],
       'a tile that cannot be read': [(f) => f.set('road/75_240.bin', Buffer.alloc(f.get('road/75_240.bin').length)), /road\/75_240\.bin cannot be read by the app/],
       'airspace without a single area': [(f) => f.set('airspace.json', Buffer.from('{"format":1,"data":"2026-12-30","areas":[]}')), /airspace\.json: missing or unusable/],
+      'airspace without the border of the country': [(f) => f.set('airspace.json', withoutBorder(f)), /airspace\.json: no border of the country/],
+      'a border that is not closed': [(f) => f.set('airspace.json', withoutBorder(f, [[15, 50], [16, 50], [16, 51], [15, 51]])), /airspace\.json: no border of the country/],
       'no airfields': [(f) => f.delete('airfields.json'), /airfields\.json: missing/],
       'a list without a single airfield': [(f) => f.set('airfields.json', Buffer.from('{"format":1,"data":"2026-12-01","airfields":[]}')), /airfields\.json: unusable/],
       'an airfield without a place': [(f) => f.set('airfields.json', Buffer.from('{"format":1,"data":"2026-12-01","airfields":[{"name":"X","kind":"strip"}]}')), /airfields\.json cannot be read by the app/],
@@ -102,13 +107,37 @@ describe('the archive', () => {
 });
 
 describe('unpacking', () => {
-  test('an archive from before the airfields (2026-12-31) can still be built with', async () => {
+  // 2027-01-01: a build without the list of airfields went through without a word.
+  describe('data without the airfields or without the border of the country', () => {
     const older = new Map(files);
     older.delete('airfields.json');
-    const bytes = writeArchive(older);
-    const { error, left } = await unpack(bytes, manifestFor(bytes, { files: older.size }));
-    assert.equal(error, null);
-    assert.equal(left.length, 1);
+    older.set('airspace.json', withoutBorder(files));
+    const both = [/^airfields\.json: missing, so the map has no search of airfields/, /^airspace\.json: no border of the country/];
+
+    test('are refused, and both are named', async () => {
+      const bytes = writeArchive(older);
+      const { error, left } = await unpack(bytes, manifestFor(bytes, { files: older.size }));
+      assert.match(error.message, /airfields\.json: missing[^]*airspace\.json: no border/);
+      assert.deepEqual(left, []);
+    });
+    test('pass only as the one version published before, so that a branch can be tested', () => {
+      assert.deepEqual(contentProblems(older, INCOMPLETE_VERSION), []);
+      const problems = contentProblems(older, manifest.version);
+      assert.equal(problems.length, 2);
+      both.forEach((expected, i) => assert.match(problems[i], expected));
+      // Nothing else is forgiven to that version.
+      const broken = new Map(older);
+      broken.delete('road/75_240.bin');
+      assert.deepEqual(contentProblems(broken, INCOMPLETE_VERSION), ['road/75_240.bin: missing']);
+    });
+    test('are told about in every build and stop a release', () => {
+      const missing = missingParts(older);
+      const [build, release] = [false, true].map((isRelease) => verdictOn(missing, INCOMPLETE_VERSION, isRelease));
+      assert.deepEqual([build.stops, release.stops], [false, true]);
+      for (const { text } of [build, release]) assert.match(text, /incomplete:\n  airfields\.json[^]*\n  airspace\.json[^]*SKILL\.md/);
+      assert.match(release.text, /REFUSING TO RELEASE/);
+      assert.equal(verdictOn(missingParts(files), manifest.version, true), null);
+    });
   });
 
   test('a good archive is unpacked once and then only checked', async () => {

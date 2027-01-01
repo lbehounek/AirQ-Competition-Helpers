@@ -25,8 +25,10 @@ const INDEX = {
 
 /** One area over the river, from the ground, and one drop zone, which is not shown at first. */
 const ring: LngLat[] = [[15.07, 50.04], [15.1, 50.04], [15.1, 50.09], [15.07, 50.09], [15.07, 50.04]]
+/** The border of the small country: all the places above are in it. Its map has an empty part behind, like the real one. */
+export const BORDER: LngLat[] = [[14, 49], [16.5, 49], [16.5, 51], [14, 51], [14, 49]]
 export const airspaceOf = (day: string) => ({
-  format: 1, data: day,
+  format: 1, data: day, covered: BORDER,
   areas: [
     { name: 'LKR99 TEST', kind: 'R', class: '', from: 'GND', to: '4000 ft', ground: true, ring },
     { name: 'DROP TEST', kind: 'drop', class: '', from: 'GND', to: 'FL 95', ground: true, ring },

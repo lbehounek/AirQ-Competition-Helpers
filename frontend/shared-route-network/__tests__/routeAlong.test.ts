@@ -86,6 +86,18 @@ describe('a combined leg', () => {
     const touching = network(edge(0, 5000, 0, 5000, 9000))
     expect(rounded(routeAlong(combine({ water: river, rail: touching }, at(0, 0), at(5000, 9000), 10), 'mix', at(0, 0), at(5000, 9000))!.points)).toEqual([[0, 0], [5000, 0], [5000, 9000]])
   })
+  // 2027-01-01: only the first place of a line was tested against the area around the leg.
+  it.each([
+    ['begins far away', edge(0, 5000, 40_000, 5000, -5000)],
+    ['ends far away', edge(0, 5000, -5000, 5000, 40_000)],
+    ['only passes through', edge(0, 5000, 40_000, 5000, -40_000)],
+  ])('uses a line which %s', (_name, far) => {
+    const leg = routeAlong(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10), 'mix', at(0, 0), at(5000, 9000))
+    expect(leg && rounded(leg.points)).toEqual([[0, 0], [5000, 0], [5000, 9000]])
+  })
+  it('leaves out what does not come near', () => {
+    expect(combine({ water: river, rail: network(edge(0, 5000, 40_000, 6000, 30_000)) }, at(0, 0), at(5000, 9000), 10).edges).toHaveLength(1)
+  })
   it('leaves out streams', () => {
     expect(combine({ water: network(edge(2, 0, 0, 10_000, 0)) }, at(0, 0), at(10_000, 0), 10).edges).toEqual([])
   })

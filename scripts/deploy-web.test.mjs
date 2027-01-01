@@ -27,7 +27,7 @@ const KEY = `made-up-${'k'.repeat(30)}`;
  * whether the build ran, and whether the generated config existed during the deploy and
  * after the script ended.
  */
-function deploy({ firebaseExit = 0, verifyExit = 0, channel = 'live', env = { MAPYCZ_TOKEN_WEB: KEY }, envrc = null } = {}) {
+function deploy({ firebaseExit = 0, verifyExit = 0, dataExit = 0, channel = 'live', env = { MAPYCZ_TOKEN_WEB: KEY }, envrc = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-web-'));
   const scripts = join(root, 'scripts');
   const bin = join(root, 'bin');
@@ -39,6 +39,8 @@ function deploy({ firebaseExit = 0, verifyExit = 0, channel = 'live', env = { MA
   if (envrc !== null) writeFileSync(join(root, '.envrc'), envrc);
   writeFileSync(join(scripts, 'build-web.sh'), `touch '${join(root, 'built')}'\n`);
   writeFileSync(join(scripts, 'check-web-hosting.mjs'), `process.exit(${verifyExit});\n`);
+  // Only the form that refuses data which are not good enough for users.
+  writeFileSync(join(scripts, 'fetch-course-data.mjs'), `process.exit(process.argv[2] === '--release' ? ${dataExit} : 9);\n`);
   // The stub notes whether the config was there when the CLI needed it.
   const pnpm = `#!/bin/sh\n[ -f '${join(root, CONFIG)}' ] && touch '${join(root, 'used')}'\nexit ${firebaseExit}\n`;
   writeFileSync(join(bin, 'pnpm'), pnpm, { mode: 0o755 });
@@ -115,5 +117,18 @@ describe('deploy-web.sh and the key of Mapy.com', () => {
     const { built, output } = deploy({ channel: 'web-preview', env: {} });
     assert.ok(built, output);
     assert.doesNotMatch(output, /REFUSING/);
+  });
+});
+
+// 2027-01-01: data without airfields and without the border of the country went to users unnoticed.
+describe('deploy-web.sh and the map data', () => {
+  test('production stops before the build when they are not good enough for a release', () => {
+    const { status, built, usedConfig } = deploy({ dataExit: 1 });
+    assert.equal(status, 1);
+    assert.deepEqual([built, usedConfig], [false, false]);
+  });
+  test('a preview can be made with them', () => {
+    const { built, output } = deploy({ dataExit: 1, channel: 'web-preview' });
+    assert.ok(built, output);
   });
 });

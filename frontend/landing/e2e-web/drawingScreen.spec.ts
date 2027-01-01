@@ -450,3 +450,42 @@ test('prohibited areas are on both maps, also after an old choice without them',
   expect(await overflow(page)).toBe(0)
   await page.screenshot({ path: testInfo.outputPath('small.png') })
 })
+
+// 2027-01-01: the data about airspace end at the border, and a course across it looked free of any.
+for (const [width, height, isTouch] of [[320, 568, true], [844, 390, true], [1366, 768, false]] as const) {
+  test(`a course that leaves the country says that airspace is not known there, at ${width} x ${height}`, async ({ browser, baseURL }, testInfo) => {
+    const context = await browser.newContext({ ...(isTouch ? devices['Pixel 7'] : {}), baseURL, viewport: { width, height }, deviceScaleFactor: 1 })
+    const page = await context.newPage()
+    const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`) })
+    await prepare(context, baseURL!)
+    // The real data with a border through the middle of the country, at 15.5 degrees east.
+    await context.route('**/course-data/**/airspace.json', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...await response.json(), covered: [[11, 48], [15.5, 48], [15.5, 52], [11, 52], [11, 48]] } })
+    })
+    await createCompetition(page)
+    await button(page.getByTestId('empty-map'), 'Nakreslit trať').click()
+    await canvas(page).waitFor()
+    for (const [x, y] of [[0.3, 0.4], [0.42, 0.55], [0.75, 0.5]] as const) await clickMap(page, x, y)
+    const handle = page.getByTestId('sheet-handle')
+    if (await handle.count()) {
+      // The folded list has room for one line: the icon is there, with its words for a screen reader.
+      await expect(handle).toHaveAccessibleName(/Mimo Česko data o leteckých prostorech nemáme\./)
+      await shot('folded')
+      await handle.click()
+      await page.waitForTimeout(400)
+    }
+    const list = page.getByRole('list', { name: 'Body a úseky trati' })
+    await expect(page.getByText('Mimo Česko data o leteckých prostorech nemáme. Vede tam 1 úsek.')).toBeVisible()
+    await expect(list.getByText('Mimo Česko data o leteckých prostorech nemáme.')).toHaveCount(1)
+    await shot('legs')
+    expect(await overflow(page)).toBe(0)
+    await button(page, 'Letecké prostory').click()
+    const fact = page.getByRole('dialog', { name: 'Letecké prostory' }).getByText(/^Jen Česko, a jen prostory/)
+    await fact.scrollIntoViewIfNeeded()
+    await expect(fact).toBeInViewport({ ratio: 1 })
+    await shot('choice')
+    expect(await overflow(page)).toBe(0)
+    await context.close()
+  })
+}

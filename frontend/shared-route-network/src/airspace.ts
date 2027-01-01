@@ -15,7 +15,17 @@ export interface Airspace {
   ring: readonly LngLat[]
 }
 /** `data` is the day the file was made. */
-export interface AirspaceFile { format: number; data: string; attribution: string; areas: Airspace[] }
+export interface AirspaceFile {
+  format: number
+  data: string
+  attribution: string
+  /**
+   * How far the areas reach: the border of their country as one ring, at most 50 m from the
+   * real one. Files made before 2027-01-01 do not have it, and then nobody knows.
+   */
+  covered?: readonly LngLat[]
+  areas: Airspace[]
+}
 
 /** Whether a place is inside an outline: how many of its sides a ray to the east meets. */
 export function isInside([x, y]: LngLat, ring: readonly LngLat[]): boolean {
@@ -35,6 +45,29 @@ const segmentsCross = (a: LngLat, b: LngLat, c: LngLat, d: LngLat) =>
 const boundsOf = (line: readonly LngLat[]) => line.reduce(([w, s, e, n], [x, y]) =>
   [Math.min(w, x), Math.min(s, y), Math.max(e, x), Math.max(n, y)], [Infinity, Infinity, -Infinity, -Infinity])
 const apart = (a: readonly number[], b: readonly number[]) => a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3]
+
+/**
+ * Whether a line is somewhere outside a ring, also when both its ends are inside. About such
+ * a line the areas of the ring do not say everything. Touching the ring counts as outside.
+ */
+export function leaves(line: readonly LngLat[], ring: readonly LngLat[]): boolean {
+  if (!line.length) return false
+  if (!isInside(line[0], ring)) return true
+  // The border of a country has thousands of sides, and a leg along it thousands as well. So
+  // only the sides near the line are looked at, and by plain numbers: ten times faster.
+  const whole = boundsOf(line), near: LngLat[][] = []
+  for (let j = 1; j < ring.length; j += 1) {
+    if (!apart(whole, boundsOf([ring[j - 1], ring[j]]))) near.push([ring[j - 1], ring[j]])
+  }
+  return line.some((to, i) => {
+    if (i === 0) return false
+    const from = line[i - 1]
+    const west = Math.min(from[0], to[0]), east = Math.max(from[0], to[0]), south = Math.min(from[1], to[1]), north = Math.max(from[1], to[1])
+    return near.some(([a, b]) => !(
+      (a[0] < west && b[0] < west) || (a[0] > east && b[0] > east) || (a[1] < south && b[1] < south) || (a[1] > north && b[1] > north)
+    ) && segmentsCross(from, to, a, b))
+  })
+}
 
 /** The areas a line goes through, in their given order; one it only touches counts, too. */
 export function areasOnTheWay(line: readonly LngLat[], areas: readonly Airspace[]): Airspace[] {

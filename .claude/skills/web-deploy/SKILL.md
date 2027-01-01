@@ -25,7 +25,8 @@ bash scripts/build-web.sh                  # build + guards only, no deploy
 ```
 
 The build needs the map data of course drawing and downloads them by itself. When it says
-that they are missing, see the skill `course-data`. **New map data reach the web only by a
+that they are missing, see the skill `course-data`. A deploy to `live` also stops when they have no airfields
+or no border of the country (`REFUSING TO RELEASE`); a preview only says so. **New map data reach the web only by a
 deploy from here**: merging the pull request with the new manifest changes nothing online.
 
 `deploy-web.sh` builds, deploys, then **verifies the deployed origin** and exits
