@@ -23,7 +23,7 @@ interface UndoMessageProps {
   onShowSheets: (mode: ApiPhotoSession['mode']) => void;
 }
 
-/** Says what has just been done and offers to take it back: "Fotka je zpět v Kandidátech · Vrátit". */
+/** Says what has just been done and offers to take it back: "Fotka je zpět v Kandidátech · Zpět". */
 export function UndoMessage({ news, onUndo, onRedo, onClose, placedAll, mode, onShowSheets }: UndoMessageProps) {
   const { t } = useI18n();
   const plural = usePlural();

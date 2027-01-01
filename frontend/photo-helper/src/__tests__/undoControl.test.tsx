@@ -156,9 +156,10 @@ describe('the buttons in the bar', () => {
   ])('name the keys of the computer: %s (2026-12-31)', async (platform, shown, undoKeys, redoKeys) => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
     render(<I18nProvider><HistoryButtons history={{ undo: step(1, 'move'), redo: null }} onUndo={vi.fn()} onRedo={vi.fn()} /></I18nProvider>);
-    const undo = screen.getByRole('button', { name: cs.undo.undo });
+    // 2027-01-01: the same words as in the drawing of the course, with the step for a screen reader as well.
+    const undo = screen.getByRole('button', { name: `Zpět: ${cs.undo.step.move}` });
     expect(undo).toHaveAttribute('aria-keyshortcuts', undoKeys);
-    expect(screen.getByRole('button', { name: cs.undo.redo })).toHaveAttribute('aria-keyshortcuts', redoKeys);
+    expect(screen.getByRole('button', { name: 'Znovu: není co' })).toHaveAttribute('aria-keyshortcuts', redoKeys);
     fireEvent.mouseOver(undo);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(`(${shown})`);
     vi.restoreAllMocks();

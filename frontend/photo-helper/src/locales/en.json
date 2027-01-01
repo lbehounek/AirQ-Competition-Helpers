@@ -539,8 +539,7 @@
     "undo": "Undo",
     "redo": "Redo",
     "show": "Show",
-    "undoNothing": "Nothing to undo",
-    "redoNothing": "Nothing to redo",
+    "nothing": "nothing",
     "takenBack": "Undone: {{step}}.",
     "step": {
       "add": "adding photos",
