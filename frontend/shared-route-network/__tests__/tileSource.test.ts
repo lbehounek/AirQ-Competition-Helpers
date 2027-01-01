@@ -4,7 +4,7 @@ import { courseDataReader, createTileSource, distanceM, encodeTile, hasDataAt, L
 
 const tile = encodeTile([{ kind: 1, points: Int32Array.from([1_501_000, 5_001_000, 1_512_300, 5_004_700]) }])
 const LAYERS_OF_DATA = { water: { '75_250': 9, '74_250': 9 }, lane: { '75_250': 9 } }
-const index = { format: 1, area: 'test', tile: 0.2, data: '2026-12-30', attribution: '', layers: LAYERS_OF_DATA }
+const index = { format: 2, area: 'test', tile: 0.2, data: '2026-12-30', attribution: '', layers: LAYERS_OF_DATA }
 const HTML = '<!DOCTYPE html>\n<html lang="cs"></html>'
 const HERE: LngLat[] = [[15.02, 50.02], [15.11, 50.04]]
 
@@ -48,8 +48,8 @@ describe('the map data', () => {
     expect(await failureOf(source.load('water', HERE, 0))).toBe(`CourseDataError ${failure} water/75_250.bin`)
   })
   it.each<[string, Answer, string]>([
-    ['missing', 404, 'missing'], ['the page', HTML, 'missing'], ['of another format', JSON.stringify({ ...index, format: 2 }), 'damaged'],
-    ['without tiles', JSON.stringify({ format: 1, tile: 0.2 }), 'damaged'], ['not JSON', '{', 'damaged'], ['null', 'null', 'damaged'],
+    ['missing', 404, 'missing'], ['the page', HTML, 'missing'], ['of the format before', JSON.stringify({ ...index, format: 1 }), 'damaged'], ['of a later format', JSON.stringify({ ...index, format: 3 }), 'damaged'],
+    ['without tiles', JSON.stringify({ format: 2, tile: 0.2 }), 'damaged'], ['not JSON', '{', 'damaged'], ['null', 'null', 'damaged'],
   ])('an index that is %s says so', async (_name, answer, failure) => {
     expect(await failureOf(createTileSource(server({ 'index.json': answer }).read))).toBe(`CourseDataError ${failure} index.json`)
   })

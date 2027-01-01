@@ -12,7 +12,24 @@ describe('tiles', () => {
     const edges = [edge(3, 0, 0, 5000, -300, 5001, 7), edge(0, -90_000, 20, -90_000, 21)]
     expect(decodeTile(encodeTile(edges))).toEqual(edges)
   })
-  it.each([[[]], [[1]], [[1, 0, 200, 1]], [[255, 255, 255, 255, 255, 255, 255]]])('a damaged one is refused: %j', (bytes) => {
+  it('keep the numbers of the roads, each set written once', () => {
+    const edges = [{ ...edge(2, 0, 0, 500, 0), numbers: '7;16' }, edge(6, 500, 0, 500, 90), { ...edge(0, 500, 0, 900, 0), numbers: '7' }, { ...edge(2, 900, 0, 950, 0), numbers: '7;16' }]
+    const bytes = encodeTile(edges)
+    expect(decodeTile(bytes)).toEqual(edges)
+    // two sets: 2, then "7;16" and "7" with their lengths, then four edges
+    expect([...bytes.subarray(0, 9)]).toEqual([2, 4, 55, 59, 49, 54, 1, 55, 4])
+  })
+  it('without any road number have no place for one on an edge', () => {
+    // no set, one edge: class 3, two points
+    expect([...encodeTile([edge(3, 0, 0, 1, 1)]).subarray(0, 4)]).toEqual([0, 1, 3, 2])
+  })
+  it.each([
+    ['nothing', []], ['no edges after the sets', [0]], ['a set without its text', [1, 4, 55]], ['an empty set', [1, 0, 0]], ['a set that is no text', [1, 1, 255, 0]],
+    ['more points than bytes', [0, 1, 0, 200, 1]], ['one point', [0, 1, 0, 1, 2, 2]], ['a set that is not there', [1, 1, 55, 1, 0, 2, 2, 2, 2, 2, 2]],
+    ['a number without an end', [255, 255, 255, 255, 255, 255, 255]], ['bytes left over', [0, 0, 5]],
+    // What format 1 wrote for one edge of class 3: read as one set of 3 bytes and then nothing.
+    ['a tile of format 1', [1, 3, 2, 0, 0, 2, 2]],
+  ])('a damaged one is refused: %s', (_name, bytes) => {
     expect(() => decodeTile(Uint8Array.from(bytes))).toThrow('Damaged tile')
   })
   it('around a place on their border are the right ones', () => {

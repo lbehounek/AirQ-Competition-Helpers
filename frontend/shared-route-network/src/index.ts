@@ -4,7 +4,7 @@
 // (noBrowser.test.ts). Reading the map data goes through a function the caller passes in.
 
 // The map data.
-export { decodeTile, encodeTile, type TileEdge } from './tile.ts'
+export { decodeTile, encodeTile, TILE_FORMAT, type TileEdge } from './tile.ts'
 export { LAYERS, type Layer } from './classes.ts'
 export { Network, type LngLat } from './network.ts'
 export {
