@@ -12,6 +12,9 @@ import type { useCourseChange } from './useCourseChange'
 /** What the user has to know about the route itself, shown until it is closed. */
 export type RouteNotice = Pick<AppMessage, 'severity' | 'text'>
 
+/** How loading a file ended: in the app and on the disk, not at all, or the user said no when he was asked. */
+export type RouteImportOutcome = 'stored' | 'failed' | 'cancelled'
+
 /**
  * Load a route file, and compute the route again when its rules change. Holds what the
  * user is told about it: the file being loaded, the outcome, and the course warnings.
@@ -50,12 +53,12 @@ export function useRouteImport({
   /**
    * Load the first of the given route files. Nothing about the current route
    * changes until the new one has been parsed and built and the user has agreed to
-   * what it takes with it, and every failure is shown. Resolves with whether the
-   * route is loaded AND stored.
+   * what it takes with it, and every failure is shown. `stored` only when the route is
+   * loaded AND stored.
    */
-  const importRoute = useCallback(async (files: File[]): Promise<boolean> => {
+  const importRoute = useCallback(async (files: File[]): Promise<RouteImportOutcome> => {
     const [file, ...ignored] = files
-    if (!file) return false
+    if (!file) return 'failed'
     // The map shows one route. Said together with whatever happened to the first
     // file, so that a dropped RED + BLUE pair is never half-loaded in silence.
     const ignoredNames = ignored.map(f => f.name).join(', ')
@@ -80,16 +83,16 @@ export function useRouteImport({
       })
       // Assigned only inside the callback, so TypeScript still believes it is null here.
       const read = prepared as PreparedRoute | null
-      if (!read) return false
+      if (!read) return outcome === 'cancelled' ? 'cancelled' : 'failed'
       if (!read.ok) {
         console.error(`Route import failed (${read.reason}):`, read.error)
         fail(read.reason)
-        return false
+        return 'failed'
       }
-      if (outcome === 'cancelled') return false
+      if (outcome === 'cancelled') return 'cancelled'
       if (outcome === 'rejected') {
         fail('storage')
-        return false
+        return 'failed'
       }
       reportRouteImported(file, read.warnings.length)
       setCourseWarnings(read.warnings)
@@ -105,11 +108,11 @@ export function useRouteImport({
         onTrouble()
         setRouteNotice({ severity: ignoredNames ? 'warning' : 'info', text: notices.join(' ') })
       }
-      return outcome === 'saved'
+      return outcome === 'saved' ? 'stored' : 'failed'
     } catch (err) {
       console.error('Route import failed:', err)
       fail('storage')
-      return false
+      return 'failed'
     } finally {
       // The next file may be loading already; its name stays.
       setRouteLoading(loading => (loading === file ? null : loading))

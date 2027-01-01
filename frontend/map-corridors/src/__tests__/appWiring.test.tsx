@@ -367,6 +367,49 @@ describe('the picks for the editor', () => {
   })
 })
 
+// 2027-01-01: "no" to the question about the course ended with "the sample could not be loaded".
+describe('the sample is refused when it asks about the course that is there', () => {
+  const clearPending = vi.fn(async () => {}), rename = vi.fn(async () => {})
+  const withSample = async (isPending: boolean) => {
+    const { route } = buildCourse(crossing([line(...ROUTE)]))
+    await openCompetition({ ...route, setBreakWaypointName: 'TP 1', markers: [photo('a')] }, {
+      competitions: { list: async () => ({ competitions: [{ id: 'c1', name: 'Plzeň 2026' }] }), getWorkingDir: async () => null, rename },
+      sample: {
+        manifest: async () => ({ available: true, files: [{ name: 'RED.kml', type: '' }, { name: 'b.jpg', type: 'image/jpeg' }] }),
+        readFile: async (name: string) => (name === 'RED.kml' ? readFileSync(fixture('RED.kml'), 'base64') : btoa('x')),
+        isPending: async () => isPending, clearPending,
+      },
+    })
+  }
+  const refuse = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'course.question.file.cancel' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'course.question.file.cancel' })).toBeNull())
+  }
+  const nothingHappened = () => {
+    expect(screen.queryByText('app.loadSampleFailed')).toBeNull()
+    expect(imported.photos).not.toHaveBeenCalled()
+    expect(api.commitRoute).not.toHaveBeenCalled()
+    expect(rename).not.toHaveBeenCalled()
+    expect(markers()[0].flag).toBeUndefined()
+  }
+  beforeEach(() => { clearPending.mockClear(); rename.mockClear(); imported.photos.mockClear(); api.commitRoute.mockClear() })
+
+  it('by its button: nothing is loaded and nothing has failed', async () => {
+    await withSample(false)
+    await screen.findByRole('button', { name: 'app.loadSample' })
+    await click('app.loadSample')
+    await refuse()
+    nothingHappened()
+  })
+
+  it('by itself: it does not ask again at the next opening', async () => {
+    await withSample(true)
+    await refuse()
+    await waitFor(() => expect(clearPending).toHaveBeenCalledExactlyOnceWith('c1'))
+    nothingHappened()
+  })
+})
+
 describe('the course on the map', () => {
   const layers = () => (rec.map.geojsonOverlays as { id: string; data: unknown }[]).map(o => o.id)
 
