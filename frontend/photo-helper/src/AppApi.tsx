@@ -716,7 +716,6 @@ function AppApi() {
     session, isPrecision, moves: sessionHookResult, deletePhotos: deleteCandidates, selection,
   });
   const { isPicking } = selection.forPhotos;
-  const endSelecting = useStableCallback(selection.end);
 
   /** What the last "Place on sheets" did, for its message. */
   const [placedAll, setPlacedAll] = useState<Awaited<ReturnType<typeof placeAllCandidates>> | null>(null);
@@ -1270,13 +1269,10 @@ function AppApi() {
             onAddFiles={(files, refused) => { void handleAddCandidates(files, refused, 'tray'); }}
             onPhotoClick={handleCandidateClick}
             onSetFlag={(photoId, flag) => { if (setCandidateFlag) void setCandidateFlag(photoId, flag); }}
-            onDelete={(photoId) => {
-              const photoIds = placement.unplacedToDelete(photoId);
-              void (photoIds.length > 1 ? deleteCandidates(photoIds) : removeCandidate(photoId));
-            }}
-            onSendToSet={(photoId, setKey) => { void placement.toSheet([photoId], setKey); }}
+            onDelete={placement.fromTray.delete}
+            onSendToSet={placement.fromTray.toSheet}
             mode={session.mode}
-            onSendToOtherKind={(photoId) => { void placement.toOtherKind([photoId]); }}
+            onSendToOtherKind={placement.fromTray.toOtherKind}
             onPlaceAll={handlePlaceAll}
             waitingForOtherKind={candidatePhotos.length - trayWithoutOtherKind(session, session.mode).length}
             onDeleteAll={(photoIds) => { void deleteCandidates(photoIds); }}
@@ -1446,7 +1442,7 @@ function AppApi() {
           mode={session.mode}
           isPrecision={isPrecision}
           actions={placement.forSelected}
-          onClose={endSelecting}
+          onClose={placement.endSelecting}
           escapeCloses={!isEditing && !askingBeforePdf && !savingToFile && heldExit === null}
         />
       )}

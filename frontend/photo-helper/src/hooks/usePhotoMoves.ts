@@ -18,6 +18,8 @@ export interface MoveOutcome {
   left: number;
   /** On the sheets of the other kind before the move. */
   already: number;
+  /** Which photos found no free place, when it cannot be told from their order. */
+  leftIds?: readonly string[];
 }
 
 /**

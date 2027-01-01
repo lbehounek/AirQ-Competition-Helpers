@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
+import { keepFocusNear } from '../utils/keepFocus';
 import { sheetsOnScreen, type SheetKey } from '../utils/movePhotos';
 import { otherMode } from '../utils/placeFromTray';
 import type { MoveOutcome, PhotoMoves } from './usePhotoMoves';
-import { SELECTION_TOOLS_ID, type usePhotoSelection } from './usePhotoSelection';
+import type { usePhotoSelection } from './usePhotoSelection';
 import { useStableCallback } from './useStableCallback';
 
 /** Why photos stayed where they were, when none of them could move. */
@@ -78,20 +79,31 @@ export function usePlacement({ session, isPrecision, moves, deletePhotos, select
     setRefusal(refusalOf(outcome, where));
     return outcome;
   });
+  /** One unplaced photo by the buttons under it, which then leave with it. */
+  const fromTray = {
+    toSheet: (photoId: string, setKey: SheetKey) => {
+      keepFocusNear(photoId);
+      void toSheet([photoId], setKey);
+    },
+    toOtherKind: (photoId: string) => {
+      keepFocusNear(photoId);
+      void toOtherKind([photoId]);
+    },
+    /** Delete, also the others selected there. */
+    delete: (photoId: string) => {
+      keepFocusNear(photoId);
+      void deletePhotos(withSelected(photoId, inTray));
+    },
+  };
 
   /**
    * After a tool was used: selecting is over, unless some photos found no place. Those stay
    * selected, so that they can be sent elsewhere right away. The button that had the focus
-   * is gone then, so it goes to the first photo, or Tab would begin at the top of the page.
+   * is gone then, so it goes to the first photo that was selected.
    */
   const finish = (staying: readonly string[]) => {
-    const [first] = ids;
-    const hadFocus = document.activeElement?.closest(`#${SELECTION_TOOLS_ID}`);
+    if (staying.length === 0) keepFocusNear([...ids][0], { itself: true });
     selection.keepOnly(staying);
-    if (!hadFocus || staying.length > 0) return;
-    requestAnimationFrame(() => document
-      .querySelector<HTMLElement>(`[data-photo-tile="${CSS.escape(first)}"], [data-tray-photo="${CSS.escape(first)}"]`)
-      ?.focus({ preventScroll: true }));
   };
   const selected = [...ids];
 
@@ -111,7 +123,7 @@ export function usePlacement({ session, isPrecision, moves, deletePhotos, select
     toOtherKind: async () => {
       const outcome = await toOtherKind(selected);
       // Otherwise the message says why, and nothing has changed.
-      if (outcome && outcome.moved > 0) finish([]);
+      if (outcome && outcome.moved > 0) finish(outcome.leftIds ?? []);
     },
     swap: () => {
       void moves.swapTwo(selected[0], selected[1]);
@@ -130,10 +142,9 @@ export function usePlacement({ session, isPrecision, moves, deletePhotos, select
   const withSelected = (photoId: string, there: readonly ApiPhoto[]) =>
     (there.some(p => p.id === photoId) ? there.map(p => p.id) : [photoId]);
   const takeOff = useStableCallback((photoId: string) => { void moves.takeOffSheets(withSelected(photoId, onSheets)); });
-  const unplacedToDelete = (photoId: string) => withSelected(photoId, inTray);
 
   return {
-    tools, forSelected, toSheet, toOtherKind, takeOff, unplacedToDelete,
+    tools, forSelected, fromTray, takeOff, endSelecting: useStableCallback(() => finish([])),
     refusal, closeRefusal: () => setRefusal(null),
   };
 }

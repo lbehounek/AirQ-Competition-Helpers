@@ -161,6 +161,69 @@ describe('selecting photos on the sheets and among the unplaced ones', () => {
   });
 });
 
+/** Press a button as the keyboard does: it has the focus first. */
+const press = (button: HTMLElement) => {
+  button.focus();
+  fireEvent.click(button);
+};
+const focused = (id: string) => waitFor(() => expect(document.activeElement).toBe(tile(id)));
+/** One of the small buttons under an unplaced photo. */
+const under = (id: string, name: string) => within(tile(id).parentElement!).getByRole('button', { name });
+
+describe('the keyboard goes on near the photo (2027-01-01: the focus fell to the top of the page)', () => {
+  it('after the selecting was ended, by the button and by Escape', async () => {
+    await open('a b', '', 't u');
+    fireEvent.click(tile('b'), { ctrlKey: true });
+    press(within(bar()!).getAllByRole('button', { name: cs.selection.end })[0]);
+    await focused('b');
+
+    fireEvent.click(tile('u'), { ctrlKey: true });
+    tool(cs.selection.toTurning).focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await focused('u');
+
+    // Nothing was selected: back to where it began.
+    press(screen.getByRole('button', { name: cs.selection.start }));
+    press(within(bar()!).getAllByRole('button', { name: cs.selection.end })[0]);
+    await waitFor(() => expect(document.activeElement?.closest('[data-tour="tray"]')).not.toBeNull());
+  });
+
+  it('after an unplaced photo was deleted, or sent away by its button', async () => {
+    await open('a', '', 't u v w x');
+    tile('u').focus();
+    fireEvent.keyDown(tile('u'), { key: 'Delete' });
+    await focused('v');
+    press(under('v', cs.candidates.sendToTP));
+    await focused('w');
+    press(under('x', cs.candidates.delete));
+    await focused('w');
+    press(under('w', cs.candidates.sendToSet1));
+    await focused('t');
+    // The last one: there is no photo any more, but the place they were in is.
+    fireEvent.keyDown(tile('t'), { key: 'Delete' });
+    await waitFor(() => expect(document.activeElement?.closest('[data-tour="tray"]')).not.toBeNull());
+  });
+
+  it('takes the focus from nobody who did not have it', async () => {
+    await open('a', '', 't u');
+    fireEvent.click(under('t', cs.candidates.delete));
+    await expectStored('a', '', 'u');
+    await act(() => new Promise(done => setTimeout(done, 700)));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('several photos to the other kind, not all of which fit (2027-01-01)', () => {
+  it('those without a place stay selected', async () => {
+    await open('a b', '', 't', sheets('1 2 3 4 5 6 7 8 9 10', 'k l m n o p q r s'));
+    for (const id of ['a', 'b', 't']) fireEvent.click(tile(id), { ctrlKey: true });
+    fireEvent.click(tool(cs.selection.toTurning));
+    await waitFor(() => expect(bar()).toHaveTextContent('Vybrané 2 fotky'));
+    expect(['b', 't'].map(id => tile(id).getAttribute('aria-pressed'))).toEqual(['true', 'true']);
+    await expectStored('b', '', 't');
+  });
+});
+
 describe('a photo that cannot go to the turning points (2026-12-31: one message for both reasons)', () => {
   const send = () => fireEvent.click(within(tile('t').parentElement!).getByRole('button', { name: cs.candidates.sendToTP }));
   it.each([

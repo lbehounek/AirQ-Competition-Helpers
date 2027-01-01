@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ApiPhotoSession } from '../types/api';
+import { focusFirst } from '../utils/keepFocus';
 import { sheetsOnScreen } from '../utils/movePhotos';
 import { extendTo, NOTHING_SELECTED, onlyPresent, togglePhoto, type Selection } from '../utils/photoSelection';
 import { useStableCallback } from './useStableCallback';
@@ -55,10 +56,7 @@ export function usePhotoSelection(session: ApiPhotoSession | null, isPrecision: 
   const goToTools = useStableCallback(() => {
     // The first one that takes the focus. The bar has a button only for narrow windows, which
     // comes first and is hidden elsewhere: Enter then did nothing (2027-01-01).
-    for (const button of document.getElementById(SELECTION_TOOLS_ID)?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []) {
-      button.focus();
-      if (document.activeElement === button) return;
-    }
+    focusFirst(document.getElementById(SELECTION_TOOLS_ID)?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
   });
 
   /** Select nothing but these; without any, selecting is over. */
@@ -77,5 +75,5 @@ export function usePhotoSelection(session: ApiPhotoSession | null, isPrecision: 
     goToTools,
   }), [shown.ids, isPicking, click, toggle, extend, draggedWith, goToTools]);
 
-  return { forPhotos, start: () => setIsStarted(true), keepOnly, end: () => keepOnly([]) };
+  return { forPhotos, start: () => setIsStarted(true), keepOnly };
 }
