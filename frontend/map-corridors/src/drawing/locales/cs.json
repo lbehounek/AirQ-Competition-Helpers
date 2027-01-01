@@ -147,7 +147,7 @@
   "airspace.temporary": "Dočasné (TRA, TSA)",
   "airspace.airfield": "Letiště (ATZ)",
   "airspace.sport": "Seskoky a paragliding",
-  "airspace.covers": "Jen Česko, a jen prostory, které začínají pod 5 000 ft nebo FL 50. O zahraničí a o vyšších prostorech mapa nic neříká.",
+  "airspace.covers": "Jen Česko, a jen prostory, které začínají pod 5 000 ft nebo FL 50. O zahraničí a o vyšších prostorech mapa nic neříká.",
   "airspace.day": "Letecké prostory k {{day}}",
   "airspace.inactive": "neaktivní {{from}} – {{to}}",
   "airspace.prohibited": "zákaz vletu",
