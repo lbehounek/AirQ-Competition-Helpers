@@ -125,10 +125,13 @@ není, a tak ho tam dostanete takto:
 2. Pod cestami stojí, který bod kde neleží, třeba *„SP ani TP 1 neleží na silnici“*, a pod tím
    tlačítko **Posunout oba body na silnici (120 m a 40 m)**. Než ho stisknete, najeďte na něj
    myší: mapa kroužkem ukáže, kam se body posunou.
-3. Po stisknutí se body posunou a úsek rovnou vede po silnici. Jeden krok **Zpět** vrátí obojí.
+3. Po stisknutí se body posunou a úsek rovnou vede po silnici, bez koridoru jako vždy, když vede
+   podle mapy. Jeden krok **Zpět** vrátí obojí.
 
 Aplikace nabízí čáry do 1 km od bodu, které opravdu vedou k druhému bodu, nejbližší první;
-zbylé jsou pod **Další možnosti**. Sama žádný bod neposune. Když by posunutím přišel o svou cestu sousední úsek, stojí to pod tlačítkem.
+zbylé jsou pod **Další možnosti**. Když nejbližší železnice nebo vedení k druhému bodu nevede,
+zkusí i další za nimi. Sama žádný bod neposune. Když by posunutím přišel o svou cestu sousední
+úsek, stojí to pod tlačítkem; aplikace to předem ověří.
 Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 
 - **„… vhodná cesta nevede“** znamená, že oba body na takové čáře leží, ale spojení mezi nimi
@@ -152,8 +155,9 @@ Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
   Návrh nejdřív jen ukáže: v mapě čárkovaně a ve zprávě, kolik úseků změní, o kolik bude trať
   delší a které úseky přijdou o koridor. Trať se změní, až stisknete **Použít návrh**. Úseky,
   které jste vybrali sami, a úseky ze souboru nechá, jak jsou; platí to i pro úsek, u kterého
-  jste potvrdili **Rovně**. Použitý návrh vrátíte jedním krokem **Zpět**, v liště nebo přímo
-  ve zprávě. Navrhuje jen mezi body, které na silnici, řece, železnici nebo vedení
+  jste potvrdili **Rovně**, a pro úsek ze starší verze, který k silnici začíná přes pole. Úsek,
+  který už podél něčeho vede, návrh nikdy nenarovná. Použitý návrh vrátíte jedním krokem **Zpět**,
+  v liště nebo přímo ve zprávě. Navrhuje jen mezi body, které na silnici, řece, železnici nebo vedení
   leží. Kolik bodů na ničem neleží, napíše ve zprávě; posunete je u vybraného úseku.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,

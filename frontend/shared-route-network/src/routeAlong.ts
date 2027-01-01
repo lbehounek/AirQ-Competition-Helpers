@@ -18,10 +18,11 @@ interface Way { readonly costM: number; readonly start: Joint; readonly end: Joi
 
 /**
  * A found way as a leg. `turnDeg` is the sharpest turn it takes at a fork or a crossing of lines
- * that are no roads, 0 when it passes none (`turnAt`). `costM` is what the search paid for it, in
- * its own metres; the tests compare it with a plain search.
+ * that are no roads, 0 when it passes none (`turnAt`). `kinds` are the classes of the lines it
+ * runs on. `costM` is what the search paid for it, in its own metres; the tests compare it
+ * with a plain search.
  */
-export interface FoundLeg extends Leg { turnDeg: number; costM: number }
+export interface FoundLeg extends Leg { turnDeg: number; kinds: number[]; costM: number }
 
 /**
  * Limits of a search. `marginKm`: the room around the leg. `maxTurnDeg`: no fork of lines
@@ -164,11 +165,24 @@ function cheapestWay(
     }
   }
 
-  const placeOf = (index: number, forward: boolean, head: number) => (noTurn ? 2 * index + (forward ? 1 : 0) : head)
+  // Only at a node where a turn can be forbidden: more than two lines, and not roads alone.
+  // Everywhere else the node is the place, as without `noTurn`; in a combination nine nodes of
+  // ten are crossings of roads, and a leg of 480 km took 10.8 s with an edge as the place at each.
+  const judged = new Map<number, boolean>()
+  const isJudged = (node: number) => {
+    let known = judged.get(node)
+    if (known === undefined) {
+      known = at[node].length > 2 && at[node].some((index) => !isRoadIn(noTurn!.along, edges[index].kind))
+      judged.set(node, known)
+    }
+    return known
+  }
+  // Places that are edges come after all the nodes.
+  const placeOf = (index: number, forward: boolean, head: number) => (noTurn && isJudged(head) ? at.length + 2 * index + (forward ? 1 : 0) : head)
   const nodeOf = (place: number) => {
-    if (!noTurn) return place
-    const edge = edges[Math.floor(place / 2)]
-    return place % 2 ? edge.b : edge.a
+    if (place < at.length) return place
+    const edge = edges[Math.floor((place - at.length) / 2)]
+    return (place - at.length) % 2 ? edge.b : edge.a
   }
   const cost = new Map<number, number>()
   const came = new Map<number, Step | Joint>()
@@ -349,5 +363,5 @@ function drawnLine(network: Network, along: Layer | 'mix', from: LngLat, to: Lng
   }
   const last = points[points.length - 1]
   if (points.length === 1 || last[0] !== to[0] || last[1] !== to[1]) points.push(to)
-  return { points, turnDeg, costM: way.costM }
+  return { points, turnDeg, kinds: [...new Set(pieces.map(({ edge }) => edges[edge].kind))], costM: way.costM }
 }

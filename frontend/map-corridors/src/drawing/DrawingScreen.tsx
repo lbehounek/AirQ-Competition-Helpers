@@ -37,9 +37,9 @@ import type { LegEnds, LegNear } from './legSearcher'
 import { speedOf } from './legNumbers'
 import type { LinesView } from './LineMoves'
 import type { Wanted } from './legWorker'
-import { endsAfter, jumpsOf, linesAt, moveFor, moveOnto, type LineMove } from './ontoLine'
+import { jumpsOf, linesAt, moveOnto, stepsFor, tryStep, type Leads, type LineMove } from './ontoLine'
 import { RulesDialog } from './RulesDialog'
-import { changeBy, pointsOff, suggestedWays, withSuggestion, type SuggestedWay } from './suggestion'
+import { changeBy, isLeft, legToMove, pointsOff, stillThere, suggestedWays, withSuggestion, type SuggestedWay } from './suggestion'
 import { stepText } from './stepText'
 import { useTexts } from './texts'
 import { Toast, type ToastMessage } from './Toast'
@@ -78,8 +78,8 @@ export default function DrawingScreen({
   const [selected, setSelected] = useState<Selected | null>(null)
   const [aiming, setAiming] = useState(false)
   const [note, setNote] = useState<LegNote | null>(null)
-  /** `legToShow`: the leg, by its first point, where something can be done about it. */
-  const [message, setMessage] = useState<{ severity: 'info' | 'error'; text: string; canTakeBack?: boolean; legToShow?: string } | null>(null)
+  /** `showsLeg`: with a button to the first leg whose points can be moved onto a line, as soon as one is known. */
+  const [message, setMessage] = useState<{ severity: 'info' | 'error'; text: string; canTakeBack?: boolean; showsLeg?: boolean } | null>(null)
   const [said, setSaid] = useState('')
   const [isRulesOpen, setRulesOpen] = useState(false)
   /** What lies over the list of the course, never over the map it changes or speaks of. */
@@ -185,19 +185,18 @@ export default function DrawingScreen({
   const hasOnlyStraight = offers.length === 1 && active !== null && (isAbroad(active.from) || isAbroad(active.to))
   const near = found?.hasData && active && !isAbroad(active.from) && !isAbroad(active.to) ? found.near : null
   const nowLeg = drawing.legs[selectedLeg]
-  const nearby = near && nowLeg ? linesAt(drawing, selectedLeg, near, offers.map(({ along }) => along)) : null
-  const ownMove = near && nowLeg && nowLeg.along !== 'straight' && nowLeg.along !== 'own' ? moveFor(drawing, selectedLeg, near, nowLeg.along) : null
-  // Two points can lie near two power lines that never meet. A step that only loses the leg its
-  // way must not be offered, so first it is tried where each of them leads.
-  const steps = [...(ownMove ? [ownMove] : []), ...(nearby?.moves ?? [])].map((move): Wanted => ({ ...endsAfter(drawing, move), along: move.along }))
-  const leads = ({ along }: LineMove) => { const step = steps.find((one) => one.along === along); return step !== undefined && Boolean(worker.way(step, along)) }
-  const isTrying = steps.some((step) => worker.way(step, step.along!) === undefined && !worker.hasFailed(step))
-  const lines: LinesView | null = near && nowLeg && nearby && !isTrying
-    ? { ...nearby, moves: nearby.moves.filter(leads), jumps: jumpsOf(nowLeg, near), own: ownMove && leads(ownMove) ? ownMove : null }
-    : null
+  /** A search that failed promises nothing, so it counts as no way. */
+  const leads: Leads = (way) => { const known = worker.way(way, way.along); return known === undefined ? (worker.hasFailed(way) ? false : undefined) : known !== null }
+  const nearby = near && nowLeg ? linesAt(drawing, selectedLeg, near, offers.map(({ along }) => along), leads) : null
+  const own = near && nowLeg && nowLeg.along !== 'straight' && nowLeg.along !== 'own' ? tryStep(drawing, stepsFor(drawing, selectedLeg, near, nowLeg.along), leads) : null
+  const steps = [...(own?.wanted ?? []), ...(nearby?.wanted ?? [])], isTrying = steps.length > 0
+  const lines: LinesView | null = near && nowLeg && nearby && !isTrying ? { ...nearby, jumps: jumpsOf(nowLeg, near), own: own?.move ?? null } : null
+  /** What a suggestion goes by: the offers of each leg, undefined for those not searched and those it leaves alone. */
+  const offersIn = (of: CourseDrawing) => of.legs.map((one, i) => { const known = worker.offers(endsOf(of, i)); return isLeft(one, known) ? undefined : known })
+  const toMove = message?.showsLeg ? legToMove(drawing, offersIn(drawing), isAbroad, leads) : null
   // Why a leg is lost is not stored with it, so for a drawing that is opened again it is looked up, last of all.
   const unexplained = drawing.legs.flatMap((one, i) => (one.state === 'lost' && one.along !== 'own' && !worker.near(endsOf(drawing, i), one.along) ? [endsOf(drawing, i)] : []))
-  const wantedKey = JSON.stringify([...(active ? [active] : []), ...steps, ...(suggesting?.legs ?? []), ...unexplained])
+  const wantedKey = JSON.stringify([...(active ? [active] : []), ...steps, ...(suggesting?.legs ?? []), ...(toMove?.wanted ?? []), ...unexplained])
   useEffect(() => { worker.want(JSON.parse(wantedKey) as Wanted[]) }, [worker, wantedKey])
   const hintedMove = (hint?.isMove && hint.leg === selected?.id && lines
     && [...(lines.own ? [lines.own] : []), ...lines.moves].find(({ along }) => along === hint.along)) || null
@@ -210,13 +209,12 @@ export default function DrawingScreen({
   const change = useMemo(() => (suggested ? changeBy(drawing, suggested) : null), [drawing, suggested])
   const suggestedLines = useMemo(() => change?.legs.map(({ along, line }) => ({ along, points: line })) ?? NOTHING, [change])
 
-  /** Points no suggestion can lead through, and the first leg where they can be moved. */
-  const offNow = () => pointsOff(drawing, drawing.legs.map((one, i) => (isKept(one) ? undefined : worker.offers(endsOf(drawing, i)))), isAbroad)
-  const suggestedOff = change ? offNow().count : 0
+  /** So many points no suggestion can lead through. */
+  const suggestedOff = change ? pointsOff(drawing, offersIn(drawing), isAbroad).length : 0
 
   // ---- Saying what happened
   /** An alert, so screen readers say it by themselves; the next edit takes it away. */
-  const tellUser = (severity: 'info' | 'error', text: string, more: { canTakeBack?: boolean; legToShow?: string } = {}) => setMessage({ severity, text, ...more })
+  const tellUser = (severity: 'info' | 'error', text: string, more: { canTakeBack?: boolean; showsLeg?: boolean } = {}) => setMessage({ severity, text, ...more })
   const latestTexts = useRef(texts), latestNear = useRef(nearLost)
   useEffect(() => { latestTexts.current = texts; latestNear.current = nearLost })
   useEffect(() => {
@@ -289,9 +287,14 @@ export default function DrawingScreen({
     select(null)
     if (neighbour && withFocus) focusNext.current = rowId('point', neighbour.id)
   }
+  /** What the last edit did to the corridor of the selected leg, in words; empty for nothing. */
+  const corridorSince = (before: CourseDrawing): string => {
+    const was = before.legs[selectedLeg]?.scenic, is = store.get().present.legs[selectedLeg]?.scenic
+    return is === was ? '' : t(is ? 'leg.scenicNow' : 'leg.corridorNow')
+  }
   const choose = (offer: Offer) => {
     setHint(null)
-    const { present } = store.get(), wasScenic = leg?.scenic
+    const { present } = store.get()
     const take = (now: CourseDrawing) => chooseWay(now, selectedLeg, offer, found?.dataVersion)
     if (offer.along === leg?.along && isSameCourse(take(present), present)) {
       // The way it has already. Nothing to undo, but from now on it is the user's own choice.
@@ -299,18 +302,19 @@ export default function DrawingScreen({
       return
     }
     if (!edit(take, { what: 'way', params: { ...legNames(selectedLeg), along: offer.along } })) return
-    const isScenic = store.get().present.legs[selectedLeg]?.scenic
-    const change = isScenic === wasScenic ? '' : t(isScenic ? 'leg.scenicNow' : 'leg.corridorNow')
+    const change = corridorSince(present)
     setNote(change ? { text: change } : null)
     setSaid(`${t(`along.${offer.along}`)}, ${km(offer.lengthM)}. ${change}`)
   }
   /** Put the points of the leg onto a line, and the leg along it: what the button says, in one step. */
   const moveToLine = (move: LineMove) => {
     setHint(null)
-    const text = movedText(move, texts), [first, second] = move.points
+    const { present } = store.get(), [first, second] = move.points
     const name: StepName = second
       ? { what: 'ontoBoth', params: { from: first.name, to: second.name, onto: move.along } } : { what: 'onto', params: { name: first.name, onto: first.onto } }
-    if (!edit((now) => moveOnto(now, move), name, text)) return
+    if (!edit((now) => moveOnto(now, move), name)) return
+    const text = [movedText(move, texts), corridorSince(present)].filter(Boolean).join(' ')
+    setSaid(text)
     setNote({ text, canTakeBack: true })
     // The button is gone with what it did.
     focusNext.current = rowId('leg', move.leg)
@@ -445,9 +449,7 @@ export default function DrawingScreen({
   const stopSuggesting = () => { suggestion.current = null; setSuggesting(null); setSuggested(null) }
   const suggestCourse = async () => {
     const ends = drawing.legs.map((_, i) => endsOf(drawing, i))
-    /** What the legs the user decided about go along; null for those to suggest something for. */
-    const kept = drawing.legs.map((one) => (isKept(one) ? one.along : null))
-    const legs = ends.filter((_, i) => !kept[i]), run = { legs }
+    const legs = ends.filter((_, i) => !isKept(drawing.legs[i])), run = { legs }
     setMessage(null)
     setSuggested(null)
     if (!legs.length) return tellUser('info', t('suggest.allKept'))
@@ -457,12 +459,15 @@ export default function DrawingScreen({
     await worker.whenFound(legs)
     if (suggestion.current !== run) return // stopped, or closed in the meantime
     stopSuggesting()
-    const known = ends.map((leg, i) => (kept[i] ? undefined : worker.offers(leg)))
-    if (!known.some(Boolean)) return tellUser('error', t('suggest.failed'))
+    if (!legs.some(worker.offers)) return tellUser('error', t('suggest.failed'))
+    const known = offersIn(drawing)
+    /** What the legs that stay as they are go along; null for those to suggest something for. */
+    const kept = drawing.legs.map((one, i) => (isLeft(one, worker.offers(ends[i])) ? one.along : null))
     const ways = suggestedWays(drawing, known, kept), { present } = store.get(), found = changeBy(present, ways)
     if (!found) {
-      const off = pointsOff(present, known, isAbroad), why = off.count ? t('suggest.off', { points: count('off', off.count) }) : t('suggest.rule')
-      return tellUser('info', [t('suggest.same'), why, ...(kept.some(Boolean) && !off.count ? [t('suggest.kept')] : [])].join(' '), { legToShow: off.leg })
+      // The user may have gone on drawing: a point that is gone or elsewhere now is not counted.
+      const off = stillThere(pointsOff(drawing, known, isAbroad), present).length, why = off ? t('suggest.off', { points: count('off', off) }) : t('suggest.rule')
+      return tellUser('info', [t('suggest.same'), why, ...(present.legs.some(isKept) && !off ? [t('suggest.kept')] : [])].join(' '), { showsLeg: true })
     }
     setSuggested(ways)
     map.current?.show(found.legs.flatMap(({ line }) => line))
@@ -517,7 +522,7 @@ export default function DrawingScreen({
 
   const airspaceNotice = useAirspaceNotice(airspace, () => void saveAndReload())
   const failure = worker.failure()
-  const legToShow = message?.legToShow !== undefined && indexOf(message.legToShow) < drawing.legs.length ? indexOf(message.legToShow) : -1
+  const legToShow = toMove?.leg !== undefined ? indexOf(toMove.leg) : -1
   /** Open a leg in the list and on the map, from a message about it. */
   const showLeg = (index: number) => {
     setMessage(null)
@@ -566,7 +571,7 @@ export default function DrawingScreen({
       {message && (
         // The next step takes the message away, so its button always takes back what it talks about.
         <Notice severity={message.severity} onClose={() => setMessage(null)} action={
-          message.canTakeBack ? <Button size="small" color="inherit" startIcon={<UndoIcon />} onClick={() => step('undo')}>{t('bar.undo')}</Button>
+          message.canTakeBack ? <Button size="small" color="inherit" startIcon={<UndoIcon />} onClick={() => { focusNext.current = SUGGEST_BUTTON; step('undo') }}>{t('bar.undo')}</Button>
             : legToShow >= 0 && <Button size="small" color="inherit" startIcon={<PlaceIcon />} onClick={() => showLeg(legToShow)}>{t('suggest.showLeg', { from: names[legToShow], to: names[legToShow + 1] })}</Button>
         }>
           {message.text}
@@ -697,7 +702,12 @@ export default function DrawingScreen({
                   }}
                   onMoveToCentre={(id) => { const at = map.current?.centre(); if (at) move(id, at) }}
                   onDelete={(id) => remove(id, true)} onChoose={choose} onHint={(along) => setHint(along && selected ? { leg: selected.id, along } : null)}
-                  onMoveOnto={moveToLine} onHintMove={(move) => setHint(move && { leg: move.leg, along: move.along, isMove: true })} onUndo={() => step('undo')} onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
+                  onMoveOnto={moveToLine} onHintMove={(move) => setHint(move && { leg: move.leg, along: move.along, isMove: true })} onUndo={() => {
+                    // The button goes away with the note, and the focus must not go with it.
+                    focusNext.current = selected && rowId(selected.kind, selected.id)
+                    step('undo')
+                  }}
+                  onInsert={() => { if (insertAt) insertInto(selectedLeg, insertAt, true) }}
                   onScenic={(scenic) => edit((now) => setScenic(now, selectedLeg, scenic), { what: scenic ? 'scenic' : 'corridor', params: legNames(selectedLeg) }, t(scenic ? 'leg.scenic' : 'leg.corridorNow'))}
                   onKeepStraight={straighten} onKeepAllStraight={() => { edit(keepAllStraight, { what: 'straight' }, t('open.keepAll')); focusNext.current = rowId('point', drawing.points[0].id) }}
                   onRetry={isOutdated ? undefined : worker.retry} onAiming={setAiming}

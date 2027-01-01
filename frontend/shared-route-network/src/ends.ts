@@ -6,7 +6,7 @@ import type { LngLat, Network, Snap } from './network.ts'
 /** The least room around a leg for a way that goes around, in kilometres: that of a short leg. */
 export const SEARCH_MARGIN_KM = 8
 /** A longer leg gets this part of its straight length as room ... */
-const MARGIN_PART = 0.25
+const MARGIN_PART = 0.5
 /** ... up to this many kilometres. */
 const LARGEST_MARGIN_KM = 20
 
@@ -18,8 +18,14 @@ const LARGEST_MARGIN_KM = 20
  * It grows with the leg. With 8 km for every leg a road that swings out was cut off: road 6
  * from Cheb towards Prague (58 km straight) was followed for 45 % only, from 12 km of room
  * on for all of it, and Praha - České Budějovice was 151 km instead of 146. More than 20 km
- * changed none of the legs measured, up to 480 km; a leg of 300 km then needs 249 tiles
- * (3.3 MB) instead of 229 (3.0 MB), and legs up to 80 km the same tiles as before.
+ * changed none of the legs measured, up to 480 km.
+ *
+ * Half of the straight length and not less: a line that winds strays far from a short
+ * straight line. Of 300 walks of 50 km along one railway, river and power line, 18, 12 and 12
+ * had no way with a quarter, and 1, 1 and 0 with a half.
+ *
+ * In tiles, for a leg heading east: 20 km 30 tiles (0.4 MB) as with 8 km for all, 40 km 70
+ * (0.9 MB) instead of 50 (0.6 MB), 60 km 70 as before, 300 km 249 (3.3 MB) instead of 229.
  */
 export function searchMarginKm(from: LngLat, to: LngLat): number {
   return Math.min(LARGEST_MARGIN_KM, Math.max(SEARCH_MARGIN_KM, (distanceM([from, to]) / 1000) * MARGIN_PART))

@@ -21,7 +21,7 @@ export interface LegOption extends Leg { along: Layer | 'mix' | 'straight'; leng
  */
 const MAX_DETOUR: Record<Layer | 'mix', number> = { road: 2.2, lane: 2.2, rail: 2.2, water: 2.2, power: 1.5, mix: 2.2 }
 /**
- * A way along water may be this much longer than the straight line while it turns at no fork
+ * A way along rivers and canals may be this much longer than the straight line while it turns at no fork
  * by more than GENTLE_TURN_DEG. The Dyje from Vranov to Znojmo, the only line in its valley,
  * is 2.30 times the straight line (review of 2027-01-01).
  *
@@ -35,9 +35,16 @@ const MAX_DETOUR: Record<Layer | 'mix', number> = { road: 2.2, lane: 2.2, rail: 
 const MAX_DETOUR_OF_A_RIVER = 3
 const GENTLE_TURN_DEG = 100
 
-/** How much longer than the straight line a found way may be. */
-const maxDetour = (along: Layer | 'mix', { turnDeg }: FoundLeg): number =>
-  (along === 'water' && turnDeg <= GENTLE_TURN_DEG ? MAX_DETOUR_OF_A_RIVER : MAX_DETOUR[along])
+/** The classes of water that are a river to this rule: river and canal, not a stream. */
+const RIVER_KINDS = [0, 1]
+
+/**
+ * How much longer than the straight line a found way may be. The more generous limit is for
+ * rivers and canals alone: with streams in it, 26 of 36 ways that only this rule let in ran
+ * down one brook and up another (second review of 2027-01-01).
+ */
+const maxDetour = (along: Layer | 'mix', { turnDeg, kinds }: FoundLeg): number =>
+  (along === 'water' && turnDeg <= GENTLE_TURN_DEG && kinds.every((kind) => RIVER_KINDS.includes(kind)) ? MAX_DETOUR_OF_A_RIVER : MAX_DETOUR[along])
 
 /**
  * When a way turns back and is not offered. Measured on 300 honest walks along one line per

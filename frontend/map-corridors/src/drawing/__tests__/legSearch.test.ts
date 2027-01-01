@@ -3,7 +3,7 @@
 // by a port that copies the messages like a real one; a real worker is in the browser tests.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CourseDataError } from '@airq/shared-route-network'
+import { CourseDataError, encodeTile, searchMarginKm, tilesAround, type LngLat } from '@airq/shared-route-network'
 import { createDrawingStore } from '../drawingStore'
 import { createLegSearcher, type LegEnds, type LegOffers, type LegSearcher } from '../legSearcher'
 import { createLegWorker } from '../legWorker'
@@ -173,6 +173,25 @@ describe('a search on another thread', () => {
     await remote.offers(LEG, never())
     remote.close()
     expect(started[0].isTerminated).toBe(true)
+  })
+})
+
+// 2027-01-01: the search looked farther around a long leg than its map was loaded for, so a main
+// road that swings out was left for side roads, unless a leg searched before had loaded it.
+describe('the map for a leg', () => {
+  it('reaches as far around a long leg as the search looks', async () => {
+    const from: LngLat = [12.37, 50.1], to: LngLat = [14.4, 50.1], marginKm = searchMarginKm(from, to)
+    const around = tilesAround([from, to], 0.2, marginKm)
+    expect(around.length).toBeGreaterThan(tilesAround([from, to], 0.2, 8).length)
+    const asked: string[] = [], empty = encodeTile([])
+    const sizes = Object.fromEntries(tilesAround([from, to], 0.2, marginKm + 40).map((name) => [name, empty.length]))
+    const index = { format: 2, area: 'test', tile: 0.2, scale: 100_000, data: '2026-10-27', attribution: 'test', layers: { road: sizes, lane: sizes, rail: sizes, water: sizes, power: sizes } }
+    const searcher = createLegSearcher((path) => {
+      if (path.startsWith('road/')) asked.push(path.slice('road/'.length, -'.bin'.length))
+      return Promise.resolve(Uint8Array.from(path === 'index.json' ? new TextEncoder().encode(JSON.stringify(index)) : empty).buffer)
+    })
+    await searcher.way('road', { from, to }, never())
+    expect([...asked].sort()).toEqual([...around].sort())
   })
 })
 
