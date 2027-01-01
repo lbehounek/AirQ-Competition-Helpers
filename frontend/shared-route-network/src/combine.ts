@@ -1,30 +1,39 @@
-import type { Layer } from './classes.ts'
+import { MIX_PARTS as PARTS, mixKind, type Layer } from './classes.ts'
+import { boxAround, isInside, SEARCH_MARGIN_KM } from './ends.ts'
 import { Network, type LngLat } from './network.ts'
 import type { TileEdge } from './tile.ts'
 
-/** What a combined leg is made of; its place in the list is the class number in `COST.mix`. */
-const PARTS: ReadonlyArray<{ layer: Layer; kinds: readonly number[] }> = [
-  { layer: 'water', kinds: [0, 1] }, // a stream is too small to change to in flight
-  { layer: 'rail', kinds: [0, 1] },
-  { layer: 'power', kinds: [0] },
-  { layer: 'road', kinds: [1, 2, 3, 4] },
-  { layer: 'road', kinds: [0, 5, 6, 7] },
-]
+/** Segments are looked up by position in cells of this size, in the units of the data. */
 const CELL = 1000
+
+/** A line on its way into the combined network: which part it is of, and where other lines cut it. */
+interface Cut { at: number; x: number; y: number }
+interface CombinedLine { part: number; kind: number; numbers: string; points: Int32Array; cuts: Cut[] }
 
 /**
  * One network of water, railways, power lines and roads around a leg. An aircraft can
  * change from one to another wherever they cross, although the map has no node there, so
- * both lines are cut at every crossing.
+ * both lines are cut at every crossing. An edge keeps its class and its road numbers
+ * (`mixKind`), so the rules of each kind of line hold in the combination as well.
+ *
+ * Only lines with both ends within SEARCH_MARGIN_KM of the leg are taken, as in the search
+ * itself (routeAlong.ts). Those are loaded for every search of this leg; a line from farther
+ * away is there only when something else asked for its tile before, and the same leg has to
+ * get the same way each time. Both ends and not the first one, which is an accident of the map.
  */
 export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat, to: LngLat, marginKm: number): Network {
   const high = (marginKm / 111.2) * 100_000, wide = high / Math.cos((from[1] * Math.PI) / 180)
   const west = Math.min(from[0], to[0]) * 100_000 - wide, east = Math.max(from[0], to[0]) * 100_000 + wide
   const south = Math.min(from[1], to[1]) * 100_000 - high, north = Math.max(from[1], to[1]) * 100_000 + high
-  const lines: Array<{ kind: number; points: Int32Array; cuts: Array<{ at: number; x: number; y: number }> }> = []
-  PARTS.forEach(({ layer, kinds }, kind) => {
-    for (const { kind: own, points } of networks[layer]?.edges ?? []) {
-      if (kinds.includes(own) && reaches(points, west, south, east, north)) lines.push({ kind, points, cuts: [] })
+  const loaded = boxAround(from, to, SEARCH_MARGIN_KM)
+  const lines: CombinedLine[] = []
+  PARTS.forEach(({ layer, kinds }, part) => {
+    const network = networks[layer]
+    for (const { kind, points, numbers } of network?.edges ?? []) {
+      const last = points.length - 2
+      if (kinds.includes(kind) && isInside(loaded, points[0], points[1]) && isInside(loaded, points[last], points[last + 1]) && reaches(points, west, south, east, north)) {
+        lines.push({ part, kind, numbers: network!.numberSets[numbers].join(';'), points, cuts: [] })
+      }
     }
   })
 
@@ -37,8 +46,8 @@ export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat,
     }
     return cells
   }
-  lines.forEach(({ kind, points }, line) => {
-    if (PARTS[kind].layer === 'road') return
+  lines.forEach(({ part, points }, line) => {
+    if (PARTS[part].layer === 'road') return
     for (let i = 0; i < points.length - 2; i += 2) for (const cell of cellsOf(points, i)) segments.set(cell, [...(segments.get(cell) ?? []), { line, i }])
   })
   lines.forEach((one, index) => {
@@ -47,7 +56,7 @@ export function combine(networks: Partial<Record<Layer, Network>>, from: LngLat,
       for (const cell of cellsOf(one.points, i)) {
         for (const { line, i: j } of segments.get(cell) ?? []) {
           const other = lines[line]
-          if (PARTS[other.kind].layer === PARTS[one.kind].layer || (PARTS[one.kind].layer !== 'road' && line < index) || met.has(`${line}_${j}`)) continue
+          if (other.part === one.part || (PARTS[one.part].layer !== 'road' && line < index) || met.has(`${line}_${j}`)) continue
           met.add(`${line}_${j}`)
           const crossing = cross(one.points, i, other.points, j)
           if (!crossing) continue
@@ -89,12 +98,12 @@ function cross(p: Int32Array, i: number, q: Int32Array, j: number) {
 }
 
 /** The pieces of a line between its cuts. */
-function split({ kind, points, cuts }: { kind: number; points: Int32Array; cuts: Array<{ at: number; x: number; y: number }> }): TileEdge[] {
+function split({ part, kind, numbers, points, cuts }: CombinedLine): TileEdge[] {
   const pieces: TileEdge[] = []
   let current = [points[0], points[1]]
   const finish = () => {
     // A cut in an end of the line leaves a piece without any length.
-    if (current.some((value, k) => value !== current[k % 2])) pieces.push({ kind, points: Int32Array.from(current) })
+    if (current.some((value, k) => value !== current[k % 2])) pieces.push({ kind: mixKind(part, kind), points: Int32Array.from(current), ...(numbers && { numbers }) })
   }
   cuts.sort((a, b) => a.at - b.at)
   let next = 0

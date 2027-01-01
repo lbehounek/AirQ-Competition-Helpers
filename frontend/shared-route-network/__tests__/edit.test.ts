@@ -174,7 +174,7 @@ describe('a leg the user decided about', () => {
     const moved = movePoint(along(drawn(4), 1, 'water'), 'c', NEW.at)
     expect(kept(moved)).toEqual([false, true, false])
     const [search] = openSearches(moved)
-    const found = answerSearch(moved, search, { way: { along: 'water', points: bent(moved, 1), gapM: 0, lengthM: 1, detour: 1 }, dataVersion: '2026-12' })
+    const found = answerSearch(moved, search, { way: { along: 'water', points: bent(moved, 1), lengthM: 1, detour: 1 }, dataVersion: '2026-12' })
     expect([states(found)[1], ...kept(found)]).toEqual(['water done scenic', false, true, false])
     const cut = insertPoint(found, 2, { id: 'new', at: PLACES[4] })
     expect(kept(cut)).toEqual([false, true, true, false])

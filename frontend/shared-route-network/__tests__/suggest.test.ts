@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { suggest, type LegOption } from '../src/index.ts'
 
-const option = (along: LegOption['along'], detour = 1.1, gapM = 0): LegOption => ({ along, points: [], lengthM: 10_000 * detour, detour, gapM })
+const option = (along: LegOption['along'], detour = 1.1): LegOption => ({ along, points: [], lengthM: 10_000 * detour, detour })
 const straight = option('straight', 1)
 const chosen = (...legs: LegOption[][]) => suggest(legs).map((way) => way?.along ?? null)
 
@@ -14,9 +14,6 @@ describe('a suggested course', () => {
   it('prefers a short way to a nicer long one', () => {
     expect(chosen([option('water', 2), option('road', 1.05)])).toEqual(['road'])
     expect(chosen([option('water', 1.5), option('road', 1.05)])).toEqual(['water'])
-  })
-  it('counts the part that follows nothing', () => {
-    expect(chosen([option('water', 1.1, 5000), option('road')])).toEqual(['road'])
   })
   it('changes from leg to leg, but not at any price', () => {
     const both = [option('water'), option('rail')]

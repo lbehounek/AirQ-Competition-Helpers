@@ -49,7 +49,6 @@ describe('a way along the lines', () => {
   it('starts and ends in the middle of a line, in both directions', () => {
     const there = routeAlong(square, 'road', at(0, 1000), at(3000, 2000))!
     expect(rounded(there.points)).toEqual([[0, 1000], [0, 2000], [3000, 2000]])
-    expect(there.gapM).toBeLessThan(1)
     const back = routeAlong(square, 'road', at(3000, 2000), at(0, 1000))!
     expect(rounded(back.points)).toEqual([[3000, 2000], [0, 2000], [0, 1000]])
   })
@@ -58,9 +57,12 @@ describe('a way along the lines', () => {
     expect(rounded(routeAlong(river, 'water', at(500, 250), at(2500, -250))!.points)).toEqual([[500, 250], [1000, 500], [2000, -500], [2500, -250]])
     expect(rounded(routeAlong(river, 'water', at(2500, -250), at(500, 250))!.points)).toEqual([[2500, -250], [2000, -500], [1000, 500], [500, 250]])
   })
-  it('leaves the nearest line when that one leads nowhere', () => {
-    const blind = network(edge(3, 0, 100, 0, 700), edge(3, -300, 0, 6000, 0))
-    expect(rounded(routeAlong(blind, 'road', at(0, 120), at(6000, 0))!.points)).toEqual([[0, 120], [0, 0], [6000, 0]])
+  it('leaves the line the point lies on only when that one leads nowhere, and only for one within 25 m', () => {
+    // A piece that touches nothing, and the road 17 m from the point on it.
+    const blind = network(edge(3, 0, 10, 0, 700), edge(3, -300, 0, 6000, 0))
+    expect(rounded(routeAlong(blind, 'road', at(0, 15), at(6000, 0))!.points)).toEqual([[0, 15], [6000, 0]])
+    // 2027-01-01: the same 133 m from the road was a way with a hop across the field.
+    expect(routeAlong(network(edge(3, 0, 100, 0, 700), edge(3, -300, 0, 6000, 0)), 'road', at(0, 120), at(6000, 0))).toBeNull()
   })
   it('does not cross where the lines only cross on the map (a bridge)', () => {
     const bridge = network(edge(3, 0, 0, 40_000, 0), edge(3, 20_000, -20_000, 20_000, 20_000))
@@ -104,16 +106,21 @@ describe('a combined leg', () => {
     expect(rounded(routeAlong(combine({ water: river, rail: touching }, at(0, 0), at(5000, 9000), 10), 'mix', at(0, 0), at(5000, 9000))!.points)).toEqual([[0, 0], [5000, 0], [5000, 9000]])
   })
   // 2027-01-01: only the first place of a line was tested against the area around the leg.
+  // 0.01 degree is 1.1 km: the lines leave the 2 km around the leg, and stay within the 8 km of the search.
   it.each([
-    ['begins far away', edge(0, 5000, 40_000, 5000, -5000)],
-    ['ends far away', edge(0, 5000, -5000, 5000, 40_000)],
-    ['only passes through', edge(0, 5000, 40_000, 5000, -40_000)],
+    ['begins outside', edge(0, 5000, 14_000, 5000, -1000)],
+    ['ends outside', edge(0, 5000, -1000, 5000, 14_000)],
+    ['only passes through', edge(0, 5000, 14_000, 5000, -6000)],
   ])('uses a line which %s', (_name, far) => {
-    const leg = routeAlong(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10), 'mix', at(0, 0), at(5000, 9000))
+    const leg = routeAlong(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 2), 'mix', at(0, 0), at(5000, 9000))
     expect(leg && rounded(leg.points)).toEqual([[0, 0], [5000, 0], [5000, 9000]])
   })
   it('leaves out what does not come near', () => {
-    expect(combine({ water: river, rail: network(edge(0, 5000, 40_000, 6000, 30_000)) }, at(0, 0), at(5000, 9000), 10).edges).toHaveLength(1)
+    expect(combine({ water: river, rail: network(edge(0, 5000, 14_000, 6000, 12_000)) }, at(0, 0), at(5000, 9000), 2).edges).toHaveLength(1)
+  })
+  // 2027-01-01: a line from beyond the loaded tiles was used when another leg had loaded it before.
+  it.each([['begins', edge(0, 5000, 40_000, 5000, -1000)], ['ends', edge(0, 5000, -1000, 5000, 40_000)]])('leaves out a line that %s beyond the area of the search', (_name, far) => {
+    expect(combine({ water: river, rail: network(far) }, at(0, 0), at(5000, 9000), 10).edges).toHaveLength(1)
   })
   it('leaves out streams', () => {
     expect(combine({ water: network(edge(2, 0, 0, 10_000, 0)) }, at(0, 0), at(10_000, 0), 10).edges).toEqual([])

@@ -1,151 +1,287 @@
-import { COST } from './classes.ts'
-import { distanceM } from './distance.ts'
-import { toLngLat, type LngLat, type Network, type Snap } from './network.ts'
+import { lineKind, type Layer } from './classes.ts'
+import { boxAround, isInside, jointsAt, numbersAt, SEARCH_MARGIN_KM, type Box, type Joint } from './ends.ts'
+import { Heap } from './heap.ts'
+import { toLngLat, type LngLat, type Network } from './network.ts'
+import { rulesOf, type Rules } from './rules.ts'
 
-/** A leg from one point to another. `gapM`: how much of it, at both ends, follows nothing. */
-export interface Leg { points: LngLat[]; gapM: number }
-
-/** A line may start this far from the turning point; the rest is flown straight. */
-const REACH_M = 4000
-/** Flying straight to the line costs this many times more than along it. */
-const GAP_COST = 3
-/** How many lines around each point are tried. */
-const TRIED = 12
+/** A leg from one point to another: the places it leads through, the two points first and last. */
+export interface Leg { points: LngLat[] }
 
 /** The straight leg, for comparison and when there is nothing to follow. */
-export const straightLeg = (from: LngLat, to: LngLat): Leg => ({ points: [from, to], gapM: 0 })
+export const straightLeg = (from: LngLat, to: LngLat): Leg => ({ points: [from, to] })
 
-/** A step of the way back: the edge taken, and whether from its start to its end. */
-interface Step { from: number; edge: number; forward: boolean }
+/** A step of the way back: the state before it, the edge taken, and whether from its start to its end. */
+interface Step { readonly from: number; readonly edge: number; readonly forward: boolean }
+
+/** A found way: what it costs, where it begins and ends, and the whole edges between, null when both are on one edge. */
+interface Way { readonly costM: number; readonly start: Joint; readonly end: Joint; readonly via: { readonly first: number; readonly last: number; readonly steps: readonly Step[] } | null }
 
 /**
- * The best way from one point to the other along the lines of one layer (A*), or null
- * when they do not lead there. Directions of roads are ignored: this is for aircraft.
+ * A found way as a leg. `turnDeg` is the sharpest turn it takes at a fork or a crossing of lines
+ * that are no roads, 0 when it passes none (`turnAt`). `costM` is what the search paid for it, in
+ * its own metres; the tests compare it with a plain search.
  */
-export function routeAlong(network: Network, layer: keyof typeof COST, from: LngLat, to: LngLat): Leg | null {
-  const starts = network.nearest(from, REACH_M, TRIED), ends = network.nearest(to, REACH_M, TRIED)
-  if (!starts.length || !ends.length) return null
-  const { edges, nodeX, nodeY, at } = network
-  const costOf = (kind: number) => COST[layer][kind] ?? 2
-  const goalX = to[0] * 100_000, goalY = to[1] * 100_000
-  const guess = (node: number) => network.metres(nodeX[node], nodeY[node], goalX, goalY)
+export interface FoundLeg extends Leg { turnDeg: number; costM: number }
 
+/**
+ * Limits of a search. `marginKm`: the room around the leg. `maxTurnDeg`: no fork of lines
+ * that are no roads is taken with a sharper turn than this. With it the way found is no
+ * longer sure to be the cheapest one that obeys it: a node is reached from one side only.
+ * So it is for a second attempt, after the cheapest way of all turned back (legOptions.ts).
+ */
+export interface WayLimits { readonly marginKm?: number; readonly maxTurnDeg?: number | null }
+
+/**
+ * The best way from one point to the other along the lines of one layer, or of a combined
+ * network, and null when the lines do not lead there or one of the points does not lie on
+ * a line (ends.ts). Directions of roads are ignored: this is for aircraft.
+ *
+ * The way stays inside the rectangle of the two points with `marginKm` around it, so it is
+ * the same whatever else has been loaded into the network before. Until 2027-01-01 it was not
+ * bounded: a leg without a way got one of 52 km once its neighbourhood had been loaded.
+ */
+export function findWay(network: Network, along: Layer | 'mix', from: LngLat, to: LngLat, { marginKm = SEARCH_MARGIN_KM, maxTurnDeg = null }: WayLimits = {}): FoundLeg | null {
+  const box = boxAround(from, to, marginKm)
+  const starts = jointsAt(network, along, from, box), ends = jointsAt(network, along, to, box)
+  if (!starts.length || !ends.length) return null
+  const atEnd = numbersAt(network, along, ends)
+  const common = new Set([...numbersAt(network, along, starts)].filter((number) => atEnd.has(number)))
+  const way = cheapestWay(network, rulesOf(network, along, common), starts, ends, to, box, maxTurnDeg === null ? null : { along, maxTurnDeg })
+  return way && drawnLine(network, along, from, to, way)
+}
+
+/** `findWay` as a plain leg. */
+export function routeAlong(network: Network, along: Layer | 'mix', from: LngLat, to: LngLat, marginKm = SEARCH_MARGIN_KM): Leg | null {
+  const found = findWay(network, along, from, to, { marginKm })
+  return found && { points: found.points }
+}
+
+/** Whether a line is a road, on which a sharp turn is what the road does. */
+const isRoadIn = (along: Layer | 'mix', kind: number): boolean => { const { layer } = lineKind(along, kind); return layer === 'road' || layer === 'lane' }
+
+/** The heading of a way at a fork is that of so much of it before the fork, and of so much of the edge it leaves by. */
+const HEADING_M = 100
+/** With less of the way than this behind it, a fork near the beginning is not judged: the heading would say nothing. */
+const MIN_HEADING_M = 50
+
+/** The place `metres` along a line given as x, y, x, y…, or its end when it is shorter, and how far along that is. */
+function placeAlong(network: Network, places: ArrayLike<number>, metres: number): { x: number; y: number; alongM: number } {
+  let alongM = 0
+  for (let i = 2; i < places.length; i += 2) {
+    const pieceM = network.metres(places[i - 2], places[i - 1], places[i], places[i + 1])
+    if (alongM + pieceM >= metres && pieceM > 0) {
+      const part = (metres - alongM) / pieceM
+      return { x: places[i - 2] + (places[i] - places[i - 2]) * part, y: places[i - 1] + (places[i + 1] - places[i - 1]) * part, alongM: metres }
+    }
+    alongM += pieceM
+  }
+  return { x: places[places.length - 2], y: places[places.length - 1], alongM }
+}
+
+/**
+ * By how many degrees a way turns at a place: `back` is the way it came, `on` the edge it
+ * leaves by, both as x, y, x, y… beginning in the place. 0 when too little of the way lies
+ * behind it to say.
+ *
+ * This is where a way turns back: it takes a fork the wrong way round, as no train could, or
+ * goes into a substation on one line and out on the other. Only forks of lines that are no
+ * roads are judged (`isFork`). A hairpin of a road, a meander of a river and a road that
+ * turns at a crossroads are what the line really does: judged all along the line, 19 of 118
+ * honest road legs were refused, at forks only none of 460.
+ *
+ * The search and the check of the found way both use this one measure. With two (the first
+ * 100 m of each edge in the search, 100 m of the drawn way in the check) a way found under
+ * "no sharp turn" was still refused for one: all three long combined legs that were tried.
+ */
+function turnAt(network: Network, back: ArrayLike<number>, on: ArrayLike<number>): number {
+  const before = placeAlong(network, back, HEADING_M), after = placeAlong(network, on, HEADING_M)
+  if (before.alongM < MIN_HEADING_M || !after.alongM) return 0
+  // In metres: a unit to the east is shorter than one to the north.
+  const inX = (back[0] - before.x) * network.kx, inY = (back[1] - before.y) * network.ky
+  const outX = (after.x - on[0]) * network.kx, outY = (after.y - on[1]) * network.ky
+  const size = Math.hypot(inX, inY) * Math.hypot(outX, outY)
+  return size ? Math.acos(Math.min(1, Math.max(-1, (inX * outX + inY * outY) / size))) * (180 / Math.PI) : 0
+}
+
+/** Whether a way that comes to `node` by one edge and leaves it by another passes a fork there: more lines meet, and not only roads. */
+const isFork = (network: Network, along: Layer | 'mix', before: number, node: number, after: number): boolean =>
+  network.at[node].length > 2 && !(isRoadIn(along, network.edges[before].kind) && isRoadIn(along, network.edges[after].kind))
+
+/**
+ * The cheapest way from one of `starts` to one of `ends` (A*), null when there is none.
+ *
+ * A state is a node and what the way carries there (rules.ts). The straight line to the
+ * end is the guess: no metre costs less than 1 and no change less than nothing, so it never
+ * says too much and the first way that cannot be beaten is the best one.
+ *
+ * `noTurn` forbids taking a fork with a sharper turn than it says, see `WayLimits`.
+ */
+function cheapestWay(
+  network: Network, rules: Rules, starts: readonly Joint[], ends: readonly Joint[], to: LngLat, box: Box,
+  noTurn: { readonly along: Layer | 'mix'; readonly maxTurnDeg: number } | null,
+): Way | null {
+  const { edges, nodeX, nodeY, at } = network
+  const { carriedValues, maxChangeM } = rules
+  const goalX = to[0] * 100_000, goalY = to[1] * 100_000
   let best = Infinity
-  let result: { start: Snap; end: Snap; node: number | null } | null = null
+  let result: { start?: Joint; end: Joint; state: number | null } | null = null
   // Both ends on one line: straight along it, without any node.
   for (const start of starts) {
     for (const end of ends) {
-      if (start.edge !== end.edge) continue
-      const cost = (start.gapM + end.gapM) * GAP_COST + Math.abs(start.alongM - end.alongM) * costOf(edges[start.edge].kind)
-      if (cost < best) { best = cost; result = { start, end, node: null } }
+      if (start.snap.edge !== end.snap.edge) continue
+      const cost = start.costM + end.costM + Math.abs(start.snap.alongM - end.snap.alongM) * rules.factor(edges[start.snap.edge])
+      if (cost < best) { best = cost; result = { start, end, state: null } }
     }
   }
 
   const cost = new Map<number, number>()
-  const came = new Map<number, Step | Snap>()
+  const came = new Map<number, Step | Joint>()
+  // The cheapest any way has reached a node, whatever it carries. A state dearer than that by
+  // a whole change can never win: the cheaper one goes the same way on and pays one change at
+  // most before the two carry the same. Without this a leg of 125 km took 7.7 s instead of 0.2.
+  const cheapest = new Map<number, number>()
   const queue = new Heap()
-  const reach = (node: number, value: number, how: Step | Snap) => {
-    if (value >= (cost.get(node) ?? Infinity)) return
-    cost.set(node, value); came.set(node, how)
-    queue.push(node, value + guess(node))
+  const reach = (node: number, carried: number, value: number, how: Step | Joint) => {
+    const state = node * carriedValues + carried
+    if (value >= (cost.get(state) ?? Infinity)) return
+    const known = cheapest.get(node) ?? Infinity
+    if (value >= known + maxChangeM && known < Infinity) return
+    if (value < known) cheapest.set(node, value)
+    cost.set(state, value); came.set(state, how)
+    queue.push(state, value + network.metres(nodeX[node], nodeY[node], goalX, goalY))
   }
   for (const start of starts) {
-    const edge = edges[start.edge], factor = costOf(edge.kind)
-    reach(edge.a, start.gapM * GAP_COST + start.alongM * factor, start)
-    reach(edge.b, start.gapM * GAP_COST + (edge.lengthM - start.alongM) * factor, start)
+    const { snap } = start, edge = edges[snap.edge], factor = rules.factor(edge), carried = rules.after(0, edge)
+    reach(edge.a, carried, start.costM + snap.alongM * factor, start)
+    reach(edge.b, carried, start.costM + (edge.lengthM - snap.alongM) * factor, start)
   }
-  const arrivals = new Map<number, Array<{ end: Snap; cost: number }>>()
+  // What the rest of the way costs from each node an end can be reached from, but for the change onto its edge.
+  const arrivals = new Map<number, Array<{ end: Joint; costM: number }>>()
   for (const end of ends) {
-    const edge = edges[end.edge], factor = costOf(edge.kind)
-    for (const [node, along] of [[edge.a, end.alongM], [edge.b, edge.lengthM - end.alongM]] as const) {
-      arrivals.set(node, [...(arrivals.get(node) ?? []), { end, cost: along * factor + end.gapM * GAP_COST }])
+    const { snap } = end, edge = edges[snap.edge], factor = rules.factor(edge)
+    for (const [node, alongM] of [[edge.a, snap.alongM], [edge.b, edge.lengthM - snap.alongM]] as const) {
+      arrivals.set(node, [...(arrivals.get(node) ?? []), { end, costM: alongM * factor + end.costM }])
     }
   }
   const done = new Set<number>()
-  for (let top = queue.pop(); top && top.rank < best; top = queue.pop()) {
-    const { node } = top
-    if (done.has(node)) continue
-    done.add(node)
-    const here = cost.get(node)!
-    for (const arrival of arrivals.get(node) ?? []) {
-      if (here + arrival.cost < best) { best = here + arrival.cost; result = { start: starts[0], end: arrival.end, node } }
+  for (let state = queue.pop(); state !== undefined && queue.rank < best; state = queue.pop()) {
+    if (done.has(state)) continue
+    done.add(state)
+    const carried = state % carriedValues, node = (state - carried) / carriedValues, here = cost.get(state)!
+    const how = came.get(state)!, before = 'from' in how ? how.edge : how.snap.edge
+    // The way behind this state is put together only when a fork asks for it, and then once.
+    let back: number[] | null = null
+    const isTurnBack = (after: number, on: () => ArrayLike<number>): boolean => {
+      if (!noTurn || !isFork(network, noTurn.along, before, node, after)) return false
+      back ??= wayBehind(network, came, state, node)
+      return turnAt(network, back, on()) > noTurn.maxTurnDeg
+    }
+    for (const { end, costM } of arrivals.get(node) ?? []) {
+      if (isTurnBack(end.snap.edge, () => reversed(toNode(network, end, node)))) continue
+      const total = here + rules.changeM(carried, edges[end.snap.edge]) + costM
+      if (total < best) { best = total; result = { end, state } }
     }
     for (const index of at[node]) {
-      const edge = edges[index], forward = edge.a === node
-      reach(forward ? edge.b : edge.a, here + edge.lengthM * costOf(edge.kind), { from: node, edge: index, forward })
+      const edge = edges[index], forward = edge.a === node, next = forward ? edge.b : edge.a
+      // An edge that leaves the area may not be loaded the next time, so it is never used.
+      if (!isInside(box, nodeX[next], nodeY[next]) || isTurnBack(index, () => (forward ? edge.points : reversed(edge.points)))) continue
+      reach(next, rules.after(carried, edge), here + rules.changeM(carried, edge) + edge.lengthM * rules.factor(edge), { from: state, edge: index, forward })
     }
   }
   if (!result) return null
+  if (result.state === null) return { costM: best, start: result.start!, end: result.end, via: null }
 
-  // Put the way together from its end.
-  const pieces: LngLat[][] = []
-  let { start } = result
-  const { end, node } = result
-  if (node === null) pieces.push(between(network, start, end))
-  else {
-    pieces.push(toEnd(network, end, node).reverse())
-    let current = node
-    for (let how = came.get(current)!; ; how = came.get(current)!) {
-      if (!('from' in how)) { start = how; pieces.push(toEnd(network, how, current)); break }
-      const line = pointsOf(edges[how.edge].points)
-      pieces.push(how.forward ? line : line.reverse())
-      current = how.from
-    }
+  // The steps are known from the end back to the start.
+  const steps: Step[] = []
+  const nodeOf = (state: number) => (state - (state % carriedValues)) / carriedValues
+  let state = result.state
+  for (let how = came.get(state)!; ; how = came.get(state)!) {
+    if (!('from' in how)) return { costM: best, start: how, end: result.end, via: { first: nodeOf(state), last: nodeOf(result.state), steps: steps.reverse() } }
+    steps.push(how)
+    state = how.from
   }
-  const points: LngLat[] = [from]
-  for (const point of [...pieces.reverse().flat(), to]) {
-    const last = points[points.length - 1]
-    if (point[0] !== last[0] || point[1] !== last[1]) points.push(point)
-  }
-  // Shown to the user, so not in the flat metres of the search.
-  const gapOf = (place: LngLat, { x, y }: Snap) => distanceM([place, toLngLat(x, y)])
-  return { points, gapM: gapOf(from, start) + gapOf(to, end) }
 }
 
-function pointsOf(points: Int32Array): LngLat[] {
-  return Array.from({ length: points.length / 2 }, (_, i) => toLngLat(points[2 * i], points[2 * i + 1]))
+/**
+ * The way that led to a state of the search, backwards from its node, as x, y, x, y…: at
+ * least HEADING_M of it, or all of it back to where it began.
+ */
+function wayBehind(network: Network, came: ReadonlyMap<number, Step | Joint>, state: number, node: number): number[] {
+  const { edges } = network, back: number[] = [network.nodeX[node], network.nodeY[node]]
+  let lengthM = 0, at = node
+  for (let how = came.get(state)!; lengthM < HEADING_M; how = came.get((how as Step).from)!) {
+    const isStart = !('from' in how)
+    const places = isStart ? reversed(toNode(network, how as Joint, at)) : (how as Step).forward ? reversed(edges[(how as Step).edge].points) : edges[(how as Step).edge].points
+    for (let i = 2; i < places.length; i += 2) back.push(places[i], places[i + 1])
+    if (isStart) break
+    const step = how as Step
+    lengthM += edges[step.edge].lengthM
+    at = step.forward ? edges[step.edge].a : edges[step.edge].b
+  }
+  return back
 }
 
-/** The part of an edge from a place on it to one of its ends. */
-function toEnd(network: Network, snap: Snap, node: number): LngLat[] {
-  const edge = network.edges[snap.edge], line = pointsOf(edge.points), here = toLngLat(snap.x, snap.y)
+/** Places x, y, x, y… in the opposite order. */
+function reversed(places: ArrayLike<number>): number[] {
+  const back: number[] = []
+  for (let i = places.length - 2; i >= 0; i -= 2) back.push(places[i], places[i + 1])
+  return back
+}
+
+/** The part of an edge from a place on it to one of its ends, as x, y, x, y… with the place first. */
+function toNode(network: Network, { snap }: Joint, node: number): number[] {
+  const edge = network.edges[snap.edge], { points } = edge, cut = 2 * snap.segment + 2
   // A loop starts and ends in one node; the shorter side is the way that was counted.
   const forward = edge.a === edge.b ? snap.alongM > edge.lengthM / 2 : edge.b === node
-  return forward ? [here, ...line.slice(snap.segment + 1)] : [here, ...line.slice(0, snap.segment + 1).reverse()]
+  return [snap.x, snap.y, ...(forward ? points.subarray(cut) : reversed(points.subarray(0, cut)))]
 }
 
-/** The part of one edge between two places on it. */
-function between(network: Network, start: Snap, end: Snap): LngLat[] {
-  const line = pointsOf(network.edges[start.edge].points)
-  const [first, second] = start.alongM <= end.alongM ? [start, end] : [end, start]
-  const part = [toLngLat(first.x, first.y), ...line.slice(first.segment + 1, second.segment + 1), toLngLat(second.x, second.y)]
-  return first === start ? part : part.reverse()
+/** The part of one edge between two places on it, both included. */
+function between(network: Network, start: Joint, end: Joint): number[] {
+  const { points } = network.edges[start.snap.edge]
+  const [first, second] = start.snap.alongM <= end.snap.alongM ? [start.snap, end.snap] : [end.snap, start.snap]
+  const part = [first.x, first.y, ...points.subarray(2 * first.segment + 2, 2 * second.segment + 2), second.x, second.y]
+  return first === start.snap ? part : reversed(part)
 }
 
-/** A binary heap: the node with the lowest rank first. */
-class Heap {
-  private readonly items: Array<{ node: number; rank: number }> = []
-
-  push(node: number, rank: number) {
-    const { items } = this
-    let i = items.push({ node, rank }) - 1
-    for (let up = (i - 1) >> 1; i > 0 && items[up].rank > items[i].rank; up = (i - 1) >> 1) {
-      [items[up], items[i]] = [items[i], items[up]]
-      i = up
-    }
+/**
+ * The line of a leg along a found way. It begins and ends exactly in the two points and
+ * takes up the followed line at its next place, not at the foot of the point on it: the
+ * foot made a stub of up to 25 m straight across the road. Places of the line nearer to the
+ * foot than the point is far from the line are left out as well, or a point beside the
+ * line would join it at a right angle. So the leg never leaves the line by more than the
+ * point itself lies beside it.
+ */
+function drawnLine(network: Network, along: Layer | 'mix', from: LngLat, to: LngLat, way: Way): FoundLeg {
+  const { edges } = network, { start, end, via } = way
+  // The followed line from foot to foot, piece by piece, each as x, y, x, y… A place where two
+  // pieces meet comes twice. `node` is where a piece ends, and `edge` what it is a part of.
+  const pieces: Array<{ places: ArrayLike<number>; edge: number; node?: number }> = via
+    ? [
+      { places: toNode(network, start, via.first), edge: start.snap.edge, node: via.first },
+      ...via.steps.map(({ edge, forward }) => ({ places: forward ? edges[edge].points : reversed(edges[edge].points), edge, node: forward ? edges[edge].b : edges[edge].a })),
+      { places: reversed(toNode(network, end, via.last)), edge: end.snap.edge },
+    ]
+    : [{ places: between(network, start, end), edge: start.snap.edge }]
+  const followed: number[] = []
+  let turnDeg = 0
+  pieces.forEach(({ places, edge, node }, i) => {
+    for (let k = 0; k < places.length; k += 2) followed.push(places[k], places[k + 1])
+    // The same measure the search itself uses when it is told not to turn.
+    if (node !== undefined && isFork(network, along, edge, node, pieces[i + 1].edge)) turnDeg = Math.max(turnDeg, turnAt(network, reversed(followed), pieces[i + 1].places))
+  })
+  const count = followed.length / 2
+  // How far along the followed line each place is.
+  const alongM = [0]
+  for (let i = 1; i < count; i += 1) alongM.push(alongM[i - 1] + network.metres(followed[2 * i - 2], followed[2 * i - 1], followed[2 * i], followed[2 * i + 1]))
+  const lengthM = alongM[count - 1]
+  const points: LngLat[] = [from]
+  for (let i = 1; i < count - 1; i += 1) {
+    if (alongM[i] <= start.snap.gapM || lengthM - alongM[i] <= end.snap.gapM) continue
+    const place = toLngLat(followed[2 * i], followed[2 * i + 1]), last = points[points.length - 1]
+    if (place[0] !== last[0] || place[1] !== last[1]) points.push(place)
   }
-
-  pop() {
-    const { items } = this
-    const top = items[0], last = items.pop()
-    if (!items.length || !last) return top
-    items[0] = last
-    for (let i = 0; ;) {
-      let low = i
-      for (const down of [2 * i + 1, 2 * i + 2]) if (down < items.length && items[down].rank < items[low].rank) low = down
-      if (low === i) return top;
-      [items[low], items[i]] = [items[i], items[low]]
-      i = low
-    }
-  }
+  const last = points[points.length - 1]
+  if (points.length === 1 || last[0] !== to[0] || last[1] !== to[1]) points.push(to)
+  return { points, turnDeg, costM: way.costM }
 }

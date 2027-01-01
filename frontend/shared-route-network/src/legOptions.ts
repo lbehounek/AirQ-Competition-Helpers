@@ -1,18 +1,53 @@
-import { LAYERS, type Layer } from './classes.ts'
+import { LAYERS, MIX_PARTS, type Layer } from './classes.ts'
 import { combine } from './combine.ts'
+import { ON_LINE_M } from './nearLines.ts'
+import { comesBackAt } from './shape.ts'
 import { nearestOnLine } from './course/line.ts'
 import type { Line } from './course/types.ts'
 import { distanceM } from './distance.ts'
 import type { LngLat, Network } from './network.ts'
-import { routeAlong, straightLeg, type Leg } from './routeAlong.ts'
+import { findWay, straightLeg, type FoundLeg, type Leg } from './routeAlong.ts'
 
 /** One way to fly a leg. `detour` is its length against the straight line, 1 or more. */
 export interface LegOption extends Leg { along: Layer | 'mix' | 'straight'; lengthM: number; detour: number }
 
-/** Longer than this against the straight line is no longer a leg between the two points. */
-const MAX_DETOUR = 2.2
-/** At least this part of the leg has to follow something. */
-const MIN_FOLLOWED = 0.6
+/**
+ * Longer than this against the straight line is no longer a leg between the two points.
+ * Power lines 1.5: of the ways longer than that, 10 of 22 ran past an end or backwards for
+ * over a kilometre, of the shorter ones 5 of 88, and only 9 of 300 honest walks along one
+ * line were longer. Rivers and roads keep 2.2: a meander or a mountain road is often the
+ * only line there (63 of 300 honest railway walks and 9 road walks are above 1.5).
+ */
+const MAX_DETOUR: Record<Layer | 'mix', number> = { road: 2.2, lane: 2.2, rail: 2.2, water: 2.2, power: 1.5, mix: 2.2 }
+
+/**
+ * When a way turns back and is not offered. Measured on 300 honest walks along one line per
+ * layer and on 461 road legs of the audit (2027-01-01):
+ * - roads and lanes: a sharp turn is what a road does (hairpins of I/16, acute junctions), so
+ *   forks are not judged. Coming back within 40 m after 300 m of way refused 10 honest road
+ *   legs (hairpins, interchanges), after 1000 m none.
+ * - railways, rivers, power lines and combinations: a turn of more than 120 degrees at a fork
+ *   refused 5, 1 and 1 of the 300 walks, each time because the found way was not the walk.
+ */
+interface TurnLimits {
+  /** A change of heading by more than this many degrees at a fork is a turn back; null: forks are not looked at. */
+  readonly turnDeg: number | null
+  /** The way has come back when it is within CLOSE_M of a place it left more than this many metres of way earlier. */
+  readonly apartM: number
+}
+const TURN_BACK: Record<Layer | 'mix', TurnLimits> = {
+  road: { turnDeg: null, apartM: 1000 }, lane: { turnDeg: null, apartM: 1000 },
+  rail: { turnDeg: 120, apartM: 300 }, water: { turnDeg: 120, apartM: 300 }, power: { turnDeg: 120, apartM: 300 }, mix: { turnDeg: 120, apartM: 300 },
+}
+/** Two tracks of a railway, two carriageways, a line into a substation and the one out of it are nearer to each other than this. */
+const CLOSE_M = 40
+
+/** Whether a found way takes a fork with a sharper turn than its kind of line allows. */
+const turnsAtFork = (along: Layer | 'mix', { turnDeg }: FoundLeg): boolean => turnDeg > (TURN_BACK[along].turnDeg ?? Infinity)
+
+/** Whether a found way turns back: at a fork, or by coming back beside itself. */
+const turnsBack = (along: Layer | 'mix', found: FoundLeg): boolean =>
+  turnsAtFork(along, found) || comesBackAt(found.points, CLOSE_M, TURN_BACK[along].apartM) !== null
 
 /** Room around the leg for a combined way, which changes lines and goes around less. */
 const MIX_MARGIN_KM = 6
@@ -34,16 +69,29 @@ export function measureLeg(points: readonly LngLat[]): { points: readonly LngLat
 
 const optionOf = (along: LegOption['along'], leg: Leg): LegOption => ({ ...leg, ...measureLeg(leg.points), points: leg.points, along })
 
+/** Whether a place lies on a line a combined way can use, so that combining is worth the work. */
+const isOnMixLine = (networks: Partial<Record<Layer, Network>>, place: LngLat): boolean =>
+  MIX_PARTS.some(({ layer, kinds }) => {
+    const network = networks[layer]
+    return network?.nearest(place, ON_LINE_M, 24).some(({ edge }) => kinds.includes(network.edges[edge].kind)) ?? false
+  })
+
 /**
  * The way along one layer, or along a combination of them, from one point to the next. null
- * when nothing leads there, or only with a long detour or mostly beside the lines.
+ * when one of the points does not lie on such a line, when nothing leads from the one to
+ * the other, or only with a long detour or by turning back.
  */
 export function wayAlong(networks: Partial<Record<Layer, Network>>, along: Layer | 'mix', from: LngLat, to: LngLat): LegOption | null {
+  // Combining costs more than the search, and most points lie on nothing at all.
+  if (along === 'mix' && !(isOnMixLine(networks, from) && isOnMixLine(networks, to))) return null
   const network = along === 'mix' ? combine(networks, from, to, MIX_MARGIN_KM) : networks[along]
-  const leg = network && routeAlong(network, along, from, to)
-  if (!leg) return null
-  const option = optionOf(along, leg)
-  return option.detour <= MAX_DETOUR && 1 - option.gapM / option.lengthM >= MIN_FOLLOWED ? option : null
+  if (!network) return null
+  let found = findWay(network, along, from, to)
+  // The cheapest way turns back at a fork: often one that does not is only a little longer.
+  if (found && turnsAtFork(along, found)) found = findWay(network, along, from, to, { maxTurnDeg: TURN_BACK[along].turnDeg })
+  if (!found) return null
+  const option = optionOf(along, { points: found.points })
+  return option.detour <= MAX_DETOUR[along] && !turnsBack(along, found) ? option : null
 }
 
 /** How much of the length of `points`, from 0 to 1, lies farther than `BESIDE_M` from `line`. */
