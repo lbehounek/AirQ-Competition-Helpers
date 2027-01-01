@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { REPO_ROOT } from './hosting-config.mjs';
 
-for (const program of ['build_network', 'build_airfields']) {
+for (const program of ['build_network', 'build_airfields', 'build_outline']) {
   test(`the rules of ${program}.py`, () => {
     // -B: no __pycache__ in the repository.
     const { status, stderr, error } = spawnSync('python3', ['-B', join(REPO_ROOT, `scripts/route-network/test_${program}.py`)], { encoding: 'utf8' });

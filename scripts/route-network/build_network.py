@@ -113,8 +113,8 @@ def tile_of(point):
     return (point[0] // round(TILE * SCALE), point[1] // round(TILE * SCALE))
 
 
-def simplify(points):
-    """Douglas-Peucker with TOLERANCE_M; the two ends always stay."""
+def simplify(points, tolerance_m=TOLERANCE_M):
+    """Douglas-Peucker; the two ends always stay. `build_outline.py` uses it for the border, with a tolerance of its own."""
     if len(points) < 3:
         return points
     kx = 1.11319 * math.cos(math.radians(points[0][1] / SCALE))  # metres per unit
@@ -127,7 +127,7 @@ def simplify(points):
         ax, ay = points[first]
         dx, dy = (points[last][0] - ax) * kx, (points[last][1] - ay) * ky
         length = math.hypot(dx, dy)
-        worst, at = TOLERANCE_M, 0
+        worst, at = tolerance_m, 0
         for i in range(first + 1, last):
             x, y = (points[i][0] - ax) * kx, (points[i][1] - ay) * ky
             away = abs(dx * y - dy * x) / length if length else math.hypot(x, y)
