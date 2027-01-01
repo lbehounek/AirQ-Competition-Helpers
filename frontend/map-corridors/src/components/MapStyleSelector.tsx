@@ -21,8 +21,6 @@ import type { MapStyleDef, MapStyleId } from '../config/mapProviders'
  * Clicking the label toggles between the two categories (remembering the
  * provider you used last in each). A small dropdown arrow appears next to
  * each label when more than one provider is available for that category.
- *
- * Ported from `AirQ-Sports/frontend/shared/src/components/mapgl/MapStyleSelector.jsx`.
  */
 type Props = {
   mapStyle: MapStyleId
