@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
-import { findPrintMap, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
+import { chooseMapFiles, findPrintMap, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
 
 // MANUAL / REAL-DATA spec — the "Plasy Red" competition (18 June 2026).
 //
@@ -86,7 +86,7 @@ test.describe('Plasy Red — real competition photos', () => {
     await expect(page.locator('#root')).not.toBeEmpty();
 
     const started = Date.now();
-    await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...ALL_PHOTOS]);
+    await chooseMapFiles(page, [ROUTE_KML, ...ALL_PHOTOS]);
     await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
     const elapsedMs = Date.now() - started;
 
@@ -125,7 +125,7 @@ test.describe('Plasy Red — real competition photos', () => {
     await navigateToApp(page, 'map-corridors', compId);
 
     const input = page.locator('input[type="file"]');
-    await input.setInputFiles([ROUTE_KML, ...ALL_PHOTOS]);
+    await chooseMapFiles(page, [ROUTE_KML, ...ALL_PHOTOS]);
     await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
     await input.setInputFiles(ALL_PHOTOS);
@@ -159,7 +159,7 @@ test.describe('Plasy Red — real competition photos', () => {
     }, outPng);
 
     await navigateToApp(page, 'map-corridors', compId);
-    await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...TURNING, ...TRACK]);
+    await chooseMapFiles(page, [ROUTE_KML, ...TURNING, ...TRACK]);
     await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
     await (await findPrintMap(page)).click();
@@ -214,7 +214,7 @@ test.describe('Plasy Red — real competition photos', () => {
     await navigateToApp(page, 'map-corridors', compId);
     expect(page.url(), 'the sub-app must be told it is precision').toContain('discipline=precision');
 
-    await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...TRACK]);
+    await chooseMapFiles(page, [ROUTE_KML, ...TRACK]);
     await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
     // Precision is single-set, so the rally-only split selector must be absent.

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
-import { launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
+import { chooseMapFiles, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
 
 // Cross-app / set-split feature E2E in the real Electron build.
 //
@@ -43,7 +43,7 @@ test('loading a route surfaces the "Sheet 2 starts at" selector with the route t
   // Import the route + a photo through the app's hidden file input. The route
   // gives the TP options; the photo makes the right-side panel (which hosts the
   // selector) render.
-  await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, PHOTO_JPG]);
+  await chooseMapFiles(page, [ROUTE_KML, PHOTO_JPG]);
 
   // The selector (MUI select) renders as a combobox named "Sheet 2 starts at".
   const selector = page.getByRole('combobox', { name: 'Sheet 2 starts at' });

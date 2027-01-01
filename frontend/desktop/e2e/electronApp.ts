@@ -116,6 +116,17 @@ export async function closeApp(launched: LaunchedApp): Promise<void> {
 }
 
 /**
+ * Choose files for the map. The app takes none until the stored competition is open, and keeps
+ * the field disabled meanwhile. Nobody can click it then, but `setInputFiles` does not ask, and
+ * the files were lost on a slow computer (CI, 2027-01-01).
+ */
+export async function chooseMapFiles(page: Page, files: string | string[]): Promise<void> {
+  const field = page.locator('input[type="file"]');
+  await expect(field).toBeEnabled();
+  await field.setInputFiles(files);
+}
+
+/**
  * The button which prints the map, wherever it is now: in the row of tools, or under
  * "More" when the row has no room for it. The row measures itself, so the place depends
  * on the window and on how many base maps there are to choose from (a Mapbox token adds some).

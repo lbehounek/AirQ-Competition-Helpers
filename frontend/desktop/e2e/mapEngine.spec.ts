@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { SOFTWARE_WEBGL, findPrintMap, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
+import { chooseMapFiles, SOFTWARE_WEBGL, findPrintMap, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
 
 // The map library of the desktop build, in the real window (bug of 2026-12-29).
 //
@@ -92,9 +92,8 @@ test('a competition saved with a Mapbox style is shown and printed with Esri', a
   test.slow(); // two maps drawn by the processor
   const { app, page, userDataDir, pageErrors } = launched;
   await navigateToApp(page, 'map-corridors', COMPETITION);
-  await page.locator('input[type="file"]').setInputFiles(ROUTE_KML);
-  const print = page.getByRole('button', { name: 'Print Map' });
-  await expect(print).toBeVisible();
+  await chooseMapFiles(page, ROUTE_KML);
+  await expect(page.getByRole('button', { name: 'Edit course' })).toBeVisible();
   await navigateToApp(page, 'home');
 
   // As if it had been chosen on a computer that has a token.
@@ -103,8 +102,8 @@ test('a competition saved with a Mapbox style is shown and printed with Esri', a
   fs.writeFileSync(sessionFile, JSON.stringify({ ...session, mapStyleId: 'mapbox-satellite' }));
 
   await navigateToApp(page, 'map-corridors', COMPETITION);
-  await expect(print).toBeVisible();
   await expectTilesDrawn(page);
+  const print = await findPrintMap(page);
 
   // The print is a second map outside the screen, read back from its canvas. The
   // native save dialog cannot be clicked, so the main process answers it.
@@ -135,10 +134,9 @@ test('a competition saved with a Mapbox style is shown and printed with Esri', a
 test('a graphics card that gives up while the print is loading is reported at once', async () => {
   const { app, page, userDataDir, pageErrors } = launched;
   await navigateToApp(page, 'map-corridors', COMPETITION);
-  await page.locator('input[type="file"]').setInputFiles(ROUTE_KML);
-  const print = page.getByRole('button', { name: 'Print Map' });
-  await expect(print).toBeVisible();
+  await chooseMapFiles(page, ROUTE_KML);
   await expectTilesDrawn(page);
+  const print = await findPrintMap(page);
 
   // Take the context away from the print map as soon as it has a canvas, which is
   // long before its style and tiles are ready.
@@ -173,7 +171,7 @@ test('a graphics card that gives up while the print is loading is reported at on
 test('a saved token is announced, and after the reload the map uses Mapbox GL', async () => {
   const { app, page, pageErrors } = launched;
   await navigateToApp(page, 'map-corridors', COMPETITION);
-  await page.locator('input[type="file"]').setInputFiles(ROUTE_KML);
+  await chooseMapFiles(page, ROUTE_KML);
   await expect(page.locator('.maplibregl-map')).toBeVisible();
 
   // The way of the user: the Settings menu, the window it opens, Save.
