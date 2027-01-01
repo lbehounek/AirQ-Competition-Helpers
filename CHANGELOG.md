@@ -16,9 +16,11 @@ new desktop release.
 - **A leg goes along a road, farm track, railway, river or power line only when both its points
   lie on it.** The course no longer jumps from a point to a line up to 4 km away. When a point
   is off the line, the leg says so and offers to move it there, for example "Move both points to
-  the road (120 m and 40 m)"; the map shows the place first, and one Undo takes it back. Legs
-  drawn in an older version stay as they are and say how far they go straight. "Follow the map"
-  says how many points lie on no line.
+  the road (120 m and 40 m)"; the map shows the place first, and one Undo takes it back. Every
+  offered move has been tried, also on the next railway or power line when the nearest one leads
+  nowhere, and says when a neighbouring leg would lose its way. Legs drawn in an older version
+  stay as they are and say how far they go straight. "Follow the map" says how many points lie
+  on no line, and never makes a leg straight that already goes along something.
 - **Photo Placement is now called "Course and photos"** ("Trať a fotky" in Czech), because the
   course can be made there too. The start page says when the course is ready and when an
   unfinished one is waiting.
