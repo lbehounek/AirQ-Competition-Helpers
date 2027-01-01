@@ -713,7 +713,7 @@ function AppApi() {
   // Photos sent somewhere by buttons and keys, one or all the selected ones.
   const selection = usePhotoSelection(session, isPrecision);
   const placement = usePlacement({
-    session, isPrecision, moves: sessionHookResult, deletePhotos: deleteCandidates, selection,
+    session, isPrecision, moves: sessionHookResult, deletePhoto: removeCandidate, deletePhotos: deleteCandidates, selection,
   });
   const { isPicking } = selection.forPhotos;
 

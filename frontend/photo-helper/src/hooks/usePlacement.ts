@@ -30,6 +30,7 @@ interface PlacementInput {
   isPrecision: boolean;
   moves: PhotoMoves;
   /** Delete unplaced photos, as one step. */
+  deletePhoto: (photoId: string) => Promise<unknown>;
   deletePhotos: (photoIds: string[]) => Promise<unknown>;
   selection: ReturnType<typeof usePhotoSelection>;
 }
@@ -42,7 +43,7 @@ const refusalOf = ({ moved, left, already }: MoveOutcome, where: Refusal['where'
  * Where the user sends photos by buttons and keys, one or all the selected ones: what it
  * does, what the message says when it cannot be done, and what stays selected.
  */
-export function usePlacement({ session, isPrecision, moves, deletePhotos, selection }: PlacementInput) {
+export function usePlacement({ session, isPrecision, moves, deletePhoto, deletePhotos, selection }: PlacementInput) {
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const { ids } = selection.forPhotos;
 
@@ -92,7 +93,9 @@ export function usePlacement({ session, isPrecision, moves, deletePhotos, select
     /** Delete, also the others selected there. */
     delete: (photoId: string) => {
       keepFocusNear(photoId);
-      void deletePhotos(withSelected(photoId, inTray));
+      const photoIds = withSelected(photoId, inTray);
+      // Apart, because the message about more photos speaks of unused ones.
+      void (photoIds.length > 1 ? deletePhotos(photoIds) : deletePhoto(photoId));
     },
   };
 

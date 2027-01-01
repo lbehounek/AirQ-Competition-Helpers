@@ -193,6 +193,7 @@ describe('the keyboard goes on near the photo (2027-01-01: the focus fell to the
     tile('u').focus();
     fireEvent.keyDown(tile('u'), { key: 'Delete' });
     await focused('v');
+    expect(screen.getByTestId('undo-message')).toHaveTextContent('Fotka je smazaná.');
     press(under('v', cs.candidates.sendToTP));
     await focused('w');
     press(under('x', cs.candidates.delete));

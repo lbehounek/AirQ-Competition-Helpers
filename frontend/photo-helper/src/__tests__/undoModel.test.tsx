@@ -33,13 +33,14 @@ vi.mock('@airq/shared-storage', async () => ({
 }));
 vi.mock('../contexts/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
-const [, FROM, TO, STEPS] = (/^(\d+)-(\d+)x(\d+)$/.exec(process.env.UNDO_MODEL ?? '') ?? [0, 0, -1, 40]).map(Number);
+const [, FROM, TO, STEPS] = (/^(\d+)-(\d+)x(\d+)$/.exec(process.env.UNDO_MODEL ?? '') ?? [0, 0, -1, 45]).map(Number);
 /**
  * Without a range: 4 finds the photo lost by undo every time its fix is taken out, 29 the file
  * deleted too early most times (it takes two saves that overlap; its own test is in
- * `useCompetitionSystem.undo`). More seeds: `UNDO_MODEL=101-200x60`.
+ * `useCompetitionSystem.undo`). 102 finds the photo whose file the map deletes when the editor
+ * does not show that it could not save (2027-01-01). More seeds: `UNDO_MODEL=101-200x60`.
  */
-const SEEDS = FROM > 0 ? Array.from({ length: TO - FROM + 1 }, (_, i) => FROM + i) : [4, 8, 27, 29];
+const SEEDS = FROM > 0 ? Array.from({ length: TO - FROM + 1 }, (_, i) => FROM + i) : [4, 8, 27, 29, 102];
 
 beforeEach(() => { for (const how of ['log', 'warn', 'error'] as const) vi.spyOn(console, how).mockImplementation(() => {}); });
 afterEach(() => { openAllGates(); cleanup(); uninstallLocks(); vi.restoreAllMocks(); });

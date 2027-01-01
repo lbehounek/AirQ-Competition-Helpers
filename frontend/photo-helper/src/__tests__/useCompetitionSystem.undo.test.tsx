@@ -291,7 +291,7 @@ describe('moving photos by the buttons (2026-12-31)', () => {
       ];
     });
     expect(outcomes).toEqual([
-      { moved: 1, left: 1, already: 0 }, { moved: 0, left: 1, already: 0 }, { moved: 1, left: 0, already: 0 },
+      { moved: 1, left: 1, already: 0 }, { moved: 0, left: 1, already: 0 }, { moved: 1, left: 0, already: 0, leftIds: [] },
     ]);
     expect(onSheet(result)).toHaveLength(9);
     expect(result.current.history.undo).toMatchObject({ kind: 'toTurning', count: 1 });

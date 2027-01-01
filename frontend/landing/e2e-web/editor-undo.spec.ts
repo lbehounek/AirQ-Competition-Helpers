@@ -92,7 +92,7 @@ test('the keyboard stays among the unplaced photos (2027-01-01: it fell to the t
   await expect(tray).toHaveCount(2)
   await expect(tile(3)).toBeFocused()
 
-  await page.keyboard.press('Space')
+  await page.keyboard.press('Control+Space')
   await page.getByRole('button', { name: 'Zrušit výběr' }).first().press('Enter')
   await expect(tile(3)).toBeFocused()
 })
