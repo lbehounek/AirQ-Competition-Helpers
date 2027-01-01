@@ -317,29 +317,29 @@ ovládací prvek nezobrazují.
 Dvě tlačítka v liště promění to, co je na obrazovce, v podklad k rozdání. Na co v liště není
 místo, hlavně na telefonu, je pod tlačítkem **Více** na jejím konci:
 
-- **Tisk mapy** uloží celou trať s otočnými body, fotkami a pozemními značkami jako
+- **Tisk mapy** uloží celou trať s otočnými body, fotkami a pozemními znaky jako
   obrázek A4 v rozlišení 300 DPI. Nezáleží na tom, kterou část mapy máte zrovna
-  zobrazenou, fotka nebo značka daleko od trati ale může být mimo list. Výsledek je
+  zobrazenou, fotka nebo znak daleko od trati ale může být mimo list. Výsledek je
   vždy přesně A4 bez ohledu na nastavené měřítko zobrazení ve Windows. Drobný text
   v pravém dolním rohu uvádí zdroj vytištěné mapy (ESRI, Mapbox) a u tratě podél silnic či
   řek i OpenStreetMap. Mapa Mapy.com se netiskne, místo ní je v tisku mapa ESRI.
-- **Exportovat KML** zapíše trať, pozemní značky a špendlíky fotek do souboru `.kml`,
+- **Exportovat KML** zapíše trať, pozemní znaky a špendlíky fotek do souboru `.kml`,
   který otevřete v Google Earth. Tlačítko se objeví, jakmile je na mapě trať, fotka
-  nebo pozemní značka.
+  nebo pozemní znak.
 
-Co je v KML kromě fotek a pozemních značek, záleží na souboru trati:
+Co je v KML kromě fotek a pozemních znaků, záleží na souboru trati:
 
 | Trať načtená z | Co je v exportovaném KML |
 |----------------|--------------------------|
 | KML | Váš soubor s vlastními barvami, složkami a poznámkami. Změní se jen název dokumentu na název soutěže. Koridory se nepřidávají. |
 | GPX | Nový soubor s tratí, názvy jejích bodů a koridory tak, jak jsou na mapě. Zůstanou v něm, i když ho načtete a znovu exportujete. |
 | Nakreslená nebo upravená v aplikaci | Nový soubor s tratí, názvy bodů a koridory. Úseky bez koridoru jsou čárkované a po načtení bez koridoru zůstanou. |
-| Bez trati | Jen fotky a pozemní značky. |
+| Bez trati | Jen fotky a pozemní znaky. |
 
 **Exportované KML můžete znovu načíst jako trať.** Start, otočné body, cíl i koridory
-vyjdou stejně. Fotky a pozemní značky z něj se na mapu nenačtou a fotka s názvem `TP1`
+vyjdou stejně. Fotky a pozemní znaky z něj se na mapu nenačtou a fotka s názvem `TP1`
 se nikdy nepovažuje za otočný bod; aplikace napíše, kolik jich vynechala. Další export
-zapíše fotky a pozemní značky, které jsou v tu chvíli na mapě, a ty dřívější v souboru
+zapíše fotky a pozemní znaky, které jsou v tu chvíli na mapě, a ty dřívější v souboru
 nahradí. K předání soutěže i s fotkami proto KML nepoužívejte.
 
 **Obojí nese název každé fotky**, takže na pojmenování fotek záleží. Do mapy se

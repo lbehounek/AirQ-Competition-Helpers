@@ -163,7 +163,7 @@ and so do the buttons above it later.
 
 **Edit course** also opens a course from a KML or GPX. With the first change of a course from
 a file the app says that the export will no longer have its colours and notes. Before a change
-is used, the app lists what it will do: which photos and signs will be outside the corridor or at
+is used, the app lists what it will do: which photos and ground markers will be outside the corridor or at
 another point, where Sheet 2 will start, which photo names and sheet titles will no longer fit.
 Photos are listed by their labels, those without one by their leg. Rejected photos and photos of
 turning points are not counted. It also offers to rename photos after the new points.
@@ -171,7 +171,7 @@ turning points are not counted. It also offers to rename photos after the new po
 - **Photos stay where they are.** Nothing is deleted or moved.
 - Titles of the sheets in the editor are only reported; correct them there yourself.
 - Sheets and PDFs printed before the change are no longer valid, print them again.
-- **Show on the map** in the message after the change moves the map to the photos and signs that
+- **Show on the map** in the message after the change moves the map to the photos and ground markers that
   are now outside the corridor and highlights them in red. One you move, reject or delete is no
   longer highlighted.
 - **Restore previous course** works until you close the page.

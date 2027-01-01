@@ -123,8 +123,8 @@ new desktop release.
   In the drawing a click on airspace lists all of it at that place, and the choice of kinds
   lies over the list and never over the map.
 - **Change a course,** drawn or loaded from a KML or GPX. The app first lists what the change
-  will do: photos and signs outside the corridor or at another point, distances on the answer
-  sheet, the start of set 2, names of photos and sheet titles that will no longer fit. Photos are
+  will do: photos and ground markers outside the corridor or at another point, distances on the
+  answer sheet, the start of Sheet 2, names of photos and sheet titles that will no longer fit. Photos are
   named by their labels, and those without one by their leg. Photos stay where they
   are, and the previous course can be restored. Afterwards **Show on the map** highlights those
   outside the corridor until you move or reject them.
