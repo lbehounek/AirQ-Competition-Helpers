@@ -65,6 +65,17 @@ describe('the corridors of a drawing', () => {
     expect(shown.left).toHaveLength(whole.left.length - 1)
   })
 
+  // 2027-01-01: the legs without a gate were known by the name of their first point only.
+  it('leave out the gate of the searched leg also when two points have one name', () => {
+    const named = (drawing: CourseDrawing) => ({ ...drawing, points: drawing.points.map((point, i) => ({ ...point, name: ['SP', 'TP 1', 'TP 1', 'TP 2', 'FP'][i] })) })
+    const near: LngLat = [B[0] + 0.0005, B[1]], places = [A, B, near, D, FAR]
+    // The leg from the first TP 1 is too short for a gate; the one from the second is searched.
+    const settledOne = corridorPreview(named(through(places)), RALLY)!
+    expect(settledOne.gates).toHaveLength(3)
+    const open = corridorPreview(named(through(places, { 2: { along: 'road', state: 'searching', scenic: true } })), RALLY)!
+    expect(open.gates).toEqual([settledOne.gates[0], settledOne.gates[2]])
+  })
+
   it('need a course: two points have none', () => {
     expect(corridorPreview(through([A, B]), RALLY)).toBeNull()
   })
