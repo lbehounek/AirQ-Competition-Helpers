@@ -37,6 +37,12 @@ describe('the steps that put a leg onto lines', () => {
     expect(alongs(near([['lane', 30], ['road', 400], ['water', 200], ['power', 900]], [['lane', 30], ['road', 10], ['water', 100], ['power', 10]]))).toEqual(['water', 'road', 'lane', 'power'])
     expect(alongs(near([['lane', 30]], [['lane', 30]]))).toEqual(['lane'])
   })
+  // Seen on a picture of the screen on 2027-01-01: the river, 40 m away, stood before the road, and took the road of the leg before.
+  it('have those that take the way of a neighbouring leg at the end, and the lane still after the road', () => {
+    const drawing = through([A, B, C, D], { 0: { along: 'road' } })
+    const of = near([['water', 40], ['road', 3], ['lane', 30]], [['water', 100], ['road', 500], ['lane', 30]], [B, C])
+    expect(alongs(of, ['straight'], drawing, 1)).toEqual(['road', 'lane', 'water'])
+  })
   it('do not repeat what is offered, and what is on the line and still not offered is told apart', () => {
     const lines = linesAt(course, 0, near([['road', 3], ['rail', 3], ['water', 100]], [['road', 3], ['rail', 3], ['water', 3]]), ['straight', 'road'])
     expect([lines.moves.map(({ along }) => along), lines.noWay, lines.nothingAt]).toEqual([['water'], ['rail'], []])

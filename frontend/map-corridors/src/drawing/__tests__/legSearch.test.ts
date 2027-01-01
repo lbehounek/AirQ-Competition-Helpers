@@ -203,6 +203,23 @@ describe('the work for an open drawing', () => {
     expect(asked[1].signal.aborted).toBe(true)
     expect(searcher.close).toHaveBeenCalled()
   })
+  it('tries one way as well, asks for nothing twice, and has it ready for the leg that then goes along it', async () => {
+    const network = smallNetwork(), searcher = createLegSearcher(network.read), way = vi.spyOn(searcher, 'way')
+    const store = createDrawingStore(through([A, B, C])), worker = createLegWorker(store, searcher)
+    worker.start()
+    worker.want([{ ...LEG, along: 'water' }, { ...LEG, along: 'rail' }])
+    expect(worker.way(LEG, 'water')).toBeUndefined()
+    await vi.waitFor(() => expect(worker.way(LEG, 'rail')).toBeNull())
+    expect(worker.way(LEG, 'water')).toMatchObject({ along: 'water' })
+    store.settle((drawing) => ({ ...drawing, legs: drawing.legs.map((one, i) => (i === 0 ? { along: 'water', state: 'searching', scenic: true, line: [A, B] } : one)) }))
+    await vi.waitFor(() => expect(store.get().present.legs[0]).toMatchObject({ along: 'water', state: 'done' }))
+    expect(way).toHaveBeenCalledTimes(2)
+    // All the ways at once say it too, but not that there is no combination: one that is nothing new is left out of them.
+    worker.want([LEG])
+    await worker.whenFound([LEG])
+    expect([worker.way(LEG, 'road'), worker.way(LEG, 'mix')]).toEqual([null, undefined])
+    worker.stop()
+  })
   it('lets go of a search whose point has moved', async () => {
     const water = { along: 'water', state: 'searching', scenic: true } as const
     const store = createDrawingStore(through([A, B, C], { 0: water })), { asked, searcher } = endless()

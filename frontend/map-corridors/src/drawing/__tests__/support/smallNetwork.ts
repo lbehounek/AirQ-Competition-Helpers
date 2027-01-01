@@ -15,7 +15,10 @@ const LINES: Partial<Record<Layer, LngLat[]>> = { water: RIVER, road: ROAD }
 /** The bends of the river between A and B, to be found in a leg that follows it. */
 export const RIVER_BEND = RIVER[1]
 
-const tileOf = (line: LngLat[]) => encodeTile([{ kind: 0, points: Int32Array.from(line.flat().map((degrees) => Math.round(degrees * 1e5))) }])
+/** One line, or several that do not meet. */
+type Lines = LngLat[] | LngLat[][]
+const isOne = (lines: Lines): lines is LngLat[] => typeof lines[0][0] === 'number'
+const tileOf = (lines: Lines) => encodeTile((isOne(lines) ? [lines] : lines).map((line) => ({ kind: 0, points: Int32Array.from(line.flat().map((degrees) => Math.round(degrees * 1e5))) })))
 const buffer = (content: Uint8Array | string) => new Uint8Array(typeof content === 'string' ? new TextEncoder().encode(content) : content).buffer as ArrayBuffer
 
 const indexOf = (layers: readonly string[]) => ({
@@ -42,7 +45,7 @@ export const AIRFIELDS: AirfieldsFile = {
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Map data in memory, which a test can break or hold back. `more` has other lines in it than the river and the road. */
-export function smallNetwork(more: Partial<Record<Layer, LngLat[]>> = {}) {
+export function smallNetwork(more: Partial<Record<Layer, Lines>> = {}) {
   const lines = { ...LINES, ...more }
   const files: Record<string, Uint8Array | string> = {
     'index.json': JSON.stringify(indexOf(Object.keys(lines))),

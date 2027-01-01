@@ -6,7 +6,7 @@ import {
   distanceM, LAYERS, movePoint, NEAR_M, ON_LINE_M, pointNames, startsScenic,
   type CourseDrawing, type DrawnLeg, type Followed, type Layer, type LngLat, type NearLine,
 } from '@airq/shared-route-network'
-import type { LegNear } from './legSearcher'
+import type { LegEnds, LegNear } from './legSearcher'
 
 /** An end of a leg. */
 export type End = keyof LegNear
@@ -91,11 +91,20 @@ export function moveFor(drawing: CourseDrawing, leg: number, near: LegNear, alon
   return { ...move, loses: losesBy(drawing, leg, move) }
 }
 
+/** Between which places the leg would go after a step. */
+export function endsAfter(drawing: CourseDrawing, move: LineMove): LegEnds {
+  const leg = drawing.points.findIndex(({ id }) => id === move.leg), { line } = moveOnto(drawing, move).legs[leg]
+  return { from: line[0], to: line[line.length - 1] }
+}
+
 const lengthOf = ({ points }: LineMove) => points.reduce((sum, point) => sum + point.distanceM, 0)
 
 /** What can be said and done about the lines near a leg. */
 export interface LegLines {
-  /** The steps that would give the leg another way: the shortest first, but a lane never before a road. */
+  /**
+   * The steps that would give the leg another way: the shortest first, after them those that take
+   * the way of a neighbouring leg, and a lane never before a road.
+   */
   readonly moves: readonly LineMove[]
   /** What both ends lie on and the search found no way along. */
   readonly noWay: readonly Layer[]
@@ -107,9 +116,11 @@ export interface LegLines {
 export function linesAt(drawing: CourseDrawing, leg: number, near: LegNear, offered: readonly DrawnLeg['along'][]): LegLines {
   const others = LAYERS.filter((along) => !offered.includes(along))
   const moves = others.flatMap((along) => moveFor(drawing, leg, near, along) ?? [])
+  /** A step that costs a neighbour its way is never the one to take without thinking, so no length brings it first. */
+  const cost = (move: LineMove) => lengthOf(move) + (move.loses.length ? 1e6 : 0)
   const road = moves.find(({ along }) => along === 'road')
   // A lane is nearly always nearer, and hardly ever what was meant.
-  const rank = (move: LineMove) => (move.along === 'lane' && road ? Math.max(lengthOf(move), lengthOf(road) + 1) : lengthOf(move))
+  const rank = (move: LineMove) => (move.along === 'lane' && road ? Math.max(cost(move), cost(road) + 1) : cost(move))
   return {
     moves: moves.sort((a, b) => rank(a) - rank(b)),
     noWay: others.filter((along) => !endsOff(near, along).length),

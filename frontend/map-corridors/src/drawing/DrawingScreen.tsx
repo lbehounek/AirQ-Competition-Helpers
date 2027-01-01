@@ -30,7 +30,8 @@ import { BESIDE, FINGER_BUTTONS, NARROW_PX, ROOM } from './layout'
 import type { LegEnds, LegNear } from './legSearcher'
 import { speedOf } from './legNumbers'
 import type { LinesView } from './LineMoves'
-import { jumpsOf, linesAt, moveFor, moveOnto, type LineMove } from './ontoLine'
+import type { Wanted } from './legWorker'
+import { endsAfter, jumpsOf, linesAt, moveFor, moveOnto, type LineMove } from './ontoLine'
 import { RulesDialog } from './RulesDialog'
 import { changeBy, pointsOff, suggestedWays, withSuggestion, type SuggestedWay } from './suggestion'
 import { useTexts } from './texts'
@@ -145,26 +146,31 @@ export default function DrawingScreen({
 
   // ---- The ways of the selected leg, and of all legs while a course is being suggested
   const active = leg ? endsOf(drawing, selectedLeg) : null
-  // Why a leg is lost is not stored with it, so for a drawing that is opened again it is looked up, last of all.
-  const unexplained = drawing.legs.flatMap((one, i) => (one.state === 'lost' && one.along !== 'own' && !worker.near(endsOf(drawing, i), one.along) ? [endsOf(drawing, i)] : []))
-  const wantedKey = JSON.stringify([...(active ? [active] : []), ...(suggesting?.legs ?? []), ...unexplained])
-  useEffect(() => { worker.want(JSON.parse(wantedKey) as LegEnds[]) }, [worker, wantedKey])
   const found = active ? worker.offers(active) : undefined
   const offers = offersOf(drawing, selectedLeg, initial, found?.options)
   const hinted = hint && !hint.isMove && hint.leg === selected?.id ? offers.find(({ along }) => along === hint.along) ?? null : null
   const hasOnlyStraight = offers.length === 1 && active !== null && (isAbroad(active.from) || isAbroad(active.to))
   const near = found?.hasData && active && !isAbroad(active.from) && !isAbroad(active.to) ? found.near : null
   const nowLeg = drawing.legs[selectedLeg]
-  const lines: LinesView | null = near && nowLeg ? {
-    ...linesAt(drawing, selectedLeg, near, offers.map(({ along }) => along)),
-    jumps: jumpsOf(nowLeg, near),
-    own: nowLeg.along === 'straight' || nowLeg.along === 'own' ? null : moveFor(drawing, selectedLeg, near, nowLeg.along),
-  } : null
+  const nearby = near && nowLeg ? linesAt(drawing, selectedLeg, near, offers.map(({ along }) => along)) : null
+  const ownMove = near && nowLeg && nowLeg.along !== 'straight' && nowLeg.along !== 'own' ? moveFor(drawing, selectedLeg, near, nowLeg.along) : null
+  // Two points can lie near two power lines that never meet. A step that only loses the leg its
+  // way must not be offered, so first it is tried where each of them leads.
+  const steps = [...(ownMove ? [ownMove] : []), ...(nearby?.moves ?? [])].map((move): Wanted => ({ ...endsAfter(drawing, move), along: move.along }))
+  const leads = ({ along }: LineMove) => { const step = steps.find((one) => one.along === along); return step !== undefined && Boolean(worker.way(step, along)) }
+  const isTrying = steps.some((step) => worker.way(step, step.along!) === undefined && !worker.hasFailed(step))
+  const lines: LinesView | null = near && nowLeg && nearby && !isTrying
+    ? { ...nearby, moves: nearby.moves.filter(leads), jumps: jumpsOf(nowLeg, near), own: ownMove && leads(ownMove) ? ownMove : null }
+    : null
+  // Why a leg is lost is not stored with it, so for a drawing that is opened again it is looked up, last of all.
+  const unexplained = drawing.legs.flatMap((one, i) => (one.state === 'lost' && one.along !== 'own' && !worker.near(endsOf(drawing, i), one.along) ? [endsOf(drawing, i)] : []))
+  const wantedKey = JSON.stringify([...(active ? [active] : []), ...steps, ...(suggesting?.legs ?? []), ...unexplained])
+  useEffect(() => { worker.want(JSON.parse(wantedKey) as Wanted[]) }, [worker, wantedKey])
   const hintedMove = (hint?.isMove && hint.leg === selected?.id && lines
     && [...(lines.own ? [lines.own] : []), ...lines.moves].find(({ along }) => along === hint.along)) || null
   const offersView: OffersView = {
     offers, lines,
-    state: found ? (found.hasData && !hasOnlyStraight ? 'known' : 'abroad') : active && worker.hasFailed(active) ? 'failed' : 'searching',
+    state: isTrying ? 'searching' : found ? (found.hasData && !hasOnlyStraight ? 'known' : 'abroad') : active && worker.hasFailed(active) ? 'failed' : 'searching',
   }
 
   /** Always of the drawing as it is now: the user may go on drawing before the answer. */
@@ -352,7 +358,7 @@ export default function DrawingScreen({
     const ways = suggestedWays(drawing, known, kept), { present } = store.get(), found = changeBy(present, ways)
     if (!found) {
       const off = pointsOff(present, known, isAbroad), why = off.count ? t('suggest.off', { points: count('off', off.count) }) : t('suggest.rule')
-      return tellUser('info', [t('suggest.same'), why, ...(kept.some(Boolean) ? [t('suggest.kept')] : [])].join(' '), { legToShow: off.leg })
+      return tellUser('info', [t('suggest.same'), why, ...(kept.some(Boolean) && !off.count ? [t('suggest.kept')] : [])].join(' '), { legToShow: off.leg })
     }
     setSuggested(ways)
     map.current?.show(found.legs.flatMap(({ line }) => line))

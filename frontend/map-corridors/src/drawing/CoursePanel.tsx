@@ -308,7 +308,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
             {note && (
               <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
                 <Line icon={<InfoOutlinedIcon />} color="info.dark">{note.text}</Line>
-                {note.canTakeBack && <Button size="small" startIcon={<UndoIcon />} title="Ctrl+Z" onClick={props.onUndo}>{t('bar.undo')}</Button>}
+                {note.canTakeBack && <Button size="small" startIcon={<UndoIcon />} title="Ctrl+Z" onClick={props.onUndo} sx={{ px: 1.25, minWidth: 0 }}>{t('bar.undo')}</Button>}
               </Stack>
             )}
             {offers.lines && leg.along !== 'straight' && leg.along !== 'own' && (

@@ -34,7 +34,7 @@ describe('a leg whose points lie on nothing', () => {
     const { latest, onDraft } = openDrawing({ initial: through([WEST, EAST, C]) })
     open('SP → TP 1')
     const both = await offered(/^Posunout oba body na řeku/)
-    expect(both).toHaveTextContent(/^Posunout oba body na řeku \(200\sm a 100\sm\)$/)
+    expect(both).toHaveTextContent(/^Posunout oba body na řeku \(200\sm\sa\s100\sm\)$/)
     expect(leg('SP → TP 1')).toHaveTextContent('SP ani TP 1 neleží na řece')
     expect(screen.queryByRole('button', { name: /^Řeka/ })).toBeNull()
     // Nothing moves by itself.
@@ -112,6 +112,15 @@ describe('a leg whose points lie on nothing', () => {
     expect(moves('SP → TP 1')).toHaveLength(2)
   })
 
+  it('shows a third one as well, because a button hiding only that is as high', async () => {
+    const network = smallNetwork({ water: [north(A, 100), north(B, 100)], road: [north(A, 300), north(B, 300)], rail: [north(A, 500), north(B, 500)] })
+    openDrawing({ initial: through([A, B, C]) }, network)
+    open('SP → TP 1')
+    await offered(/^Posunout oba body na silnici/)
+    expect(moves('SP → TP 1')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: /^Další možnosti/ })).toBeNull()
+  })
+
   it('keeps them all behind a button when it can go along something already', async () => {
     const network = smallNetwork({ rail: [north(A, 400), north(B, 400)] })
     openDrawing({ initial: through([A, B, C]) }, network)
@@ -119,7 +128,7 @@ describe('a leg whose points lie on nothing', () => {
     await offered(/^Řeka/)
     expect(moves('SP → TP 1')).toEqual([])
     expect(leg('SP → TP 1')).not.toHaveTextContent('neleží')
-    press('Jiné cesty po posunutí bodu (1)')
+    fireEvent.click(await offered(/^Jiné cesty po posunutí bodu \(1\)$/))
     expect(moves('SP → TP 1')).toEqual([expect.stringMatching(/^Posunout oba body na železnici/)])
   })
 
@@ -133,6 +142,17 @@ describe('a leg whose points lie on nothing', () => {
     openDrawing({ initial: through([A, C, D]) }, smallNetwork({ road: ROAD_APART }))
     open('SP → TP 1')
     expect(await screen.findByText('Do 1 km od obou bodů není nic společného, podél čeho by úsek mohl vést.')).toBeVisible()
+  })
+
+  // Seen on a picture of the screen on 2027-01-01: the button put both points on power lines that
+  // never meet, so the leg lost its way and the points had moved for nothing.
+  it('offers no step to lines that do not lead from one point to the other', async () => {
+    const network = smallNetwork({ water: [D, north(D, 50)], road: [north(A, 300), north(B, 300)], rail: [[north(A, 100), north(A, 2000)], [north(B, 100), north(B, 2000)]] })
+    openDrawing({ initial: through([A, B, C]) }, network)
+    open('SP → TP 1')
+    await offered(/^Posunout oba body na silnici/)
+    expect(moves('SP → TP 1')).toHaveLength(1)
+    expect(leg('SP → TP 1')).not.toHaveTextContent('železnici')
   })
 
   // The search also refuses a way that is much too long, so "no railway joins them" would be more than is known.
@@ -199,9 +219,9 @@ describe('a leg of an older version that begins off its line', () => {
 
   it('stays as it is and says how far it goes straight', async () => {
     const { onDraft } = openDrawing({ initial: through([START, B, C], { 0: old }) })
-    expect(screen.queryByText(/ten kus vede rovně/)).toBeNull()
+    expect(screen.queryByText(/teprve potom podél/)).toBeNull()
     open('SP → TP 1')
-    expect(await screen.findByText(/^Úsek začíná 600\sm od řeky, ten kus vede rovně\.$/)).toBeVisible()
+    expect(await screen.findByText(/^Prvních 600\sm vede úsek rovně, teprve potom podél řeky\.$/)).toBeVisible()
     expect(button(/^Řeka/)).toHaveAttribute('aria-pressed', 'true')
     expect(rows()[1]).toMatch(/^SP → TP 1Řeka/)
     expect(onDraft).not.toHaveBeenCalled()
@@ -213,7 +233,7 @@ describe('a leg of an older version that begins off its line', () => {
     fireEvent.click(await offered(/^Posunout SP na řeku \(\d+\sm\)$/))
     await waitFor(() => expect(latest().legs[0]).toMatchObject({ along: 'water', state: 'done', scenic: false }))
     expect(distanceM([latest().legs[0].line[0], START])).toBeLessThan(600)
-    expect(screen.queryByText(/ten kus vede rovně/)).toBeNull()
+    expect(screen.queryByText(/teprve potom podél/)).toBeNull()
   })
   it('can be made straight', async () => {
     const { latest } = openDrawing({ initial: through([START, B, C], { 0: old }) })
@@ -228,13 +248,14 @@ describe('"Vést podél mapy" with points on nothing', () => {
   it('moves none of them, says how many there are, and leads to the first leg where they can be moved', async () => {
     const { onDraft } = openDrawing({ initial: through([D, WEST, EAST]) })
     press(SUGGEST)
-    const message = await screen.findByText(/^Nic vhodného jsem nenašel, trať zůstala stejná\. 3 body neleží na silnici, železnici, řece ani vedení, úseky odtud proto mohou vést jen rovně\. Body posunete u vybraného úseku\./)
+    const message = await screen.findByText(/^Nic vhodného jsem nenašel, trať zůstala stejná\. 3 body neleží na silnici, železnici, řece ani vedení, úseky odtud proto vedou jen rovně\. Body posunete u vybraného úseku\./)
     expect(message).toBeVisible()
     press('Ukázat úsek TP 1 → FP')
     expect(row('TP 1 → FP')).toHaveAttribute('aria-expanded', 'true')
     expect(row('TP 1 → FP')).toHaveFocus()
     expect(screen.queryByText(/^Nic vhodného/)).toBeNull()
-    expect(moves('TP 1 → FP')).toEqual([expect.stringMatching(/^Posunout oba body na řeku/)])
+    await offered(/^Posunout oba body na řeku/)
+    expect(moves('TP 1 → FP')).toHaveLength(1)
     expect(onDraft).not.toHaveBeenCalled()
   })
   it('says the rule when every point lies on something, only not on the same', async () => {
@@ -269,7 +290,7 @@ describe('from an empty map', () => {
     localStorage.setItem('app-locale', 'en')
     openDrawing({ initial: through([WEST, EAST, C]) })
     open('SP → TP 1')
-    fireEvent.click(await offered(/^Move both points to the river \(200\sm and 100\sm\)$/))
+    fireEvent.click(await offered(/^Move both points to the river \(200\sm\sand\s100\sm\)$/))
     expect(said()).toMatch(/^SP moved 200\sm and TP 1 100\sm to the river\.$/)
   })
 })

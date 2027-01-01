@@ -15,7 +15,10 @@ import type { LegJumps, LegLines, LineMove } from './ontoLine'
 import { useTexts } from './texts'
 import { jumpText, lossText, moveText, noWayText, offText, type LegNames } from './wording'
 
-/** So many steps are seen at once under a leg that can only go straight. With their reasons they are as high as the leg itself. */
+/**
+ * So many steps are seen at once under a leg that can only go straight. With their reasons they
+ * are as high as the leg itself. One more is shown as well: the button hiding it is as high.
+ */
 const SEEN = 2
 
 /** What the panel knows about the lines near the selected leg. */
@@ -76,7 +79,7 @@ export function LineMoves({ leg, names, lines: { moves, noWay, nothingAt, own },
   // What the leg was to go along comes first, and why it does not is written above already.
   const lostAlong = leg.state === 'lost' ? leg.along : null
   const first = lostAlong && own ? [own] : [], all = [...first, ...moves.filter(({ along }) => along !== lostAlong)]
-  const seen = isOpen ? all : all.slice(0, hasWay ? first.length : SEEN), hidden = all.length - seen.length
+  const seen = isOpen ? all : all.slice(0, hasWay ? first.length : all.length === SEEN + 1 ? all.length : SEEN), hidden = all.length - seen.length
   const without = noWay.filter((along) => along !== lostAlong && (along !== 'lane' || (!hasWay && noWay.length === 1)))
   return (
     <>
@@ -92,7 +95,7 @@ export function LineMoves({ leg, names, lines: { moves, noWay, nothingAt, own },
         )
       })}
       {(hidden > 0 || isOpen) && (
-        <Button size="small" startIcon={isOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+        <Button size="small" startIcon={isOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} sx={{ px: 1.25, minWidth: 0 }}>
           {isOpen ? t('move.less') : t(hasWay || !seen.length ? 'move.elsewhere' : 'move.more', { count: hidden })}
         </Button>
       )}
@@ -111,7 +114,7 @@ export function JumpNotice({ along, lines: { jumps, own }, onMove, onHintMove, o
       <Line icon={<WrongLocationIcon />} color="warning.dark">{jumpText(jumps, along, texts)}</Line>
       <Stack spacing={0.75} sx={{ alignItems: 'flex-start' }}>
         {own && <MoveButton move={own} onMove={onMove} onHintMove={onHintMove} />}
-        <Button size="small" startIcon={<HorizontalRuleIcon />} onClick={onStraight}>{texts.t('leg.allStraight')}</Button>
+        <Button size="small" startIcon={<HorizontalRuleIcon />} onClick={onStraight} sx={{ px: 1.25 }}>{texts.t('leg.allStraight')}</Button>
       </Stack>
     </Box>
   )
