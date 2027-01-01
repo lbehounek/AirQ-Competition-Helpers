@@ -95,7 +95,7 @@ describe('the start page', { timeout: 60_000 }, () => {
       await act(async () => {})
       expect(container.querySelector('h1')?.textContent).toBe(NAME)
     })
-    await click(/^Precision$/)
+    await click(/^Přesné létání$/)
     expect(await reported('discipline_changed')).toEqual({ discipline: 'precision' })
     expect(JSON.stringify(send.mock.calls)).not.toMatch(/Tajná|comp-/)
   })
