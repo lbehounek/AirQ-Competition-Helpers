@@ -1,0 +1,55 @@
+// 2026-12-31: on a phone the list and the photos without GPS were two windows over a small map.
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
+import { PhotoListPanel } from '../components/PhotoListPanel'
+import { PhotoSheet } from '../components/PhotoSheet'
+import { useSheet } from '../components/sheet/useSheet'
+import { I18nProvider } from '../contexts/I18nContext'
+
+const markers = [{ id: 'm1', lng: 15, lat: 49, name: 'kostel1.jpg', photoId: 'm1' }] as unknown as PhotoMarker[]
+const waiting = (...names: string[]) => names.map((filename) => ({ photoId: filename, filename })) as unknown as NoGpsPhoto[]
+
+function Phone({ noGps, onPlace }: { noGps: NoGpsPhoto[]; onPlace: (id: string) => void }) {
+  const sheet = useSheet()
+  return (
+    <I18nProvider>
+      <PhotoSheet sheet={sheet} total={markers.length + noGps.length} noGps={noGps.length}>
+        <PhotoListPanel
+          markers={markers} noGpsPhotos={noGps} storage={null} photosDir={null} isInSheet isOpen={!sheet.isFolded}
+          onMarkerClick={() => {}} onPhotoDelete={() => {}} onPhotoRename={() => {}} onNoGpsPhotoClick={onPlace}
+        />
+      </PhotoSheet>
+    </I18nProvider>
+  )
+}
+const handle = () => screen.getByTestId('sheet-handle')
+
+beforeEach(() => { localStorage.clear(); localStorage.setItem('app-locale', 'cz') })
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+describe('the photo list of a phone', () => {
+  it('folded is one line with the photos and those without a place', () => {
+    render(<Phone noGps={waiting('bez1.jpg', 'bez2.jpg')} onPlace={() => {}} />)
+    expect(handle()).toHaveTextContent('Fotky 32 bez GPS')
+    expect(handle()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('kostel1.jpg')).toBeNull()
+  })
+
+  it('has the photos without GPS first, and a tap on one starts placing it', () => {
+    const onPlace = vi.fn()
+    render(<Phone noGps={waiting('bez1.jpg')} onPlace={onPlace} />)
+    fireEvent.click(handle())
+    expect(handle()).toHaveAttribute('aria-expanded', 'true')
+    const before = screen.getByText('bez1.jpg').compareDocumentPosition(screen.getByText('kostel1.jpg'))
+    expect(before & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(screen.getByText('bez1.jpg'))
+    expect(onPlace).toHaveBeenCalledWith('bez1.jpg')
+  })
+
+  it('says nothing about GPS when all photos are on the map', () => {
+    render(<Phone noGps={[]} onPlace={() => {}} />)
+    expect(handle()).toHaveTextContent(/^Fotky 1$/)
+  })
+})

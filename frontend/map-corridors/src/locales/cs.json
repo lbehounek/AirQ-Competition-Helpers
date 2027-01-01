@@ -18,7 +18,7 @@
       "nogps": {
         "title": "Fotky bez GPS",
         "body": "Přetáhněte je na místo, kde vznikly. Fotka, která není na mapě, se do Foto editoru nepřenese.",
-        "bodyTouch": "Klepněte na fotku a umístěte ji na mapu. Fotka, která není na mapě, se do Foto editoru nepřenese."
+        "bodyTouch": "Klepněte na fotku (na telefonu ji najdete v seznamu dole) a umístěte ji na mapu. Fotka, která není na mapě, se do Foto editoru nepřenese."
       },
       "keyboard": {
         "title": "Mapu ovládá i klávesnice",
@@ -201,7 +201,14 @@
     "renamePlaceholder": "např. TP1",
     "renameSaveAria": "Uložit název",
     "rename": "Přejmenovat",
-    "renameSave": "Uložit"
+    "renameSave": "Uložit",
+    "sheet": {
+      "summary": "Rozbalit seznam fotek",
+      "half": "Zvětšit seznam fotek",
+      "full": "Složit seznam fotek",
+      "photos": "Fotky {{count}}",
+      "noGps": "{{count}} bez GPS"
+    }
   },
   "groundPopup": {
     "type": "Typ znaku"

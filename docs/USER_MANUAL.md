@@ -213,8 +213,9 @@ type — no mode toggle):
 - Photos **without GPS** collect in a **"No GPS" tray** at the edge of the map.
   Drag each onto its real location to place it (or click its row in the list to drop a
   provisional pin you then move).
-  **On a phone or tablet** tap the photo, move the map under the cross and choose **Place
-  here**. A photo place and a ground marker from the bar above the map are placed the same way
+  **On a phone or tablet** tap the photo (on an upright phone they are the first in the photo
+  list at the bottom), move the map under the cross and choose **Place here**. A photo place and
+  a ground marker from the bar above the map are placed the same way
   (on a phone they are under **More**).
 
 Re-importing the same file is skipped automatically (content-hash dedup), so you
@@ -249,6 +250,11 @@ changes made in it are already saved.
   label is only released.
 
 ### 3.4 The right-side photo list
+
+On an upright phone the list is a line at the bottom that says how many photos there are and how
+many have no GPS. Pull it up or tap it: it opens over half of the screen, and the second time over
+nearly all of it. When you open a photo from it, it folds, and **Back to the list** puts it back
+where it was.
 
 Photos are grouped by decision: **Turning points – selected**, **Track photos –
 selected**, **Neutral**, **Rejected**, **No GPS**. You can:

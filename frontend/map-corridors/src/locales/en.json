@@ -18,7 +18,7 @@
       "nogps": {
         "title": "Photos without GPS",
         "body": "Drag them to where they were taken. A photo that is not on the map does not go to the Photo Editor.",
-        "bodyTouch": "Tap a photo and place it on the map. A photo that is not on the map does not go to the Photo Editor."
+        "bodyTouch": "Tap a photo (on a phone it is in the list at the bottom) and place it on the map. A photo that is not on the map does not go to the Photo Editor."
       },
       "keyboard": {
         "title": "The keyboard moves the map, too",
@@ -199,7 +199,14 @@
     "renamePlaceholder": "e.g. TP1",
     "renameSaveAria": "Save name",
     "rename": "Rename",
-    "renameSave": "Save"
+    "renameSave": "Save",
+    "sheet": {
+      "summary": "Open the photo list",
+      "half": "Make the list larger",
+      "full": "Fold the list",
+      "photos": "Photos {{count}}",
+      "noGps": "{{count}} without GPS"
+    }
   },
   "groundPopup": {
     "type": "Marker type"

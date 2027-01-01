@@ -2,8 +2,8 @@ import { useMediaQuery } from '@mui/material'
 
 /** A phone: narrow, or held sideways and so very low. A low window of a computer has the same lack of room. */
 const SMALL_QUERY = '(max-width: 599.95px), (max-height: 500px)'
-/** A phone held sideways: low, with room for something beside the map. */
-const LOW_QUERY = '(min-width: 600px) and (max-height: 500px)'
+/** A phone held sideways: low, with room for something beside the map. From the same width as in the drawing (drawing/layout.ts). */
+const LOW_QUERY = '(min-width: 560px) and (max-height: 500px)'
 /** So low that windows over the map leave little of it: a small phone, one held sideways, a low browser. */
 const SHORT_QUERY = '(max-height: 620px)'
 /** The main pointer is a finger. */

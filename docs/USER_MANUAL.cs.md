@@ -203,7 +203,8 @@ souboru — žádné přepínání režimu):
 - Fotky **bez GPS** se shromáždí v zásobníku **„Bez GPS"** u okraje mapy.
   Každou přetáhněte na její skutečné místo (nebo kliknutím na řádek v seznamu vpravo
   umístěte předběžný špendlík, který pak posunete).
-  **Na telefonu nebo tabletu** na fotku klepněte, posuňte mapu pod kříž a dejte
+  **Na telefonu nebo tabletu** na fotku klepněte (na telefonu na výšku jsou první v seznamu fotek
+  dole), posuňte mapu pod kříž a dejte
   **Umístit sem**. Stejně se tam umisťuje místo fotky a znak z lišty nad mapou
   (na telefonu jsou pod tlačítkem **Více**).
 
@@ -239,6 +240,10 @@ jsou už uložené.
   uvolní.
 
 ### 3.4 Seznam fotek vpravo
+
+Na telefonu na výšku je seznam lišta dole, která říká, kolik je fotek a kolik z nich je bez GPS.
+Táhněte ji nahoru nebo na ni klepněte: otevře se do poloviny obrazovky, podruhé skoro celý.
+Když z něj otevřete fotku, sám se složí a **Zpět na seznam** ho vrátí tam, kde byl.
 
 Fotky jsou seskupené podle rozhodnutí: **Otočné body – vybrané**,
 **Traťové foto – vybrané**, **Neutrální**, **Odmítnuté**, **Bez GPS**. Můžete:

@@ -589,6 +589,8 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
         ? [marker.lng, marker.lat]
         : [marker.capturedAt?.lng ?? marker.lng, marker.capturedAt?.lat ?? marker.lat]
       letGo()
+      // The list of a phone may have folded just now. Told of the new size later, the map would stop on its way or end elsewhere.
+      map.resize()
       map.flyTo({ center, zoom: Math.max(map.getZoom(), 14), duration: 700 })
       // Also open the photo popup so the panel click is a one-step
       // action (fly + preview + actions). KML/click markers don't have

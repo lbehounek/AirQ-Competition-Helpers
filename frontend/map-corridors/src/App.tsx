@@ -67,6 +67,8 @@ import { CourseChangeDialog } from './components/CourseChangeDialog'
 import { EmptyMap } from './components/EmptyMap'
 import { ImportProgressBar } from './components/ImportProgressBar'
 import { MessageSnackbar, type AppMessage } from './components/MessageSnackbar'
+import { PhotoSheet } from './components/PhotoSheet'
+import { countPhotos } from './components/groupPhotosByFlag'
 import { MapBanners } from './components/MapBanners'
 import { NoGpsTray } from './components/NoGpsTray'
 import { SaveFailedAlert } from './components/SaveStatus'
@@ -205,6 +207,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   const openWindow = useOpenWindow()
   const activePhotoMarkerId = openWindow.photo.id
   const photoList = usePhotoList()
+  const photoCount = useMemo(() => countPhotos(markers, noGpsPhotos), [markers, noGpsPhotos])
   const tray = useTrayOpen(session?.noGpsTrayOpen ?? true, persistNoGpsTrayOpen)
   const [isAnswerSheetOpen, setAnswerSheetOpen] = useState(false)
   // User feedback 2026-05-17: the X badge on every photo row deletes
@@ -322,6 +325,8 @@ function App({ recordedDiscipline = null }: AppProps) {
   const { drawing, openDrawing } = useCourseDrawing({
     session, config: effectiveConfig, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
   })
+  // Without photos there is no list, and while drawing there is another one.
+  const photoSheet = photoCount > 0 && !drawing ? photoList.sheet : null
   // Pins placed by hand too: they are on the photo map, and a changed course counts them.
   const placedPhotos = useMemo(
     () => markers.filter(isMarkerVisibleOnMap).map(({ id, lng, lat, label }) => ({ id, lng, lat, label })),
@@ -534,9 +539,9 @@ function App({ recordedDiscipline = null }: AppProps) {
   const { openFromList, close: closeWindow } = openWindow
   const { makeRoom, comeBack } = photoList
   const handlePhotoListMarkerClick = useCallback((markerId: string) => {
+    makeRoom()
     mapRef.current?.flyToPhotoMarker(markerId)
     openFromList(markerId)
-    makeRoom()
   }, [openFromList, makeRoom])
   // The photo list of a phone, or an open window, would cover what is to be seen.
   const showOutside = useCallback((places: readonly Place[]) => {
@@ -709,7 +714,8 @@ function App({ recordedDiscipline = null }: AppProps) {
 
   return (
     <>
-      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100%' }}>
+      {/* On a phone 100vh goes under the bars of the browser, and the photo list begins at the very bottom. */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', '@supports (height: 100dvh)': { height: '100dvh' }, width: '100%' }}>
         <ShellBar
           current="map"
           // While drawing, a phone needs every line for the map; the way out is "Zavřít" in the drawing.
@@ -774,14 +780,14 @@ function App({ recordedDiscipline = null }: AppProps) {
         <Container disableGutters maxWidth={false} sx={{ flex: 1, minHeight: 0, width: '100vw', position: 'relative' }}>
           {importProgress && importProgress.total > 0 && <ImportProgressBar progress={importProgress} />}
           <Box
-            sx={{ height: '100%', width: '100vw', position: 'relative', display: 'flex' }}
+            sx={{ height: '100%', width: '100vw', position: 'relative', display: 'flex', ...(photoSheet && { flexDirection: 'column' }) }}
             {...dropHandlers} {...{ [MAP_AREA]: '' }}
           >
-          {/* The map with everything over it. On a phone held sideways the photo list stands beside it. */}
+          {/* The map with everything over it. On a phone the photo list is a sheet under it, held sideways it stands beside it. */}
           <Box
             className="map-surface"
             sx={{
-              flex: 1, minWidth: 0, height: '100%', position: 'relative',
+              flex: 1, minWidth: 0, position: 'relative', ...(photoSheet ? { minHeight: 0, ...photoSheet.aboveSx } : { height: '100%' }),
               // The logo of the map maker is in the left corner and must never be covered (100 px and its margins).
               '& .maplibregl-ctrl-attrib, & .mapboxgl-ctrl-attrib': { fontSize: 11, maxWidth: { xs: 'calc(100vw - 124px)', sm: 'none' } },
               // The pins must not catch a finger that moves the map under the crosshair.
@@ -886,10 +892,10 @@ function App({ recordedDiscipline = null }: AppProps) {
               onProvisionalCancel={handleProvisionalCancel}
               onReload={handleReload}
             />
-            {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. */}
+            {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. A phone has them in the list. */}
             {placing.placed ? (
               <PlacingBar placed={placing.placed} onPlace={placing.place} onCancel={placing.cancel} />
-            ) : <NoGpsTray
+            ) : !photoSheet && <NoGpsTray
               photos={noGpsPhotos}
               open={tray.isOpen}
               onToggleOpen={tray.toggle}
@@ -903,7 +909,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           </Box>
             {/* Phase 7 — right-side photo list panel. Auto-hides when there
                 are no imported photos (KML-only sessions look unchanged). */}
-            {!drawing && <PhotoListPanel
+            {!drawing && <PhotoSheet sheet={photoSheet} total={photoCount} noGps={noGpsPhotos.length}><PhotoListPanel
               markers={markers}
               noGpsPhotos={noGpsPhotos}
               storage={storage}
@@ -927,8 +933,9 @@ function App({ recordedDiscipline = null }: AppProps) {
               // Omitted for precision so the selector is hidden.
               onSetBreakChange={effectiveDiscipline === 'precision' ? undefined : handleSetBreakChange}
               isOpen={photoList.isOpen}
+              isInSheet={photoSheet !== null}
               onOpenChange={photoList.setOpen}
-            />}
+            /></PhotoSheet>}
           </Box>
         </Container>
       </Box>
@@ -1006,7 +1013,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         onStart={() => startTour('auto')}
         onClose={dismissTourOffer}
       />
-      <MessageSnackbar message={snack} onClose={() => setSnack(null)} />
+      <MessageSnackbar message={snack} isOverSheet={photoSheet !== null} onClose={() => setSnack(null)} />
       {/* Delete-photo confirmation: clicking X on a row (either the photo list
           panel or the no-GPS tray) stores the photoId. The display name is
           resolved at render time from the current marker / tray entry so a

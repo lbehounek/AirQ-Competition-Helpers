@@ -73,20 +73,27 @@ const stubScreen = (width: number, height: number) => vi.stubGlobal('matchMedia'
 }))
 
 describe('the photo list', () => {
-  it('is folded on an upright phone, makes room for a photo and comes back after it', () => {
+  it('is a folded sheet on an upright phone, makes room for a photo and comes back as high as it was', () => {
     stubScreen(390, 844)
     const list = renderHook(() => usePhotoList()).result
+    expect(list.current.sheet?.height).toBe('summary')
     expect(list.current.isOpen).toBe(false)
-    act(() => list.current.setOpen(true))
-    act(() => list.current.makeRoom())
-    expect(list.current.isOpen).toBe(false)
-    act(() => list.current.comeBack())
+    act(() => list.current.sheet!.setHeight('full'))
     expect(list.current.isOpen).toBe(true)
+    act(() => list.current.makeRoom())
+    expect(list.current.sheet?.height).toBe('summary')
+    act(() => list.current.comeBack())
+    expect(list.current.sheet?.height).toBe('full')
+    // The photo rows get this one, and a new function with every pull would draw all of them again.
+    const { makeRoom } = list.current
+    act(() => list.current.sheet!.onPull({ px: 300, abovePx: 500 }))
+    expect(list.current.makeRoom).toBe(makeRoom)
   })
 
-  it.each([[844, 390], [1366, 768]])('stays open beside a map in a window of %i x %i', (width, height) => {
+  it.each([[568, 320], [844, 390], [1366, 768]])('stays open beside a map in a window of %i x %i', (width, height) => {
     stubScreen(width, height)
     const list = renderHook(() => usePhotoList()).result
+    expect(list.current.sheet).toBeNull()
     act(() => list.current.makeRoom())
     expect(list.current.isOpen).toBe(true)
     act(() => list.current.setOpen(false))

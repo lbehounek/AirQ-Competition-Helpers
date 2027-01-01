@@ -29,6 +29,9 @@ new desktop release.
   without GPS, a photo place and a ground marker are placed with a cross in the middle of the
   map and **Place here**. Held sideways, the list stands beside the map. Buttons are large
   enough for a finger, and a photo is renamed in a window of its own.
+- **On a phone the map of Course and photos has nearly the whole screen.** The photo list is a
+  sheet at the bottom, the same as the list of the course while drawing: one line that says how
+  many photos there are and how many have no GPS, pulled or tapped up in two steps.
 - **The tools of Course and photos** are always one row. What has no room there, on a phone most
   of it, is under **More** at the end of the row, in groups and with whole words.
 - **Course and photos:** one window at a time, always whole on the screen, closed with Esc or

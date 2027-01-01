@@ -8,6 +8,8 @@ import { createCompetition, prepare } from './support'
 // under the photo list. Only a real browser knows what lies over what.
 
 const POINTS = { SP: [15.3, 49.5], TP1: [15.42, 49.53], TP2: [15.5, 49.48], FP: [15.38, 49.44] } as const
+/** Where five photos were taken, all on the legs. */
+const ALONG = [[15.34, 49.51], [15.4, 49.525], [15.45, 49.5113], [15.47, 49.47], [15.42, 49.4533]] as const
 /** A course through these points, as a file. */
 const kml = (points: Record<string, readonly [number, number]>) => `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${
   Object.entries(points).map(([name, at]) => `<Placemark><name>${name}</name><Point><coordinates>${at.join(',')},0</coordinates></Point></Placemark>`).join('')
@@ -23,7 +25,7 @@ function files(outputPath: (name: string) => string) {
   return {
     course: courseFile(POINTS),
     photos: [
-      ...([[15.34, 49.51], [15.4, 49.525], [15.45, 49.5113], [15.47, 49.47], [15.42, 49.4533]] as const).map((at, i) => photo(`kostel${i + 1}.jpg`, at)),
+      ...ALONG.map((at, i) => photo(`kostel${i + 1}.jpg`, at)),
       photo('bez1.jpg'), photo('bez2.jpg'),
     ],
   }
@@ -59,9 +61,11 @@ const session = (page: Page, id: string) => page.evaluate(async (competition) =>
 
 const itemWindow = (page: Page) => page.getByTestId('item-window')
 const pins = (page: Page) => page.getByTestId('photo-pin')
-const labels = (page: Page) => page.getByTestId('point-label')
+/** The names of the points of the course. */
+const labels = (page: Page) => page.locator('.map-surface [data-name]')
 const listRow = (page: Page, name: string) => page.locator('[data-tour="photos"]').getByText(name, { exact: true })
-const openList = (page: Page) => page.getByRole('button', { name: /^Fotky\s\d+$/ }).and(page.locator('[data-tour="photos"]'))
+/** The line of the photo list of a phone, which opens it. */
+const handle = (page: Page) => page.getByTestId('photo-sheet').getByTestId('sheet-handle')
 
 /** Whether nothing lies over the middle of the element: what a finger there would hit is in it. */
 const isOnTop = (element: Locator) => element.evaluate((node) => {
@@ -89,6 +93,21 @@ const hiddenPoints = (page: Page) => labels(page).evaluateAll((all) => {
     const isOut = left < area.left || right > area.right || top < area.top || bottom > area.bottom
     return isOut || covers.some((cover) => left < cover.right && right > cover.left && top < cover.bottom && bottom > cover.top)
   }).map((label) => label.textContent)
+})
+/** How many pixels the middle of each dot is from its place. Where a place is on the screen is known from the pins of the photos. */
+async function dotsOff(page: Page): Promise<number[]> {
+  const middles = (found: Locator) => found.evaluateAll((all) => all.map((one) => { const { left, top, width, height } = one.getBoundingClientRect(); return [left + width / 2, top + height / 2] }))
+  const mercator = ([lng, lat]: readonly [number, number]) => [lng, -Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * (180 / Math.PI)]
+  const seen = (await middles(pins(page))).sort(([a], [b]) => a - b), known = [...ALONG].sort(([a], [b]) => a - b).map(mercator)
+  const last = seen.length - 1, scale = (seen[last][0] - seen[0][0]) / (known[last][0] - known[0][0])
+  const at = Object.values(POINTS).map(mercator).map(([x, y]) => [seen[0][0] + (x - known[0][0]) * scale, seen[0][1] + (y - known[0][1]) * scale])
+  const dots = await middles(page.locator('.map-surface [data-dot]'))
+  return at.map(([x, y]) => Math.round(Math.min(...dots.map((dot) => Math.hypot(dot[0] - x, dot[1] - y)))))
+}
+/** How many names lie over a pin of a photo. */
+const namesOverPins = (page: Page) => page.evaluate(() => {
+  const boxes = (found: string) => [...document.querySelectorAll(found)].map((one) => one.getBoundingClientRect()), pinned = boxes('[data-testid="photo-pin"]')
+  return boxes('.map-surface [data-name]').filter((name) => pinned.some((pin) => name.left < pin.right && name.right > pin.left && name.top < pin.bottom && name.bottom > pin.top)).length
 })
 /** All four points are to be seen, and stay so. */
 async function expectWholeCourse(page: Page): Promise<void> {
@@ -127,7 +146,11 @@ test.describe('with a finger on a phone', () => {
     await expectWholeCourse(page)
     const before = await session(page, id)
 
-    await openList(page).tap()
+    await handle(page).tap()
+    // All the way up, and scrolled: that is where it has to come back to.
+    await handle(page).tap()
+    await listRow(page, 'kostel3.jpg').scrollIntoViewIfNeeded()
+    const at = (await listRow(page, 'kostel3.jpg').boundingBox())!.y
     await listRow(page, 'kostel3.jpg').tap()
     await expect(itemWindow(page)).toBeVisible()
     for (const name of ['Fotka trati', 'Fotka otočného bodu', 'Neutrální', 'Odmítnuté']) {
@@ -138,6 +161,7 @@ test.describe('with a finger on a phone', () => {
     await button(page, 'Zpět na seznam').tap()
     await expect(itemWindow(page)).toHaveCount(0)
     await expect(listRow(page, 'kostel3.jpg')).toBeVisible()
+    await expect.poll(async () => Math.abs((await listRow(page, 'kostel3.jpg').boundingBox())!.y - at)).toBeLessThan(3)
     // Looking at a photo is no edit.
     expect(await session(page, id)).toEqual(before)
 
@@ -160,15 +184,16 @@ test.describe('with a finger on a phone', () => {
   test('a photo without GPS and a sign are placed with the crosshair', async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000)
     const id = await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
-    const tray = page.getByTestId('nogps-tray')
-    await expect(tray).toContainText('(2)')
-    await tray.getByRole('button', { name: /bez1/ }).tap()
+    await expect(handle(page)).toContainText('2 bez GPS')
+    await expect(page.getByTestId('nogps-tray')).toHaveCount(0)
+    await handle(page).tap()
+    await listRow(page, 'bez1.jpg').tap()
     await expect(page.getByTestId('crosshair')).toBeVisible()
-    await expect(tray).toHaveCount(0)
+    await expect(listRow(page, 'bez1.jpg')).toHaveCount(0)
     await button(page, 'Umístit sem').tap()
     await expect(itemWindow(page)).toContainText('bez1.jpg')
     // It counted two until the kind was chosen.
-    await expect(tray).toContainText('(1)')
+    await expect(handle(page)).toContainText('1 bez GPS')
     await expect.poll(async () => (await session(page, id)).noGpsPhotos.length).toBe(1)
     await itemWindow(page).getByRole('button', { name: 'Zavřít' }).tap()
     await expect(pins(page)).toHaveCount(6)
@@ -177,6 +202,38 @@ test.describe('with a finger on a phone', () => {
     await page.getByRole('dialog', { name: 'Více' }).getByRole('button', { name: 'Znak' }).tap()
     await button(page, 'Umístit sem').tap()
     await expect.poll(async () => (await session(page, id)).groundMarkers?.length).toBe(1)
+  })
+
+  // 2026-12-31: the list, the photos without GPS and a button for the list all lay over the map.
+  test('the map has the room above the line of the photo list, which opens in two steps', async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000)
+    await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+    const map = page.locator('.map-surface'), sheet = page.getByTestId('photo-sheet')
+    for (const [width, height, least] of [[320, 568, 270], [390, 844, 540], [440, 956, 650]]) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(async () => (await map.boundingBox())!.height).toBeGreaterThanOrEqual(least)
+      // The message about the import is above the line, not over it.
+      await expect.poll(() => isOnTop(handle(page))).toBe(true)
+      expect(await isInWindow(handle(page))).toBe(true)
+      await expectWholeCourse(page)
+      // The names lay over the very places, and over the photos beside them.
+      await expect.poll(async () => Math.max(...await dotsOff(page))).toBeLessThanOrEqual(1)
+      await expect.poll(() => namesOverPins(page)).toBe(0)
+      await page.screenshot({ path: testInfo.outputPath(`folded-${width}.png`) })
+      await handle(page).tap()
+      // The course is shown anew in what is left of the map.
+      await expect.poll(async () => (await map.boundingBox())!.y + (await map.boundingBox())!.height - (await sheet.boundingBox())!.y).toBeLessThan(2)
+      await expectWholeCourse(page)
+      await expect.poll(() => isOnTop(listRow(page, 'bez1.jpg'))).toBe(true)
+      expect(await isInWindow(listRow(page, 'bez1.jpg'))).toBe(true)
+      await page.screenshot({ path: testInfo.outputPath(`half-${width}.png`) })
+      await handle(page).tap()
+      await expect.poll(async () => (await map.boundingBox())!.y + (await map.boundingBox())!.height - (await sheet.boundingBox())!.y).toBeGreaterThan(100)
+      await page.screenshot({ path: testInfo.outputPath(`full-${width}.png`) })
+      await handle(page).tap()
+      await expect(listRow(page, 'bez1.jpg')).toHaveCount(0)
+      expect(await overflow(page)).toBe(0)
+    }
   })
 
   test('held sideways, the tools are one row and the list stands beside the map', async ({ page, context, baseURL }, testInfo) => {

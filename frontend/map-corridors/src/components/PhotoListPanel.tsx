@@ -35,7 +35,7 @@ import { NO_GPS_PHOTO_DRAG_TYPE } from './NoGpsTray'
 import { groupPhotosByFlag } from './groupPhotosByFlag'
 import { flagForGroup, canRecategorize, type PanelGroupKey as GroupKey } from '../recategorize/recategorize'
 import { coverAt } from '../map/mapRoom'
-import { LOW_SCREEN, SMALL_SCREEN, TOUCH, TOUCH_PX, useShortScreen, useTouch } from './deviceShape'
+import { LOW_SCREEN, TOUCH, TOUCH_PX, useShortScreen, useTouch } from './deviceShape'
 import { GROUP_LOOK } from './photoKinds'
 import { PhotoRowMenu } from './PhotoRowMenu'
 import { normalizeRename } from './RenamePhotoDialog'
@@ -184,6 +184,8 @@ export interface PhotoListPanelProps {
   onSetBreakChange?: (waypointName: string | null) => void
   /** Folded, the list is a small button in the corner of the map. See openWindow/usePhotoList.ts. */
   isOpen?: boolean
+  /** Inside the sheet of a phone (PhotoSheet.tsx), which has the heading and the way to fold it. */
+  isInSheet?: boolean
   onOpenChange?: (isOpen: boolean) => void
 }
 
@@ -197,6 +199,10 @@ export interface PhotoListPanelProps {
 export const MAX_COMPARE_VARIANTS = 3
 
 const GROUP_ORDER: readonly GroupKey[] = ['picksTurning', 'picksTrack', 'neutral', 'rejects', 'noGps']
+/** In the sheet of a phone, where they have no window of their own over the map. */
+const NO_GPS_FIRST: readonly GroupKey[] = ['noGps', ...GROUP_ORDER.slice(0, -1)]
+/** The list fills the sheet under its handle. */
+const IN_SHEET = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', borderRadius: 0 } as const
 
 /**
  * The right-hand photo list.
@@ -210,7 +216,7 @@ const GROUP_ORDER: readonly GroupKey[] = ['picksTurning', 'picksTrack', 'neutral
  */
 export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanelProps) {
   const { t } = useI18n()
-  const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, trackMatchById, onSetBreakChange, isOpen = true, onOpenChange } = props
+  const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, trackMatchById, onSetBreakChange, isOpen = true, isInSheet = false, onOpenChange } = props
   const isTouch = useTouch(), isShort = useShortScreen()
   // The list's own scroll box, published to the rows through
   // ThumbScrollRootContext. A callback ref into state (rather than a plain
@@ -394,6 +400,43 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
     </Typography>
   )
 
+  const setBreakChoice = onSetBreakChange && breakOptions.length > 0 && (
+    <Box sx={{ px: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'grey.50', [LOW_SCREEN]: { py: 0.5 } }}>
+      {/* On a low screen every line here takes the place of a photo. */}
+      <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, color: 'text.secondary', mb: 0.5, [LOW_SCREEN]: { mb: 0.25 } }}>
+        {t('photo.list.setBreakLabel')}
+      </Typography>
+      <TextField
+        select
+        size="small"
+        fullWidth
+        value={breakValue}
+        onChange={(e) => onSetBreakChange(e.target.value === '' ? null : e.target.value)}
+        slotProps={{
+          htmlInput: { 'aria-label': t('photo.list.setBreakLabel') },
+          select: { displayEmpty: true }
+        }}>
+        <MenuItem value="">{t('photo.list.setBreakNone')}</MenuItem>
+        {breakOptions.map(o => (
+          <MenuItem key={o.name} value={o.name}>{o.name}</MenuItem>
+        ))}
+      </TextField>
+      {/* Speaks only about names. It must never say or hint that a photo
+          does not look like its point: finding that out is the task of
+          the crew (docs/RALLY_TP_PHOTOS.md). */}
+      {turningToSort > 0 && (
+        <Alert
+          severity="info"
+          data-testid="turning-photos-to-sort"
+          sx={{ mt: 0.75, px: 1, py: 0, fontSize: 12, overflowWrap: 'anywhere', '& .MuiAlert-icon': { mr: 0.75, fontSize: 18 } }}
+        >
+          {t('photo.list.setBreakUnsorted', { count: turningToSort, example: breakValue })}
+        </Alert>
+      )}
+    </Box>
+  )
+
+  if (!isOpen && isInSheet) return null
   if (!isOpen) {
     return (
       <Button
@@ -411,8 +454,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
 
   return (
     <Paper
-      elevation={4} data-tour="photos" {...coverAt('right')}
-      sx={{
+      {...(isInSheet ? { elevation: 0 } : { elevation: 4, 'data-tour': 'photos', ...coverAt('right') })}
+      sx={isInSheet ? IN_SHEET : {
         position: 'absolute',
         top: 12,
         right: 12,
@@ -425,24 +468,20 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        // On an upright phone it covers the map, a quarter of which is too narrow to read anything in.
-        [SMALL_SCREEN]: { top: 8, right: 8, left: 8, width: 'auto', maxWidth: 'none' },
-        // Held sideways it stands beside the map: over it, there was no room for a single photo.
-        [LOW_SCREEN]: { position: 'relative', inset: 'auto', flexShrink: 0, width: 288, height: '100%', borderRadius: 0 },
+        // On a phone held sideways it stands beside the map: over it, there was no room for a single photo.
+        [LOW_SCREEN]: { position: 'relative', inset: 'auto', flexShrink: 0, width: 'min(288px, 46%)', maxWidth: 'none', height: '100%', borderRadius: 0 },
       }}
     >
-      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', px: 1, py: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+      {!isInSheet && <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', px: 1, py: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>
         <PhotoLibrary fontSize="small" sx={{ color: 'text.secondary', mr: 0.5 }} />
         <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', flex: 1 }}>{t('photo.list.title')}</Typography>
         <Badge badgeContent={groups.total} max={999} color="primary" sx={{ '& .MuiBadge-badge': { position: 'static', transform: 'none' } }} />
         <Tooltip title={t('photo.list.collapse')}>
           <IconButton size="small" onClick={() => onOpenChange?.(false)} aria-label={t('photo.list.collapse')} sx={{ [TOUCH]: { width: TOUCH_PX, height: TOUCH_PX } }}>
-            {/* Sideways like the window itself; over the whole map it is a window that closes. */}
-            <ChevronRight fontSize="small" sx={{ [SMALL_SCREEN]: { display: 'none' }, [LOW_SCREEN]: { display: 'block' } }} />
-            <Close fontSize="small" sx={{ display: 'none', [SMALL_SCREEN]: { display: 'block' }, [LOW_SCREEN]: { display: 'none' } }} />
+            <ChevronRight fontSize="small" />
           </IconButton>
         </Tooltip>
-      </Stack>
+      </Stack>}
       {/* The rows' scrolling ancestor, handed to their lazy-thumbnail observers as the
           IntersectionObserver root so THUMB_PREFETCH_MARGIN actually prefetches (see
           ThumbScrollRootContext). Held in state, not a ref, because those observers must
@@ -455,42 +494,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
                 route) and turning-point photos named by it or a later point go to
                 set 2, the editor fills the sheets accordingly, and the pick groups
                 below show a "Set 2" divider at the cut. */}
-            {onSetBreakChange && breakOptions.length > 0 && (
-              <Box sx={{ px: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'grey.50', [LOW_SCREEN]: { py: 0.5 } }}>
-                {/* On a low screen every line here takes the place of a photo. */}
-                <Typography variant="caption" sx={{ display: 'block', fontWeight: 600, color: 'text.secondary', mb: 0.5, [LOW_SCREEN]: { mb: 0.25 } }}>
-                  {t('photo.list.setBreakLabel')}
-                </Typography>
-                <TextField
-                  select
-                  size="small"
-                  fullWidth
-                  value={breakValue}
-                  onChange={(e) => onSetBreakChange(e.target.value === '' ? null : e.target.value)}
-                  slotProps={{
-                    htmlInput: { 'aria-label': t('photo.list.setBreakLabel') },
-                    select: { displayEmpty: true }
-                  }}>
-                  <MenuItem value="">{t('photo.list.setBreakNone')}</MenuItem>
-                  {breakOptions.map(o => (
-                    <MenuItem key={o.name} value={o.name}>{o.name}</MenuItem>
-                  ))}
-                </TextField>
-                {/* Speaks only about names. It must never say or hint that a photo
-                    does not look like its point: finding that out is the task of
-                    the crew (docs/RALLY_TP_PHOTOS.md). */}
-                {turningToSort > 0 && (
-                  <Alert
-                    severity="info"
-                    data-testid="turning-photos-to-sort"
-                    sx={{ mt: 0.75, px: 1, py: 0, fontSize: 12, overflowWrap: 'anywhere', '& .MuiAlert-icon': { mr: 0.75, fontSize: 18 } }}
-                  >
-                    {t('photo.list.setBreakUnsorted', { count: turningToSort, example: breakValue })}
-                  </Alert>
-                )}
-              </Box>
-            )}
-            {GROUP_ORDER.map(key => (
+            {!(isInSheet && isShort) && setBreakChoice}
+            {(isInSheet && groups.noGps.length > 0 ? NO_GPS_FIRST : GROUP_ORDER).map(key => (
               <GroupSection
                 key={key}
                 groupKey={key}
@@ -533,6 +538,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
                 })}
               />
             ))}
+            {/* Above the photos there was no room left for one of them on a small phone. */}
+            {isInSheet && isShort && setBreakChoice}
             {/* Under the button it would leave no room for a photo on a low screen. */}
             {isShort && notPlaced && <Box sx={{ px: 1, pb: 1 }}>{notPlaced}</Box>}
           </Box>
@@ -563,7 +570,8 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
           </Tooltip>
         </Box>
       )}
-      {onSendToEditor && (
+      {/* In a sheet every line counts, and with nothing chosen the button does nothing. */}
+      {onSendToEditor && (!isInSheet || pickCount > 0 || sending) && (
         <Box sx={{ p: 1, borderTop: '1px solid', borderColor: 'divider' }}>
           <Button
             fullWidth

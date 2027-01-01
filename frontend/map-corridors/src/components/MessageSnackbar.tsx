@@ -1,6 +1,6 @@
 import { Alert, Snackbar } from '@mui/material'
 import { useI18n } from '../contexts/I18nContext'
-import { FINGER_CROSS } from './deviceShape'
+import { FINGER_CROSS, TOUCH_PX } from './deviceShape'
 
 /** One message to the user about what has just happened. */
 export type AppMessage = {
@@ -15,7 +15,7 @@ export type AppMessage = {
  * hints and failures. At the bottom, as in the editor: at the top it covered the save
  * state, language and help in the bar.
  */
-export function MessageSnackbar({ message, onClose }: { message: AppMessage | null; onClose: () => void }) {
+export function MessageSnackbar({ message, isOverSheet = false, onClose }: { message: AppMessage | null; /** The folded photo list is at the bottom, and its line must stay free. */ isOverSheet?: boolean; onClose: () => void }) {
   const { t } = useI18n()
   return (
     <Snackbar
@@ -23,6 +23,7 @@ export function MessageSnackbar({ message, onClose }: { message: AppMessage | nu
       autoHideDuration={message?.severity === 'error' || message?.sticky ? null : 6000}
       onClose={onClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      sx={isOverSheet ? { bottom: TOUCH_PX + 16 } : undefined}
     >
       {message ? (
         <Alert
