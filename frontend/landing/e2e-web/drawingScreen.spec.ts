@@ -248,9 +248,11 @@ test('on a phone the map has the screen and the list is pulled up, tapped and mo
   // It is clicked where it is: on a busy computer the map takes its new height a while after the list.
   await map(page).locator('[data-point]').last().click()
   await expect(button(page, 'Smazat')).toBeVisible()
-  await page.waitForTimeout(800)
-  const dot = (await map(page).locator('[data-point]').last().boundingBox())!, list = (await sheet.boundingBox())!
-  expect(dot.y + dot.height).toBeLessThanOrEqual(list.y)
+  await height()
+  const list = (await sheet.boundingBox())!, lastPoint = async () => (await map(page).locator('[data-point]').last().boundingBox())!
+  // The map moves the point up after the list has settled, on a busy computer in a few slow pictures.
+  await expect.poll(async () => { const { y, height: tall } = await lastPoint(); return y + tall }).toBeLessThanOrEqual(list.y)
+  const dot = await lastPoint()
   expect(Math.min(dot.width, dot.height)).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: testInfo.outputPath('picked.png') })
   await button(page, 'Zavřít').click()
