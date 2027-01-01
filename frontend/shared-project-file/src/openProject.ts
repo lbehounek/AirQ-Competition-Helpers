@@ -6,7 +6,7 @@
  */
 import { countPhotosOnSheets, createMetadata, type CompetitionMetadata } from '@airq/competitions';
 import { MAP_PICKS_FILENAME } from '@airq/shared-handoff';
-import { isLockBusy, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
+import { isLockBusy, isOutOfSpace, type DirectoryHandle, type SafeReadStorage } from '@airq/shared-storage';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
 import type { CheckedProject } from './checkProject';
 import { editorSessionFromDocument, emptyEditorDocument } from './editorDocument';
@@ -72,10 +72,6 @@ export type OpenProjectResult =
 
 /** Says that another tab is in the way, and nothing for any other failure. */
 const busyIfLocked = (error: unknown): { busy?: true } => (isLockBusy(error) ? { busy: true } : {});
-
-/** Full disk. Through the bridge of Electron only the text of the error arrives. */
-const isOutOfSpace = (error: unknown): boolean =>
-  (error as { name?: string } | null)?.name === 'QuotaExceededError' || /ENOSPC|QuotaExceeded/.test(messageOf(error));
 
 /**
  * The file has been overwritten, moved or deleted since it was checked. An error of our
