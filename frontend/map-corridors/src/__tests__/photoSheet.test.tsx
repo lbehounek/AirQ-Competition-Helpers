@@ -1,12 +1,13 @@
 // 2026-12-31: on a phone the list and the photos without GPS were two windows over a small map.
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
 import { PhotoListPanel } from '../components/PhotoListPanel'
 import { PhotoSheet } from '../components/PhotoSheet'
 import { useSheet } from '../components/sheet/useSheet'
 import { I18nProvider } from '../contexts/I18nContext'
+import { fillRoom } from '../map/fillRoom'
 
 const markers = [{ id: 'm1', lng: 15, lat: 49, name: 'kostel1.jpg', photoId: 'm1' }] as unknown as PhotoMarker[]
 const waiting = (...names: string[]) => names.map((filename) => ({ photoId: filename, filename })) as unknown as NoGpsPhoto[]
@@ -52,6 +53,30 @@ describe('the photo list of a phone', () => {
     render(<Phone noGps={[]} onPlace={() => {}} />)
     expect(handle()).toHaveTextContent(/^Fotky 1$/)
   })
+})
+
+// 2027-01-01: the map had its old, lower canvas for a moment, and a tap under it was lost.
+it('tells the map about its room before anything else can happen, and only when it changes', () => {
+  const onRoom = vi.fn()
+  const { result, rerender } = renderHook(() => useSheet({ onRoom }))
+  onRoom.mockClear()
+  act(() => result.current.setHeight('half'))
+  expect(onRoom).toHaveBeenCalledTimes(1)
+  // Under a higher sheet and during a pull the map stays as it is.
+  act(() => result.current.setHeight('full'))
+  rerender()
+  expect(onRoom).toHaveBeenCalledTimes(1)
+  act(() => result.current.setHeight('summary'))
+  expect(onRoom).toHaveBeenCalledTimes(2)
+})
+
+it('gives the map the size of its room, and leaves alone one that has it', () => {
+  const map = (height: number) => ({ getContainer: () => ({ clientWidth: 390, clientHeight: 600 }) as HTMLElement, getCanvas: () => ({ clientWidth: 390, clientHeight: height }) as HTMLElement, resize: vi.fn() })
+  const old = map(300), same = map(600)
+  fillRoom(old)
+  fillRoom(same)
+  expect(old.resize).toHaveBeenCalledTimes(1)
+  expect(same.resize).not.toHaveBeenCalled()
 })
 
 // A phone held sideways has the same list beside the map, without the sheet.

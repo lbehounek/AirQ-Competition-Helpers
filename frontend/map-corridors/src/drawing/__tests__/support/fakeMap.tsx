@@ -57,6 +57,7 @@ export async function hoverMap([lng, lat]: LngLat, leg: number | null = null, po
 const made = {
   getMap: () => made,
   getContainer: () => document.querySelector('[data-testid="map"]') ?? document.createElement('div'),
+  resize: () => {},
   getCanvas: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 1e9, height: 1e9 }) }),
   getCenter: () => ({ lng: fakeMap.centre[0], lat: fakeMap.centre[1] }),
   getBounds: () => ({ contains: () => true, getWest: () => 14, getSouth: () => 49, getEast: () => 16, getNorth: () => 51 }),

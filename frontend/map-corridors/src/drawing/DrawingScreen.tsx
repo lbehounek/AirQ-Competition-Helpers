@@ -80,9 +80,9 @@ export default function DrawingScreen({
   const room = useRef<HTMLDivElement>(null)
   const isSheet = useIsNarrow(room, NARROW_PX)
   // The choice of airspace needs room, whatever the list has.
-  const sheet = useSheet({ isRaised: isAirspaceOpen })
-  const isFolded = isSheet && sheet.isFolded
   const map = useRef<CourseMapHandle>(null)
+  const sheet = useSheet({ isRaised: isAirspaceOpen, onRoom: () => map.current?.fillRoom() })
+  const isFolded = isSheet && sheet.isFolded
   const panel = useRef<HTMLDivElement>(null)
   const airspaceButton = useRef<HTMLButtonElement>(null)
   /** Where the focus goes after the next render: to what was just edited. */

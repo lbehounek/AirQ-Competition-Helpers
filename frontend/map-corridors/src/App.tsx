@@ -206,7 +206,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   // Its photo is also highlighted in the list.
   const openWindow = useOpenWindow()
   const activePhotoMarkerId = openWindow.photo.id
-  const photoList = usePhotoList()
+  const photoList = usePhotoList(() => mapRef.current?.fillRoom())
   const photoCount = useMemo(() => countPhotos(markers, noGpsPhotos), [markers, noGpsPhotos])
   const tray = useTrayOpen(session?.noGpsTrayOpen ?? true, persistNoGpsTrayOpen)
   const [isAnswerSheetOpen, setAnswerSheetOpen] = useState(false)

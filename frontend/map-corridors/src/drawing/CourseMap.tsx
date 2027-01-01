@@ -15,6 +15,7 @@ import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } f
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
 import { foldCredits } from '../map/foldCredits'
+import { fillRoom } from '../map/fillRoom'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from '../map/keyboardNav'
 import { OVER_MAP } from '../map/points/overMap'
 import { PointMarkers } from '../map/points/PointMarkers'
@@ -46,6 +47,8 @@ export interface CourseMapHandle {
   keep: (place: LngLat) => void
   /** Bring places into view, if any of them is out of it. */
   show: (places: readonly LngLat[]) => void
+  /** Take the size of the place on the page at once, without waiting for the library to notice. */
+  fillRoom: () => void
 }
 
 interface Props {
@@ -150,6 +153,7 @@ export function CourseMap({
       if (made && !made.getBounds()?.contains([place[0], place[1]])) made.easeTo({ center: [place[0], place[1]], duration: 300 })
     },
     show,
+    fillRoom: () => fillRoom(mapRef.current?.getMap()),
   }), [show])
 
   // The keys of the map work wherever the focus is, as in photo placement. The panel can

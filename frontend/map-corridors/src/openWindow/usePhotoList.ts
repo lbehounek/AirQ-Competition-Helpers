@@ -8,12 +8,12 @@ import { useSheet } from '../components/sheet/useSheet'
  * Whether the photo list is open. Beside or over a wide map it is, until the user folds it.
  * On an upright phone it is a `sheet` under the map: folded to one line at first, and it
  * folds to show a photo. An open list of a phone has the photos without GPS too (`hasNoGps`), so
- * they need no window of their own over the map.
+ * they need no window of their own over the map. `onRoom`: see components/sheet/useSheet.ts.
  */
-export function usePhotoList() {
+export function usePhotoList(onRoom?: () => void) {
   const isLow = useLowScreen(), isLowPhone = useLowPhone()
   const isSheet = useSmallScreen() && !isLow
-  const sheet = useSheet(), { height, setHeight } = sheet
+  const sheet = useSheet({ onRoom }), { height, setHeight } = sheet
   const [isOpenBeside, setOpenBeside] = useState(true)
   const now = useRef<SheetHeight>(height), before = useRef<SheetHeight>('half')
   useLayoutEffect(() => { now.current = height })

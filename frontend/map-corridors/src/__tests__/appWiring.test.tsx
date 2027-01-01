@@ -23,7 +23,7 @@ type Props = Record<string, any>
 const rec = vi.hoisted(() => ({
   map: {} as Record<string, any>, panel: {} as Record<string, any>, compare: {} as Record<string, any>,
   preview: {} as Record<string, any>,
-  handle: { captureForPrint: vi.fn(), getCenter: vi.fn(), flyToPhotoMarker: vi.fn() },
+  handle: { captureForPrint: vi.fn(), getCenter: vi.fn(), flyToPhotoMarker: vi.fn(), fillRoom: vi.fn() },
 }))
 
 vi.mock('../map/MapProviderView', async () => {

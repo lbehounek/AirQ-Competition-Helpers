@@ -20,6 +20,7 @@ import { creditHtml } from './creditHtml'
 import { AirspaceMapButton, PhotoMapAirspace } from './PhotoMapAirspace'
 import { boundsOfGeoJson, type Place } from './bounds'
 import { CompareBar } from './CompareBar'
+import { fillRoom } from './fillRoom'
 import { foldCredits } from './foldCredits'
 import { PointLabels } from './PointLabels'
 import { coverAt } from './mapRoom'
@@ -96,6 +97,8 @@ export type MapProviderViewHandle = {
    * Used to drop a provisional no-GPS placement pin at the view center.
    */
   getCenter: () => { lng: number; lat: number } | null
+  /** Take the size of the place on the page at once, without waiting for the library to notice. */
+  fillRoom: () => void
   /** Bring the whole course and the photos around it into view, with `more` places that are only on their way in. */
   showEverything: (more?: readonly Place[]) => void
   /** Bring just these places into view. */
@@ -576,6 +579,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
         groundMarkers: printGroundMarkers,
       })
     },
+    fillRoom: () => fillRoom(mapRef.current?.getMap()),
     flyToPhotoMarker(markerId: string) {
       const marker = props.markers?.find(m => m.id === markerId)
       if (!marker) return
@@ -589,8 +593,6 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
         ? [marker.lng, marker.lat]
         : [marker.capturedAt?.lng ?? marker.lng, marker.capturedAt?.lat ?? marker.lat]
       letGo()
-      // The list of a phone may have folded just now. Told of the new size later, the map would stop on its way or end elsewhere.
-      map.resize()
       map.flyTo({ center, zoom: Math.max(map.getZoom(), 14), duration: 700 })
       // Also open the photo popup so the panel click is a one-step
       // action (fly + preview + actions). KML/click markers don't have
