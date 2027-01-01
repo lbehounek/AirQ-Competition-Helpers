@@ -35,6 +35,8 @@ new desktop release.
   sideways the same list stands beside the map, and the photos without GPS are the first in both.
 - **The tools of Course and photos** are always one row. What has no room there, on a phone most
   of it, is under **More** at the end of the row, in groups and with whole words.
+- **Turning the phone** in Course and photos keeps the photo list as it was, with the folded groups
+  and the selection, and also an open **More** and the name you are just writing.
 - **A tap on the map right after the list of a phone was folded** counts also in the part that the
   list had covered, in Course and photos and while drawing.
 - **The chosen kind of a photo** has the colour of its pins on the map. All chosen kinds were blue.

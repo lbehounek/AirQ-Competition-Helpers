@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
  * Loading and drawing always stay, and the places for photos and signs stay the longest: with
  * a mouse they are dragged from here, which cannot be done from a window.
  */
-export const GIVEN_UP = ['provider', 'option', 'placeWords', 'export', 'results', 'baseMap', 'place', 'importWords'] as const
+export const GIVEN_UP = ['provider', 'option', 'placeWords', 'export', 'results', 'baseMap', 'place', 'importWords', 'moreWord'] as const
 export type GivenUp = typeof GIVEN_UP[number]
 
 /** Whether the row has already given this up at `level`. */
@@ -32,15 +32,20 @@ function watchWidth(element: HTMLElement | null, onWidth: () => void): (() => vo
   return () => observer.disconnect()
 }
 
+/** How much the row has given up: at the step of the measuring that is on the screen, and when it fitted the last time. */
+interface Fit { level: number; settled: number }
+
 /** Give up from the level `from` on until the row fits, and return where it ended. */
-function giveUpUntilItFits(row: HTMLElement | null, from: number, show: (level: number) => void): number {
+function giveUpUntilItFits(row: HTMLElement | null, from: number, setFit: (change: (fit: Fit) => Fit) => void): number {
   let level = from
   // Every step is drawn at once, so that the next one measures what is really there.
-  flushSync(() => show(level))
+  const show = (now: number) => flushSync(() => setFit(({ settled }) => ({ level: now, settled })))
+  show(level)
   while (row && isTooLong(row) && level < GIVEN_UP.length) {
     level += 1
-    flushSync(() => show(level))
+    show(level)
   }
+  flushSync(() => setFit(() => ({ level, settled: level })))
   return level
 }
 
@@ -51,18 +56,22 @@ function giveUpUntilItFits(row: HTMLElement | null, from: number, show: (level: 
  *
  * `contents` names what is in the row; when it changes, or the width does, the row begins from
  * all of it again. `waits` names what only got longer for a while ("Exporting…"): then it
- * only gives up more, because to begin again would close the open window with the tool that works.
+ * only gives up more, so that the tools do not come and go with every work.
+ *
+ * `level` changes with every step of the measuring and is for the row. `settled` is the last one
+ * that fitted, for what is open meanwhile: a turned phone closed "More" and scrolled it back,
+ * because for the first step of the measuring there was nothing in it (2027-01-01).
  */
-export function useToolFit(row: RefObject<HTMLElement | null>, contents: string, waits: string): number {
-  const [level, setLevel] = useState(0)
+export function useToolFit(row: RefObject<HTMLElement | null>, contents: string, waits: string): Fit {
+  const [fit, setFit] = useState<Fit>({ level: 0, settled: 0 })
   const reached = useRef(0)
-  useLayoutEffect(() => watchWidth(row.current, () => { reached.current = giveUpUntilItFits(row.current, 0, setLevel) }), [row, contents])
-  useLayoutEffect(() => watchWidth(row.current, () => { reached.current = giveUpUntilItFits(row.current, reached.current, setLevel) }), [row, waits])
+  useLayoutEffect(() => watchWidth(row.current, () => { reached.current = giveUpUntilItFits(row.current, 0, setFit) }), [row, contents])
+  useLayoutEffect(() => watchWidth(row.current, () => { reached.current = giveUpUntilItFits(row.current, reached.current, setFit) }), [row, waits])
   useEffect(() => {
     // The letters of the app come later than its first look and have another width.
     let isHere = true
-    void document.fonts?.ready.then(() => { if (isHere) reached.current = giveUpUntilItFits(row.current, 0, setLevel) })
+    void document.fonts?.ready.then(() => { if (isHere) reached.current = giveUpUntilItFits(row.current, 0, setFit) })
     return () => { isHere = false }
   }, [row])
-  return level
+  return fit
 }

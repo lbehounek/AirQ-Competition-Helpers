@@ -55,6 +55,55 @@ describe('the photo list of a phone', () => {
   })
 })
 
+// 2027-01-01: a turned phone made the list anew. A half-written name was lost with its window, and what was selected and folded too.
+describe('a phone that is turned', () => {
+  const onRename = vi.fn()
+  /** Upright the list is a sheet, here folded or not; held sideways it stands beside the map. */
+  function Turned({ isUpright, isFolded = false }: { isUpright: boolean; isFolded?: boolean }) {
+    const sheet = useSheet()
+    return (
+      <I18nProvider>
+        <PhotoSheet sheet={isUpright ? sheet : null} total={3} noGps={1}>
+          <PhotoListPanel
+            markers={[...markers, { ...markers[0], id: 'm2', photoId: 'm2', name: 'kostel2.jpg' }]} noGpsPhotos={waiting('bez1.jpg')} storage={null} photosDir={null}
+            isInSheet={isUpright} isOpen={!isFolded} onMarkerClick={() => {}} onPhotoDelete={() => {}} onPhotoRename={onRename} onCompareVariants={() => {}}
+          />
+        </PhotoSheet>
+      </I18nProvider>
+    )
+  }
+  beforeEach(() => vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(pointer: coarse)', media, addEventListener() {}, removeEventListener() {} })))
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('keeps the same list with what is selected and folded in it', () => {
+    const { rerender } = render(<Turned isUpright />)
+    const group = screen.getByRole('button', { name: /^Bez GPS/ }), row = screen.getByText('kostel1.jpg')
+    fireEvent.click(row, { ctrlKey: true })
+    fireEvent.click(group)
+    expect(row.closest('.Mui-selected')).not.toBeNull()
+    for (const isUpright of [false, true]) {
+      rerender(<Turned isUpright={isUpright} />)
+      expect(screen.getByText('kostel1.jpg')).toBe(row)
+      expect(row.closest('.Mui-selected')).not.toBeNull()
+      expect(group).toHaveAttribute('aria-expanded', 'false')
+    }
+  })
+
+  it('keeps the name that is being written, also when the list is folded after it', () => {
+    const { rerender } = render(<Turned isUpright={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Další možnosti: bez1.jpg' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Přejmenovat' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Kostel v Kot' } })
+    rerender(<Turned isUpright isFolded />)
+    expect(screen.getByRole('textbox')).toHaveValue('Kostel v Kot')
+    rerender(<Turned isUpright={false} isFolded />)
+    expect(screen.getByRole('textbox')).toHaveValue('Kostel v Kot')
+    fireEvent.click(screen.getByRole('button', { name: 'Uložit' }))
+    expect(onRename).toHaveBeenCalledWith('bez1.jpg', 'Kostel v Kot')
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
+
 // 2027-01-01: the map had its old, lower canvas for a moment, and a tap under it was lost.
 it('tells the map about its room before anything else can happen, and only when it changes', () => {
   const onRoom = vi.fn()

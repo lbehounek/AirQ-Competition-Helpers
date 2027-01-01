@@ -236,6 +236,58 @@ test.describe('with a finger on a phone', () => {
     })
   }
 
+  // 2027-01-01: a turned phone made the list anew, and a name that was being written was lost.
+  test('a turned phone keeps what is open and written', async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000)
+    const id = await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+    const upright = { width: 390, height: 844 }, sideways = { width: 844, height: 390 }
+    const field = page.getByRole('dialog').getByRole('textbox')
+    const rename = async (name: string) => {
+      await page.getByRole('button', { name: `Další možnosti: ${name}` }).tap()
+      await page.getByRole('menuitem', { name: 'Přejmenovat' }).tap()
+    }
+    await handle(page).tap()
+    // A folded group stays folded.
+    await page.locator('[data-tour="photos"]').getByRole('button', { name: /^Neutrální/ }).tap()
+    await expect(listRow(page, 'kostel1.jpg')).toBeHidden()
+    await rename('bez1.jpg')
+    await field.fill('Kostel v Kot')
+    await page.setViewportSize(sideways)
+    await expect(field).toHaveValue('Kostel v Kot')
+    await page.setViewportSize(upright)
+    await expect(field).toHaveValue('Kostel v Kot')
+    await field.fill('Kostel v Kotenčicích')
+    await button(page, 'Uložit').tap()
+    await expect.poll(async () => (await session(page, id)).noGpsPhotos.map((one: { displayName?: string }) => one.displayName)).toContain('Kostel v Kotenčicích')
+    await expect(listRow(page, 'kostel1.jpg')).toBeHidden()
+
+    // The other way round, where the list of the upright phone is folded to its line.
+    await handle(page).tap()
+    await handle(page).tap()
+    await expect(listRow(page, 'bez2.jpg')).toHaveCount(0)
+    await page.setViewportSize(sideways)
+    await expect(listRow(page, 'kostel1.jpg')).toBeHidden()
+    await rename('bez2.jpg')
+    await field.fill('Most')
+    await page.setViewportSize(upright)
+    await expect(field).toHaveValue('Most')
+    await button(page, 'Zrušit').tap()
+
+    await tools(page).getByRole('button', { name: 'Více' }).tap()
+    const more = page.getByRole('dialog', { name: 'Více' })
+    await expect(more).toBeVisible()
+    await page.setViewportSize(sideways)
+    await expect.poll(() => isInWindow(more)).toBe(true)
+    const last = more.getByRole('group').getByRole('button').last()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+    await page.setViewportSize(upright)
+    await expect.poll(() => isInWindow(more)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(more).toHaveCount(0)
+    await expect(tools(page).getByRole('button', { name: 'Více' })).toBeFocused()
+  })
+
   // 2026-12-31: the list, the photos without GPS and a button for the list all lay over the map.
   test('the map has the room above the line of the photo list, which opens in two steps', async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000)
@@ -299,7 +351,8 @@ test.describe('with a finger on a phone', () => {
     test.setTimeout(180_000)
     await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
     const more = page.getByRole('dialog', { name: 'Více' })
-    for (const [width, height] of [[320, 568], [390, 844], [440, 956], [844, 390]]) {
+    // 280 px is the outer screen of a phone that folds, where "More" was cut (2027-01-01).
+    for (const [width, height] of [[280, 653], [320, 568], [390, 844], [440, 956], [844, 390]]) {
       await page.setViewportSize({ width, height })
       await expectToolsFit(page)
       for (const name of ['Načíst KML nebo fotky', 'Upravit trať']) await expect(tools(page).getByRole('button', { name })).toBeVisible()
