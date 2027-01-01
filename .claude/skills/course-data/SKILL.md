@@ -41,26 +41,21 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    python scripts/route-network/build_outline.py czech-republic.osm.pbf CZ areas.json airspace.json   # adds the border, see "How far the airspace reaches"
    ```
 
-   Tunnels are left out, except those of railways up to 300 m from end to end
-   (`SHORT_TUNNEL_M`): a pilot sees both ends, and without them a railway had a hole at every
-   road it passes under. `python3 -B scripts/route-network/test_build_network.py` tests the
-   rule without osmium. Data made before 2026-12-31 (up to `2026-12-30-fe802d2a`) have no
-   railway tunnel at all.
+   What gets into the tiles and why is in "Rules of the lines". The rules are tested without
+   osmium: `python3 -B scripts/route-network/test_build_network.py`.
 
-   Tracks beside a line (`service` = siding, yard, spur, crossover) are left out, except a
-   siding with `usage=main` or `branch`: that is the line itself inside a station
-   (`RUNNING_LINE`, 2026-12-31). A line that still ends in the middle is mostly not a fault of
-   the rules: look in OpenStreetMap whether the tracks meet there at all. Of 12 real holes
-   under 300 m, 9 were an end of the track, an abandoned piece, a turntable or a line being
-   rebuilt, one a yard, and one a siding that no tag tells from the others.
+   A filtered file made before 2027-01-01 has no substations, and the build then joins power
+   lines only over holes of 25 m. It prints `substations in the map: 0`; filter again.
 
    For new airspace only, use the network and the airfields of the last archive (`tar -xf`)
    and run just the last two lines. For new roads only, take `airspace.json` from the last archive,
    not from a working directory. `network` must be a new directory: tiles left from an older
    build are refused, and so are airfields of another day than the network.
 
-   The country takes up to 4 GB of memory and, on a busy machine, half an hour. Try a change
-   on a small extract first.
+   The country takes up to 4 GB of memory; filtering takes 4 minutes and the network 4 more, on a
+   busy machine much longer. Try a change on a small extract first. Read what
+   `build_network.py` prints about tunnels, links and voltages it could not read, and compare it
+   with the numbers under "Rules of the lines".
    Read the end of `build_airspace.py`'s output: types it does not know are listed there and
    are NOT in the file.
 
@@ -76,7 +71,8 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
    shape as the country.
 
    Compare with the last archive before going on: every tile of a layer whose rules and
-   source did not change has to be byte for byte the same.
+   source did not change has to be byte for byte the same. After a change of the rules compare
+   kilometres, edges, separate pieces and dead ends of each layer with the table below.
 
 3. Upload the archive. This publishes; ask the owner first. `--latest=false` is needed,
    because "Latest" has to stay the Windows app.
@@ -106,6 +102,79 @@ The app warns when the airspace is older than 6 months. **The order of steps 3 t
 Keep the releases that a published version of the app was built from: without its archive an
 old commit can no longer be built.
 
+## Rules of the lines
+
+Changed 2027-01-01 after a review of legs that jumped aside, ran to the end of a double track
+and back, or found no way along a river. The constants are at the top of `build_network.py`.
+
+| Layer | Classes | What gets in |
+|---|---|---|
+| `road` | 0 motorway, 1 trunk, 2 primary, 3 secondary, 4 tertiary, 5 unclassified, 6 residential and living street, 7 slip road | all of them, in tunnels too, with their numbers |
+| `lane` | 0 | `highway=track` |
+| `rail` | 0 rail, 1 narrow gauge, 2 link | without sidings, yards and spurs; tunnels up to 300 m |
+| `water` | 0 river, 1 canal, 2 stream | culverts and tunnels up to 100 m |
+| `power` | 0 = 220 kV and more, 1 = 110 kV, 2 = no `voltage` tag, 3 link | nothing under 110 kV |
+
+- **Numbers of roads** (`road_numbers`): `D7` is `7`, several are joined as `7;16`, `III/143` is
+  `143`, and `22-023` is `22`, because that is the number of a bridge on the road 22. `38H` stays
+  another road than `38`. Pieces are joined into one edge only when class and numbers agree.
+- **Power**: the highest voltage of the tag counts (`110000;22000` is 110 kV). One that cannot be
+  read (`low`, `0`) is left out and printed.
+- **Links of power lines** (`power_links`): lines end at the portals of a substation, each on its
+  own. An end is joined to the nearest line within 300 m when both places are in one
+  `power=substation` or at most 25 m from it, and the lines do not meet within 1 km anyway;
+  without a substation only over 25 m. **Distance alone made false links**: of 871 ends with
+  another line within 300 m, 97 had no substation in common with it, and the longest gaps led to
+  a line that only passes by (17.30413 E 49.57109 N, 265 m, back at 175 degrees).
+- **Links of tracks** (`rail_links`): from every junction and end to each other track within 12 m,
+  unless it is at most 30 m away along the tracks. Only between tracks on one level (`layer`,
+  `bridge`, `tunnel`) that differ by at most 15 degrees in direction, so a line on a bridge is
+  never joined to the one below.
+- **Tunnels and culverts** (`short_tunnels`): pieces that touch are measured together, from end to
+  end. Any `tunnel` but `no` counts, and for water also `covered=yes` and
+  `location=underground`.
+- **Rail beside the line** is left out, except a siding with `usage=main` or `branch`: that is the
+  line itself inside a station (`RUNNING_LINE`). A crossover stays since 2027-01-01.
+- A line that is in the map twice is one edge. A line that turns back keeps its turn when it is
+  simplified, and a loop under 5 m is left out.
+
+A line that still ends in the middle is mostly not a fault of the rules: look in OpenStreetMap
+whether it goes on there at all. Of 12 real holes of railways under 300 m, 9 were an end of the
+track, an abandoned piece, a turntable or a line being rebuilt (2026-12-31).
+
+Known and left as they are:
+
+- Long tunnels of roads are in (43 pieces over 300 m, the longest Panenská on D8, 2.2 km).
+- Roads and railways under construction are not in.
+- Private and forbidden roads are in: from the air they look like any other.
+- Squares drawn as an outline (`area=yes`, 154) are in, because most of them hold the roads at
+  their sides together.
+- Bays and bars inside substations are in, so a way can go in on one line and out on another.
+- At 15.207 E 49.596 N a road runs so exactly under a motorway that the two share 4 places.
+
+Measured on `2026-12-30-59d5bf77` against `2026-12-30-f3c46099`, the build before, made of the
+same map of 2026-10-27 (separate pieces are what no way leads between):
+
+| Layer | MB | Edges | km | Separate pieces | In the largest piece | Dead ends |
+|---|---|---|---|---|---|---|
+| `road` | 5.04, now 5.24 | 563,179, now 563,723 | 119,933, now 119,931 | 1,184, the same | 99 % | 107,709, the same |
+| `lane` | 6.74, now 6.73 | 553,950, now 553,673 | 177,013, now 177,009 | 90,426, the same | 1 % | 325,333, now 325,345 |
+| `rail` | 0.20, now 0.26 | 3,412, now 19,494 | 11,906, now 12,091 | 241, now 156 | 91 %, now 94 % | 890, now 556 |
+| `water` | 4.59, now 4.39 | 305,848, now 264,250 | 110,062, now 110,782 | 53,307, now 9,365 | 15 %, now 73 % | 211,634, now 119,605 |
+| `power` | 0.13, now 0.10 | 11,097, now 9,319 | 16,205, now 13,424 | 852, now 46 | 60 %, now 98 % | 4,018, now 1,840 |
+
+The build printed: 206 of 303 tunnels of railways and 50,872 of 60,261 culverts kept, 5,507 links
+of tracks (31 km), 403 links of power lines (14 km, 36 of them without a substation), 10,443
+substations, two voltages it could not read.
+
+## Format of the tiles
+
+`index.json` says `"format": 2`, and `NETWORK_FORMAT` in `scripts/fetch-course-data.mjs` and
+`TILE_FORMAT` of the app have to agree with it. The bytes are described at the top of
+`build_network.py`. New in 2 (2027-01-01): each tile begins with the sets of road numbers, and an
+edge of a tile that has any says which one it carries. Tiles of other layers begin with a 0.
+The app reads one format only, and it is always published with its own data.
+
 ## Before the upload
 
 A build or a dev server on this machine can use the archive before anybody else has it. The
@@ -123,11 +192,13 @@ not there. Back to the published data: `git checkout -- frontend/map-corridors/c
 
 ## Complete enough for a release
 
-Without `airfields.json` the search of airfields only says that the list did not load, and
-without the border of the country (`covered` in `airspace.json`) the app only says that it does
-not know where its airspace ends. No build would show either, so the check asks for both
-(2027-01-01). One version is exempt, the one published before: `INCOMPLETE_VERSION` in
-`scripts/fetch-course-data.mjs`, `2026-12-30-fe802d2a`.
+Without `airfields.json` the search of airfields only says that the list did not load, without
+the border of the country (`covered` in `airspace.json`) the app only says that it does not know
+where its airspace ends, and tiles of another format than the app reads only look like a map that
+did not load. No build would show any of it, so the check asks for all three (2027-01-01). One
+version is exempt, the one published before: `INCOMPLETE_VERSION` in
+`scripts/fetch-course-data.mjs`, `2026-12-30-f3c46099`, whose tiles are of format 1. With it
+everything but the ways along lines can be tested.
 
 | Where | With that version |
 |---|---|
@@ -164,7 +235,8 @@ given `ISO3166-1` code in the same extract the network is made of.
 | `not the one the manifest names` | with `--archive`: the new manifest was not copied first, see above. Otherwise the asset was replaced or damaged. Do not change the checksum to make it pass; find out why |
 | `could not be downloaded` | the network; run the build again |
 | `airfields.json: missing`, `airspace.json: no border of the country` | the data were made without `build_airfields.py` or `build_outline.py`, see "Complete enough for a release" |
-| `REFUSING TO RELEASE` | the manifest still names the version without them; steps 1 to 5 |
+| `index.json: the tiles are of format …` | the network was made by an older `build_network.py`; make it again |
+| `REFUSING TO RELEASE` | the manifest still names the version before; steps 1 to 5 |
 | `is damaged` | the manifest was edited by hand |
 
 A half download or two builds at once cannot leave broken data: the directory gets its name
