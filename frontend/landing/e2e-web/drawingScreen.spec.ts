@@ -202,8 +202,7 @@ test('a suggestion is shown on the map and in words, and used as one step', asyn
 })
 
 // 2027-01-01: a click on a map of the whole country lies on no road, so nothing was offered there
-// and nobody said why. PASSES ONLY AFTER JOINING with the search that offers a way only between
-// points on a line: the one before it offers a road from 4 km away, and then no step is needed.
+// and nobody said why.
 test('a leg whose points are off the roads says so, and one button puts them there', async ({ page, context, baseURL }, testInfo) => {
   await openDrawing(page, context, baseURL!)
   await drawFourPoints(page)

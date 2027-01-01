@@ -131,7 +131,7 @@ zbylé jsou pod **Další možnosti**. Sama žádný bod neposune. Když by posu
 Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 
 - **„… vhodná cesta nevede“** znamená, že oba body na takové čáře leží, ale spojení mezi nimi
-  aplikace nenašla, nebo je příliš dlouhé.
+  aplikace nenašla, nebo by bylo velkou oklikou či by se trať musela vracet.
 - **„Prvních 840 m vede úsek rovně, teprve potom podél silnice“** uvidíte u tratí ze starší
   verze, která k silnici vedla i přes pole. Takový úsek zůstane, jak je, dokud bod neposunete nebo nezvolíte
   **Vést rovně celý úsek**.

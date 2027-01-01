@@ -1,6 +1,5 @@
 // 2027-01-01: a way is offered only between points that lie on a line, and a click on a map of
-// the whole country hardly ever does. Without this the offer was gone and nobody said why. The
-// searcher here keeps that rule, whatever the search package does.
+// the whole country hardly ever does. Without this the offer was gone and nobody said why.
 
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +9,6 @@ import { button, offered, openDrawing, press, row, rows, said, through } from '.
 import { A, B, C, D, RIVER_BEND, smallNetwork } from './support/smallNetwork'
 
 vi.mock('../../mapEngine', async () => (await import('./support/fakeMap')).fakeMapEngine)
-vi.mock('../remoteSearcher', async () => ({ searcherFor: (await import('./support/ruledSearcher')).ruledSearcher }))
 
 beforeEach(() => { localStorage.clear(); resetFakeMap() })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })

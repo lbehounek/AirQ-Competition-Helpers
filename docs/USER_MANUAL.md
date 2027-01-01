@@ -141,7 +141,7 @@ move, that is said under the button. You can also drag the point to the road you
 for that.
 
 - **"No suitable way …"** means that both points lie on such a line, but the app found no
-  connection between them, or only one that is much too long.
+  connection between them, or only a long way round or one that turns back.
 - **"The first 840 m of the leg are straight, only then it goes along a road"** appears in courses
   from an older version, which went to the road over the fields. Such a leg stays as it is until you
   move the point or choose **Make the whole leg straight**.

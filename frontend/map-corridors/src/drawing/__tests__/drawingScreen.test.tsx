@@ -6,7 +6,6 @@ import { button, offered, openDrawing, press, row, rows, said, through } from '.
 import { A, ABROAD, B, C, D, RIVER_BEND, smallNetwork } from './support/smallNetwork'
 
 vi.mock('../../mapEngine', async () => (await import('./support/fakeMap')).fakeMapEngine)
-vi.mock('../remoteSearcher', async () => ({ searcherFor: (await import('./support/ruledSearcher')).ruledSearcher }))
 
 const RIVER = /^Řeka/, ROAD = /^Silnice/, STRAIGHT = /^Rovně \d/
 const WATER_LEG = { along: 'water', state: 'searching', scenic: true } as const

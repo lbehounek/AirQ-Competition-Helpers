@@ -2,7 +2,7 @@
 // Small enough to know every answer beforehand.
 
 import { vi } from 'vitest'
-import { CourseDataError, encodeTile, type AirfieldsFile, type CourseDataFailure, type Layer, type LngLat } from '@airq/shared-route-network'
+import { CourseDataError, encodeTile, TILE_FORMAT, type AirfieldsFile, type CourseDataFailure, type Layer, type LngLat } from '@airq/shared-route-network'
 
 /** Places of a course. The river leads from A to B, the road from B to C; to D leads nothing. */
 export const A: LngLat = [15.03, 50.05], B: LngLat = [15.13, 50.07], C: LngLat = [15.16, 50.15], D: LngLat = [15.05, 50.16]
@@ -22,7 +22,7 @@ const tileOf = (lines: Lines) => encodeTile((isOne(lines) ? [lines] : lines).map
 const buffer = (content: Uint8Array | string) => new Uint8Array(typeof content === 'string' ? new TextEncoder().encode(content) : content).buffer as ArrayBuffer
 
 const indexOf = (layers: readonly string[]) => ({
-  format: 1, area: 'test', tile: 0.2, data: '2026-12-01', attribution: '',
+  format: TILE_FORMAT, area: 'test', tile: 0.2, data: '2026-12-01', attribution: '',
   layers: Object.fromEntries(layers.map((layer) => [layer, { '75_250': 1 }])),
 })
 

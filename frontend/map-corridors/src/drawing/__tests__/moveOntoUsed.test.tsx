@@ -53,7 +53,7 @@ it('the question before the change says what points moved onto a road do to corr
   const near = { from: [{ along: 'road', distanceM: 300, at: north(A, 300) }], to: [{ along: 'road', distanceM: 800, at: north(B, 800) }] } as const
   const waiting = moveOnto(latest.drawing!.initial, moveFor(latest.drawing!.initial, 0, near, 'road')!)
   const [search] = openSearches(waiting), line = [near.from[0].at, [15.1, 50.2], near.to[0].at] as const
-  await use(answerSearch(waiting, search, { way: { along: 'road', points: line, lengthM: 30_000, gapM: 0 } as never, dataVersion: '2026-12-01' }))
+  await use(answerSearch(waiting, search, { way: { along: 'road', points: line, lengthM: 30_000 } as never, dataVersion: '2026-12-01' }))
   const lines = await asked()
   expect(lines).toContain('Po změně bude 1 fotka mimo koridor: A')
   await click('Použít změnu')

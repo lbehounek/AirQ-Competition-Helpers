@@ -5,12 +5,9 @@
 // very same searcher as the tests and a browser without workers do here.
 
 import {
-  createTileSource, hasDataAt, LAYERS, nearLines, offeredWays, SEARCHED, wayAlong,
+  createTileSource, hasDataAt, LAYERS, nearLines, offeredWays, SEARCH_MARGIN_KM, SEARCHED, wayAlong,
   type Followed, type Layer, type LegOption, type LngLat, type NearLine, type Network, type ReadCourseData, type TileSource,
 } from '@airq/shared-route-network'
-
-/** Room around a leg for a way that goes around, in kilometres. */
-const MARGIN_KM = 8
 
 /** The two ends of a leg. */
 export interface LegEnds { readonly from: LngLat; readonly to: LngLat }
@@ -73,7 +70,7 @@ export function createLegSearcher(read: ReadCourseData): LegSearcher {
     const tiles = await open()
     const hasData = hasDataAt(tiles.index, from) && hasDataAt(tiles.index, to)
     const networks: Partial<Record<Layer, Network>> = {}
-    if (hasData) await Promise.all(layers.map(async (layer) => { networks[layer] = await tiles.load(layer, [from, to], MARGIN_KM) }))
+    if (hasData) await Promise.all(layers.map(async (layer) => { networks[layer] = await tiles.load(layer, [from, to], SEARCH_MARGIN_KM) }))
     return { networks, hasData, dataVersion: tiles.index.data }
   }
 

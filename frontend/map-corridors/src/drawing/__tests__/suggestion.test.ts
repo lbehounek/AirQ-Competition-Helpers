@@ -7,7 +7,7 @@ import { through } from './support/screen'
 import { A, B, C, D } from './support/smallNetwork'
 
 const course = through([A, B, C, D])
-const way = (from: LngLat, to: LngLat, along: LegOption['along'], bend?: LngLat): LegOption => ({ ...measureLeg(bend ? [from, bend, to] : [from, to]), along, gapM: 0 }) as LegOption
+const way = (from: LngLat, to: LngLat, along: LegOption['along'], bend?: LngLat): LegOption => ({ ...measureLeg(bend ? [from, bend, to] : [from, to]), along }) as LegOption
 const bend: LngLat = [B[0] + 0.05, B[1] + 0.05]
 const found = [
   { options: [way(A, B, 'straight')], dataVersion: 'v' },
