@@ -32,8 +32,12 @@ vi.mock('@airq/shared-storage', async () => ({
 vi.mock('../contexts/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 const [, FROM, TO, STEPS] = (/^(\d+)-(\d+)x(\d+)$/.exec(process.env.UNDO_MODEL ?? '') ?? [0, 0, -1, 40]).map(Number);
-/** Without a range the ones that found the two losses when their fixes were taken out: 4 and 9 the first, 8 and 27 the second. */
-const SEEDS = FROM > 0 ? Array.from({ length: TO - FROM + 1 }, (_, i) => FROM + i) : [4, 8, 9, 27];
+/**
+ * Without a range: 4 finds the photo lost by undo every time its fix is taken out, 29 the file
+ * deleted too early most times (it takes two saves that overlap; its own test is in
+ * `useCompetitionSystem.undo`). More seeds: `UNDO_MODEL=101-200x60`.
+ */
+const SEEDS = FROM > 0 ? Array.from({ length: TO - FROM + 1 }, (_, i) => FROM + i) : [4, 8, 27, 29];
 
 beforeEach(() => { for (const how of ['log', 'warn', 'error'] as const) vi.spyOn(console, how).mockImplementation(() => {}); });
 afterEach(() => { openAllGates(); cleanup(); vi.restoreAllMocks(); });
@@ -108,10 +112,19 @@ async function work(seed: number): Promise<string | null> {
     return deleteFile(from, id);
   };
 
-  /** Let every save end, as when the user waits for "saved". */
+  /** The last look at the map. Held by a held save, it goes on after its own step. */
+  let looking: Promise<unknown> = Promise.resolve();
+  const look = () => { looking = Promise.all([looking, map.look()]).catch(() => {}); return looking; };
+  /**
+   * Let the looks at the map and every save end, as when the user waits for "saved" and then
+   * goes to the window of the map. Nobody deletes a photo there in the very moment in which
+   * the editor is taking it over.
+   */
   const settle = () => act(async () => {
     let done = false;
-    void editor().flushPersistence().then(() => { done = true; });
+    // At once, so that it overlaps with a look in progress, and again for what that one brought.
+    void Promise.all([editor().flushPersistence(), looking])
+      .then(() => editor().flushPersistence()).then(() => { done = true; });
     while (!done) { openSome(99); await pause(); }
     await pause();
   });
@@ -154,6 +167,7 @@ async function work(seed: number): Promise<string | null> {
     const left = [...idsIn(await stored())].find(id => !hasFile(id) && !refused.has(id));
     if (left) return `the page ended and left ${left} without its file`;
     resetCompetitionServiceCaches(competitionService);
+    looking = Promise.resolve(); // Those of the old page are nobody's.
     page = await openPage();
     return null;
   };
@@ -223,7 +237,7 @@ async function work(seed: number): Promise<string | null> {
     ], [
       ['map adds', () => map.put(`pm-${onMap++}`, wish())], ['map adds', () => map.put(`pm-${onMap++}`, wish())],
       ['map un-picks', unpick], ['map deletes', removeOnMap], ['map picks again', pickAgain],
-      ['look at the map', () => map.look()], ['look at the map', () => map.look()], ['look at the map', () => map.look()],
+      ['look at the map', look], ['look at the map', look], ['look at the map', look],
     ]];
   };
 
