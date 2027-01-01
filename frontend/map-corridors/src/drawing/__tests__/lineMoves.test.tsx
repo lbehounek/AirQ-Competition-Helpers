@@ -39,7 +39,7 @@ describe('a leg whose points lie on nothing', () => {
     expect(onDraft).not.toHaveBeenCalled()
 
     fireEvent.click(both)
-    expect(said()).toMatch(/^SP posunut o 200\sm a TP 1 o 100\sm na řeku\.$/)
+    expect(said()).toMatch(/^SP posunut o 200\sm a TP 1 o 100\sm na řeku\. /)
     expect(latest().points.map(({ at }) => at)).toEqual([A, B, C])
     expect(latest().legs[0]).toMatchObject({ along: 'water', chosen: true })
     expect(row('SP → TP 1')).toHaveFocus()
@@ -49,11 +49,15 @@ describe('a leg whose points lie on nothing', () => {
     // The next leg has come with its point, straight as it was.
     expect(latest().legs[1]).toMatchObject({ along: 'straight', line: [B, C] })
 
-    const note = screen.getByText(/^SP posunut o 200\sm a TP 1 o 100\sm na řeku\.$/, { selector: 'p' }).closest('.MuiStack-root')!.parentElement!
-    fireEvent.click(within(note as HTMLElement).getByRole('button', { name: 'Zpět' }))
+    const note = screen.getByText(/^SP posunut o 200\sm a TP 1 o 100\sm na řeku\. /, { selector: 'p' }).closest('.MuiStack-root')!.parentElement!
+    const back = within(note as HTMLElement).getByRole('button', { name: 'Zpět' })
+    act(() => back.focus())
+    fireEvent.click(back)
     expect(latest()).toMatchObject({ points: [{ at: WEST }, { at: EAST }, { at: C }], legs: [{ along: 'straight', state: 'done' }, { along: 'straight' }] })
     expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Zpět' })).toBeDisabled()
     expect(screen.queryByText(/posunut o/, { selector: 'p' })).toBeNull()
+    // The button went away with what it took back, and until 2027-01-01 the focus with it.
+    expect(row('SP → TP 1')).toHaveFocus()
   })
 
   it('moves only the point that is off', async () => {
@@ -61,7 +65,7 @@ describe('a leg whose points lie on nothing', () => {
     open('SP → TP 1')
     fireEvent.click(await offered(/^Posunout TP 1 na řeku \(100\sm\)$/))
     expect(latest().points.map(({ at }) => at)).toEqual([A, B, C])
-    expect(screen.getByText(/^TP 1 posunut o 100\sm na řeku\.$/, { selector: 'p' })).toBeVisible()
+    expect(screen.getByText(/^TP 1 posunut o 100\sm na řeku\. /, { selector: 'p' })).toBeVisible()
   })
 
   it('shows on the map where the points would go, to a mouse and to the keyboard, before anything is pressed', async () => {
@@ -139,7 +143,7 @@ describe('a leg whose points lie on nothing', () => {
     cleanup()
     openDrawing({ initial: through([A, C, D]) }, smallNetwork({ road: ROAD_APART }))
     open('SP → TP 1')
-    expect(await screen.findByText('Do 1 km od obou bodů není nic společného, podél čeho by úsek mohl vést.')).toBeVisible()
+    expect(await screen.findByText('Do 1 km od obou bodů jsem nenašel nic společného, podél čeho by úsek mohl vést.')).toBeVisible()
   })
 
   // Seen on a picture of the screen on 2027-01-01: the button put both points on power lines that
@@ -151,6 +155,16 @@ describe('a leg whose points lie on nothing', () => {
     await offered(/^Posunout oba body na silnici/)
     expect(moves('SP → TP 1')).toHaveLength(1)
     expect(leg('SP → TP 1')).not.toHaveTextContent('železnici')
+  })
+
+  // Found by a review on 2027-01-01: only the nearest line of each kind was tried, so a siding at
+  // 100 m hid the railway that goes through at 300 m, and the app said there was nothing.
+  it('goes on to the next railway when the nearest one leads nowhere', async () => {
+    const network = smallNetwork({ water: [D, north(D, 50)], road: [D, north(D, 50)], rail: [[north(A, 100), north(A, 130)], [north(A, 300), north(B, 300)]] })
+    const { latest } = openDrawing({ initial: through([A, B, C]) }, network)
+    open('SP → TP 1')
+    fireEvent.click(await offered(/^Posunout oba body na železnici \(300\sm\sa\s286\sm\)$/))
+    await waitFor(() => expect(latest().legs[0]).toMatchObject({ along: 'rail', state: 'done' }))
   })
 
   // The search also refuses a way that is much too long, so "no railway joins them" would be more than is known.
@@ -180,6 +194,59 @@ describe('a neighbouring leg that follows something else', () => {
     // One step back and both are as they were, without another search.
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
     expect(latest().legs).toMatchObject([{ along: 'water', state: 'done', line: along.line }, { along: 'straight' }])
+  })
+
+  // Found by a review on 2027-01-01: whether the neighbour finds its way again was guessed from
+  // what it goes along, so a way was lost without a word, and a loss announced that never came.
+  const states = ({ legs }: CourseDrawing) => legs.map(({ along: now, state }) => `${now} ${state}`)
+  it.each<[string, Partial<CourseDrawing['legs'][number]>, Parameters<typeof smallNetwork>[0], string]>([
+    ['a combination that ends on a power line', { along: 'mix', line: [A, [15.08, 50.03], B] },
+      { water: [D, north(D, 50)], power: [A, [15.08, 50.03], B], road: ROAD_BESIDE }, 'čar z mapy'],
+    ['the same road, whose other end an older version left off it', { along: 'road', line: [A, north(A, 600), north(B, 200), B] },
+      { road: [north(A, 600), north(B, 200), C] }, 'silnice'],
+  ])('is named also when it goes along %s', async (_name, old, lines, of) => {
+    const { latest } = openDrawing({ initial: through([A, B, C], { 0: { scenic: true, ...old } as typeof old }) }, smallNetwork(lines))
+    open('TP 1 → FP')
+    await waitFor(() => expect(screen.queryByText('Hledám cesty…')).toBeNull())
+    const more = screen.queryByRole('button', { name: /^Jiné cesty/ })
+    if (more) fireEvent.click(more)
+    const move = button(/^Posunout TP 1 na silnici/)
+    expect(move).toHaveAccessibleDescription(`Úsek SP → TP 1 tím přijde o svou cestu podél ${of}.`)
+    fireEvent.click(move)
+    await waitFor(() => expect(states(latest())).toEqual([`${old.along} lost`, 'road done']))
+  })
+  it('is not named when it finds its way again: the point moves along its river to a bridge', async () => {
+    const start: LngLat = [15.03, 50.05], beside: LngLat = [15.1286, 50.05]
+    const network = smallNetwork({ water: [start, [15.14, 50.05]], road: [[15.13, 50.04], [15.13, 50.06], C] })
+    const { latest } = openDrawing({ initial: through([start, beside, C], { 0: { along: 'water', scenic: true, line: [start, [15.08, 50.05], beside] } as Partial<CourseDrawing['legs'][number]> }) }, network)
+    open('TP 1 → FP')
+    fireEvent.click(await offered(/^Jiné cesty/))
+    const move = button(/^Posunout TP 1 na silnici/)
+    expect(move).not.toHaveAccessibleDescription()
+    expect(leg('TP 1 → FP')).not.toHaveTextContent('přijde o svou cestu')
+    fireEvent.click(move)
+    await waitFor(() => expect(states(latest())).toEqual(['water done', 'road done']))
+  })
+})
+
+// 2027-01-01: choosing a way says that the leg has no corridor now, and the button that moves
+// its points takes the corridor as well, but did not say so.
+describe('the corridor of a leg whose points were moved onto a line', () => {
+  it('is said to be gone, in the list and to a screen reader', async () => {
+    const { latest } = openDrawing({ initial: through([WEST, EAST, C]) })
+    open('SP → TP 1')
+    fireEvent.click(await offered(/^Posunout oba body na řeku/))
+    const text = /^SP posunut o 200\sm a TP 1 o 100\sm na řeku\. Úsek je teď bez koridoru, protože vede podle mapy\.$/
+    expect(screen.getByText(text, { selector: 'p' })).toBeVisible()
+    expect(said()).toMatch(text)
+    expect(latest().legs[0].scenic).toBe(true)
+  })
+  it('is not mentioned when it stays as it was', async () => {
+    const START = north(A, 600)
+    openDrawing({ initial: through([START, B, C], { 0: { along: 'water', scenic: true, line: [START, A, RIVER_BEND, B] } as Partial<CourseDrawing['legs'][number]> }) })
+    open('SP → TP 1')
+    fireEvent.click(await offered(/^Posunout SP na řeku/))
+    expect(said()).toMatch(/^SP posunut o \d+\sm na řeku\.$/)
   })
 })
 
@@ -248,7 +315,8 @@ describe('"Vést podél mapy" with points on nothing', () => {
     press(SUGGEST)
     const message = await screen.findByText(/^Nic vhodného jsem nenašel, trať zůstala stejná\. 3 body neleží na silnici, železnici, řece ani vedení, úseky odtud proto vedou jen rovně\. Body posunete u vybraného úseku\./)
     expect(message).toBeVisible()
-    press('Ukázat úsek TP 1 → FP')
+    // A moment later: first the app tries where the steps lead.
+    fireEvent.click(await offered(/^Ukázat úsek TP 1 → FP$/))
     expect(row('TP 1 → FP')).toHaveAttribute('aria-expanded', 'true')
     expect(row('TP 1 → FP')).toHaveFocus()
     expect(screen.queryByText(/^Nic vhodného/)).toBeNull()
@@ -261,6 +329,40 @@ describe('"Vést podél mapy" with points on nothing', () => {
     press(SUGGEST)
     expect(await screen.findByText('Nic vhodného jsem nenašel, trať zůstala stejná. Úsek vede podél silnice nebo řeky, jen když na ní leží oba jeho body.')).toBeVisible()
     expect(screen.queryByRole('button', { name: /^Ukázat úsek/ })).toBeNull()
+  })
+  // All four found by a review on 2027-01-01.
+  it('leaves a leg of an older version as it is, even where nothing is found for it', async () => {
+    const START = north(A, 600), old = { along: 'water', scenic: true, line: [START, A, RIVER_BEND, B] } as Partial<CourseDrawing['legs'][number]>
+    const { onDraft } = openDrawing({ initial: through([START, B], { 0: old }) })
+    press(SUGGEST)
+    expect(await screen.findByText('Nic vhodného jsem nenašel, trať zůstala stejná. Úsek vede podél silnice nebo řeky, jen když na ní leží oba jeho body.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Použít návrh' })).toBeNull()
+    expect(onDraft).not.toHaveBeenCalled()
+  })
+  it('leads only to a leg that has a step to offer, not to one between railways that never meet', async () => {
+    const network = smallNetwork({ water: [D, north(D, 50)], road: [north(B, 300), north(C, 300)], rail: [[north(A, 100), north(A, 2000)], [north(B, 100), north(B, 2000)]] })
+    openDrawing({ initial: through([A, B, C]) }, network)
+    press(SUGGEST)
+    fireEvent.click(await offered(/^Ukázat úsek TP 1 → FP$/))
+    await offered(/^Posunout oba body na silnici/)
+    cleanup()
+    const alone = smallNetwork({ water: [D, north(D, 50)], road: [D, north(D, 50)], rail: [[north(A, 100), north(A, 2000)], [north(B, 100), north(B, 2000)]] })
+    openDrawing({ initial: through([A, B]) }, alone)
+    press(SUGGEST)
+    await screen.findByText(/^Nic vhodného jsem nenašel/)
+    // Nothing tells that the tries have ended, so give them time.
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 1500) }) })
+    expect(screen.queryByRole('button', { name: /^Ukázat úsek/ })).toBeNull()
+  })
+  it('counts the points of the course as it is when the search ends', async () => {
+    const network = smallNetwork()
+    openDrawing({ initial: through([D, north(C, 5000), A]) }, network)
+    network.hold()
+    press(SUGGEST)
+    fireEvent.click(row('SP'))
+    press('Smazat')
+    network.release()
+    expect(await screen.findByText(/^Nic vhodného jsem nenašel, trať zůstala stejná\. 1 bod neleží/)).toBeVisible()
   })
   it('says it also beside what it did find', async () => {
     openDrawing({ initial: through([A, B, C, D]) })
@@ -289,6 +391,6 @@ describe('from an empty map', () => {
     openDrawing({ initial: through([WEST, EAST, C]) })
     open('SP → TP 1')
     fireEvent.click(await offered(/^Move both points to the river \(200\sm\sand\s100\sm\)$/))
-    expect(said()).toMatch(/^SP moved 200\sm and TP 1 100\sm to the river\.$/)
+    expect(said()).toMatch(/^SP moved 200\sm and TP 1 100\sm to the river\. /)
   })
 })

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { MIX_PARTS } from '../src/classes.ts'
 import { combine, Network, wayAlong, type LegOption, type LngLat } from '../src/index.ts'
+import { findWay } from '../src/routeAlong.ts'
 
 const edge = (kind: number, ...points: number[]) => ({ kind, points: Int32Array.from(points.map((value, i) => (i % 2 ? 5_000_000 : 1_500_000) + value)) })
 const at = (x: number, y: number): LngLat => [(1_500_000 + x) / 100_000, (5_000_000 + y) / 100_000]
@@ -85,8 +86,34 @@ describe('on random networks a leg and the leg turned round get the same way', (
     }
     return offered
   }
+  // These count ways, not time. The limit is only there so that a search that never ends is
+  // noticed: the work takes seconds, and minutes on a computer that is busy with other things.
+  const PATIENCE = 300_000
   // Acute forks everywhere, so the search without sharp turns is what is tested.
-  it('along railways', () => { expect(compare('rail', 5, 25, 9000, 6000)).toBeGreaterThan(300) }, 30_000)
-  it('along power lines', () => { expect(compare('power', 9, 25, 3000, 2000)).toBeGreaterThan(300) }, 30_000)
-  it('along a combination of lines', () => { expect(compare('mix', 3, 12, 9000, 6000)).toBeGreaterThan(100) }, 30_000)
+  it('along railways', () => { expect(compare('rail', 5, 25, 9000, 6000)).toBeGreaterThan(300) }, PATIENCE)
+  it('along power lines', () => { expect(compare('power', 9, 25, 3000, 2000)).toBeGreaterThan(300) }, PATIENCE)
+  it('along a combination of lines', () => { expect(compare('mix', 3, 12, 9000, 6000)).toBeGreaterThan(100) }, PATIENCE)
+  // `wayAlong` turns a leg round itself before it asks, so the tests above do not see whether
+  // the search does. It has to: `routeAlong` is asked directly, and the search without sharp
+  // turns and two ways of one price give another way from the other end.
+  it('in the search itself, with and without sharp turns', () => {
+    let seed = 29, found = 0
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+    for (let round = 0; round < 25; round += 1) {
+      const nodes = Array.from({ length: 16 }, () => [Math.floor(random() * 9000), Math.floor(random() * 6000)])
+      const rail = new Network()
+      nodes.forEach((_, a) => nodes.forEach((__, b) => { if (a < b && random() < 0.2) rail.add([edge(0, nodes[a][0], nodes[a][1], nodes[b][0], nodes[b][1])]) }))
+      for (let a = 0; a < nodes.length; a += 1) {
+        for (let b = a + 1; b < nodes.length; b += 1) {
+          for (const limits of [{}, { maxTurnDeg: 120 }]) {
+            const there = findWay(rail, 'rail', at(nodes[a][0], nodes[a][1]), at(nodes[b][0], nodes[b][1]), limits)
+            const back = findWay(rail, 'rail', at(nodes[b][0], nodes[b][1]), at(nodes[a][0], nodes[a][1]), limits)
+            expect(back && { ...back, points: [...back.points].reverse() }).toEqual(there)
+            if (there) found += 1
+          }
+        }
+      }
+    }
+    expect(found).toBeGreaterThan(600)
+  }, PATIENCE)
 })

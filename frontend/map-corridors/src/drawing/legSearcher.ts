@@ -13,7 +13,7 @@ import {
 export interface LegEnds { readonly from: LngLat; readonly to: LngLat }
 
 /**
- * The lines near each end of a leg, one for each kind and the nearest first. A way begins and
+ * The lines near each end of a leg, a few of each kind and the nearest first. A way begins and
  * ends only on a line, so this says why there is none and where the points would have to be.
  */
 export interface LegNear { readonly from: readonly NearLine[]; readonly to: readonly NearLine[] }
