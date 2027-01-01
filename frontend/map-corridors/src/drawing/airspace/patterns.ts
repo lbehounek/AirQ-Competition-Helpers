@@ -29,10 +29,19 @@ function dot(pen: CanvasRenderingContext2D, x: number, y: number) {
 /** The name of a pattern among the images of the map. */
 export const patternOf = (group: AirspaceGroup) => `airspace-${group}`
 
+/**
+ * A canvas of this side in pixels, for a picture that is read back at once. Without the hint
+ * it lives in the graphics card, and reading it waited there until the map was drawn: the
+ * page stood still for 2.4 s on the first area a course crossed (2027-01-01).
+ */
+function penOf(side: number) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side })
+  return { canvas, pen: canvas.getContext('2d', { willReadFrequently: true }) }
+}
+
 /** One tile of a pattern as an image, null when the browser gives no canvas (tests). */
 function drawPattern(group: AirspaceGroup, scale: number): ImageData | null {
-  const canvas = Object.assign(document.createElement('canvas'), { width: SIZE * scale, height: SIZE * scale })
-  const pen = canvas.getContext('2d')
+  const { canvas, pen } = penOf(SIZE * scale)
   if (!pen) return null
   pen.scale(scale, scale)
   pen.strokeStyle = pen.fillStyle = GROUPS[group].color
@@ -78,8 +87,7 @@ const swatches = new Map<AirspaceGroup, string>()
 export function swatchOf(group: AirspaceGroup): string {
   let swatch = swatches.get(group)
   if (swatch === undefined) {
-    const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE })
-    const image = drawPattern(group, 1), pen = canvas.getContext('2d')
+    const { canvas, pen } = penOf(SIZE), image = drawPattern(group, 1)
     if (image && pen) pen.putImageData(image, 0, 0)
     swatch = image ? `url(${canvas.toDataURL()})` : 'none'
     swatches.set(group, swatch)
