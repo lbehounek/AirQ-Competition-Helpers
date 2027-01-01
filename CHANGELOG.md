@@ -190,6 +190,8 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **A message stays until you close it or its time is up.** Any click on the map or in the photo
+  editor took it away, also an error that nobody had read yet.
 - **Web version:** the browser keeps the files of the app and the map data again, instead of
   asking for each of them at every visit. The hosting ignored the rule once there were many files.
 - **Course and photos:** the end of the course stayed under the photo list or outside the
