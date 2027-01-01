@@ -6,16 +6,21 @@
 
 import {
   answerSearch, CourseDataError, openSearches, retrySearches,
-  type CourseDataFailure, type LegSearch,
+  type CourseDataFailure, type Followed, type LegSearch,
 } from '@airq/shared-route-network'
 import type { DrawingStore } from './drawingStore'
-import type { LegEnds, LegOffers, LegSearcher } from './legSearcher'
+import type { LegEnds, LegNear, LegOffers, LegSearcher, LegWay } from './legSearcher'
 
 export interface LegWorker {
   /** Say between which places ways will be offered; the first ones are the most urgent. */
   want: (legs: readonly LegEnds[]) => void
   /** The offers for a leg when they are known. */
   offers: (leg: LegEnds) => LegOffers | undefined
+  /**
+   * What lies near the ends of a leg of the kind `along` is, as far as anybody has looked.
+   * Known also for a leg whose way was searched and not found, before its offers are.
+   */
+  near: (leg: LegEnds, along: Followed) => LegNear | undefined
   /** Whether looking for the offers of a leg failed. */
   hasFailed: (leg: LegEnds) => boolean
   /** Settles when each of these legs has its offers or has failed. Never rejects. */
@@ -46,14 +51,20 @@ export function createLegWorker(store: DrawingStore, searcher: LegSearcher): Leg
   /** Ends the job that is being worked on, when it is no longer needed or when `isAnyway`. */
   let cancel: (isAnyway: boolean) => void = () => {}
   const known = new Map<string, LegOffers>(), failed = new Set<string>()
+  /** What the search for one way saw near the ends, by the leg and what it was to go along. */
+  const seen = new Map<string, LegNear>()
   const listeners = new Set<() => void>()
   const tell = () => { revision += 1; listeners.forEach((listener) => listener()) }
 
   /** The way for a leg that waits. Often it is among the offers the user has just looked at. */
-  async function answer(search: LegSearch, signal: AbortSignal) {
+  async function answer(search: LegSearch, signal: AbortSignal): Promise<Pick<LegWay, 'way' | 'dataVersion'>> {
     const leg = endsOf(search), offers = known.get(keyOf(leg))
     const offered = offers?.options.find(({ along }) => along === search.along)
-    return offers && offered ? { way: offered, dataVersion: offers.dataVersion } : searcher.way(search.along, leg, signal)
+    if (offers && offered) return { way: offered, dataVersion: offers.dataVersion }
+    const { way, near, dataVersion } = await searcher.way(search.along, leg, signal)
+    // Before the answer gets into the drawing: whoever hears of a lost leg asks at once why.
+    if (near) seen.set(`${keyOf(leg)} ${search.along}`, near)
+    return { way, dataVersion }
   }
 
   /** What to do now: first what the drawing waits for, then the offers. */
@@ -120,6 +131,10 @@ export function createLegWorker(store: DrawingStore, searcher: LegSearcher): Leg
   return {
     want: (legs) => { wanted = legs; look() },
     offers: (leg) => known.get(keyOf(leg)),
+    near: (leg, along) => {
+      const offers = known.get(keyOf(leg))
+      return offers?.hasData ? offers.near : seen.get(`${keyOf(leg)} ${along}`)
+    },
     hasFailed: (leg) => failed.has(keyOf(leg)),
     whenFound: (legs) => new Promise((resolve) => {
       if (legs.every(isFound)) return resolve()

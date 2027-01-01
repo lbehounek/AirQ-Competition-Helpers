@@ -5,8 +5,8 @@
 // very same searcher as the tests and a browser without workers do here.
 
 import {
-  createTileSource, hasDataAt, LAYERS, offeredWays, SEARCHED, wayAlong,
-  type Followed, type Layer, type LegOption, type LngLat, type Network, type ReadCourseData, type TileSource,
+  createTileSource, hasDataAt, LAYERS, nearLines, offeredWays, SEARCHED, wayAlong,
+  type Followed, type Layer, type LegOption, type LngLat, type NearLine, type Network, type ReadCourseData, type TileSource,
 } from '@airq/shared-route-network'
 
 /** Room around a leg for a way that goes around, in kilometres. */
@@ -15,11 +15,21 @@ const MARGIN_KM = 8
 /** The two ends of a leg. */
 export interface LegEnds { readonly from: LngLat; readonly to: LngLat }
 
-/** What can be offered for a leg. Without data there it is only the straight line. */
-export interface LegOffers { readonly options: readonly LegOption[]; readonly hasData: boolean; readonly dataVersion: string }
+/**
+ * The lines near each end of a leg, one for each kind and the nearest first. A way begins and
+ * ends only on a line, so this says why there is none and where the points would have to be.
+ */
+export interface LegNear { readonly from: readonly NearLine[]; readonly to: readonly NearLine[] }
 
-/** The way along one thing, null when nothing leads there. */
-export interface LegWay { readonly way: LegOption | null; readonly dataVersion: string }
+/** What can be offered for a leg, and what lies near its ends. Without data there it is only the straight line and nothing. */
+export interface LegOffers { readonly options: readonly LegOption[]; readonly near: LegNear; readonly hasData: boolean; readonly dataVersion: string }
+
+/**
+ * The way along one thing, null when nothing leads there. `near` knows only the kinds of
+ * lines that were looked through for it; it is missing where there are no data, because then
+ * nobody knows what lies there.
+ */
+export interface LegWay { readonly way: LegOption | null; readonly near?: LegNear; readonly dataVersion: string }
 
 /**
  * Answers questions about legs. Both reject with a `CourseDataError` when the map data cannot
@@ -67,6 +77,8 @@ export function createLegSearcher(read: ReadCourseData): LegSearcher {
     return { networks, hasData, dataVersion: tiles.index.data }
   }
 
+  const nearOf = (networks: Partial<Record<Layer, Network>>, { from, to }: LegEnds): LegNear => ({ from: nearLines(networks, from), to: nearLines(networks, to) })
+
   /** One way of many. The search itself cannot be interrupted, so the pause is before each. */
   async function wayOf(networks: Partial<Record<Layer, Network>>, along: Followed, { from, to }: LegEnds, signal: AbortSignal) {
     await breathe()
@@ -84,11 +96,11 @@ export function createLegSearcher(read: ReadCourseData): LegSearcher {
           if (way) usable.push(way)
         }
       }
-      return { options: offeredWays(usable, leg.from, leg.to), hasData, dataVersion }
+      return { options: offeredWays(usable, leg.from, leg.to), near: nearOf(networks, leg), hasData, dataVersion }
     },
     way: async (along, leg, signal) => {
-      const { networks, dataVersion } = await unlessAborted(linesFor(leg, layersFor(along)), signal)
-      return { way: await wayOf(networks, along, leg, signal), dataVersion }
+      const { networks, hasData, dataVersion } = await unlessAborted(linesFor(leg, layersFor(along)), signal)
+      return { way: await wayOf(networks, along, leg, signal), ...(hasData && { near: nearOf(networks, leg) }), dataVersion }
     },
     close: () => { source = null },
   }
