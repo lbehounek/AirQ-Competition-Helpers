@@ -135,8 +135,8 @@ ever exactly on a road, so this is how to get the point there:
 3. Press it. The points move and the leg goes along the road right away. One **Undo** takes
    both back.
 
-The app offers lines up to 1 km from a point, the nearest first; the rest are under **More
-choices**. It never moves a point by itself. If a neighbouring leg would lose its way by the
+The app offers lines up to 1 km from a point that really lead to the other point, the nearest
+first; the rest are under **More choices**. It never moves a point by itself. If a neighbouring leg would lose its way by the
 move, that is said under the button. You can also drag the point to the road yourself; zoom in
 for that.
 

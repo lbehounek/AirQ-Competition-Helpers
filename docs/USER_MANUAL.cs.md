@@ -126,8 +126,8 @@ není, a tak ho tam dostanete takto:
    myší: mapa kroužkem ukáže, kam se body posunou.
 3. Po stisknutí se body posunou a úsek rovnou vede po silnici. Jeden krok **Zpět** vrátí obojí.
 
-Aplikace nabízí čáry do 1 km od bodu, nejbližší první; zbylé jsou pod **Další možnosti**. Sama
-žádný bod neposune. Když by posunutím přišel o svou cestu sousední úsek, stojí to pod tlačítkem.
+Aplikace nabízí čáry do 1 km od bodu, které opravdu vedou k druhému bodu, nejbližší první;
+zbylé jsou pod **Další možnosti**. Sama žádný bod neposune. Když by posunutím přišel o svou cestu sousední úsek, stojí to pod tlačítkem.
 Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 
 - **„… vhodná cesta nevede“** znamená, že oba body na takové čáře leží, ale spojení mezi nimi
