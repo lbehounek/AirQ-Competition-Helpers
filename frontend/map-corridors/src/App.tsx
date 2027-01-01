@@ -592,6 +592,12 @@ function App({ recordedDiscipline = null }: AppProps) {
     startPlacingPhoto(photoId)
     makeRoom()
   }, [usesCrosshair, handleNoGpsPhotoClick, startPlacingPhoto, makeRoom])
+  const { start: startPlacing } = placing
+  /** From the tools. The list of a phone may be all the way up, and the crosshair would be under it. */
+  const handlePlaceFromTools = useCallback((kind: 'point' | 'sign') => {
+    startPlacing(kind)
+    makeRoom()
+  }, [startPlacing, makeRoom])
 
   /** Route a drop or a file selection to the route and photo imports. */
   const importFiles = useCallback(async (files: File[]): Promise<void> => {
@@ -741,7 +747,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           // Not to come back to a window, or to the crosshair, after the drawing.
           onDraw={() => { closeWindow(); openDrawing() }}
           drawWhat={session?.geojson ? 'edit' : 'draw'}
-          onPlace={placing.start}
+          onPlace={handlePlaceFromTools}
           onLoadSample={sampleAvailable ? loadSample : undefined}
           mapStyleId={mapStyleId}
           onMapStyleChange={handleMapStyleChange}

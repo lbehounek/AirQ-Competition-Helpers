@@ -204,6 +204,38 @@ test.describe('with a finger on a phone', () => {
     await expect.poll(async () => (await session(page, id)).groundMarkers?.length).toBe(1)
   })
 
+  // 2027-01-01: started from "More", the crosshair was under the list that was all the way up.
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    test(`the crosshair is seen whatever placing is started from at ${width} x ${height}`, async ({ page, context, baseURL }, testInfo) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width, height })
+      await openWithPhotos(page, context, baseURL!, (name) => testInfo.outputPath(name))
+      for (const kind of ['Fotka', 'Znak']) {
+        if (width < height) {
+          // All the way up.
+          await handle(page).tap()
+          await handle(page).tap()
+          await tools(page).getByRole('button', { name: 'Více' }).tap()
+          await page.getByRole('dialog', { name: 'Více' }).getByRole('button', { name: kind, exact: true }).tap()
+        } else {
+          // Here the row has room for both.
+          await tools(page).getByRole('button', { name: `Umístit na mapu: ${kind.toLowerCase()}` }).tap()
+        }
+        const crosshair = page.getByTestId('crosshair')
+        await expect(crosshair).toBeVisible()
+        // A finger goes through the crosshair itself, so what is hit there has to be the map.
+        await expect.poll(() => crosshair.evaluate((node) => {
+          const { left, top, right, bottom } = node.getBoundingClientRect()
+          return [[left + 1, top + 1], [right - 1, top + 1], [left + 1, bottom - 1], [right - 1, bottom - 1]]
+            .every(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS' || document.elementFromPoint(x, y)?.closest('.maplibregl-map'))
+        })).toBe(true)
+        await page.screenshot({ path: testInfo.outputPath(`placing-${kind}.png`) })
+        await button(page, 'Zrušit').tap()
+        await expect(crosshair).toHaveCount(0)
+      }
+    })
+  }
+
   // 2026-12-31: the list, the photos without GPS and a button for the list all lay over the map.
   test('the map has the room above the line of the photo list, which opens in two steps', async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000)
