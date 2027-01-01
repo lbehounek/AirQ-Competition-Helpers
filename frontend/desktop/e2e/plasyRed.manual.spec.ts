@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
-import { launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
+import { findPrintMap, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
 
 // MANUAL / REAL-DATA spec — the "Plasy Red" competition (18 June 2026).
 //
@@ -162,7 +162,7 @@ test.describe('Plasy Red — real competition photos', () => {
     await page.locator('input[type="file"]').setInputFiles([ROUTE_KML, ...TURNING, ...TRACK]);
     await expect(page.getByText(/\d+ photos (on the map|without GPS)/i)).toBeVisible({ timeout: 240_000 });
 
-    await page.getByRole('button', { name: /Print Map/i }).click();
+    await (await findPrintMap(page)).click();
 
     // The capture renders an offscreen map and waits for tiles, so allow time.
     await expect.poll(() => fs.existsSync(outPng), { timeout: 180_000, intervals: [1000] }).toBe(true);

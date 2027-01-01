@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { SOFTWARE_WEBGL, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
+import { SOFTWARE_WEBGL, findPrintMap, launchApp, navigateToApp, closeApp, type LaunchedApp } from './electronApp';
 
 // The map library of the desktop build, in the real window (bug of 2026-12-29).
 //
@@ -196,7 +196,7 @@ test('a saved token is announced, and after the reload the map uses Mapbox GL', 
   await expect(page.locator('.maplibregl-map')).toHaveCount(0);
   await expect(notice).toHaveCount(0);
   // The route was saved before the reload.
-  await expect(page.getByRole('button', { name: 'Print Map' })).toBeVisible();
+  await findPrintMap(page);
   // Mapbox GL draws nothing with a made-up token, but its canvas can be read back
   // for the print. This is the setting the printed map depends on.
   const readable = await page.locator('.mapboxgl-canvas').evaluate((canvas) =>

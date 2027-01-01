@@ -1,4 +1,4 @@
-import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -113,4 +113,20 @@ export async function closeApp(launched: LaunchedApp): Promise<void> {
   } catch {
     /* best-effort cleanup */
   }
+}
+
+/**
+ * The button which prints the map, wherever it is now: in the row of tools, or under
+ * "More" when the row has no room for it. The row measures itself, so the place depends
+ * on the window and on how many base maps there are to choose from (a Mapbox token adds some).
+ */
+export async function findPrintMap(page: Page): Promise<Locator> {
+  const print = page.getByRole('button', { name: 'Print Map' });
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  // Only a loaded course can be printed; before that "More" would be opened in vain.
+  await expect(page.getByRole('button', { name: 'Edit course' })).toBeVisible();
+  await expect(print.or(more).first()).toBeVisible();
+  if (!(await print.isVisible())) await more.click();
+  await expect(print).toBeVisible();
+  return print;
 }
