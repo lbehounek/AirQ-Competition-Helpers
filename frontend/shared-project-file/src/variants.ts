@@ -37,7 +37,7 @@ export interface CourseVariants {
 export const NO_VARIANTS: CourseVariants = { variants: [], open: null };
 
 /** Name of the file, next to the session of the map. */
-export const VARIANTS_FILE = 'variants.json';
+export { VARIANTS_FILE } from '@airq/competitions';
 /** Version of the content, apart from the version of the project file. */
 const VARIANTS_VERSION = 1;
 
