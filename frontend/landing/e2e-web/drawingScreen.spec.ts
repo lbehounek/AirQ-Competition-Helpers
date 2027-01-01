@@ -144,8 +144,8 @@ test('a folded notice begins beside the airspace button in a wide and low window
 })
 
 /** How many pixels of the map have a colour like this one. The base map is a blank picture here, so nothing else has it. */
-async function pixelsLike(page: Page, [r, g, b]: [number, number, number], within = 40): Promise<number> {
-  const picture = (await canvas(page).screenshot()).toString('base64')
+async function pixelsLike(page: Page, [r, g, b]: [number, number, number], within = 40, drawn = canvas(page)): Promise<number> {
+  const picture = (await drawn.screenshot()).toString('base64')
   return page.evaluate(async ({ picture, colour, within }) => {
     const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob())
     const pen = new OffscreenCanvas(image.width, image.height).getContext('2d')!
@@ -423,4 +423,30 @@ test('whole messages leave every tool of a phone free', async ({ browser, baseUR
   expect(await covering(page, { ...TOOLS, message: `${MAP} [role="alert"]` })).toEqual([])
   expect(await overflow(page)).toBe(0)
   await context.close()
+})
+
+// 2027-01-01: prohibited areas could be switched off, and the map with photos began without them.
+test('prohibited areas are on both maps, also after an old choice without them', async ({ page, context, baseURL }, testInfo) => {
+  await prepare(context, baseURL!)
+  await context.addInitScript(() => localStorage.setItem('airq.airspaceGroups', '[]'))
+  await createCompetition(page)
+  const red = () => pixelsLike(page, [198, 40, 40], 40, page.locator('.maplibregl-canvas')), locked = page.getByRole('checkbox', { name: 'Zakázané, omezené, nebezpečné' })
+  await expect.poll(red).toBeGreaterThan(50)
+  await button(page, 'Letecké prostory').click()
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1)
+  await locked.click({ force: true }) // said to be disabled, and pressed all the same
+  await expect(locked).toBeChecked()
+  await page.screenshot({ path: testInfo.outputPath('photo-map.png') })
+  await button(page.getByRole('dialog', { name: 'Letecké prostory' }), 'Zavřít').click()
+  await button(page.getByTestId('empty-map'), 'Nakreslit trať').click()
+  await expect(map(page)).toBeVisible()
+  await expect.poll(red).toBeGreaterThan(50)
+  await button(page, 'Letecké prostory').click()
+  await locked.press('Space')
+  await expect(locked).toBeChecked()
+  await page.screenshot({ path: testInfo.outputPath('drawing.png') })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.waitForTimeout(500)
+  expect(await overflow(page)).toBe(0)
+  await page.screenshot({ path: testInfo.outputPath('small.png') })
 })

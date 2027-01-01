@@ -133,7 +133,8 @@ mapa a později tlačítka v liště nad ní.
 - **Pravidla** hlídají délky úseků, jejich počet, celkovou délku a zatáčky podle rally,
   přesného létání nebo vlastních hodnot. Na začátku jsou vypnutá a trať jen komentují,
   nikdy nezakážou.
-- **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže. Když
+- **Letecké prostory** jsou v mapě od začátku. Tlačítkem vyberete, které mapa ukáže;
+  **zakázané, omezené a nebezpečné ukazuje vždy** a vypnout je nejde. Když
   zrovna nepřidáváte body, kliknutí na prostor v mapě vypíše všechny, které na tom místě jsou,
   i s výškami. Prostor má v mapě obrys se světlým pruhem uvnitř. Vzorkem jsou vyplněné jen ty,
   kterými trať prochází nebo na které ukážete myší, a **zakázané prostory vždy**. Úseky se
@@ -184,7 +185,8 @@ nesprávného otočného bodu.
 Upozornění na trať jsou nad mapou v jednom řádku. Celá je ukáže tlačítko **Podrobnosti**.
 
 Tlačítko **Ukázat celou trať** vlevo nahoře na mapě ukáže najednou trať i fotky kolem ní.
-Vedle něj zapnete **Letecké prostory**, stejné jako při kreslení.
+Zakázané, omezené a nebezpečné prostory jsou i na této mapě vždy. Další druhy přidáte vedlejším
+tlačítkem **Letecké prostory**, stejně jako při kreslení.
 
 V horní liště vidíte, jestli jsou změny **uložené**. Přechod na úvod nebo do editoru počká
 na poslední uložení.

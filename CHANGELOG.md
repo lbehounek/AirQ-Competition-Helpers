@@ -35,7 +35,8 @@ new desktop release.
   shows the course with the photos, and the message says how many are on the map and how many
   have no GPS.
 - **Warnings about a course** are one line with the details on demand.
-- **Airspace** chosen on the map with the photos is remembered.
+- **Airspace** chosen on the map with the photos is remembered. Prohibited, restricted and danger
+  areas are always there, and while drawing, too; they cannot be switched off.
 - **The tour of Course and photos** is shorter, points only at what is on the screen and speaks
   about tapping on a touch screen.
 - **One bar in both tools:** competition › Course and photos › Photo Editor, then the

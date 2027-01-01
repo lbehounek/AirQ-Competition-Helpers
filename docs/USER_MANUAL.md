@@ -141,7 +141,8 @@ and so do the buttons above it later.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
   precision flying or your own values. They are off at first, and they only comment on the
   course, they never forbid it.
-- **Airspace** is on the map from the start. The button chooses what the map shows. While you
+- **Airspace** is on the map from the start. The button chooses what the map shows;
+  **prohibited, restricted and danger areas are always shown** and cannot be switched off. While you
   are not adding points, a click on airspace lists all of it at that place, with the heights.
   Airspace is an outline with a light band inside. Only the areas the course crosses or the mouse
   is over are filled with a pattern, and **prohibited areas always**. Legs are checked against all
@@ -194,7 +195,8 @@ turning point.
 Warnings about the course are one line above the map. **Details** shows all of them.
 
 **Show the whole course** in the left upper corner of the map shows the course and the photos
-around it at once. Beside it you turn on **Airspace**, the same as while drawing.
+around it at once. Prohibited, restricted and danger areas are always on
+this map, too. The button **Airspace** beside it adds the other kinds, the same as while drawing.
 
 The top bar shows whether your changes are **saved**. Going to the start page or the editor
 waits for the last save.
