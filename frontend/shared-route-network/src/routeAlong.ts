@@ -18,10 +18,11 @@ interface Way { readonly costM: number; readonly start: Joint; readonly end: Joi
 
 /**
  * A found way as a leg. `turnDeg` is the sharpest turn it takes at a fork or a crossing of lines
- * that are no roads, 0 when it passes none (`turnAt`). `costM` is what the search paid for it, in
- * its own metres; the tests compare it with a plain search.
+ * that are no roads, 0 when it passes none (`turnAt`). `kinds` are the classes of the lines it
+ * runs on. `costM` is what the search paid for it, in its own metres; the tests compare it
+ * with a plain search.
  */
-export interface FoundLeg extends Leg { turnDeg: number; costM: number }
+export interface FoundLeg extends Leg { turnDeg: number; kinds: number[]; costM: number }
 
 /**
  * Limits of a search. `marginKm`: the room around the leg. `maxTurnDeg`: no fork of lines
@@ -362,5 +363,5 @@ function drawnLine(network: Network, along: Layer | 'mix', from: LngLat, to: Lng
   }
   const last = points[points.length - 1]
   if (points.length === 1 || last[0] !== to[0] || last[1] !== to[1]) points.push(to)
-  return { points, turnDeg, costM: way.costM }
+  return { points, turnDeg, kinds: [...new Set(pieces.map(({ edge }) => edges[edge].kind))], costM: way.costM }
 }
