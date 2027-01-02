@@ -15,7 +15,7 @@ import { DisciplineProvider, disciplineWords } from '../contexts/DisciplineConte
 import { I18nProvider } from '../contexts/I18nContext'
 import { PlaceFactsContext } from '../contexts/PlaceFactsContext'
 import { laaChecks, legLines } from '../laaChecks/checks'
-import { LaaChecksPanel } from '../laaChecks/LaaChecksPanel'
+import { LaaChecksPanel, type BesideChecks } from '../laaChecks/LaaChecksPanel'
 import { checkLines, type CheckLine } from '../laaChecks/lines'
 import cs from '../locales/cs.json'
 import en from '../locales/en.json'
@@ -123,10 +123,24 @@ describe('the check by the rules of LAA, as lines', () => {
 
 describe('the list of checks on the map', () => {
   const lines = () => linesOf([photo('a', 21.5, 0, { label: '4' }), photo('b', 10, 0.25)])
-  const show = (given: readonly CheckLine[], onShow = vi.fn(), isSmall = false) => {
-    render(<I18nProvider><LaaChecksPanel lines={given} ulClass="B" onShow={onShow} isSmall={isSmall} /></I18nProvider>)
+  const show = (given: readonly CheckLine[], onShow = vi.fn(), isSmall = false, beside: BesideChecks = null) => {
+    render(<I18nProvider><LaaChecksPanel lines={given} ulClass="B" onShow={onShow} isSmall={isSmall} beside={beside} /></I18nProvider>)
     return onShow
   }
+
+  // 2027-01-02: the button lay under the list of photos, which has the same corner, and could not be pressed.
+  it('stands beside the list of photos or its button, never under them', () => {
+    const right = (beside: BesideChecks) => {
+      show(lines(), vi.fn(), false, beside)
+      const button = screen.getByTestId('laa-checks-button'), at = getComputedStyle(button).right
+      cleanup()
+      return at
+    }
+    expect(right(null)).toBe('12px')
+    expect(right('button')).toBe('142px')
+    // 280 px of the list and its two gaps; on a wide window the list is narrower and so is this.
+    expect(right('list')).toBe('304px')
+  })
 
   it('is quiet: a button with a number, closed until somebody opens it; no dialog and no alert', () => {
     show(lines())

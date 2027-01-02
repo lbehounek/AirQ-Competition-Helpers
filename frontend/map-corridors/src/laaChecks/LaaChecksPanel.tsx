@@ -9,7 +9,7 @@ import RouteOutlined from '@mui/icons-material/RouteOutlined'
 import Straighten from '@mui/icons-material/Straighten'
 import SyncAlt from '@mui/icons-material/SyncAlt'
 import { UL_CLASS_NAME, type UlClass } from '@airq/shared-discipline'
-import { SMALL_SCREEN, TOUCH, TOUCH_PX } from '../components/deviceShape'
+import { LOW_SCREEN, SMALL_SCREEN, TOUCH, TOUCH_PX } from '../components/deviceShape'
 import { useI18n } from '../contexts/I18nContext'
 import { OVER_MAP } from '../map/points/overMap'
 import { countedText } from '../utils/wording'
@@ -23,8 +23,21 @@ const KIND_ICON: Record<CheckKind, ReactElement> = {
   leg: <Straighten />, course: <RouteOutlined />, twice: <SyncAlt />, photo: <Place />, sign: <Category />,
 }
 
+/** What stands in the upper right corner of the map already: the list of photos, its button when it is folded, or nothing. */
+export type BesideChecks = 'list' | 'button' | null
+
+/**
+ * How far from the right edge the check stands, so that it is never under the list of photos
+ * (found by the first walk through the app, 2027-01-02: the button could not be pressed).
+ * The list is 280 px wide, on a wide window at most 24 % of it; its folded button is narrower
+ * than 130 px. A phone held sideways has the open list beside the map, not over it.
+ */
+const fromRight = (beside: BesideChecks) => (beside === 'list'
+  ? { right: 304, '@media (min-width: 900px)': { right: 'calc(min(280px, 24vw) + 24px)' }, [LOW_SCREEN]: { right: 12 } }
+  : { right: beside === 'button' ? 142 : 12 })
+
 /** Over the map, in its upper right corner: the left one has the buttons of the map itself. */
-const CORNER = { position: 'absolute', top: 12, right: 12, zIndex: 3 } as const
+const CORNER = { position: 'absolute', top: 12, zIndex: 3 } as const
 
 interface Props {
   lines: readonly CheckLine[]
@@ -33,6 +46,8 @@ interface Props {
   onShow: (line: CheckLine) => void
   /** The map is so small that an open list covers it: it closes once a line was chosen. */
   isSmall: boolean
+  /** What is in the corner already, to stand beside it. */
+  beside: BesideChecks
 }
 
 /**
@@ -43,7 +58,8 @@ interface Props {
  * colours of the other map buttons. It never opens by itself, never blinks, is no dialog and
  * paints nothing over the map.
  */
-export function LaaChecksPanel({ lines, ulClass, onShow, isSmall }: Props) {
+export function LaaChecksPanel({ lines, ulClass, onShow, isSmall, beside }: Props) {
+  const corner = { ...CORNER, ...fromRight(beside) }
   const { t, locale } = useI18n()
   const [isOpen, setOpen] = useState(false)
   const panelId = useId(), opener = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null)
@@ -66,7 +82,7 @@ export function LaaChecksPanel({ lines, ulClass, onShow, isSmall }: Props) {
         aria-expanded={false} aria-controls={panelId} aria-label={`${t('laa.title')}: ${summary}`} title={`${t('laa.title')}: ${summary}`}
         onClick={() => setOpen(true)}
         sx={{
-          ...CORNER, minHeight: 34, px: 1.25, gap: 0.25, whiteSpace: 'nowrap', boxShadow: 2, textTransform: 'none', fontWeight: 600,
+          ...corner, minHeight: 34, px: 1.25, gap: 0.25, whiteSpace: 'nowrap', boxShadow: 2, textTransform: 'none', fontWeight: 600,
           bgcolor: '#fff', color: 'text.primary', '&:hover': { bgcolor: 'grey.100' }, [TOUCH]: { minHeight: TOUCH_PX },
         }}
       >
@@ -86,7 +102,7 @@ export function LaaChecksPanel({ lines, ulClass, onShow, isSmall }: Props) {
       ref={panel} id={panelId} {...{ [OVER_MAP]: '' }} data-testid="laa-checks" role="region" aria-label={t('laa.title')} tabIndex={-1} elevation={4}
       // Here only, and only while the list is open: the map has Esc for its windows.
       onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close() } }}
-      sx={{ ...CORNER, width: 'min(380px, calc(100% - 24px))', maxHeight: 'calc(100% - 24px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', outline: 'none', borderRadius: 2 }}
+      sx={{ ...corner, width: 380, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', outline: 'none', borderRadius: 2 }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 0.5, py: 0.5, borderBottom: 1, borderColor: 'grey.200' }}>
         <ChecksIcon fontSize="small" />

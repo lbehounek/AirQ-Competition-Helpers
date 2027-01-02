@@ -988,7 +988,8 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
               onReload={handleReload}
             />
             {/* Quiet: a button with a number, until somebody opens it. */}
-            {laaLines && <LaaChecksPanel lines={laaLines} ulClass={ulClass} onShow={showCheck} isSmall={photoSheet !== null} />}
+            {laaLines && <LaaChecksPanel lines={laaLines} ulClass={ulClass} onShow={showCheck} isSmall={photoSheet !== null}
+              beside={drawing || photoCount === 0 || photoSheet ? null : photoList.isOpen ? 'list' : 'button'} />}
             {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. An open list of a phone has them itself. */}
             {placing.placed ? (
               <PlacingBar placed={placing.placed} onPlace={placing.place} onCancel={placing.cancel} />
