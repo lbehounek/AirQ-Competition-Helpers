@@ -198,11 +198,14 @@ You can also drag the point to the road yourself; zoom in for that.
 
 ##### Saving, and variants of a course
 
-What you draw is saved by itself. A **variant** is a named version of the course on top of that: save
+The course on screen is saved by itself and is there after the page was closed, too. A **variant** is a named version of the course on top of that: save
 one, try another, and come back to it or compare them at any time.
 
 - **Save** (Ctrl+S, ⌘S on a Mac) offers a name the first time and saves a new variant. After that it
-  saves the changes to the one on screen. **Undo** takes an overwritten one back until you close the page.
+  saves the changes to the one named above the list of the course. **Undo** takes an overwritten one
+  back until you close the page. When the course belongs to no variant, the app always asks for a name.
+- When saving fails, on a full disk for example, the app says so and the changes stay in the window.
+  Make room and press **Save** again. "Saved" is shown only once the variant really is on the disk.
 - **Save as a new variant** (the arrow beside **Save**, or Ctrl+Shift+S) leaves the first one as it
   is. There can be at most 12.
 - The button with the name of the variant above the list opens **Variants of the course**. There you
@@ -210,13 +213,18 @@ one, try another, and come back to it or compare them at any time.
   corridors and photos go by, **On screen** the one you are drawing, and **edited** says that you
   have changed it since it was saved.
 - Before another variant is opened over a changed course, the app asks whether to save that one.
-  Opening, deleting and **Back to the saved one** can all be undone.
+  It opens the other one only once this one is stored. Opening, deleting and **Back to the saved
+  one** can all be undone, but only until the page is closed or reloaded. After that only what you
+  saved to a variant comes back.
 - **Compare** draws the other course on the map as a dashed grey line, and puts side by side the
   lengths, the legs that differ, the broken rules, the airspace and the photos outside the corridor.
   It stays open while you go on changing the course.
 - **Use this course** uses what is on screen. It never writes into a variant.
 - Variants are kept on this device and in the [file of the competition](#51-a-competition-in-one-file).
   An older version of the app does not open a file that has variants.
+- A map opened without a competition has no variants, and its course is only at this address in this
+  browser. It says so at the top, and **Create a competition** makes a new competition of the
+  course, which is then on the start page too.
 
 #### The map sheet
 

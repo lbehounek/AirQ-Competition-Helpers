@@ -355,6 +355,11 @@ the session of the map, rally.
   map then computed and saved the corridors of the other discipline.
 - **An address without a competition** opens the active one in the Photo Editor, so its
   discipline is looked up the same way.
+- **The map without a competition** keeps its course in `sessions/<id>/session.json`, where only
+  its own address finds it; it has no variants and no photos. It says so all the time, and "Create a
+  competition" (`founding/useFounding.ts`) stores the course as a new one through the way a project
+  file is opened (`shared-project-file/src/foundCompetition.ts`): the same locks, check of free space
+  and clean-up, the list written last. The old session is left where it was.
 - **Nothing is mounted until it is known** (`Boot.tsx` in both tools): the map computes and
   saves as soon as it has a route. Reading may take 1.5 s, then the address decides.
 - **Windows** does not read the list here. The main process puts the discipline from the same
@@ -466,13 +471,26 @@ Named copies of a drawing, in `corridors/variants.json` beside the session:
 
 - **A file of its own.** A broken one costs the variants and never the course, moving a photo
   does not write all variants again, and an older version of the app leaves it alone.
-- **`drawing.course` is always null:** a variant belongs to no course. `open` is the variant the
-  screen was last saved to or opened from; an unknown id means none.
+- **`drawing.course` is always null:** a variant belongs to no course. `open` is the variant
+  last saved to or opened. It only decides between two variants that are the same; it never says
+  which variant the course on screen belongs to.
+- **A drawing says which variant it belongs to,** in `variant` of `drawing` and `drawingDraft` of the
+  session (2027-01-02). The id is part of the drawing, so it goes with it through steps back, the
+  draft, the course in use and a course taken back. Until then `open` and a comparison of points
+  guessed it, and "Save" could write the course in use, made of A, over B. A drawing stored
+  before has no id, and an older app that changes the drawing drops it. Then only a variant that is
+  exactly the same is on screen, otherwise none, and "Save" asks for a name. The same holds for an id
+  of a deleted variant. The drawing inside of a variant never has the field.
+- **"Saved" means on the disk.** A failed or running write is said in the menu, by Ctrl+S and when
+  another variant is to be opened. That one opens only after the write, because its draft takes the
+  place of the only copy of the edited course (`drawing/variants/useVariantActions.ts`).
+- **A way found after the variant was saved** is filled into every variant with that leg still being
+  searched, without a step (`variants/foundWays.ts`).
 - **Every change is a pure function** (`map-corridors/src/variants/variantEdits.ts`): all variants
   before in, all variants after out, or the reason why not. Undo is `restore` of an older value:
   a step of the drawing holds the variants from before it and after it (`drawing/drawingStore.ts`).
-- **Nothing else about them is stored.** Which variant is on screen, whether it was edited and which one is
-  the used course are comparisons made when they are shown (`variants/onScreen.ts`), so a label
+- **Nothing else about them is stored.** Whether the variant on screen was edited, and which one is
+  the used course, are comparisons made when they are shown (`variants/onScreen.ts`), so a label
   can never disagree with the content.
 - **The steps that can be taken back are only in memory,** for as long as the page is open
   (`routeImport/drawingHistory.ts`). They outlive closing and using the drawing, and begin anew

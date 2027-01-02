@@ -149,8 +149,11 @@ new desktop release.
   compare, rename, duplicate, delete, or go back to the saved state. "Compare" shows the
   other course as a dashed grey line with a table of lengths, legs, rules, airspace and photos
   outside the corridor. Before an edited course is replaced by another variant, the app asks.
-  Everything can be undone, a deleted variant too. Variants are in the file of the
+  Everything can be undone until the page is closed, a deleted variant too. "Saved" is said only
+  once the variant is on the disk, and a failed save can be repeated. Variants are in the file of the
   competition, and such a file needs this version or a newer one.
+- **A map opened without a competition says so,** and "Create a competition" makes one of its course.
+  Until now such a course was only at that address in the browser, and nothing told you.
 - **Undo and Redo say which step they are about,** such as "Undo: moving TP 3", and a short message
   after a step offers the opposite. In the drawing the steps last until the page is closed: also
   after the drawing was closed or the course used. The buttons can be read even when there is

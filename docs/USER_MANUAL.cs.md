@@ -189,24 +189,30 @@ Bod můžete na silnici posunout i sami, přiblížte si k tomu mapu.
 
 ##### Uložení a varianty trati
 
-Rozkreslený stav se ukládá sám. **Varianta** je navíc pojmenovaná verze trati: uložíte si ji, zkusíte
+Trať na obrazovce se ukládá sama a zůstane i po zavření stránky. **Varianta** je navíc pojmenovaná verze trati: uložíte si ji, zkusíte
 jinou a kdykoli se k ní vrátíte, nebo je porovnáte.
 
 - **Uložit** (Ctrl+S, na Macu ⌘S) poprvé nabídne název a uloží novou variantu. Potom ukládá změny do
-  té, kterou máte na obrazovce. Přepsání vrátí **Zpět**, dokud stránku nezavřete.
+  té, jejíž název je nad seznamem trati. Přepsání vrátí **Zpět**, dokud stránku nezavřete.
+  Když trať k žádné variantě nepatří, aplikace se vždy zeptá na název.
+- Když se uložit nepodaří, třeba na plném disku, aplikace to řekne a změny zůstanou v okně.
+  Uvolněte místo a stiskněte **Uložit** znovu. „Uloženo“ se ukáže, až když varianta na disku opravdu je.
 - **Uložit jako novou variantu** (šipka vedle **Uložit**, nebo Ctrl+Shift+S) nechá tu původní, jak
   je. Variant může být nejvýš 12.
 - Tlačítko s názvem varianty nad seznamem trati otevře **Varianty trati**. Každou tam můžete
   otevřít, porovnat, přejmenovat, duplikovat nebo smazat. **Použitá trať** označuje tu, podle které jsou
   koridory a fotky, **Na obrazovce** tu, kterou zrovna kreslíte, a **upraveno** to, že jste ji od uložení změnili.
-- Než otevřete jinou variantu, aplikace se u změněné trati zeptá, jestli ji uložit. Otevření,
-  smazání i **Vrátit k uložené** jdou vzít **Zpět**.
+- Než otevřete jinou variantu, aplikace se u změněné trati zeptá, jestli ji uložit, a tu jinou
+  otevře, až když je uložená. Otevření, smazání i **Vrátit k uložené** jdou vzít **Zpět**, ale jen do
+  zavření nebo obnovení stránky. Potom už je zpátky jen to, co jste uložili do varianty.
 - **Porovnat** ukáže druhou trať v mapě šedou čárkovanou čarou a vedle sebe délky, úseky, které se
   liší, porušená pravidla, letecké prostory a fotky mimo koridor. Porovnání zůstane otevřené, i když
   trať dál upravujete.
 - **Použít trať** použije to, co je na obrazovce. Do žádné varianty přitom nic nezapíše.
 - Varianty jsou v tomto zařízení a v [souboru soutěže](#51-soutěž-v-jednom-souboru). Starší verze aplikace
   soubor s variantami neotevře.
+- Mapa otevřená bez soutěže varianty nemá a její trať je jen na této adrese v tomto prohlížeči. Nahoře
+  to stojí a tlačítko **Založit soutěž** udělá z trati novou soutěž, která je pak i na úvodní stránce.
 
 #### List mapy
 
