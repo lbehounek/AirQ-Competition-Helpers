@@ -166,6 +166,12 @@ describe('the sheet and the variants', () => {
     fireEvent.click(tool())
     expect(screen.queryByRole('region', { name: 'Varianty trati' })).toBeNull()
     expect(screen.getByTestId('map-sheet-panel')).toBeVisible()
+    // The line with the variant is under it: nobody sees it, so Tab must not stop there.
+    const chip = button(/Ukázat všechny varianty$/)
+    expect(chip.closest('[inert]')).not.toBeNull()
+    fireEvent.click(within(screen.getByTestId('map-sheet-panel')).getByRole('button', { name: 'Zavřít' }))
+    expect(chip.closest('[inert]')).toBeNull()
+    fireEvent.click(tool())
     press(/^Letecké prostory/)
     expect(screen.queryByTestId('map-sheet-panel')).toBeNull()
   })

@@ -489,8 +489,13 @@ test.describe('with a mouse on a computer', () => {
       await expectToolsFit(page)
       await page.screenshot({ path: testInfo.outputPath(`tools-${width}.png`) })
     }
-    // All of it is in the row again when there is room.
-    await expect(tools(page).getByRole('button', { name: 'Více' })).toHaveCount(0)
+    // All of it is in the row again when there is room; only the map sheet, which opens the drawing, is always in "More".
+    await tools(page).getByRole('button', { name: 'Více' }).click()
+    const more = page.getByRole('dialog', { name: 'Více' })
+    await expect(more.getByRole('button', { name: 'List mapy' })).toBeVisible()
+    for (const name of ['Odpovědní list', 'Exportovat KML', 'Tisk mapy']) await expect(more.getByRole('button', { name })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(more).toHaveCount(0)
     for (const name of ['Odpovědní list', 'Exportovat KML', 'Tisk mapy']) await expect(tools(page).getByRole('button', { name })).toBeVisible()
 
     await page.setViewportSize({ width: 1366, height: 768 })

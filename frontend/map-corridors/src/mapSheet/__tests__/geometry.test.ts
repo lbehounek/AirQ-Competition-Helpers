@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BORDER_MM, cornerOf, fromPage, groundM, heldAt, mapMm, movedBy, outline, pageMm, scaleError, toPage } from '../geometry'
+import { BORDER_MM, cornerOf, fromPage, groundM, heldAt, inView, isHandleBelow, mapMm, movedBy, outline, pageMm, scaleError, toPage } from '../geometry'
 import type { MapSheet } from '../types'
 import { distanceM } from './support/geodesic'
 import { SLANY_SHEET } from './support/slany'
@@ -66,6 +66,29 @@ describe('a sheet on the Earth', () => {
     expect(lean).toBeGreaterThan(0.27)
     expect(lean).toBeLessThan(0.35)
     expect(degrees(Math.atan2((ne[0] - se[0]) * across, ne[1] - se[1]))).toBeCloseTo(lean, 2)
+  })
+
+  // Regression, 2027-01-01: the label lay inside the frame and covered two points of the course on a phone.
+  it('has its handle above the frame, and below it only when there is no room above and there is below', () => {
+    // Upper edge 300 px down a map of 600 px: above.
+    expect(isHandleBelow(300, 500, 600)).toBe(false)
+    // Upper edge under the tools at the top of the map, or beyond it: below.
+    expect(isHandleBelow(40, 400, 600)).toBe(true)
+    expect(isHandleBelow(-200, 400, 600)).toBe(true)
+    // A frame taller than the map has room at neither edge: above, where the fit of the view leaves room for it.
+    expect(isHandleBelow(40, 590, 600)).toBe(false)
+    // What is brought into view with a sheet reaches a tenth of its height above it, for the handle.
+    const [, north] = inView(SLANY_SHEET).at(-1)!, top = cornerOf(SLANY_SHEET)[1], bottom = cornerOf(SLANY_SHEET, true)[1]
+    expect((north - top) / (top - bottom)).toBeCloseTo(0.1, 2)
+  })
+
+  it('is held by its lower corner as exactly as by its upper one', () => {
+    const lower = cornerOf(SLANY_SHEET, true)
+    expect(toPage(SLANY_SHEET)(lower)[1]).toBeCloseTo(pageMm(SLANY_SHEET).height - BORDER_MM, 6)
+    const held = heldAt(SLANY_SHEET, [14.5, 50.0], true)
+    expect(cornerOf(held, true)[0]).toBeCloseTo(14.5, 5)
+    expect(cornerOf(held, true)[1]).toBeCloseTo(50.0, 5)
+    expect(heldAt(SLANY_SHEET, lower, true)).toEqual(SLANY_SHEET)
   })
 
   it('is held by the north-west corner of its map', () => {

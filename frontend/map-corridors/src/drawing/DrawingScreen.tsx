@@ -81,7 +81,7 @@ export default function DrawingScreen(props: DrawingModeProps) {
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 function Screen({
   initial, used = null, history, variants, onSaveToFile, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
-  sheet: openedSheet = null, onSheet, competitionName = null, folder = null,
+  sheet: openedSheet = null, onSheet, isSheetAsked = false, competitionName = null, folder = null,
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km, addedKm, count, moment, pointName } = texts, kind = useCompetitionKind()
   const { store, worker, drawing, undo, redo } = useDrawing(initial, readData, onDraft, history)
@@ -131,7 +131,7 @@ function Screen({
   const latestEdit = useRef<((change: (now: CourseDrawing) => CourseDrawing, name: StepName, say?: string, beside?: Beside) => boolean) | null>(null)
   const makeStep: MakeStep = useCallback((change, name, beside) => latestEdit.current?.(change, name, undefined, beside) ?? false, [])
   /** The map sheet of the competition. It is no part of the drawing or of a variant, but its steps are in the same history. */
-  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, makeStep, drawing, room, map, say: setSaid })
+  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, makeStep, drawing, room, map, say: setSaid, isOpenAtStart: isSheetAsked && !!onSheet })
   const isCovered = over !== null || paper.isOpen
   const sheet = useSheet({ isRaised: isCovered, onRoom: () => map.current?.fillRoom() })
   const isFolded = isSheet && sheet.isFolded
@@ -700,11 +700,14 @@ function Screen({
             position: 'relative', flex: '43 1 0', minHeight: 0, zIndex: 2, boxShadow: 3, [BESIDE]: { flex: '0 0 min(400px, 46%)' }, minWidth: 0, display: 'flex', flexDirection: 'column',
             ...(isSheet && sheet.sheetSx),
           }}>
-            {isSheet && (
-              <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }} lead={showsChip && <VariantChip {...chip} />}>
-                <CourseSummary isShort={showsChip} drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
-              </SheetHandle>
-            )}
+            {/* The airspace and the map sheet cover this line, so the keyboard must not reach what nobody sees. */}
+            <Box inert={isAirspaceOpen || paper.isOpen} sx={{ display: 'contents' }}>
+              {isSheet ? (
+                <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }} lead={showsChip && <VariantChip {...chip} />}>
+                  <CourseSummary isShort={showsChip} drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
+                </SheetHandle>
+              ) : showsChip && <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />}
+            </Box>
             {isAirspaceOpen && (
               <Paper
                 square elevation={0} sx={{ ...PANEL, zIndex: 2 }}
@@ -718,7 +721,6 @@ function Screen({
                 <SheetInDrawing paper={paper} drawing={drawing} corridors={corridorConfig} styleId={styleId} competitionName={competitionName} folder={folder} />
               </Paper>
             )}
-            {!isSheet && showsChip && <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />}
             {!isSheet && variantsOver}
             {/* On a phone the variants lie under the line of the sheet, so that it can still be pulled. */}
             <Box sx={{ position: 'relative', flex: isFolded ? '0 0 auto' : '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column' }}>

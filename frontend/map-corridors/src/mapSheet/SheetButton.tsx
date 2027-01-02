@@ -28,6 +28,8 @@ export function SheetButton({ isOpen, hasSheet, onClick }: { isOpen: boolean; ha
         [TOUCH]: { minHeight: FINGER_PX },
         // Under the button that looks for an airfield, which is there on a small map.
         [SMALL_MAP]: { top: 104, px: 1, fontSize: 12.5, '& .MuiButton-startIcon': { mr: 0.5 }, [TOUCH]: { top: 112 } },
+        // The open field of that search takes the whole width there and would cover it.
+        '[role="search"] ~ &': { [SMALL_MAP]: { display: 'none' } },
         // A phone on its side leaves the map 150 pixels of height: beside that button, as an icon like it.
         [TINY_MAP]: {
           top: 60, right: 52, minWidth: 36, minHeight: 36, px: 0, '& .MuiButton-startIcon': { m: 0 }, '& .sheet-tool-name': { display: 'none' },

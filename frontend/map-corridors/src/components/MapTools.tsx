@@ -1,4 +1,4 @@
-import { useCallback, useRef, type RefObject } from 'react'
+import { useCallback, useRef, type ReactElement, type RefObject } from 'react'
 import { Box, Button, Checkbox, CircularProgress, FormControlLabel } from '@mui/material'
 import { Assignment, Category, Download, Draw, FolderOpen, Place, Print, SatelliteAlt, Signpost, Straighten, UploadFile } from '@mui/icons-material'
 import { traitsOf, type Discipline } from '@airq/shared-discipline'
@@ -36,6 +36,8 @@ interface MapToolsProps {
   exportingKml: boolean
   /** Left out when there is no route to print. */
   onPrintMap?: () => void
+  /** The map sheet, among the outputs in "More": it is laid and printed in the drawing, which this opens. */
+  mapSheet?: { label: string; icon: ReactElement; onOpen: () => void }
   /** The sheet is being drawn, which takes many seconds on a slow computer. */
   printingMap: boolean
 }
@@ -59,7 +61,7 @@ const onDragStartGroundMarker = (e: React.DragEvent) => {
  */
 export function MapTools({
   loading, onFiles, fileInputRef, onDraw, drawWhat, onPlace, onLoadSample, mapStyleId, onMapStyleChange, availableStyles, discipline,
-  use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap, printingMap,
+  use1NmAfterSp, onUse1NmAfterSpChange, onOpenAnswerSheet, onExportKml, exportingKml, onPrintMap, printingMap, mapSheet,
 }: MapToolsProps) {
   const { t, locale } = useI18n()
   const isTouch = useTouch()
@@ -95,6 +97,7 @@ export function MapTools({
     isOut('results', at) && hasAnswerSheet && { id: 'answerSheet', icon: <Assignment />, label: t('app.answerSheet'), onClick: onOpenAnswerSheet },
     isOut('export', at) && onExportKml && { id: 'export', icon: <Download />, label: exportText, onClick: onExportKml, isBusy: exportingKml, staysOpen: true },
     isOut('results', at) && onPrintMap && { id: 'print', icon: <Print />, label: printText, onClick: onPrintMap, isBusy: printingMap, staysOpen: true },
+    mapSheet && { id: 'mapSheet', icon: mapSheet.icon, label: mapSheet.label, onClick: mapSheet.onOpen },
   ]
   const allGroupsAt = (at: number): { id: string; title: string; tools: (MoreTool | false | undefined)[] }[] => [
     { id: 'place', title: t('app.more.place'), tools: isOut('place', at) ? [

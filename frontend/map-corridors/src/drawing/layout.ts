@@ -21,7 +21,8 @@ export const MAP_ROOM = { containerType: 'size', containerName: 'course-map' } a
 /** Up to this width the tools of the map have to share its edges closely. */
 export const SMALL_MAP_PX = 640
 export const SMALL_MAP = `@container course-map (max-width: ${SMALL_MAP_PX}px)`
-export const TINY_MAP = '@container course-map (max-width: 420px)'
+export const TINY_MAP_PX = 420
+export const TINY_MAP = `@container course-map (max-width: ${TINY_MAP_PX}px)`
 
 /** Room for the icons of the tools beside their names, not above them. */
 export const WIDE = room('(min-width: 1180px)')
@@ -43,5 +44,9 @@ export const FINGER_BUTTONS = { [TOUCH]: { '& .MuiButton-root, & .MuiIconButton-
  */
 export function fitPadding(width: number, height: number): { top: number; bottom: number; left: number; right: number } {
   if (width > SMALL_MAP_PX && height > 360) return { top: 72, bottom: 104, left: 84, right: 48 }
-  return { top: 72, bottom: height > 300 ? 76 : 70, left: 84, right: 44 }
+  const isLow = height <= 300
+  // The search and the map sheet are at the right under the choice of the map. A phone held upright
+  // has height to spare, so the course lies under them; elsewhere it lies beside them.
+  if (width <= TINY_MAP_PX && !isLow) return { top: 112, bottom: 76, left: 84, right: 44 }
+  return { top: 72, bottom: isLow ? 70 : 76, left: 84, right: 112 }
 }
