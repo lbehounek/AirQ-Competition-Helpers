@@ -191,8 +191,15 @@ Tlačítko **List mapy** na mapě při kreslení (vpravo nahoře, pod volbou pod
 mapu list papíru. Co leží uvnitř rámu, vytisknete přesně v měřítku, například 1 km jako 5 mm.
 
 - **První kliknutí** list rovnou položí: kolem trati, pokud už nějakou máte, jinak doprostřed
-  mapy. Otočí ho na šířku nebo na výšku podle toho, jak se trať vejde lépe.
-- **Posunutí:** táhněte list za tmavý štítek v jeho levém horním rohu nebo za hranu. Z klávesnice
+  mapy, a mapa se na něj přiblíží. Otočí ho na šířku nebo na výšku podle toho, jak se trať vejde
+  lépe. List můžete položit i bez trati, jen abyste viděli, jaký kus krajiny mapa v daném měřítku
+  ukáže.
+- **Do středu mapy** přenese list tam, kam se právě díváte. **Přiblížit na list** nastaví mapu
+  tak, aby byl vidět celý list; sama se mapa po změně papíru nebo měřítka nepohne.
+- **Na mapě s fotkami** je rám listu také vidět. Položit, posunout a vytisknout ho lze v kreslení:
+  otevře ho **Více → List mapy**.
+- **Posunutí:** táhněte list za tmavý štítek **Posunout list** nad jeho levým horním rohem (když
+  nahoře není místo, je pod levým dolním) nebo za hranu. Z klávesnice
   štítek posouvají šipky po 1 km, se Shiftem po 5 km. Mapa se pod listem posouvá a přibližuje jako
   dřív, list zůstává na svém místě. Kliknutí do mapy dál přidává body, i na hraně listu.
 - **Papír, otočení a měřítko** vyberete v panelu: A4 nebo A3, na šířku nebo na výšku, měřítko

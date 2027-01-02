@@ -40,9 +40,20 @@ describe('laying a sheet', () => {
     expect(tool()).toHaveAccessibleName(TOOL)
     expect(tool()).toHaveAttribute('aria-pressed', 'false')
     expect(screen.queryByTestId('map-sheet-label')).toBeNull()
+    fakeMap.fitBounds.mockClear()
     fireEvent.click(tool())
     expect(within(panel()).getByRole('heading', { name: TOOL })).toBeVisible()
     await waitFor(() => expect(onSheet).toHaveBeenCalledTimes(1))
+    // Regression, 2027-01-02: laid on a map of the whole country the sheet was a frame of 110 px
+    // under its own label. The view flies to a new sheet, although the fake map says it is in view.
+    expect(fakeMap.fitBounds).toHaveBeenCalledTimes(1)
+    const [[[west, south], [east, north]]] = fakeMap.fitBounds.mock.lastCall as [[[number, number], [number, number]]]
+    // 57 × 40 km around 15.1° E, 50.1° N, and a tenth of its height more above it for the handle.
+    expect(west).toBeCloseTo(14.70, 1)
+    expect(east).toBeCloseTo(15.50, 1)
+    expect(south).toBeCloseTo(49.92, 1)
+    expect(north).toBeCloseTo(50.32, 1)
+    expect(label()).toHaveAttribute('data-side', 'above')
     // The fake map is centred on 15.1° E, 50.1° N, and jsdom has no size: not upright.
     expect(stored()).toEqual({ lng: 15.1, lat: 50.1, paper: 'a4', orientation: 'landscape', scale: 200_000, marginNm: 2 })
     expect(named()).toHaveTextContent('A4 · 1 : 200 000 · 57 × 40 km')
@@ -50,6 +61,11 @@ describe('laying a sheet', () => {
     expect(heard()).toBe('List mapy A4 · 1 : 200 000 · 57 × 40 km je položen na mapu.')
     expect(tool()).toHaveAttribute('aria-pressed', 'true')
     expect(within(panel()).getByText('Až nakreslíte trať, uvidíte tady, jestli se na list vejde.')).toBeVisible()
+    // Nothing moves the map when the sheet changes; the button does, whenever it is asked.
+    press(/^1 : 50\s000$/)
+    expect(fakeMap.fitBounds).toHaveBeenCalledTimes(1)
+    press('Přiblížit na list')
+    expect(fakeMap.fitBounds).toHaveBeenCalledTimes(2)
   })
 
   it('appears around the course that is there, and says that it fits', async () => {
@@ -63,14 +79,25 @@ describe('laying a sheet', () => {
     expect(screen.getByTestId('map-sheet-findings')).not.toHaveTextContent(/[Mm]imo list|okraji/)
   })
 
+  it('opens with its panel when the drawing was opened for the sheet from the photo map', async () => {
+    const { onSheet } = open({ isSheetAsked: true })
+    expect(await screen.findByTestId('map-sheet-panel')).toBeVisible()
+    await waitFor(() => expect(onSheet).toHaveBeenCalledTimes(1))
+    expect(named()).toHaveTextContent('A4 · 1 : 200 000 · 57 × 40 km')
+  })
+
   it('opens the sheet the competition has without storing it again', () => {
     const { onSheet } = open({ sheet: SLANY_SHEET, initial: slany() })
     // Drawn from the start, calm, with a label nobody can take by mistake.
     expect(named()).toHaveTextContent('A4 · 1 : 200 000 · 57 × 40 km')
     expect(label().tagName).toBe('DIV')
+    fakeMap.fitBounds.mockClear()
     fireEvent.click(tool())
     expect(label().tagName).toBe('BUTTON')
+    expect(label()).toHaveTextContent('Posunout list')
     expect(onSheet).not.toHaveBeenCalled()
+    // A sheet that is in view stays where the user has it.
+    expect(fakeMap.fitBounds).not.toHaveBeenCalled()
   })
 })
 

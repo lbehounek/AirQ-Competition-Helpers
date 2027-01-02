@@ -17,6 +17,7 @@
   "handle": "List mapy {{label}}. Táhněte, nebo posouvejte šipkami po 1 km, se Shiftem po 5 km.",
   "fit": "Umístit podle trati",
   "centre": "Do středu mapy",
+  "zoom": "Přiblížit na list",
   "remove": "Odebrat list",
   "print": "Tisk listu (PDF)",
   "printing": "Připravuji list…",

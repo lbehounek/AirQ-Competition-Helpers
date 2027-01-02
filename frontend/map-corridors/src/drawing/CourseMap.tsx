@@ -48,8 +48,8 @@ export interface CourseMapHandle {
   centre: () => LngLat | null
   /** Move the map to a place that is not in view, as near or far as it is. */
   keep: (place: LngLat) => void
-  /** Bring places into view, if any of them is out of it. */
-  show: (places: readonly LngLat[]) => void
+  /** Bring places into view, if any of them is out of it; with `always` fit the view to them whatever it shows. */
+  show: (places: readonly LngLat[], how?: { always?: boolean; duration?: number }) => void
   /** Take the size of the place on the page at once, without waiting for the library to notice. */
   fillRoom: () => void
 }

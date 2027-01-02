@@ -7,6 +7,9 @@ import type { MapSheet } from './types'
 /** What is needed of the map; both map libraries have it. */
 export interface GrabMap {
   project: (at: [number, number]) => { x: number; y: number }
+  getContainer: () => HTMLElement
+  on: (type: 'move', listener: () => void) => unknown
+  off: (type: 'move', listener: () => void) => unknown
   getCanvas: () => HTMLCanvasElement
   getCanvasContainer: () => HTMLElement
   dragPan: { enable: () => void; disable: () => void }
@@ -35,9 +38,9 @@ export function distanceToRing(ring: readonly { x: number; y: number }[], x: num
  * The map still gets the press itself: without a move it remains a click, and a click on the
  * edge adds a point like a click anywhere else. Only panning is off for that one gesture.
  */
-export function useEdgeGrab(map: GrabMap | null, sheet: MapSheet | null, isOn: boolean, controller: EdgePanDragController, onMove: (corner: LngLat) => void): void {
-  const latest = useRef({ sheet, controller, onMove })
-  useEffect(() => { latest.current = { sheet, controller, onMove } })
+export function useEdgeGrab(map: GrabMap | null, sheet: MapSheet | null, isOn: boolean, controller: EdgePanDragController, onMove: (corner: LngLat) => void, isLower = false): void {
+  const latest = useRef({ sheet, controller, onMove, isLower })
+  useEffect(() => { latest.current = { sheet, controller, onMove, isLower } })
   useEffect(() => {
     if (!map || !isOn) return
     const place = map.getCanvasContainer(), canvas = map.getCanvas()
@@ -48,9 +51,10 @@ export function useEdgeGrab(map: GrabMap | null, sheet: MapSheet | null, isOn: b
       return distanceToRing(ring, event.clientX - box.left, event.clientY - box.top) <= reachOf(event.pointerType)
     }
     const onDown = (event: PointerEvent) => {
-      const { sheet: now, controller: drag, onMove: move } = latest.current
+      const { sheet: now, controller: drag, onMove: move, isLower: lower } = latest.current
       if (!now || !event.isPrimary || event.button !== 0 || event.target !== canvas || !isNear(event)) return
-      const [lng, lat] = cornerOf(now)
+      // The same corner the handle holds, so that one drag is drawn one way whichever began it.
+      const [lng, lat] = cornerOf(now, lower)
       map.dragPan.disable()
       // Also after Escape or a call that takes the finger away: the map must pan again.
       const free = () => { map.dragPan.enable(); window.removeEventListener('pointerup', free); window.removeEventListener('pointercancel', free) }
