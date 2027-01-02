@@ -21,6 +21,9 @@ type Found = { readonly options: readonly LegOption[]; readonly dataVersion: str
 export const isLeft = (leg: CourseDrawing['legs'][number], offers: LegOffers | undefined): boolean =>
   isKept(leg) || (offers !== undefined && jumpsOf(leg, offers.near) !== null)
 
+/** Whether a suggestion leaves a leg alone that nobody decided about. It says so, for nothing else tells why. */
+export const isLeftAsOlder = (leg: CourseDrawing['legs'][number], offers: LegOffers | undefined): boolean => !isKept(leg) && isLeft(leg, offers)
+
 /**
  * The most interesting ways for the legs of a drawing. `kept` says what the legs that stay go
  * along, null for the others. None makes a leg straight that goes along something: until

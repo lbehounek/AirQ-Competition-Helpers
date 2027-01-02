@@ -2,14 +2,15 @@
 // and ends only on a line, and this is what puts the points there.
 
 import { describe, expect, it } from 'vitest'
-import { distanceM, type CourseDrawing, type DrawnLeg, type Layer, type LngLat, type NearLine } from '@airq/shared-route-network'
+import { distanceM, ON_LINE_M, type CourseDrawing, type DrawnLeg, type Layer, type LngLat, type NearLine } from '@airq/shared-route-network'
 import type { LegNear } from '../legSearcher'
 import { endsOff, jumpsOf, linesAt, moveOnto, stepsFor, tryStep, type Leads } from '../ontoLine'
+import { lossText } from '../wording'
 import { through } from './support/screen'
 import { A, B, C, D } from './support/smallNetwork'
 
 /** A line so many metres north of a place. */
-const line = (along: Layer, place: LngLat, metres: number): NearLine => ({ along, distanceM: metres, at: [place[0], place[1] + metres / 111_195] })
+const line = (along: Layer, place: LngLat, metres: number, parts = [0]): NearLine => ({ along, distanceM: metres, isOn: metres <= ON_LINE_M, at: [place[0], place[1] + metres / 111_195], parts })
 const near = (from: [Layer, number][], to: [Layer, number][], [a, b]: [LngLat, LngLat] = [A, B]): LegNear => {
   const sorted = (place: LngLat, all: [Layer, number][]) => all.map(([along, metres]) => line(along, place, metres)).sort((one, other) => one.distanceM - other.distanceM)
   return { from: sorted(a, from), to: sorted(b, to) }
@@ -56,7 +57,7 @@ describe('the steps that put a leg onto lines', () => {
   })
   it('do not put both points to one place', () => {
     const close = through([A, [A[0], A[1] + 0.001], C]), at: LngLat = [A[0] + 0.001, A[1]]
-    const same = { along: 'road', distanceM: 90, at } as const
+    const same = { along: 'road', distanceM: 90, isOn: false, at, parts: [0] } as const
     expect(stepsFor(close, 0, { from: [same], to: [same] }, 'road')).toEqual([])
   })
   it('send the point of a combination to a road, a railway or a power line, for its water may be a stream', () => {
@@ -86,10 +87,22 @@ describe('the steps that put a leg onto lines', () => {
   describe('are tried one after another', () => {
     const of = near([['rail', 100], ['rail', 300]], [['rail', 300], ['rail', 40]]), steps = stepsFor(course, 0, of, 'rail')
     const shifts = steps.map(({ points }) => points.map(({ distanceM: metres }) => metres))
-    it('from the shortest, four at most', () => {
+    it('from the shortest, every pair', () => {
       expect(shifts).toEqual([[100, 40], [300, 40], [100, 300], [300, 300]])
       const many = near([['rail', 100], ['rail', 200], ['rail', 300]], [['rail', 100], ['rail', 200], ['rail', 300]])
-      expect(stepsFor(course, 0, many, 'rail')).toHaveLength(4)
+      expect(stepsFor(course, 0, many, 'rail')).toHaveLength(9)
+    })
+    it('but only lines that meet somewhere, for nothing leads from one to the other otherwise', () => {
+      const ends: LegNear = {
+        from: [line('rail', A, 100, [1]), line('rail', A, 600, [5]), line('rail', A, 650, [2])],
+        to: [line('rail', B, 100, [3]), line('rail', B, 600, [5]), line('rail', B, 650, [4])],
+      }
+      const metres = (of: LegNear, along: 'rail' | 'mix') => stepsFor(course, 0, of, along).map(({ points }) => points.map(({ distanceM: far }) => far))
+      expect(metres(ends, 'rail')).toEqual([[600, 600]])
+      // A point that lies on a line stays, and only what meets that line is of use at the other end.
+      expect(metres({ ...ends, from: [line('rail', A, 3, [3, 9])] }, 'rail')).toEqual([[100]])
+      // A combination changes from one line to another where they cross.
+      expect(metres(ends, 'mix')).toHaveLength(9)
     })
     it('until one leads to the other point, and nobody looks farther than that', () => {
       const asked: unknown[] = [], third = steps[2].points.map(({ at }) => at)
@@ -108,11 +121,11 @@ describe('the steps that put a leg onto lines', () => {
   // 2027-01-01: whether a neighbour goes on was guessed from what it goes along, and wrong both ways.
   describe('say what a neighbouring leg loses', () => {
     /** The step that moves B onto a road, when the leg from A to B goes along `leg` and goes on as `goesOn` says. */
-    const tried = (leg: Partial<DrawnLeg>, goesOn: boolean | undefined) => {
+    const tried = (leg: Partial<DrawnLeg>, goesOn: ReturnType<Leads>) => {
       const drawing = through([A, B, C, D], { 0: leg })
       return tryStep(drawing, stepsFor(drawing, 1, near([['road', 120]], [['road', 3]], [B, C]), 'road'), ({ from }) => (from === A ? goesOn : true))
     }
-    const lost = (along: string) => [{ from: 'SP', to: 'TP 1', along }]
+    const lost = (along: string, isSure = true) => [{ from: 'SP', to: 'TP 1', along, isSure }]
     it.each<[string, Partial<DrawnLeg>, unknown[]]>([
       ['along a river', { along: 'water', scenic: true }, lost('water')],
       ['along the same road', { along: 'road' }, lost('road')],
@@ -130,6 +143,16 @@ describe('the steps that put a leg onto lines', () => {
       expect(tried({ along: 'water' }, undefined)).toEqual({ move: null, wanted: [{ from: A, to: [B[0], B[1] + 120 / 111_195], along: 'water' }] })
       // The track of a file cannot be searched, so there is nothing to wait for.
       expect(tried({ along: 'own', line: [A, D, B] }, undefined)).toMatchObject({ move: { loses: lost('own') }, wanted: [] })
+    })
+    // 2027-01-01: map data that could not be read were told as a loss.
+    it('only as possible when the search failed', () => {
+      const { move } = tried({ along: 'water' }, 'failed')
+      expect(move?.loses).toEqual(lost('water', false))
+      const t = ((key: string) => key) as never
+      expect(move!.loses.map((loss) => lossText(loss, { t } as never))).toEqual(['move.mayLose'])
+      // The leg itself needs a way that is known.
+      const drawing = through([A, B, C, D])
+      expect(tryStep(drawing, stepsFor(drawing, 1, near([['road', 120]], [['road', 3]], [B, C]), 'road'), () => 'failed').move).toBeNull()
     })
     it('only when the point they share moves', () => {
       const drawing = through([A, B, C, D], { 0: { along: 'water' } })

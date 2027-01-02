@@ -44,6 +44,8 @@ export class Network {
   private readonly setOf = new Map<string, number>()
   private readonly nodes = new Map<number, number>()
   private readonly cells = new Map<string, number[]>()
+  /** For every node another one it is connected with, in the end the one that stands for all of them (`partOf`). */
+  private readonly toward: number[] = []
   /** Metres in one unit of the data to the east, and to the north. */
   readonly kx = (METRES_PER_DEGREE / SCALE) * Math.cos(LATITUDE * (Math.PI / 180))
   readonly ky = METRES_PER_DEGREE / SCALE
@@ -87,8 +89,27 @@ export class Network {
       else this.cells.set(cell, [index])
     }
     this.edges.push(edge)
+    this.toward[this.standsFor(edge.a)] = this.standsFor(edge.b)
     this.at[edge.a].push(index)
     if (edge.b !== edge.a) this.at[edge.b].push(index)
+  }
+
+  /** The node that stands for all those connected with `node`. The path to it gets shorter with every question. */
+  private standsFor(node: number): number {
+    const { toward } = this
+    while (toward[node] !== node) {
+      toward[node] = toward[toward[node]]
+      node = toward[node]
+    }
+    return node
+  }
+
+  /**
+   * The same number for all edges that are connected somehow in what has been loaded, another
+   * one for the rest: nothing leads from one part to another. More tiles change the numbers.
+   */
+  partOf(edge: number): number {
+    return this.standsFor(this.edges[edge].a)
   }
 
   /** Metres between two places given in the units of the data. */
@@ -160,7 +181,7 @@ export class Network {
 
   /** A node of its own at a place, which nothing else will ever end in. */
   private newNode(x: number, y: number) {
-    this.nodeX.push(x); this.nodeY.push(y); this.at.push([])
+    this.nodeX.push(x); this.nodeY.push(y); this.at.push([]); this.toward.push(this.toward.length)
     return this.at.length - 1
   }
 }

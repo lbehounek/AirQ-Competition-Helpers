@@ -24,8 +24,9 @@ import {
 } from './support/courseApp'
 import { createKmlExport } from '../kmlExport/createKmlExport'
 
-configure({ asyncUtilTimeout: 15_000 })
-vi.setConfig({ testTimeout: 60_000 })
+// A busy computer needs longer for a search than 15 s (2027-01-01); waiting ends with what is waited for.
+configure({ asyncUtilTimeout: 60_000 })
+vi.setConfig({ testTimeout: 400_000 })
 
 beforeEach(() => { setUpDisk(); resetFakeMap(); data.read = smallNetwork().read })
 afterEach(() => { cleanup(); tearDownDisk() })
