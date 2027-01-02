@@ -83,7 +83,7 @@ describe('every request of the backup', () => {
     const again = await send.start({ fileId: file.id }, 5, { ...PROPS, run: 'b'.repeat(24) });
     expect(await send.sendPart(again, 0, bytes(5, 9), 5)).toMatchObject({ status: 'done', file: { id: file.id, size: 5 } });
 
-    await send.trash(file.id);
+    google.fake.filesOf(EMAIL).find(({ id }) => id === file.id).trashed = true;
     expect((await send.list('backup')).files).toEqual([]);
     expect(await send.read('doesNotExist123')).toBeNull();
     expect(log.warn).not.toHaveBeenCalled();
@@ -193,6 +193,7 @@ describe('anything else', () => {
     ['listing with other people’s drives', { method: 'GET', url: `${PAGE_API}/drive/v3/files?q=x&corpora=allDrives`, headers: {} }],
     ['renaming a file', { method: 'PATCH', url: `${PAGE_API}/drive/v3/files/${FOLDER}?${fields}`, headers: jsonHeaders, body: '{"name":"Plzeňský pohár 2027.zip"}' }],
     ['a change with something added', { method: 'PATCH', url: `${PAGE_API}/drive/v3/files/${FOLDER}?${fields}`, headers: jsonHeaders, body: '{"trashed":true,"name":"x"}' }],
+    ['moving a backup to the bin', { method: 'PATCH', url: `${PAGE_API}/drive/v3/files/${FOLDER}?${fields}`, headers: jsonHeaders, body: JSON.stringify({ trashed: true }) }],
     ['taking a file out of the bin', { method: 'PATCH', url: `${PAGE_API}/drive/v3/files/${FOLDER}?${fields}`, headers: jsonHeaders, body: '{"trashed":false}' }],
     ['moving a file to another folder', { method: 'PATCH', url: `${PAGE_API}/drive/v3/files/${FOLDER}?${fields}&addParents=${FOLDER}`, headers: jsonHeaders, body: '{"trashed":true}' }],
     ['copying a file', { method: 'POST', url: `${PAGE_API}/drive/v3/files/${FOLDER}/copy`, headers: jsonHeaders, body: '{}' }],

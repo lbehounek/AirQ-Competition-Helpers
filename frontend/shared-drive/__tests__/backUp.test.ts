@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checkProjectFile } from '@airq/shared-project-file';
+import { checkProjectFile, contentMark, saveProject } from '@airq/shared-project-file';
 import { store } from '../../shared-project-file/__tests__/support/competitions';
 import { backupState, downloadBackup, isSafelyBackedUp, listBackups, loadRecord, PART_BYTES, driveHttp } from '../src/index';
+import { tieToBackup } from '../src/screens/useBackups';
+import type { DriveAccount } from '../src/index';
 import { backedUp, bench, competition, EMAIL, ID, NAME, type Bench } from './support/drive';
 
 const MB = 1024 * 1024;
@@ -167,7 +169,7 @@ describe('the next backup', () => {
 
   it.each(['trashed', 'deleted'] as const)('deletes nothing and sends nothing when the backup is %s on Drive', async (how) => {
     const { record } = backedUp(await b.backUp());
-    if (how === 'trashed') await b.send.trash(record.fileId!);
+    if (how === 'trashed') b.fake.accounts.get(EMAIL)!.files.get(record.fileId!)!.trashed = true;
     else b.fake.accounts.get(EMAIL)!.files.delete(record.fileId!);
     await change(b);
     const uploads = ops(b).filter((op) => op === 'start').length;
@@ -239,6 +241,43 @@ describe('nothing gets out', () => {
     const result = await b.backUp({ onProgress: (progress) => { if (progress.phase === 'sending') folder.shared = true; } });
     expect(result).toMatchObject({ status: 'exposed', what: 'folder' });
     expect(backups(b)[0]!.revisions).toBe(1);
+  });
+
+  it.each(['deleted', 'in the bin'] as const)('sends nothing into a folder that is %s by the time of the last part (found in review 2027-01-02)', async (how) => {
+    const folder = (await b.send.list('folder')).files[0] ?? null;
+    void folder;
+    backedUp(await b.backUp());
+    await change(b);
+    const account = b.fake.accounts.get(EMAIL)!;
+    const folderFile = [...account.files.values()].find((file) => file.appProperties.airq === 'folder')!;
+    const before = b.fake.filesOf(EMAIL).filter((file) => file.appProperties.airq === 'backup').map((file) => file.headRevisionId);
+    const result = await b.backUp({ onProgress: (progress) => {
+      if (progress.phase !== 'sending') return;
+      if (how === 'deleted') account.files.delete(folderFile.id); else folderFile.trashed = true;
+    } });
+    expect(result).toMatchObject({ status: 'failed', kind: 'gone' });
+    expect(b.fake.filesOf(EMAIL).filter((file) => file.appProperties.airq === 'backup').map((file) => file.headRevisionId)).toEqual(before);
+  });
+
+  it('a competition opened from a backup that got new content meanwhile is not tied to the new content (found in review 2027-01-02)', async () => {
+    // This computer downloaded version N; another one uploaded N+1 into the same file
+    // before the opening finished. The next backup from here must not overwrite N+1.
+    backedUp(await b.backUp());
+    const [entry] = await listBackups(b.send);
+    b.fake.changeElsewhere(EMAIL, entry!.fileId, new Uint8Array(4000), { from: 'windows' });
+    const about = await b.send.about();
+    const account = { getState: () => ({ status: 'signed-in', about }), send: b.send } as unknown as DriveAccount;
+    await tieToBackup(b.storage, ID, account, entry!);
+    const record = (await loadRecord(b.storage, ID))!;
+    expect(record.run).toBe(entry!.run);
+    const onDrive = await b.send.read(entry!.fileId);
+    expect(backupState(record, await contentMark(b.storage, ID), about.accountId, onDrive).at).toBe('newer');
+    expect(await isSafelyBackedUp(b.storage, b.send, about.accountId, ID)).toBe(false);
+    await change(b);
+    const next = backedUp(await b.backUp());
+    expect(next.beside).toMatchObject({ from: 'windows' });
+    expect(next.file.id).not.toBe(entry!.fileId);
+    expect((await b.send.read(entry!.fileId))!.size).toBe(4000);
   });
 
   it('says so when the file turns out shared after it has arrived', async () => {
@@ -433,9 +472,51 @@ describe('what may be deleted here after signing out', () => {
     expect(await safe()).toBe(false); // Drive holds something else
   });
 
+  /** The competition made into a file now, as the dialog holds it while it asks. */
+  const prepared = async () => {
+    const saved = await saveProject(b.storage, ID, { savedBy: { platform: 'web' } });
+    if (saved.status !== 'saved') throw new Error(saved.status);
+    return { saved, mark: await contentMark(b.storage, ID) };
+  };
+
+  it('not a file that was prepared before the competition changed (found in review 2027-01-02)', async () => {
+    // The dialog waited on a question; another tab saved a change meanwhile. The file
+    // that goes up is the old one, and must not be recorded as a backup of the new content.
+    const { saved, mark } = await prepared();
+    await change(b);
+    const { record } = backedUp(await b.backUp({ saved, mark }));
+    expect(record.mark).toBe(mark);
+    expect(record.mark).not.toBe(await contentMark(b.storage, ID));
+    expect(await safe()).toBe(false);
+    expect(backupState(record, await contentMark(b.storage, ID), record.account).at).toBe('changed');
+  });
+
+  it('not a prepared file whose mark nobody gave', async () => {
+    const { saved } = await prepared();
+    const { record } = backedUp(await b.backUp({ saved }));
+    expect(record.mark).toBeNull();
+    expect(await safe()).toBe(false);
+  });
+
+  it('not a backup that was sent with photos missing (found in review 2027-01-02)', async () => {
+    const { saved, mark } = await prepared();
+    const holed = { ...saved, photoProblems: [{ filename: 'IMG_1.jpg' }] as typeof saved.photoProblems };
+    const asked = await b.backUp({ saved: holed, mark });
+    expect(asked).toMatchObject({ status: 'incomplete', mark });
+    expect(ops(b)).not.toContain('start');
+    const { record } = backedUp(await b.backUp({ saved: holed, mark, allowIncomplete: true }));
+    expect(record.incomplete).toBe(true);
+    expect((await loadRecord(b.storage, ID))!.incomplete).toBe(true);
+    expect(await safe()).toBe(false);
+    // The next whole backup clears it.
+    await change(b);
+    expect(backedUp(await b.backUp()).record.incomplete).toBeUndefined();
+    expect(await safe()).toBe(true);
+  });
+
   it.each(['trashed', 'offline', 'signed out'] as const)('not when the backup is %s', async (how) => {
     const { record } = backedUp(await b.backUp());
-    if (how === 'trashed') await b.send.trash(record.fileId!);
+    if (how === 'trashed') b.fake.accounts.get(EMAIL)!.files.get(record.fileId!)!.trashed = true;
     if (how === 'offline') b.fake.fault({ op: 'read', action: 'cut', times: 9 });
     if (how === 'signed out') b.token.value = null;
     expect(await safe()).toBe(false);

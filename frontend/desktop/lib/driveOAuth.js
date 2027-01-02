@@ -97,7 +97,14 @@ function listenForAnswer({ state, locale, signal, timeoutMs = SIGN_IN_MINUTES * 
       const { port } = server.address();
       // Only a browser that was sent here by name: another page cannot reach it through a made-up host name.
       if (request.method !== 'GET' || request.headers.host !== `127.0.0.1:${port}`) return page(400, 'unknown');
-      const url = new URL(request.url, `http://127.0.0.1:${port}`);
+      // `//` and the like are no address at all; whoever sends it gets the same answer
+      // as any other stranger, and the main process does not stumble over it.
+      let url;
+      try {
+        url = new URL(request.url, `http://127.0.0.1:${port}`);
+      } catch {
+        return page(400, 'unknown');
+      }
       const given = url.searchParams;
       // Anything without this attempt's `state` is not the answer; the wait goes on.
       if (url.pathname !== '/' || !sameText(given.get('state') ?? '', state)) return page(400, 'unknown');

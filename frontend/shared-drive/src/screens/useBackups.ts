@@ -146,10 +146,14 @@ export async function tieToBackup(storage: SafeReadStorage, competitionId: strin
   try {
     const state = account.getState();
     const file = await account.send.read(entry.fileId);
-    if (state.status !== 'signed-in' || !file || !file.props.run || !file.props.code) return;
+    if (state.status !== 'signed-in' || !file || file.trashed || !file.props.run || !file.props.code) return;
+    // The file may have got new content while this one was being downloaded and opened.
+    // The record then keeps the `run` that WAS downloaded: the page shows "a newer version
+    // on Drive", and the next backup from here goes beside it and never over it.
+    const same = file.props.run === entry.run;
     await storeRecord(storage, competitionId, {
-      v: 1, account: state.about.accountId, fileId: file.id, code: file.props.code, run: file.props.run,
-      at: file.modifiedTime, size: file.size, mark: await contentMark(storage, competitionId),
+      v: 1, account: state.about.accountId, fileId: file.id, code: file.props.code, run: entry.run,
+      at: same ? file.modifiedTime : entry.when, size: same ? file.size : entry.size, mark: await contentMark(storage, competitionId),
     });
   } catch {
     // Without the tie the competition is simply "only on this computer".

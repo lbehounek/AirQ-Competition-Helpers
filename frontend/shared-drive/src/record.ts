@@ -40,6 +40,11 @@ export interface BackupRecord {
    */
   pending?: { run: string; mark: string | null; code: string; fileId: string | null };
   problem?: BackupProblem;
+  /**
+   * Photos or values were missing in what was sent, and the user sent it anyway. Such a
+   * backup is never a reason to offer deleting the competition from the computer.
+   */
+  incomplete?: true;
 }
 
 const isText = (value: unknown, longest = 200): value is string => typeof value === 'string' && value.length <= longest;
@@ -67,6 +72,7 @@ export function readRecord(raw: unknown): BackupRecord | null {
       ? { pending: { run: pending.run, mark: orNull(pending.mark, (v): v is string => isText(v, 40)), code: pending.code, fileId: orNull(pending.fileId, isDriveId) } }
       : {}),
     ...(problem ? { problem } : {}),
+    ...(r.incomplete === true ? { incomplete: true as const } : {}),
   };
 }
 

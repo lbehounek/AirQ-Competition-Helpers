@@ -130,8 +130,8 @@ function checkRequest(request, knownUpload) {
     case 'PATCH': {
       const body = jsonOf(request);
       if (file && DRIVE_ID.test(file) && same(query, { fields: FILE_FIELDS })) {
-        // The two changes of a file the app ever makes: to the bin, and a folder to limited access.
-        if (same(body, { trashed: true })) return pass('trash', json(body));
+        // The one change of a file the app ever makes: a folder to limited access. Nothing
+        // moves a backup to the bin, so a page gone wrong cannot do it either.
         if (same(body, { inheritedPermissionsDisabled: true })) return pass('limit-folder', json(body));
         return null;
       }

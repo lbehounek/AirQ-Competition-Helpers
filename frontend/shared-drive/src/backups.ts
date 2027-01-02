@@ -11,6 +11,8 @@ export interface BackupEntry {
   /** Name of the competition; empty when the private field is missing. */
   name: string;
   when: string;
+  /** The `run` of the upload that made this content; tells it from a later one in the same file. */
+  run: string;
   from?: BackupOrigin;
   size: number;
   /** Saved by a newer version of the app than this one; it cannot be opened here. */
@@ -26,12 +28,13 @@ export async function listBackups(send: DriveSend): Promise<BackupEntry[]> {
   for (let page = 0; page < 50; page++) {
     const answer = await send.list('backup', next);
     for (const file of answer.files) {
-      if (file.isFolder || file.trashed || !file.props.code) continue;
+      if (file.isFolder || file.trashed || !file.props.code || !file.props.run) continue;
       entries.push({
         fileId: file.id,
         code: file.props.code,
         name: file.props.name ?? '',
         when: file.modifiedTime,
+        run: file.props.run,
         from: file.props.from,
         size: file.size,
         isNewer: Number(file.props.format ?? 0) > FORMAT_VERSION,
@@ -85,7 +88,7 @@ export async function downloadBackup(
 export async function isSafelyBackedUp(storage: SafeReadStorage, send: DriveSend, accountId: string, competitionId: string): Promise<boolean> {
   try {
     const record = await loadRecord(storage, competitionId);
-    if (!record?.fileId || record.account !== accountId || record.problem || record.mark === null) return false;
+    if (!record?.fileId || record.account !== accountId || record.problem || record.incomplete || record.mark === null) return false;
     if ((await contentMark(storage, competitionId)) !== record.mark) return false;
     const file: DriveFile | null = await send.read(record.fileId);
     return file !== null && !file.trashed && file.props.run === record.run && file.size === record.size;

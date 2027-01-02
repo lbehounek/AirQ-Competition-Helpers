@@ -197,6 +197,22 @@ describe('signing in from the app', () => {
     await vi.waitFor(() => expect(online.getState().status).toBe('signed-in'));
   });
 
+  // Found in review 2027-01-02: after a reload no sign-in could start for five minutes.
+  it('ends the wait for the browser when the page that waited is reloaded', async () => {
+    let opened;
+    const running = await start({ browser: (address) => { opened = address; } });
+    const waiting = accountOf(running).signIn();
+    await vi.waitFor(() => expect(opened).toBeDefined());
+    // The reload, as Electron reports it for the main window.
+    running.windows[0].reload();
+    expect(await waiting).toEqual({ status: 'cancelled' });
+    // The new page can sign in at once.
+    const again = running.bridge().drive.signIn(false, 'cz');
+    await vi.waitFor(() => expect(running.external.length).toBeGreaterThan(1));
+    await running.bridge().drive.cancelSignIn();
+    expect(await again).toEqual({ status: 'cancelled' });
+  });
+
   it.each(['deny', 'without-drive'])('stays signed out when the user answers "%s"', async (mode) => {
     google.fake.consent.mode = mode;
     const account = accountOf(await start());

@@ -52,7 +52,7 @@ export type BackUpResult =
       exposedAfter: boolean;
     }
   /** Photos or values are missing; ask before replacing a whole backup by it. */
-  | { status: 'incomplete'; saved: SavedProject }
+  | { status: 'incomplete'; saved: SavedProject; mark: string | null }
   /** The file or the folder on Drive is not private, so nothing was sent. */
   | { status: 'exposed'; what: 'file' | 'folder'; fileId: string }
   /** The backup is in the bin of Drive or deleted. Nothing was sent. */
@@ -71,6 +71,11 @@ export interface BackUpOptions {
   competitionId: string;
   /** The file, when the caller has prepared and shown it already. */
   saved?: SavedProject;
+  /**
+   * The mark of the content `saved` was made from, as the `incomplete` answer gave it.
+   * Without it a prepared file is recorded with no mark, which never counts as backed up.
+   */
+  mark?: string | null;
   signal?: AbortSignal;
   onProgress?: (progress: BackUpProgress) => void;
   /** Nobody clicked: never asks, never replaces a backup by an incomplete or shared one. */
@@ -169,7 +174,9 @@ export async function backUp(options: BackUpOptions): Promise<BackUpResult> {
   try {
     // 1. The file. The mark is taken first: a change made while the photos are read then
     //    counts as not backed up, which only costs one more backup.
-    const mark = await contentMark(storage, id);
+    //    A file the caller prepared earlier keeps the mark of THAT moment: the competition
+    //    may have changed since, and the newer mark would call the old file a backup of it.
+    const mark = options.saved ? options.mark ?? null : await contentMark(storage, id);
     const bridge = windowsBridge();
     const from: BackupOrigin = bridge ? 'windows' : 'web';
     const made = options.saved ?? await saveProject(storage, id, {
@@ -182,7 +189,8 @@ export async function backUp(options: BackUpOptions): Promise<BackUpResult> {
     if (made.status !== 'saved') return { status: 'not-saved', result: made };
     const saved = made;
     const size = saved.file.size;
-    if (isIncomplete(saved) && (automatic || !options.allowIncomplete)) return { status: 'incomplete', saved };
+    const incomplete = isIncomplete(saved);
+    if (incomplete && (automatic || !options.allowIncomplete)) return { status: 'incomplete', saved, mark };
     if (automatic && size > AUTO_LIMIT_BYTES) return { status: 'too-large' };
     stopIfCancelled();
 
@@ -256,7 +264,11 @@ export async function backUp(options: BackUpOptions): Promise<BackUpResult> {
         try {
           if (end === size) {
             // Once more before the part that replaces the old content.
-            exposed('folder', (await send.read(folder.id)) ?? folder);
+            // A folder that cannot be read any more, or lies in the bin, is not a private
+            // one: nothing is assumed from the answer of a while ago.
+            const folderNow = await send.read(folder.id);
+            if (!folderNow || folderNow.trashed) throw new DriveError('gone', 'folder');
+            exposed('folder', folderNow);
             if ('fileId' in to) {
               const before = await send.read(to.fileId);
               if (!before || before.trashed || before.props.run !== record?.run) return 'changed-elsewhere';
@@ -266,7 +278,12 @@ export async function backUp(options: BackUpOptions): Promise<BackUpResult> {
           const answer = await send.sendPart(upload, sent, new Uint8Array(await saved.file.slice(sent, end).arrayBuffer()), size);
           if (answer.status === 'done') return answer.file;
           // Never assumed: Google says how much it has.
+          if (answer.received > size) throw new DriveError('bad-answer', 'received-more-than-sent');
           if (answer.received > sent) lastProgress = now();
+          // Google answers, but takes nothing: the same limit as for a cut connection,
+          // and a pause, so that the same part is not sent round and round.
+          else if (now() - lastProgress > STALL_MS) throw new DriveError('busy', 'no-progress');
+          else await pause(1000 + Math.random() * 1000, signal);
           sent = answer.received;
           busy = 0;
           onProgress?.({ phase: 'sending', sent, total: size, waiting: false });
@@ -317,9 +334,11 @@ export async function backUp(options: BackUpOptions): Promise<BackUpResult> {
     // 5. Only what Drive confirms counts as backed up.
     if (file.size !== size || file.props.run !== props.run) throw new DriveError('bad-answer', 'size-after-upload');
     const after = (await send.read(file.id).catch(() => null)) ?? file;
+    if (after.trashed) throw new DriveError('gone', 'binned-after-upload');
     const done: BackupRecord = {
       v: 1, account: about.accountId, fileId: file.id, code: props.code, run: props.run, at: file.modifiedTime, size, mark,
       ...(beside ? { beside } : {}),
+      ...(incomplete ? { incomplete: true as const } : {}),
       ...(after.exposed ? { problem: 'exposed' as const } : {}),
     };
     await storeRecord(storage, id, done);

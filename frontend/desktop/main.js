@@ -227,9 +227,16 @@ function createWindow() {
   // here, because a reload does not go through `openPage` (2026-12-29). Not waited for:
   // it never fails, and leaving must not depend on a slow disk.
   mainWindow.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) void projectFiles.closeAll();
+    if (!isMainFrame || isSameDocument) return;
+    void projectFiles.closeAll();
+    // The page that waited for Google's answer is gone too. Without this the next page
+    // could not start a sign-in until the old wait ran out after five minutes.
+    driveSignIn?.abort();
   });
-  mainWindow.webContents.on('render-process-gone', () => void projectFiles.closeAll());
+  mainWindow.webContents.on('render-process-gone', () => {
+    void projectFiles.closeAll();
+    driveSignIn?.abort();
+  });
 
   // Emitted when the window is closed
   mainWindow.on('closed', () => {

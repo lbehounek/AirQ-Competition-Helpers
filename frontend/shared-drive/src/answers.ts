@@ -45,13 +45,16 @@ export function driveFile(raw: unknown): DriveFile {
   const size = isFolder ? 0 : count(file.size);
   const modifiedTime = text(file.modifiedTime, 40);
   if (size === undefined || modifiedTime === undefined || Number.isNaN(Date.parse(modifiedTime))) throw bad('file-fields');
+  // Asked for in every request. Missing would read as "not in the bin", which is what
+  // deleting a competition from the computer relies on.
+  if (typeof file.trashed !== 'boolean') throw bad('file-trashed');
   return {
     id: file.id,
     name: text(file.name, 400) ?? '',
     isFolder,
     size,
     modifiedTime,
-    trashed: file.trashed === true,
+    trashed: file.trashed,
     // Only what says "private" in so many words counts as private.
     exposed: file.shared !== false || file.ownedByMe !== true || file.driveId !== undefined,
     limited: file.inheritedPermissionsDisabled === true,

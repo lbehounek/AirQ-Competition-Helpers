@@ -151,6 +151,14 @@ describe('the sign-in in the system browser', () => {
       socket.on('close', () => resolve(answer));
     });
     expect(viaName).toMatch(/^HTTP\/1\.1 400/);
+    // An address that is none (found in review 2027-01-02: it threw in the main process).
+    const noAddress = await new Promise((resolve) => {
+      const socket = net.connect(Number(port), '127.0.0.1', () => socket.write(`GET // HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`));
+      let answer = '';
+      socket.on('data', (chunk) => { answer += chunk; });
+      socket.on('close', () => resolve(answer));
+    });
+    expect(noAddress).toMatch(/^HTTP\/1\.1 400/);
     expect(await ask(`/${right}`)).toBe(200);
     expect(await listening.answer).toEqual({ code: '4/0Aabc' });
   });
@@ -346,6 +354,72 @@ describe('the tokens in the main process', () => {
     expect(await keeper.accessToken()).toEqual({ signedOut: true });
     expect(kept).toBeNull();
     expect(keeper.isSignedIn()).toBe(false);
+  });
+
+  // Found in review 2027-01-02: any answer that could not be read removed the kept sign-in.
+  it.each([
+    ['an answer cut in the middle', () => new Response('{"access_tok', { status: 200 })],
+    ['a refusal that is not "invalid_grant"', () => Response.json({ error: 'invalid_client' }, { status: 401 })],
+    ['a page of a proxy', () => new Response('<html>Sign in to the network</html>', { status: 403 })],
+  ])('keep the sign-in on %s', async (_what, answer) => {
+    let broken = false;
+    const { keeper, refresh } = await signedIn(true, { fetch: (...args) => (broken ? Promise.resolve(answer()) : fetch(...args)) });
+    clock += 3600 * 1000;
+    broken = true;
+    expect(await keeper.accessToken()).toEqual({ offline: true });
+    expect(kept).toBe(refresh);
+    broken = false;
+    expect((await keeper.accessToken()).token).toEqual(expect.any(String));
+  });
+
+  // Found in review 2027-01-02: a renewal in flight brought a signed-out user back.
+  it('stay signed out when a renewal answers after the sign-out', async () => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    let hold = false;
+    const { keeper } = await signedIn(true, { fetch: async (...args) => { if (hold) await held; return fetch(...args); } });
+    clock += 3600 * 1000;
+    hold = true;
+    const renewal = keeper.accessToken();
+    keeper.forget();
+    release();
+    expect(await renewal).toEqual({ signedOut: true });
+    expect(keeper.isSignedIn()).toBe(false);
+    expect(await keeper.accessToken()).toEqual({ signedOut: true });
+    expect(kept).toBeNull();
+  });
+
+  it('a late failed renewal of the previous user does not end the sign-in of the next one', async () => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    let hold = false;
+    const { keeper } = await signedIn(true, { fetch: async (...args) => { if (hold) { await held; return Response.json({ error: 'invalid_grant' }, { status: 400 }); } return fetch(...args); } });
+    clock += 3600 * 1000;
+    hold = true;
+    const renewal = keeper.accessToken();
+    hold = false;
+    const next = await signIn();
+    await keeper.adopt(next.tokens, true);
+    release();
+    expect(await renewal).toEqual({ signedOut: true });
+    expect(keeper.isSignedIn()).toBe(true);
+    expect(kept).toBe(next.tokens.refresh);
+    expect(await keeper.accessToken()).toEqual({ token: next.tokens.access });
+  });
+
+  it('leave nothing on the disk when the user signs out while the token is being written', async () => {
+    let release;
+    const written = new Promise((resolve) => { release = resolve; });
+    const slow = { available: async () => true, load: async () => kept, clear: () => { kept = null; return true; }, save: async (token) => { await written; kept = token; return true; } };
+    const keeper = tokens({ vault: slow });
+    const result = await signIn();
+    const adopting = keeper.adopt(result.tokens, true);
+    keeper.forget();
+    release();
+    await adopting;
+    expect(kept).toBeNull();
+    expect(keeper.isSignedIn()).toBe(false);
+    expect(keeper.isRemembered()).toBe(false);
   });
 
   it('keep the sign-in when Google merely cannot be reached', async () => {

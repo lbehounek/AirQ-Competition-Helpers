@@ -35,7 +35,7 @@ export interface BackUpDialogProps {
   onClose: () => void;
 }
 
-type Allowed = Pick<BackUpOptions, 'allowExposed' | 'startAgain' | 'allowIncomplete' | 'saved'>;
+type Allowed = Pick<BackUpOptions, 'allowExposed' | 'startAgain' | 'allowIncomplete' | 'saved' | 'mark'>;
 type Phase =
   /** Nobody is signed in, or the permission has ended. */
   | { at: 'sign-in'; note: SignInNote | null; expired: boolean }
@@ -231,7 +231,7 @@ export function BackUpDialog({ locale, storage, account, competitionId, name, al
               {box('warning', t('backup.incomplete'))}
             </>
           ),
-          actions: main('send-anyway', t('backup.sendIncomplete'), () => again({ allowIncomplete: true, saved: result.saved })),
+          actions: main('send-anyway', t('backup.sendIncomplete'), () => again({ allowIncomplete: true, saved: result.saved, mark: result.mark })),
         };
       case 'exposed':
         return {
@@ -250,7 +250,7 @@ export function BackUpDialog({ locale, storage, account, competitionId, name, al
         return {
           done: true,
           body: result.result.status === 'cancelled' ? null : <NoticeBox notice={describeSaveFailure(locale, result.result)} />,
-          actions: main('retry', t('action.retry'), () => again({ saved: undefined }, false), <Refresh />),
+          actions: main('retry', t('action.retry'), () => again({ saved: undefined, mark: undefined }, false), <Refresh />),
         };
       case 'too-large':
       case 'failed': {

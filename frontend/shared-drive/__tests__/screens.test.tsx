@@ -37,7 +37,7 @@ const ABOUT = { accountId: '0123456789', email: PERSONAL, limit: 15 * 1024 ** 3,
 const FILE: DriveFile = { id: '1AbCdEfGhIjKlMnOp', name: 'AirQ záloha K7M2.zip', isFolder: false, size: 64 * 1024 ** 2, modifiedTime: '2027-01-01T13:02:00.000Z', trashed: false, exposed: false, limited: false, revision: null, props: {} };
 const RECORD: BackupRecord = { v: 1, account: ABOUT.accountId, fileId: FILE.id, code: 'K7M2', run: 'a'.repeat(24), at: FILE.modifiedTime, size: FILE.size, mark: 'abcd' };
 const DONE: BackUpResult = { status: 'backed-up', record: RECORD, file: FILE, exposedAfter: false };
-const ENTRY: BackupEntry = { fileId: FILE.id, code: 'K7M2', name: 'Jarní rally Hosín 2027', when: FILE.modifiedTime, from: 'windows', size: FILE.size, isNewer: false, exposed: false };
+const ENTRY: BackupEntry = { fileId: FILE.id, code: 'K7M2', name: 'Jarní rally Hosín 2027', run: 'a'.repeat(24), when: FILE.modifiedTime, from: 'windows', size: FILE.size, isNewer: false, exposed: false };
 
 /** An account the test moves between its states by hand. */
 function fakeAccount(start: AccountState = { status: 'signed-in', about: ABOUT }) {
@@ -363,13 +363,13 @@ describe('backing up after a click', () => {
 
   it('asks before replacing a whole backup with an incomplete one, and then sends the very file it showed', async () => {
     const saved = { status: 'saved', file: new Blob(['zip']), fileName: 'a.zip', photoCount: 3, photoProblems: [{ filename: 'IMG_1.jpg', reason: 'missing' }], editsLost: [], valuesLost: [], leftBehind: [], layoutUnknown: false, originalRouteLost: false, lostVariants: { all: false, names: [] } } as unknown as Extract<BackUpResult, { status: 'incomplete' }>['saved'];
-    vi.mocked(backUp).mockResolvedValueOnce({ status: 'incomplete', saved });
+    vi.mocked(backUp).mockResolvedValueOnce({ status: 'incomplete', saved, mark: 'mark-of-then' });
     await open(fakeAccount().account);
     expect(text()).toContain('IMG_1.jpg');
     expect(text()).toContain('V soutěži něco chybí. Záloha by nahradila tu předchozí, úplnou.');
     await press('send-anyway');
     await settle();
-    expect(options()).toMatchObject({ allowIncomplete: true, saved });
+    expect(options()).toMatchObject({ allowIncomplete: true, saved, mark: 'mark-of-then' });
     expect(text()).toContain('Zazálohováno.');
   });
 

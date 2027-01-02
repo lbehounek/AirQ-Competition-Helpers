@@ -29,9 +29,16 @@ function createDriveTokens({ client, endpoints, fetch: fetchFn, vault, now = Dat
   let remembered = false;
   /** One renewal at a time: two at once could leave the older token in place. */
   let renewing = null;
+  /**
+   * Raised by every sign-in and every sign-out. An answer or a write that began under
+   * an older number belongs to a sign-in that has ended, and changes nothing any more.
+   */
+  let generation = 0;
 
   /** Forget everything, in memory and on the disk. */
   function forget() {
+    generation++;
+    renewing = null;
     access = null;
     refresh = null;
     remembered = false;
@@ -53,29 +60,47 @@ function createDriveTokens({ client, endpoints, fetch: fetchFn, vault, now = Dat
    * the disk, encrypted; without, whatever was there is removed.
    */
   async function adopt(tokens, remember) {
+    const mine = ++generation;
+    renewing = null;
     access = { value: tokens.access, until: now() + tokens.seconds * 1000 };
     refresh = tokens.refresh;
-    remembered = Boolean(remember && refresh) && (await vault.save(refresh));
+    remembered = false;
+    const saved = Boolean(remember && refresh) && (await vault.save(refresh));
+    // Signed out, or signed in as somebody else, while the disk was being written: what
+    // was written belongs to nobody any more (unless the newer sign-in wrote its own).
+    if (mine !== generation) {
+      if (saved && !remembered) vault.clear();
+      return;
+    }
+    remembered = saved;
     if (!remembered) vault.clear();
   }
 
   /** Ask Google for a new short token. */
   async function renew() {
+    const mine = generation;
     const answer = await postForm(fetchFn, endpoints.token, {
       client_id: client.clientId,
       client_secret: client.clientSecret,
       grant_type: 'refresh_token',
       refresh_token: refresh,
     });
-    if (answer.offline || answer.status >= 500 || answer.status === 429) return { offline: true };
+    // The answer belongs to a sign-in that has ended meanwhile (signed out, disconnected,
+    // somebody else signed in): it must neither bring the old user back nor end the new one.
+    if (mine !== generation) return { signedOut: true };
     const tokens = answer.ok ? readTokens(answer.body) : null;
-    if (!tokens) {
-      // Unused for six months, or the user removed the access: it will never work again.
+    if (tokens) {
+      access = { value: tokens.access, until: now() + tokens.seconds * 1000 };
+      return { token: tokens.access };
+    }
+    // Google's own word that it will never work again: unused for six months, or the user
+    // removed the access. Only that ends a kept sign-in. A cut answer, an answer that
+    // cannot be read or any other refusal is trouble that may pass.
+    if (answer.status === 400 && answer.body && answer.body.error === 'invalid_grant') {
       forget();
       return { signedOut: true };
     }
-    access = { value: tokens.access, until: now() + tokens.seconds * 1000 };
-    return { token: tokens.access };
+    return { offline: true };
   }
 
   /**
@@ -86,7 +111,10 @@ function createDriveTokens({ client, endpoints, fetch: fetchFn, vault, now = Dat
     if (access && now() < access.until - EARLY_MS) return { token: access.value };
     access = null;
     if (!refresh) return { signedOut: true };
-    renewing ??= renew().finally(() => { renewing = null; });
+    if (!renewing) {
+      const started = renew().finally(() => { if (renewing === started) renewing = null; });
+      renewing = started;
+    }
     return renewing;
   }
 

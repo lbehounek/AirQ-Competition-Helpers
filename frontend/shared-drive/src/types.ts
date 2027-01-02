@@ -109,8 +109,6 @@ export interface DriveSend {
   sendPart(upload: UploadId, from: number, bytes: Uint8Array<ArrayBuffer>, total: number): Promise<PartAnswer>;
   /** How much of an upload has arrived. */
   ask(upload: UploadId, total: number): Promise<PartAnswer>;
-  /** Move to the bin of Drive, where it stays for 30 days. */
-  trash(fileId: string): Promise<void>;
   /** Bytes `from` to `to` (exclusive) of a backup. */
   downloadPart(fileId: string, from: number, to: number): Promise<Uint8Array<ArrayBuffer>>;
 }

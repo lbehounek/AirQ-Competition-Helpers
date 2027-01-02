@@ -165,9 +165,6 @@ export function driveHttp({ token, api = GOOGLE.api, fetch: send = globalThis.fe
       return partAnswer(upload, await call('PUT', addressOf(upload), { auth: token() !== null, headers: { 'content-range': `bytes */${total}` } }));
     },
 
-    async trash(fileId) {
-      await json(await call('PATCH', fileUrl(fileId), jsonBody({ trashed: true })));
-    },
 
     async downloadPart(fileId, from, to) {
       const response = await call('GET', fileUrl(fileId, 'alt=media'), { headers: { range: `bytes=${from}-${to - 1}` } });

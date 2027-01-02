@@ -73,6 +73,7 @@ describe('an answer of Drive', () => {
   it.each([
     ['no id', { id: undefined }], ['an id with a path in it', { id: '../../etc/passwd' }], ['an id that is too short', { id: 'abc' }],
     ['a size that is no number', { size: '12x' }], ['a negative size', { size: '-1' }], ['a size as a number', { size: 12 }],
+    ['no word on whether it is in the bin', { trashed: undefined }], ['a bin flag that is no yes or no', { trashed: 'false' }],
     ['no date', { modifiedTime: undefined }], ['a date that is none', { modifiedTime: 'yesterday' }],
   ])('is refused with %s', (_what, change) => {
     expect(() => driveFile({ ...FILE, ...change })).toThrowError(DriveError);

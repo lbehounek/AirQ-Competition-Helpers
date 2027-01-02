@@ -25,7 +25,6 @@ export function watchSignIn(send: DriveSend, onSignedOut: () => void): DriveSend
     start: watched(send.start),
     sendPart: watched(send.sendPart),
     ask: watched(send.ask),
-    trash: watched(send.trash),
     downloadPart: watched(send.downloadPart),
   };
 }
