@@ -132,7 +132,8 @@ export function ShellBar({
             component="span"
             sx={{ px: 0.9, borderRadius: 1.5, fontSize: 12, bgcolor: 'rgba(255,255,255,0.22)', [PHONE]: { display: 'none' } }}
           >
-            {withUlClass(t(competition.discipline), competition.discipline, competition.ulClass)}
+            {/* The class only where it is known: the Photo Editor does not read it, and a guessed one would name the wrong competition. */}
+            {competition.ulClass ? withUlClass(t(competition.discipline), competition.discipline, competition.ulClass) : t(competition.discipline)}
           </Box>
         )}
       </ButtonBase>

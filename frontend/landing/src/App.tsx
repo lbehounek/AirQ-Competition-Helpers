@@ -3,6 +3,7 @@ import { Alert, AlertTitle, Box, Button, CircularProgress, Container, Stack, Typ
 import AddIcon from '@mui/icons-material/Add'
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt'
 import {
+  DEFAULT_UL_CLASS,
   isNewerDiscipline,
   type CleanupCandidate,
   type CompetitionMetadata,
@@ -442,7 +443,7 @@ function LandingMain() {
   return (
     <>
       <LandingBar
-        competition={active && { name: active.name, discipline: isNewer ? null : discipline, ulClass: active.ulClass }}
+        competition={active && { name: active.name, discipline: isNewer ? null : discipline, ulClass: active.ulClass ?? DEFAULT_UL_CLASS }}
         // Not "New competition" while it is not known whether there is one.
         competitionUnknown={loadFailed || index === null}
         leavingTo={leavingTo}
