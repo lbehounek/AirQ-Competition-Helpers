@@ -296,7 +296,7 @@ describe('the printed map', () => {
   it('asks whether to print without the squares that did not come, and prints so only after a yes', async () => {
     Object.assign(URL, { createObjectURL: () => 'blob:map', revokeObjectURL: vi.fn() })
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    const confirm = vi.fn((_question: string) => false)
+    const confirm = vi.fn<(question: string) => boolean>(() => false)
     vi.stubGlobal('confirm', confirm)
     rec.handle.captureForPrint.mockClear().mockRejectedValue(new PrintNetworkError('some missing', 3))
     open()
