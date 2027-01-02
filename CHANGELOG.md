@@ -12,6 +12,19 @@ new desktop release.
 
 ## [Unreleased]
 
+### Added
+- **Map sheet.** While drawing a course, the new **Map sheet** button lays an A4 or A3 sheet on
+  the map, landscape or portrait, at 1 : 200 000, 1 : 250 000, 1 : 100 000 or 1 : 50 000. Drag it by
+  its label or its edge, or move it with the arrow keys. A dashed line marks a free margin of 0 to
+  10 NM, and the app says which points or legs are off the sheet or in the margin. **Place around
+  the course** centres it and says when the course does not fit. **Print the sheet** saves a PDF
+  whose page is exactly the paper with the map at true scale (1 km is 5 mm at 1 : 200 000), a
+  scale bar in km and NM and the credits; print it at 100 %. The map has 5 mm of white around it,
+  so no printer cuts it. **Print Map** on the photo map offers the same sheet with the photos and
+  ground markers. The sheet is saved with the competition and in its file; older versions of the
+  app open such a file and leave the sheet out. Undo takes back steps with the sheet too, in
+  the order they were made, and opening another variant of the course does not move it.
+
 ### Changed
 - **A leg goes along a road, farm track, railway, river or power line only when both its points
   lie on it.** The course no longer jumps from a point to a line up to 4 km away. When a point

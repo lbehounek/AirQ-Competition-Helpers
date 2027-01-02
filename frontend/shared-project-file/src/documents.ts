@@ -16,6 +16,7 @@
 import { DISCIPLINES, UL_CLASSES } from '@airq/shared-discipline';
 import { crc32, crcText } from './crc32';
 import { drawingField } from './drawing';
+import { mapSheetField } from './mapSheet';
 import {
   ShapeError,
   aboutPhoto,
@@ -302,6 +303,8 @@ const mapFieldsFor = <T extends { photoId?: string; name: string; displayName?: 
   /** What the course was drawn from, and a drawing that is not finished. */
   drawing: drawingField,
   drawingDraft: drawingField,
+  /** The sheet of paper laid on the map, see `mapSheet.ts`. */
+  mapSheet: mapSheetField,
 });
 
 export const mapDocument = record({

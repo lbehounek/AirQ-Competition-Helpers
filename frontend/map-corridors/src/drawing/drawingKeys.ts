@@ -21,6 +21,8 @@ const WINDOW = '[role="dialog"], [role="menu"], [role="listbox"]'
 export const isInWindow = (target: EventTarget | null): boolean => target instanceof Element && target.closest('.MuiModal-root') !== null
 /** In a field the keys belong to its text, and an open window or menu hides the drawing. */
 const ELSEWHERE = 'input:not([type=checkbox]), textarea, select, [contenteditable="true"], ' + WINDOW
+/** What has an undo of its own, or hides what would be taken back. A panel beside the map does neither, and a slider has no text. */
+const OWN_UNDO = 'input:not([type=checkbox], [type=range]), textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]'
 /** Enter presses these. */
 const PRESSED_BY_ENTER = 'button, a[href], input, [role="button"], [role="switch"]'
 
@@ -32,11 +34,12 @@ export function interpretDrawingKey(event: KeyPress): DrawingKey | null {
   // Also in a field or a window, where the browser would save the page instead. What it does there is up to the screen.
   if (save) return save
   const target = event.target instanceof Element ? event.target : null
-  if (target?.closest(ELSEWHERE)) return null
   if (event.ctrlKey || event.metaKey) {
+    if (target?.closest(OWN_UNDO) || isInWindow(target)) return null
     const key = event.key.toLowerCase()
     return key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
   }
+  if (target?.closest(ELSEWHERE)) return null
   // A key held down would go through all the steps at once.
   if (event.shiftKey || event.repeat) return null
   switch (event.key) {

@@ -53,8 +53,8 @@ export function movedText({ along, points: [first, second] }: LineMove, { t, awa
 }
 
 /** What a neighbouring leg loses by it. */
-export const lossText = ({ from, to, along }: LineMove['loses'][number], { t }: DrawingTexts): string =>
-  (along === 'own' || along === 'straight' ? t('move.losesFile', { from, to }) : t('move.loses', { from, to, of: t(`line.of.${along}`) }))
+export const lossText = ({ from, to, along, isSure }: LineMove['loses'][number], { t }: DrawingTexts): string =>
+  (along === 'own' || along === 'straight' ? t('move.losesFile', { from, to }) : t(isSure ? 'move.loses' : 'move.mayLose', { from, to, of: t(`line.of.${along}`) }))
 
 /** How far from its line a leg of an older version begins and ends. */
 export function jumpText(jumps: LegJumps, along: Followed, { t, away }: DrawingTexts): string {

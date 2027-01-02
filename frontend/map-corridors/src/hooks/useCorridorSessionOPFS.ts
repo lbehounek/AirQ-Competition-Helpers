@@ -1,3 +1,5 @@
+import { isSameSheet, readSheet, withSheet } from '../mapSheet/stored'
+import type { MapSheet } from '../mapSheet/types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GeoJSON } from 'geojson'
 import { isDiscipline, isUlClass, type Discipline, type UlClass } from '@airq/shared-discipline'
@@ -207,6 +209,8 @@ export type CorridorsSession = {
   drawing?: CourseDrawing | null
   /** A drawing that is not applied yet, saved while the user draws. */
   drawingDraft?: CourseDrawing | null
+  /** The sheet of paper laid on the map, to print that cut-out at true scale (mapSheet/). One for the competition, whatever course it has. */
+  mapSheet?: MapSheet | null
 }
 
 /**
@@ -402,10 +406,12 @@ function restoreSession(id: string, asRec: Record<string, unknown>): CorridorsSe
   // Logic extracted to `resolveMapStyleIdFromPersisted` for unit tests.
   const mapStyleId = resolveMapStyleIdFromPersisted(asRec, defaultSession(id).mapStyleId)
   const noGpsTrayOpen = resolveNoGpsTrayOpen(asRec, defaultSession(id).noGpsTrayOpen)
-  const { ulClass, ...kept } = asRec as Partial<CorridorsSession>
+  // The sheet as it was stored is left out first: one that cannot be used must not come back with the spread.
+  // The same for the class of ultralights: only a value this version knows is kept.
+  const { mapSheet: storedSheet, ulClass, ...known } = asRec
   return withDrawings({
     ...defaultSession(id),
-    ...kept,
+    ...(known as Partial<CorridorsSession>),
     ...(isUlClass(ulClass) ? { ulClass } : {}),
     mapStyleId,
     // A later version may store a discipline this one has no rules for, and asking for them stops the map.
@@ -416,6 +422,7 @@ function restoreSession(id: string, asRec: Record<string, unknown>): CorridorsSe
     noGpsTrayOpen,
     setBreakWaypointName: resolveSetBreakWaypointName(asRec),
     originalKmlFile: resolveOriginalKmlFile(asRec),
+    ...withSheet(readSheet(storedSheet)),
   }, restoreDrawings(asRec))
 }
 
@@ -1274,6 +1281,21 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     }, { drawing: drawingOfCourse(drawing, current.geojson), drawingDraft }))
   }, [persistSession])
 
+  /**
+   * Store the map sheet, or remove it with null. Nothing else changes. Resolves whether it is
+   * stored, also for a sheet that did not change but could not be saved before; if not, it
+   * stays owed like any other edit.
+   */
+  const saveMapSheet = useCallback(async (sheet: MapSheet | null): Promise<boolean> => {
+    const current = sessionRef.current
+    if (!current) return false
+    if (isSameSheet(current.mapSheet ?? null, sheet)) return flushSession()
+    // Without the field first: a sheet that was removed leaves no `mapSheet: null` behind.
+    const rest = { ...current }
+    delete rest.mapSheet
+    return persistSession({ ...rest, ...withSheet(sheet), version: current.version + 1, updatedAt: new Date().toISOString() })
+  }, [flushSession, persistSession])
+
   // Kept, because it reads the whole course: the session changes with every edit of a photo,
   // and the draft with every edit of the drawing. Undefined without a draft.
   const draftBegunWith = session?.drawingDraft?.course
@@ -1327,6 +1349,7 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     getRouteSnapshot,
     saveDrawing,
     saveDrawingDraft,
+    saveMapSheet,
     /** The course was changed since the draft was begun; say so before going on with it. */
     draftIsOutdated,
     // loading and saving

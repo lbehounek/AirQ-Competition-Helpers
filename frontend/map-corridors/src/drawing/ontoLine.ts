@@ -22,7 +22,7 @@ const MIXED_TARGETS: ReadonlySet<Layer> = new Set(['road', 'rail', 'power'])
 const lineOf = (near: readonly NearLine[], along: Followed) => near.find((line) => (along === 'mix' ? MIXED.has(line.along) : line.along === along))
 /** The lines to move a point to for it, the nearest first. */
 const targetsOf = (near: readonly NearLine[], along: Followed) => near.filter((line) => (along === 'mix' ? MIXED_TARGETS.has(line.along) : line.along === along))
-const isOn = (line: NearLine | undefined): boolean => line !== undefined && line.distanceM <= ON_LINE_M
+const isOn = (line: NearLine | undefined): boolean => line !== undefined && line.isOn
 
 /** The ends that do not lie on a line of the kind; none when a way could begin and end there. */
 export const endsOff = (near: LegNear, along: Followed): End[] => ENDS.filter((end) => !isOn(lineOf(near[end], along)))
@@ -51,8 +51,8 @@ export interface Step {
 
 /** A step that gives the leg a way, and what it costs. */
 export interface LineMove extends Step {
-  /** The legs beside it that lose the way they have, because the point they share moves away from it. */
-  readonly loses: readonly { readonly from: string; readonly to: string; readonly along: DrawnLeg['along'] }[]
+  /** The legs beside it that lose the way they have, because the point they share moves away from it. Not `isSure` when looking for another failed. */
+  readonly loses: readonly { readonly from: string; readonly to: string; readonly along: DrawnLeg['along']; readonly isSure: boolean }[]
 }
 
 /**
@@ -71,8 +71,11 @@ export function moveOnto(drawing: CourseDrawing, { leg: id, along, points }: Ste
   return { ...moved, legs: moved.legs.map((one, i) => (i === leg ? now : one)) }
 }
 
-/** Nobody waits for more steps of one kind than this, each of them a search. */
-const TRIED = 4
+/**
+ * At most so many steps of one kind are tried, each of them a search: every pair of the three
+ * lines of a layer that are known at each end. A combination has more lines to choose from.
+ */
+const TRIED = 9
 
 /**
  * The steps that would put a leg on the lines of one kind, the shortest first. Empty when one
@@ -80,14 +83,17 @@ const TRIED = 4
  */
 export function stepsFor(drawing: CourseDrawing, leg: number, near: LegNear, along: Followed): Step[] {
   const names = pointNames(drawing), off = endsOff(near, along)
-  /** Where an end would go; where it is when it lies on such a line. */
-  const placesOf = (end: End): PointMove[][] => {
-    if (!off.includes(end)) return [[]]
+  /** Where an end would go, none when it lies on such a line, and which parts of the map it is then connected with. */
+  const placesOf = (end: End): { points: PointMove[]; parts: readonly number[] }[] => {
+    if (!off.includes(end)) return [{ points: [], parts: near[end].flatMap((line) => (line.along === along && isOn(line) ? line.parts : [])) }]
     const i = end === 'from' ? leg : leg + 1
-    return targetsOf(near[end], along).map((target) => [{ id: drawing.points[i].id, name: names[i], from: drawing.points[i].at, at: target.at, onto: target.along, distanceM: target.distanceM }])
+    return targetsOf(near[end], along).map(({ at, parts, along: onto, distanceM: metres }) =>
+      ({ points: [{ id: drawing.points[i].id, name: names[i], from: drawing.points[i].at, at, onto, distanceM: metres }], parts }))
   }
   const to = placesOf('to')
-  return placesOf('from').flatMap((first) => to.map((second): Step => ({ leg: drawing.points[leg].id, along, points: [...first, ...second] })))
+  // Lines that are not connected need no search. A combination changes from one to another where they cross.
+  return placesOf('from').flatMap((first) => to.filter(({ parts }) => along === 'mix' || parts.some((part) => first.parts.includes(part)))
+    .map((second): Step => ({ leg: drawing.points[leg].id, along, points: [...first.points, ...second.points] })))
     .filter((step) => {
       if (!step.points.length) return false
       // Both points of a short leg can be nearest to one place, and there would be no leg left.
@@ -105,8 +111,8 @@ function endsAfter(drawing: CourseDrawing, step: Step): LegEnds {
 
 const lengthOf = ({ points }: Step) => points.reduce((sum, point) => sum + point.distanceM, 0)
 
-/** Whether a way leads between two places along something, undefined while nobody knows. */
-export type Leads = (way: Wanted & { readonly along: Followed }) => boolean | undefined
+/** Whether a way leads between two places along something, undefined while nobody has looked. */
+export type Leads = (way: Wanted & { readonly along: Followed }) => boolean | 'failed' | undefined
 
 /** What came of trying steps: the one to offer, if any, and what has to be looked up before it is known. */
 interface Tried { readonly move: LineMove | null; readonly wanted: readonly Wanted[] }
@@ -123,7 +129,7 @@ export function tryStep(drawing: CourseDrawing, steps: readonly Step[], leads: L
   for (const step of steps) {
     const way = { ...endsAfter(drawing, step), along: step.along }, isWay = leads(way)
     if (isWay === undefined) return { move: null, wanted: [way] }
-    if (!isWay) continue
+    if (isWay !== true) continue
     const leg = drawing.points.findIndex(({ id }) => id === step.leg), after = moveOnto(drawing, step), names = pointNames(drawing)
     const wanted: Wanted[] = []
     const loses = [leg - 1, leg + 1].flatMap((i) => {
@@ -133,9 +139,10 @@ export function tryStep(drawing: CourseDrawing, steps: readonly Step[], leads: L
       if (now.state === 'searching') {
         const other = { from: after.points[i].at, to: after.points[i + 1].at, along: now.along }, goesOn = leads(other)
         if (goesOn === undefined) wanted.push(other)
-        if (goesOn !== false) return []
+        if (goesOn === undefined || goesOn === true) return []
+        return [{ from: names[i], to: names[i + 1], along: old.along, isSure: goesOn === false }]
       }
-      return [{ from: names[i], to: names[i + 1], along: old.along }]
+      return [{ from: names[i], to: names[i + 1], along: old.along, isSure: true }]
     })
     return wanted.length ? { move: null, wanted } : { move: { ...step, loses }, wanted }
   }

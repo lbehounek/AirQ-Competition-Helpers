@@ -1,17 +1,14 @@
 // The drawing with the variants of a competition stored in memory, through the real hook.
 import { act, render, waitFor } from '@testing-library/react'
-import { useLayoutEffect } from 'react'
 import { vi } from 'vitest'
-import { DISCIPLINE_CONFIGS } from '@airq/shared-route-core'
-import { EMPTY_DRAWING, type CourseDrawing } from '@airq/shared-route-network'
+import type { CourseDrawing } from '@airq/shared-route-network'
 import type { CourseVariant, CourseVariants } from '@airq/shared-project-file/variants'
-import type { DirectoryHandle, SafeReadStorage } from '@airq/shared-storage'
+import type { SafeReadStorage } from '@airq/shared-storage'
 import { BACKENDS, type Backend } from '../../../../../shared-project-file/__tests__/support/backends'
 import { I18nProvider } from '../../../contexts/I18nContext'
-import { useCourseVariants, type CourseVariantsStore } from '../../../hooks/useCourseVariants'
-import { smallNetwork } from '../../__tests__/support/smallNetwork'
-import DrawingScreen from '../../DrawingScreen'
+import type { CourseVariantsStore } from '../../../hooks/useCourseVariants'
 import type { DrawingModeProps } from '../../types'
+import { Page } from './Page'
 
 export const variant = (id: string, name: string, drawing: CourseDrawing, savedAt: string | null = '2027-01-01T10:00:00.000Z'): CourseVariant => ({ id, name, savedAt, drawing })
 
@@ -57,11 +54,3 @@ export async function openWithVariants({ stored, before, ...props }: Options = {
     onDisk: async (): Promise<CourseVariants> => { await act(async () => { await api.current!.flushVariants() }); return backend!.storage.readJSON(corridors, 'variants.json') as Promise<CourseVariants> },
   }
 }
-
-function Page({ storage, dir, onStore, ...props }: { storage: SafeReadStorage; dir: DirectoryHandle; onStore: (store: CourseVariantsStore) => void } & Partial<DrawingModeProps>) {
-  const store = useCourseVariants({ storage, competitionDir: dir, closeIfDeleted: NEVER })
-  useLayoutEffect(() => { onStore(store) })
-  return <DrawingScreen initial={EMPTY_DRAWING} photos={[]} discipline="rally" corridorConfig={DISCIPLINE_CONFIGS.rally} readData={NETWORK.read} onDraft={() => {}} onApply={() => {}} onClose={() => {}} variants={store} {...props} />
-}
-const NEVER = async () => {}
-const NETWORK = smallNetwork()

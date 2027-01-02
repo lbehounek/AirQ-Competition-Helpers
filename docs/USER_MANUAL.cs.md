@@ -208,6 +208,40 @@ jinou a kdykoli se k ní vrátíte, nebo je porovnáte.
 - Varianty jsou v tomto zařízení a v [souboru soutěže](#51-soutěž-v-jednom-souboru). Starší verze aplikace
   soubor s variantami neotevře.
 
+#### List mapy
+
+Tlačítko **List mapy** na mapě při kreslení (vpravo nahoře, pod volbou podkladové mapy) položí na
+mapu list papíru. Co leží uvnitř rámu, vytisknete přesně v měřítku, například 1 km jako 5 mm.
+
+- **První kliknutí** list rovnou položí: kolem trati, pokud už nějakou máte, jinak doprostřed
+  mapy. Otočí ho na šířku nebo na výšku podle toho, jak se trať vejde lépe.
+- **Posunutí:** táhněte list za tmavý štítek v jeho levém horním rohu nebo za hranu. Z klávesnice
+  štítek posouvají šipky po 1 km, se Shiftem po 5 km. Mapa se pod listem posouvá a přibližuje jako
+  dřív, list zůstává na svém místě. Kliknutí do mapy dál přidává body, i na hraně listu.
+- **Papír, otočení a měřítko** vyberete v panelu: A4 nebo A3, na šířku nebo na výšku, měřítko
+  1 : 200 000 (jako letecká mapa ČR), 1 : 250 000, 1 : 100 000 nebo 1 : 50 000. Štítek na rámu říká,
+  kolik list pokryje, například „A4 · 1 : 200 000 · 57 × 40 km“.
+- **Volný okraj u hrany** (0 až 10 NM) je čárkovaná čára uvnitř rámu. Body trati by do něj neměly
+  zasahovat, aby na vytištěné mapě nebyly u samého kraje.
+- **Co se nevešlo:** panel jmenuje body mimo list, body v okraji a úseky, které z listu vybíhají.
+  **Ukázat** na ně posune mapu. Stejnou větu uvidíte i v seznamu trati, když je panel zavřený.
+- **Umístit podle trati** dá list doprostřed trati a případně ho otočí. Když se trať nevejde,
+  řekne to a poradí jiné měřítko nebo A3.
+- **Zpět** (Ctrl+Z) vrací kroky s listem stejně jako kroky v trati, v pořadí, v jakém jste je dělali.
+- **Tisk listu (PDF)** uloží stránku přesně velikosti papíru s tratí, body a jejich názvy, volitelně
+  i s koridory. Na stránce je měřítko v km a NM a zdroj mapy. **Tiskněte ve skutečné velikosti
+  (100 %)**, ne „přizpůsobit stránce“, jinak měřítko nesedí. Kolem mapy je 5 mm bílého okraje,
+  protože většina tiskáren do kraje netiskne; rám na obrazovce ukazuje přesně to, co se vytiskne.
+  Stránka má 300 DPI; podkladová mapa pod tratí 150 DPI, aby se názvy obcí daly na papíře přečíst.
+  Mapa Mapy.com se netiskne, místo ní je mapa ESRI.
+- List je **uspořádaný jako tištěná letecká mapa** (Lambertovo kuželové zobrazení, rovnoběžky 49° a
+  51°) kolem poledníku, který prochází jeho středem. Stojí tedy rovně, sever je uprostřed stránky
+  nahoře a jen jeho boky se k sobě nepatrně sbíhají jako poledníky. V Česku je měřítko přesné na
+  0,02 %; daleko od střední Evropy panel upozorní, o kolik se liší.
+- List patří k soutěži, ne k jedné trati ani variantě: zůstane na místě, i když trať změníte,
+  otevřete jinou variantu nebo kreslení zavřete bez použití. Co leží mimo list, se počítá vždy
+  z trati na obrazovce. Ukládá se sám a je i v souboru soutěže. **Odebrat list** ho smaže.
+
 #### Změna trati
 
 **Upravit trať** otevře i trať z KML nebo GPX. Při první změně trati ze souboru aplikace
@@ -380,6 +414,9 @@ místo, hlavně na telefonu, je pod tlačítkem **Více** na jejím konci:
   vždy přesně A4 bez ohledu na nastavené měřítko zobrazení ve Windows. Drobný text
   v pravém dolním rohu uvádí zdroj vytištěné mapy (ESRI, Mapbox) a u tratě podél silnic či
   řek i OpenStreetMap. Mapa Mapy.com se netiskne, místo ní je v tisku mapa ESRI.
+  Když má soutěž **list mapy** (3.1, List mapy), tlačítko se nejdřív zeptá, co chcete: celou trať
+  na A4 jako dosud, nebo **přesně výřez listu ve skutečném měřítku** jako PDF, s fotkami a
+  pozemními znaky. PDF tiskněte na 100 %.
 - **Exportovat KML** zapíše trať, pozemní znaky a špendlíky fotek do souboru `.kml`,
   který otevřete v Google Earth. Tlačítko se objeví, jakmile je na mapě trať, fotka
   nebo pozemní znak.

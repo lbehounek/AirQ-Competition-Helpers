@@ -410,6 +410,16 @@ are not touched by it. Project files with a sign only ultralights have are versi
   `geojson` (`course`; null for the first course). A `drawing` of another course is ignored, so
   an older version of the app that replaces the course leaves nothing misleading behind. A
   damaged field is dropped and the course stays (`shared-project-file/src/drawing.ts`).
+- **The map sheet is one more optional field,** `mapSheet`: where the middle of the sheet lies
+  (`lng`, `lat`), its `paper` (`a4`, `a3`), `orientation`, `scale` (200000 for 1 : 200 000) and
+  `marginNm`. Its corners, its size on the ground and what of the course lies off it are computed
+  (`mapSheet/geometry.ts`), never stored. It belongs to the competition and not to a drawing: it
+  is stored at once by `saveMapSheet`, also while the drawing is only a draft, and stays when the
+  course changes. No sheet means no field. It is read by `readMapSheet`
+  (`shared-project-file/src/mapSheet.ts`), in the session and in the project file alike: a sheet
+  that cannot be used is dropped and everything else opens; a scale that is not on offer is kept;
+  a nonsense margin is put right. An older version of the app keeps the field in the session
+  (it spreads what it does not know) and ignores it.
 - **A course changes in one place,** `routeImport/useCourseChange.ts`, whether it comes from a
   file, from the drawing or back. Preparing and storing run in a queue; the question to the
   user does not, because another tab taking the competition over waits for that queue. After

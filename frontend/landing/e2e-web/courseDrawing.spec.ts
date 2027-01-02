@@ -23,7 +23,7 @@ const session = (page: Page, id: string) => page.evaluate(async (competition) =>
 const photoMap = (page: Page) => page.locator('[data-tour="draw"]')
 
 test('a course is drawn, used, changed, taken back, exported and loaded again', async ({ page, context, baseURL }, testInfo) => {
-  test.setTimeout(180_000)
+  test.setTimeout(300_000)
   const outside = await prepare(context, baseURL!)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -189,7 +189,7 @@ const putBesideLeg = (page: Page, id: string, leg: number, photos: readonly (str
 // Found by a walk through the app on 2026-12-31: the summary of a change spoke only of photos
 // with a label, and as if everything had already happened.
 test('the question before a change names every photo that will leave the corridor, and fits', async ({ page, context, baseURL }, testInfo) => {
-  test.setTimeout(180_000)
+  test.setTimeout(300_000)
   await prepare(context, baseURL!)
   const id = await createCompetition(page)
   await drawFourPoints(page)

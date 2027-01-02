@@ -55,7 +55,8 @@ const COMPARED: Compared[] = [
     file: 'map-corridors/src/hooks/useCorridorSessionOPFS.ts',
     type: 'CorridorsSession',
     shape: storedMapSession,
-    sample: [rally().map, precision().map, drawn().map, ultralights().map],
+    // The map sheet is in none of the stored competitions of the tests: the files saved from them must stay as they are.
+    sample: [rally().map, precision().map, drawn().map, ultralights().map, { mapSheet: { lng: 14.03, lat: 50.22, paper: 'a4', orientation: 'landscape', scale: 200_000, marginNm: 2 } }],
     notInType: { baseStyle: 'only in sessions of older versions' },
   },
   {
