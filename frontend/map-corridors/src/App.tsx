@@ -8,7 +8,7 @@ import {
   corridorConfig, type GroundMarker, isMeasurablePhoto, labelHolders, type NoGpsPhoto, type PhotoMarker,
   resolveSetBreakName,
 } from '@airq/shared-route-core'
-import { type Discipline, getLabelsForDiscipline, traitsOf } from '@airq/shared-discipline'
+import { DEFAULT_UL_CLASS, type Discipline, getLabelsForDiscipline, traitsOf, type UlClass } from '@airq/shared-discipline'
 
 import { Alert, Box, CircularProgress, Container, Typography } from '@mui/material'
 import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined'
@@ -18,6 +18,7 @@ import { downloadKML } from './utils/exportKML'
 import { kmlFileName } from './utils/exportFileNames'
 import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
+import { ulClassFromSearch } from './utils/recordedDiscipline'
 import { goToStart, isWindowsApp, openTool } from '@airq/shared-platform'
 import { saveFailureReporter, track } from '@airq/shared-usage'
 import { SaveProjectDialog } from '@airq/shared-project-file/screens'
@@ -33,6 +34,7 @@ import {
 } from './config/mapProviders'
 import { useI18n } from './contexts/I18nContext'
 import { useCorridorSessionOPFS } from './hooks/useCorridorSessionOPFS'
+import { useUltralightRecord } from './hooks/useUltralightRecord'
 import { useCourseVariants } from './hooks/useCourseVariants'
 import { AnswerSheetDialog } from './answerSheet/AnswerSheetDialog'
 import { useCourseMatches } from './courseMatches/useCourseMatches'
@@ -99,9 +101,11 @@ const EMPTY_NO_GPS: readonly NoGpsPhoto[] = []
 interface AppProps {
   /** The discipline in the list of competitions, read before the start (`Boot`); null when it has none. */
   recordedDiscipline?: Discipline | null
+  /** The class of a competition of ultralights, from the same place. */
+  recordedClass?: UlClass | null
 }
 
-function App({ recordedDiscipline = null }: AppProps) {
+function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
   const { t, locale, setLocale } = useI18n()
   // Keep document title in sync with current language
   useEffect(() => {
@@ -125,6 +129,7 @@ function App({ recordedDiscipline = null }: AppProps) {
   }, [])
 
   const urlDiscipline = useMemo(() => parseDisciplineFromSearch(window.location.search), [])
+  const urlClass = useMemo(() => ulClassFromSearch(window.location.search), [])
 
   const {
     session,
@@ -143,6 +148,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     removePhoto,
     findInEditor,
     renamePhoto,
+    setDiscipline: saveDiscipline,
     setUse1NmAfterSp,
     setComputedData,
     commitRoute,
@@ -252,6 +258,9 @@ function App({ recordedDiscipline = null }: AppProps) {
   const use1NmAfterSp = !!session?.use1NmAfterSp
   // The list has the last word: the address may be from before a change on the start page.
   const effectiveDiscipline: Discipline = (recordedDiscipline || urlDiscipline || session?.discipline || 'rally')
+  // In the same order. It decides only what is checked, so a competition that says none gets the default.
+  const ulClass: UlClass = recordedClass ?? urlClass ?? session?.ulClass ?? DEFAULT_UL_CLASS
+  useUltralightRecord({ session, discipline: effectiveDiscipline, ulClass, save: saveDiscipline })
   // Precision discipline labels photos numerically (1..20) per FAI rules;
   // rally / web / legacy stays on letters (A..T). Mirrors photo-helper.
   const availableLabels = useMemo(() => getLabelsForDiscipline(effectiveDiscipline), [effectiveDiscipline])

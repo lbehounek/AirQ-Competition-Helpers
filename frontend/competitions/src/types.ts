@@ -1,13 +1,20 @@
 // Re-exported, never redeclared. `@airq/shared-discipline` is the single
 // source of truth for this type and its allowlist — that package exists
 // precisely to stop a second copy drifting out of sync.
-export type { Discipline } from '@airq/shared-discipline';
-import type { Discipline } from '@airq/shared-discipline';
+export type { Discipline, UlClass } from '@airq/shared-discipline';
+import type { Discipline, UlClass } from '@airq/shared-discipline';
 
 export interface CompetitionMetadata {
   id: string;
   name: string;
   discipline?: Discipline;
+  /**
+   * Class of a competition of ultralights; missing = `DEFAULT_UL_CLASS`. Here and not only in
+   * the map, so that the list can tell two competitions of one day apart. It stays when the
+   * discipline changes, as the rest of the work does, and nothing else reads it then. An
+   * older version keeps the field without knowing it.
+   */
+  ulClass?: UlClass;
   createdAt: string;
   lastModified: string;
   photoCount: number;

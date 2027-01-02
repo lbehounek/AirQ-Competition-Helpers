@@ -28,9 +28,10 @@ vi.mock('../config/mapProviders', () => ({
 }))
 const state = vi.hoisted(() => ({ session: null as unknown }))
 const setComputedData = vi.hoisted(() => vi.fn())
+const setDiscipline = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('../hooks/useCorridorSessionOPFS', () => ({
   useCorridorSessionOPFS: () => ({
-    session: state.session, getLiveSession: () => state.session, setComputedData,
+    session: state.session, getLiveSession: () => state.session, setComputedData, setDiscipline,
     backendAvailable: true, storage: null, photosDir: null, competitionDir: null,
     isLoading: false, loadError: null, saveStatus: 'idle', saveFailed: false,
     hasUnsavedSession: () => false, flushSession: async () => true, flushSessionOnUnload: () => {},
@@ -40,14 +41,14 @@ vi.mock('../hooks/useCorridorSessionOPFS', () => ({
 
 import { Boot } from '../Boot'
 
-type Discipline = 'rally' | 'precision'
+type Discipline = 'rally' | 'precision' | 'ul'
 const geojson = readCourseFile(fixture('RF_RED.kml'))
 /** What is computed and saved for a course flown as this discipline. */
 const routeOf = (discipline: Discipline) => buildCourse(geojson, discipline).route
 const INDEX = 'competitions-index.json'
-const listWith = (discipline?: unknown) => JSON.stringify({
+const listWith = (discipline?: unknown, ulClass?: string) => JSON.stringify({
   version: 1, activeCompetitionId: 'c1',
-  competitions: [{ id: 'c1', name: 'Závod', createdAt: '2026-12-01T00:00:00Z', lastModified: '2026-12-01T00:00:00Z', photoCount: 0, isActive: true, ...(discipline ? { discipline } : {}) }],
+  competitions: [{ id: 'c1', name: 'Závod', createdAt: '2026-12-01T00:00:00Z', lastModified: '2026-12-01T00:00:00Z', photoCount: 0, isActive: true, ...(discipline ? { discipline } : {}), ...(ulClass ? { ulClass } : {}) }],
 })
 const address = (discipline?: Discipline) =>
   window.history.replaceState(null, '', `/?competitionId=c1${discipline ? `&discipline=${discipline}` : ''}`)
@@ -64,6 +65,7 @@ beforeEach(() => {
   uninstall = installOpfs(async () => opfs)
   rec.map.length = 0
   setComputedData.mockClear()
+  setDiscipline.mockClear()
   state.session = sessionOf('rally')
   for (const level of ['warn', 'log', 'info'] as const) vi.spyOn(console, level).mockImplementation(() => {})
 })
@@ -82,7 +84,7 @@ const firstLabels = () => rec.map.map(p => (p.availableLabels as string[])[0])
 /** The only discipline that was ever on the page and in a saved route. */
 async function expectOnly(discipline: Discipline) {
   await waitFor(() => expect(setComputedData).toHaveBeenCalled())
-  expect(new Set(firstLabels())).toEqual(new Set([discipline === 'precision' ? '1' : 'A']))
+  expect(new Set(firstLabels())).toEqual(new Set([discipline === 'rally' ? 'A' : '1']))
   expect(setComputedData.mock.calls.map(([route]) => route)).toEqual([routeOf(discipline)])
 }
 
@@ -143,5 +145,58 @@ describe('the discipline at the start of the map (2026-12-30)', () => {
     address('precision')
     render(<Boot />)
     await expectOnly('precision')
+  })
+})
+
+// 2027-01-02: a lost list is rebuilt from the folders, and only the map's session can tell there
+// that the competition is one of ultralights and of which class.
+describe('a competition of ultralights is noted in the session of the map', () => {
+  it.each<[string, string | undefined, object, unknown[][]]>([
+    ['a session of a new competition', 'A', sessionOf('rally'), [['ul', 'A']]],
+    ['a list without a class: the default', undefined, sessionOf('rally'), [['ul', 'B']]],
+    ['another class was chosen on the start page', 'A', { ...sessionOf('ul'), ulClass: 'B' }, [['ul', 'A']]],
+    ['nothing has changed', 'A', { ...sessionOf('ul'), ulClass: 'A' }, []],
+  ])('%s', async (_what, ulClass, session, written) => {
+    await opfs.putText(INDEX, listWith('ul', ulClass))
+    address()
+    state.session = session
+    render(<Boot />)
+    await expectOnly('ul')
+    expect(setDiscipline.mock.calls).toEqual(written)
+  })
+
+  it('the class in the session is used when neither the list nor the address has one', async () => {
+    address()
+    state.session = { ...sessionOf('ul'), ulClass: 'A' }
+    render(<Boot />)
+    await expectOnly('ul')
+    expect(setDiscipline).not.toHaveBeenCalled()
+  })
+
+  it('Windows: the address has the class', async () => {
+    window.electronAPI = { isElectron: true } as typeof window.electronAPI
+    window.history.replaceState(null, '', '/?competitionId=c1&discipline=ul&ulClass=A')
+    render(<Boot />)
+    await expectOnly('ul')
+    expect(setDiscipline.mock.calls).toEqual([['ul', 'A']])
+  })
+
+  it('a competition that is none any more is noted too, the others are never rewritten', async () => {
+    await opfs.putText(INDEX, listWith('rally'))
+    address()
+    state.session = { ...sessionOf('ul'), ulClass: 'A' }
+    render(<Boot />)
+    await expectOnly('rally')
+    expect(setDiscipline.mock.calls).toEqual([['rally', undefined]])
+
+    cleanup()
+    rec.map.length = 0
+    setComputedData.mockClear()
+    setDiscipline.mockClear()
+    await opfs.putText(INDEX, listWith('precision'))
+    state.session = sessionOf('rally')
+    render(<Boot />)
+    await expectOnly('precision')
+    expect(setDiscipline).not.toHaveBeenCalled()
   })
 })

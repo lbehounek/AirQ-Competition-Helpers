@@ -98,6 +98,15 @@ describe('LandingStorage', () => {
     expect(idx.competitions[0].discipline).toBe('precision')
   })
 
+  it('a competition of ultralights has its class from the start, and it can be changed (2027-01-02)', async () => {
+    const { LandingStorage } = await import('../services/landingStorage')
+    const ls = new LandingStorage()
+    const c = await ls.createCompetition('UL', 'ul', undefined, 'B')
+    expect(c).toMatchObject({ discipline: 'ul', ulClass: 'B' })
+    await ls.setUlClass(c.id, 'A')
+    expect((await ls.getIndex()).competitions[0]).toMatchObject({ discipline: 'ul', ulClass: 'A' })
+  })
+
   it('setActive switches the active competition', async () => {
     const { LandingStorage } = await import('../services/landingStorage')
     const ls = new LandingStorage()

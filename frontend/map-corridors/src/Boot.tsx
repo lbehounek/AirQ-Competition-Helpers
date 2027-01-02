@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { Discipline } from '@airq/shared-discipline'
 import App from './App'
 import { StartingScreen } from './components/StartingScreen'
-import { readRecordedDiscipline } from './utils/recordedDiscipline'
+import { readRecordedDiscipline, type Recorded } from './utils/recordedDiscipline'
 
 /**
  * The map, once it is known which discipline the list of competitions records.
@@ -14,13 +13,13 @@ import { readRecordedDiscipline } from './utils/recordedDiscipline'
  * asks again. A map that is already open keeps what it started with.
  */
 export function Boot() {
-  // undefined = still being read; null = the list does not say.
-  const [recorded, setRecorded] = useState<Discipline | null | undefined>(undefined)
+  // null = still being read.
+  const [recorded, setRecorded] = useState<Recorded | null>(null)
   useEffect(() => {
     let cancelled = false
     void readRecordedDiscipline(window.location.search).then((found) => { if (!cancelled) setRecorded(found) })
     return () => { cancelled = true }
   }, [])
-  if (recorded === undefined) return <StartingScreen />
-  return <App recordedDiscipline={recorded} />
+  if (!recorded) return <StartingScreen />
+  return <App recordedDiscipline={recorded.discipline} recordedClass={recorded.ulClass} />
 }

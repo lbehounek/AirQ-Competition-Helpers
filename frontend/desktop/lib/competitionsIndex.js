@@ -42,7 +42,9 @@ const countPhotos = (set) => {
   const photos = asRecord(set)?.photos;
   return Array.isArray(photos) ? photos.filter((photo) => !asRecord(photo)?.isPlaceholder).length : 0;
 };
-const isDiscipline = (value) => value === 'precision' || value === 'rally';
+/** The same values as `DISCIPLINES` and `UL_CLASSES` of shared-discipline; competitionsIndexParity.test.js compares them. */
+const isDiscipline = (value) => value === 'precision' || value === 'rally' || value === 'ul';
+const isUlClass = (value) => value === 'A' || value === 'B';
 
 /** Creation time encoded in a `comp-<ms>-<rand>` id, or `undefined`. */
 const dateFromId = (id) => {
@@ -145,9 +147,10 @@ function describeCompetition(competitionsDir, id, hint, now) {
   const createdAt =
     asDate(session?.createdAt) ?? asDate(hint?.createdAt) ?? dateFromId(id) ?? now;
   // Map Corridors writes `rally` as a default into every session, so there only
-  // `precision` is evidence of a choice.
-  const corridorsDiscipline = corridors?.discipline === 'precision' ? 'precision' : undefined;
+  // the other disciplines are evidence of a choice.
+  const corridorsDiscipline = ['precision', 'ul'].find((one) => one === corridors?.discipline);
   const discipline = isDiscipline(hint?.discipline) ? hint.discipline : corridorsDiscipline;
+  const ulClass = [hint?.ulClass, corridors?.ulClass].find(isUlClass);
   const workingDir = asText(hint?.workingDir);
   const hintedCount = typeof hint?.photoCount === 'number' ? hint.photoCount : 0;
 
@@ -155,6 +158,7 @@ function describeCompetition(competitionsDir, id, hint, now) {
     id,
     name: asText(session?.competition_name) ?? asText(hint?.name) ?? id,
     ...(discipline ? { discipline } : {}),
+    ...(ulClass ? { ulClass } : {}),
     createdAt,
     lastModified: asDate(session?.updatedAt) ?? asDate(hint?.lastModified) ?? createdAt,
     photoCount: session ? countPhotos(sets?.set1) + countPhotos(sets?.set2) : hintedCount,
@@ -292,4 +296,4 @@ function loadCompetitionsIndex(rootPath, options = {}) {
   }
 }
 
-module.exports = { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE, loadCompetitionsIndex, saveCompetitionsIndex };
+module.exports = { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE, isDiscipline, isUlClass, loadCompetitionsIndex, saveCompetitionsIndex };

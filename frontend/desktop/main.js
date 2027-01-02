@@ -7,7 +7,7 @@ const { pathToFileURL } = require('url');
 const { atomicWriteFileSync, sweepStaleTempFiles } = require('./lib/atomicWrite');
 const { createConfigStore } = require('./lib/configStore');
 const { createStorageFiles } = require('./lib/storageFiles');
-const { loadCompetitionsIndex, saveCompetitionsIndex } = require('./lib/competitionsIndex');
+const { isDiscipline, loadCompetitionsIndex, saveCompetitionsIndex } = require('./lib/competitionsIndex');
 const { createCompetitionLibrary, requireCompetition } = require('./lib/competitionLibrary');
 const { openExternalSafely, handleNavigation } = require('./lib/externalUrl');
 const { buildTokenDialogHtml } = require('./lib/tokenDialog');
@@ -239,7 +239,8 @@ function createWindow() {
 }
 
 /**
- * Query string that opens a sub-app on a competition: its id and discipline.
+ * Query string that opens a sub-app on a competition: its id, discipline and, for
+ * ultralights, its class.
  * Returns '' without a competition.
  *
  * An unreadable index must not block the navigation. The discipline is then left
@@ -250,7 +251,9 @@ function buildCompetitionQuery(competitionId) {
   const qs = `?competitionId=${encodeURIComponent(competitionId)}`;
   try {
     const comp = readCompetitionsIndex().competitions.find((c) => c.id === competitionId);
-    return comp && comp.discipline ? `${qs}&discipline=${encodeURIComponent(comp.discipline)}` : qs;
+    if (!comp || !comp.discipline) return qs;
+    const ulClass = comp.discipline === 'ul' && comp.ulClass ? `&ulClass=${encodeURIComponent(comp.ulClass)}` : '';
+    return `${qs}&discipline=${encodeURIComponent(comp.discipline)}${ulClass}`;
   } catch (err) {
     console.error('Navigating without a discipline, the index is unavailable:', err);
     return qs;
@@ -699,8 +702,8 @@ safeHandle('competition-cleanup-candidates', afterSample(async () => (
 )));
 
 // Create a new competition
-safeHandle('competition-create', async (event, name, workingDir, discipline) => {
-  const metadata = competitionLibrary.create(name, workingDir, discipline);
+safeHandle('competition-create', async (event, name, workingDir, discipline, ulClass) => {
+  const metadata = competitionLibrary.create(name, workingDir, discipline, ulClass);
   // Store in config for quick access by menu shortcuts
   setConfigValue('activeCompetitionId', metadata.id);
   return metadata;
@@ -803,7 +806,7 @@ safeHandle('competition-get-working-dir', async (event, id) => workingDirOf(id))
 
 // Set discipline for a competition
 safeHandle('competition-set-discipline', async (event, id, discipline) => {
-  if (discipline !== 'precision' && discipline !== 'rally') {
+  if (!isDiscipline(discipline)) {
     throw new Error(`Invalid discipline: ${discipline}`);
   }
   const index = readCompetitionsIndex();
@@ -813,6 +816,9 @@ safeHandle('competition-set-discipline', async (event, id, discipline) => {
   writeCompetitionsIndex(index);
   return target;
 });
+
+// Set the class of a competition of ultralights
+safeHandle('competition-set-ul-class', async (event, id, ulClass) => competitionLibrary.setUlClass(id, ulClass));
 
 // Rename a competition. Updates the index metadata `name` (what the start page
 // dropdown and all menu shortcuts display) and the per-competition session.json.

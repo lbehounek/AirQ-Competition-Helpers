@@ -72,6 +72,14 @@ const FIXTURES = {
     'competitions-index.json': index([entry(A, { discipline: 'aerobatics' })], A),
     [`competitions/${A}/session.json`]: session(),
   },
+  // 2027-01-02: the list is lost, and only the map knows that the competition is one of ultralights.
+  'ultralights, by the list and by the map': {
+    'competitions-index.json': { competitions: [entry('comp-listed', { discipline: 'ul', ulClass: 'A' }), { id: A, discipline: 'ul', ulClass: 'A' }], version: 1 },
+    [`competitions/${A}/session.json`]: session(),
+    [`competitions/${A}/corridors/session.json`]: untouchedMap({ discipline: 'ul', ulClass: 'B', markers: [{ id: 'm' }] }),
+    [`competitions/${B}/corridors/session.json`]: untouchedMap({ discipline: 'ul', ulClass: 'B', markers: [{ id: 'm' }] }),
+    'competitions/comp-odd/corridors/session.json': untouchedMap({ discipline: 'ul', ulClass: 'C', markers: [{ id: 'm' }] }),
+  },
   'an index of a wrong shape': {
     'competitions-index.json': [1, 2], [`competitions/${A}/session.json`]: session(),
   },

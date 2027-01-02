@@ -48,9 +48,10 @@ const BRIDGE: Table<ElectronBridge> = {
   competitions: {
     list: ['competition-list', 0],
     library: ['competition-library', 0],
-    create: ['competition-create', 3],
+    create: ['competition-create', 4],
     setActive: ['competition-set-active', 1],
     setDiscipline: ['competition-set-discipline', 2],
+    setUlClass: ['competition-set-ul-class', 2],
     rename: ['competition-rename', 2],
     delete: ['competition-delete', 1],
     reportSaved: ['competition-report-saved', 2],

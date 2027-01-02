@@ -1,3 +1,4 @@
+import { isUlClass, type UlClass } from '@airq/shared-discipline';
 import type {
   CompetitionMetadata,
   CompetitionsIndex,
@@ -11,6 +12,8 @@ import {
 export interface CreateMetadataOptions {
   name: string;
   discipline?: Discipline;
+  /** Stored only with the discipline `ul`, which alone has classes. */
+  ulClass?: UlClass;
   now?: string;
   id?: string;
 }
@@ -46,6 +49,7 @@ export function createMetadata(options: CreateMetadataOptions): CompetitionMetad
     id,
     name,
     discipline,
+    ...(discipline === 'ul' && isUlClass(options.ulClass) ? { ulClass: options.ulClass } : {}),
     createdAt: now,
     lastModified: now,
     photoCount: 0,
@@ -130,6 +134,17 @@ export function setDiscipline(
     activeCompetitionId: index.activeCompetitionId,
     version: index.version,
   };
+}
+
+/** Change the class of a competition of ultralights. Only what is checked changes with it, nothing printed. */
+export function setUlClass(
+  index: CompetitionsIndex,
+  id: string,
+  ulClass: UlClass,
+  options?: TimestampOptions,
+): CompetitionsIndex {
+  if (!isUlClass(ulClass)) throw new Error(`setUlClass: invalid class "${String(ulClass)}"`);
+  return touchCompetition(index, id, { ulClass }, options);
 }
 
 /** Longest competition name; the name fields of both platforms stop there too. */

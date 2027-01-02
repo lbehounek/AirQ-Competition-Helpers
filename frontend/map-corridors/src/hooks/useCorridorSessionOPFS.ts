@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GeoJSON } from 'geojson'
-import type { Discipline } from '@airq/shared-discipline'
+import { isDiscipline, isUlClass, type Discipline, type UlClass } from '@airq/shared-discipline'
 import type { CourseDrawing } from '@airq/shared-route-network'
 import {
   type ComputedRoute, dropNoGpsPhotosWithMarkers, type GroundMarker, type NoGpsPhoto, noGpsPhotoDisplayName, type PhotoFlag,
@@ -162,6 +162,11 @@ export type CorridorsSession = {
    */
   mapStyleId: string
   discipline: Discipline
+  /**
+   * Class of a competition of ultralights. The list of competitions decides about it; this
+   * copy is for a list that has to be rebuilt (`useUltralightRecord`).
+   */
+  ulClass?: UlClass
   use1NmAfterSp: boolean
   // Persisted artifacts: the fields of `ComputedRoute`
   geojson: GeoJSON | null
@@ -397,11 +402,14 @@ function restoreSession(id: string, asRec: Record<string, unknown>): CorridorsSe
   // Logic extracted to `resolveMapStyleIdFromPersisted` for unit tests.
   const mapStyleId = resolveMapStyleIdFromPersisted(asRec, defaultSession(id).mapStyleId)
   const noGpsTrayOpen = resolveNoGpsTrayOpen(asRec, defaultSession(id).noGpsTrayOpen)
+  const { ulClass, ...kept } = asRec as Partial<CorridorsSession>
   return withDrawings({
     ...defaultSession(id),
-    ...(asRec as Partial<CorridorsSession>),
+    ...kept,
+    ...(isUlClass(ulClass) ? { ulClass } : {}),
     mapStyleId,
-    discipline: (asRec.discipline as CorridorsSession['discipline']) || 'rally',
+    // A later version may store a discipline this one has no rules for, and asking for them stops the map.
+    discipline: isDiscipline(asRec.discipline) ? asRec.discipline : 'rally',
     markers: cleanPm,
     groundMarkers: cleanGm,
     noGpsPhotos: cleanNoGps,
@@ -900,10 +908,10 @@ export function useCorridorSessionOPFS(competitionId?: string | null) {
     return persistSession({ ...current, mapStyleId, version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
-  const setDiscipline = useCallback(async (discipline: Discipline) => {
+  const setDiscipline = useCallback(async (discipline: Discipline, ulClass?: UlClass) => {
     const current = sessionRef.current
     if (!current) return false
-    return persistSession({ ...current, discipline, version: current.version + 1, updatedAt: new Date().toISOString() })
+    return persistSession({ ...current, discipline, ...(ulClass ? { ulClass } : {}), version: current.version + 1, updatedAt: new Date().toISOString() })
   }, [persistSession])
 
   const setUse1NmAfterSp = useCallback(async (use1: boolean) => {

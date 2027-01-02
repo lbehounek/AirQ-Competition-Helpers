@@ -2,6 +2,7 @@ import type {
   CleanupCandidate,
   CompetitionsIndex,
   Discipline,
+  UlClass,
 } from '@airq/competitions'
 import type { CreatedCompetition, RecoveryNotices } from '@airq/shared-platform'
 import type { DeletionWait, TabApp } from '@airq/shared-storage'
@@ -30,10 +31,11 @@ export interface StartPageStorage {
   takeRecovery(): Promise<RecoveryNotices>
   /** The user has read the notice. */
   dismissRecovery(kind: keyof RecoveryNotices): Promise<void>
-  /** Create a competition and make it the open one. `workingDir` is for Windows only. */
-  createCompetition(name: string, discipline: Discipline, workingDir?: string): Promise<CreatedCompetition>
+  /** Create a competition and make it the open one. `workingDir` is for Windows only, `ulClass` for ultralights. */
+  createCompetition(name: string, discipline: Discipline, workingDir?: string, ulClass?: UlClass): Promise<CreatedCompetition>
   rename(id: string, name: string): Promise<void>
   setDiscipline(id: string, discipline: Discipline): Promise<void>
+  setUlClass(id: string, ulClass: UlClass): Promise<void>
   setActive(id: string): Promise<void>
   /**
    * Delete a competition with its photos. The entry stays if files remain. `wait` lets

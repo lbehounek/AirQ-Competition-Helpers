@@ -1,5 +1,5 @@
 import { CandidateSparedError, lastChangeMs } from '@airq/competitions'
-import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex, Discipline } from '@airq/competitions'
+import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex, Discipline, UlClass } from '@airq/competitions'
 import { cleanUpInterruptedOpenings, windowsBridge, windowsList } from '@airq/shared-project-file'
 import { electronStorage, initStorage } from '@airq/shared-storage'
 import type { CreatedCompetition, ElectronBridge, RecoveryNotices } from '@airq/shared-platform'
@@ -78,8 +78,8 @@ export class DesktopStorage implements StartPageStorage {
     await this.api.recovery.dismiss(kind)
   }
 
-  async createCompetition(name: string, discipline: Discipline, workingDir?: string): Promise<CreatedCompetition> {
-    return this.api.competitions.create(name, workingDir, discipline)
+  async createCompetition(name: string, discipline: Discipline, workingDir?: string, ulClass?: UlClass): Promise<CreatedCompetition> {
+    return this.api.competitions.create(name, workingDir, discipline, ulClass)
   }
 
   async rename(id: string, name: string): Promise<void> {
@@ -88,6 +88,10 @@ export class DesktopStorage implements StartPageStorage {
 
   async setDiscipline(id: string, discipline: Discipline): Promise<void> {
     await this.api.competitions.setDiscipline(id, discipline)
+  }
+
+  async setUlClass(id: string, ulClass: UlClass): Promise<void> {
+    await this.api.competitions.setUlClass(id, ulClass)
   }
 
   async setActive(id: string): Promise<void> {

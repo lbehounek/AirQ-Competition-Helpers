@@ -14,6 +14,7 @@
  * `desktop/__tests__/competitionsIndexParity.test.js` runs both over the same
  * directories, so change the two together.
  */
+import { isUlClass } from '@airq/shared-discipline';
 import { COMPETITIONS_INDEX_FILE, OPENING_PROJECTS_FILE } from './constants';
 import { hasVariants, isUntouchedCorridorsSession, VARIANTS_FILE } from './corridorsContent';
 import { isCompetitionMetadata, isValidDiscipline, validateIndex } from './ops';
@@ -205,18 +206,20 @@ async function describeCompetition<TDir>(
   const createdAt =
     asDate(session?.createdAt) ?? asDate(hint?.createdAt) ?? dateFromId(id) ?? now;
   // Map Corridors writes `rally` as a default into every session, so there only
-  // `precision` is evidence of a choice.
+  // the other disciplines are evidence of a choice.
   const discipline = isValidDiscipline(hint?.discipline)
     ? hint.discipline
-    : corridors?.discipline === 'precision'
-      ? 'precision'
+    : corridors?.discipline === 'precision' || corridors?.discipline === 'ul'
+      ? corridors.discipline
       : undefined;
+  const ulClass = [hint?.ulClass, corridors?.ulClass].find(isUlClass);
   const workingDir = asText(hint?.workingDir);
 
   return {
     id,
     name: asText(session?.competition_name) ?? asText(hint?.name) ?? id,
     ...(discipline ? { discipline } : {}),
+    ...(ulClass ? { ulClass } : {}),
     createdAt,
     lastModified: asDate(session?.updatedAt) ?? asDate(hint?.lastModified) ?? createdAt,
     photoCount: session

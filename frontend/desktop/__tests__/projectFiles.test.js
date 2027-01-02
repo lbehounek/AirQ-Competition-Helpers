@@ -205,7 +205,7 @@ describe('the list of an opened competition', () => {
 
   it.each([
     ['no object', null], ['an id with a path', entry({ id: 'comp-../../x' })], ['an id of something else', entry({ id: 'sessions' })],
-    ['no name', entry({ name: ' ' })], ['a long name', entry({ name: 'x'.repeat(61) })], ['an unknown discipline', entry({ discipline: 'glider' })],
+    ['no name', entry({ name: ' ' })], ['a long name', entry({ name: 'x'.repeat(61) })], ['an unknown discipline', entry({ discipline: 'glider' })], ['an unknown class', entry({ discipline: 'ul', ulClass: 'C' })],
     ['no date', entry({ createdAt: 'včera' })], ['a negative count', entry({ photoCount: -1 })],
   ])('refuses an entry with %s', async (_what, bad) => {
     putFolder(NEW);

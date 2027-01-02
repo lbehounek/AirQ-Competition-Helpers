@@ -13,6 +13,7 @@ import {
   saveCompetitionsIndex,
   setActive,
   setDiscipline,
+  setUlClass,
   withFactsFromDisk,
   withOpenedHere,
 } from '@airq/competitions'
@@ -21,6 +22,7 @@ import type {
   CompetitionMetadata,
   CompetitionsIndex,
   Discipline,
+  UlClass,
   IndexLocation,
   IndexRecovery,
   LoadedIndex,
@@ -210,11 +212,11 @@ export class LandingStorage implements StartPageStorage {
    * is read only once: an empty list is checked against the directories, and that
    * check would report the directory created in between as a recovered competition.
    */
-  async createCompetition(name: string, discipline?: Discipline): Promise<CompetitionMetadata> {
+  async createCompetition(name: string, discipline?: Discipline, _workingDir?: string, ulClass?: UlClass): Promise<CompetitionMetadata> {
     await this.initialize()
     return withIndexLock(async () => {
       const current = await this.loadIndex()
-      const metadata = createMetadata({ name, discipline })
+      const metadata = createMetadata({ name, discipline, ulClass })
       const compDir = await this.storage!.getDirectoryHandle(
         this.competitionsDir!,
         metadata.id,
@@ -372,6 +374,10 @@ export class LandingStorage implements StartPageStorage {
 
   async setDiscipline(id: string, discipline: Discipline): Promise<void> {
     await this.changeIndex((index) => setDiscipline(index, id, discipline))
+  }
+
+  async setUlClass(id: string, ulClass: UlClass): Promise<void> {
+    await this.changeIndex((index) => setUlClass(index, id, ulClass))
   }
 
   /**

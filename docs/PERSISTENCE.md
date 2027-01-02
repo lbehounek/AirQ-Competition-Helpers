@@ -361,6 +361,19 @@ the session of the map, rally.
   list into the address each time it opens a tool.
 - **A tool that is already open keeps its discipline** until it is loaded again.
 
+#### Ultralights and their class (2027-01-02)
+
+The code knows a third discipline, `ul`, by the rules of LAA ČR. It is not offered yet
+(`UL_OFFERED` in `shared-discipline`). One competition has one class, `A` or `B` (class C is
+judged as B): the optional field `ulClass` of the entry in the list. The map takes it from the
+list, in Windows from `?ulClass=` in the address, then from its own session, else `B`. It decides
+only which checks apply.
+
+`useUltralightRecord` copies `ul` and the class into the session of the map, because a lost list
+is rebuilt from the folders and nothing else there says it. Sessions of the other two disciplines
+are not touched by it. Project files with a sign only ultralights have are version 4 of the format
+(`formatVersionFor`), so that an older app refuses them instead of dropping the sign.
+
 ## Map Corridors
 
 `useCorridorSessionOPFS` is the only writer of `corridors/session.json`, and

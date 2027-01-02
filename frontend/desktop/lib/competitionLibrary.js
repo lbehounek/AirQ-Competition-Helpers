@@ -10,7 +10,7 @@ const path = require('node:path');
 const { sanitizeFileName, validateStoragePath, validateUserDir } = require('./pathValidation');
 const { lastWorkedOnMs } = require('./cleanupCandidates');
 const { readJsonFileResult, writeJsonFile } = require('./jsonFile');
-const { OPENING_PROJECTS_FILE } = require('./competitionsIndex');
+const { OPENING_PROJECTS_FILE, isDiscipline, isUlClass } = require('./competitionsIndex');
 
 /**
  * Folder of one competition. Validated on the joined path and strictly below the
@@ -61,14 +61,15 @@ const isDate = (value) => typeof value === 'string' && value.length < 40 && !Num
  * Throws for a value the start page could not show.
  */
 function openedEntry(entry) {
-  const { id, name, discipline, createdAt, lastModified, photoCount } = entry && typeof entry === 'object' ? entry : {};
+  const { id, name, discipline, ulClass, createdAt, lastModified, photoCount } = entry && typeof entry === 'object' ? entry : {};
   if (typeof id !== 'string' || !COMPETITION_ID.test(id)) throw new Error('Invalid competition id');
   if (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME_LENGTH) throw new Error('Invalid competition name');
   // Missing is allowed: the file may not say it, and the start page then asks.
-  if (discipline !== undefined && discipline !== 'precision' && discipline !== 'rally') throw new Error(`Invalid discipline: ${discipline}`);
+  if (discipline !== undefined && !isDiscipline(discipline)) throw new Error(`Invalid discipline: ${discipline}`);
+  if (ulClass !== undefined && !isUlClass(ulClass)) throw new Error(`Invalid class: ${ulClass}`);
   if (!isDate(createdAt) || !isDate(lastModified)) throw new Error('Invalid date');
   if (!Number.isInteger(photoCount) || photoCount < 0) throw new Error('Invalid photo count');
-  return { id, name, ...(discipline ? { discipline } : {}), createdAt, lastModified, photoCount, isActive: true };
+  return { id, name, ...(discipline ? { discipline } : {}), ...(ulClass ? { ulClass } : {}), createdAt, lastModified, photoCount, isActive: true };
 }
 
 /** Find a competition in the index; throws when it is not there. */
@@ -157,12 +158,15 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
      *
      * The discipline is stored with the rest in one write. Set by a second call,
      * a failure in between would report an error over a competition that exists,
-     * and trying again would make another one.
+     * and trying again would make another one. So is the class, which only the
+     * ultralight discipline has.
      */
-    create(name, workingDir, discipline = 'rally') {
-      if (discipline !== 'precision' && discipline !== 'rally') {
+    create(name, workingDir, discipline = 'rally', ulClass = undefined) {
+      if (!isDiscipline(discipline)) {
         throw new Error(`Invalid discipline: ${discipline}`);
       }
+      // Over the bridge `undefined` can arrive as null.
+      if (ulClass != null && !isUlClass(ulClass)) throw new Error(`Invalid class: ${ulClass}`);
       const id = `comp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const now = new Date().toISOString();
       const index = readIndex();
@@ -184,6 +188,7 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
         id,
         name,
         discipline,
+        ...(discipline === 'ul' && ulClass ? { ulClass } : {}),
         createdAt: now,
         lastModified: now,
         photoCount: 0,
@@ -201,6 +206,17 @@ function createCompetitionLibrary({ getRoot, readIndex, writeIndex }) {
       index.activeCompetitionId = id;
       writeIndex(index);
       return metadata;
+    },
+
+    /** Change the class of a competition of ultralights. Returns its entry. */
+    setUlClass(id, ulClass) {
+      if (!isUlClass(ulClass)) throw new Error(`Invalid class: ${ulClass}`);
+      const index = readIndex();
+      const target = requireCompetition(index, id);
+      target.ulClass = ulClass;
+      target.lastModified = new Date().toISOString();
+      writeIndex(index);
+      return target;
     },
 
     /**

@@ -49,10 +49,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     library: () => ipcRenderer.invoke('competition-library'),
     // `workingDir` (optional, feedback 2026-05-03): folder picked in the form of
     // the start page. Persists immediately so subsequent export dialogs default
-    // there before the user even imports a KML. `discipline` defaults to rally.
-    create: (name, workingDir, discipline) => ipcRenderer.invoke('competition-create', name, workingDir, discipline),
+    // there before the user even imports a KML. `discipline` defaults to rally,
+    // `ulClass` is for ultralights only.
+    create: (name, workingDir, discipline, ulClass) => ipcRenderer.invoke('competition-create', name, workingDir, discipline, ulClass),
     setActive: (id) => ipcRenderer.invoke('competition-set-active', id),
     setDiscipline: (id, discipline) => ipcRenderer.invoke('competition-set-discipline', id, discipline),
+    setUlClass: (id, ulClass) => ipcRenderer.invoke('competition-set-ul-class', id, ulClass),
     rename: (id, name) => ipcRenderer.invoke('competition-rename', id, name),
     delete: (id) => ipcRenderer.invoke('competition-delete', id),
     // The Photo Editor saved a competition with this many photos on its sheets.

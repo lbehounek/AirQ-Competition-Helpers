@@ -13,7 +13,7 @@
  * This package lies below `@airq/shared-storage`, which reads the bridge too.
  */
 import type { CleanupCandidate, CompetitionMetadata, CompetitionsIndex, IndexRecovery, JsonReadResult } from '@airq/competitions';
-import type { Discipline } from '@airq/shared-discipline';
+import type { Discipline, UlClass } from '@airq/shared-discipline';
 
 /** The built tools, by the name of their folder: on the web and in the Windows app alike. */
 export type ToolName = 'map-corridors' | 'photo-helper';
@@ -51,9 +51,10 @@ export interface CompetitionsBridge {
   list: () => Promise<CompetitionsIndex>;
   /** The list with the last change and the number of photos read from disk. */
   library: () => Promise<CompetitionsIndex>;
-  create: (name: string, workingDir: string | undefined, discipline: Discipline) => Promise<CreatedCompetition>;
+  create: (name: string, workingDir: string | undefined, discipline: Discipline, ulClass?: UlClass) => Promise<CreatedCompetition>;
   setActive: (id: string) => Promise<unknown>;
   setDiscipline: (id: string, discipline: Discipline) => Promise<unknown>;
+  setUlClass: (id: string, ulClass: UlClass) => Promise<unknown>;
   rename: (id: string, name: string) => Promise<unknown>;
   delete: (id: string) => Promise<unknown>;
   /** Resolves to false when the competition is not in the list any more. */

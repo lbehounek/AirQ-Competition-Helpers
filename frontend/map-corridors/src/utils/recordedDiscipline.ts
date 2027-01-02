@@ -1,5 +1,5 @@
 import { findCompetition } from '@airq/competitions'
-import { isDiscipline, type Discipline } from '@airq/shared-discipline'
+import { isDiscipline, isUlClass, type Discipline, type UlClass } from '@airq/shared-discipline'
 import { initStorage } from '@airq/shared-storage'
 import { isWindowsApp } from '@airq/shared-platform'
 
@@ -10,9 +10,23 @@ import { isWindowsApp } from '@airq/shared-platform'
  */
 const READ_TIMEOUT_MS = 1500
 
+/** What the list of competitions records; null for what it does not say. */
+export interface Recorded {
+  readonly discipline: Discipline | null
+  readonly ulClass: UlClass | null
+}
+
+const NOT_RECORDED: Recorded = { discipline: null, ulClass: null }
+
+/** The class of an ultralight competition in an address. The Windows app puts it there; the web reads the list. */
+export const ulClassFromSearch = (search: string): UlClass | null => {
+  const value = new URLSearchParams(search).get('ulClass')
+  return isUlClass(value) ? value : null
+}
+
 /**
- * The discipline the list of competitions records for the competition in the address, or
- * null when it records none, cannot be read, or takes too long. Never rejects, and never
+ * The discipline and the class the list of competitions records for the competition in the address, or
+ * nulls when it records none, cannot be read, or takes too long. Never rejects, and never
  * writes.
  *
  * WHY: the address can be older than the last change on the start page, for example a
@@ -22,24 +36,27 @@ const READ_TIMEOUT_MS = 1500
  * Web only. In the Windows app the main process puts the discipline into the address from
  * the same list each time it opens the map.
  */
-export async function readRecordedDiscipline(search: string): Promise<Discipline | null> {
+export async function readRecordedDiscipline(search: string): Promise<Recorded> {
   const id = new URLSearchParams(search).get('competitionId')
-  if (!id || isWindowsApp()) return null
+  if (!id || isWindowsApp()) return NOT_RECORDED
   const read = async () => {
     const storage = await initStorage()
     const { root } = await storage.init()
     // The list is read as it is on the disk, and an unknown value would stop the map.
-    const recorded: unknown = (await findCompetition(storage, root, id))?.discipline
-    return isDiscipline(recorded) ? recorded : null
+    const entry: { discipline?: unknown; ulClass?: unknown } = (await findCompetition(storage, root, id)) ?? {}
+    return {
+      discipline: isDiscipline(entry.discipline) ? entry.discipline : null,
+      ulClass: isUlClass(entry.ulClass) ? entry.ulClass : null,
+    }
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
       read(),
-      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), READ_TIMEOUT_MS) }),
+      new Promise<Recorded>((resolve) => { timer = setTimeout(() => resolve(NOT_RECORDED), READ_TIMEOUT_MS) }),
     ])
   } catch {
-    return null // The map has its own screen for a storage that does not open.
+    return NOT_RECORDED // The map has its own screen for a storage that does not open.
   } finally {
     clearTimeout(timer)
   }

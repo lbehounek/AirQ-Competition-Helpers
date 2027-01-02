@@ -287,6 +287,27 @@ describe('competitions, over the handlers', () => {
     expect((await main.invoke('competition-list')).competitions.map((c) => c.name)).toEqual(['Nová']);
   });
 
+  it('founds a competition of ultralights with its class, changes the class, and opens the map with both (2027-01-02)', async () => {
+    const main = await start();
+    const listed = async () => (await main.invoke('competition-list')).competitions.map((c) => [c.name, c.discipline, c.ulClass]);
+    const { id } = await main.invoke('competition-create', 'UL B', undefined, 'ul', 'B');
+    await main.invoke('competition-create', 'Bez třídy', undefined, 'ul');
+    await main.invoke('competition-create', 'Rally', undefined, 'rally', 'A');
+    expect(await listed()).toEqual(expect.arrayContaining([['UL B', 'ul', 'B'], ['Bez třídy', 'ul', undefined], ['Rally', 'rally', undefined]]));
+    await main.invoke('competition-set-ul-class', id, 'A');
+    expect(await listed()).toContainEqual(['UL B', 'ul', 'A']);
+    await expect(main.invoke('competition-set-ul-class', id, 'C')).rejects.toThrow('Invalid class');
+    await expect(main.invoke('competition-create', 'Jiná', undefined, 'ul', 'C')).rejects.toThrow('Invalid class');
+
+    await main.invoke('navigate-to-app', 'map-corridors', id);
+    expect(main.windows[0].loaded.at(-1)).toContain(`competitionId=${id}&discipline=ul&ulClass=A`);
+    await main.invoke('competition-set-discipline', id, 'precision');
+    await main.invoke('navigate-to-app', 'map-corridors', id);
+    expect(main.windows[0].loaded.at(-1)).toMatch(/discipline=precision$/);
+    await main.invoke('competition-set-discipline', id, 'ul');
+    expect(await listed()).toContainEqual(['UL B', 'ul', 'A']);
+  });
+
   it('gives the start page the last change and the photos from disk (competition-library)', async () => {
     putCompetition(A, 'Plzeň', '2026-11-05T08:00:00.000Z');
     fs.mkdirSync(path.join(root, 'competitions', A, 'corridors'));
