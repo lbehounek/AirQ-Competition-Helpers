@@ -10,7 +10,7 @@ import { isWindowsApp } from '@airq/shared-platform'
 import { useI18n } from '../contexts/I18nContext'
 import { shouldClearActivePhoto } from '../activePhoto/activePhoto'
 import { isPhotoMarkerVisible, isMarkerVisibleOnMap } from './photoLayers/markerVisibility'
-import { getStyleAttribution, LABEL_OPTIONS } from '../config/mapProviders'
+import { getStyleAttribution, isAerial, LABEL_OPTIONS } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { MapCredits } from '../components/MapCredits'
 import { createNoticeBoard } from '../components/notices'
@@ -84,7 +84,7 @@ export type Overlay = {
 
 export type MapProviderViewHandle = {
   /** With a `page` that page is drawn, the map sheet; without one the course is fitted into an A4. */
-  captureForPrint: (page?: PrintPage) => Promise<PrintCaptureResult>
+  captureForPrint: (page?: PrintPage, signal?: AbortSignal) => Promise<PrintCaptureResult>
   /**
    * Phase 7 — fly the map to a photo marker's location. Uses subject
    * coordinates for picks (`m.lng/lat`) and capture coordinates for
@@ -536,7 +536,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   const needsToken = !mapboxAccessToken && typeof mapStyle === 'string' && mapStyle.startsWith('mapbox://')
 
   useImperativeHandle(ref, () => ({
-    async captureForPrint(page?: PrintPage) {
+    async captureForPrint(page?: PrintPage, signal?: AbortSignal) {
       // Compute bbox from the track overlay
       const trackOverlay = (geojsonOverlays || []).find(ov => ov.id === 'uploaded-geojson')
       if (!trackOverlay) throw new Error('No track data to print')
@@ -580,7 +580,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       }))
 
       return captureMapForPrint({
-        bbox, page,
+        bbox, page, signal,
         style: mapStyle,
         attribution: getStyleAttribution(mapStyle),
         courseCredit: trackOverlay.credit,
@@ -1112,7 +1112,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           map={isMapLoaded ? mapRef.current?.getMap() as unknown as React.ComponentProps<typeof PhotoMapAirspace>['map'] ?? null : null}
           // The course is the lowest of what is drawn here, so the areas lie under all of it.
           beforeId={geojsonOverlays?.some(({ id }) => id === 'uploaded-geojson') ? 'uploaded-geojson-line' : undefined}
-          onReload={props.onReload} board={noticeBoard}
+          onReload={props.onReload} board={noticeBoard} isOnDark={isAerial(props.mapStyleId)}
         />
         {hasSomething && (
           <AirspaceMapButton isIconOnly icon={<ZoomOutMap />} label={t(hasCourse ? 'photo.map.showAll' : 'photo.map.showAllPhotos')} disabled={!isMapLoaded} onClick={showWhole} />

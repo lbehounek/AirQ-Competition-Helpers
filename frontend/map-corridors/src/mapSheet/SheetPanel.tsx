@@ -3,6 +3,7 @@ import { Alert, Box, Button, CircularProgress, FormControlLabel, IconButton, Sli
 import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import ZoomInMapIcon from '@mui/icons-material/ZoomInMap'
+import CancelIcon from '@mui/icons-material/CancelOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import CropLandscapeIcon from '@mui/icons-material/CropLandscape'
 import CropPortraitIcon from '@mui/icons-material/CropPortrait'
@@ -33,6 +34,8 @@ export interface SheetPrinting {
   withCorridors: boolean
   onCorridors: (withCorridors: boolean) => void
   onPrint: () => void
+  /** Gives the running print up: a wait for the base map can be long on a bad line. */
+  onCancel: () => void
 }
 
 interface Props {
@@ -166,6 +169,7 @@ export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, o
               <Button variant="contained" disabled={printing.isBusy} startIcon={printing.isBusy ? <CircularProgress size={18} color="inherit" /> : <PrintIcon />} onClick={printing.onPrint}>
                 {t(printing.isBusy ? 'printing' : 'print')}
               </Button>
+              {printing.isBusy && <Button color="inherit" startIcon={<CancelIcon />} onClick={printing.onCancel} data-testid="map-sheet-print-cancel">{t('print.cancel')}</Button>}
               <FormControlLabel
                 control={<Switch size="small" checked={printing.withCorridors} onChange={(_, checked) => printing.onCorridors(checked)} />}
                 label={t('print.corridors')} sx={{ mr: 0, '& .MuiFormControlLabel-label': { fontSize: 13.5, color: 'text.primary' } }}

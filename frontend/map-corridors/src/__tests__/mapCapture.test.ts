@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { captureMapForPrint, detectOrientation, PrintContextLostError, resolveLabelCollisions, withTimeout } from '../utils/mapCapture'
+import { captureMapForPrint, detectOrientation, isOnPage, PrintContextLostError, resolveLabelCollisions, withTimeout } from '../utils/mapCapture'
 import type { PrintLabelBox } from '../utils/mapCapture'
 
 /** Handlers of the map being printed, by event; 'load' and 'idle' come at once. */
@@ -16,6 +16,9 @@ vi.mock('../mapEngine', () => ({
         if (event === failure.insteadOf) setTimeout(() => mapEvents.get('webglcontextlost')?.())
         else if (event === 'load' || event === 'idle') handler()
       }
+      // What the map says on its way: nothing here, it is ready at once.
+      on() {}
+      off() {}
       fitBounds() {}
       getCanvas() { return document.createElement('canvas') }
       remove() {}
@@ -227,5 +230,24 @@ describe('captureMapForPrint when the graphics card gives up', () => {
 
   it('returns the picture otherwise', async () => {
     expect((await print(() => {})).blob.size).toBe(3)
+  })
+})
+
+// Regression, 2027-01-02: photos far off a map sheet had their names printed in a row at its frame.
+describe('isOnPage', () => {
+  const page = { area: { x: 59, y: 59, width: 3390, height: 2362 } }
+  it('keeps what lies on the map of the page, its edge included', () => {
+    expect(isOnPage(page)({ x: 59, y: 59 })).toBe(true)
+    expect(isOnPage(page)({ x: 1700, y: 1200 })).toBe(true)
+    expect(isOnPage(page)({ x: 3449, y: 2421 })).toBe(true)
+  })
+  it('leaves out what lies beside it, in the white border too', () => {
+    expect(isOnPage(page)({ x: 58, y: 1200 })).toBe(false)
+    expect(isOnPage(page)({ x: 9000, y: 1200 })).toBe(false)
+    expect(isOnPage(page)({ x: 1700, y: -4000 })).toBe(false)
+    expect(isOnPage(page)({ x: 1700, y: 2422 })).toBe(false)
+  })
+  it('keeps everything when the course is fitted into the paper, which holds it all', () => {
+    expect(isOnPage(undefined)({ x: -50, y: 99999 })).toBe(true)
   })
 })

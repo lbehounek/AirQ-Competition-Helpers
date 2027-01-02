@@ -7,6 +7,7 @@ import { lineLayers } from '../map/lineLayers'
 import { groundMarkerSvgString } from '../components/GroundMarkerIcons'
 import type { GroundMarkerType } from '@airq/shared-route-core'
 import { PRINT_GROUND_ICON_SIZE, PRINT_MARKER_DOT_RADIUS } from './markerSizes'
+import { waitForMap, waitForWholeMap, watchTiles, type WatchedMap } from './printWait'
 
 type OverlayConfig = {
   id: string
@@ -62,6 +63,8 @@ export type PrintPage = {
   draw: (ctx: CanvasRenderingContext2D, drawn: HTMLCanvasElement) => void
   /** How far from the edge of the picture names have to stay, in pixels. */
   edge: number
+  /** The map on the page, in pixels. A photo or a sign outside it is not on the sheet and is left out. */
+  area: { x: number; y: number; width: number; height: number }
   /** Draws what the page has of its own over everything else, and the credits. */
   finish: (ctx: CanvasRenderingContext2D, credits: string) => void
   /** A page of 300 dpi is a photograph of a map; as a PNG it would be several times bigger. */
@@ -86,6 +89,8 @@ type PrintOptions = {
   overlays: OverlayConfig[]
   markers: MarkerConfig[]
   groundMarkers?: GroundMarkerPrintConfig[]
+  /** Gives the print up: the user's "Cancel" (`PrintCancelledError`). */
+  signal?: AbortSignal
 }
 
 // Result of a print capture. `warnings` lists non-fatal issues (e.g. ground-marker
@@ -107,7 +112,6 @@ export class PrintContextLostError extends Error {}
 // A4 at 300 DPI
 const A4_LANDSCAPE = { width: 3508, height: 2480 }
 const A4_PORTRAIT = { width: 2480, height: 3508 }
-const TIMEOUT_MS = 15_000
 const PADDING = 100 // pixels padding around track in print
 
 /**
@@ -180,6 +184,13 @@ export function resolveLabelCollisions(
 }
 
 /**
+ * Whether a place in the finished picture is to be drawn: anywhere when the course is fitted
+ * into an A4, which is made to hold everything; on a `page` only inside its map.
+ */
+export const isOnPage = (page: Pick<PrintPage, 'area'> | undefined) => ({ x, y }: { x: number; y: number }): boolean =>
+  !page || (x >= page.area.x && x <= page.area.x + page.area.width && y >= page.area.y && y <= page.area.y + page.area.height)
+
+/**
  * Render a high-resolution offscreen map at A4 300 DPI.
  * Auto-detects landscape vs portrait from the track bounding box.
  */
@@ -248,12 +259,9 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // must not call it an unhandled error in the meantime.
     contextLost.catch(() => {})
 
-    // Wait for style to load
-    await withTimeout(
-      Promise.race([contextLost, new Promise<void>(resolve => map.once('load', () => resolve()))]),
-      TIMEOUT_MS,
-      'Map style load timed out'
-    )
+    // Wait for the style to load: as long as the map shows signs of life, not a fixed time (utils/printWait.ts).
+    const watched = map as unknown as WatchedMap, tiles = watchTiles(watched)
+    await Promise.race([contextLost, waitForMap(watched, 'load', { signal: options.signal })])
 
     // Boost settlement/place labels so printed A4 maps have prominent town
     // names (feedback 2026-04-18). This only affects vector Mapbox styles —
@@ -309,12 +317,10 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
       }
     }
 
-    // Wait for all tiles + layers to render
-    await withTimeout(
-      Promise.race([contextLost, new Promise<void>(resolve => map.once('idle', () => resolve()))]),
-      TIMEOUT_MS,
-      'Map tile rendering timed out'
-    )
+    // Wait for all tiles + layers to render. Tiles that failed are asked for again; a map
+    // that stays incomplete is refused instead of being printed with blurred blocks in it.
+    await Promise.race([contextLost, waitForWholeMap(watched, tiles, { signal: options.signal })])
+    tiles.stop()
 
     // Capture the WebGL canvas, normalized to exactly `dims` (A4 @ 300 DPI).
     // The backing store may be devicePixelRatio× larger (see the Map options
@@ -349,10 +355,12 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
 
     // Dots first, then every pill on top — otherwise a nudged pill belonging to
     // one photo can be overdrawn by a later photo's dot.
+    // On a page of its own only what lies on its map: the names of photos far off the sheet
+    // were clamped to its frame, a row of names of places that are not on the paper (2027-01-02).
     const projected = markers.map(m => {
       const px = project([m.lng, m.lat])
       return { text: m.text, x: px.x * scaleX, y: px.y * scaleY }
-    })
+    }).filter(isOnPage(page))
 
     for (const p of projected) {
       // Yellow circle with dark border
@@ -472,6 +480,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
         const px = project([gm.lng, gm.lat])
         const x = px.x * scaleX
         const y = px.y * scaleY
+        if (!isOnPage(page)({ x, y })) continue
         // Yellow dot marks the exact position.
         ctx.beginPath()
         ctx.arc(x, y, markerRadius, 0, Math.PI * 2)

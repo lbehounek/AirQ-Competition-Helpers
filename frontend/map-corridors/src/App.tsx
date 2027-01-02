@@ -23,6 +23,7 @@ import { SaveProjectDialog } from '@airq/shared-project-file/screens'
 import { competitionTab } from '@airq/shared-storage'
 import { useMapPrint } from './hooks/useMapPrint'
 import { PrintChoice } from './mapSheet/PrintChoice'
+import { PrintWait } from './mapSheet/print/PrintWait'
 import { sheetFrame } from './mapSheet/features'
 import { SheetIcon } from './mapSheet/SheetButton'
 import { useSheetTexts } from './mapSheet/texts'
@@ -695,7 +696,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     }
   }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKml, setRouteNotice, t, competitionId, competitionName, importedKmlDir])
 
-  const { printMap, printingMap, printAs, askingWhatToPrint, stopAsking } = useMapPrint({ mapRef, competitionName, folder: importedKmlDir, onNotice: setSnack, sheet: session?.mapSheet })
+  const { printMap, printingMap, printAs, cancelPrint, askingWhatToPrint, stopAsking } = useMapPrint({ mapRef, competitionName, folder: importedKmlDir, onNotice: setSnack, sheet: session?.mapSheet })
 
   const handleTakeBack = useCallback(async () => {
     try {
@@ -1017,6 +1018,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         photosDir={photosDir}
         onClose={() => setPreviewPhotoId(null)}
       />
+      <PrintWait isWaiting={printingMap} onCancel={cancelPrint} />
       {askingWhatToPrint && session?.mapSheet && <PrintChoice sheet={session.mapSheet} onChoose={(what) => void printAs(what)} onClose={stopAsking} />}
       <AnswerSheetDialog
         open={isAnswerSheetOpen}

@@ -122,6 +122,10 @@ describe('a sheet on the Earth', () => {
 
   it('says how far from true its scale is: next to nothing in Czechia, 1.5 % in Spain', () => {
     expect(scaleError(SLANY_SHEET)).toBeLessThan(0.0002)
+    // The southern tip of Czechia, 48.55° N: 0.025 % on an A4 and 0.035 % on an A3, which the manuals round to 0.04 %.
+    const tip = { ...SLANY_SHEET, lng: 14.33, lat: 48.55 }
+    expect(scaleError(tip) * 100).toBeCloseTo(0.025, 2)
+    expect(scaleError({ ...tip, paper: 'a3', orientation: 'portrait' }) * 100).toBeCloseTo(0.035, 2)
     expect(scaleError({ ...SLANY_SHEET, lat: 48.6 })).toBeLessThan(0.0005)
     expect(scaleError({ ...SLANY_SHEET, lng: -3.7, lat: 40.4 })).toBeGreaterThan(0.01)
   })

@@ -26,7 +26,9 @@ const NAVY = '#1a237e'
 function nameThePoints(ctx: CanvasRenderingContext2D, points: readonly PagePoint[], { perMm, map, project }: PagePlan): void {
   ctx.font = `bold ${3.2 * perMm}px ${FONT}`
   const spot = (at: LngLat): [number, number] => { const { x, y } = project([at[0], at[1]]); return [x, y] }
+  // A point off the sheet is not on the page, and its name must not be pushed onto it.
   const spots = points.map(({ name, at, towards }) => ({ name, x: spot(at)[0], y: spot(at)[1], towards: towards.map(spot) }))
+    .filter(({ x, y }) => x >= map.x && x <= map.x + map.width && y >= map.y && y <= map.y + map.height)
   const plates = placeNames(spots, (name) => ({ width: ctx.measureText(name).width + 2.4 * perMm, height: 5 * perMm }), 2.8 * perMm, map)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -43,14 +45,25 @@ function nameThePoints(ctx: CanvasRenderingContext2D, points: readonly PagePoint
   }
 }
 
-/** Lay the drawn map onto the page, cell by cell. */
-function layMap(ctx: CanvasRenderingContext2D, drawn: HTMLCanvasElement, { cells, source }: PagePlan): void {
+/** How far a cell is drawn over its neighbours, in pixels of the page. */
+export const CELL_OVERLAP_PX = 1
+
+/**
+ * Lay the drawn map onto the page, cell by cell. Every cell is drawn one pixel over its
+ * edges, onto white: the picture of a cell fades out in its last pixel, and where two cells
+ * only met, that pixel stayed half empty and was printed as a dark hairline (33 of the 356
+ * edges of an A4, up to 43 of 255 darker, 2027-01-02). The next cell draws over the pixel it
+ * shares; the two place the map less than a tenth of a pixel apart there.
+ */
+export function layMap(ctx: CanvasRenderingContext2D, drawn: HTMLCanvasElement, { cells, source, width: pageWidth, height: pageHeight }: PagePlan): void {
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, pageWidth, pageHeight)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   for (const { x, y, width, height, matrix } of cells) {
     ctx.save()
     ctx.beginPath()
-    ctx.rect(x, y, width, height)
+    ctx.rect(x - CELL_OVERLAP_PX, y - CELL_OVERLAP_PX, width + 2 * CELL_OVERLAP_PX, height + 2 * CELL_OVERLAP_PX)
     ctx.clip()
     ctx.setTransform(...matrix)
     // In the pixels of the plan, however many the graphics card really drew (a screen of 200 % draws four times as many).
@@ -90,6 +103,7 @@ export function pageFor(plan: PagePlan, scale: number, words: PageWords, points:
     project: ([lng, lat]) => plan.project([lng, lat]),
     // Names stay clear of the frame by 3 mm.
     edge: Math.round(map.x + 3 * perMm),
+    area: map,
     mime: 'image/jpeg',
     draw: (ctx, drawn) => layMap(ctx, drawn, plan),
     finish: (ctx, credits) => {

@@ -15,6 +15,8 @@ export interface AirspaceOnMapProps {
   onReload: () => void
   /** Where to say that the areas are missing, old or still on the way. */
   board: NoticeBoard
+  /** The base map is a dark picture from above, so the prohibited areas are drawn stronger. */
+  isOnDark?: boolean
   /** For tests. */
   readData?: ReadCourseData
 }
@@ -23,7 +25,7 @@ export interface AirspaceOnMapProps {
  * The areas with their picker, the same as while drawing the course. Until somebody asks for
  * the other kinds, here or in the drawing, only the prohibited ones are on the map.
  */
-export default function AirspaceOnMap({ map, beforeId, onReload, board, readData }: AirspaceOnMapProps) {
+export default function AirspaceOnMap({ map, beforeId, onReload, board, readData, isOnDark }: AirspaceOnMapProps) {
   const airspace = useAirspace(readData)
   const [groups, setGroups] = useAirspaceChoice({ waitsForChoice: true })
   const areas = useMemo(() => inOrder(airspace.file?.areas ?? []).filter(area => groups.includes(groupOf(area))), [airspace.file, groups])
@@ -45,7 +47,7 @@ export default function AirspaceOnMap({ map, beforeId, onReload, board, readData
           />
         )}
       />
-      <AirspaceLayers areas={areas} map={map} beforeId={beforeId} />
+      <AirspaceLayers areas={areas} map={map} beforeId={beforeId} isOnDark={isOnDark} />
     </>
   )
 }

@@ -23,5 +23,13 @@ export const GLOW = { width: 5.5, opacity: 0.28 }
 /** A prohibited area: the one fill on the map, light enough to read the towns under it. */
 export const PROHIBITED = { fill: 0.1, hatch: 0.55 }
 
+/**
+ * What a prohibited area gets more on a dark picture of the Earth from above, where the dark
+ * red tint and hatching were nearly lost in the forests (2027-01-02): a veil of white under
+ * the tint, a stronger hatching, and a light edge of this width in pixels on both sides of
+ * each of its lines. A light map gets none of it and stays as calm as it was.
+ */
+export const ON_DARK = { veil: 0.16, hatch: 0.9, edge: { width: 1, opacity: 0.8 } }
+
 /** The hatching of a prohibited area: one thin line every `step` pixels, rising to the right. */
 export const HATCH = { step: 12, width: 1 }

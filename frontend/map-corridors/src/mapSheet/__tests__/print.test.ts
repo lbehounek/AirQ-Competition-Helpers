@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BORDER_MM, fromPage } from '../geometry'
-import { barOf, MAP_DPI, PAGE_DPI, planPage } from '../print/pagePlan'
+import { barOf, MAP_DPI, MAX_PAGE_PX, PAGE_DPI, planPage } from '../print/pagePlan'
+import { CELL_OVERLAP_PX, layMap, pageFor } from '../print/drawPage'
 import { pdfOfJpeg } from '../print/pdf'
 import { sheetFileName } from '../print/printSheet'
 import type { MapSheet } from '../types'
@@ -25,7 +26,15 @@ describe('the plan of a printed page', () => {
   it('makes every page at 300 dpi and draws the base map under it at 150 dpi, within what a graphics card draws at once', () => {
     const a4 = planPage(SLANY_SHEET), a3 = planPage(UPRIGHT_A3)
     expect([a4.width, a4.height, a4.dpi, a4.detail]).toEqual([3508, 2480, 300, 0.5])
-    expect([a3.width, a3.height, a3.dpi, a3.detail]).toEqual([3508, 4961, 300, 0.5])
+    // Regression, 2027-01-02: an A3 at 300 dpi is 17.4 million pixels, more than Safari before iOS 18 draws (16.8).
+    expect([a3.width, a3.height, a3.dpi]).toEqual([3391, 4795, 290])
+    expect(a3.detail).toBeCloseTo(150 / 290, 12)
+    for (const paper of ['a4', 'a3'] as const) {
+      for (const orientation of ['landscape', 'portrait'] as const) {
+        const { width, height } = planPage({ ...SLANY_SHEET, paper, orientation })
+        expect(width * height, `${paper} ${orientation}`).toBeLessThanOrEqual(MAX_PAGE_PX)
+      }
+    }
     expect([PAGE_DPI, MAP_DPI]).toEqual([300, 150])
     for (const { source, width, height } of [a4, a3]) {
       expect(Math.max(source.width, source.height)).toBeLessThanOrEqual(4096)
@@ -134,5 +143,43 @@ describe('the name of the file', () => {
   it('says which competition, paper and scale', () => {
     expect(sheetFileName('Slaný 2027', SLANY_SHEET)).toBe('map-sheet-slany-2027-a4-200000.pdf')
     expect(sheetFileName(null, UPRIGHT_A3)).toBe('map-sheet-a3-250000.pdf')
+  })
+})
+
+/** A canvas that draws nothing and remembers what it was asked to draw. */
+function recorder() {
+  const calls: { name: string; args: unknown[] }[] = []
+  const ctx = new Proxy({ measureText: (text: string) => ({ width: text.length * 20 }) } as Record<string, unknown>, {
+    get: (target, name: string) => target[name] ?? ((...args: unknown[]) => { calls.push({ name, args }) }),
+    set: (target, name: string, value) => { calls.push({ name: `set ${name}`, args: [value] }); target[name] = undefined; return true },
+  }) as unknown as CanvasRenderingContext2D
+  return { ctx, calls, named: (name: string) => calls.filter((call) => call.name === name).map(({ args }) => args) }
+}
+
+describe('the drawn page', () => {
+  // Regression, 2027-01-02: 33 of the 356 edges between the cells of an A4 were printed as dark hairlines.
+  it('lays the cells onto white, each one pixel over its neighbours, so that no edge between them stays half drawn', () => {
+    const plan = planPage(SLANY_SHEET), { ctx, calls, named } = recorder()
+    layMap(ctx, {} as HTMLCanvasElement, plan)
+    // White first, over the whole page.
+    expect(calls[0]).toEqual({ name: 'set fillStyle', args: ['#fff'] })
+    expect(calls[1]).toEqual({ name: 'fillRect', args: [0, 0, plan.width, plan.height] })
+    const clips = named('rect')
+    expect(clips).toHaveLength(plan.cells.length)
+    plan.cells.forEach(({ x, y, width, height }, i) => expect(clips[i]).toEqual([x - CELL_OVERLAP_PX, y - CELL_OVERLAP_PX, width + 2 * CELL_OVERLAP_PX, height + 2 * CELL_OVERLAP_PX]))
+    expect(CELL_OVERLAP_PX).toBeGreaterThanOrEqual(1)
+  })
+
+  // Regression, 2027-01-02: what lies off the sheet was named at its frame.
+  it('names the points on the sheet only: one far outside gets no plate pushed onto the page', () => {
+    const plan = planPage(SLANY_SHEET), { ctx, named } = recorder()
+    const points = [
+      { name: 'SP', at: [SLANY_SHEET.lng, SLANY_SHEET.lat] as const, towards: [] },
+      { name: 'TP 1', at: [SLANY_SHEET.lng + 2, SLANY_SHEET.lat] as const, towards: [] },
+    ]
+    pageFor(plan, SLANY_SHEET.scale, { scale: '1 : 200 000', caption: '' }, points).finish(ctx, '')
+    const written = named('fillText').map(([text]) => text)
+    expect(written).toContain('SP')
+    expect(written).not.toContain('TP 1')
   })
 })

@@ -8,7 +8,7 @@ import { saveSheetPdf, sheetFileName, sheetPdf } from '../mapSheet/print/printSh
 import { pageWords } from '../mapSheet/print/useSheetPrint'
 import { useSheetTexts } from '../mapSheet/texts'
 import type { MapSheet } from '../mapSheet/types'
-import { PrintContextLostError } from '../utils/mapCapture'
+import { failureText } from '../mapSheet/print/printFailure'
 
 interface MapPrintOptions {
   mapRef: RefObject<MapProviderViewHandle | null>
@@ -35,6 +35,8 @@ export function useMapPrint({ mapRef, competitionName, folder, onNotice, sheet =
   // A second click can come before the button is drawn as disabled, and a second sheet
   // at the same time is what makes a weak graphics card give up.
   const isRunning = useRef(false)
+  /** Gives the running print up: the wait for the base map has no fixed end. */
+  const stop = useRef<AbortController | null>(null)
 
   const printAs = useCallback(async (what: 'course' | 'sheet') => {
     setAsking(false)
@@ -42,17 +44,18 @@ export function useMapPrint({ mapRef, competitionName, folder, onNotice, sheet =
     if (!map || isRunning.current) return
     isRunning.current = true
     setPrintingMap(true)
+    const giveUp = stop.current = new AbortController()
     try {
       if (what === 'sheet' && sheet) {
         // The same map with the same photos and signs, laid onto the sheet at true scale.
-        const { blob, warnings, isOtherMap } = await sheetPdf(sheet, pageWords(sheetTexts, sheet, competitionName), (page) => map.captureForPrint(page))
+        const { blob, warnings, isOtherMap } = await sheetPdf(sheet, pageWords(sheetTexts, sheet, competitionName), (page) => map.captureForPrint(page, giveUp.signal))
         const isSaved = await saveSheetPdf(blob, sheetFileName(competitionName, sheet), folder)
         reportExport('map_print', 'ok')
         if (isSaved) onNotice({ severity: 'info', text: [sheetTexts.t('print.done'), ...(isOtherMap ? [sheetTexts.t('print.otherMap')] : [])].join(' ') })
         if (warnings.length) alert(`${t('app.printMap')}:\n\n${warnings.join('\n')}`)
         return
       }
-      const { blob, warnings, isOtherMap } = await map.captureForPrint()
+      const { blob, warnings, isOtherMap } = await map.captureForPrint(undefined, giveUp.signal)
       const electronAPI = window.electronAPI
       const fileName = mapPrintFileName(competitionName, new Date())
       if (electronAPI?.saveMapImage) {
@@ -77,8 +80,10 @@ export function useMapPrint({ mapRef, competitionName, folder, onNotice, sheet =
     } catch (err) {
       console.error('Map print failed:', err)
       reportExport('map_print', 'failed')
-      alert(err instanceof PrintContextLostError ? t('errors.printContextLost')
-        : err instanceof Error ? err.message : t('errors.printFailed'))
+      // One translated message for both prints; nothing when the user gave it up. The words
+      // of an Error are English and for the log only.
+      const failure = failureText(err)
+      if (failure) alert(failure === 'print.contextLost' ? t('errors.printContextLost') : sheetTexts.t(failure === 'print.network' ? 'print.network' : 'print.failed'))
     } finally {
       isRunning.current = false
       setPrintingMap(false)
@@ -91,5 +96,6 @@ export function useMapPrint({ mapRef, competitionName, folder, onNotice, sheet =
     else void printAs('course')
   }, [sheet, printAs])
 
-  return { printMap, printingMap, printAs, askingWhatToPrint: asking, stopAsking: useCallback(() => setAsking(false), []) }
+  const cancelPrint = useCallback(() => stop.current?.abort(), [])
+  return { printMap, printingMap, printAs, cancelPrint, askingWhatToPrint: asking, stopAsking: useCallback(() => setAsking(false), []) }
 }

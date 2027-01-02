@@ -221,7 +221,7 @@ mapu list papíru. Co leží uvnitř rámu, vytisknete přesně v měřítku, na
 - List je **uspořádaný jako tištěná letecká mapa** (Lambertovo kuželové zobrazení, rovnoběžky 49° a
   51°) kolem poledníku, který prochází jeho středem. Stojí tedy rovně, sever je uprostřed stránky
   nahoře a jen jeho boky se k sobě nepatrně sbíhají jako poledníky. V Česku je měřítko přesné na
-  0,02 %; daleko od střední Evropy panel upozorní, o kolik se liší.
+  0,04 %; daleko od střední Evropy panel upozorní, o kolik se liší.
 - List patří k soutěži, ne k jedné trati: zůstane, i když trať změníte nebo kreslení zavřete bez
   použití. Ukládá se sám a je i v souboru soutěže. **Odebrat list** ho smaže.
 

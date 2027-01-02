@@ -1,9 +1,11 @@
 // The hatching of prohibited areas, the only picture the areas need of a map.
 import { GROUPS } from './groups'
-import { HATCH } from './look'
+import { HATCH, ON_DARK } from './look'
 
 /** The name of the hatching among the images of a map. */
 export const HATCH_IMAGE = 'airspace-hatch'
+/** The same with a light edge along its lines, for a dark base map. */
+export const HATCH_IMAGE_ON_DARK = 'airspace-hatch-on-dark'
 
 /** What a map takes as an image; both libraries take this much, so no canvas is needed. */
 export interface Tile { width: number; height: number; data: Uint8ClampedArray }
@@ -13,9 +15,10 @@ const channels = (color: string) => [1, 3, 5].map((at) => parseInt(color.slice(a
 /**
  * One tile of the hatching, `scale` times finer than the screen. Worked out point by point
  * and not drawn on a canvas: a canvas is read back from the graphics card, which once
- * stopped the page for 2.4 s (2027-01-01), and jsdom has none at all.
+ * stopped the page for 2.4 s (2027-01-01), and jsdom has none at all. With an `edge` every
+ * line has white along both sides, in the same picture, so that the two can never part.
  */
-export function hatchTile(scale: number, color: string = GROUPS.forbidden.color): Tile {
+export function hatchTile(scale: number, color: string = GROUPS.forbidden.color, edge: { width: number; opacity: number } | null = null): Tile {
   const side = HATCH.step * scale, half = (HATCH.width * scale) / 2
   const [red, green, blue] = channels(color)
   const data = new Uint8ClampedArray(side * side * 4)
@@ -24,7 +27,9 @@ export function hatchTile(scale: number, color: string = GROUPS.forbidden.color)
       // The lines are where x + y is a multiple of the side; across a line that is √2 shorter.
       const along = (x + y + 1) % side, away = Math.min(along, side - along) / Math.SQRT2
       const cover = Math.max(0, Math.min(1, half + 0.5 - away))
-      data.set([red, green, blue, Math.round(cover * 255)], (y * side + x) * 4)
+      const light = edge ? edge.opacity * Math.max(0, Math.min(1, half + edge.width * scale + 0.5 - away)) * (1 - cover) : 0
+      const alpha = cover + light, mix = (channel: number) => (alpha ? Math.round((channel * cover + 255 * light) / alpha) : channel)
+      data.set([mix(red), mix(green), mix(blue), Math.round(alpha * 255)], (y * side + x) * 4)
     }
   }
   return { width: side, height: side, data }
@@ -47,7 +52,10 @@ export interface ImageMap {
  */
 export function offerHatch(map: ImageMap): () => void {
   const scale = 2
-  const give = (id: string) => { if (id === HATCH_IMAGE && !map.hasImage(id)) map.addImage(id, hatchTile(scale), { pixelRatio: scale }) }
+  const give = (id: string) => {
+    if ((id !== HATCH_IMAGE && id !== HATCH_IMAGE_ON_DARK) || map.hasImage(id)) return
+    map.addImage(id, hatchTile(scale, undefined, id === HATCH_IMAGE_ON_DARK ? ON_DARK.edge : null), { pixelRatio: scale })
+  }
   if (map.setMissingStyleImageResolver) {
     map.setMissingStyleImageResolver(give)
     return () => { map.setMissingStyleImageResolver?.(null) }

@@ -31,10 +31,10 @@ const ACROSS = 9
  * The middle of the widest place of a shape, with that width: it is always inside, unlike
  * the centre of a shape that bends, and a name written along the line has the most room.
  */
-function widest(ring: Ring): { at: LngLat; width: number } | null {
+function widest(ring: Ring): { at: LngLat; width: number; east: LngLat } | null {
   if (ring.length < 3) return null
   const lats = ring.map(([, lat]) => lat), south = Math.min(...lats), height = Math.max(...lats) - south
-  let best: { at: LngLat; width: number } | null = null
+  let best: { at: LngLat; width: number; east: LngLat } | null = null
   // From the middle outwards, so that of equally wide places the one in the middle wins.
   const parts = Array.from({ length: ACROSS }, (_, i) => (i + 1) / (ACROSS + 1)).sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5))
   for (const part of parts) {
@@ -45,7 +45,7 @@ function widest(ring: Ring): { at: LngLat; width: number } | null {
     }).sort((a, b) => a - b)
     for (let i = 0; i + 1 < crossings.length; i += 2) {
       const width = crossings[i + 1] - crossings[i]
-      if (width > (best?.width ?? 0) * 1.001) best = { at: [(crossings[i] + crossings[i + 1]) / 2, lat], width }
+      if (width > (best?.width ?? 0) * 1.001) best = { at: [(crossings[i] + crossings[i + 1]) / 2, lat], width, east: [crossings[i + 1], lat] }
     }
   }
   return best
@@ -54,12 +54,18 @@ function widest(ring: Ring): { at: LngLat; width: number } | null {
 /**
  * One place for the name of every area on the screen, inside the part of it that is there.
  * Areas with the same text (one can consist of two parts) get one name, in the wider part.
+ *
+ * Where `isBeside` says so for an area and the width of its widest place in degrees, the
+ * place is the eastern end of that widest place and `beside` is true: the name is to be
+ * written from there on, next to the area and not over it.
  */
-export function labelPlaces(areas: readonly Airspace[], view: View, textOf: (area: Airspace) => string): { area: Airspace; at: LngLat }[] {
-  const places = new Map<string, { area: Airspace; at: LngLat; width: number }>()
+export function labelPlaces(
+  areas: readonly Airspace[], view: View, textOf: (area: Airspace) => string, isBeside: (area: Airspace, width: number) => boolean = () => false,
+): { area: Airspace; at: LngLat; beside: boolean }[] {
+  const places = new Map<string, { area: Airspace; at: LngLat; width: number; east: LngLat }>()
   for (const area of areas) {
     const place = widest(inView(area.ring, view)), text = textOf(area)
     if (place && place.width > (places.get(text)?.width ?? 0)) places.set(text, { area, ...place })
   }
-  return [...places.values()].map(({ area, at }) => ({ area, at }))
+  return [...places.values()].map(({ area, at, width, east }) => (isBeside(area, width) ? { area, at: east, beside: true } : { area, at, beside: false }))
 }

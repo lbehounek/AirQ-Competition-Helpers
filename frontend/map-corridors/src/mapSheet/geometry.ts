@@ -101,6 +101,12 @@ export const inView = (sheet: MapSheet): LngLat[] => [...outline(sheet), fromPag
  */
 export const isHandleBelow = (top: number, bottom: number, mapHeight: number, room = 96): boolean => top < room && bottom < mapHeight - room / 2
 
+/**
+ * Below this width of the frame on screen, in pixels, its handle is the grip alone and its
+ * name is not written: on a phone the words were wider than the sheet (2027-01-02).
+ */
+export const WORDLESS_HANDLE_PX = 200
+
 /** The corner of the printed map the sheet is held by: the north-west one, or the south-west one when its handle stands below. */
 export const cornerOf = (sheet: MapSheet, isLower = false): LngLat => fromPage(sheet)(BORDER_MM, isLower ? pageMm(sheet).height - BORDER_MM : BORDER_MM)
 
@@ -120,7 +126,8 @@ export function heldAt(sheet: MapSheet, corner: LngLat, isLower = false): MapShe
 
 /**
  * How far the scale of the sheet is from true at worst, as a part of one: the projection is
- * exact on 49° and 51° N only. In Czechia it is 0.02 %, 0.06 mm over the long side of an A4;
+ * exact on 49° and 51° N only. In Czechia it is below 0.04 % (0.025 % on an A4 and 0.035 %
+ * on an A3 at 48.55° N, its southern tip), 0.1 mm over the long side of an A4;
  * in Spain it would be 1.5 %, and the user has to be told.
  */
 export function scaleError(sheet: MapSheet): number {

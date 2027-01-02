@@ -3,7 +3,7 @@ import type { Feature, FeatureCollection } from 'geojson'
 import type { Airspace } from '@airq/shared-route-network'
 import { Layer, Source } from '../../mapEngine'
 import { useTexts } from '../texts'
-import { AREAS, areaLayers, MARKED, NAMED_FROM, NAMES } from './areaLayers'
+import { AREAS, areaLayers, BESIDE_BELOW_PX, MARKED, NAMED_FROM, NAMES } from './areaLayers'
 import { GROUPS, groupOf, inOrder, isProhibited, limitsOf, textOf } from './groups'
 import { offerHatch, type ImageMap } from './hatch'
 import { readableName } from './inactive'
@@ -19,7 +19,7 @@ type AreaMap = ImageMap & MouseMap & {
 }
 
 const NONE: readonly Airspace[] = []
-const LAYERS = areaLayers()
+const LAYERS = { light: areaLayers(), dark: areaLayers(true) }
 
 const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
 const shapeOf = (area: Airspace): Feature => ({
@@ -34,7 +34,10 @@ function useNames(map: AreaMap, areas: readonly Airspace[]) {
   useEffect(() => {
     const read = () => {
       const view = map.getZoom() >= NAMED_FROM ? map.getBounds() : null
-      setNames(view ? labelPlaces(inOrder(areas), [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()], textOf) : [])
+      // Pixels to a degree of longitude at this zoom: the whole world is 512 of them at zoom 0.
+      const perDegree = (512 * 2 ** map.getZoom()) / 360
+      const isBeside = (area: Airspace, width: number) => isProhibited(area) && width * perDegree < BESIDE_BELOW_PX
+      setNames(view ? labelPlaces(inOrder(areas), [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()], textOf, isBeside) : [])
     }
     read()
     map.on('moveend', read)
@@ -53,7 +56,11 @@ function useNames(map: AreaMap, areas: readonly Airspace[]) {
  * The areas often arrive later than what must not be covered by them, so give the lowest
  * layer of that as `beforeId`, and put this component after it, or the layer is not there yet.
  */
-export function AirspaceLayers({ areas, crossed = NONE, map, beforeId }: { areas: readonly Airspace[]; crossed?: readonly Airspace[]; map: AreaMap; beforeId?: string }) {
+export function AirspaceLayers({ areas, crossed = NONE, map, beforeId, isOnDark = false }: {
+  areas: readonly Airspace[]; crossed?: readonly Airspace[]; map: AreaMap; beforeId?: string
+  /** The base map is a dark picture from above: prohibited areas are drawn stronger (look.ts). */
+  isOnDark?: boolean
+}) {
   const texts = useTexts()
   useEffect(() => offerHatch(map), [map])
   const pointed = useAreasUnderMouse(map, areas), names = useNames(map, areas)
@@ -65,13 +72,13 @@ export function AirspaceLayers({ areas, crossed = NONE, map, beforeId }: { areas
     const isMarked = (area: Airspace) => marked.includes(area)
     // The marked ones first: where two names meet, the map writes the earlier one.
     const sorted = [...names.filter(({ area }) => isMarked(area)), ...names.filter(({ area }) => !isMarked(area))]
-    return collection(sorted.map(({ area, at }, order) => ({
+    return collection(sorted.map(({ area, at, beside }, order) => ({
       type: 'Feature',
-      properties: { color: GROUPS[groupOf(area)].color, name: readableName(area.name, texts), limits: limitsOf(area), marked: isMarked(area), order },
+      properties: { color: GROUPS[groupOf(area)].color, name: readableName(area.name, texts), limits: limitsOf(area), marked: isMarked(area), beside, order },
       geometry: { type: 'Point', coordinates: [...at] },
     })))
   }, [names, marked, texts])
-  const layersOf = (source: string) => LAYERS.filter((layer) => layer.source === source).map((layer) => <Layer key={layer.id} {...layer} beforeId={beforeId} />)
+  const layersOf = (source: string) => LAYERS[isOnDark ? 'dark' : 'light'].filter((layer) => layer.source === source).map((layer) => <Layer key={layer.id} {...layer} beforeId={beforeId} />)
   return (
     <>
       <Source id={AREAS} type="geojson" data={all} attribution='<a href="https://www.openaip.net" target="_blank" rel="noopener noreferrer">© openAIP</a> (CC BY-NC 4.0)'>{layersOf(AREAS)}</Source>
