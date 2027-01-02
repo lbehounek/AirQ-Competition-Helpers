@@ -2,6 +2,7 @@ import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach } from 'v
 import {
   parseDisciplineFromSearch,
   isDiscipline,
+  isNewerDiscipline,
   getLabelingMode,
   getLabelsForDiscipline,
   generateLabel,
@@ -53,6 +54,18 @@ describe('isDiscipline', () => {
     expect(isDiscipline(123)).toBe(false);
     expect(isDiscipline({})).toBe(false);
     expect(isDiscipline(['precision'])).toBe(false);
+  });
+});
+
+// 2027-01-02: such a value was taken for "no discipline" and the competition opened as a rally.
+describe('isNewerDiscipline', () => {
+  it('is a name this version does not know', () => {
+    expect(isNewerDiscipline('glider')).toBe(true);
+    expect(isNewerDiscipline('Precision')).toBe(true);
+  });
+
+  it('is not a known discipline, nor a competition that says none', () => {
+    for (const value of ['precision', 'rally', 'ul', '', null, undefined, 123, {}]) expect(isNewerDiscipline(value)).toBe(false);
   });
 });
 

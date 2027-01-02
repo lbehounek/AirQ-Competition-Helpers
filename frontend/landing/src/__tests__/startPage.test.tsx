@@ -64,6 +64,24 @@ afterEach(async () => {
 })
 
 describe('start page', { timeout: 60_000 }, () => {
+  // 2027-01-02: a discipline this version does not know was shown and opened as a rally.
+  it('names a competition of a newer version as such and opens no tool for it', async () => {
+    await putIndex([{ ...competition(NOW, 'Pohár UL'), discipline: 'glider' }, { ...competition(OLD, 'Loni'), discipline: 'glider' }], NOW)
+    await openPage()
+    expect(find('h1').textContent).toBe('Pohár UL')
+    expect(find('[data-testid="newer-version"]').textContent).toMatch(/Soutěž je z novější verze aplikace.*Načtěte stránku znovu/)
+    expect(find('[data-card="map"]')).toBeNull()
+    expect(find('[data-card="editor"]')).toBeNull()
+    // Nothing to choose a discipline with: choosing one would make it a rally or a precision competition.
+    expect(find('main [aria-pressed]')).toBeNull()
+    expect(find('[data-step="map"]').getAttribute('aria-disabled')).toBe('true')
+    await click(find('[data-step="map"]'))
+    expect(find('h1').textContent).toBe('Pohár UL')
+    await click(button('Starší soutěže (1)'))
+    expect(find(`[data-competition="${OLD}"]`).textContent).toContain('z novější verze aplikace')
+    expect((await stored()).competitions.map((c: { discipline: string }) => c.discipline)).toEqual(['glider', 'glider'])
+  })
+
   it('starts a first visit with the form and locks the later steps', async () => {
     await openPage()
     expect(find('form')).not.toBeNull()

@@ -22,8 +22,11 @@ export type ShellSaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
 export interface ShellBarProps {
   /** Where the user is now. */
   current: ShellStep;
-  /** The open competition; null while there is none, which disables steps 1 and 2. */
-  competition: { name: string; discipline: Discipline } | null;
+  /**
+   * The open competition; null while there is none, which disables steps 1 and 2. A discipline of
+   * null is one this version does not know (a newer version set it): the steps are locked too.
+   */
+  competition: { name: string; discipline: Discipline | null } | null;
   /** There is no `competition` only because the list is loading or unreadable. */
   competitionUnknown?: boolean;
   /** Called for another step than the current one. The app saves first, then leaves. */
@@ -76,7 +79,8 @@ export function ShellBar({
 
   /** One step. `short` replaces the label on a phone, where three share the width. */
   const step = (id: ShellStep, label: string, short = label) => {
-    const locked = id !== 'home' && !competition;
+    const isNewer = competition?.discipline === null;
+    const locked = id !== 'home' && (!competition || isNewer);
     const isCurrent = id === current;
     return (
       <ButtonBase
@@ -84,7 +88,7 @@ export function ShellBar({
         data-step={id}
         aria-current={isCurrent ? 'page' : undefined}
         aria-label={label}
-        title={locked && !competitionUnknown ? t('needsCompetition') : label}
+        title={locked && isNewer ? t('newerTitle') : locked && !competitionUnknown ? t('needsCompetition') : label}
         disabled={leavingTo !== null}
         // Not `disabled`: such a button takes neither the mouse nor the focus, so
         // nobody would learn from the title why the step is locked.
@@ -123,7 +127,7 @@ export function ShellBar({
         >
           {short}
         </Box>
-        {id === 'home' && competition && (
+        {id === 'home' && competition?.discipline && (
           <Box
             component="span"
             sx={{ px: 0.9, borderRadius: 1.5, fontSize: 12, bgcolor: 'rgba(255,255,255,0.22)', [PHONE]: { display: 'none' } }}

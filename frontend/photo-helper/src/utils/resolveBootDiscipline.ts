@@ -35,7 +35,7 @@
  */
 import { initStorage, type SafeReadStorage, type StorageInterface } from '@airq/shared-storage';
 import { isWindowsApp } from '@airq/shared-platform';
-import { isDiscipline, parseDisciplineFromSearch, type Discipline } from '@airq/shared-discipline';
+import { isDiscipline, isNewerDiscipline, parseDisciplineFromSearch, type Discipline } from '@airq/shared-discipline';
 // By path, not as `@airq/competitions`: see TECH_DEBT #22.
 import { findCompetition } from '../../../competitions/src/indexStore';
 import { competitionToOpen, NEW_COMPETITION } from './competitionToOpen';
@@ -85,21 +85,22 @@ export async function readPersistedDiscipline(
 }
 
 /**
- * The discipline the list of competitions records for `competitionId`, or `null` when it
- * records none or cannot be read. Never rejects and never writes; repairing the list is
- * up to the start page.
+ * What the list of competitions records as the discipline of `competitionId`, as it is on the
+ * disk and unchecked; `undefined` when it records none or cannot be read. Never rejects and
+ * never writes; repairing the list is up to the start page.
  */
-async function readRecordedDiscipline(competitionId: string, storage?: SafeReadStorage): Promise<Discipline | null> {
+async function readRecorded(competitionId: string, storage?: SafeReadStorage): Promise<unknown> {
   try {
     const store = storage ?? (await initStorage());
     const { root } = await store.init();
-    // Read as it is on the disk, so the value is checked here.
-    const recorded: unknown = (await findCompetition(store, root, competitionId))?.discipline;
-    return isDiscipline(recorded) ? recorded : null;
+    return (await findCompetition(store, root, competitionId))?.discipline;
   } catch {
-    return null; // The editor has its own screen for a storage that does not open.
+    return undefined; // The editor has its own screen for a storage that does not open.
   }
 }
+
+/** The discipline to start with, or that a later version of the app set one this version does not know. */
+export type BootDiscipline = Discipline | null | 'newer-version';
 
 /**
  * Full boot resolution. The list of competitions wins (on the web), then the URL when
@@ -119,17 +120,31 @@ export async function resolveBootDiscipline(
   search: string,
   storage?: SafeReadStorage,
 ): Promise<Discipline | null> {
+  const found = await resolveBoot(search, storage);
+  return found === 'newer-version' ? null : found;
+}
+
+/**
+ * The same, and it also says when the competition must not be opened at all: its discipline
+ * was set by a later version of the app. The editor used to fall to rally then, with letters
+ * on the photos, and its first save wrote the sheet titles of a rally into the competition.
+ * On the web the list decides; in the Windows app the address, which is made from its list.
+ */
+export async function resolveBoot(search: string, storage?: SafeReadStorage): Promise<BootDiscipline> {
   // On Windows the main process always names the competition, so nothing is read for it here.
   const opened = isWindowsApp()
     ? new URLSearchParams(search).get('competitionId')
     : await competitionToOpen(search, storage);
   const competitionId = opened === NEW_COMPETITION ? null : opened;
-  const recorded = competitionId && !isWindowsApp() ? await readRecordedDiscipline(competitionId, storage) : null;
-  if (recorded) return recorded;
+  const recorded = competitionId && !isWindowsApp() ? await readRecorded(competitionId, storage) : undefined;
+  if (isDiscipline(recorded)) return recorded;
+  if (isNewerDiscipline(recorded)) return 'newer-version';
 
   // On Windows with a valid param: zero storage I/O, zero added boot latency.
   const fromUrl = parseDisciplineFromSearch(search);
   if (fromUrl) return fromUrl;
+  // Only with a competition: a bare address with a mistyped discipline opens nothing of a newer version.
+  if (competitionId && isNewerDiscipline(new URLSearchParams(search).get('discipline'))) return 'newer-version';
 
   // The editor is about to create its first competition: nothing to look up, and no
   // competition whose discipline we could get wrong.

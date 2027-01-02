@@ -38,6 +38,19 @@ const step = (id: string) => host.querySelector<HTMLButtonElement>(`[data-step="
 const click = (el: HTMLElement) => act(async () => el.click());
 
 describe('ShellBar', () => {
+  // 2027-01-02: it was opened as a rally without a word.
+  it('locks the tools for a competition of a newer version and says why', async () => {
+    await show({ competition: { name: 'Pohár', discipline: null } });
+    for (const id of ['map', 'editor']) {
+      expect(step(id).getAttribute('aria-disabled')).toBe('true');
+      expect(step(id).title).toBe('Soutěž je z novější verze aplikace');
+      await click(step(id));
+    }
+    expect(onNavigate).not.toHaveBeenCalled();
+    // The name twice, once for a phone; and no word of a discipline beside it.
+    expect(step('home').textContent).toBe('PohárPohár');
+  });
+
   it('shows the competition and both steps, in the order of the work', async () => {
     await show();
     expect([...host.querySelectorAll('[data-step]')].map((b) => b.getAttribute('aria-label')))

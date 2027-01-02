@@ -8,7 +8,7 @@
  * computed route that would be saved can be seen.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { resetStorage } from '@airq/shared-storage'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
 import { fixture, readCourseFile, buildCourse } from '../../../shared-route-core/__tests__/support/courseMatcher'
@@ -102,7 +102,7 @@ describe('the discipline at the start of the map (2026-12-30)', () => {
       await expectOnly(listed)
     })
 
-  it.each<[string, unknown]>([['records none', undefined], ['has nonsense', 'Precision']])('a list that %s: the address, then the session', async (_name, listed) => {
+  it.each<[string, unknown]>([['records none', undefined], ['has nonsense', 42]])('a list that %s: the address, then the session', async (_name, listed) => {
     await opfs.putText(INDEX, listWith(listed))
     address('precision')
     render(<Boot />)
@@ -143,6 +143,42 @@ describe('the discipline at the start of the map (2026-12-30)', () => {
     window.electronAPI = { isElectron: true } as typeof window.electronAPI
     await opfs.putText(INDEX, listWith('rally'))
     address('precision')
+    render(<Boot />)
+    await expectOnly('precision')
+  })
+})
+
+// 2027-01-02: a discipline this version does not know was taken for "none", and the competition of a
+// later version opened as a rally: its corridors were computed by the rules of a rally and saved.
+describe('a competition with a discipline of a newer version is not opened', () => {
+  const expectRefused = async () => {
+    await screen.findByText('The competition is from a newer version of the app')
+    expect(rec.map).toEqual([])
+    expect(setComputedData).not.toHaveBeenCalled()
+    expect(setDiscipline).not.toHaveBeenCalled()
+  }
+
+  it('the list names it: the address and the session of a rally do not count', async () => {
+    await opfs.putText(INDEX, listWith('glider'))
+    address('rally')
+    render(<Boot />)
+    await expectRefused()
+    expect(screen.getByText(/Reload the page/)).toBeTruthy()
+  })
+
+  it('Windows: the address has the value of the list, and the text says to update the app', async () => {
+    window.electronAPI = { isElectron: true } as typeof window.electronAPI
+    window.history.replaceState(null, '', '/?competitionId=c1&discipline=glider')
+    render(<Boot />)
+    await expectRefused()
+    expect(screen.getByText(/Update the app/)).toBeTruthy()
+  })
+
+  it('a known discipline in the list outweighs an unknown one in an old address', async () => {
+    await opfs.putText(INDEX, listWith('precision'))
+    window.history.replaceState(null, '', '/?competitionId=c1&discipline=glider')
+    state.session = sessionOf('precision')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<Boot />)
     await expectOnly('precision')
   })

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Box, CircularProgress, Typography } from '@mui/material';
+import { goToStart, isWindowsApp } from '@airq/shared-platform';
+import { NewerVersionScreen } from '@airq/shared-shell';
 import AppApi from './AppApi';
 import { useI18n } from './contexts/I18nContext';
 import { AspectRatioProvider } from './contexts/AspectRatioContext';
 import { LabelingProvider } from './contexts/LabelingContext';
 import { LayoutModeProvider } from './contexts/LayoutModeContext';
 import { setBootDiscipline } from './utils/parseDiscipline';
-import { resolveBootDiscipline } from './utils/resolveBootDiscipline';
+import { resolveBoot } from './utils/resolveBootDiscipline';
 
 /**
  * How long the start may wait for the stored discipline.
@@ -17,15 +19,21 @@ import { resolveBootDiscipline } from './utils/resolveBootDiscipline';
  */
 const BOOT_DISCIPLINE_TIMEOUT_MS = 1500;
 
-/** Find out the discipline and publish it. Never rejects. */
-async function settleDiscipline(): Promise<void> {
+/**
+ * Find out the discipline and publish it. Resolves with whether the editor may open: not for a
+ * competition of a newer version of the app. Never rejects.
+ */
+async function settleDiscipline(): Promise<boolean> {
   try {
-    setBootDiscipline(await Promise.race([
-      resolveBootDiscipline(window.location.search),
+    const found = await Promise.race([
+      resolveBoot(window.location.search),
       new Promise<null>((r) => setTimeout(() => r(null), BOOT_DISCIPLINE_TIMEOUT_MS)),
-    ]));
+    ]);
+    setBootDiscipline(found === 'newer-version' ? null : found);
+    return found !== 'newer-version';
   } catch {
     setBootDiscipline(null);
+    return true;
   }
 }
 
@@ -56,9 +64,13 @@ function Reading() {
  * been changed in the other tab until then (2026-12-29).
  */
 export function Boot() {
-  const [ready, setReady] = useState(false);
-  useEffect(() => { void settleDiscipline().then(() => setReady(true)); }, []);
-  if (!ready) return <Reading />;
+  const { locale } = useI18n();
+  /** null while the discipline is being read. */
+  const [mayOpen, setMayOpen] = useState<boolean | null>(null);
+  useEffect(() => { void settleDiscipline().then(setMayOpen); }, []);
+  if (mayOpen === null) return <Reading />;
+  // Never as a rally in silence: the first save would write its sheet titles into the competition.
+  if (!mayOpen) return <NewerVersionScreen locale={locale} isWindows={isWindowsApp()} onGoHome={goToStart} />;
   return (
     <AspectRatioProvider>
       <LabelingProvider>

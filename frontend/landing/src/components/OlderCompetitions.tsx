@@ -2,7 +2,7 @@ import { Accordion, AccordionDetails, AccordionSummary, Box } from '@mui/materia
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import HistoryIcon from '@mui/icons-material/History'
 import { lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
-import { changedText } from '../competitionDetail'
+import { listDetail } from '../competitionDetail'
 import { useI18n } from '../contexts/I18nContext'
 import { useOpening } from '../useOpening'
 import { CompetitionRow } from './CompetitionRow'
@@ -46,7 +46,7 @@ export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen,
           <CompetitionRow
             key={c.id}
             competition={c}
-            detail={changedText(t, locale, c)}
+            detail={listDetail(t, locale, c)}
             busy={busy || openingId !== null}
             opening={openingId === c.id}
             onOpen={() => open(c.id)}

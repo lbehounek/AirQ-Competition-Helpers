@@ -55,6 +55,18 @@ export function isDiscipline(value: unknown): value is Discipline {
   return typeof value === 'string' && DISCIPLINE_SET.has(value);
 }
 
+/**
+ * Whether a stored value names a discipline this version of the app does not know: a later
+ * version wrote it. Nothing at all (an older competition) and an empty text are not that.
+ *
+ * WHY: taken for "no discipline", such a competition opened as a rally, with the letters,
+ * corridors and sheets of a rally, and nothing said so. Every app asks here before it falls
+ * back to its default, and shows the user that the app has to be updated.
+ */
+export function isNewerDiscipline(value: unknown): boolean {
+  return typeof value === 'string' && value !== '' && !DISCIPLINE_SET.has(value);
+}
+
 // ---------------------------------------------------------------------------
 // URL parser
 // ---------------------------------------------------------------------------

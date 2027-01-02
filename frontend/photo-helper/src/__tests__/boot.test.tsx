@@ -62,4 +62,25 @@ describe('the discipline at the start of the editor (2026-12-30)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(screen.getByTestId('editor')).toHaveTextContent('precision');
   });
+
+  // 2027-01-02: an unknown discipline fell to rally, and the first save wrote the titles of a rally.
+  it.each<[string, string, boolean, RegExp]>([
+    ['the list of the web', '/?competitionId=c1', false, /Načtěte stránku znovu/],
+    ['the address of the Windows app', '/?competitionId=c1&discipline=glider', true, /Aktualizujte aplikaci/],
+  ])('a competition of a newer version is not opened: %s', async (_what, address, isWindows, advice) => {
+    const opfs = new MemoryDirectory();
+    await opfs.putText('competitions-index.json', list.replace('"precision"', '"glider"'));
+    uninstall = installOpfs(async () => opfs);
+    if (isWindows) window.electronAPI = { isElectron: true } as typeof window.electronAPI;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.history.replaceState(null, '', address);
+    try {
+      start();
+      expect(await screen.findByText('Soutěž je z novější verze aplikace')).toBeInTheDocument();
+      expect(screen.getByText(advice)).toBeInTheDocument();
+      expect(screen.queryByTestId('editor')).toBeNull();
+    } finally {
+      delete window.electronAPI;
+    }
+  });
 });

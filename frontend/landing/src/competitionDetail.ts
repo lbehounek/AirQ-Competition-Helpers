@@ -1,5 +1,5 @@
-import { lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
-import type { ShellLocale } from '@airq/shared-shell'
+import { isNewerDiscipline, lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
+import { shellText, type ShellLocale } from '@airq/shared-shell'
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
@@ -24,9 +24,23 @@ export function photosText(t: Translate, { photoCount, photosRead }: Competition
 }
 
 /**
+ * What has to be said about the discipline in a list: that a newer version of the app set it,
+ * because such a competition does not open here. Empty otherwise.
+ */
+export const disciplineText = (locale: ShellLocale, { discipline }: CompetitionMetadata): string =>
+  isNewerDiscipline(discipline) ? shellText(locale, 'newerShort') : ''
+
+/** The parts of one line about a competition, those that say something. */
+const line = (...parts: string[]): string => parts.filter(Boolean).join(' · ')
+
+/** The line of a competition in the list of the web: its discipline when that matters, and its last change. */
+export const listDetail = (t: Translate, locale: ShellLocale, competition: CompetitionMetadata): string =>
+  line(disciplineText(locale, competition), changedText(t, locale, competition))
+
+/**
  * When a competition was changed and how many photos it has. Tells apart competitions
  * of the same name, of which there are many: the old Windows start page offered
  * "Soutěž" as the name of every new one.
  */
 export const competitionDetail = (t: Translate, locale: ShellLocale, competition: CompetitionMetadata): string =>
-  [changedText(t, locale, competition), photosText(t, competition)].filter(Boolean).join(' · ')
+  line(disciplineText(locale, competition), changedText(t, locale, competition), photosText(t, competition))

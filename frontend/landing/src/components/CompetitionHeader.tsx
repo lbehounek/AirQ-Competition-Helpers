@@ -12,7 +12,8 @@ import { DisciplineToggle } from './DisciplineToggle'
 
 interface Props {
   competition: CompetitionMetadata
-  discipline: Discipline
+  /** null: set by a newer version of the app, so there is nothing to choose from here. */
+  discipline: Discipline | null
   /** Resolves to false when the name was not stored; the typed text then stays. */
   onRename: (name: string) => Promise<boolean>
   onDiscipline: (next: Discipline) => Promise<void>
@@ -83,7 +84,7 @@ export function CompetitionHeader({ competition, discipline, onRename, onDiscipl
       {/* It gets the focus when a competition is opened, so that a screen reader says its
           name. Nothing can be done with it, so a frame would only look like a fault. */}
       <Typography variant="h4" component="h1" tabIndex={-1} sx={{ minWidth: 0, overflowWrap: 'anywhere', mr: 1, outline: 'none' }}>{competition.name}</Typography>
-      <DisciplineToggle value={discipline} onChange={changeDiscipline} disabled={busy} />
+      {discipline && <DisciplineToggle value={discipline} onChange={changeDiscipline} disabled={busy} />}
       {/* Together, or a long name left the last one alone on a line of its own. */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, ml: { sm: 'auto' } }}>
         <Button data-action="save-file" size="small" startIcon={<ArchiveIcon />} onClick={onSaveFile} disabled={busy} sx={{ px: 1.5 }}>{t('competition.saveFile')}</Button>

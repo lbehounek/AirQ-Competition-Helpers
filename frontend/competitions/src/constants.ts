@@ -11,3 +11,6 @@ export const OPENING_PROJECTS_FILE = 'opening-projects.json';
 export const DEFAULT_DISCIPLINE: Discipline = 'rally';
 // Alias for the canonical list rather than a second frozen copy.
 export const VALID_DISCIPLINES: readonly Discipline[] = DISCIPLINES;
+
+// For the start page, which knows the disciplines only through this package.
+export { isNewerDiscipline } from '@airq/shared-discipline';

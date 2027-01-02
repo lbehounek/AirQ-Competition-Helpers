@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { resetStorage } from '@airq/shared-storage';
-import { resolveBootDiscipline, readPersistedDiscipline } from '../utils/resolveBootDiscipline';
+import { resolveBoot,
+  resolveBootDiscipline, readPersistedDiscipline } from '../utils/resolveBootDiscipline';
 
 /**
  * The boot-time fallback that stops a precision competition being laid out as
@@ -106,7 +107,7 @@ describe('resolveBootDiscipline', () => {
     ).resolves.toBe(listed);
   });
 
-  it.each([['no record', undefined], ['nonsense', 'Precision']])('a list with %s changes nothing: the address, then the map', async (_name, listed) => {
+  it.each([['no record', undefined], ['nonsense', 42]])('a list with %s changes nothing: the address, then the map', async (_name, listed) => {
     const storage = withList(listed, 'precision');
     await expect(resolveBootDiscipline('?competitionId=c1&discipline=rally', storage as never)).resolves.toBe('rally');
     await expect(resolveBootDiscipline('?competitionId=c1', storage as never)).resolves.toBe('precision');
@@ -144,14 +145,27 @@ describe('resolveBootDiscipline', () => {
     await expect(resolveBootDiscipline('?competitionId=c1', storage as never)).resolves.toBe('precision');
   });
 
-  it('falls back to the persisted session when the param is INVALID', async () => {
+  // Until 2027-01-02 an unknown value fell back to the session of the map, and without one to rally:
+  // a competition of a later version of the app opened with the letters and sheets of a rally.
+  it('says that the competition is from a newer version when the address names an unknown discipline', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const storage = withSession('c1', { discipline: 'precision' });
-    await expect(
-      resolveBootDiscipline('?competitionId=c1&discipline=Precision', storage as never),
-    ).resolves.toBe('precision');
+    await expect(resolveBoot('?competitionId=c1&discipline=Precision', storage as never)).resolves.toBe('newer-version');
+    // Nobody may take the session's discipline for it.
+    await expect(resolveBootDiscipline('?competitionId=c1&discipline=Precision', storage as never)).resolves.toBeNull();
     // The QA signal for launcher drift is preserved.
     expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('says the same when the list names one, whatever the address and the session say', async () => {
+    const storage = withList('glider', 'rally');
+    await expect(resolveBoot('?competitionId=c1&discipline=rally', storage as never)).resolves.toBe('newer-version');
+  });
+
+  it('a known discipline in the list outweighs an unknown one in an old address', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(resolveBoot('?competitionId=c1&discipline=glider', withList('precision') as never)).resolves.toBe('precision');
     spy.mockRestore();
   });
 

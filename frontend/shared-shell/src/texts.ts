@@ -51,6 +51,11 @@ const TEXTS = {
     tabDeletedTitle: 'Soutěž jste dali smazat',
     tabDeletedBody: 'Mazání jste potvrdili na úvodní stránce, proto se soutěž tady zavřela.',
     tabHome: 'Na úvodní stránku',
+    // A competition with a discipline this version does not know, see NewerVersionScreen.tsx.
+    newerTitle: 'Soutěž je z novější verze aplikace',
+    newerBody: 'Tato verze ji neumí otevřít. Načtěte stránku znovu, tím získáte novou verzi. Soutěž zůstává uložená beze změny.',
+    newerBodyWindows: 'Tato verze ji neumí otevřít. Aktualizujte aplikaci a otevřete soutěž znovu. Soutěž zůstává uložená beze změny.',
+    newerShort: 'z novější verze aplikace',
   },
   en: {
     steps: 'Steps of preparing a competition',
@@ -97,6 +102,10 @@ const TEXTS = {
     tabDeletedTitle: 'You had this competition deleted',
     tabDeletedBody: 'You confirmed it on the start page, so the competition was closed here.',
     tabHome: 'To the start page',
+    newerTitle: 'The competition is from a newer version of the app',
+    newerBody: 'This version cannot open it. Reload the page to get the new version. The competition stays saved as it is.',
+    newerBodyWindows: 'This version cannot open it. Update the app and open the competition again. The competition stays saved as it is.',
+    newerShort: 'from a newer version of the app',
   },
 } as const satisfies Record<ShellLocale, Record<string, string>>;
 

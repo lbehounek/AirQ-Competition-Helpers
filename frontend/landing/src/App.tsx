@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, CircularProgress, Container, Stack, Typography } from '@mui/material'
+import { Alert, AlertTitle, Box, Button, CircularProgress, Container, Stack, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import type {
-  CleanupCandidate,
-  CompetitionMetadata,
-  CompetitionsIndex,
-  Discipline,
+import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt'
+import {
+  isNewerDiscipline,
+  type CleanupCandidate,
+  type CompetitionMetadata,
+  type CompetitionsIndex,
+  type Discipline,
 } from '@airq/competitions'
 import { openTool, type RecoveryNotices, type ToolName } from '@airq/shared-platform'
 import type { PickedFile } from '@airq/shared-project-file'
@@ -250,7 +252,9 @@ function LandingMain() {
   // succeeded: the sub-apps would hit the same failing storage.
   const activeId = loadFailed ? null : (index?.activeCompetitionId ?? null)
   const active = competitions.find((c) => c.id === activeId) ?? null
-  const discipline: Discipline = active?.discipline ?? 'rally'
+  // Set by a later version of the app: never taken for a rally, and no tool opens it (2027-01-02).
+  const isNewer = isNewerDiscipline(active?.discipline)
+  const discipline: Discipline = isNewer ? 'rally' : (active?.discipline ?? 'rally')
   const shown = active && progress?.id === active.id ? progress.data : null
 
   /** Leave for a step. The button shows it until the next page is here. Resolves to false when it failed. */
@@ -437,11 +441,11 @@ function LandingMain() {
   return (
     <>
       <LandingBar
-        competition={active && { name: active.name, discipline }}
+        competition={active && { name: active.name, discipline: isNewer ? null : discipline }}
         // Not "New competition" while it is not known whether there is one.
         competitionUnknown={loadFailed || index === null}
         leavingTo={leavingTo}
-        onNavigate={(step) => { if (active && step !== 'home') open(step, active.id, discipline) }}
+        onNavigate={(step) => { if (active && !isNewer && step !== 'home') open(step, active.id, discipline) }}
       />
 
       <Container component="main" maxWidth="md" sx={{ pt: { xs: 3, sm: 5 }, pb: 6 }}>
@@ -501,7 +505,7 @@ function LandingMain() {
               <CompetitionHeader
                 key={active.id}
                 competition={active}
-                discipline={discipline}
+                discipline={isNewer ? null : discipline}
                 onRename={(name) => change('rename', active.id, () => storage.rename(active.id, name))}
                 onDiscipline={async (next) => {
                   await change('discipline', active.id, () => storage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
@@ -509,12 +513,20 @@ function LandingMain() {
                 onSaveFile={() => setToSave(active)}
                 onDelete={() => setToDelete(active)}
               />
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ alignItems: 'stretch' }}>
-                {card('map', 1, mapFacts(t, shown!.map), <RoutePicture sketch={shown!.map?.sketch ?? null} />,
-                  shown!.map && (shown!.map.hasRoute || shown!.map.hasDraft || shown!.map.placed + shown!.map.withoutPosition > 0))}
-                {card('editor', 2, editorFacts(t, shown!.editor), <PhotosPicture thumbs={shown!.thumbs} />,
-                  shown!.editor && shown!.editor.track + shown!.editor.turning + shown!.editor.waiting > 0)}
-              </Stack>
+              {isNewer ? (
+                // In place of the two steps: they would open it by the rules of another discipline.
+                <Alert severity="info" icon={<SystemUpdateAltIcon />} data-testid="newer-version">
+                  <AlertTitle>{shellText(locale, 'newerTitle')}</AlertTitle>
+                  {shellText(locale, platform.isDesktop ? 'newerBodyWindows' : 'newerBody')}
+                </Alert>
+              ) : (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ alignItems: 'stretch' }}>
+                  {card('map', 1, mapFacts(t, shown!.map), <RoutePicture sketch={shown!.map?.sketch ?? null} />,
+                    shown!.map && (shown!.map.hasRoute || shown!.map.hasDraft || shown!.map.placed + shown!.map.withoutPosition > 0))}
+                  {card('editor', 2, editorFacts(t, shown!.editor), <PhotosPicture thumbs={shown!.thumbs} />,
+                    shown!.editor && shown!.editor.track + shown!.editor.turning + shown!.editor.waiting > 0)}
+                </Stack>
+              )}
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                 <Button data-action="new" variant="outlined" startIcon={<AddIcon />} disabled={leavingTo !== null} onClick={startNew}>
                   {t('competition.new')}
