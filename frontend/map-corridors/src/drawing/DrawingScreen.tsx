@@ -731,13 +731,15 @@ export default function DrawingScreen({
             ...(isSheet && sheet.sheetSx),
           }}>
             {/* The airspace and the map sheet cover this line, so the keyboard must not reach what nobody sees. */}
-            <Box inert={isAirspaceOpen || paper.isOpen} sx={{ display: 'contents' }}>
-              {isSheet ? (
-                <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }} lead={showsChip && <VariantChip {...chip} />}>
-                  <CourseSummary isShort={showsChip} drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
-                </SheetHandle>
-              ) : showsChip && <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />}
-            </Box>
+            {isSheet ? (
+              <SheetHandle sheet={sheet} isCovered={isAirspaceOpen || paper.isOpen} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }} lead={showsChip && <VariantChip {...chip} />}>
+                <CourseSummary isShort={showsChip} drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
+              </SheetHandle>
+            ) : showsChip && (
+              <Box inert={isAirspaceOpen || paper.isOpen} sx={{ display: 'contents' }}>
+                <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />
+              </Box>
+            )}
             {isAirspaceOpen && (
               <Paper
                 square elevation={0} sx={{ ...PANEL, zIndex: 2 }}

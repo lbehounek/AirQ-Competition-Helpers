@@ -61,6 +61,20 @@ describe('the list on a phone', () => {
     heights.mockRestore()
   })
 
+  // Regression, 2027-01-02: an element around the line was taken for the sheet. It had no height and
+  // nothing before it, so with the first move of the finger the map was gone and the sheet jumped.
+  it('keeps the map as high as it was while the finger pulls', () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.dataset.testid === 'sheet-handle' ? 52 : 700 })
+    openDrawing({ initial: course })
+    const pointer = (type: string, y: number) =>
+      act(() => { handle().dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientY: y }), { pointerId: 1, isPrimary: true })) })
+    pointer('pointerdown', 500)
+    pointer('pointermove', 400)
+    expect(getComputedStyle(document.querySelector('[data-tour="draw-map"]')!).flex).toBe('0 0 700px')
+    pointer('pointerup', 400)
+    heights.mockRestore()
+  })
+
   it('says in its line what to do first', () => {
     openDrawing()
     expect(handle()).toHaveTextContent('Klikněte do mapy na SP, otočné body a FP')

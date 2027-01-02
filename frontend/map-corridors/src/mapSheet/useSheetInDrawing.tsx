@@ -30,7 +30,7 @@ export function useSheetInDrawing({ room, map, ...rest }: Options) {
     ...rest,
     view: () => ({ centre: map.current?.centre() ?? null, isTall: (room.current?.clientHeight ?? 0) > (room.current?.clientWidth ?? 1) }),
     // Who asked for less motion gets the new view at once.
-    show: (places, always = false) => map.current?.show(places, { always, duration: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400 }),
+    show: (places, always = false) => map.current?.show(places, { always, mayLieUnderTools: true, duration: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400 }),
   })
   return {
     ...paper,
