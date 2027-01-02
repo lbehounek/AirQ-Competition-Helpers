@@ -50,7 +50,7 @@ export interface CourseMapHandle {
   /** Move the map to a place that is not in view, as near or far as it is. */
   keep: (place: LngLat) => void
   /** Bring places into view, if any of them is out of it; with `always` fit the view to them whatever it shows. */
-  show: (places: readonly LngLat[], how?: { always?: boolean; duration?: number }) => void
+  show: (places: readonly LngLat[], how?: { always?: boolean; duration?: number; mayLieUnderTools?: boolean }) => void
   /** Take the size of the place on the page at once, without waiting for the library to notice. */
   fillRoom: () => void
 }
@@ -152,11 +152,11 @@ export function CourseMap({
   const dots = useMemo(() => photoFeatures(photos), [photos])
   const oldLines = useMemo(() => linesOf(behind), [behind])
 
-  const show = useCallback((places: readonly LngLat[], { always = false, maxZoom = 13, duration = 400 } = {}) => {
+  const show = useCallback((places: readonly LngLat[], { always = false, maxZoom = 13, duration = 400, mayLieUnderTools = false } = {}) => {
     const made = mapRef.current, bounds = boundsOf(places), view = made?.getBounds()
     if (!made || !bounds || !view || (!always && places.every(([lng, lat]) => view.contains([lng, lat])))) return
     const { clientWidth, clientHeight } = made.getContainer()
-    made.fitBounds(bounds as [[number, number], [number, number]], { padding: fitPadding(clientWidth, clientHeight), maxZoom, duration })
+    made.fitBounds(bounds as [[number, number], [number, number]], { padding: fitPadding(clientWidth, clientHeight, { mayLieUnderTools }), maxZoom, duration })
   }, [])
   useImperativeHandle(ref, () => ({
     centre: () => {
