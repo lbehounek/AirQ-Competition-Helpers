@@ -1,6 +1,6 @@
 // Dropped folders, 2026-12-29: a folder on a photo or beside the sheets used to be
 // ignored, while the same folder on an empty sheet worked.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { checkPhotoFiles } from '../photoImport/checkPhotoFiles';
 import { droppedFiles } from '../photoImport/droppedFiles';
 import { makeImageFile } from './support/opfsLikeStorage';
@@ -24,7 +24,18 @@ const drop = (entries: Entry[]) => droppedFiles({
   })),
 } as unknown as DataTransfer);
 
+afterEach(() => window.history.replaceState(null, '', '/'));
+
 describe('droppedFiles', () => {
+  it.each([
+    ['ul', ['vbt.jpg', 'ob4.jpg', 'ob10.jpg', 'kbt.jpg']],
+    ['rally', ['kbt.jpg', 'ob4.jpg', 'ob10.jpg', 'vbt.jpg']],
+  ])('a folder in %s is in the order the names say there', async (discipline, order) => {
+    window.history.replaceState(null, '', `/?discipline=${discipline}`);
+    const files = await drop([folderEntry('OB', ['kbt.jpg', 'ob10.jpg', 'ob4.jpg', 'vbt.jpg'].map(name => fileEntry(name)))]);
+    expect(files.map((file) => file.name)).toEqual(order);
+  });
+
   it('takes all files of a folder in the order of their names, without those of the system', async () => {
     const files = await drop([
       fileEntry('z.jpg'),

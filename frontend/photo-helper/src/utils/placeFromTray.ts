@@ -10,6 +10,7 @@ import { mirrored } from './candidateTransitions';
 import { getGridCapacity } from './getGridCapacity';
 import { settlePlacement } from './mapSyncRules';
 import { placeWaiting, pointsOnRoute } from './mapWaiting';
+import { byName, byPointInName } from './photoNameOrder';
 import { photosOnScreen, takeOffSheets, type MovedPhotos } from './movePhotos';
 
 type Mode = ApiPhotoSession['mode'];
@@ -40,14 +41,15 @@ const isPutAside = (photo: ApiPhoto): boolean => photo.keptOff !== undefined || 
 
 /**
  * Order in which the photos were taken. Those without a time come after the others, by
- * their names, with numbers compared as numbers: `IMG_9` before `IMG_10`.
+ * their names, with numbers compared as numbers: `IMG_9` before `IMG_10`. `names` orders them
+ * in another way.
  */
-export function byCaptureTime(times: ReadonlyMap<string, string>): (a: ApiPhoto, b: ApiPhoto) => number {
+export function byCaptureTime(times: ReadonlyMap<string, string>, names = byName): (a: ApiPhoto, b: ApiPhoto) => number {
   return (a, b) => {
     const [timeA, timeB] = [times.get(a.id), times.get(b.id)];
     if (timeA && timeB && timeA !== timeB) return timeA < timeB ? -1 : 1;
     if (Boolean(timeA) !== Boolean(timeB)) return timeA ? -1 : 1;
-    return a.filename.localeCompare(b.filename, undefined, { numeric: true });
+    return names(a.filename, b.filename);
   };
 }
 
@@ -89,12 +91,14 @@ export interface PlacedAll {
 /**
  * Fill the free cells of the sheets of the kind `mode` from Candidates, in the order the
  * photos were taken. When there are more photos than cells, those the user has taken off a
- * sheet before give way to the others.
+ * sheet before give way to the others. With `laaRules` the names of turning points without a
+ * time are read by the course (`byPointInName`).
  */
 export function placeAllFromTray(
-  session: ApiPhotoSession, times: ReadonlyMap<string, string>, isPrecision: boolean, mode: Mode = session.mode,
+  session: ApiPhotoSession, times: ReadonlyMap<string, string>, isPrecision: boolean, mode: Mode = session.mode, laaRules = false,
 ): PlacedAll {
-  const all = placeableFromTray(session, mode).sort(byCaptureTime(times));
+  const names = laaRules && mode === 'turningpoint' ? byPointInName : byName;
+  const all = placeableFromTray(session, mode).sort(byCaptureTime(times, names));
   const fits = fill(session, mode, [...all.filter(p => !isPutAside(p)), ...all.filter(isPutAside)], isPrecision).placed;
   const { sheets, placed } = fill(session, mode, all.filter(p => fits.has(p.id)), isPrecision);
   return {

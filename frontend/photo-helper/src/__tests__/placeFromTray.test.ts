@@ -25,6 +25,15 @@ describe('order of the photos', () => {
 });
 
 describe('all at once', () => {
+  it('in ultralights puts turning points without a time in the order of their names: VBT, OB, KBT', () => {
+    const tray = ['kbt', 'ob10', 'ob4', 'vbt'].map(id => photo(id));
+    const placed = (laaRules: boolean, mode: 'track' | 'turningpoint') =>
+      ids(placeAllFromTray(session([], tray, { mode }), new Map(), false, mode, laaRules).session.sets.set1.photos);
+    expect(placed(true, 'turningpoint')).toEqual(['vbt', 'ob4', 'ob10', 'kbt']);
+    expect(placed(false, 'turningpoint')).toEqual(['kbt', 'ob4', 'ob10', 'vbt']);
+    expect(placed(true, 'track')).toEqual(['kbt', 'ob4', 'ob10', 'vbt']);
+  });
+
   it('fills the free cells of both sheets behind the photos that are there', () => {
     const result = placeAllFromTray(session(many('s', 7), many('t', 13)), new Map([['t12', '2026:01:01 00:00:00.']]), false);
     expect(result).toMatchObject({ placed: 11, left: 2, withoutTime: 10 });
