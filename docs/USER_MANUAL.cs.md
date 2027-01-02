@@ -498,6 +498,25 @@ Co je v soutěži UL jinak než v rally:
 - **Odpovědní list** má v záhlaví třídu a jednotku (*Vzdálenost (km)*), fotky podle čísel
   a body trati pod českými názvy.
 
+#### Kreslení trati a list mapy
+
+- Délky úseků i celé trati jsou v km, rychlost v km/h (50 až 300).
+- V **Pravidlech** zvolte **UL (LAA ČR)**; co se kontroluje, určuje třída soutěže. Vlastní
+  limity se zadávají v km. Porušení jsou jen rada: trať lze vždy použít, uložit i vytisknout.
+  U dvou úseků, které vedou blízko sebe, tlačítko **Ukázat místo** ukáže, kde.
+- **List mapy** má okraj v km, začíná na měřítku 1 : 200 000, se kterým řád počítá, a tiskne
+  měřítko v km. Tiskněte na 100 %.
+
+#### Foto editor
+
+- Fotky mají čísla 1 až 20 průběžně přes oba listy; písmena zvolit nejde.
+- Fotky otočných bodů jsou popsané VBT, OB1, OB2 … KBT podle pořadí na listu.
+- Do názvu Listu 1 napište poslední otočný bod („VBT - OB3") a List 2 se nazve „OB3 - KBT",
+  pokud jste mu nedali vlastní název.
+- Soubory pojmenované `vbt`, `ob1`, `ob2`, `kbt` přetažené jako složka se seřadí podle trati.
+- Před exportem PDF editor vypíše traťové fotky bez kroužku (čl. 2.8.7(a)). Je to připomínka,
+  tisknout můžete i tak.
+
 #### Kontrola podle řádu LAA
 
 Na mapě je vpravo nahoře malé tlačítko **Kontrola podle řádu LAA** s číslem: kolik věcí na trati,

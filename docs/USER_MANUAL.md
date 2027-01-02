@@ -521,6 +521,26 @@ What differs from a rally:
 - **The answer sheet** has the class and the unit in its head (*Distance (km)*), the photos by
   their numbers and the points by their names.
 
+#### Drawing the course, and the map sheet
+
+- Lengths of legs and of the course are in km, speed in km/h (50 to 300).
+- Under **Rules** choose **UL (LAA ČR)**; the class of the competition decides what is checked.
+  Own limits are typed in km. Breaches are advice only: the course can always be used, saved
+  and printed. For two legs that come near each other, **Show the place** shows where.
+- **The map sheet** has its margin in km, starts at 1 : 200 000, the scale the rules count
+  with, and prints a scale bar in km. Print at 100 %.
+
+#### Photo Editor
+
+- Photos have numbers 1 to 20 through both sheets; letters cannot be chosen.
+- Turning-point photos are labelled by their order on the sheet (VBT, OB1, OB2 … KBT in Czech).
+- Type the last turning point of Sheet 1 into its title and Sheet 2 is named after it, unless
+  you gave it a title of your own.
+- Files named `vbt`, `ob1`, `ob2`, `kbt` (or `sp`, `tp1`, `fp`) dropped as a folder line up
+  along the route.
+- Before the PDF the editor lists track photos without a circle (art. 2.8.7(a)). It is a
+  reminder; you can print anyway.
+
 #### Check by the LAA rules
 
 In the upper right corner of the map there is a small button **Check by the LAA rules** with a
