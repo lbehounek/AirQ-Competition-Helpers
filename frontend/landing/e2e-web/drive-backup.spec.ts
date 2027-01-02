@@ -25,7 +25,9 @@ test.beforeEach(async ({ context, baseURL }) => {
   google = await startGoogle(context, baseURL!)
   // The name of the competition must never be in an address, a header or the name of a file.
   google.fake.secrets.add(NAME)
-  google.fake.secrets.add('Hos')
+  // Parts of it too, plain and as an address carries them. Long enough not to turn up by
+  // chance in one of the random ids and tokens (three letters did, once in some dozen runs).
+  for (const part of ['rally', 'Hosín', 'Hos%C3%AD']) google.fake.secrets.add(part)
   google.fake.secrets.add('Podzimn')
 })
 test.afterEach(async ({ page }, testInfo) => {
