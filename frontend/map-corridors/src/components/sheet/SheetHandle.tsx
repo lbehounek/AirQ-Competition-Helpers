@@ -17,6 +17,8 @@ interface Props {
   children: ReactNode
   /** A button of its own at the beginning of the line. Beside the handle, because no button may be inside another. */
   lead?: ReactNode
+  /** Something lies over the line, so the keyboard must not reach it. Never by an element around it: its parent has to be the sheet. */
+  isCovered?: boolean
 }
 
 /**
@@ -25,7 +27,7 @@ interface Props {
  * parent of this line, the part it lies over comes before it, and the parent of both is
  * the room it moves in.
  */
-export function SheetHandle({ sheet: { height, setHeight: onHeight, onPull }, titles, children, lead }: Props) {
+export function SheetHandle({ sheet: { height, setHeight: onHeight, onPull }, titles, children, lead, isCovered = false }: Props) {
   const line = useRef<HTMLDivElement>(null)
   const sheetOf = () => line.current!.parentElement!
   const pull = useRef<{ y: number; px: number; abovePx: number; now: number; isPulled: boolean } | null>(null)
@@ -65,7 +67,7 @@ export function SheetHandle({ sheet: { height, setHeight: onHeight, onPull }, ti
   }
   const Icon = height === 'full' ? ExpandMoreIcon : ExpandLessIcon
   return (
-    <Box ref={line} sx={{
+    <Box ref={line} inert={isCovered} sx={{
       flexShrink: 0, position: 'relative', display: 'flex', alignItems: 'stretch', bgcolor: '#fff',
       // What says "pull me" on every phone.
       '&::before': { content: '""', position: 'absolute', zIndex: 1, top: 6, left: '50%', width: 40, height: 4, ml: '-20px', borderRadius: 2, bgcolor: 'grey.400', pointerEvents: 'none' },
