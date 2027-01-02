@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol, ipcMain, shell, globalShortcut, Menu, dialog, net, clipboard, nativeImage, session } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, shell, globalShortcut, Menu, dialog, net, clipboard, nativeImage, session, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -858,6 +858,105 @@ safeHandle('project-file-open-read', async (event, token, from, length) => proje
 safeHandle('project-file-open-close', async (event, token) => projectFiles.closeOpened(token));
 // Room for the photos of an opened competition: `storage-get-stats` has no limit to tell.
 safeHandle('storage-free-space', async () => freeBytesOf(app.getPath('userData')));
+
+// ---------------------------------------------------------------------------
+// Backup to the user's own Google Drive (docs/DRIVE_BACKUP.md).
+//
+// Everything that touches Google is here, in the main process: the system browser is
+// opened from here, the tokens never leave it, and a page can only ask for one of the
+// requests on the list of `lib/driveGate.js`. A build that was given no Google client
+// has none of it: every call answers "not signed in" and the pages show no sign-in.
+// ---------------------------------------------------------------------------
+const { GOOGLE, asDriveClient, readDriveClient, standInEndpoints } = require('./lib/driveClient');
+const { signInWithGoogle } = require('./lib/driveOAuth');
+const { createDriveVault } = require('./lib/driveVault');
+const { createDriveTokens } = require('./lib/driveTokens');
+const { createDriveGate } = require('./lib/driveGate');
+
+// A stand-in for Google, for the tests of an unpackaged app only, and only on 127.0.0.1.
+const driveEndpoints = standInEndpoints(process.env.AIRQ_GOOGLE_STAND_IN, app.isPackaged) ?? GOOGLE;
+// The build writes the client into a file; a developer's run may take it from the environment.
+const driveClient = readDriveClient() ?? (app.isPackaged ? null : asDriveClient({
+  clientId: process.env.GOOGLE_DESKTOP_CLIENT_ID,
+  clientSecret: process.env.GOOGLE_DESKTOP_CLIENT_SECRET,
+}));
+// Node's own `fetch`: the same code the tests of `lib/` run against the stand-in.
+const driveFetch = (address, init) => fetch(address, init);
+const driveVault = createDriveVault({ getPath: () => path.join(app.getPath('userData'), 'google-sign-in.bin'), safeStorage });
+const driveTokens = driveClient && createDriveTokens({ client: driveClient, endpoints: driveEndpoints, fetch: driveFetch, vault: driveVault });
+const driveGate = driveTokens && createDriveGate({ endpoints: driveEndpoints, tokens: driveTokens, fetch: driveFetch });
+// A sign-in kept from last time is read once; the encryption of the system works only when the app is ready.
+const driveReady = app.whenReady().then(() => driveTokens?.restore()).catch(() => false);
+/** Stops the waiting for the browser; set while a sign-in is open. */
+let driveSignIn = null;
+/** When the map or the editor asked the start page to open the backup. */
+let backupAskedAt = 0;
+/** Longer than any save before leaving; shorter than a wish the user has forgotten about. */
+const BACKUP_ASKED_FOR_MS = 2 * 60 * 1000;
+
+safeHandle('drive-state', async () => {
+  await driveReady;
+  return {
+    signedIn: driveTokens ? driveTokens.isSignedIn() : false,
+    remembered: driveTokens ? driveTokens.isRemembered() : false,
+    canRemember: driveTokens ? await driveVault.available() : false,
+  };
+});
+
+safeHandle('drive-sign-in', async (event, remember, locale) => {
+  if (!driveTokens) return { status: 'failed', kind: 'refused' };
+  await driveReady;
+  // One browser window at a time: a second answer would have nobody waiting for it.
+  if (driveSignIn) return { status: 'cancelled' };
+  driveSignIn = new AbortController();
+  try {
+    const result = await signInWithGoogle({
+      client: driveClient,
+      endpoints: driveEndpoints,
+      fetch: driveFetch,
+      locale: locale === 'en' ? 'en' : 'cz',
+      signal: driveSignIn.signal,
+      // Google requires the system browser; the address is made here, from Google's own.
+      openBrowser: (address) => shell.openExternal(address),
+    });
+    if (result.status !== 'signed-in') return result;
+    await driveTokens.adopt(result.tokens, remember === true);
+    // The user is in the browser now: bring the app back to the front.
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+    return { status: 'signed-in', remembered: driveTokens.isRemembered() };
+  } finally {
+    driveSignIn = null;
+  }
+});
+
+safeHandle('drive-cancel-sign-in', async () => {
+  driveSignIn?.abort();
+});
+
+safeHandle('drive-sign-out', async () => {
+  driveGate?.forgetUploads();
+  driveTokens?.forget();
+});
+
+safeHandle('drive-disconnect', async () => {
+  driveGate?.forgetUploads();
+  return driveTokens ? driveTokens.revoke() : false;
+});
+
+safeHandle('drive-request', async (event, request) => (driveGate ? driveGate.request(request) : { offline: true }));
+
+// The pages of the app have a store each, so the wish is kept here while one replaces the other.
+safeHandle('drive-ask-backup', async () => {
+  backupAskedAt = Date.now();
+});
+safeHandle('drive-take-backup-request', async () => {
+  const waited = Date.now() - backupAskedAt;
+  backupAskedAt = 0;
+  return waited >= 0 && waited < BACKUP_ASKED_FOR_MS;
+});
 
 // The page has written all files of an opened competition; list it and open it. Gated on
 // `sampleReady`: reads the competitions index.

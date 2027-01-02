@@ -24,6 +24,7 @@ on:
       - 'frontend/shared-handoff/**'
       - 'frontend/shared-platform/**'
       - 'frontend/shared-project-file/**'
+      - 'frontend/shared-drive/**'
       - 'frontend/shared-route-core/**'
       - 'frontend/shared-route-network/**'
       - 'frontend/shared-storage/**'

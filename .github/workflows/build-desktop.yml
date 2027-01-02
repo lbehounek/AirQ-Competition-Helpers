@@ -92,16 +92,32 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         run: node scripts/fetch-course-data.mjs --release
 
+      # Backup to Google Drive. The id of the desktop client is a repository variable, its
+      # "secret" a repository secret; neither is in git. With both, the client is written
+      # for the main process and the pages get the sign-in (VITE_DRIVE_BACKUP=1). Without
+      # them the app is built without the sign-in. One without the other stops the build.
+      - name: Write the Google client of the Windows app
+        id: google
+        shell: bash
+        env:
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: echo "drive_backup=$(node scripts/write-desktop-google-client.mjs)" >> "$GITHUB_OUTPUT"
+
       - name: Build start page
         working-directory: frontend
         env:
           VITE_DESKTOP_BUILD: 'true'
+          VITE_DRIVE_BACKUP: ${{ steps.google.outputs.drive_backup }}
+          # Where the privacy page of the web is; the app links to it next to the sign-in.
+          VITE_PRIVACY_PAGE: ${{ vars.PRIVACY_PAGE_URL }}
         run: pnpm --filter @airq/landing build
 
       - name: Build Photo Helper
         working-directory: frontend
         env:
           VITE_DESKTOP_BUILD: 'true'
+          VITE_DRIVE_BACKUP: ${{ steps.google.outputs.drive_backup }}
         run: pnpm --filter @airq/photo-helper build
 
       # The key of Mapy.com for the Windows app, restricted to it. Empty while the secret
@@ -111,6 +127,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_DESKTOP_BUILD: 'true'
+          VITE_DRIVE_BACKUP: ${{ steps.google.outputs.drive_backup }}
           VITE_MAPYCZ_TOKEN: ${{ secrets.MAPYCZ_TOKEN_WINDOWS }}
         run: pnpm --filter @airq/map-corridors build
 

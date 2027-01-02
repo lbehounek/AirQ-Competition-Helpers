@@ -32,6 +32,9 @@ lib/
 # CommonJS helpers (path validators, etc.) that DOES need to be tracked.
 !frontend/desktop/lib/
 !frontend/desktop/lib/**
+# ...except the Google client a build writes there from its environment
+# (scripts/write-desktop-google-client.mjs). Never commit it.
+frontend/desktop/lib/googleClient.generated.json
 lib64/
 parts/
 sdist/
@@ -160,6 +163,8 @@ mzb2026.zip
 # (see .claude/skills/web-deploy). They accumulate and are safe to delete.
 /public-deploy-*/
 /public-preview*/
+# Bundles built for the browser tests with made-up keys (WEB_OUT=public-e2e-…).
+/public-e2e*/
 
 # Temporary Hosting config written by scripts/deploy-web.sh on every deploy. The
 # script removes it when it ends, also after a failure, but a killed run

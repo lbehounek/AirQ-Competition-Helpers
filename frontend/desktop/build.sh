@@ -26,6 +26,14 @@ esac
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 FRONTEND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# The backup to Google Drive: with GOOGLE_DESKTOP_CLIENT_ID and
+# GOOGLE_DESKTOP_CLIENT_SECRET in the environment the client is written for the main
+# process and the pages get the sign-in; without them the app is built without it, and
+# a client left over from an earlier build is removed. Neither value is ever printed.
+echo "=== Google client of the Windows app ==="
+VITE_DRIVE_BACKUP="$(node "$FRONTEND_DIR/../scripts/write-desktop-google-client.mjs")"
+export VITE_DRIVE_BACKUP
+
 echo "=== Building the start page and both tools ==="
 cd "$FRONTEND_DIR/landing"
 VITE_DESKTOP_BUILD=true pnpm run build

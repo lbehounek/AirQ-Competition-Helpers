@@ -55,10 +55,13 @@ export function loadBridge(ipcRenderer, webUtils = {}) {
  *
  * `channels()` names everything the main process answers to.
  *
+ * `isPackaged: false` is a developer's run, `browser(url)` plays the system browser, and
+ * `canEncrypt: false` a system that cannot keep a secret.
+ *
  * `alreadyRunning` starts it as a second copy of the app. `emit(name)` fires an event of
  * `app`, and `calls` lists what was done to the app and its windows, in order.
  */
-export async function startMainProcess({ userData, resourcesPath, alreadyRunning = false }) {
+export async function startMainProcess({ userData, resourcesPath, alreadyRunning = false, isPackaged = true, browser = null, canEncrypt = true }) {
   const handlers = new Map();
   const appEvents = new Map();
   const external = [];
@@ -118,7 +121,7 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
 
   const electron = {
     app: {
-      isPackaged: true,
+      isPackaged,
       whenReady: () => Promise.resolve(),
       getPath: (name) => (name === 'userData' ? userData : path.join(userData, name)),
       getVersion: () => '0.0.0',
@@ -131,7 +134,18 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
     BrowserWindow,
     protocol: { registerSchemesAsPrivileged: () => {}, handle: (_scheme, handler) => { serve = handler; } },
     ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); } },
-    shell: { openExternal: async (url) => { external.push(url); } },
+    // `browser` plays the system browser for an address the app opens; without it the address is only noted.
+    shell: { openExternal: async (url) => { external.push(url); await browser?.(url); } },
+    // The encryption of the system: not readable as text, and tied to "this user".
+    safeStorage: {
+      isAsyncEncryptionAvailable: async () => canEncrypt,
+      encryptStringAsync: async (text) => Buffer.from(`locked:${Buffer.from(text).toString('hex')}`),
+      decryptStringAsync: async (bytes) => {
+        const [, hex] = /^locked:([0-9a-f]+)$/.exec(bytes.toString()) ?? [];
+        if (!hex) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptStringAsync.');
+        return { result: Buffer.from(hex, 'hex').toString(), shouldReEncrypt: false };
+      },
+    },
     globalShortcut: {},
     Menu: {
       buildFromTemplate: (template) => { menuTemplate = template; return template; },
@@ -181,6 +195,8 @@ export async function startMainProcess({ userData, resourcesPath, alreadyRunning
       return headers;
     },
     channels: () => [...handlers.keys()],
+    /** A handler as the main process registered it, to call it as somebody else than a page of the app. */
+    handler: (channel) => handlers.get(channel),
     bridge: () => {
       // The two things a page meets on the way: values arrive as copies, and an
       // error as a new one with a prefixed message.

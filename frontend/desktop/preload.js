@@ -134,6 +134,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     freeSpace: () => ipcRenderer.invoke('storage-free-space'),
   },
 
+  // Backup to Google Drive. No token ever comes through here: `request` hands one of
+  // the listed requests to the main process, which adds the token itself.
+  drive: {
+    state: () => ipcRenderer.invoke('drive-state'),
+    signIn: (remember, locale) => ipcRenderer.invoke('drive-sign-in', remember, locale),
+    cancelSignIn: () => ipcRenderer.invoke('drive-cancel-sign-in'),
+    signOut: () => ipcRenderer.invoke('drive-sign-out'),
+    disconnect: () => ipcRenderer.invoke('drive-disconnect'),
+    request: (request) => ipcRenderer.invoke('drive-request', request),
+    askForBackup: () => ipcRenderer.invoke('drive-ask-backup'),
+    takeBackupRequest: () => ipcRenderer.invoke('drive-take-backup-request'),
+  },
+
   // Save KML text via native save dialog. The renderer passes the directory
   // the source KML was imported from (see `getPathForFile`) so the export
   // dialog lands in the user's own project folder (feedback 2026-04-23).
