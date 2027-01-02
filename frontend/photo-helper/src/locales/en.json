@@ -38,7 +38,7 @@
     },
     "labels": {
       "title": "Labels",
-      "body": "Each cell is labelled (TP numbers / SP·FP) for the answer sheet. You can set the label position; numbering stays correct around \"no photo\" placeholders."
+      "body": "Each cell is labelled (TP numbers / {{sp}}·{{fp}}) for the answer sheet. You can set the label position; numbering stays correct around \"no photo\" placeholders."
     },
     "tray": {
       "title": "Unplaced photos",
@@ -146,7 +146,7 @@
     },
     "turningpoint": {
       "name": "Turning Point Photos",
-      "description": "Sequential turning point photos (SP, TP1-TPx, FP)"
+      "description": "Sequential turning point photos ({{sp}}, {{tp}}1-{{tp}}x, {{fp}})"
     }
   },
   "turningpoint": {
@@ -197,7 +197,7 @@
     "inTray": "{{count}} unplaced",
     "nothing": "No photo was added",
     "trayHint": "Unplaced photos are not printed. Drag them onto a cell to put them on the sheet.",
-    "lastIsFp": "The last photo on the sheet prints as FP. Check that it is the right one.",
+    "lastIsFp": "The last photo on the sheet prints as {{fp}}. Check that it is the right one.",
     "notAdded": "Not added: {{count}}",
     "more": "and {{count}} more",
     "heicHint": "To get a JPG, open the photo on a computer and save it as JPG. To make the iPhone take JPG photos, choose Settings › Camera › Formats › Most Compatible.",
@@ -396,13 +396,13 @@
     "placeUnlabelled": "{{sheet}}, photo {{position}}: {{name}}"
   },
   "turningWaiting": {
-    "message": "A turning-point sheet takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait among the unplaced photos and will not be printed. Labels follow the order, so the last photo on the sheet is printed as FP. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
+    "message": "A turning-point sheet takes at most {{limit}} photos. Photos from the map that did not fit: {{count}}. They wait among the unplaced photos and will not be printed. Labels follow the order, so the last photo on the sheet is printed as {{fp}}. Make room and drag them onto the sheet, or remove their turning-point mark on the map.",
     "title": "Photos from the map are missing on the sheet",
     "inCandidates": "Photos marked on the map as turning points are waiting among the unplaced photos. Number of photos: {{count}}.",
     "onTrackSheets": "Photos marked on the map as turning points are on the track sheets. Number of photos: {{count}}. Select them and send them to the turning-point sheets with the button.",
     "removed": "You removed some photos from a track sheet, and the map now marks them as turning points. Number of photos: {{count}}. Below the unplaced photos, click Return to unplaced photos and then drag them onto the turning-point sheet.",
     "unreadable": "The pictures of these turning points from the map could not be read, so they are neither on the sheet nor among the unplaced photos. The editor tries again at the next export. If that does not help, delete them on the map and add them again from the file:",
-    "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as FP.",
+    "consequence": "They will not be in the PDF. Labels follow the order, so the last photo on the sheet is printed as {{fp}}.",
     "titleUnmarked": "Photos on the sheet are not turning points on the map",
     "unmarked": "These photos are no longer marked as turning points on the map, but the PDF will label them as such:",
     "unmarkedHint": "If they do not belong on the sheet, return them to the unplaced photos."
@@ -419,7 +419,7 @@
   "mapChanges": {
     "title": "The photos on the sheets have changed to match the map",
     "hint": "Check the sheets. The PDF waits until you confirm the changes.",
-    "hintTurning": "Check the sheets, above all the order of the photos: the labels SP, TP and FP follow it. The PDF waits until you confirm the changes.",
+    "hintTurning": "Check the sheets, above all the order of the photos: the labels {{sp}}, {{tp}} and {{fp}} follow it. The PDF waits until you confirm the changes.",
     "added": "{{file}}: added, {{place}}",
     "moved": "{{file}}: moved, {{from}} → {{place}}",
     "takenOff": "{{file}}: taken off, {{from}}",
@@ -657,8 +657,14 @@
       "one": "{{first}} has {{count}} empty cell although {{second}} already has photos",
       "other": "{{first}} has {{count}} empty cells although {{second}} already has photos"
     },
-    "titles": "The title of a sheet still says TPX and will be printed like that",
-    "titleOf": "{{sheet}}: {{title}}"
+    "titles": "The title of a sheet still says {{placeholder}} and will be printed like that",
+    "titleOf": "{{sheet}}: {{title}}",
+    "uncircled": {
+      "one": "{{count}} track photo has no circle around the object",
+      "other": "{{count}} track photos have no circle around the object"
+    },
+    "uncircledHint": "On the sheets: {{photos}}. To add a circle, click the photo and use Add Circle.",
+    "uncircledArticle": "LAA ČR sporting rules, art. 2.8.7(a)"
   },
   "selection": {
     "start": "Select",

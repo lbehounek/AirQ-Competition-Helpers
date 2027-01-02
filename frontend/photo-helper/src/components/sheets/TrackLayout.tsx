@@ -1,12 +1,14 @@
 import { Box, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useI18n } from '../../contexts/I18nContext';
 import { useLayoutMode } from '../../contexts/LayoutModeContext';
+import { usePointWords } from '../../hooks/usePointWords';
 import type { OnPhotoFiles } from '../../hooks/usePhotoDropZone';
 import type { ApiPhoto, ApiPhotoSession } from '../../types/api';
 import { getGridCapacity } from '../../utils/getGridCapacity';
 import { gridShapeFor } from '../../utils/gridShapeFor';
 import type { SheetDrop } from '../../utils/sheetDrop';
 import type { SheetLabels } from '../../utils/sheetLabels';
+import { shownTitles } from '../../utils/shownTitles';
 import { EditableHeading } from '../EditableHeading';
 import { GridSizedDropZone } from '../GridSizedDropZone';
 import { PhotoGridApi } from '../PhotoGridApi';
@@ -41,6 +43,7 @@ interface TrackLayoutProps {
  */
 export function TrackLayout({ sets, handlers, onTitleChange, labels, isPrecision, loading, processing, error }: TrackLayoutProps) {
   const { t } = useI18n();
+  const { names } = usePointWords();
   const { layoutMode } = useLayoutMode();
   const theme = useTheme();
   const isLarge = useMediaQuery(theme.breakpoints.up('lg'));
@@ -49,9 +52,13 @@ export function TrackLayout({ sets, handlers, onTitleChange, labels, isPrecision
   const allEmpty = keys.every(key => sets[key].photos.length === 0);
   const sideBySide = keys.length > 1 && isLarge && (layoutMode === 'portrait' || allEmpty);
 
+  // An untouched default is shown in the words of the reader. Closing the field without a
+  // change stores nothing, so it stays a default.
+  const titles = shownTitles({ set1: sets.set1.title, set2: sets.set2.title }, names);
+
   /** One sheet, empty or not. */
   const sheet = (key: SetKey) => {
-    const { photos, title } = sets[key];
+    const { photos } = sets[key];
     const on = handlers[key];
     if (photos.length === 0) {
       return (
@@ -76,7 +83,7 @@ export function TrackLayout({ sets, handlers, onTitleChange, labels, isPrecision
     const grid = gridShapeFor(photos.length, layoutMode);
     return (
       <SheetCard heading={
-        <EditableHeading value={title} defaultValue={t(`sets.${key}`)} onChange={(next) => onTitleChange(key, next)} variant="h5" color="primary" />
+        <EditableHeading value={titles[key]} defaultValue={t(`sets.${key}`)} onChange={(next) => onTitleChange(key, next)} variant="h5" color="primary" />
       }>
         <PhotoGridApi
           photoSet={sets[key]}

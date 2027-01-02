@@ -3,6 +3,8 @@ import { competitionService } from '../services/competitionService';
 import { buildPdfSets } from './buildPdfSets';
 import type { LabelCheckInput } from './findLabelProblems';
 import { kindsIn, sessionShowing, type PdfContents } from './pdfContents';
+import { shownLabels, type PointWords } from './pointWords';
+import { shownTitles } from './shownTitles';
 import { generateJointPDF, generatePDF, type PdfPart, type PdfProgress } from './pdfGenerator';
 import { computeSheetLabels } from './sheetLabels';
 import { photoIdsMissingUrl } from './switchSessionMode';
@@ -12,6 +14,8 @@ export interface ExportSheetsOptions {
   isPrecision: boolean;
   /** What the labels of a session are computed from; the same rule as on screen. */
   labelsInputOf: (session: ApiPhotoSession) => LabelCheckInput;
+  /** What the points are called on paper; the same as on screen. */
+  words: PointWords;
   aspectRatio: number;
   layoutMode: 'landscape' | 'portrait';
   t: (key: string) => string;
@@ -27,13 +31,18 @@ export interface ExportSheetsOptions {
  */
 export async function exportSheets(
   session: ApiPhotoSession, contents: PdfContents,
-  { competitionId, isPrecision, labelsInputOf, aspectRatio, layoutMode, t, onProgress }: ExportSheetsOptions,
+  { competitionId, isPrecision, labelsInputOf, words, aspectRatio, layoutMode, t, onProgress }: ExportSheetsOptions,
 ): Promise<string | null> {
   /** The sheets of one kind with the labels that are printed. */
   const partOf = (kind: ApiPhotoSession['mode'], urls?: ReadonlyMap<string, string>): PdfPart => {
     const shown = sessionShowing(session, kind, isPrecision, urls);
+    const { set1, set2 } = shown.sets;
+    const titles = shownTitles({ set1: set1.title, set2: set2.title }, words.names);
     const { set1WithLabels, set2WithLabels } = buildPdfSets({
-      isPrecision, set1: shown.sets.set1, set2: shown.sets.set2, labels: computeSheetLabels(labelsInputOf(shown)),
+      isPrecision,
+      set1: { ...set1, title: titles.set1 },
+      set2: { ...set2, title: titles.set2 },
+      labels: shownLabels(computeSheetLabels(labelsInputOf(shown)), words),
     });
     return { mode: kind, set1: set1WithLabels, set2: set2WithLabels, onScreen: kind === session.mode };
   };

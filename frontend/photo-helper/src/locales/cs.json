@@ -38,7 +38,7 @@
     },
     "labels": {
       "title": "Štítky",
-      "body": "Každé políčko je označené (čísla OB / SP·FP) pro odpovědní list. Můžete nastavit polohu štítku; číslování zůstává správné i kolem zástupných míst „bez fotky“."
+      "body": "Každé políčko je označené (čísla OB / {{sp}}·{{fp}}) pro odpovědní list. Můžete nastavit polohu štítku; číslování zůstává správné i kolem zástupných míst „bez fotky“."
     },
     "tray": {
       "title": "Nezařazené fotky",
@@ -147,7 +147,7 @@
     },
     "turningpoint": {
       "name": "Fotky otočných bodů",
-      "description": "Sekvenční fotky otočných bodů (SP, TP1-TPx, FP)"
+      "description": "Sekvenční fotky otočných bodů ({{sp}}, {{tp}}1-{{tp}}x, {{fp}})"
     }
   },
   "turningpoint": {
@@ -199,7 +199,7 @@
     "inTray": "{{count}} mezi nezařazenými",
     "nothing": "Žádná fotka nebyla přidána",
     "trayHint": "Nezařazené fotky se netisknou. Na list je dostanete přetažením do políčka.",
-    "lastIsFp": "Poslední fotka na listu se tiskne jako FP. Zkontrolujte, zda je to ta správná.",
+    "lastIsFp": "Poslední fotka na listu se tiskne jako {{fp}}. Zkontrolujte, zda je to ta správná.",
     "notAdded": "Nepřidáno: {{count}}",
     "more": "a další ({{count}})",
     "heicHint": "JPG získáte tak, že fotku otevřete v počítači a uložíte jako JPG. Aby iPhone fotil rovnou do JPG, zvolte v něm Nastavení › Fotoaparát › Formáty › Nejkompatibilnější.",
@@ -409,13 +409,13 @@
     "placeUnlabelled": "{{sheet}}, {{position}}. fotka: {{name}}"
   },
   "turningWaiting": {
-    "message": "Na list otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají mezi nezařazenými a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
+    "message": "Na list otočných bodů se vejde nejvýše {{limit}} fotek. Z mapy se jich nevešlo: {{count}}. Čekají mezi nezařazenými a nevytisknou se. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako {{fp}}. Uvolněte místo a přetáhněte je na list, nebo jim na mapě zrušte označení otočného bodu.",
     "title": "Na listu chybí fotky z mapy",
     "inCandidates": "Mezi nezařazenými čekají fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}.",
     "onTrackSheets": "Na traťových listech leží fotky, které jsou na mapě označené jako otočné body. Počet: {{count}}. Vyberte je a pošlete je tlačítkem na listy otočných bodů.",
     "removed": "Některé fotky jste odebrali z traťového listu a na mapě jsou teď označené jako otočné body. Počet: {{count}}. Pod nezařazenými fotkami klikněte na Vrátit mezi nezařazené a pak je přetáhněte na list otočných bodů.",
     "unreadable": "Obrázek těchto otočných bodů z mapy se nepodařilo přečíst, proto nejsou na listu ani mezi nezařazenými. Editor to při dalším exportu zkusí znovu. Pokud to nepomůže, na mapě je smažte a přidejte znovu ze souboru:",
-    "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako FP.",
+    "consequence": "V PDF nebudou. Popisky jdou podle pořadí, proto se poslední fotka na listu vytiskne jako {{fp}}.",
     "titleUnmarked": "Na listu jsou fotky, které na mapě nejsou otočné body",
     "unmarked": "Tyto fotky už na mapě nejsou označené jako otočné body, ale v PDF budou mít jejich popisky:",
     "unmarkedHint": "Pokud na list nepatří, vraťte je mezi nezařazené."
@@ -432,7 +432,7 @@
   "mapChanges": {
     "title": "Fotky na listech se změnily podle mapy",
     "hint": "Zkontrolujte listy. PDF počká, dokud změny nepotvrdíte.",
-    "hintTurning": "Zkontrolujte listy, hlavně pořadí fotek: popisky SP, TP a FP jdou podle něj. PDF počká, dokud změny nepotvrdíte.",
+    "hintTurning": "Zkontrolujte listy, hlavně pořadí fotek: popisky {{sp}}, {{tp}} a {{fp}} jdou podle něj. PDF počká, dokud změny nepotvrdíte.",
     "added": "{{file}}: přibyla, {{place}}",
     "moved": "{{file}}: přesunuta, {{from}} → {{place}}",
     "takenOff": "{{file}}: odebrána, {{from}}",
@@ -688,8 +688,15 @@
       "few": "{{first}} má {{count}} prázdná místa, i když {{second}} už má fotky",
       "other": "{{first}} má {{count}} prázdných míst, i když {{second}} už má fotky"
     },
-    "titles": "V názvu listu zůstalo TPX, tak se i vytiskne",
-    "titleOf": "{{sheet}}: {{title}}"
+    "titles": "V názvu listu zůstalo {{placeholder}}, tak se i vytiskne",
+    "titleOf": "{{sheet}}: {{title}}",
+    "uncircled": {
+      "one": "{{count}} traťová fotka nemá objekt vyznačený kroužkem",
+      "few": "{{count}} traťové fotky nemají objekt vyznačený kroužkem",
+      "other": "{{count}} traťových fotek nemá objekt vyznačený kroužkem"
+    },
+    "uncircledHint": "Na listech: {{photos}}. Kroužek doplníte kliknutím na fotku a tlačítkem Přidat kruh.",
+    "uncircledArticle": "Sportovní řád LAA ČR, čl. 2.8.7(a)"
   },
   "selection": {
     "start": "Vybrat",

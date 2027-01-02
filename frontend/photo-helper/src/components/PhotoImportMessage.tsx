@@ -1,5 +1,6 @@
 import { Alert, AlertTitle, Box, Snackbar, Typography } from '@mui/material';
 import { useI18n } from '../contexts/I18nContext';
+import { usePointWords } from '../hooks/usePointWords';
 import { groupNotAdded, type ImportReport } from '../photoImport/importReport';
 
 interface PhotoImportMessageProps {
@@ -16,6 +17,7 @@ interface PhotoImportMessageProps {
  */
 export function PhotoImportMessage({ report, turningPoint, onClose }: PhotoImportMessageProps) {
   const { t } = useI18n();
+  const { names } = usePointWords();
   const { onSheet, inTray } = report;
   const notAdded = groupNotAdded(report);
   const refusedCount = notAdded.reduce((sum, group) => sum + group.count, 0);
@@ -40,7 +42,7 @@ export function PhotoImportMessage({ report, turningPoint, onClose }: PhotoImpor
         <AlertTitle>{places || t('importResult.nothing')}</AlertTitle>
         {inTray > 0 && <Typography variant="body2">{t('importResult.trayHint')}</Typography>}
         {turningPoint && onSheet > 0 && inTray > 0 && (
-          <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 600 }}>{t('importResult.lastIsFp')}</Typography>
+          <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 600 }}>{t('importResult.lastIsFp', names)}</Typography>
         )}
         {refusedCount > 0 && (
           <Box sx={{ mt: 1 }}>

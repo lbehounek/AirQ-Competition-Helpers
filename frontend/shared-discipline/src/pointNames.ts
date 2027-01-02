@@ -9,6 +9,12 @@ import type { Discipline } from './index';
 /** Whether Czech ultralight screens and prints use the words of the rules. The owner may decide otherwise. */
 const USES_LAA_WORDS = true;
 
+/**
+ * Whether the discipline flies by the rules of LAA ČR. Then people may write VBT, OB 4 and KBT
+ * themselves, in any language of the app, and the advice of these rules applies.
+ */
+export const followsLaaRules = (discipline: Discipline): boolean => discipline === 'ul';
+
 const LAA_ENDS: Readonly<Record<string, string>> = { SP: 'VBT', FP: 'KBT' };
 const STORED_ENDS: Readonly<Record<string, string>> = { VBT: 'SP', KBT: 'FP' };
 

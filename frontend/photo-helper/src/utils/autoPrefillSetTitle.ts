@@ -27,6 +27,8 @@
  * once and the three call sites stay in lockstep.
  */
 
+import { DEFAULT_TRACK_SET2_TITLE_RALLY, type TrackSetTitles } from './defaultTrackSetTitles';
+
 /**
  * Match `SP - TP<N>` and capture the TP number, or null if no match.
  * Used by track-mode set1 edits to derive set2.
@@ -72,4 +74,36 @@ export function deriveSet2FromSet1(set1Title: string): string | null {
 export function deriveSet1FromSet2(set2Title: string): string | null {
   const num = matchTpFpTitle(set2Title);
   return num !== null ? `SP - TP${num}` : null;
+}
+
+/** `SP - TP3` or `VBT - OB 3`, each part in either wording: an ultralight title may use both. */
+const LAA_SET1_TITLE = /^\s*(SP|VBT)\s*-\s*((?:TP|OB)\s?\d+)\s*$/i;
+
+/**
+ * The second title for a first one typed in the ultralight discipline, in the words it was
+ * typed in, whatever the language of the page: `VBT - OB 3` gives `OB 3 - KBT` and `SP - TP3`
+ * gives `TP3 - FP`. Null when it names no point, as with `deriveSet2FromSet1`.
+ */
+export function deriveLaaSet2FromSet1(set1Title: string): string | null {
+  const [, start, point] = LAA_SET1_TITLE.exec(set1Title) ?? [];
+  return start && point ? `${point.toUpperCase()} - ${start.toUpperCase() === 'VBT' ? 'KBT' : 'FP'}` : null;
+}
+
+/** Whether nobody typed the second title: it is the default, empty, or follows from the first one. */
+const isAutomatic = ({ set1, set2 }: TrackSetTitles): boolean =>
+  set2 === '' || set2 === DEFAULT_TRACK_SET2_TITLE_RALLY || set2 === deriveLaaSet2FromSet1(set1);
+
+/**
+ * What to store when the user types a title of a track sheet: that title, and after the first
+ * one also the second when it follows from it. `titles` are the stored ones before the edit.
+ *
+ * By the rules of LAA (`laaRules`) a second title the user typed himself is never rewritten.
+ * Rally replaces it, as it always has.
+ */
+export function titlesAfterEdit(
+  titles: TrackSetTitles, setKey: keyof TrackSetTitles, title: string, laaRules = false,
+): Partial<TrackSetTitles> {
+  if (setKey === 'set2') return { set2: title };
+  const derived = !laaRules ? deriveSet2FromSet1(title) : isAutomatic(titles) ? deriveLaaSet2FromSet1(title) : null;
+  return { set1: title, ...(derived !== null && { set2: derived }) };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkBeforePdf, checkPart, isOnlyToCorrect, keysOfCheck, needsAnswer, placeToFix, stillAgreed, trayOf, whereToFix } from '../utils/checkBeforePdf';
+import { checkBeforePdf, checkPart, isOnlyToCorrect, keysOfCheck, needsAnswer, placeholdersIn, placeToFix, stillAgreed, trayOf, whereToFix } from '../utils/checkBeforePdf';
 import type { ApiPhoto, ApiPhotoSession } from '../types/api';
 
 // The rules of the one question before the PDF; how it looks is in editorDialogAndPdf.test.tsx.
@@ -21,7 +21,7 @@ const check = (s: ApiPhotoSession, isPrecision = false) =>
 describe('checkBeforePdf', () => {
   it('finds nothing on finished sheets', () => {
     const s = session(photos('a', 9), photos('b', 3));
-    expect(check(s)).toEqual({ turning: null, track: null, labels: null, tray: [], freeCells: null, titles: [] });
+    expect(check(s)).toEqual({ turning: null, track: null, labels: null, tray: [], freeCells: null, titles: [], uncircled: [] });
     expect(needsAnswer(keysOfCheck(check(s), s), new Set())).toBe(false);
   });
 
@@ -86,5 +86,44 @@ describe('checkBeforePdf', () => {
     expect(lead(true, false, 'turningpoint')).toEqual({ kind: 'track', place: 'sheets' });
     expect(lead(true, true, 'turningpoint')).toEqual({ kind: 'turningpoint', place: 'sheets' });
     expect(lead(false, false, 'turningpoint', left)).toEqual({ kind: 'turningpoint', place: 'tray' });
+  });
+
+  describe('by the rules of LAA', () => {
+    const circled = (id: string, visible = true) =>
+      photo(id, { canvasState: { circle: { x: 1, y: 1, radius: 1, color: 'red', visible } } as ApiPhoto['canvasState'] });
+    /** The check of a track (or turning-point) PDF with numbers. */
+    const laa = (s: ApiPhotoSession, laaRules = true) =>
+      checkBeforePdf(s, false, { mode: s.mode, isPrecision: false, ...s.sets, chosen: 'numbers', onMap: 'numbers' }, laaRules);
+    const sheets = session([circled('a'), photo('b'), circled('hidden', false)], [circled('c'), photo('d')]);
+
+    it('names track photos without a visible circle by what is printed on them', () => {
+      expect(laa(sheets).uncircled.map(({ photo: { id }, label }) => [id, label])).toEqual([['b', '2'], ['hidden', '3'], ['d', '5']]);
+    });
+
+    it('does not ask for circles on turning points, and never in other disciplines', () => {
+      expect(laa({ ...sheets, mode: 'turningpoint' }).uncircled).toEqual([]);
+      expect(laa(sheets, false).uncircled).toEqual([]);
+      expect(check(sheets, true).uncircled).toEqual([]);
+    });
+
+    it('only advises: agreed to once, it asks again about another photo and leads to the sheets', () => {
+      const keys = keysOfCheck(laa(sheets), sheets);
+      expect(keys.warnings).toEqual([]);
+      const agreed = new Set(keys.notes);
+      expect(needsAnswer(keys, agreed)).toBe(false);
+      const more = session([...sheets.sets.set1.photos, photo('new')], sheets.sets.set2.photos);
+      expect(needsAnswer(keysOfCheck(laa(more), more), agreed)).toBe(true);
+      const one = laa(session([photo('b')], []));
+      expect([placeToFix(one), isOnlyToCorrect(one)]).toEqual(['sheets', true]);
+    });
+
+    it('asks about OBX as well as TPX in a title, other disciplines about TPX only', () => {
+      const titled = (title: string) => session([circled('a')], [], [], [title, '']);
+      const asked = (laaRules: boolean) => ['VBT - OBX', 'SP - TPX', 'VBT - OB3'].map(title => laa(titled(title), laaRules).titles.length);
+      expect(asked(true)).toEqual([1, 1, 0]);
+      expect(asked(false)).toEqual([0, 1, 0]);
+      expect(placeholdersIn(['SP - tpx', 'TPX - FP'])).toBe('TPX');
+      expect(placeholdersIn(['VBT - OBX', 'TPX - FP'])).toBe('OBX, TPX');
+    });
   });
 });

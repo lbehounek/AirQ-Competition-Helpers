@@ -34,7 +34,7 @@ import { countBucket, saveFailureReporter, track, type TourStart, type UsageEven
 import { reportLeaveChoice, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
-import { getLabelingMode, traitsOf } from '@airq/shared-discipline';
+import { followsLaaRules, getLabelingMode, traitsOf } from '@airq/shared-discipline';
 import { PhotoEditorModalBody } from './components/PhotoEditorModalBody';
 import { EditorToolbar } from './components/toolbar/EditorToolbar';
 import { EmptyEditorStart } from './components/sheets/EmptyEditorStart';
@@ -65,7 +65,7 @@ import { computeSheetLabels, isMapPhoto } from './utils/sheetLabels';
 import type { LabelCheckInput } from './utils/findLabelProblems';
 import { checkPart, needsAnswer, whereToFix, type PdfCheckPart } from './utils/checkBeforePdf';
 import { pickEffectiveLayout } from './utils/pickEffectiveLayout';
-import { deriveSet2FromSet1 } from './utils/autoPrefillSetTitle';
+import { titlesAfterEdit } from './utils/autoPrefillSetTitle';
 import { findOverfilledSets } from './utils/findOverfilledSets';
 import { describeFailedPhotos, failedPhotoIds } from './utils/failedPhotos';
 import { shortFileList } from './utils/shortFileList';
@@ -85,6 +85,7 @@ import type { SheetDrop } from './utils/sheetDrop';
 import { SelectionContext } from './contexts/SelectionContext';
 import { usePhotoSelection } from './hooks/usePhotoSelection';
 import { usePlacement } from './hooks/usePlacement';
+import { usePointWords } from './hooks/usePointWords';
 import { RefusalMessage } from './components/RefusalMessage';
 import { SelectionBar } from './components/SelectionBar';
 import { goToPlacement } from './utils/goToPlacement';
@@ -112,6 +113,7 @@ function AppApi() {
   const discipline: Discipline = useMemo(() => resolveDiscipline(window.location.search), []);
   // Every use of it is about the one sheet that precision has.
   const isPrecision = traitsOf(discipline).sheets === 1;
+  const laaRules = followsLaaRules(discipline);
 
   // No `as any`: that cast let `UseCompetitionSystemResult` drift five members
   // out of date and hid the fact that `resetSession` was never returned at all.
@@ -167,6 +169,7 @@ function AppApi() {
   // i18n — declared near the top: a callback below that lists `t` in its deps
   // array would hit the temporal dead zone and crash on render if `t` came later.
   const { t, locale, setLocale } = useI18n();
+  const words = usePointWords();
   const handleLocaleChange = useCallback((next: ShellLocale) => {
     setLocale(next);
     track('language_changed', { language: next });
@@ -182,6 +185,8 @@ function AppApi() {
   tRef.current = t;
   const localeRef = useRef(locale);
   localeRef.current = locale;
+  const namesRef = useRef(words.names);
+  namesRef.current = words.names;
   // The "answer sheets" step differs by discipline (rally: Set 1/Set 2;
   // precision: a single sheet). `discipline` is parsed once at mount (above),
   // so a ref keeps the once-on-mount effect stable.
@@ -197,6 +202,7 @@ function AppApi() {
   const tourOpts = () => ({
     isEmpty: !hasPhotosRef.current,
     isPrecision: isPrecisionRef.current,
+    names: namesRef.current,
     locale: localeRef.current,
     openEditor: () => openEditorForTourRef.current(),
     closeEditor: () => closeEditorForTourRef.current(),
@@ -489,8 +495,8 @@ function AppApi() {
   // For both kinds of sheets, because one PDF can have both.
   const pdfChecksOf = useCallback((of: ApiPhotoSession): PdfCheckPart[] => kindsIn('all').map(kind => {
     const shown = sessionShowing(of, kind, isPrecision);
-    return checkPart(shown, isPrecision, labelsInputOf(shown));
-  }), [isPrecision, labelsInputOf]);
+    return checkPart(shown, isPrecision, labelsInputOf(shown), laaRules);
+  }), [isPrecision, labelsInputOf, laaRules]);
   const pdfChecks = useMemo(() => (session ? pdfChecksOf(session) : []), [session, pdfChecksOf]);
   /** The PDF the question is about, null when nothing is asked. */
   const [askingBeforePdf, setAskingBeforePdf] = useState<PdfContents | null>(null);
@@ -700,7 +706,7 @@ function AppApi() {
   const modalIndex = selectedPhoto ? modalPhotoList.findIndex((p: ApiPhoto) => p.id === selectedPhoto.photo.id) : -1;
   // A tray photo is not printed, so it has no label.
   const selectedLabel = selectedPhoto && selectedPhoto.setKey !== 'candidates'
-    ? sheetLabels?.[selectedPhoto.setKey][modalIndex] ?? ''
+    ? words.shown(sheetLabels?.[selectedPhoto.setKey][modalIndex] ?? '')
     : '';
   const canPrev = modalIndex > 0;
   const canNext = modalIndex >= 0 && modalIndex < modalPhotoList.length - 1;
@@ -853,10 +859,11 @@ function AppApi() {
   // title matching `SP - TP<N>` (e.g. `SP - TP3`), set2 is derived as
   // `TP<N> - FP` so the print header stays coherent without a separate
   // edit. The placeholder `SP - TPX` does NOT trigger derivation — see
-  // `deriveSet2FromSet1` for the contract.
+  // `titlesAfterEdit` for the contract.
   const handleTitleChange = (setKey: 'set1' | 'set2', title: string) => {
-    const derivedSet2 = setKey === 'set1' ? deriveSet2FromSet1(title) : null;
-    void updateSetTitles({ [setKey]: title, ...(derivedSet2 !== null && { set2: derivedSet2 }) });
+    if (!session) return;
+    const { set1, set2 } = session.sets;
+    void updateSetTitles(titlesAfterEdit({ set1: set1.title, set2: set2.title }, setKey, title, laaRules));
   };
 
   /**
@@ -996,7 +1003,7 @@ function AppApi() {
       // (feedback 2026-04-26 #5).
       const effectiveLayout = pickEffectiveLayout(layoutMode, session.layoutMode);
       const name = await exportSheets(session, contents, {
-        competitionId: currentCompetition?.id, isPrecision, labelsInputOf,
+        competitionId: currentCompetition?.id, isPrecision, labelsInputOf, words,
         aspectRatio: currentRatio.ratio, layoutMode: effectiveLayout, t, onProgress: setPdfProgress,
       });
       report.finished();
@@ -1219,7 +1226,7 @@ function AppApi() {
               </IconButton>
             }
           >
-            {t('turningWaiting.message', { count: waitingTurning.ids.length, limit: waitingTurning.limit })}
+            {t('turningWaiting.message', { count: waitingTurning.ids.length, limit: waitingTurning.limit, ...words.names })}
           </Alert>
         )}
 

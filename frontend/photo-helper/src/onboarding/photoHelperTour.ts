@@ -4,6 +4,7 @@
 // steps for the sets / editing / tray which depend on the user's data — so the
 // tour works on a brand-new empty session. See mapCorridorsTour.ts.
 
+import type { PointNames } from '../utils/pointWords';
 import { tourProgressText, type ShellLocale } from '@airq/shared-shell/texts';
 import { reportTour, type TourStart } from '@airq/shared-usage';
 import type { Config, Driver, DriveStep } from 'driver.js';
@@ -16,15 +17,18 @@ export const ONBOARDING_KEY = 'airq.photoHelper.onboarding.v1';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
+/** What the points are called where nobody says otherwise, see `pointWordsOf`. */
+const STORED_NAMES: PointNames = { sp: 'SP', tp: 'TP', fp: 'FP' };
+
 /**
  * Build the ordered tour steps from the i18n translator. The "answer sheets"
  * step is discipline-aware: rally has two sheets (Set 1 / Set 2), precision has
  * a single sheet — so the editor's tour must not promise two sets in precision.
  * Pure + exported so the step set is unit-testable without a DOM.
  */
-export function buildTourSteps(t: T, isPrecision = false): DriveStep[] {
+export function buildTourSteps(t: T, isPrecision = false, names: PointNames = STORED_NAMES): DriveStep[] {
   const centered = (key: string): DriveStep => ({
-    popover: { title: t(`tour.${key}.title`), description: t(`tour.${key}.body`) },
+    popover: { title: t(`tour.${key}.title`), description: t(`tour.${key}.body`, names) },
   });
   return [
     // Basics first (most important), then the detailed editor features.
@@ -193,6 +197,8 @@ export interface PhotoHelperTourOpts {
   /** No photo anywhere: the short tour. */
   isEmpty?: boolean;
   isPrecision?: boolean;
+  /** What points are called in this competition; SP, TP and FP by default. */
+  names?: PointNames;
   /** What started it: the offer on the first visit, or the Help button (default). */
   start?: TourStart;
   /** Language of the "3 of 11" counter; the other texts come through `t`. */
@@ -220,8 +226,8 @@ export function runPhotoHelperTour(
 ): Driver {
   // Back-compat: a bare boolean was the old `isPrecision` arg.
   const o: PhotoHelperTourOpts = typeof opts === 'boolean' ? { isPrecision: opts } : opts;
-  const { isPrecision = false, isEmpty = false, start = 'manual', locale = 'cz', openEditor, closeEditor } = o;
-  const steps = isEmpty ? buildEmptyTourSteps(t) : buildTourSteps(t, isPrecision);
+  const { isPrecision = false, names, isEmpty = false, start = 'manual', locale = 'cz', openEditor, closeEditor } = o;
+  const steps = isEmpty ? buildEmptyTourSteps(t) : buildTourSteps(t, isPrecision, names);
   const report = reportTour('main', start, steps.length);
   const photoIdx = steps.findIndex((s) => s.element === '[data-tour="editor-photo"]');
   const controlsIdx = steps.findIndex((s) => s.element === '[data-tour="editor"]');

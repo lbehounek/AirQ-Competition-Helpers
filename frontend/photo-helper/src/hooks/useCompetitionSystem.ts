@@ -21,7 +21,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { getGridCapacity } from '../utils/getGridCapacity';
 import { defaultCompetition } from '../utils/competitionToOpen';
-import { traitsOf, type Discipline } from '@airq/shared-discipline';
+import { followsLaaRules, traitsOf, type Discipline } from '@airq/shared-discipline';
 import { resolveDiscipline } from '../utils/parseDiscipline';
 import { readPersistedDiscipline } from '../utils/resolveBootDiscipline';
 import { isPhotoReferencedInSession } from '../utils/sessionRefs';
@@ -71,7 +71,7 @@ import { migrateLegacyPrecisionTitles } from '../utils/migrateLegacyPrecisionTit
 import { returnSet2ToTray } from '../utils/returnSet2ToTray';
 import { collectOrphanedBlobUrls, photoIdsMissingUrl, switchSessionMode } from '../utils/switchSessionMode';
 import { samePhotoIds } from '../utils/samePhotoIds';
-import { deriveSet2FromSet1 } from '../utils/autoPrefillSetTitle';
+import { titlesAfterEdit } from '../utils/autoPrefillSetTitle';
 
 /**
  * Slot-occupancy summary for the header / progress UI.
@@ -492,7 +492,10 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // below PERSISTS track-set titles based on it, so a wrong default corrupts
   // the competition rather than just mislabelling it. That is why the fallback
   // is resolved before React mounts (see utils/resolveBootDiscipline).
-  const isPrecisionDiscipline = hasOneSheet(resolveDiscipline(typeof window !== 'undefined' ? window.location.search : ''));
+  const discipline = resolveDiscipline(typeof window !== 'undefined' ? window.location.search : '');
+  const isPrecisionDiscipline = hasOneSheet(discipline);
+  /** Whether names and titles may use the words of the LAA rules: VBT, OB 1, KBT. */
+  const laaRules = followsLaaRules(discipline);
 
   // Kept with its competition, so the message never shows over another one.
   const [returnedPhotos, setReturnedPhotos] = useState<{ competitionId: string; count: number } | null>(null);
@@ -1220,12 +1223,12 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     // The change is on screen at once and its message needs the counts then, not after the
     // save, which reports a failure itself.
     void updateCurrentCompetition(session => {
-      const { session: next, ...counts } = placeAllFromTray(session, times, isPrecisionDiscipline, mode);
+      const { session: next, ...counts } = placeAllFromTray(session, times, isPrecisionDiscipline, mode, laaRules);
       result = counts;
       return next;
     }, { step: () => ({ kind: 'placeAll', count: result.placed, mode }) });
     return result;
-  }, [updateCurrentCompetition, isPrecisionDiscipline]);
+  }, [updateCurrentCompetition, isPrecisionDiscipline, laaRules]);
 
   // Insert a "no photo" placeholder at a slot (turning-point only). Holds the
   // position so SP/TP/FP numbering stays correct. The pure helper splices +
@@ -1396,20 +1399,17 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
 
   const updateSetTitle = useCallback(async (setKey: 'set1' | 'set2', title: string) => {
     await updateCurrentCompetition(session => {
-      const updatedSets = {
-        ...session.sets,
-        [setKey]: { ...session.sets[setKey], title }
-      };
-
+      const { set1, set2 } = session.sets;
       // Auto-update Set 2 title when Set 1 matches the `SP - TP<N>` pattern
-      // (track mode only). See `deriveSet2FromSet1` for the regex and the
+      // (track mode only). See `titlesAfterEdit` for the rule and the
       // `SP - TPX` placeholder exclusion.
-      if (session.mode === 'track' && setKey === 'set1') {
-        const derivedSet2 = deriveSet2FromSet1(title);
-        if (derivedSet2 !== null) {
-          updatedSets.set2 = { ...updatedSets.set2, title: derivedSet2 };
-        }
-      }
+      const titles = session.mode === 'track'
+        ? titlesAfterEdit({ set1: set1.title, set2: set2.title }, setKey, title, laaRules)
+        : { [setKey]: title };
+      const updatedSets = {
+        set1: { ...set1, title: titles.set1 ?? set1.title },
+        set2: { ...set2, title: titles.set2 ?? set2.title },
+      };
 
       return {
         ...session,
@@ -1418,7 +1418,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
         sets: updatedSets
       };
     }, { step: { kind: 'title' } });
-  }, [updateCurrentCompetition]);
+  }, [updateCurrentCompetition, laaRules]);
 
   const updateSetTitles = useCallback(async (titles: { set1?: string; set2?: string }) => {
     await updateCurrentCompetition(session => ({

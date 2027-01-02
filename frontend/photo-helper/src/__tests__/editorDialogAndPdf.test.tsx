@@ -242,7 +242,7 @@ describe('4. one question before the PDF, one message after it (2026-12-31)', ()
     const dialog = await pdfQuestion(
       'Mezi nezařazenými zůstaly 2 fotky, v PDF nebudou', 't0.jpg', 't1.jpg',
       'List 1 má 4 prázdná místa, i když List 2 už má fotky',
-      cs.pdfCheck.titles, 'List 1: SP - TPX', 'List 2: TPX - FP',
+      'V názvu listu zůstalo TPX, tak se i vytiskne', 'List 1: SP - TPX', 'List 2: TPX - FP',
     );
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(generatePDF).not.toHaveBeenCalled();
