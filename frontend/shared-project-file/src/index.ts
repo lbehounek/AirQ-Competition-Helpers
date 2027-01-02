@@ -25,6 +25,7 @@ export {
   type CheckProjectResult,
 } from './checkProject';
 export { openProject, type OpenProjectOptions, type OpenProjectResult } from './openProject';
+export { foundCompetition, type MapWithoutCompetition } from './foundCompetition';
 export { cleanUpInterruptedOpenings, type CleanUpOptions } from './interrupted';
 export { PART_BYTES, remoteBytes, type ByteSource, type ReadPart } from './bytes';
 export { pickOnWindows, writeInBrowser, writeOnWindows, type PickedFile, type WriteOptions, type WriteResult } from './outside';
