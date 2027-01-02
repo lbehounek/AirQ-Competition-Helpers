@@ -165,6 +165,7 @@ test('a course made of one variant is never written over the one looked at meanw
   await expect(chip(page)).toHaveAccessibleName(/^B: /)
   await button(page, 'Zavřít').click()
   await button(page.getByTestId('course-draft'), 'Zahodit').click()
+  await button(page.getByRole('dialog', { name: 'Zahodit rozkreslenou trať?' }), 'Zahodit').click()
   await expect(page.getByTestId('course-draft')).toHaveCount(0)
   // The same after a reload, when nothing is left in memory.
   for (const isReloaded of [false, true]) {

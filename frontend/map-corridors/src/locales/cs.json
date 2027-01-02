@@ -569,6 +569,7 @@
   },
   "founding": {
     "notice": "Tato mapa nepatří k žádné soutěži. Trať je jen na této adrese v tomto prohlížeči.",
+    "noticeShort": "Bez soutěže, jen v\u00a0tomto prohlížeči.",
     "button": "Založit soutěž",
     "working": "Zakládám…",
     "name": "Nová soutěž",

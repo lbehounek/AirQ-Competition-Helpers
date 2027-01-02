@@ -553,6 +553,7 @@
   },
   "founding": {
     "notice": "This map belongs to no competition. Its course is only at this address in this browser.",
+    "noticeShort": "No competition, only in this browser.",
     "button": "Create a competition",
     "working": "Creating it…",
     "name": "New competition",

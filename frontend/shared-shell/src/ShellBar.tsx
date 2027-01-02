@@ -52,7 +52,7 @@ const PHONE = '@media (max-width: 719.95px)';
 /** A phone held upright. */
 const UPRIGHT_PHONE = '@media (max-width: 559.95px)';
 /** Here the row with the tools has no room for a longer status. */
-const SMALL_PHONE = '@media (max-width: 439.95px)';
+const SMALL_PHONE = '@media (max-width: 374.95px)';
 /** Below this width texts that only repeat an icon are left out. */
 const NARROW = '@media (max-width: 959.95px)';
 /** Shared by the language, help and menu buttons. 40 px is a comfortable tap target. */
