@@ -4,6 +4,10 @@ export type {
   CompetitionsBridge,
   ConfigRecovery,
   CreatedCompetition,
+  DriveBridge,
+  DriveGateAnswer,
+  DriveGateRequest,
+  DriveSignInAnswer,
   ElectronBridge,
   PickedDirectory,
   ProjectFileBridge,
@@ -13,4 +17,4 @@ export type {
   ToolName,
   WrittenPart,
 } from './bridge';
-export { downloadBlob, goToStart, isWindowsApp, openTool } from './platform';
+export { downloadBlob, askForBackup, goToStart, offersDriveBackup, takeBackupRequest, isWindowsApp, openTool } from './platform';

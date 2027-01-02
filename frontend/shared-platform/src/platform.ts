@@ -69,3 +69,46 @@ export function downloadBlob(blob: Blob, fileName: string, startsWithinMs = DOWN
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), startsWithinMs);
 }
+
+/** Where the wish "open the backup on the start page" waits while one page is replaced by the other. */
+const BACKUP_ASKED = 'airq.backup-asked';
+/** Longer than any save before leaving; shorter than a visit the user has forgotten about. */
+const BACKUP_ASKED_FOR_MS = 2 * 60 * 1000;
+
+/**
+ * Whether this build offers the backup to Google Drive. Decided when the app is built
+ * (scripts/build-web.sh, the Windows build), because the map and the editor only show a
+ * menu item for it and know nothing about Google themselves.
+ */
+export function offersDriveBackup(
+  env: Record<string, unknown> | undefined = (import.meta as { env?: Record<string, unknown> }).env,
+): boolean {
+  return env?.VITE_DRIVE_BACKUP === '1';
+}
+
+/**
+ * Call before leaving for the start page: it then opens the backup of the open
+ * competition at once. Kept in the tab (on the web) or in the main process (Windows,
+ * where every page has a store of its own), and never in the address, which must not
+ * say anything about a competition. Does nothing where it cannot be kept.
+ */
+export async function askForBackup(now: number = Date.now()): Promise<void> {
+  try {
+    if (window.electronAPI) await window.electronAPI.drive.askForBackup();
+    else window.sessionStorage.setItem(BACKUP_ASKED, String(now));
+  } catch {
+    // The user lands on the start page, where the button is one click away.
+  }
+}
+
+/** Whether a page has just asked for the backup; asking once forgets it. Never rejects. */
+export async function takeBackupRequest(now: number = Date.now()): Promise<boolean> {
+  try {
+    if (window.electronAPI) return (await window.electronAPI.drive.takeBackupRequest()) === true;
+    const asked = Number(window.sessionStorage.getItem(BACKUP_ASKED));
+    window.sessionStorage.removeItem(BACKUP_ASKED);
+    return Number.isFinite(asked) && asked > 0 && now - asked >= 0 && now - asked < BACKUP_ASKED_FOR_MS;
+  } catch {
+    return false;
+  }
+}

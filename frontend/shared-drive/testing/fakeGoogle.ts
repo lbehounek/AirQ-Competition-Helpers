@@ -102,7 +102,8 @@ interface Session {
   received: Buffer[];
   receivedBytes: number;
 }
-interface AuthCode { account: string; clientId: string; redirectUri: string; challenge: string; used: boolean }
+/** `granted`: the scopes the user ticked on the consent screen, which may be fewer than asked. */
+interface AuthCode { account: string; clientId: string; redirectUri: string; challenge: string; used: boolean; granted: string }
 
 export interface FakeGoogleOptions {
   /** Pages allowed to sign in with the web client, for example `http://127.0.0.1:8981`. */
@@ -361,7 +362,9 @@ export class FakeGoogle {
       this.sessions.set(sessionId, { account: account.email, fileId: fileId ?? null, metadata: { ...metadata, clientId: token.clientId }, total, received: [], receivedBytes: 0 });
       // Google answers with the address of the session on the host that was asked.
       const origin = String(request.headers['x-fake-origin'] ?? this.url);
-      return answer(200, { location: `${origin}/upload/drive/v3/files?uploadType=resumable&upload_id=${sessionId}` });
+      // For a new version of a file the address keeps the file in its path. Google documents
+      // only the answer for a new file; this form is the one the app must also cope with.
+      return answer(200, { location: `${origin}/upload/drive/v3/files${fileId ? `/${fileId}` : ''}?uploadType=resumable&upload_id=${sessionId}` });
     }
   }
 
@@ -383,7 +386,7 @@ export class FakeGoogle {
     if (method === 'POST' && path === '/drive/v3/files') return 'create-folder';
     if (method === 'GET' && /^\/drive\/v3\/files\/[^/]+$/.test(path)) return query.alt === 'media' ? 'download' : 'read';
     if (method === 'PATCH' && /^\/drive\/v3\/files\/[^/]+$/.test(path)) return 'update';
-    if (method === 'PUT' && path === '/upload/drive/v3/files' && query.upload_id) {
+    if (method === 'PUT' && /^\/upload\/drive\/v3\/files(\/[^/]+)?$/.test(path) && query.upload_id) {
       return /^bytes \*\//.test(String(headers['content-range'] ?? '')) ? 'ask' : 'part';
     }
     if (query.uploadType === 'resumable' && ((method === 'POST' && path === '/upload/drive/v3/files') || (method === 'PATCH' && /^\/upload\/drive\/v3\/files\/[^/]+$/.test(path)))) return 'start';
@@ -516,7 +519,7 @@ export class FakeGoogle {
       back.searchParams.set('error', 'access_denied');
     } else {
       const code = `4/0A${id(50)}`;
-      this.codes.set(code, { account, clientId: query.client_id, redirectUri: query.redirect_uri, challenge: query.code_challenge, used: false });
+      this.codes.set(code, { account, clientId: query.client_id, redirectUri: query.redirect_uri, challenge: query.code_challenge, used: false, granted });
       back.searchParams.set('code', code);
       back.searchParams.set('scope', granted);
     }
@@ -540,7 +543,8 @@ export class FakeGoogle {
       const refresh = `1//0fake-${id(60)}`;
       this.refreshTokens.set(refresh, { account: code.account, clientId: code.clientId });
       this.secrets.add(refresh);
-      return json(200, { access_token: this.newAccessToken(code.account, code.clientId), expires_in: this.tokenSeconds, refresh_token: refresh, scope: DRIVE_FILE_SCOPE, token_type: 'Bearer' });
+      // The answer names what the user really granted, which may be less than was asked for.
+      return json(200, { access_token: this.newAccessToken(code.account, code.clientId), expires_in: this.tokenSeconds, refresh_token: refresh, scope: code.granted, token_type: 'Bearer' });
     }
     if (form.get('grant_type') === 'refresh_token') {
       const known = this.refreshTokens.get(form.get('refresh_token') ?? '');

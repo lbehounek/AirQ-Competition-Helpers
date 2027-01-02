@@ -122,7 +122,7 @@ async function nameOf(storage: SafeReadStorage, id: string): Promise<string> {
 }
 
 /** Every page of a list. */
-async function listAll(send: DriveSend, kind: 'backup' | 'folder'): Promise<DriveFile[]> {
+export async function listAll(send: DriveSend, kind: 'backup' | 'folder'): Promise<DriveFile[]> {
   const files: DriveFile[] = [];
   let next: string | undefined;
   // A limit, so that an answer that always names a next page cannot keep the app busy for ever.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { downloadBlob, goToStart, isWindowsApp, openTool } from '../src';
+import { askForBackup, downloadBlob, goToStart, isWindowsApp, offersDriveBackup, openTool, takeBackupRequest } from '../src';
 
 const setBridge = (bridge?: object) => { (window as { electronAPI?: unknown }).electronAPI = bridge; };
 let place: { href: string };
@@ -94,4 +94,70 @@ it('a download is not a click on the page, which would close its messages (2026-
   document.removeEventListener('click', clicked, { capture: true });
   expect(clicked).toHaveBeenCalledTimes(1);
   expect(elsewhere).not.toHaveBeenCalled();
+});
+
+describe('asking for the backup from another page (2027-01-01)', () => {
+  const kept = new Map<string, string>();
+  beforeEach(() => {
+    kept.clear();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => { kept.set(key, value); },
+      removeItem: (key: string) => { kept.delete(key); },
+    });
+  });
+
+  it('is taken once, by the page that comes next', async () => {
+    expect(await takeBackupRequest()).toBe(false);
+    await askForBackup(1000);
+    expect(await takeBackupRequest(2000)).toBe(true);
+    expect(await takeBackupRequest(2000)).toBe(false);
+    expect(kept.size).toBe(0);
+  });
+
+  it('says nothing about the competition, and the address stays as it was', async () => {
+    await askForBackup(1000);
+    expect([...kept.values()]).toEqual(['1000']);
+    expect(place.href).toBe('here');
+  });
+
+  it('is forgotten when the start page comes much later, or the clock went back', async () => {
+    await askForBackup(1000);
+    expect(await takeBackupRequest(1000 + 2 * 60_000)).toBe(false);
+    expect(kept.size).toBe(0);
+    await askForBackup(5000);
+    expect(await takeBackupRequest(4000)).toBe(false);
+  });
+
+  it.each(['soon', '', '-5', 'NaN', '1e999'])('ignores a stored value of %j', async (value) => {
+    await askForBackup(1);
+    kept.set([...kept.keys()][0]!, value);
+    expect(await takeBackupRequest(2)).toBe(false);
+  });
+
+  it('does nothing, and breaks nothing, where the tab cannot keep it', async () => {
+    vi.stubGlobal('sessionStorage', { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() {} });
+    await expect(askForBackup()).resolves.toBeUndefined();
+    expect(await takeBackupRequest()).toBe(false);
+  });
+
+  it('goes through the main process in the Windows app, whose pages share no store', async () => {
+    const drive = { askForBackup: vi.fn(async () => {}), takeBackupRequest: vi.fn(async () => true) };
+    setBridge({ isElectron: true, drive });
+    await askForBackup();
+    expect(kept.size).toBe(0);
+    expect(await takeBackupRequest()).toBe(true);
+    expect(drive.askForBackup).toHaveBeenCalledOnce();
+    drive.takeBackupRequest.mockRejectedValue(new Error('gone'));
+    drive.askForBackup.mockRejectedValue(new Error('gone'));
+    await expect(askForBackup()).resolves.toBeUndefined();
+    expect(await takeBackupRequest()).toBe(false);
+  });
+
+  it('is offered only by a build that was told so', () => {
+    expect(offersDriveBackup()).toBe(false);
+    expect(offersDriveBackup({ VITE_DRIVE_BACKUP: '1' })).toBe(true);
+    for (const other of ['true', '', '0', 1, undefined]) expect(offersDriveBackup({ VITE_DRIVE_BACKUP: other })).toBe(false);
+    expect(offersDriveBackup(undefined)).toBe(false);
+  });
 });

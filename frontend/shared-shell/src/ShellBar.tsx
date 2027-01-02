@@ -3,6 +3,7 @@ import { Box, ButtonBase, CircularProgress, ListItemIcon, ListItemText, Menu, Me
 // One by one: every page and its tests load this package, and the icons as a
 // whole are over ten thousand modules.
 import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined';
+import BackupOutlined from '@mui/icons-material/BackupOutlined';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
@@ -41,6 +42,11 @@ export interface ShellBarProps {
    * has a button for it next to each competition.
    */
   onSaveToFile?: () => void;
+  /**
+   * Back the competition up to the user's Google Drive: a second item of that menu.
+   * Missing in a build without the backup, and the item is not there.
+   */
+  onBackUp?: () => void;
   /** On a phone held upright leaves the row with the steps out, for a page that needs the room and has its own way out. */
   hidesStepsOnPhone?: boolean;
 }
@@ -68,7 +74,7 @@ const focusSx = { '&.Mui-focusVisible': { outline: '3px solid #FFFFFF', outlineO
  * product than the apps behind it (Lukáš, 2026-12-28).
  */
 export function ShellBar({
-  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp, onSaveToFile, hidesStepsOnPhone = false,
+  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp, onSaveToFile, onBackUp, hidesStepsOnPhone = false,
 }: ShellBarProps) {
   const t = (key: Parameters<typeof shellText>[1]) => shellText(locale, key);
   /** The button the menu hangs on; null while it is closed. */
@@ -219,6 +225,18 @@ export function ShellBar({
                 <ListItemIcon><ArchiveOutlined fontSize="small" /></ListItemIcon>
                 <ListItemText>{t('saveToFile')}</ListItemText>
               </MenuItem>
+              {onBackUp && (
+                <MenuItem
+                  data-action="back-up"
+                  onClick={() => {
+                    setMenuAt(null);
+                    onBackUp();
+                  }}
+                >
+                  <ListItemIcon><BackupOutlined fontSize="small" /></ListItemIcon>
+                  <ListItemText>{t('backUp')}</ListItemText>
+                </MenuItem>
+              )}
             </Menu>
           </>
         )}

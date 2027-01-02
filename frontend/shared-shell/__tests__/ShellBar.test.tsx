@@ -129,6 +129,31 @@ describe('ShellBar', () => {
     await show({ current: 'map', onSaveToFile, leavingTo: 'editor' });
     expect(menu().disabled).toBe(true);
   });
+
+  it('offers the backup to Google Drive only in a build that has it (2027-01-01)', async () => {
+    const onSaveToFile = vi.fn();
+    const open = async () => click(host.querySelector<HTMLButtonElement>('[data-testid="competition-menu"]')!);
+    await show({ current: 'map', onSaveToFile });
+    await open();
+    // Without it there is no word about Google anywhere in the bar.
+    expect(document.querySelector('[data-action="back-up"]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Google/);
+    await act(async () => { document.querySelector<HTMLElement>('[role="menuitem"]')!.click(); });
+
+    const onBackUp = vi.fn();
+    await show({ current: 'map', onSaveToFile, onBackUp });
+    await open();
+    const item = document.querySelector<HTMLElement>('[data-action="back-up"]')!;
+    expect(item.textContent).toBe('Zálohovat na Disk Google');
+    expect(item.querySelector('svg')).not.toBeNull();
+    await click(item);
+    expect(onBackUp).toHaveBeenCalledOnce();
+    expect(onSaveToFile).toHaveBeenCalledOnce();
+
+    await show({ current: 'map', onSaveToFile, onBackUp, locale: 'en' });
+    await open();
+    expect(document.querySelector('[data-action="back-up"]')!.textContent).toBe('Back up to Google Drive');
+  });
 });
 
 describe('TourOffer', () => {

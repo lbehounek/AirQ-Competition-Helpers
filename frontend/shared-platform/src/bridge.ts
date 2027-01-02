@@ -133,6 +133,45 @@ export type ClipboardPhotos =
   | { kind: 'empty' };
 
 /** The whole of `window.electronAPI`. */
+/** One request to Google Drive, as a page hands it to the main process. */
+export interface DriveGateRequest {
+  method: string;
+  url: string;
+  /** Lower-case names. Never a token: the main process adds it. */
+  headers: Record<string, string>;
+  body?: string | Uint8Array;
+}
+
+/** Google's answer, or the news that there was none. */
+export type DriveGateAnswer = { status: number; headers: Record<string, string>; body: Uint8Array } | { offline: true };
+
+/** How a sign-in in the system browser ended. */
+export type DriveSignInAnswer =
+  | { status: 'signed-in'; remembered: boolean }
+  | { status: 'cancelled' | 'denied' }
+  | { status: 'failed'; kind: 'offline' | 'refused' | 'bad-answer' };
+
+/**
+ * Backup to Google Drive. The tokens stay in the main process; a page can only ask for
+ * one of the requests on its list (desktop/lib/driveGate.js).
+ */
+export interface DriveBridge {
+  /** `canRemember`: the system can keep a sign-in encrypted. */
+  state: () => Promise<{ signedIn: boolean; remembered: boolean; canRemember: boolean }>;
+  /** Opens the system browser and waits for it, five minutes at most. */
+  signIn: (remember: boolean, locale: string) => Promise<DriveSignInAnswer>;
+  cancelSignIn: () => Promise<void>;
+  /** Forgets the sign-in on this computer. */
+  signOut: () => Promise<void>;
+  /** Ends the permission at Google; false when Google did not confirm. */
+  disconnect: () => Promise<boolean>;
+  request: (request: DriveGateRequest) => Promise<DriveGateAnswer>;
+  /** The map or the editor asks the start page, which comes next, to open the backup. */
+  askForBackup: () => Promise<void>;
+  /** Whether a page has just asked; asking once forgets it. */
+  takeBackupRequest: () => Promise<boolean>;
+}
+
 export interface ElectronBridge {
   isElectron: true;
   /** `process.platform`; `win32` in what we release. */
@@ -175,6 +214,7 @@ export interface ElectronBridge {
   competitions: CompetitionsBridge;
   storage: StorageBridge;
   projectFile: ProjectFileBridge;
+  drive: DriveBridge;
   sample: SampleBridge;
   recovery: {
     get: () => Promise<RecoveryNotices>;

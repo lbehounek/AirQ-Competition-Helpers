@@ -15,6 +15,7 @@
 import { DRIVE_FILE_SCOPE, GOOGLE } from './config';
 import { driveHttp } from './driveHttp';
 import { DriveError, type AccountState, type DriveAccount, type SignInResult } from './types';
+import { watchSignIn } from './watchSignIn';
 
 /** The part of Google's library that is used. */
 interface TokenResponse { access_token?: string; expires_in?: number | string; scope?: string; error?: string }
@@ -79,18 +80,19 @@ export function createWebAccount({ clientId, load = loadGoogleLibrary, api, now 
     if (state.status !== 'signed-out') show({ status: 'signed-out' });
   };
 
-  const send = driveHttp({
+  // Google may end the permission before the hour is over (the user removed the access):
+  // the page then shows "signed out" instead of a button that can only fail.
+  const send = watchSignIn(driveHttp({
     api,
     token: () => {
       if (token && now() >= token.until) forget(); // the hour is over
       return token?.value ?? null;
     },
-  });
+  }), () => forget());
 
   /** Open Google's window and wait for its answer. */
   const askGoogle = (oauth2: GoogleOAuth2): Promise<TokenResponse | 'cancelled' | 'blocked'> =>
     new Promise((resolve) => {
-      giveUp = () => resolve('cancelled');
       try {
         oauth2.initTokenClient({
           client_id: clientId,
@@ -123,11 +125,16 @@ export function createWebAccount({ clientId, load = loadGoogleLibrary, api, now 
         else show(token ? before : { status: 'signed-out' });
         return result;
       };
+      // The way back works in every part of the wait: while Google's script loads, while
+      // its window is open, and while Drive is asked who signed in.
+      const stopped = new Promise<'cancelled'>((resolve) => { giveUp = () => resolve('cancelled'); });
       try {
-        if (!(await load())) return end({ status: 'failed', kind: 'library', reason: 'not-loaded' });
+        const loaded = await Promise.race([load(), stopped]);
+        if (loaded === 'cancelled') return end({ status: 'cancelled' });
+        if (!loaded) return end({ status: 'failed', kind: 'library', reason: 'not-loaded' });
         const oauth2 = library();
         if (!oauth2) return end({ status: 'failed', kind: 'library', reason: 'missing' });
-        const answer = await askGoogle(oauth2);
+        const answer = await Promise.race([askGoogle(oauth2), stopped]);
         if (answer === 'cancelled' || answer === 'blocked') return end({ status: answer });
         if (answer.error === 'access_denied') return end({ status: 'denied' });
         const seconds = Number(answer.expires_in);
@@ -137,7 +144,12 @@ export function createWebAccount({ clientId, load = loadGoogleLibrary, api, now 
         // The user may untick the permission on Google's screen; a token without it is of no use.
         if (!oauth2.hasGrantedAllScopes(answer, DRIVE_FILE_SCOPE)) return end({ status: 'denied' });
         token = { value: answer.access_token, until: now() + seconds * 1000 - EARLY_MS };
-        return end({ status: 'signed-in', about: await send.about() });
+        const about = await Promise.race([send.about(), stopped]);
+        if (about === 'cancelled') {
+          token = null;
+          return end({ status: 'cancelled' });
+        }
+        return end({ status: 'signed-in', about });
       } catch (error) {
         token = null;
         return end(error instanceof DriveError
@@ -157,7 +169,10 @@ export function createWebAccount({ clientId, load = loadGoogleLibrary, api, now 
     async disconnect() {
       const value = token?.value;
       const oauth2 = library();
-      if (!value || !oauth2) return false;
+      if (!value || !oauth2) {
+        forget();
+        return false;
+      }
       const confirmed = await new Promise<boolean>((resolve) => {
         // Google's answer may never come; the token is forgotten here either way.
         const timer = setTimeout(() => resolve(false), 15_000);

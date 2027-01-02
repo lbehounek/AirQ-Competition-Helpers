@@ -75,6 +75,16 @@ const BRIDGE: Table<ElectronBridge> = {
     listDirectory: ['storage-list-directory', 1],
     getStorageStats: ['storage-get-stats', 0],
   },
+  drive: {
+    state: ['drive-state', 0],
+    signIn: ['drive-sign-in', 2],
+    cancelSignIn: ['drive-cancel-sign-in', 0],
+    signOut: ['drive-sign-out', 0],
+    disconnect: ['drive-disconnect', 0],
+    request: ['drive-request', 1],
+    askForBackup: ['drive-ask-backup', 0],
+    takeBackupRequest: ['drive-take-backup-request', 0],
+  },
   projectFile: {
     startSave: ['project-file-save-start', 3],
     writePart: ['project-file-save-write', 2],

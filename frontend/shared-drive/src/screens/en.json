@@ -1,0 +1,142 @@
+{
+  "card": {
+    "title": "Backup to Google Drive",
+    "optional": "Optional",
+    "purpose": "Signing in is only for backing competitions up to your Google Drive and moving them between the web and Windows. Nobody else has access to the files and we cannot see them."
+  },
+  "google": {
+    "signIn": "Sign in with Google",
+    "continue": "Continue with Google"
+  },
+  "signIn": {
+    "waiting": "Signing in… Continue in Google's window.",
+    "waitingWindows": "Signing in… Continue in the browser that has just opened.",
+    "cancel": "Cancel",
+    "blocked": "The browser did not open Google's window. Please click the button once more.",
+    "denied": "Without the permission for Google Drive there is no backup. Nothing has changed.",
+    "failed": "Signing in failed. Please try again.",
+    "offline": "Signing in failed. Check your internet connection and try again.",
+    "remember": "Stay signed in (only on your own computer)"
+  },
+  "account": {
+    "signedIn": "Signed-in account",
+    "free": "{{free}} of {{limit}} free on Drive",
+    "unlimited": "Drive without a storage limit",
+    "openFromDrive": "Open from Google Drive",
+    "signOut": "Sign out",
+    "disconnect": "Disconnect all computers",
+    "privacy": "Privacy",
+    "company": "If this is a company or school account, its administrator may get to the files. Use a personal account for a competition.",
+    "untilClosed": "You stay signed in while this page is open, for an hour at most.",
+    "untilAppClosed": "You stay signed in until you close the app.",
+    "kept": "You stay signed in on this computer until you sign out."
+  },
+  "state": {
+    "local": "Only on this computer",
+    "backedUp": "Backed up {{when}}",
+    "preparing": "Preparing the backup…",
+    "sending": "Backing up… {{percent}}%",
+    "sendingDetail": "{{sent}} of {{total}}",
+    "waiting": "Waiting for a connection, {{sent}} of {{total}} sent",
+    "changed": "Changed since the backup of {{when}}",
+    "failed": "Backup failed. The last one is from {{when}}.",
+    "failedFirst": "Backup failed.",
+    "full": "Not enough room on Drive, so we did not send the backup.",
+    "exposed": "Somebody shares the file or the folder with the backups, so we did not send the new backup.",
+    "otherAccount": "This competition is backed up to another account.",
+    "gone": "The backup is no longer on Drive.",
+    "newer": "There is a newer version on Drive from {{when}}",
+    "newerFrom": "There is a newer version on Drive from {{when}} ({{from}})"
+  },
+  "action": {
+    "backUp": "Back up to Google Drive",
+    "backUpShort": "Back up",
+    "backUpNamed": "Back up the competition {{name}} to Google Drive",
+    "retry": "Try again",
+    "showOnDrive": "Show on Drive",
+    "backUpAnyway": "Back up anyway",
+    "backUpAgain": "Back up again",
+    "backUpHere": "Back up here as well",
+    "openNewer": "Open the newer one",
+    "cancel": "Cancel",
+    "close": "Close",
+    "cancelling": "Cancelling…"
+  },
+  "when": {
+    "today": "today {{time}}"
+  },
+  "origin": {
+    "web": "from the web",
+    "windows": "from Windows"
+  },
+  "backup": {
+    "title": "Back up to Google Drive",
+    "intro": "It is stored on your Google Drive. Nobody else has access to the file and we cannot see it. It contains the solution.",
+    "flushing": "Finishing the save of the last changes…",
+    "starting": "Preparing the file…",
+    "reading": "Reading photo {{done}} of {{total}}",
+    "ready": "The file is ready: {{size}}.",
+    "checking": "Checking the Drive…",
+    "sending": "Sending {{sent}} of {{total}}",
+    "waiting": "Waiting for a connection, {{sent}} of {{total}} sent",
+    "keepOpen": "Please keep the page open until the backup has finished.",
+    "done": "Backed up.",
+    "file": "File on Drive: {{file}}",
+    "beside": "Drive has another version from {{when}} ({{from}}). We stored yours next to it; both are kept.",
+    "besideUnknown": "Drive has another version from {{when}}. We stored yours next to it; both are kept.",
+    "exposedAfter": "The file is shared on Drive. Whoever has access to it sees the solution.",
+    "exposedFile": "The backup file is shared on Drive, so we did not send the new backup. You can end the sharing on Drive.",
+    "exposedFolder": "Somebody shares the folder with the backups, so we did not send the new backup. You can end the sharing on Drive.",
+    "gone": "The backup is no longer on Drive: it is in the bin or deleted. We sent and deleted nothing.",
+    "full": "{{free}} are free on Drive. After the backup ({{needed}}) less than 500 MB would remain, and with a full Drive e-mail stops arriving in Gmail. Please free some space and try again.",
+    "signInAgain": "The sign-in has expired. Please sign in again and start the backup once more.",
+    "signInFirst": "Sign in with your Google account to back up.",
+    "failedOffline": "Backup failed, the connection did not come back. What was on Drive before is still there.",
+    "failedBusy": "Google is not accepting the backup now. Please try again in a while. What was on Drive before is still there.",
+    "failedFull": "The Drive is full, the backup did not fit. What was on Drive before is still there.",
+    "failed": "Backup failed. What was on Drive before is still there.",
+    "incomplete": "Something is missing in the competition. The backup would replace the previous, complete one.",
+    "sendIncomplete": "Back up anyway",
+    "otherTab": "Another tab is backing this competition up right now. Wait until it has finished.",
+    "unsaved": "The last changes could not be saved, so we did not start the backup."
+  },
+  "list": {
+    "title": "Open from Google Drive",
+    "hint": "The competition opens as a new one. Those on this computer stay.",
+    "loading": "Loading the backups from Drive…",
+    "empty": "There is no backup on Drive yet.",
+    "failed": "The list of backups could not be loaded.",
+    "signInAgain": "The sign-in has expired. Please close this window and sign in again.",
+    "open": "Open",
+    "openNamed": "Open the backup {{name}}",
+    "unnamed": "Competition without a name",
+    "exposed": "shared",
+    "newer": "It was saved by a newer version of the app.",
+    "newerWeb": "Reload the page to get the new version.",
+    "newerWindows": "Please install the new version of the app.",
+    "reload": "Reload",
+    "downloading": "Downloading {{received}} of {{total}}",
+    "downloadFailed": "The backup could not be downloaded. Please try again."
+  },
+  "signOut": {
+    "title": "Sign out",
+    "question": "Delete the competitions that are backed up from this computer?",
+    "checking": "Checking the backups on Drive…",
+    "none": "No competition can be deleted safely now: none has a confirmed, current backup on Drive.",
+    "notOffered": "We do not offer these, because they have changed since the backup or it could not be confirmed:",
+    "keepFiles": "PDFs and files saved elsewhere stay.",
+    "google": "On somebody else's computer, sign out of Google as well.",
+    "only": "Just sign out",
+    "andDelete": "Sign out and delete the selected",
+    "deleting": "Deleting the competitions…",
+    "deleteFailed": "Some competitions could not be deleted and stayed on the computer. You have been signed out."
+  },
+  "disconnect": {
+    "title": "Disconnect all computers?",
+    "body": "The backups stay on Drive, but the app may not see them any more. Open them as a file.",
+    "detail": "Disconnecting ends the permission at Google on all computers at once. Useful after losing a computer.",
+    "confirm": "Disconnect",
+    "working": "Disconnecting…",
+    "failed": "Google did not confirm the disconnection. You are signed out on this computer; you can also remove the permission in the settings of your Google account."
+  }
+}

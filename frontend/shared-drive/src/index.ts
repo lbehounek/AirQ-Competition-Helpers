@@ -11,10 +11,12 @@
  */
 export { DriveError, type AccountState, type BackupOrigin, type BackupProps, type DriveAbout, type DriveAccount, type DriveFailure, type DriveFile, type DriveSend, type PartAnswer, type SignInResult, type UploadTarget } from './types';
 export { DRIVE_FILE_SCOPE, GOOGLE, webClientId } from './config';
-export { driveHttp, type DriveHttpOptions } from './driveHttp';
+export { driveHttp, isUploadAddress, type DriveHttpOptions } from './driveHttp';
 export { createWebAccount, loadGoogleLibrary, type WebAccountOptions } from './webAccount';
-export { AUTO_LIMIT_BYTES, KEEP_FREE_BYTES, PART_BYTES, backUp, backupFolder, type BackUpOptions, type BackUpProgress, type BackUpResult, type SavedProject } from './backUp';
+export { bridgeFetch, createWindowsAccount, type WindowsAccountOptions } from './windowsAccount';
+export { AUTO_LIMIT_BYTES, KEEP_FREE_BYTES, PART_BYTES, backUp, backupFolder, listAll, type BackUpOptions, type BackUpProgress, type BackUpResult, type SavedProject } from './backUp';
 export { downloadBackup, isSafelyBackedUp, listBackups, type BackupEntry } from './backups';
 export { RECORD_FILE, loadRecord, readRecord, storeRecord, type BackupProblem, type BackupRecord } from './record';
 export { backupState, type BackupState } from './state';
+export { withBackupLock } from './lock';
 export { BACKUP_FOLDER_NAME, backupFileName, driveAddress, fitProperty, isCode, newCode } from './names';

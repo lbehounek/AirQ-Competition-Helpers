@@ -7,3 +7,7 @@ export { SaveProjectDialog, type SaveProjectDialogProps } from './SaveProjectDia
 export { OpenProjectDialog, type OpenProjectDialogProps } from './OpenProjectDialog';
 export { StartNewDialog, type StartNewDialogProps } from './StartNewDialog';
 export { projectTexts, type ProjectTextKey, type Texts } from './texts';
+// The parts the dialogs are made of, for the dialogs of the backup to Drive, which have to
+// look and behave like these.
+export { CancelButton, focusInPlace, Frame, Line, NoticeBox, Progress, useLeaveGuard } from './Frame';
+export { appNames, describeSaveFailure, saveWarnings, type Notice } from './describe';

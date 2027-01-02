@@ -31,6 +31,15 @@ function received(range: string | null): number {
   return Number(last) + 1;
 }
 
+/**
+ * Whether `address` is an upload of the Drive API at `api`. For a new version of a file
+ * Google may keep the id of the file in the path; nothing else is accepted.
+ */
+export function isUploadAddress(api: string, address: string): boolean {
+  if (!address.startsWith(`${api}/upload/drive/v3/files`)) return false;
+  return /^(\/[A-Za-z0-9_-]{1,128})?\?[^#]*\bupload_id=[^&#]+/.test(address.slice(`${api}/upload/drive/v3/files`.length));
+}
+
 export function driveHttp({ token, api = GOOGLE.api, fetch: send = globalThis.fetch.bind(globalThis) }: DriveHttpOptions): DriveSend {
   /** Addresses of uploads in progress. They alone are enough to write, so they never leave this function. */
   const uploads = new Map<UploadId, string>();
@@ -136,7 +145,7 @@ export function driveHttp({ token, api = GOOGLE.api, fetch: send = globalThis.fe
       if (!response.ok) await refuse(response);
       const address = response.headers.get('location');
       // The address must be Google's own: it is where the whole competition goes next.
-      if (!address || !address.startsWith(`${api}/upload/drive/v3/files?`)) throw new DriveError('bad-answer', 'upload-address');
+      if (!address || !isUploadAddress(api, address)) throw new DriveError('bad-answer', 'upload-address');
       const upload = crypto.randomUUID();
       uploads.set(upload, address);
       return upload;

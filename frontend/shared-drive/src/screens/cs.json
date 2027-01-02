@@ -1,0 +1,142 @@
+{
+  "card": {
+    "title": "Záloha na Disk Google",
+    "optional": "Nepovinné",
+    "purpose": "Přihlášení slouží jen k záloze soutěží na váš Disk Google a k jejich přenosu mezi webem a Windows. Nikdo jiný k souborům nemá přístup a my je nevidíme."
+  },
+  "google": {
+    "signIn": "Přihlásit se přes Google",
+    "continue": "Pokračovat přes Google"
+  },
+  "signIn": {
+    "waiting": "Přihlašování… Pokračujte v okně Googlu.",
+    "waitingWindows": "Přihlašování… Pokračujte v prohlížeči, který se právě otevřel.",
+    "cancel": "Zrušit",
+    "blocked": "Prohlížeč okno Googlu neotevřel. Klikněte prosím na tlačítko ještě jednou.",
+    "denied": "Bez povolení pro Disk Google zálohovat nejde. Nic se nezměnilo.",
+    "failed": "Přihlášení se nepodařilo. Zkuste to prosím znovu.",
+    "offline": "Přihlášení se nepodařilo. Zkontrolujte připojení k internetu a zkuste to znovu.",
+    "remember": "Zůstat přihlášený (jen na vlastním počítači)"
+  },
+  "account": {
+    "signedIn": "Přihlášený účet",
+    "free": "Na Disku volných {{free}} z {{limit}}",
+    "unlimited": "Disk bez omezení místa",
+    "openFromDrive": "Otevřít z Disku Google",
+    "signOut": "Odhlásit",
+    "disconnect": "Odpojit všechny počítače",
+    "privacy": "Ochrana soukromí",
+    "company": "Pokud je účet firemní nebo školní, může se k souborům dostat správce. Pro soutěž použijte osobní účet.",
+    "untilClosed": "Přihlášení platí, dokud je tato stránka otevřená, nejdéle hodinu.",
+    "untilAppClosed": "Přihlášení platí, dokud aplikaci nezavřete.",
+    "kept": "Na tomto počítači zůstáváte přihlášeni, dokud se neodhlásíte."
+  },
+  "state": {
+    "local": "Jen v tomto počítači",
+    "backedUp": "Zálohováno {{when}}",
+    "preparing": "Připravujeme zálohu…",
+    "sending": "Zálohujeme… {{percent}} %",
+    "sendingDetail": "{{sent}} z {{total}}",
+    "waiting": "Čekáme na připojení, odesláno {{sent}} z {{total}}",
+    "changed": "Od zálohy {{when}} jsou změny",
+    "failed": "Záloha se nepodařila. Poslední je z {{when}}.",
+    "failedFirst": "Záloha se nepodařila.",
+    "full": "Na Disku není dost místa, zálohu jsme neposlali.",
+    "exposed": "Někdo sdílí soubor nebo složku se zálohami, novou zálohu jsme neposlali.",
+    "otherAccount": "Tato soutěž se zálohuje do jiného účtu.",
+    "gone": "Záloha na Disku už není.",
+    "newer": "Na Disku je novější verze z {{when}}",
+    "newerFrom": "Na Disku je novější verze z {{when}} ({{from}})"
+  },
+  "action": {
+    "backUp": "Zálohovat na Disk Google",
+    "backUpShort": "Zálohovat",
+    "backUpNamed": "Zálohovat soutěž {{name}} na Disk Google",
+    "retry": "Zkusit znovu",
+    "showOnDrive": "Ukázat na Disku",
+    "backUpAnyway": "Přesto zálohovat",
+    "backUpAgain": "Zálohovat znovu",
+    "backUpHere": "Zálohovat i sem",
+    "openNewer": "Otevřít novější",
+    "cancel": "Zrušit",
+    "close": "Zavřít",
+    "cancelling": "Ruším…"
+  },
+  "when": {
+    "today": "dnes {{time}}"
+  },
+  "origin": {
+    "web": "z webu",
+    "windows": "z Windows"
+  },
+  "backup": {
+    "title": "Zálohovat na Disk Google",
+    "intro": "Uloží se na váš Disk Google. Nikdo jiný k souboru nemá přístup a my ho nevidíme. Obsahuje i řešení.",
+    "flushing": "Dokončujeme ukládání posledních změn…",
+    "starting": "Připravujeme soubor…",
+    "reading": "Čteme fotky {{done}} z {{total}}",
+    "ready": "Soubor je připravený: {{size}}.",
+    "checking": "Kontrolujeme Disk…",
+    "sending": "Odesíláme {{sent}} z {{total}}",
+    "waiting": "Čekáme na připojení, odesláno {{sent}} z {{total}}",
+    "keepOpen": "Nechte prosím stránku otevřenou, dokud záloha neskončí.",
+    "done": "Zazálohováno.",
+    "file": "Soubor na Disku: {{file}}",
+    "beside": "Na Disku je jiná verze z {{when}} ({{from}}). Vaši jsme uložili vedle ní, zůstávají obě.",
+    "besideUnknown": "Na Disku je jiná verze z {{when}}. Vaši jsme uložili vedle ní, zůstávají obě.",
+    "exposedAfter": "Soubor je na Disku sdílený. Kdo k němu má přístup, vidí i řešení.",
+    "exposedFile": "Soubor se zálohou je na Disku sdílený, novou zálohu jsme neposlali. Sdílení ukončíte na Disku.",
+    "exposedFolder": "Někdo sdílí složku se zálohami, novou zálohu jsme neposlali. Sdílení ukončíte na Disku.",
+    "gone": "Záloha na Disku už není: je v koši nebo smazaná. Nic jsme neodeslali ani nesmazali.",
+    "full": "Na Disku je volných {{free}}. Po záloze ({{needed}}) by nezbylo aspoň 500 MB, a s plným Diskem přestává chodit i pošta v Gmailu. Uvolněte prosím místo a zkuste to znovu.",
+    "signInAgain": "Přihlášení vypršelo. Přihlaste se prosím znovu a zálohu spusťte ještě jednou.",
+    "signInFirst": "K záloze se přihlaste účtem Google.",
+    "failedOffline": "Záloha se nepodařila, připojení se neobnovilo. Co bylo na Disku dřív, tam zůstává.",
+    "failedBusy": "Google teď zálohu nepřijímá. Zkuste to prosím za chvíli. Co bylo na Disku dřív, tam zůstává.",
+    "failedFull": "Disk je plný, záloha se nevešla. Co bylo na Disku dřív, tam zůstává.",
+    "failed": "Záloha se nepodařila. Co bylo na Disku dřív, tam zůstává.",
+    "incomplete": "V soutěži něco chybí. Záloha by nahradila tu předchozí, úplnou.",
+    "sendIncomplete": "Zálohovat i tak",
+    "otherTab": "Tuto soutěž právě zálohuje jiná karta. Počkejte, až skončí.",
+    "unsaved": "Poslední změny se nepodařilo uložit, proto jsme zálohu nezačali."
+  },
+  "list": {
+    "title": "Otevřít z Disku Google",
+    "hint": "Soutěž se otevře jako nová. Ty, které v počítači máte, zůstanou.",
+    "loading": "Načítáme zálohy z Disku…",
+    "empty": "Na Disku zatím žádná záloha není.",
+    "failed": "Seznam záloh se nepodařilo načíst.",
+    "signInAgain": "Přihlášení vypršelo. Zavřete okno a přihlaste se prosím znovu.",
+    "open": "Otevřít",
+    "openNamed": "Otevřít zálohu {{name}}",
+    "unnamed": "Soutěž bez názvu",
+    "exposed": "sdílená",
+    "newer": "Uložila ji novější verze aplikace.",
+    "newerWeb": "Načtěte stránku znovu, získáte novou verzi.",
+    "newerWindows": "Nainstalujte prosím novou verzi aplikace.",
+    "reload": "Načíst znovu",
+    "downloading": "Stahujeme {{received}} z {{total}}",
+    "downloadFailed": "Zálohu se nepodařilo stáhnout. Zkuste to prosím znovu."
+  },
+  "signOut": {
+    "title": "Odhlásit",
+    "question": "Smazat z tohoto počítače soutěže, které jsou zálohované?",
+    "checking": "Ověřujeme zálohy na Disku…",
+    "none": "Teď nejde bezpečně smazat žádnou soutěž: žádná nemá na Disku ověřenou aktuální zálohu.",
+    "notOffered": "Tyto soutěže nenabízíme, protože se od zálohy změnily nebo zálohu nešlo ověřit:",
+    "keepFiles": "PDF a soubory uložené jinam zůstávají.",
+    "google": "Na cizím počítači se odhlaste i z Googlu.",
+    "only": "Jen odhlásit",
+    "andDelete": "Odhlásit a smazat vybrané",
+    "deleting": "Mažeme soutěže…",
+    "deleteFailed": "Některé soutěže se nepodařilo smazat a zůstaly v počítači. Odhlásili jsme vás."
+  },
+  "disconnect": {
+    "title": "Odpojit všechny počítače?",
+    "body": "Zálohy na Disku zůstanou, ale aplikace je už nemusí vidět. Otevřete je jako soubor.",
+    "detail": "Odpojení ukončí povolení u Googlu na všech počítačích najednou. Hodí se po ztrátě počítače.",
+    "confirm": "Odpojit",
+    "working": "Odpojujeme…",
+    "failed": "Google odpojení nepotvrdil. Na tomto počítači jste odhlášeni; povolení zrušíte také v nastavení svého účtu Google."
+  }
+}
