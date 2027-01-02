@@ -9,7 +9,6 @@
  * A drawing is an addition to the course. Whatever is wrong with it, the course itself, its
  * corridors and the photos do not depend on it and stay as they are.
  */
-import { DISCIPLINES } from '@airq/shared-discipline';
 // By its path, as `shared-storage` does it with the rule about an untouched map: the package
 // is not among the dependencies of this one.
 import {
@@ -81,9 +80,10 @@ const version: Shape<1> = {
 const limit = orElse(nullable(number), () => null);
 
 const rulesFields = record({
-  kind: oneOf('fai', 'own'),
-  /** With `fai` only. */
-  discipline: optional(oneOf(...DISCIPLINES)),
+  /** `laa` are the rules for ultralights; their class is that of the competition. */
+  kind: oneOf('fai', 'own', 'laa'),
+  /** With `fai` only: the disciplines that have FAI rules. */
+  discipline: optional(oneOf('precision', 'rally')),
   /** With `own` only. */
   limits: optional(record({
     legMinNm: limit,
@@ -100,7 +100,8 @@ const rulesFields = record({
 const rules: Shape<TypeOf<typeof rulesFields>> = {
   read(value, path, notes) {
     const chosen = rulesFields.read(value, path, notes);
-    if (chosen.kind === 'fai' ? !chosen.discipline : !chosen.limits) throw new ShapeError(path, 'complete rules');
+    const needed = { fai: chosen.discipline, own: chosen.limits, laa: true }[chosen.kind];
+    if (!needed) throw new ShapeError(path, 'complete rules');
     return chosen;
   },
   fields: rulesFields.fields,

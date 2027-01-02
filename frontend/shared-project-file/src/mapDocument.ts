@@ -9,6 +9,9 @@ export const ORIGINAL_KML_FILE = 'original-kml.json';
 /** Both names the map uses in turns. */
 export const ORIGINAL_KML_FILES: readonly string[] = [ORIGINAL_KML_FILE, 'original-kml-2.json'];
 
+/** `LAA_ONLY` of shared-route-core; a test compares them, the package is not among the dependencies. */
+export const SIGNS_OF_VERSION_4: readonly string[] = ['LETTER_M', 'LETTER_N', 'LETTER_V', 'LETTER_Z', 'HASH'];
+
 /** What older sessions called the two maps there were (`resolveMapStyleIdFromPersisted`). */
 const OLD_BASE_STYLES = new Map([['streets', 'mapbox-streets'], ['satellite', 'mapbox-satellite']]);
 
@@ -57,9 +60,13 @@ export function mapDocumentFromSession(
  *
  * Variants of the course make it version 3. An app that knows only version 2 skips the file
  * they are in without a word, and the user finds out when he looks for the other variant.
+ *
+ * A sign only ultralights have makes it version 4. An app that knows only version 3 opens the
+ * file when the competition is of another discipline by now, and drops the sign from the map
+ * and from the answer sheet without a word. (It refuses `discipline: 'ul'` by itself.)
  */
-export const formatVersionFor = (map: MapDocument | null, { variants }: CourseVariants): 1 | 2 | 3 =>
-  (variants.length > 0 ? 3 : map && (map.drawingDraft || declaresLegs(map.geojson)) ? 2 : 1);
+export const formatVersionFor = (map: MapDocument | null, { variants }: CourseVariants): 1 | 2 | 3 | 4 =>
+  (map?.groundMarkers.some(({ type }) => SIGNS_OF_VERSION_4.includes(type)) ? 4 : variants.length > 0 ? 3 : map && (map.drawingDraft || declaresLegs(map.geojson)) ? 2 : 1);
 
 /** The document as the session of the new competition `competitionId`. */
 export function mapSessionFromDocument(document: MapDocument, { competitionId, now }: { competitionId: string; now: string }) {

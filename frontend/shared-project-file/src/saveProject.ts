@@ -333,6 +333,7 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
       savedBy,
       name: entry.name,
       ...(entry.discipline ? { discipline: entry.discipline } : {}),
+      ...(entry.ulClass ? { ulClass: entry.ulClass } : {}),
       ...(entry.createdAt ? { createdAt: entry.createdAt } : {}),
       files: entries.map(({ name, data, crc32: crc }) => ({ path: name, size: data.size, crc32: crcText(crc) })),
       missingPhotos: photoProblems.map((problem) => problem.photoId),

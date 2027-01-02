@@ -31,8 +31,8 @@ const SAVED_BY_2_31_17: Record<string, Record<string, string>> = {
 };
 const stored = () => structuredClone(withVariants().routes![VARIANTS_FILE]) as any;
 
-it('an app of version 3 opens all three versions and no later one', () => {
-  expect(FORMAT_VERSION).toBe(3);
+it('an app of version 4 opens versions 1 to 4 and no later one', () => {
+  expect(FORMAT_VERSION).toBe(4);
 });
 
 describe.each(BACKENDS)('variants on $name', ({ name: platform, create }) => {
@@ -190,8 +190,8 @@ describe('a file from outside', () => {
   });
 
   it('a file of an even later version is refused, as 2.31.17 refuses this one', async () => {
-    expect(await checkProjectFile(await withManifest(file, { formatVersion: 4 })))
-      .toMatchObject({ status: 'newer-format', formatVersion: 4 });
+    expect(await checkProjectFile(await withManifest(file, { formatVersion: 5 })))
+      .toMatchObject({ status: 'newer-format', formatVersion: 5 });
   });
 
   it('nonsense beside the drawing does not cost the variant', async () => {

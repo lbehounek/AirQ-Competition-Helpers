@@ -2,7 +2,7 @@
  * First half of opening: read the whole file and find out whether it can be opened.
  * Writes nothing, so whatever is wrong with the file, the storage stays as it was.
  */
-import type { Discipline } from '@airq/shared-discipline';
+import type { Discipline, UlClass } from '@airq/shared-discipline';
 import type { ByteSource } from './bytes';
 import { CancelledError, stopIfCancelled, type ProjectProgress } from './cancel';
 import {
@@ -42,6 +42,8 @@ export interface CheckedProject {
   name: string;
   /** Absent when it was never chosen; the apps show such a competition as rally. */
   discipline?: Discipline;
+  /** Class of a competition of ultralights; absent = `DEFAULT_UL_CLASS`. */
+  ulClass?: UlClass;
   savedAt: string;
   savedBy: Manifest['savedBy'];
   photoCount: number;
@@ -318,6 +320,7 @@ async function check(file: ByteSource, { signal, onProgress }: CheckProjectOptio
   return {
     name: manifest.name,
     ...(manifest.discipline ? { discipline: manifest.discipline } : {}),
+    ...(manifest.ulClass ? { ulClass: manifest.ulClass } : {}),
     savedAt: manifest.savedAt,
     savedBy: manifest.savedBy,
     photoCount: photos.length,

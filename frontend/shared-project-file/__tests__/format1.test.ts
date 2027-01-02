@@ -96,8 +96,8 @@ describe('closed lists', () => {
     const known = new Map(shape.fields('').map((field) => [field.path, field.values ?? []]));
     for (const [path, expected] of Object.entries(values)) expect(known.get(path), path).toEqual(expect.arrayContaining(expected));
     // Nothing forgotten above: the same fields as in the sheets on screen repeat in the others.
-    // The drawings came with version 2 and have their list in format2.test.ts.
-    const lists = [...known].filter(([path, list]) => list.length > 0 && !/^drawing/.test(path) && !/^(?:sets\.set2|setsTrack|setsTurning|(?:candidates|removedMapPhotos).*canvasState)/.test(path));
+    // The drawings came with version 2 and have their list in format2.test.ts, the class of ultralights with version 4.
+    const lists = [...known].filter(([path, list]) => list.length > 0 && !/^drawing|^ulClass$/.test(path) && !/^(?:sets\.set2|setsTrack|setsTurning|(?:candidates|removedMapPhotos).*canvasState)/.test(path));
     expect(lists.map(([path]) => path).sort()).toEqual(Object.keys(values).sort());
   });
 });

@@ -143,13 +143,14 @@ async function writeFiles(
 
 /** The entry in the list. */
 function listEntry({ content }: CheckedProject, name: string, now: string): CompetitionMetadata {
-  const { discipline, createdAt } = content.manifest;
+  const { discipline, ulClass, createdAt } = content.manifest;
   // `createMetadata` makes rally of an unknown discipline. Here unknown stays unknown:
   // the user has never chosen it, and it decides what the printed sheets look like.
   const { discipline: _default, ...entry } = createMetadata({ name, now });
   return {
     ...entry,
     ...(discipline ? { discipline } : {}),
+    ...(ulClass ? { ulClass } : {}),
     ...(createdAt && !Number.isNaN(Date.parse(createdAt)) ? { createdAt } : {}),
     photoCount: countPhotosOnSheets(content.editor?.sets),
   };

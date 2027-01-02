@@ -248,6 +248,21 @@ export function precision(id = 'comp-1768000000000-presne'): StoredCompetition {
   };
 }
 
+/** Ultralights of class A, with a sign only they have and the rules of LAA in the unfinished course. */
+export function ultralights(id = 'comp-1771000000000-ultralehka'): StoredCompetition {
+  const competition = drawn(id);
+  const map = competition.map as { groundMarkers: object[]; drawingDraft: CourseDrawing };
+  return {
+    ...competition,
+    entry: { ...competition.entry, discipline: 'ul', ulClass: 'A' },
+    map: {
+      ...competition.map!, discipline: 'ul', ulClass: 'A',
+      groundMarkers: [...map.groundMarkers, { id: 'g-hash', lng: 14.2, lat: 49.9, type: 'HASH' }],
+      drawingDraft: { ...map.drawingDraft, rules: { kind: 'laa' } },
+    },
+  };
+}
+
 /** Four points, along a river, straight and along the track of a file. */
 function drawing(): CourseDrawing {
   const places = [[14.1, 49.9], [14.2, 49.95], [14.3, 49.9], [14.4, 49.95]] as const;

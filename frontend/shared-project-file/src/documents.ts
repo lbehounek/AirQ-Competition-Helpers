@@ -1,5 +1,5 @@
 /**
- * The documents inside a project file, format versions 1 to 3. Variants of the course, the
+ * The documents inside a project file, format versions 1 to 4. Variants of the course, the
  * fourth one, are described in variants.ts.
  *
  * This is a described format, not a copy of the storage: an app may change how it
@@ -10,10 +10,10 @@
  *     removed from a list: files with them exist.
  *   - another meaning of a field or a value, or a removed field: yes.
  *   - something an older app must not leave out without a word: yes, for the files that
- *     have it. That is all versions 2 and 3 are, see `formatVersionFor` in mapDocument.ts.
+ *     have it. That is all versions 2 to 4 are, see `formatVersionFor` in mapDocument.ts.
  * Full reasoning: docs/architecture/project-file-design.md.
  */
-import { DISCIPLINES } from '@airq/shared-discipline';
+import { DISCIPLINES, UL_CLASSES } from '@airq/shared-discipline';
 import { crc32, crcText } from './crc32';
 import { drawingField } from './drawing';
 import {
@@ -42,7 +42,7 @@ import {
 
 export const PROJECT_FORMAT = 'airq-project';
 /** The newest version this app reads. What it writes: `formatVersionFor` in mapDocument.ts. */
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 4;
 
 /** Fixed names inside the archive. Nothing else is ever read from it. */
 export const MANIFEST_PATH = 'manifest.json';
@@ -283,6 +283,8 @@ const mapFieldsFor = <T extends { photoId?: string; name: string; displayName?: 
   updatedAt: optional(text),
   mapStyleId: optional(text),
   discipline: optional(oneOf(...DISCIPLINES)),
+  /** Of a competition of ultralights. Only what is checked depends on it. */
+  ulClass: optional(oneOf(...UL_CLASSES)),
   use1NmAfterSp: optional(flag),
   // Everything computed from the route stays as it was computed: an old file has to
   // print what it printed, even after the computation has been corrected.
@@ -340,6 +342,7 @@ export const storedMapSession = record({
 export const storedListEntry = record({
   name: text,
   discipline: optional(oneOf(...DISCIPLINES)),
+  ulClass: optional(oneOf(...UL_CLASSES)),
   createdAt: optional(text),
   id: leftOut('a new one is given on opening'),
   lastModified: leftOut('opening is a change: an old date would offer the competition for deletion'),
@@ -384,6 +387,7 @@ export const manifestShape = record({
   savedBy: record({ platform: text, appVersion: optional(text) }),
   name: text,
   discipline: optional(oneOf(...DISCIPLINES)),
+  ulClass: optional(oneOf(...UL_CLASSES)),
   createdAt: optional(text),
   files: list(record({ path: text, size: number, crc32: textMatching(/^[0-9a-f]{8}$/, 'a checksum') })),
   /** Photos that were already missing when the file was saved. */

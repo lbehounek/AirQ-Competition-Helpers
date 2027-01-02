@@ -19,7 +19,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { storedEditorSession, storedListEntry, storedMapPicks, storedMapSession } from '../src/documents';
 import type { KnownField, Shape } from '../src/shapes';
-import { drawn, precision, rally } from './support/competitions';
+import { drawn, precision, rally, ultralights } from './support/competitions';
 
 /** `frontend/` with the apps. Another checkout can be compared through the variable. */
 const FRONTEND = process.env.AIRQ_COMPARE_WITH ?? fileURLToPath(new URL('../../', import.meta.url));
@@ -55,7 +55,7 @@ const COMPARED: Compared[] = [
     file: 'map-corridors/src/hooks/useCorridorSessionOPFS.ts',
     type: 'CorridorsSession',
     shape: storedMapSession,
-    sample: [rally().map, precision().map, drawn().map],
+    sample: [rally().map, precision().map, drawn().map, ultralights().map],
     notInType: { baseStyle: 'only in sessions of older versions' },
   },
   {
@@ -63,7 +63,7 @@ const COMPARED: Compared[] = [
     file: 'competitions/src/types.ts',
     type: 'CompetitionMetadata',
     shape: storedListEntry,
-    sample: [rally().entry],
+    sample: [rally().entry, ultralights().entry],
     notInType: {},
   },
   {
