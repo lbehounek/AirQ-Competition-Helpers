@@ -982,7 +982,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 onClose={() => gmp.onGroundMarkerClick(null)}
               >
                 <SignDetails
-                  type={gm.type} discipline={gmp.discipline} onTypeChange={(type) => gmp.onGroundMarkerTypeChange(gm.id, type)}
+                  id={gm.id} type={gm.type} discipline={gmp.discipline} onTypeChange={(type) => gmp.onGroundMarkerTypeChange(gm.id, type)}
                   onDelete={() => { gmp.onGroundMarkerDelete(gm.id); gmp.onGroundMarkerClick(null) }}
                   onClose={() => gmp.onGroundMarkerClick(null)}
                 />
@@ -1023,6 +1023,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
           >
             <PhotoMarkerPopup
               photoId={photoId}
+              markerId={popupId}
               filename={photoName}
               originalFilename={marker.displayName ? marker.name : undefined}
               timestamp={marker.capturedAt?.timestamp}

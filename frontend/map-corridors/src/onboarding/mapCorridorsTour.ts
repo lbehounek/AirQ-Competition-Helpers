@@ -25,6 +25,8 @@ const STEPS: readonly { key: string; side: 'top' | 'bottom' | 'left'; align: 'st
   { key: 'import', side: 'bottom', align: 'start', hasTouchText: true },
   { key: 'nogps', side: 'top', align: 'start', hasTouchText: true },
   { key: 'photos', side: 'left', align: 'start', hasTouchText: true },
+  // Only a competition of ultralights has it on the screen.
+  { key: 'checks', side: 'bottom', align: 'end' },
   { key: 'send', side: 'left', align: 'end' },
   { key: 'results', side: 'bottom', align: 'end' },
   { key: 'keyboard', side: 'top', align: 'start', isMouseOnly: true },

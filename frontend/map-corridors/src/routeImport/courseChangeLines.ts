@@ -25,11 +25,14 @@ export function listed(t: Translate, names: readonly string[]): string {
   return [...names.slice(0, MAX_NAMES), ...(rest > 0 ? [t('course.question.more', { count: rest })] : [])].join(', ')
 }
 
+/** Shows a stored name of a point as the competition reads it (VBT, OB 2 for the ultralights in Czech). */
+type PointName = (stored: string) => string
+
 /** A leg as the drawing and the list of legs write it. */
-const legName = ({ from, to }: LegName) => `${from} → ${to}`
+const legNameWith = (pointName: PointName) => ({ from, to }: LegName) => `${pointName(from)} → ${pointName(to)}`
 
 /** Lines about the corridors of legs that nobody touched. */
-function corridorLines(t: Translate, { gained, lost, moved }: CourseChanges['corridors']): string[] {
+function corridorLines(t: Translate, { gained, lost, moved }: CourseChanges['corridors'], legName: (leg: LegName) => string): string[] {
   const about = (legs: readonly LegName[], one: string, many: string) => (legs.length > MAX_LEG_LINES
     ? [t(`course.change.${many}`, { legs: listed(t, legs.map(legName)) })]
     : legs.map(leg => t(`course.change.${one}`, { leg: legName(leg) })))
@@ -47,7 +50,7 @@ const numberOf = (name: string): number | null => {
 }
 
 /** "TP 4 to TP 8 are now TP 5 to TP 9": points in a row that all shifted alike go into one line. */
-function renumberedLines(t: Translate, renumbered: CourseChanges['renumbered']): string[] {
+function renumberedLines(t: Translate, renumbered: CourseChanges['renumbered'], pointName: PointName): string[] {
   const runs: CourseChanges['renumbered'][] = []
   for (const point of renumbered) {
     const last = runs.at(-1)?.at(-1)
@@ -59,8 +62,8 @@ function renumberedLines(t: Translate, renumbered: CourseChanges['renumbered']):
     else runs.push([point])
   }
   return runs.map(run => (run.length === 1
-    ? t('course.change.renamedPoint', { from: run[0].from, to: run[0].to })
-    : t('course.change.renamedPoints', { from: run[0].from, last: run.at(-1)!.from, to: run[0].to, lastTo: run.at(-1)!.to })))
+    ? t('course.change.renamedPoint', { from: pointName(run[0].from), to: pointName(run[0].to) })
+    : t('course.change.renamedPoints', { from: pointName(run[0].from), last: pointName(run.at(-1)!.from), to: pointName(run[0].to), lastTo: pointName(run.at(-1)!.to) })))
 }
 
 /** How often each text is there, in the order of the first one: "TP 6 → TP 7 (2)". */
@@ -78,7 +81,9 @@ function tallied(texts: readonly string[]): string[] {
 export function courseChangeLines(
   t: Translate, locale: ShellLocale, { replaces, fileLoss, changes }: CourseQuestion,
   otherSet: CourseChanges['otherSet'], photos: readonly PhotoMarker[], signs: readonly GroundMarker[],
+  pointName: PointName = (stored) => stored,
 ): ChangeLine[] {
+  const legName = legNameWith(pointName)
   const lines = (kind: ChangeKind, texts: readonly string[]): ChangeLine[] => texts.map(text => ({ kind, text }))
   const letterOf = (id: string) => {
     const photo = photos.find(m => m.id === id)
@@ -128,13 +133,13 @@ export function courseChangeLines(
       t('course.change.fileStyles'),
     ] : []),
     ...(changes ? [
-      ...lines('split', changes.lostSetBreak !== null ? [t('course.change.splitLost', { name: changes.lostSetBreak })] : []),
+      ...lines('split', changes.lostSetBreak !== null ? [t('course.change.splitLost', { name: pointName(changes.lostSetBreak) })] : []),
       ...placed('outside', 'outside', changes.outside, outsidePhotos),
       ...placed('leg', 'otherLeg', changes.otherLeg),
       ...placed('distance', 'distance', changes.distances),
       ...lines('set', [...toSet('toSet1', 'set1'), ...toSet('toSet2', 'set2'), ...toSet('toNoSet', null)]),
-      ...lines('corridor', corridorLines(t, changes.corridors)),
-      ...lines('points', renumberedLines(t, changes.renumbered)),
+      ...lines('corridor', corridorLines(t, changes.corridors, legName)),
+      ...lines('points', renumberedLines(t, changes.renumbered, pointName)),
       ...lines('name', changes.photoNames.map(({ from, now }) => t(now === null ? 'course.change.nameNone' : 'course.change.nameOther', { name: from }))),
       ...lines('title', changes.titles.map(({ mention, now }) => (now === null
         ? t('course.change.titleGone', { mention }) : t('course.change.title', { mention, now })))),

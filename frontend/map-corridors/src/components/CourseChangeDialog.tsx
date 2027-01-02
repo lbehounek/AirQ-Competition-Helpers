@@ -8,6 +8,7 @@ import {
   HourglassEmpty, LayersClear, Place, Restore, Timeline, Title, Undo, UploadFile, WrongLocation,
 } from '@mui/icons-material'
 import type { GroundMarker, PhotoMarker } from '@airq/shared-route-core'
+import { useDiscipline } from '../contexts/DisciplineContext'
 import { useI18n } from '../contexts/I18nContext'
 import { courseChangeLines, listed, type ChangeKind } from '../routeImport/courseChangeLines'
 import type { CourseAnswer, CourseQuestion } from '../routeImport/courseQuestion'
@@ -47,7 +48,8 @@ export function CourseChangeDialog({ question, photos, signs, waiting, onAnswer 
   const [renames, setRenames] = useState(renamable.length > 0)
   const [split, setSplit] = useState('')
   const otherSet = (renames ? otherSetIfRenamed : changes?.otherSet) ?? []
-  const lines = courseChangeLines(t, locale, question, otherSet, photos, signs)
+  const { pointName } = useDiscipline()
+  const lines = courseChangeLines(t, locale, question, otherSet, photos, signs, pointName)
   const cancel = () => onAnswer(null)
   return (
     <Dialog open onClose={cancel} maxWidth="sm" fullWidth aria-labelledby="course-change-title" slotProps={{ paper: { sx: { mx: { xs: 1.5, sm: 4 } } } }}>

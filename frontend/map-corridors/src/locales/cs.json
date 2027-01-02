@@ -40,6 +40,10 @@
       "results": {
         "title": "Hotové výstupy",
         "body": "Tady je odpovědní list, tisk mapy a export do KML."
+      },
+      "checks": {
+        "title": "Kontrola podle řádu LAA",
+        "body": "Tady najdete, co na trati, fotkách a znacích neodpovídá řádu: fotku dál než 200 m od osy trati nebo blíž než 2 km za otočným bodem, příliš krátký úsek a podobně. Když řádek vyberete, místo se ukáže na mapě. Směr a výšku snímku ani to, co na fotce je, aplikace zkontrolovat neumí."
       }
     },
     "selectKml": "Načíst KML nebo fotky",
@@ -80,6 +84,16 @@
       "baseMap": "Podklad mapy",
       "corridor": "Koridor",
       "sample": "Ukázka"
+    },
+    "tourUl": {
+      "draw": {
+        "body": "Klikejte do mapy: VBT, otočné body, KBT. U každého úseku vyberete, jestli vede rovně, nebo podél silnice, železnice či řeky.",
+        "bodyTouch": "Klepejte do mapy: VBT, otočné body, KBT. U každého úseku vyberete, jestli vede rovně, nebo podél silnice, železnice či řeky."
+      },
+      "photos": {
+        "body": "Klikněte na fotku a určete, jestli je z trati, nebo z otočného bodu, a dejte jí číslo do odpovědního listu. V okně fotky vidíte, jak daleko je od otočného bodu a od osy trati. Víc snímků téhož místa srovnáte, když na ně kliknete s Ctrl.",
+        "bodyTouch": "Klepněte na fotku a určete, jestli je z trati, nebo z otočného bodu, a dejte jí číslo do odpovědního listu. V okně fotky vidíte, jak daleko je od otočného bodu a od osy trati."
+      }
     }
   },
   "photo": {
@@ -211,7 +225,10 @@
     }
   },
   "groundPopup": {
-    "type": "Typ znaku"
+    "type": "Typ znaku",
+    "turningPoints": "Otočné body",
+    "toFind": "K vyhledání",
+    "other": "Jiné znaky"
   },
   "groundTypes": {
     "LETTER_A": "Písmeno A",
@@ -257,14 +274,22 @@
     "outside": "Mimo koridor",
     "label": "Označení",
     "pointTitle": "Místo fotky",
-    "clearLabel": "Vymazat označení"
+    "clearLabel": "Vymazat označení",
+    "distanceFrom": "Vzdálenost od {{point}}: {{distance}}",
+    "fromAxis": "{{metres}} m od osy",
+    "notOnCourse": "Mimo trať"
   },
   "sheet": {
     "photoLabel": "Označení fotky",
     "distance": "Vzdálenost",
     "fromTp": "Od TP",
     "signs": "Pozemní znaky",
-    "print": "Tisk"
+    "print": "Tisk",
+    "photoNumber": "Číslo fotky",
+    "distanceIn": "Vzdálenost ({{unit}})",
+    "fromPoint": "Od bodu",
+    "title": "Odpovědní list",
+    "classLine": "Ultralehké létání · třída {{name}}"
   },
   "errors": {
     "mapboxTokenRequired": "Vyžadován Mapbox token",
@@ -369,7 +394,8 @@
     "dashesJoined": "Úsek nakreslený čárkovaně byl spojen (počet čárek: {{count}}, délka čárky: {{length}}, celkem {{total}} km). Je změřený, ale koridor se podél něj nekreslí.",
     "gaps": "Trať je přerušená (počet mezer: {{count}}). Přes mezeru se koridor nekreslí.",
     "tooManyLines": "V souboru je příliš mnoho čar ({{count}}), proto se podél nich nehledají jednotlivé úseky trati a každý se bere jako přímá spojnice dvou bodů. Fotka u zakřiveného úseku tak může být změřená od nesprávného bodu. Zkontrolujte odpovědní list, nebo nahrajte soubor, ve kterém je jen trať.",
-    "failed": "Koridory se nepodařilo sestavit: {{error}}"
+    "failed": "Koridory se nepodařilo sestavit: {{error}}",
+    "noPointsUl": "Žádné koridory: trať potřebuje VBT a alespoň jeden otočný bod."
   },
   "course": {
     "draw": "Nakreslit trať",
@@ -569,5 +595,52 @@
       "no-space": "Variantu se nepodařilo uložit, na disku není dost místa. Uvolněte místo a zkuste to znovu.",
       "failed": "Variantu se nepodařilo uložit. Zkuste to znovu."
     }
+  },
+  "laa": {
+    "button": "Kontrola podle řádu LAA",
+    "buttonShort": "Kontrola",
+    "title": "Kontrola podle řádu LAA",
+    "class": "Třída {{name}}",
+    "count": {
+      "one": "1 věc k prohlédnutí",
+      "few": "{{count}} věci k prohlédnutí",
+      "other": "{{count}} věcí k prohlédnutí"
+    },
+    "none": "vše v pořádku",
+    "noneBody": "Na trati, fotkách ani znacích není nic, co by bylo proti řádu.",
+    "close": "Zavřít kontrolu",
+    "show": "Ukázat na mapě",
+    "article": "čl. {{article}}",
+    "cannotCheck": "Aplikace nepozná směr a výšku snímku ani to, co na fotce je.",
+    "classHint": "Třídu změníte na úvodní stránce.",
+    "legMin": "Úsek {{leg}} měří {{value}}, nejméně má mít {{limit}}.",
+    "legMax": "Úsek {{leg}} měří {{value}}, nejvýše smí mít {{limit}}.",
+    "otherPointsMax": "Trať má mezi startem a cílem {{value}} otočných bodů, nejvýše jich smí být {{limit}}.",
+    "totalMax": "Trať měří {{value}}, nejvýše smí měřit {{limit}}.",
+    "twice": "Úseky {{leg}} a {{other}} vedou jen {{value}} od sebe. Stejným místem se nemá letět dvakrát.",
+    "twiceSelf": "Úsek {{leg}} se vrací na vlastní trať. Stejným místem se nemá letět dvakrát.",
+    "twiceAlongFeatures": "Oba úseky vedou podél silnice, železnice nebo řeky, kde řád není jednoznačný.",
+    "photo": "Fotka",
+    "photoLabelled": "Fotka {{label}}",
+    "photoNamed": "Fotka {{name}}",
+    "sign": "Znak {{sign}}",
+    "farFromAxis": "{{what}} leží {{value}} od osy trati, nejvýše smí {{limit}}.",
+    "soonAfterPoint": "{{what}} leží {{value}} za bodem {{point}}, nejméně má být {{limit}} za ním.",
+    "outsideCourse": "{{what}} leží {{value}} mimo trať: před bodem {{start}}, nebo za bodem {{finish}}.",
+    "falseFar": "{{what}} leží {{value}} od osy trati, tedy jako nepravý objekt. Ty v této třídě nejsou.",
+    "falseNotInCatalogue": "{{what}} není v katalogu znaků LAA, je to tedy nepravý objekt. Ty v této třídě nejsou.",
+    "letterAway": "{{what}} leží {{value}} od nejbližšího bodu trati. Písmeno označuje otočný bod, má tedy ležet u něj.",
+    "symbolAtPoint": "{{what}} leží u bodu {{point}}. U otočného bodu má být písmeno, symboly patří na trať.",
+    "lettersZN": "Na trati je písmeno Z i písmeno N. Shora se nedají rozeznat, použijte jen jedno z nich.",
+    "objectsMax": "Na trati je {{value}} fotek a znaků k vyhledání, nejvýše jich smí být {{limit}}.",
+    "signsMax": "Na trati je {{value}} znaků k vyhledání, nejvýše jich smí být {{limit}}.",
+    "apartMin": "{{what}} a {{other}} leží {{value}} od sebe, nejméně mají být {{limit}}."
+  },
+  "renumber": {
+    "offer": "Fotky mají ještě písmena. V ultralehkém létání se číslují.",
+    "take": "Přečíslovat fotky na 1, 2, 3…",
+    "done": "Fotky jsou přečíslované v pořadí písmen.",
+    "takeBack": "Vrátit písmena",
+    "close": "Zavřít"
   }
 }

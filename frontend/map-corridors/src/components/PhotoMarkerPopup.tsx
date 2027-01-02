@@ -7,6 +7,7 @@ import type { PhotoLabel } from '@airq/shared-discipline'
 import { useI18n } from '../contexts/I18nContext'
 import { photoTime } from '../utils/wording'
 import { LOW_SCREEN, SMALL_SCREEN, TOUCH, TOUCH_PX, useSmallScreen } from './deviceShape'
+import { PlaceFactsLine } from '../map/windows/PlaceFactsLine'
 import { LetterPicker } from './LetterPicker'
 import { PHOTO_KINDS } from './photoKinds'
 import { RenamePhotoDialog } from './RenamePhotoDialog'
@@ -14,6 +15,8 @@ import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 
 export interface PhotoMarkerPopupProps {
   photoId: string
+  /** Of the pin on the map, for the facts about its place; a photo not placed yet has none. */
+  markerId?: string
   /** The custom name if set, else the name of the file. */
   filename: string
   /** The name from the camera, only when `filename` is another one. */
@@ -95,6 +98,7 @@ export function PhotoMarkerPopup(props: PhotoMarkerPopupProps) {
             </Box>
           )}
         </Box>
+        {props.markerId && <PlaceFactsLine id={props.markerId} />}
         <Box role="group" aria-label={t('photo.popup.kind')} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
           {PHOTO_KINDS.map(({ flag: kind, text, color, icon }) => {
             const isChosen = !isNew && (flag ?? null) === kind

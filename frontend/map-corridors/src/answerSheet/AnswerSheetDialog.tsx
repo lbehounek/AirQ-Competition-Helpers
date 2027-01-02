@@ -4,7 +4,10 @@ import { Print } from '@mui/icons-material'
 import type { GroundMarker, PhotoMarker } from '@airq/shared-route-core'
 import type { PhotoLabel } from '@airq/shared-discipline'
 import { GROUND_MARKER_ICON } from '../components/GroundMarkerIcons'
+import { UL_CLASS_NAME } from '@airq/shared-discipline'
+import { useDiscipline } from '../contexts/DisciplineContext'
 import { useI18n } from '../contexts/I18nContext'
+import { decimal } from '../utils/wording'
 import { printAnswerSheet } from './printAnswerSheet'
 
 /** Numbers by the id of the photo or sign; missing or null prints an empty cell. */
@@ -28,7 +31,14 @@ export function AnswerSheetDialog({
   open, onClose, labels, labelToMarker, markerDistanceById, markerFromTpById,
   groundMarkers, groundMarkerDistanceById, groundMarkerFromTpById,
 }: AnswerSheetDialogProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const { discipline, ulClass, units, pointName } = useDiscipline()
+  // The sheet of the ultralights says what it is and in what it measures: two competitions of
+  // one day differ only in the class, and a judge must not read kilometres as miles. The
+  // sheets of rally and precision flying stay as they are printed today.
+  const isUl = discipline === 'ul'
+  // With the decimal mark of the language, as in the window of a photo; the other sheets keep their dot.
+  const number = (value: number) => (isUl ? decimal(value, locale, 2) : value.toFixed(2))
   const sheetRef = useRef<HTMLDivElement | null>(null)
 
   const handlePrint = useCallback(() => {
@@ -51,12 +61,18 @@ export function AnswerSheetDialog({
             </IconButton>
           </Tooltip>
           <div ref={sheetRef}>
+            {isUl && (
+              <Box data-testid="answer-sheet-title" sx={{ px: 1.25, pt: 0.5, pb: 1, pr: 5 }}>
+                <Box component="h1" sx={{ m: 0, fontSize: 18, fontWeight: 700 }}>{t('sheet.title')}</Box>
+                <Box sx={{ fontSize: 13, color: 'text.secondary' }}>{t('sheet.classLine', { name: UL_CLASS_NAME[ulClass] })}</Box>
+              </Box>
+            )}
             <Table size="small" sx={{ '& .MuiTableCell-root': { py: 0.75, px: 1.25, fontSize: 15 } }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>{t('sheet.photoLabel')}</TableCell>
-                  <TableCell>{t('sheet.distance')}</TableCell>
-                  <TableCell>{t('sheet.fromTp')}</TableCell>
+                  <TableCell>{t(isUl ? 'sheet.photoNumber' : 'sheet.photoLabel')}</TableCell>
+                  <TableCell>{isUl ? t('sheet.distanceIn', { unit: units.length }) : t('sheet.distance')}</TableCell>
+                  <TableCell>{t(isUl ? 'sheet.fromPoint' : 'sheet.fromTp')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -67,8 +83,8 @@ export function AnswerSheetDialog({
                   return (
                     <TableRow key={L} hover>
                       <TableCell>{L}</TableCell>
-                      <TableCell>{dist != null ? dist.toFixed(2) : ''}</TableCell>
-                      <TableCell>{from}</TableCell>
+                      <TableCell>{dist != null ? number(dist) : ''}</TableCell>
+                      <TableCell>{pointName(from)}</TableCell>
                     </TableRow>
                   )
                 })}
@@ -97,8 +113,8 @@ export function AnswerSheetDialog({
                         </Typography>
                         {Icon ? <Icon size={20} /> : <Typography component="span">{gm.type}</Typography>}
                       </TableCell>
-                      <TableCell>{dist != null ? dist.toFixed(2) : ''}</TableCell>
-                      <TableCell>{from}</TableCell>
+                      <TableCell>{dist != null ? number(dist) : ''}</TableCell>
+                      <TableCell>{pointName(from)}</TableCell>
                     </TableRow>
                   )
                 })}

@@ -1,9 +1,12 @@
 import { useMemo } from 'react'
 import {
-  buildCourseMatcher, distancesIn, fromPointNames, matchPointsIncremental, measurableMarkers,
+  besideAxisM, buildCourseMatcher, distancesIn, fromPointNames, matchPointsIncremental, measurableMarkers,
   type DisciplineConfig, type GroundMarker, type PhotoMarker,
 } from '@airq/shared-route-core'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
+
+/** Shared, so that a competition that measures nothing gives the same object every time. */
+const NOTHING: Readonly<Record<string, number | null>> = {}
 
 /**
  * The course as the photo matcher sees it, and which leg each photo and sign lies on,
@@ -73,8 +76,16 @@ export function useCourseMatches({ session, markers, groundMarkers, config }: {
     [groundMarkers, groundMarkerMatchById],
   )
 
+  // How far from the axis, which only the rules of the ultralights limit and their windows show.
+  const measuresAxis = config.laaWords === true
+  const besideById = useMemo(
+    () => (measuresAxis ? { ...besideAxisM(markersToMeasure, markerMatchById, course.waypoints), ...besideAxisM(groundMarkers, groundMarkerMatchById, course.waypoints) } : NOTHING),
+    [measuresAxis, markersToMeasure, markerMatchById, groundMarkers, groundMarkerMatchById, course.waypoints],
+  )
+
   return {
     course,
+    besideById,
     markerMatchById,
     markerDistanceById,
     markerFromTpById,

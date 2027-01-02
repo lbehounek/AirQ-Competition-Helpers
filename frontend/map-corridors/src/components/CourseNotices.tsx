@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton } from '@mui/material'
-import { Close, DeleteOutlined, Draw, InfoOutlined, Restore, Undo, VisibilityOff, WarningAmber, WrongLocation } from '@mui/icons-material'
+import { Close, DeleteOutlined, Draw, FormatListNumbered, InfoOutlined, Restore, Undo, VisibilityOff, WarningAmber, WrongLocation } from '@mui/icons-material'
 import { useI18n } from '../contexts/I18nContext'
 import type { OutsideNotice } from '../outsideCorridor/useOutsideCorridor'
+import type { RenumberNotice as Renumber } from '../renumber/useRenumberOffer'
 import type { CourseUndo } from '../routeImport/useCourseChange'
 import { countedText } from '../utils/wording'
 import { TOUCH, TOUCH_PX } from './deviceShape'
@@ -59,6 +60,30 @@ export function CourseUndoNotice({ kind, outside, onTakeBack, onClose }: {
       {t(text)}
       {outside && outside.photos > 0 && ` ${countedText(t, locale, 'course.outside.photos', outside.photos)}`}
       {outside && outside.signs > 0 && ` ${countedText(t, locale, 'course.outside.signs', outside.signs)}`}
+    </Banner>
+  )
+}
+
+/**
+ * Photos with letters in a competition of ultralights: one step numbers them, one step gives
+ * the letters back. A line in the page, never a dialog.
+ */
+export function RenumberNotice(notice: Renumber) {
+  const { t } = useI18n()
+  const isOffer = notice.kind === 'offer'
+  return (
+    <Banner
+      testId={isOffer ? 'renumber-offer' : 'renumber-done'} severity="info" icon={<FormatListNumbered />}
+      actions={(
+        <>
+          {isOffer
+            ? <Button size="small" variant="contained" startIcon={<FormatListNumbered />} onClick={notice.onTake}>{t('renumber.take')}</Button>
+            : <Button size="small" variant="outlined" startIcon={<Undo />} onClick={notice.onTakeBack}>{t('renumber.takeBack')}</Button>}
+          <IconButton size="small" aria-label={t('renumber.close')} title={t('renumber.close')} onClick={notice.onClose} sx={{ ml: 'auto' }}><Close fontSize="small" /></IconButton>
+        </>
+      )}
+    >
+      {t(isOffer ? 'renumber.offer' : 'renumber.done')}
     </Banner>
   )
 }

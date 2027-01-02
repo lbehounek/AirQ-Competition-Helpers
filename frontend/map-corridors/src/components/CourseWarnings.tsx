@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Box, Button } from '@mui/material'
 import { ExpandLess, ExpandMore } from '@mui/icons-material'
 import type { CourseWarning } from '@airq/shared-route-core'
+import { useDiscipline } from '../contexts/DisciplineContext'
 import { useI18n } from '../contexts/I18nContext'
 import { warningLines, warningsSummary } from './courseWarningTexts'
 import { FINGER_CROSS, TOUCH, TOUCH_PX } from './deviceShape'
@@ -16,7 +17,8 @@ export function CourseWarnings({ warnings, isOpenedByStack, onClose }: {
   const { t, locale } = useI18n()
   const [isUnfolded, setUnfolded] = useState(false)
   const isOpen = isOpenedByStack || isUnfolded
-  const summary = warningsSummary(t, locale, warnings), lines = warningLines(t, locale, warnings)
+  const { pointName } = useDiscipline()
+  const summary = warningsSummary(t, locale, warnings, pointName), lines = warningLines(t, locale, warnings, pointName)
   const hasDetails = lines.length > 1 || lines[0] !== summary
   return (
     <Alert

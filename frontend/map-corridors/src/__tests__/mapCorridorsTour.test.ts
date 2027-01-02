@@ -27,8 +27,9 @@ const anchorsOf = (options: Parameters<typeof buildTourSteps>[1]) => buildTourSt
 describe('buildTourSteps', () => {
   it('has a step for each part of the page, in the order of the work', () => {
     expect(anchorsOf(EVERYTHING)).toEqual([
-      '[data-tour="draw"]', '[data-tour="import"]', '[data-tour="nogps"]', '[data-tour="photos"]', '[data-tour="send"]',
-      '[data-tour="results"]',
+      '[data-tour="draw"]', '[data-tour="import"]', '[data-tour="nogps"]', '[data-tour="photos"]',
+      '[data-tour="checks"]', // only a competition of ultralights has it on the screen
+      '[data-tour="send"]', '[data-tour="results"]',
       undefined, // the keyboard belongs to the whole map
       '[data-tour="help"]',
     ]);

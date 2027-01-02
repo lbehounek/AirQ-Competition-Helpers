@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { TourStart } from '@airq/shared-usage'
+import type { Discipline } from '@airq/shared-discipline'
 import { useI18n } from '../contexts/I18nContext'
 import { markTourSeen, scheduleAutoStartTour, startMapCorridorsTour } from './mapCorridorsTour'
 
@@ -17,8 +18,15 @@ const startDrawingTour: typeof startMapCorridorsTour = (t, locale, start) => {
  * `isDrawing`: the course is being drawn. The steps of the main tour point at tools which
  * are not there then, so the "?" button shows the few of the drawing (2026-12-31).
  */
-export function useTour(isDrawing = false) {
-  const { t, locale } = useI18n()
+export function useTour(isDrawing = false, discipline: Discipline = 'rally') {
+  const { t: plain, locale } = useI18n()
+  // A competition of ultralights has its own wording for a few steps (numbers instead of
+  // letters, VBT and KBT); the rest of the tour is the same. A step without its own text is
+  // told by getting the key back.
+  const t: typeof plain = discipline !== 'ul' ? plain : (key, params) => {
+    const ownKey = key.replace(/^app\.tour\./, 'app.tourUl.'), own = plain(ownKey, params)
+    return own === ownKey ? plain(key, params) : own
+  }
   const [tourOffered, setTourOffered] = useState(false)
   // Mount-once, with "seen" marked only when the offer really appears; see
   // `scheduleAutoStartTour`.

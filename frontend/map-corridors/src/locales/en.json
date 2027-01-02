@@ -40,6 +40,10 @@
       "results": {
         "title": "The results",
         "body": "Here are the answer sheet, the printed map and the KML export."
+      },
+      "checks": {
+        "title": "Check by the LAA rules",
+        "body": "Here is what on the course, photos and signs does not keep the rules: a photo further than 200 m from the axis of the course or sooner than 2 km after a turning point, a leg that is too short, and the like. Choose a line to see the place on the map. The app cannot check the direction and height of a photo, or what it shows."
       }
     },
     "selectKml": "Select KML or photos",
@@ -80,6 +84,16 @@
       "baseMap": "Base map",
       "corridor": "Corridor",
       "sample": "Sample"
+    },
+    "tourUl": {
+      "draw": {
+        "body": "Click the map: SP, turning points, FP. For each leg, choose whether it goes straight or along a road, railway or river.",
+        "bodyTouch": "Tap the map: SP, turning points, FP. For each leg, choose whether it goes straight or along a road, railway or river."
+      },
+      "photos": {
+        "body": "Click a photo, say whether it is a track or a turning-point photo, and give it a number for the answer sheet. Its window says how far it is from the turning point and from the axis of the course. To compare several shots of one place, click them with Ctrl.",
+        "bodyTouch": "Tap a photo, say whether it is a track or a turning-point photo, and give it a number for the answer sheet. Its window says how far it is from the turning point and from the axis of the course."
+      }
     }
   },
   "photo": {
@@ -209,7 +223,10 @@
     }
   },
   "groundPopup": {
-    "type": "Marker type"
+    "type": "Marker type",
+    "turningPoints": "Turning points",
+    "toFind": "To find along the track",
+    "other": "Other signs"
   },
   "groundTypes": {
     "LETTER_A": "Letter A",
@@ -255,14 +272,22 @@
     "outside": "Outside corridors",
     "label": "Label",
     "pointTitle": "Photo place",
-    "clearLabel": "Clear the label"
+    "clearLabel": "Clear the label",
+    "distanceFrom": "Distance from {{point}}: {{distance}}",
+    "fromAxis": "{{metres}} m from the axis",
+    "notOnCourse": "Off the course"
   },
   "sheet": {
     "photoLabel": "Photo label",
     "distance": "Distance",
     "fromTp": "From TP",
     "signs": "Ground signs",
-    "print": "Print"
+    "print": "Print",
+    "photoNumber": "Photo number",
+    "distanceIn": "Distance ({{unit}})",
+    "fromPoint": "From point",
+    "title": "Answer sheet",
+    "classLine": "Ultralight flying · class {{name}}"
   },
   "errors": {
     "mapboxTokenRequired": "Mapbox Token Required",
@@ -367,7 +392,8 @@
     "dashesJoined": "Reconstructed a leg drawn as {{count}} dashes of {{length}} ({{total}} km total) — measured, but no corridor is drawn along a dashed leg.",
     "gaps": "The track has {{count}} gap(s); no corridor is drawn across a gap.",
     "tooManyLines": "The file has too many lines ({{count}}), so the legs are not looked for along them and each one is taken as a straight line between two points. A photo beside a curved leg may be measured from the wrong point. Check the answer sheet, or load a file with only the course in it.",
-    "failed": "The corridors could not be built: {{error}}"
+    "failed": "The corridors could not be built: {{error}}",
+    "noPointsUl": "No corridors: the course needs an SP and at least one turning point."
   },
   "course": {
     "draw": "Draw course",
@@ -553,5 +579,51 @@
       "no-space": "The variant could not be saved, there is not enough space on the disk. Free some space and try again.",
       "failed": "The variant could not be saved. Please try again."
     }
+  },
+  "laa": {
+    "button": "Check by the LAA rules",
+    "buttonShort": "Check",
+    "title": "Check by the LAA rules",
+    "class": "Class {{name}}",
+    "count": {
+      "one": "1 thing to look at",
+      "other": "{{count}} things to look at"
+    },
+    "none": "all in order",
+    "noneBody": "Nothing on the course, photos or signs goes against the rules.",
+    "close": "Close the check",
+    "show": "Show on the map",
+    "article": "art. {{article}}",
+    "cannotCheck": "The app cannot tell the direction and height of a photo, or what it shows.",
+    "classHint": "The class is changed on the start page.",
+    "legMin": "Leg {{leg}} is {{value}} long, it should be at least {{limit}}.",
+    "legMax": "Leg {{leg}} is {{value}} long, it may be at most {{limit}}.",
+    "otherPointsMax": "The course has {{value}} turning points between start and finish, at most {{limit}} are allowed.",
+    "totalMax": "The course is {{value}} long, it may be at most {{limit}}.",
+    "twice": "Legs {{leg}} and {{other}} run only {{value}} apart. No place should be flown over twice.",
+    "twiceSelf": "Leg {{leg}} comes back to its own track. No place should be flown over twice.",
+    "twiceAlongFeatures": "Both legs follow a road, railway or river, where the rules are not clear.",
+    "photo": "Photo",
+    "photoLabelled": "Photo {{label}}",
+    "photoNamed": "Photo {{name}}",
+    "sign": "Sign {{sign}}",
+    "farFromAxis": "{{what}} lies {{value}} from the axis of the course, at most {{limit}} is allowed.",
+    "soonAfterPoint": "{{what}} lies {{value}} after {{point}}, it should be at least {{limit}} after it.",
+    "outsideCourse": "{{what}} lies {{value}} outside the course: before {{start}} or after {{finish}}.",
+    "falseFar": "{{what}} lies {{value}} from the axis of the course, which makes it a false object. This class has none.",
+    "falseNotInCatalogue": "{{what}} is not in the LAA catalogue of signs, which makes it a false object. This class has none.",
+    "letterAway": "{{what}} lies {{value}} from the nearest point of the course. A letter marks a turning point, so it belongs there.",
+    "symbolAtPoint": "{{what}} lies at {{point}}. A turning point takes a letter, symbols belong along the track.",
+    "lettersZN": "The course has both a letter Z and a letter N. They look alike from above, use only one of them.",
+    "objectsMax": "The course has {{value}} photos and signs to find, at most {{limit}} are allowed.",
+    "signsMax": "The course has {{value}} signs to find, at most {{limit}} are allowed.",
+    "apartMin": "{{what}} and {{other}} lie {{value}} apart, they should be at least {{limit}} apart."
+  },
+  "renumber": {
+    "offer": "The photos still have letters. Ultralight flying numbers them.",
+    "take": "Renumber the photos to 1, 2, 3…",
+    "done": "The photos are renumbered in the order of their letters.",
+    "takeBack": "Give the letters back",
+    "close": "Close"
   }
 }

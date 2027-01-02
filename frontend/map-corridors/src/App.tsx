@@ -33,7 +33,13 @@ import {
   getMapboxAccessToken,
   type MapStyleId,
 } from './config/mapProviders'
+import { DisciplineProvider, disciplineWords } from './contexts/DisciplineContext'
 import { useI18n } from './contexts/I18nContext'
+import { PlaceFactsContext, type PlaceFacts } from './contexts/PlaceFactsContext'
+import { LaaChecksPanel } from './laaChecks/LaaChecksPanel'
+import type { CheckLine } from './laaChecks/lines'
+import { useLaaChecks } from './laaChecks/useLaaChecks'
+import { useRenumberOffer } from './renumber/useRenumberOffer'
 import { useCorridorSessionOPFS } from './hooks/useCorridorSessionOPFS'
 import { useUltralightRecord } from './hooks/useUltralightRecord'
 import { useCourseVariants } from './hooks/useCourseVariants'
@@ -266,6 +272,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
   // Precision discipline labels photos numerically (1..20) per FAI rules;
   // rally / web / legacy stays on letters (A..T). Mirrors photo-helper.
   const availableLabels = useMemo(() => getLabelsForDiscipline(effectiveDiscipline), [effectiveDiscipline])
+  const renumberNotice = useRenumberOffer({ competitionId, discipline: effectiveDiscipline, labels: availableLabels, markers, setMarkers: persistMarkers })
   const effectiveConfig = useMemo(
     () => corridorConfig(effectiveDiscipline, use1NmAfterSp),
     [effectiveDiscipline, use1NmAfterSp],
@@ -273,6 +280,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
 
   const {
     course,
+    besideById,
     markerMatchById,
     markerDistanceById,
     markerFromTpById,
@@ -280,6 +288,16 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
     groundMarkerFromTpById,
   } = useCourseMatches({ session, markers, groundMarkers, config: effectiveConfig })
   const routeWaypoints = course.waypoints
+  // The names of points and the unit as this competition reads them; everything below the
+  // provider at the end asks `useDiscipline()` for the same.
+  const words = useMemo(() => disciplineWords(effectiveDiscipline, ulClass, locale), [effectiveDiscipline, ulClass, locale])
+  // Only the windows of an ultralight competition say where on its leg a photo or a sign lies.
+  const placeFacts = useMemo(() => (effectiveDiscipline !== 'ul' ? null : (id: string): PlaceFacts => ({
+    distance: markerDistanceById[id] ?? groundMarkerDistanceById[id] ?? null,
+    from: markerFromTpById[id] ?? groundMarkerFromTpById[id] ?? null,
+    besideM: besideById[id] ?? null,
+  })), [effectiveDiscipline, markerDistanceById, groundMarkerDistanceById, markerFromTpById, groundMarkerFromTpById, besideById])
+  const laaLines = useLaaChecks({ discipline: effectiveDiscipline, ulClass, course, drawing: session?.drawing, photos: markers, signs: groundMarkers, t, words })
 
   // Directory the KML was imported from. Passed to Electron's save-* IPC
   // handlers so every export dialog opens in the user's own project folder
@@ -554,7 +572,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
     return routeWaypoints.find(w => w.name === effectiveSetBreakName)?.coord ?? null
   }, [effectiveSetBreakName, routeWaypoints])
 
-  const { tourOffered, dismissTourOffer, startTour } = useTour(drawing !== null)
+  const { tourOffered, dismissTourOffer, startTour } = useTour(drawing !== null, effectiveDiscipline)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleCompareVariants = useCallback((selected: readonly PhotoMarker[]) => {
@@ -586,6 +604,15 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
     closeWindow()
     makeRoom()
     mapRef.current?.showPlaces?.(places)
+  }, [closeWindow, makeRoom])
+  /** Show what a line of the checks is about, and open the window of a single photo or sign. */
+  const showCheck = useCallback(({ places, open }: CheckLine) => {
+    closeWindow()
+    makeRoom()
+    mapRef.current?.showPlaces?.(places.map(([lng, lat]) => ({ lng, lat })))
+    if (open) openWindow[open.kind].show(open.id)
+    // `openWindow[kind].show` is stable, see useOpenWindow.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeWindow, makeRoom])
   const outside = useOutsideCorridor({ undo, photos: markers, signs: groundMarkers, onShow: showOutside })
   const handleBackToList = useCallback(() => {
@@ -752,12 +779,13 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
       gates: session?.gates,
       points: session?.points,
       exactPoints: session?.exactPoints,
-    }, effectiveDiscipline),
-    [session?.geojson, session?.leftSegments, session?.rightSegments, session?.gates, session?.points, session?.exactPoints, effectiveDiscipline],
+    }, effectiveDiscipline, words.pointName),
+    [session?.geojson, session?.leftSegments, session?.rightSegments, session?.gates, session?.points, session?.exactPoints, effectiveDiscipline, words],
   )
 
   return (
-    <>
+    <DisciplineProvider discipline={effectiveDiscipline} ulClass={ulClass}>
+    <PlaceFactsContext.Provider value={placeFacts}>
       {/* On a phone 100vh goes under the bars of the browser, and the photo list begins at the very bottom. */}
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', '@supports (height: 100dvh)': { height: '100dvh' }, width: '100%' }}>
         <ShellBar
@@ -767,7 +795,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
           // Without a name (still loading, or not in the list) a neutral word: null
           // would mean "no competition yet" and lock the steps.
           competition={competitionId
-            ? { name: competitionName ?? t('app.unnamedCompetition'), discipline: effectiveDiscipline }
+            ? { name: competitionName ?? t('app.unnamedCompetition'), discipline: effectiveDiscipline, ulClass }
             : null}
           onNavigate={handleNavigate}
           leavingTo={leavingTo}
@@ -816,6 +844,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
           // These are about the stored course, which the drawing is just changing.
           warnings={drawing ? [] : courseWarnings}
           onCloseWarnings={dismissWarnings}
+          renumber={drawing ? null : renumberNotice}
           undo={undo && !drawing ? { kind: undo.kind, outside: outside.notice, onTakeBack: handleTakeBack, onClose: dismissUndo } : null}
           draft={session?.drawingDraft && !drawing ? {
             kind: draftIsOutdated ? 'outdated' : session.geojson ? 'change' : 'new',
@@ -946,6 +975,8 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
               onProvisionalCancel={handleProvisionalCancel}
               onReload={handleReload}
             />
+            {/* Quiet: a button with a number, until somebody opens it. */}
+            {laaLines && <LaaChecksPanel lines={laaLines} ulClass={ulClass} onShow={showCheck} isSmall={photoSheet !== null} />}
             {/* Phase 6 — no-GPS tray, pinned to bottom-left of the map. An open list of a phone has them itself. */}
             {placing.placed ? (
               <PlacingBar placed={placing.placed} onPlace={placing.place} onCancel={placing.cancel} />
@@ -1086,7 +1117,8 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
           }}
         />
       )}
-    </>
+    </PlaceFactsContext.Provider>
+    </DisciplineProvider>
   );
 }
 

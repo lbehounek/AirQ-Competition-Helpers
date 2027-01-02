@@ -29,6 +29,7 @@ import {
   orderBySet, partitionPicksByRouteTP, type PhotoFlag, type PhotoMarker, photoMarkerDisplayName,
   type RouteWaypoint, setBreakDividerIndex, type SetKey,
 } from '@airq/shared-route-core'
+import { useDiscipline } from '../contexts/DisciplineContext'
 import { useI18n } from '../contexts/I18nContext'
 import { usePhotoThumbUrl } from './usePhotoThumbUrl'
 import { NO_GPS_PHOTO_DRAG_TYPE } from './NoGpsTray'
@@ -216,6 +217,7 @@ const IN_SHEET = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'colum
  */
 export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanelProps) {
   const { t } = useI18n()
+  const { pointName } = useDiscipline()
   const { markers, noGpsPhotos, storage, photosDir, onMarkerClick, onSendToEditor, sending = false, onPhotoDelete, onPhotoRename, onCompareVariants, activePhotoId, onPhotoSetFlag, onNoGpsPhotoClick, onPreviewPhoto, setBreakWaypointName, routeWaypoints, trackMatchById, onSetBreakChange, isOpen = true, isInSheet = false, onOpenChange } = props
   const isTouch = useTouch(), isShort = useShortScreen()
   // Also the only place of the photos without GPS there, see openWindow/usePhotoList.ts.
@@ -431,7 +433,7 @@ export const PhotoListPanel = memo(function PhotoListPanel(props: PhotoListPanel
         }}>
         <MenuItem value="">{t('photo.list.setBreakNone')}</MenuItem>
         {breakOptions.map(o => (
-          <MenuItem key={o.name} value={o.name}>{o.name}</MenuItem>
+          <MenuItem key={o.name} value={o.name}>{pointName(o.name)}</MenuItem>
         ))}
       </TextField>
       {/* Speaks only about names. It must never say or hint that a photo

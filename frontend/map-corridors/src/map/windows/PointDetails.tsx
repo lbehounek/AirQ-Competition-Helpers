@@ -6,7 +6,9 @@ import type { LengthUnit, PhotoLabel } from '@airq/shared-discipline'
 import { TOUCH } from '../../components/deviceShape'
 import { LetterPicker } from '../../components/LetterPicker'
 import { useI18n } from '../../contexts/I18nContext'
+import { usePlaceFacts } from '../../contexts/PlaceFactsContext'
 import { decimal } from '../../utils/wording'
+import { PlaceFactsLine } from './PlaceFactsLine'
 import { WINDOW_BODY, WINDOW_BUTTONS } from './windowStyle'
 
 interface PointDetailsProps {
@@ -29,6 +31,8 @@ const NAME_LENGTH = 30
 export function PointDetails({ marker, distance, unit, availableLabels, usedLabels, onNameChange, onLabelChange, onLabelClear, onDelete, onClose }: PointDetailsProps) {
   const { t, locale } = useI18n()
   const [isAsking, setAsking] = useState(false)
+  // A competition of ultralights says more: from which point, and how far from the axis.
+  const hasFacts = usePlaceFacts(marker.id) !== null
   return (
     <Box sx={WINDOW_BODY}>
       {/* Stored with every letter, so there is nothing to lose by closing the window. */}
@@ -39,10 +43,12 @@ export function PointDetails({ marker, distance, unit, availableLabels, usedLabe
         // An iPhone zooms the page for a field with smaller text.
         sx={{ mt: 1, [TOUCH]: { '& input': { fontSize: 16 } } }}
       />
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13, color: 'text.secondary', '& svg': { fontSize: 18 } }}>
-        <Straighten />
-        <span>{distance === null ? t('popup.outside') : t('popup.distance', { distance: decimal(distance, locale, 2), unit })}</span>
-      </Box>
+      {hasFacts ? <PlaceFactsLine id={marker.id} /> : (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13, color: 'text.secondary', '& svg': { fontSize: 18 } }}>
+          <Straighten />
+          <span>{distance === null ? t('popup.outside') : t('popup.distance', { distance: decimal(distance, locale, 2), unit })}</span>
+        </Box>
+      )}
       <Box>
         <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mb: 0.5 }}>{t('popup.label')}</Typography>
         <LetterPicker label={marker.label} available={availableLabels} used={usedLabels} onChange={onLabelChange} onClear={onLabelClear} />
