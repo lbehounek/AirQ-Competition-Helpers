@@ -229,9 +229,10 @@ new desktop release.
 ### Fixed
 - **Print of the map waits for the whole base map.** Both prints (the map sheet and the A4 of
   the course) ask again for pictures of the base map that failed to load and save nothing when
-  some are still missing, instead of a page with blurred squares reported as done. The wait goes
-  by progress instead of a fixed 15 s, shows itself, can be cancelled, and a lost connection is
-  said in the language of the app.
+  some are still missing, instead of a page with blurred squares reported as done; the message
+  says how many squares are missing and offers to print without them. The wait goes by progress
+  instead of a fixed 15 s, shows itself, can be cancelled, ends when the drawing is closed, and a
+  lost connection is said in the language of the app. Only one print runs at a time.
 - **Airspace.** The name of a small prohibited area (Prague Castle) is written beside it, not
   over it; outlines of prohibited areas lie over those of control zones; on satellite maps
   prohibited areas are drawn stronger.

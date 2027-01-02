@@ -263,8 +263,11 @@ example 1 km as 5 mm.
   is wrong. The map has 5 mm of white around it, because most printers do not print to the edge;
   the frame on screen shows exactly what is printed. What lies off the sheet (photos, markers, points) is not
   printed. If the base map does not load completely, the app tries three times, then saves
-  nothing and says so: a map with blurred squares would be worse than none. **Cancel the print**
-  ends the wait at any time. An A4 page has 300 DPI (an A3 290 DPI, so that older iPhones and
+  nothing and says how many squares of the map are missing: a map with blurred squares would be
+  worse than none. If it still does not come, **Print anyway** prints without them and the
+  message about the saved file says how many are blurred; without a connection nothing is made.
+  Only one print runs at a time. The wait is shown at the bottom of the page and **Cancel the
+  print** ends it at any time; closing the drawing ends it too. An A4 page has 300 DPI (an A3 290 DPI, so that older iPhones and
   iPads can draw it); the base map under
   the course has 150 DPI, so that the names of villages can be read on paper. The Mapy.com map is
   not printed, the ESRI one takes its place.
