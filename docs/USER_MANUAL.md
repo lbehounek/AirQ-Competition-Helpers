@@ -680,6 +680,63 @@ you click **Save the file**.
 On the web, **Start a new competition** offers to save the current one to a file as well. A
 browser may delete its data after some time, the file stays with you.
 
+### 5.2 Backup to Google Drive (optional)
+
+You can back a competition up to **your own Google Drive** and open it from there on another
+computer. It is the same file as in chapter 5.1. Without a Google account the app works as
+before and asks nothing of you.
+
+**Signing in:** on the start page, in the card **Backup to Google Drive**, click **Sign in
+with Google** and continue in Google's window. The card waits until you finish there;
+**Cancel** takes you back. Google gives the app access **only to the files the app itself
+created**. It sees nothing else on your Drive.
+
+- **On the web** you stay signed in while the page is open, for an hour at most. Then you sign in again.
+- **In the Windows app** you sign in in your browser and return to the app. You stay signed in
+  until you close the app. On your own computer you can tick **Stay signed in (only on your own computer)**; Windows then
+  keeps the sign-in, encrypted.
+- On somebody else's computer tick nothing and **sign out** when you are done.
+- Use a **personal account**. With a company or school account its administrator may get to the files.
+
+**The first backup:** click **Back up to Google Drive** at a competition (on the start page,
+or in the three-dot menu of the map and the editor). From then on the competition backs
+**itself** up when you change it and the start page is open with the same account signed in.
+Back up a large competition (over 200 MB), and one that is open in another tab, with the button.
+
+Under each competition you see its state:
+
+| What you see | What it means |
+|---|---|
+| **Only on this computer** | The competition has not been backed up yet. |
+| **Backed up today 14:02** | Drive holds what is on the computer. |
+| **Changed since the backup of today 14:02** | It will be backed up by itself, or click **Back up**. |
+| **Waiting for a connection, 12 MB of 40 MB sent** | No internet. It continues where it stopped once you are connected. |
+| **Backup failed.** | Click **Try again**. What was on Drive before stays there. |
+| **Somebody shares the file or the folder with the backups** | The app uploads nothing there until you stop the sharing in Drive (**Show on Drive**). |
+| **Not enough room on Drive** | Free some space on Google Drive. The app keeps at least 500 MB free. |
+| **The backup is no longer on Drive.** | The file was deleted or is in the bin. **Back up again** creates a new one. |
+| **There is a newer version on Drive** | Somebody backed the competition up from another computer. **Open the newer one**, or **Back up here as well**. |
+| **This competition is backed up to another account.** | You signed in with a different account than last time. |
+
+**Where the backups are:** on Drive in the folder **AirQ zálohy**, in files named like
+`AirQ záloha K7M2.zip`. The name of the competition is not in the file name, on purpose. The
+app shows the same four characters next to the competition. **Do not share the folder or
+the files**: they contain the solution.
+
+**Opening on another computer:** sign in and click **Open from Google Drive**. Choose a backup
+from the list (name of the competition, time, where it was sent from). The competition is
+added to the others; none is overwritten.
+
+**Two computers:** when you change a competition on two computers, the app overwrites neither
+version. **Both** stay on Drive and you choose from the list.
+
+**Signing out:** the **Sign out** button. The app offers to remove from this computer the
+competitions that are safely backed up (useful on somebody else's computer). It does not
+remove a competition without a current backup. **Disconnect all computers** ends the app's
+access at Google altogether; the files on your Drive stay yours.
+
+What the app processes is described on the **Privacy** page (linked in the backup card).
+
 ---
 
 ## 6. Troubleshooting

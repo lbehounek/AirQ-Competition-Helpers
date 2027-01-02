@@ -115,6 +115,8 @@ merged commit; see [frontend/desktop](./frontend/desktop/README.md#cicd--release
 - [Corridor TP-skip investigation](./docs/CORRIDOR_TP_SKIP.md) — open bug: how
   KML/GPX parsing and turning-point detection work, and the four reproduced
   causes of a corridor joining two non-consecutive turning points.
+- [Backup to the user's Google Drive](./docs/DRIVE_BACKUP.md) — optional sign-in with Google,
+  what is stored where, how nothing leaks, how to set it up, what the real trial must confirm.
 - [Usage statistics: design](./docs/architecture/web-statistics-design.md) ·
   [event catalogue](./docs/analytics.md) — what the web version reports and what
   it never does.

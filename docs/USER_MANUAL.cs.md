@@ -656,6 +656,62 @@ připraví, upozorní na fotky, které v něm nebudou, a po kliknutí na **Ulož
 Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč může svoje data
 časem smazat, soubor vám zůstane.
 
+### 5.2 Záloha na Disk Google (nepovinné)
+
+Soutěž si můžete zálohovat na **svůj vlastní Disk Google** a otevřít ji odtud na jiném
+počítači. Je to tentýž soubor jako v kapitole 5.1. Bez účtu Google aplikace funguje stejně
+jako dřív a nic po vás nechce.
+
+**Přihlášení:** na úvodní stránce v kartě **Záloha na Disk Google** klikněte na **Přihlásit
+se přes Google** a pokračujte v okně Googlu. Dokud tam nedokončíte přihlášení, karta čeká a
+tlačítkem **Zrušit** se vrátíte. Aplikace od Googlu dostane přístup **jen k souborům, které
+sama vytvořila**. Nic jiného na vašem Disku nevidí.
+
+- **Na webu** platí přihlášení, dokud je stránka otevřená, nejdéle hodinu. Pak se přihlásíte znovu.
+- **V aplikaci pro Windows** se přihlašujete ve svém prohlížeči a po dokončení se vrátíte do
+  aplikace. Přihlášení platí do zavření aplikace. Na vlastním počítači můžete zaškrtnout
+  **Zůstat přihlášený (jen na vlastním počítači)**; Windows si pak přihlášení zašifrované pamatuje.
+- Na cizím počítači nic nezaškrtávejte a po práci se **odhlaste**.
+- Použijte **osobní účet**. U firemního nebo školního účtu se k souborům může dostat správce.
+
+**První záloha:** u soutěže klikněte na **Zálohovat na Disk Google** (na úvodní stránce, nebo
+v mapě a editoru v nabídce se třemi tečkami). Od té chvíle se soutěž zálohuje **sama**, když ji
+změníte a máte otevřenou úvodní stránku se stejným přihlášeným účtem. Velkou soutěž
+(nad 200 MB) a soutěž otevřenou v jiné kartě zálohujte tlačítkem.
+
+Pod každou soutěží vidíte stav:
+
+| Co vidíte | Co to znamená |
+|---|---|
+| **Jen v tomto počítači** | Soutěž ještě zálohovaná není. |
+| **Zálohováno dnes 14:02** | Na Disku je to, co máte v počítači. |
+| **Od zálohy dnes 14:02 jsou změny** | Záloha proběhne sama, nebo klikněte na **Zálohovat**. |
+| **Čekáme na připojení, odesláno 12 MB z 40 MB** | Bez internetu. Po připojení se pokračuje tam, kde se přestalo. |
+| **Záloha se nepodařila.** | Klikněte na **Zkusit znovu**. Co bylo na Disku dřív, tam zůstává. |
+| **Někdo sdílí soubor nebo složku se zálohami** | Aplikace tam nic nenahraje, dokud sdílení na Disku neukončíte (**Ukázat na Disku**). |
+| **Na Disku není dost místa** | Uvolněte místo na Disku Google. Aplikace nechává volných aspoň 500 MB. |
+| **Záloha na Disku už není.** | Soubor někdo smazal nebo je v koši. **Zálohovat znovu** vytvoří nový. |
+| **Na Disku je novější verze** | Soutěž někdo zálohoval z jiného počítače. **Otevřít novější**, nebo **Zálohovat i sem**. |
+| **Tato soutěž se zálohuje do jiného účtu.** | Přihlásili jste se jiným účtem než minule. |
+
+**Kde zálohy jsou:** na Disku ve složce **AirQ zálohy**, soubory se jmenují třeba
+`AirQ záloha K7M2.zip`. Název soutěže v názvu souboru schválně není. Stejné čtyři znaky
+ukazuje aplikace u soutěže. **Složku ani soubory nesdílejte**: obsahují řešení.
+
+**Otevření na jiném počítači:** přihlaste se a klikněte na **Otevřít z Disku Google**. Vyberte
+zálohu ze seznamu (název soutěže, čas, odkud byla poslána). Soutěž přibude k ostatním,
+žádná se nepřepíše.
+
+**Dva počítače:** když soutěž změníte na dvou počítačích, aplikace žádnou verzi nepřepíše.
+Na Disku zůstanou **obě** a v seznamu si vyberete.
+
+**Odhlášení:** tlačítko **Odhlásit**. Aplikace nabídne odebrat z tohoto počítače soutěže,
+které jsou bezpečně zálohované (hodí se na cizím počítači). Soutěže bez aktuální zálohy
+neodebere. **Odpojit všechny počítače** zruší aplikaci přístup u Googlu úplně; soubory na
+Disku vám zůstanou.
+
+Co aplikace zpracovává, popisuje stránka **Ochrana soukromí** (odkaz v kartě zálohy).
+
 ---
 
 ## 6. Řešení potíží

@@ -379,6 +379,29 @@ Hosting → Release history → menu ⋮ → *Release storage settings*.
 
 The public build carries **no** Mapbox token, by decision.
 
+## Google sign-in and the privacy page
+
+Backup to the user's Google Drive: `docs/DRIVE_BACKUP.md`. What a deploy needs to know:
+
+| Variable of `build-web.sh` | |
+|---|---|
+| `GOOGLE_CLIENT_ID_WEB` | OAuth client of type *Web application*. Not a secret. **Without it the bundle has no sign-in at all** and no privacy page, and nothing else changes. |
+| `PRIVACY_OPERATOR`, `PRIVACY_EMAIL` | Who runs the app and the contact, printed on `/privacy.html`. Only in the environment, never in the repo. With the client id set and one of these missing, the build stops. |
+
+- The start page (`/`, `/index.html`) carries a **Content-Security-Policy** in `firebase.json`
+  and **no `Cross-Origin-Opener-Policy`**: Google's sign-in window must be able to answer the
+  page. `scripts/start-page-policy.test.mjs` and `check-framing-headers.mjs` hold this.
+  A new host the start page talks to has to be added to `connect-src`, or it is refused.
+- No script or request of Google may load before the click on sign-in
+  (`e2e-web/drive-backup.spec.ts` tests it on the bundle).
+- The browser tests build the bundle with a made-up client id and route Google's hosts to a
+  local stand-in. They never reach Google.
+- **After changing what the app sends anywhere** (statistics, maps, Google), update
+  `frontend/shared-drive/privacyPage.ts` in the same pull request.
+- Before the first release with a real client id, walk the list "What only a trial with the
+  real Google can confirm" in `docs/DRIVE_BACKUP.md` on a preview channel. A preview channel
+  has another origin: add it to the JavaScript origins of the web client for the trial.
+
 ## Custom domains
 
 Custom domain: Firebase Console → Hosting → Add custom domain. Adding one does

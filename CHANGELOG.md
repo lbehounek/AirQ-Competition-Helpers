@@ -113,6 +113,15 @@ new desktop release.
   stay as they were.
 
 ### Added
+- **Backup to your own Google Drive (optional).** Sign in with Google on the start page and
+  back a competition up with **Back up to Google Drive**; after the first backup it backs
+  itself up when it changes. **Open from Google Drive** brings it to another computer, also
+  between the web and Windows. The app can only see the files it made itself, the file name
+  on Drive says nothing about the competition, and nothing is uploaded to a folder or file
+  that somebody shares. A competition changed on two computers is kept in both versions.
+  Nothing changes for people without a Google account. *The sign-in appears only in a build
+  that was given a Google client; until then the app is as before.* See manual chapter 5.2.
+- **Privacy page** of the web version (`/privacy.html`), linked next to the sign-in.
 - **Draw the course on the map.** Click SP, the turning points and FP, and choose for each leg
   whether it goes straight or along a road, farm track, railway, river, power line or a
   combination of them. Lengths are shown at once. The data cover Czechia, and the Windows app

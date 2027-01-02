@@ -159,6 +159,28 @@ gh run download <run-id>
   (Verify the exact Windows string once by logging `app.getPath('userData')` —
   the path above is derived from Electron's `getName()` rules, not measured.)
 
+## Google sign-in (backup to Drive)
+
+Design and security rules: `docs/DRIVE_BACKUP.md`. For a build:
+
+- The app has the sign-in only when the build gets **both** `GOOGLE_DESKTOP_CLIENT_ID`
+  (GitHub variable) and `GOOGLE_DESKTOP_CLIENT_SECRET` (GitHub secret) of an OAuth client of
+  type *Desktop app*. `scripts/write-desktop-google-client.mjs` writes them to the git-ignored
+  `frontend/desktop/lib/googleClient.generated.json`, removes a file left from an earlier
+  build when they are missing, and prints `1` for `VITE_DRIVE_BACKUP`. One without the other
+  stops the build. `build.sh` and `build-desktop.yml` both call it.
+- **Never commit the generated file** and never print its values.
+- Unpackaged (`pnpm start`) the two variables are also read straight from the environment,
+  and `AIRQ_GOOGLE_STAND_IN=http://127.0.0.1:<port>` points the app at the stand-in for Google
+  from `frontend/shared-drive/testing`. A packaged app ignores both.
+- Tokens, the kept sign-in (`userData/google-sign-in.bin`, encrypted by `safeStorage`) and
+  every request to Google live in the main process (`lib/drive*.js`). A page only gets the
+  bridge `window.electronAPI.drive`. A new Drive call has to be added to the closed list in
+  `lib/driveGate.js`, with a test.
+- Testing checklist on Windows: sign in (browser opens, returns to the app), cancel while
+  the browser is open, back up, open from Drive, close and start again with and without
+  "Stay signed in", sign out, disconnect.
+
 ## Installer vs portable
 
 The Windows build produces **two** files from one `electron-builder --win` run
