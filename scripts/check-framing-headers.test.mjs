@@ -156,6 +156,33 @@ describe('checkHostingConfig', () => {
     assert.equal(checkHostingConfig({ hosting: site([FRAMING_RULE, override]) }, {}, DENY).length, 1);
   });
 
+  // The start page has a resource policy of its own since the sign-in to Google (2027-01-01).
+  const page = (source, value) => ({ source, headers: [{ key: 'Content-Security-Policy', value }] });
+
+  test('a page on the list may follow with its own policy that repeats frame-ancestors', () => {
+    const own = page('/index.html', "default-src 'self'; frame-ancestors 'none'");
+    assert.deepEqual(checkHostingConfig({ hosting: site([FRAMING_RULE, own]) }, {}, DENY), []);
+  });
+
+  test('a page policy without frame-ancestors, or with a weaker one, is rejected', () => {
+    for (const value of ["default-src 'self'", "default-src 'self'; frame-ancestors 'self'"]) {
+      assert.equal(checkHostingConfig({ hosting: site([FRAMING_RULE, page('/', value)]) }, {}, DENY).length, 1, value);
+    }
+  });
+
+  test('a page policy is rejected for a path not on the list, before the catch-all, or as report-only', () => {
+    const own = "default-src 'self'; frame-ancestors 'none'";
+    assert.equal(checkHostingConfig({ hosting: site([FRAMING_RULE, page('/photo-helper/**', own)]) }, {}, DENY).length, 1);
+    assert.equal(checkHostingConfig({ hosting: site([page('/', own), FRAMING_RULE]) }, {}, DENY).length, 1);
+    const reportOnly = { source: '/', headers: [{ key: 'Content-Security-Policy-Report-Only', value: own }] };
+    assert.equal(checkHostingConfig({ hosting: site([FRAMING_RULE, reportOnly]) }, {}, DENY).length, 1);
+  });
+
+  test('a page rule cannot change X-Frame-Options', () => {
+    const own = { source: '/', headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }, { key: 'X-Frame-Options', value: 'SAMEORIGIN' }] };
+    assert.equal(checkHostingConfig({ hosting: site([FRAMING_RULE, own]) }, {}, DENY).length, 1);
+  });
+
   test('wrong values on the catch-all rule are rejected', () => {
     const weak = { source: '**', headers: [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }, { key: 'X-Frame-Options', value: 'DENY' }] };
     assert.equal(checkHostingConfig({ hosting: site([weak]) }, {}, DENY).length, 1);

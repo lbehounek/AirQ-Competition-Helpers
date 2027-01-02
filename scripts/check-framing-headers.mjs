@@ -247,13 +247,23 @@ export function entryLabel(entry, index) {
 const isFramingKey = (key) => FRAMING_HEADER_KEYS.includes(String(key).toLowerCase());
 
 /**
+ * The only paths that may add a policy of their own to the catch-all one: the start page,
+ * which lets the user sign in to Google, and the privacy page. Header globs match the
+ * requested path, so the start page has two of them.
+ */
+export const PAGE_POLICY_SOURCES = Object.freeze(['/', '/index.html', '/privacy.html']);
+
+/**
  * Check every hosting entry for the framing rule. Returns problems (empty = pass).
  *
  *  - a `source: "**"` rule sets both headers with the expected values, because
  *    `**` is the only glob guaranteed to match SPA deep links and 404s;
  *  - no OTHER rule sets either header (or CSP-Report-Only): Hosting applies
  *    matching rules in order with the last value per key winning, so a later
- *    narrower rule could silently weaken the policy on its paths;
+ *    narrower rule could silently weaken the policy on its paths. The one
+ *    exception is a rule for a page in PAGE_POLICY_SOURCES that comes after the
+ *    catch-all: it replaces the CSP on that page, so it has to state the same
+ *    frame-ancestors itself, and what the page ends up with is evaluated here;
  *  - every hosting target named in .firebaserc has an entry.
  */
 export function checkHostingConfig(firebaseJson, firebaserc = {}, expected = EXPECTED_POLICY) {
@@ -263,22 +273,36 @@ export function checkHostingConfig(firebaseJson, firebaserc = {}, expected = EXP
 
   entries.forEach((entry, index) => {
     const label = entryLabel(entry, index);
-    const framingRules = (entry.headers ?? []).filter((rule) =>
-      (rule.headers ?? []).some((h) => isFramingKey(h.key)),
-    );
+    const rules = entry.headers ?? [];
+    const framingRules = rules.filter((rule) => (rule.headers ?? []).some((h) => isFramingKey(h.key)));
     const catchAll = framingRules.filter((rule) => rule.source === '**');
-    if (catchAll.length !== 1 || framingRules.length !== 1) {
+    const pageRules = framingRules.filter((rule) => rule.source !== '**');
+    const strangers = pageRules.filter(
+      (rule) => !PAGE_POLICY_SOURCES.includes(rule.source) || rules.indexOf(rule) < rules.indexOf(catchAll[0]),
+    );
+    if (catchAll.length !== 1 || strangers.length > 0) {
       problems.push(
         `${label}: expected exactly one framing rule and it must use source "**" ` +
-          `(found ${framingRules.length} framing rule(s), ${catchAll.length} on "**")`,
+          `(found ${framingRules.length} framing rule(s), ${catchAll.length} on "**"); only ` +
+          `${PAGE_POLICY_SOURCES.join(', ')} may follow it with a policy of their own`,
       );
       return;
     }
     const pairs = catchAll[0].headers.map((h) => [h.key, h.value]);
-    if (framingInstances(pairs)['content-security-policy-report-only'].length > 0) {
+    const hasReportOnly = (some) => framingInstances(some)['content-security-policy-report-only'].length > 0;
+    if (hasReportOnly(pairs)) {
       problems.push(`${label}: framing rule must not use Content-Security-Policy-Report-Only`);
     }
     for (const reason of evaluateFraming(pairs, expected).reasons) problems.push(`${label}: ${reason}`);
+
+    for (const rule of pageRules) {
+      // What the page is sent: the catch-all headers, each replaced by the page's own of the same name.
+      const own = rule.headers.map((h) => [h.key, h.value]);
+      const names = new Set(own.map(([key]) => String(key).toLowerCase()));
+      const sent = [...pairs.filter(([key]) => !names.has(String(key).toLowerCase())), ...own];
+      if (hasReportOnly(own)) problems.push(`${label}: rule for ${rule.source} must not use Content-Security-Policy-Report-Only`);
+      for (const reason of evaluateFraming(sent, expected).reasons) problems.push(`${label}: ${rule.source}: ${reason}`);
+    }
   });
 
   const configuredTargets = new Set(entries.map((e) => e.target).filter(Boolean));

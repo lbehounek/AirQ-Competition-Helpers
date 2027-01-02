@@ -23,6 +23,14 @@
 #                      Without it the maps are those of Esri, and deploy-web.sh refuses to
 #                      publish them to production. No other map token is ever taken from the
 #                      environment or from a .env file.
+#   GOOGLE_CLIENT_ID_WEB  optional id of the Google OAuth client of type "Web application".
+#                      Public by nature (it is in the shipped JS). With it the start page
+#                      offers the backup to the user's Google Drive; without it nothing of
+#                      that is shown. Only the start page is built with it.
+#   PRIVACY_OPERATOR, PRIVACY_EMAIL
+#                      who runs the app and the address made for it, printed on
+#                      /privacy.html. Required together with GOOGLE_CLIENT_ID_WEB, never
+#                      written into the repository.
 #   WEB_OUT            output directory, see below.
 set -euo pipefail
 
@@ -74,10 +82,36 @@ fi
 # key it has no recognisable shape, so the scan below could not find it.
 export VITE_MAPTILER_KEY=
 
+# The id of the Google client, like the map key: from a variable of its own name, never
+# from a .env, and only into the one app that signs in.
+export VITE_GOOGLE_CLIENT_ID_WEB=
+if [[ -n "${GOOGLE_CLIENT_ID_WEB:-}" && ! "$GOOGLE_CLIENT_ID_WEB" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ ]]; then
+  # The page would silently show no sign-in at all.
+  echo "REFUSING TO CONTINUE — GOOGLE_CLIENT_ID_WEB does not look like the id of a Google OAuth client." >&2
+  echo "Expected <digits>-<letters and digits>.apps.googleusercontent.com" >&2
+  exit 1
+fi
+export -n GOOGLE_CLIENT_ID_WEB
+# Who runs the app goes to the build of the privacy page and to no other program.
+export -n PRIVACY_OPERATOR PRIVACY_EMAIL
+# All three apps learn only THAT there is a backup: the map and the editor have a menu item for it.
+export VITE_DRIVE_BACKUP="${GOOGLE_CLIENT_ID_WEB:+1}"
+if [ -n "${GOOGLE_CLIENT_ID_WEB:-}" ]; then
+  echo "=== Backup to Google Drive: on ==="
+  if [ -z "${PRIVACY_OPERATOR:-}" ] || [ -z "${PRIVACY_EMAIL:-}" ]; then
+    echo "REFUSING TO CONTINUE — a web with the sign-in to Google needs its privacy page." >&2
+    echo "Set PRIVACY_OPERATOR (who runs the app) and PRIVACY_EMAIL (the address made for it)." >&2
+    exit 1
+  fi
+else
+  echo "=== Backup to Google Drive: off, no GOOGLE_CLIENT_ID_WEB ==="
+fi
+
 echo "=== Building sub-apps (photo-helper, map-corridors, landing) ==="
 pnpm --dir frontend --filter @airq/photo-helper build
 VITE_MAPYCZ_TOKEN="${MAPYCZ_TOKEN_WEB:-}" pnpm --dir frontend --filter @airq/map-corridors build
-pnpm --dir frontend --filter @airq/landing build
+VITE_GOOGLE_CLIENT_ID_WEB="${GOOGLE_CLIENT_ID_WEB:-}" PRIVACY_OPERATOR="${PRIVACY_OPERATOR:-}" PRIVACY_EMAIL="${PRIVACY_EMAIL:-}" \
+  pnpm --dir frontend --filter @airq/landing build
 
 echo "=== Assembling $WEB_OUT/ tree ==="
 if [ "$WEB_OUT" = "public" ]; then
@@ -160,6 +194,28 @@ node scripts/check-web-bundle.mjs "$WEB_OUT"
 if [ -n "${MAPYCZ_TOKEN_WEB:-}" ]; then
   echo "=== Checking where the key of Mapy.com is ==="
   MAP_KEY="$MAPYCZ_TOKEN_WEB" node scripts/check-map-key.mjs "$WEB_OUT"
+fi
+
+# What the shell had set says nothing about the files: a start page without the sign-in
+# looks like a success, and so does one without its privacy page.
+if [ -n "${GOOGLE_CLIENT_ID_WEB:-}" ]; then
+  echo "=== Checking the sign-in to Google and the privacy page ==="
+  if ! grep -rqF -- "$GOOGLE_CLIENT_ID_WEB" "$WEB_OUT"/assets; then
+    echo "REFUSING TO CONTINUE — the id of the Google client is not in the start page." >&2
+    exit 1
+  fi
+  if grep -rqF -- "$GOOGLE_CLIENT_ID_WEB" "$WEB_OUT"/photo-helper "$WEB_OUT"/map-corridors; then
+    echo "REFUSING TO CONTINUE — the id of the Google client is in an app that never signs in." >&2
+    exit 1
+  fi
+  if ! grep -qF -- "$PRIVACY_EMAIL" "$WEB_OUT"/privacy.html 2>/dev/null; then
+    echo "REFUSING TO CONTINUE — $WEB_OUT/privacy.html is missing or does not name the contact." >&2
+    exit 1
+  fi
+  echo "Sign-in and privacy page present."
+elif [ -e "$WEB_OUT"/privacy.html ]; then
+  echo "REFUSING TO CONTINUE — a privacy page without the sign-in it belongs to." >&2
+  exit 1
 fi
 
 echo "=== Web bundle ready at $REPO_ROOT/$WEB_OUT ==="

@@ -71,9 +71,15 @@ jobs:
       # greps the built artifact and fails if a token got in by any other route.
       # The key of Mapy.com is made up: this bundle is never published, and the browser
       # tests answer all requests for tiles themselves (e2e-web/baseMaps.spec.ts).
+      # The Google client id is the one of the stand-in for Google that the browser
+      # tests start themselves (e2e-web/drive-backup.spec.ts); no request of this bundle
+      # reaches Google. The operator of the privacy page is made up as well.
       - name: Build web bundle
         env:
           MAPYCZ_TOKEN_WEB: made-up-key-for-browser-tests
+          GOOGLE_CLIENT_ID_WEB: 1234567890-webwebweb.apps.googleusercontent.com
+          PRIVACY_OPERATOR: Jméno Provozovatele
+          PRIVACY_EMAIL: info@example.com
         run: bash scripts/build-web.sh
 
       - name: Install Chromium for the browser tests
