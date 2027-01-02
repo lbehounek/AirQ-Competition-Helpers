@@ -168,7 +168,9 @@ describe('airspace', () => {
     await hoverMap([15.25, 50.35])
     expect(marked()).toEqual(['forbidden', 'controlled'])
     expect(namesOnMap().filter((name) => name.marked).map(({ name }) => name)).toEqual(['LKR99 TEST', 'CTR'])
-    expect(namesOnMap().slice(0, 2).every((name) => name.marked)).toBe(true)
+    // The small prohibited area comes before them: its name stands beside it and must never be
+    // the one the map leaves out (second review of the map sheet, 2027-01-02). Then the marked ones.
+    expect(namesOnMap().slice(0, 3).map(({ name }) => name)).toEqual(['P', 'LKR99 TEST', 'CTR'])
     await hoverMap([15.25, 50.35], null, 'touch')
     expect(marked()).toEqual(['forbidden'])
   })
