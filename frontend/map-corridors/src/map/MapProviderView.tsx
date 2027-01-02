@@ -84,7 +84,7 @@ export type Overlay = {
 
 export type MapProviderViewHandle = {
   /** With a `page` that page is drawn, the map sheet; without one the course is fitted into an A4. */
-  captureForPrint: (page?: PrintPage, signal?: AbortSignal) => Promise<PrintCaptureResult>
+  captureForPrint: (page?: PrintPage, how?: { signal?: AbortSignal; acceptsMissing?: boolean }) => Promise<PrintCaptureResult>
   /**
    * Phase 7 — fly the map to a photo marker's location. Uses subject
    * coordinates for picks (`m.lng/lat`) and capture coordinates for
@@ -536,7 +536,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   const needsToken = !mapboxAccessToken && typeof mapStyle === 'string' && mapStyle.startsWith('mapbox://')
 
   useImperativeHandle(ref, () => ({
-    async captureForPrint(page?: PrintPage, signal?: AbortSignal) {
+    async captureForPrint(page?: PrintPage, how = {}) {
       // Compute bbox from the track overlay
       const trackOverlay = (geojsonOverlays || []).find(ov => ov.id === 'uploaded-geojson')
       if (!trackOverlay) throw new Error('No track data to print')
@@ -580,7 +580,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       }))
 
       return captureMapForPrint({
-        bbox, page, signal,
+        bbox, page, signal: how.signal, acceptsMissing: how.acceptsMissing,
         style: mapStyle,
         attribution: getStyleAttribution(mapStyle),
         courseCredit: trackOverlay.credit,

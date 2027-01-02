@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DisciplineConfig } from '@airq/shared-route-core'
 import type { CourseDrawing } from '@airq/shared-route-network'
 import { getMapboxAccessToken, getStyleAttribution, getStyleForId, type MapStyleId } from '../../config/mapProviders'
 import { captureMapForPrint } from '../../utils/mapCapture'
-import { failureText } from './printFailure'
+import { failureOf } from './printFailure'
+import { beginPrint, cancelPrint, endPrint, usePrintRunning } from './printRun'
 import type { SheetNote, SheetPrinting } from '../SheetPanel'
 import { useSheetTexts, type SheetTexts } from '../texts'
 import type { MapSheet } from '../types'
@@ -29,42 +30,51 @@ interface Options {
 
 /**
  * Printing the sheet from the drawing: the course as it is drawn now, whether it was used or
- * not. `note` says how the last print went; `printing.isBusy` is true from the click until the
- * file is saved or the print has failed.
+ * not. `note` says how the last print went; `printing.isBusy` is true while any print of a
+ * map runs, from the click until the file is saved or the print has failed. Only one runs at
+ * a time in the whole app (printRun.ts), and it is given up when the drawing is closed: a
+ * PDF that arrives by itself minutes later is nobody's.
  */
 export function useSheetPrint({ sheet, drawing, corridors, styleId, competitionName, folder }: Options): { printing: SheetPrinting; note: SheetNote | null } {
   const texts = useSheetTexts(), { t } = texts
-  const [isBusy, setBusy] = useState(false)
+  const isBusy = usePrintRunning()
   const [withCorridors, setCorridors] = useState(false)
   // What was said about a print holds for the sheet that was printed: moved or changed, it is another one.
   const [said, setNote] = useState<{ about: MapSheet; note: SheetNote } | null>(null)
-  // A second click can come before the button is drawn as disabled, and two pages at once are what makes a weak graphics card give up.
-  const isRunning = useRef(false)
-  /** Gives the running print up. */
-  const stop = useRef<AbortController | null>(null)
-  const onPrint = async () => {
-    if (!sheet || isRunning.current) return
-    isRunning.current = true
-    setBusy(true)
+  /** The print this drawing started, to give it up when the drawing goes. */
+  const own = useRef<AbortSignal | null>(null)
+  useEffect(() => () => { if (own.current) cancelPrint() }, [])
+
+  /** `acceptsMissing`: the user was told how many squares are missing and prints all the same. */
+  const onPrint = async (acceptsMissing = false) => {
+    const signal = sheet && beginPrint()
+    if (!sheet || !signal) return
+    own.current = signal
     setNote(null)
-    const giveUp = stop.current = new AbortController()
     try {
       const style = getStyleForId(styleId)
       const { points, ...course } = drawingOverlays(drawing, withCorridors ? corridors : null)
-      const { blob, isOtherMap } = await sheetPdf(sheet, pageWords(texts, sheet, competitionName), (page) => captureMapForPrint({
-        page, style, attribution: getStyleAttribution(style), accessToken: getMapboxAccessToken(), markers: [], signal: giveUp.signal, ...course,
+      const { blob, isOtherMap, missing } = await sheetPdf(sheet, pageWords(texts, sheet, competitionName), (page) => captureMapForPrint({
+        page, style, attribution: getStyleAttribution(style), accessToken: getMapboxAccessToken(), markers: [], signal, acceptsMissing, ...course,
       }), points)
+      // Given up while the file was being made: it must not be saved.
+      if (signal.aborted) return
       if (await saveSheetPdf(blob, sheetFileName(competitionName, sheet), folder)) {
-        setNote({ about: sheet, note: { severity: 'success', text: [t('print.done'), ...(isOtherMap ? [t('print.otherMap')] : [])].join(' ') } })
+        const text = [t('print.done'), ...(isOtherMap ? [t('print.otherMap')] : []), ...(missing ? [t('print.doneMissing', { squares: texts.squares(missing) })] : [])].join(' ')
+        setNote({ about: sheet, note: { severity: missing ? 'warning' : 'success', text } })
       }
     } catch (error) {
+      const failure = failureOf(error)
+      if (failure.kind === 'cancelled') return
       console.error('[map sheet] the sheet was not printed:', error)
-      const failure = failureText(error)
-      if (failure) setNote({ about: sheet, note: { severity: 'error', text: t(failure) } })
+      const note: SheetNote = failure.kind === 'someMissing'
+        ? { severity: 'warning', text: t('print.someMissing', { squares: texts.squares(failure.missing) }), action: { label: t('print.anyway', { squares: texts.squares(failure.missing) }), onClick: () => void onPrint(true) } }
+        : { severity: 'error', text: t(failure.kind === 'network' ? 'print.network' : failure.kind === 'contextLost' ? 'print.contextLost' : 'print.failed') }
+      setNote({ about: sheet, note })
     } finally {
-      isRunning.current = false
-      setBusy(false)
+      own.current = null
+      endPrint(signal)
     }
   }
-  return { printing: { isBusy, withCorridors, onCorridors: setCorridors, onPrint: () => void onPrint(), onCancel: () => stop.current?.abort() }, note: said?.about === sheet ? said.note : null }
+  return { printing: { isBusy, withCorridors, onCorridors: setCorridors, onPrint: () => void onPrint() }, note: said?.about === sheet ? said.note : null }
 }

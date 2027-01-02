@@ -25,7 +25,7 @@ describe('the name of a small prohibited area', () => {
 
   it('is written beside the area, from its eastern edge on, and not over it', () => {
     const [place] = labelPlaces([castle], CZECHIA, nameOf, isBesideAt(8))
-    expect(place.beside).toBe(true)
+    expect(place.beside).toBe('east')
     // On the eastern edge, at the height of its middle.
     expect(place.at[0]).toBeCloseTo(14.408, 6)
     expect(place.at[1]).toBeGreaterThan(50.086)
@@ -34,28 +34,36 @@ describe('the name of a small prohibited area', () => {
 
   it('stays inside an area that has room for it: a near view of the same castle, and every other kind', () => {
     const near = labelPlaces([castle], [14.38, 50.08, 14.42, 50.1], nameOf, isBesideAt(15))[0]
-    expect(near.beside).toBe(false)
+    expect(near.beside).toBe('')
     expect(near.at[0]).toBeCloseTo(14.4, 6)
-    expect(labelPlaces([ctr], CZECHIA, nameOf, isBesideAt(8))[0].beside).toBe(false)
+    expect(labelPlaces([ctr], CZECHIA, nameOf, isBesideAt(8))[0].beside).toBe('')
     // Without the question nothing changes for those who draw names as before.
-    expect(labelPlaces([castle], CZECHIA, nameOf)[0]).toMatchObject({ beside: false })
+    expect(labelPlaces([castle], CZECHIA, nameOf)[0]).toMatchObject({ beside: '' })
   })
 
-  it('is drawn by the map from that place to the right, a little off the edge', () => {
+  // Second review, 2027-01-02: near the right edge of the screen the name ran off the map.
+  it('is written to the west of an area that has no room for it to the east', () => {
+    // The castle 0.05° from the right edge, where a name needs 0.2°.
+    const [place] = labelPlaces([castle], [12, 48.5, 14.458, 51.1], nameOf, isBesideAt(8), 0.2)
+    expect(place.beside).toBe('west')
+    expect(place.at[0]).toBeCloseTo(14.392, 6)
+    expect(labelPlaces([castle], CZECHIA, nameOf, isBesideAt(8), 0.2)[0].beside).toBe('east')
+  })
+
+  it('is drawn by the map from that place away from the area, a little off its edge', () => {
     const { layout } = areaLayers().find(({ id }) => id === 'airspace-name')! as { layout: Record<string, unknown> }
-    const isBeside = ['==', ['get', 'beside'], true]
-    expect(layout['text-anchor']).toEqual(['case', isBeside, 'left', 'center'])
-    expect(layout['text-offset']).toEqual(['case', isBeside, ['literal', [BESIDE_EM, 0]], ['literal', [0, 0]]])
+    expect(layout['text-anchor']).toEqual(['match', ['get', 'beside'], 'east', 'left', 'west', 'right', 'center'])
+    expect(layout['text-offset']).toEqual(['match', ['get', 'beside'], 'east', ['literal', [BESIDE_EM, 0]], 'west', ['literal', [-BESIDE_EM, 0]], ['literal', [0, 0]]])
     expect(BESIDE_EM).toBeGreaterThan(0.3)
   })
 })
 
 describe('the order of the names', () => {
-  it('writes a marked area first, then the small prohibited ones, then the rest as they came', () => {
+  it('writes the small prohibited areas first, also before a marked one, then the marked, then the rest as they came', () => {
     const around = area(box(14.3, 50.0, 0.2, 0.2), 'LKR9', 'R')
-    const names = [{ area: ctr, beside: false }, { area: around, beside: false }, { area: castle, beside: true }]
+    const names = [{ area: ctr, beside: '' as const }, { area: around, beside: '' as const }, { area: castle, beside: 'east' as const }]
     expect(namesInOrder(names, () => false).map(({ area: { name } }) => name)).toEqual(['LKP1', 'CTR RUZYNE', 'LKR9'])
-    expect(namesInOrder(names, (a) => a === around).map(({ area: { name } }) => name)).toEqual(['LKR9', 'LKP1', 'CTR RUZYNE'])
+    expect(namesInOrder(names, (a) => a === around).map(({ area: { name } }) => name)).toEqual(['LKP1', 'LKR9', 'CTR RUZYNE'])
   })
 })
 

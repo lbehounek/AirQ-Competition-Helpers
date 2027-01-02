@@ -20,9 +20,10 @@ export function sheetFileName(competitionName: string | null, { paper, scale }: 
  */
 export async function sheetPdf(sheet: MapSheet, words: PageWords & { title: string }, capture: (page: PrintPage) => Promise<PrintCaptureResult>, points: readonly PagePoint[] = []): Promise<PrintCaptureResult> {
   const plan = planPage(sheet)
-  const { blob: picture, warnings, isOtherMap } = await capture(pageFor(plan, sheet.scale, words, points))
+  const { blob: picture, ...said } = await capture(pageFor(plan, sheet.scale, words, points))
   const pdf = pdfOfJpeg(new Uint8Array(await picture.arrayBuffer()), plan, pageMm(sheet), words.title)
-  return { blob: new Blob([pdf as BlobPart], { type: 'application/pdf' }), warnings, isOtherMap }
+  // What the capture said of the picture holds for the page: its warnings, its other base map, its missing squares.
+  return { ...said, blob: new Blob([pdf as BlobPart], { type: 'application/pdf' }) }
 }
 
 /** The bytes as base64, piece by piece: all at once is more arguments than a function may get. */

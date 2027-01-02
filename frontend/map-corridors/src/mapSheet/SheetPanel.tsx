@@ -3,7 +3,6 @@ import { Alert, Box, Button, CircularProgress, FormControlLabel, IconButton, Sli
 import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import ZoomInMapIcon from '@mui/icons-material/ZoomInMap'
-import CancelIcon from '@mui/icons-material/CancelOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import CropLandscapeIcon from '@mui/icons-material/CropLandscape'
 import CropPortraitIcon from '@mui/icons-material/CropPortrait'
@@ -27,15 +26,14 @@ import { MARGIN_UNIT, MAX_MARGIN_SHOWN, marginShown, marginStored } from './marg
 import { ORIENTATIONS, PAPERS, SCALES, type MapSheet } from './types'
 
 /** What is said once about the last step with the sheet, such as how a course went onto it. */
-export interface SheetNote { severity: 'success' | 'info' | 'warning' | 'error'; text: string }
+/** Something said in the panel; with an `action` the user can answer it there. */
+export interface SheetNote { severity: 'success' | 'info' | 'warning' | 'error'; text: string; action?: { label: string; onClick: () => void } }
 
 export interface SheetPrinting {
   isBusy: boolean
   withCorridors: boolean
   onCorridors: (withCorridors: boolean) => void
   onPrint: () => void
-  /** Gives the running print up: a wait for the base map can be long on a bad line. */
-  onCancel: () => void
 }
 
 interface Props {
@@ -150,7 +148,12 @@ export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, o
         </Setting>
 
         <Stack spacing={0.75} aria-live="polite" data-testid="map-sheet-findings">
-          {note && <Alert severity={note.severity} sx={ALERT}>{note.text}</Alert>}
+          {note && (
+            <Alert severity={note.severity} sx={ALERT}>
+              {note.text}
+              {note.action && <div><Button size="small" color="inherit" variant="outlined" startIcon={<PrintIcon />} onClick={note.action.onClick} sx={{ mt: 0.75 }}>{note.action.label}</Button></div>}
+            </Alert>
+          )}
           {findings === null && <Alert severity="info" icon={<InfoOutlinedIcon fontSize="small" />} sx={ALERT}>{t('found.none')}</Alert>}
           {findings && isClear(findings) && !note && <Alert severity="success" icon={<TaskAltIcon fontSize="small" />} sx={ALERT}>{t(sheet.marginNm ? 'found.clear' : 'found.clearNoMargin')}</Alert>}
           {findings && findingTexts(findings, texts).map((found) => <Finding key={found.text} {...found} show={t('found.show')} onShow={onShow} />)}
@@ -169,7 +172,6 @@ export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, o
               <Button variant="contained" disabled={printing.isBusy} startIcon={printing.isBusy ? <CircularProgress size={18} color="inherit" /> : <PrintIcon />} onClick={printing.onPrint}>
                 {t(printing.isBusy ? 'printing' : 'print')}
               </Button>
-              {printing.isBusy && <Button color="inherit" startIcon={<CancelIcon />} onClick={printing.onCancel} data-testid="map-sheet-print-cancel">{t('print.cancel')}</Button>}
               <FormControlLabel
                 control={<Switch size="small" checked={printing.withCorridors} onChange={(_, checked) => printing.onCorridors(checked)} />}
                 label={t('print.corridors')} sx={{ mr: 0, '& .MuiFormControlLabel-label': { fontSize: 13.5, color: 'text.primary' } }}

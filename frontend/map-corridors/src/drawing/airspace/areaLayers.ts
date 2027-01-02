@@ -21,11 +21,14 @@ const byZoom = (far: number, near: number, nearest = near): ExpressionSpecificat
 const color: ExpressionSpecification = ['get', 'color']
 const isProhibited: ExpressionSpecification = ['==', ['get', 'prohibited'], true]
 const isMarked: ExpressionSpecification = ['==', ['get', 'marked'], true]
-const isBeside: ExpressionSpecification = ['==', ['get', 'beside'], true]
+/** Where the name stands by its `beside`: 'east' of its area, 'west' of it, or in it. */
+const byBeside = <T>(east: T, west: T, inside: T): ExpressionSpecification => ['match', ['get', 'beside'], 'east', east, 'west', west, inside] as ExpressionSpecification
 /** How far from the edge of its area a name beside it starts, in heights of a letter. */
 export const BESIDE_EM = 0.6
 /** A prohibited area narrower than this on the screen, in pixels, has its name beside it. */
 export const BESIDE_BELOW_PX = 120
+/** The room a name beside an area needs to the right edge of the screen, in pixels: eight letters wide at most, two lines. */
+export const BESIDE_ROOM_PX = 130
 /** The name of an area is bold and the heights under it are not, unless the area is marked. */
 const BOLD = { 'text-font': ['literal', ['Open Sans Bold']] as ExpressionSpecification }
 
@@ -61,8 +64,9 @@ const names: AreaLayer = {
     'text-padding': byZoom(10, 4), 'symbol-sort-key': ['get', 'order'],
     // A small prohibited area would vanish under its own name (Prague Castle at the zoom of
     // half the country, 2027-01-02): its name starts beside its eastern edge instead.
-    'text-anchor': ['case', isBeside, 'left', 'center'], 'text-justify': ['case', isBeside, 'left', 'center'],
-    'text-offset': ['case', isBeside, ['literal', [BESIDE_EM, 0]], ['literal', [0, 0]]],
+    // Near the right edge of the screen it ends at the western edge, or it would run off the map.
+    'text-anchor': byBeside('left', 'right', 'center'), 'text-justify': byBeside('left', 'right', 'center'),
+    'text-offset': byBeside(['literal', [BESIDE_EM, 0]], ['literal', [-BESIDE_EM, 0]], ['literal', [0, 0]]),
   },
   // A wide white edge: the names of the towns in the base map are a picture, which a name cannot step aside from.
   paint: { 'text-color': color, 'text-halo-color': 'rgba(255,255,255,0.94)', 'text-halo-width': 2, 'text-halo-blur': 0.4 },

@@ -3,7 +3,7 @@ import type { Feature, FeatureCollection } from 'geojson'
 import type { Airspace } from '@airq/shared-route-network'
 import { Layer, Source } from '../../mapEngine'
 import { useTexts } from '../texts'
-import { AREAS, areaLayers, BESIDE_BELOW_PX, MARKED, NAMED_FROM, NAMES } from './areaLayers'
+import { AREAS, areaLayers, BESIDE_BELOW_PX, BESIDE_ROOM_PX, MARKED, NAMED_FROM, NAMES } from './areaLayers'
 import { GROUPS, groupOf, inOrder, isProhibited, limitsOf, textOf } from './groups'
 import { offerHatch, type ImageMap } from './hatch'
 import { readableName } from './inactive'
@@ -37,7 +37,7 @@ function useNames(map: AreaMap, areas: readonly Airspace[]) {
       // Pixels to a degree of longitude at this zoom: the whole world is 512 of them at zoom 0.
       const perDegree = (512 * 2 ** map.getZoom()) / 360
       const isBeside = (area: Airspace, width: number) => isProhibited(area) && width * perDegree < BESIDE_BELOW_PX
-      setNames(view ? labelPlaces(inOrder(areas), [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()], textOf, isBeside) : [])
+      setNames(view ? labelPlaces(inOrder(areas), [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()], textOf, isBeside, BESIDE_ROOM_PX / perDegree) : [])
     }
     read()
     map.on('moveend', read)
@@ -70,7 +70,6 @@ export function AirspaceLayers({ areas, crossed = NONE, map, beforeId, isOnDark 
   const markedShapes = useMemo(() => collection(marked.map(shapeOf)), [marked])
   const labels = useMemo(() => {
     const isMarked = (area: Airspace) => marked.includes(area)
-    // The marked ones first: where two names meet, the map writes the earlier one.
     const sorted = namesInOrder(names, isMarked)
     return collection(sorted.map(({ area, at, beside }, order) => ({
       type: 'Feature',

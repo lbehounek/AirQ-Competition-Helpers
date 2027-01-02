@@ -24,6 +24,8 @@ export interface SheetTexts {
   listed: (names: readonly string[]) => string
   /** The sentence for one thing or for several: `found.outside.one` or `found.outside.other`. */
   counted: (key: 'found.outside' | 'found.margin' | 'found.legs', names: readonly string[]) => string
+  /** "3 čtverce mapy budou rozmazané": so many pictures of the base map are missing, in the number the language wants. */
+  squares: (count: number) => string
 }
 
 const DICTIONARIES: Record<ShellLocale, Record<SheetTextKey, string>> = { cz: cs, en }
@@ -35,6 +37,7 @@ export function sheetTextsFor(locale: ShellLocale): SheetTexts {
   // No-break spaces in both languages: "200,000" would read as a decimal number to a Czech.
   const whole = (value: number) => Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0')
   const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${t('and')} ${names.at(-1)}`)
+  const plural = new Intl.PluralRules(language)
   const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 })
   return {
     t, whole, listed, decimal,
@@ -43,6 +46,7 @@ export function sheetTextsFor(locale: ShellLocale): SheetTexts {
       const { width, height } = groundM(sheet)
       return t('label', { paper: sheet.paper.toUpperCase(), scale: whole(sheet.scale), width: Math.round(width / 1000), height: Math.round(height / 1000) })
     },
+    squares: (count) => { const form = plural.select(count); return t(`print.squares.${form === 'one' || form === 'few' ? form : 'other'}`, { count }) },
     counted: (key, names) => t(`${key}.${names.length === 1 ? 'one' : 'other'}`, { names: listed(names) }),
   }
 }

@@ -1,7 +1,7 @@
 // How the print of a map waits for the map (utils/printWait.ts). Each of these failed on the
 // code before 2027-01-02, which waited a fixed 15 s for `idle` and printed whatever was there.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PrintCancelledError, PrintNetworkError, waitForMap, waitForWholeMap, watchTiles, type WatchedMap } from '../utils/printWait'
+import { PrintCancelledError, PrintNetworkError, QUIET_MS, waitForMap, waitForWholeMap, watchTiles, type WatchedMap } from '../utils/printWait'
 
 type Listener = (event?: unknown) => void
 /** A map that says what the test tells it to. */
@@ -40,6 +40,8 @@ describe('waitForMap', () => {
   })
 
   it('gives up as a network failure when the map has been silent for the quiet time', async () => {
+    // A minute by default: a slow line that still works must not be refused (second review, 2027-01-02).
+    expect(QUIET_MS).toBe(60_000)
     const { map, say } = fakeMap(), end = ending(waitForMap(map, 'load', { quietMs: 20_000, totalMs: 180_000 }))
     await vi.advanceTimersByTimeAsync(15_000)
     say('dataloading')
@@ -113,13 +115,33 @@ describe('waitForWholeMap', () => {
     expect(end.error).toBeInstanceOf(PrintNetworkError)
   })
 
-  it('takes a place the provider has no picture for (404) and an error of the style for no failure of a tile', async () => {
-    const { map, say } = fakeMap(), tiles = watchTiles(map), end = ending(waitForWholeMap(map, tiles))
-    say('error', tileError(404))
+  // A 404 at the zoom of the print is a hole in the page like any other failure; only an
+  // error that is of no picture (the style, a font) is none.
+  it('counts a picture the provider does not have (404) as missing, and an error of the style as none', async () => {
+    const { map, say } = fakeMap({ base: {} }), tiles = watchTiles(map), end = ending(waitForWholeMap(map, tiles))
     say('error', { error: { status: 500 } })
     say('idle')
     await vi.advanceTimersByTimeAsync(0)
     expect(end.isDone).toBe(true)
-    expect(tiles.failed()).toEqual([])
+
+    const other = fakeMap({ base: {} }), otherTiles = watchTiles(other.map), refused = ending(waitForWholeMap(other.map, otherTiles, { pauseMs: 10 }))
+    other.say('data', { dataType: 'source', tile: {}, sourceId: 'base' })
+    other.say('error', tileError(404))
+    other.say('idle')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(refused.error).toBeInstanceOf(PrintNetworkError)
+    expect((refused.error as PrintNetworkError).missing).toBe(1)
+    expect(otherTiles.counts()).toEqual({ missing: 1, loaded: 1 })
+  })
+
+  it('counts a picture that failed twice once, and begins anew with every try', async () => {
+    const setTiles = vi.fn(), { map, say } = fakeMap({ base: { tiles: ['https://tiles.example.com/{z}/{x}/{y}'], setTiles } }), tiles = watchTiles(map)
+    const picture = {}
+    say('error', { sourceId: 'base', tile: picture, error: { status: 503 } })
+    say('error', { sourceId: 'base', tile: picture, error: { status: 503 } })
+    say('error', tileError(503))
+    expect(tiles.counts().missing).toBe(2)
+    expect(tiles.retry()).toBe(true)
+    expect(tiles.counts()).toEqual({ missing: 0, loaded: 0 })
   })
 })

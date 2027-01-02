@@ -18,6 +18,7 @@ import type { MapPicksFile } from '@airq/shared-handoff'
 import type { NoGpsPhoto, PhotoMarker } from '@airq/shared-route-core'
 import { buildCourse, fixture, loadCourse } from '../../../shared-route-core/__tests__/support/courseMatcher'
 import { at, BESIDE, crossing, line, ROUTE } from '../../../shared-route-core/__tests__/support/crossingCourse'
+import { PrintCancelledError, PrintNetworkError } from '../utils/printWait'
 
 type Props = Record<string, any>
 const rec = vi.hoisted(() => ({
@@ -267,8 +268,64 @@ describe('the printed map', () => {
     rec.handle.captureForPrint.mockRejectedValue(new Error('No tiles'))
     open()
     await click('app.printMap')
-    // In the words of the app; those of the error are English and only for the log.
-    expect(window.alert).toHaveBeenCalledWith('The sheet could not be prepared. Please try again.')
+    // In the words of the app; those of the error are English and only for the log. It is
+    // the print of the course: it must not speak of a sheet (second review, 2027-01-02).
+    expect(window.alert).toHaveBeenCalledWith('The map could not be prepared. Please try again.')
+  })
+
+  // Second review, 2027-01-02: the wiring of the cancel and of the print without some squares.
+  it('shows its wait with a cancel, gives the print up by it, and says nothing of a failure then', async () => {
+    rec.handle.captureForPrint.mockClear().mockImplementation((_page: unknown, how: { signal: AbortSignal }) => new Promise((_, reject) => {
+      how.signal.addEventListener('abort', () => reject(new PrintCancelledError('given up')))
+    }))
+    open()
+    const button = screen.getByRole('button', { name: 'app.printMap' })
+    button.focus()
+    act(() => button.click())
+    expect(await screen.findByTestId('print-wait')).toHaveTextContent('Loading the base map for the print…')
+    const [, how] = rec.handle.captureForPrint.mock.lastCall as [unknown, { signal: AbortSignal; acceptsMissing: boolean }]
+    expect([how.signal.aborted, how.acceptsMissing]).toEqual([false, false])
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the print' }))
+    expect(how.signal.aborted).toBe(true)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'app.printMap' })).toBeEnabled())
+    expect(window.alert).not.toHaveBeenCalled()
+    // The keyboard is back on the button that began it, not on the page.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'app.printMap' })).toHaveFocus())
+  })
+
+  it('asks whether to print without the squares that did not come, and prints so only after a yes', async () => {
+    Object.assign(URL, { createObjectURL: () => 'blob:map', revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    rec.handle.captureForPrint.mockClear().mockRejectedValue(new PrintNetworkError('some missing', 3))
+    open()
+    await click('app.printMap')
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+    expect(confirm.mock.lastCall![0]).toMatch(/3 squares of the map will be blurred[\s\S]*Print anyway \(3 squares of the map will be blurred\)\?/)
+    // No: nothing more happens.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'app.printMap' })).toBeEnabled())
+    expect(rec.handle.captureForPrint).toHaveBeenCalledOnce()
+
+    confirm.mockReturnValue(true)
+    rec.handle.captureForPrint.mockRejectedValueOnce(new PrintNetworkError('some missing', 3)).mockResolvedValue({ blob: new Blob(['png']), warnings: [], isOtherMap: false, missing: 3 })
+    await click('app.printMap')
+    await waitFor(() => expect(rec.handle.captureForPrint).toHaveBeenCalledTimes(3))
+    expect((rec.handle.captureForPrint.mock.lastCall as [unknown, { acceptsMissing: boolean }])[1].acceptsMissing).toBe(true)
+    expect(await screen.findByText('Mind that a part of the base map is missing: 3 squares of the map will be blurred.')).toBeVisible()
+    vi.unstubAllGlobals()
+  })
+
+  it('offers no print without squares when there is no network at all', async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    rec.handle.captureForPrint.mockClear().mockRejectedValue(new PrintNetworkError('nothing came'))
+    open()
+    await click('app.printMap')
+    await waitFor(() => expect(window.alert).toHaveBeenCalledWith('The base map did not load completely, so nothing was made. Check your internet connection and try again.'))
+    expect(confirm).not.toHaveBeenCalled()
+    expect(rec.handle.captureForPrint).toHaveBeenCalledOnce()
+    vi.unstubAllGlobals()
   })
 })
 

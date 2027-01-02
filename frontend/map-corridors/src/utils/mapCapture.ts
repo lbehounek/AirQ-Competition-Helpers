@@ -7,7 +7,7 @@ import { lineLayers } from '../map/lineLayers'
 import { groundMarkerSvgString } from '../components/GroundMarkerIcons'
 import type { GroundMarkerType } from '@airq/shared-route-core'
 import { PRINT_GROUND_ICON_SIZE, PRINT_MARKER_DOT_RADIUS } from './markerSizes'
-import { waitForMap, waitForWholeMap, watchTiles, type WatchedMap } from './printWait'
+import { PrintCancelledError, waitForMap, waitForWholeMap, watchTiles, type WatchedMap } from './printWait'
 
 type OverlayConfig = {
   id: string
@@ -91,6 +91,8 @@ type PrintOptions = {
   groundMarkers?: GroundMarkerPrintConfig[]
   /** Gives the print up: the user's "Cancel" (`PrintCancelledError`). */
   signal?: AbortSignal
+  /** The user was told how many pictures of the base map are missing and wants the print all the same. */
+  acceptsMissing?: boolean
 }
 
 // Result of a print capture. `warnings` lists non-fatal issues (e.g. ground-marker
@@ -101,6 +103,8 @@ export type PrintCaptureResult = {
   warnings: string[]
   /** The sheet has another base map than the screen (`printStyle`), which the user has to know. */
   isOtherMap: boolean
+  /** How many pictures of the base map are missing in it; more than none only when the user accepted that. */
+  missing: number
 }
 
 /**
@@ -319,7 +323,7 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
 
     // Wait for all tiles + layers to render. Tiles that failed are asked for again; a map
     // that stays incomplete is refused instead of being printed with blurred blocks in it.
-    await Promise.race([contextLost, waitForWholeMap(watched, tiles, { signal: options.signal })])
+    const missing = await Promise.race([contextLost, waitForWholeMap(watched, tiles, { signal: options.signal, acceptsMissing: options.acceptsMissing })])
     tiles.stop()
 
     // Capture the WebGL canvas, normalized to exactly `dims` (A4 @ 300 DPI).
@@ -555,7 +559,9 @@ export async function captureMapForPrint(options: PrintOptions): Promise<PrintCa
     // Making the PNG waits for the drawing, so a reset during it is known by its end.
     // `contextLost` comes first in the race: a loss wins over a finished (blank) PNG.
     const blob = await Promise.race([contextLost, encoded])
-    return { blob, warnings, isOtherMap: style !== options.style }
+    // Given up while the picture was being made: nothing may come of it any more.
+    if (options.signal?.aborted) throw new PrintCancelledError('The print was cancelled')
+    return { blob, warnings, isOtherMap: style !== options.style, missing }
   } finally {
     map.remove()
     document.body.removeChild(container)
