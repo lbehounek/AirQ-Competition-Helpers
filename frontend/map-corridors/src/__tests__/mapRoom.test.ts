@@ -207,6 +207,21 @@ describe('the credits of a map', () => {
     expect(isOpen()).toBe(false)
     vi.useRealTimers()
   })
+  // 2027-01-02: at 568 x 320 they lay over the tool of the map sheet until the map was moved.
+  it('begin folded on a low map, and stay open once the user opens them', async () => {
+    const { map, isOpen } = open(568), box = map.getContainer(), credits = box.firstElementChild!
+    Object.defineProperty(box, 'clientHeight', { value: 216 })
+    // The library opens them only when it has something to write there.
+    credits.classList.remove('maplibregl-compact-show')
+    const stop = foldCredits(map)
+    credits.classList.add('maplibregl-compact-show')
+    await Promise.resolve()
+    expect(isOpen()).toBe(false)
+    credits.classList.add('maplibregl-compact-show')
+    await Promise.resolve()
+    expect(isOpen()).toBe(true)
+    stop()
+  })
   it('fold with the first tap, but never on a wide map', () => {
     for (const [width, stays] of [[390, false], [1366, true]] as const) {
       const { map, isOpen } = open(width)
