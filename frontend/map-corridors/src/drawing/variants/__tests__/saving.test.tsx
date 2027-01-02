@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { movePoint } from '@airq/shared-route-network'
 import { clickMap, resetFakeMap } from '../../__tests__/support/fakeMap'
 import { button, openDrawing, press, row, said, through } from '../../__tests__/support/screen'
-import { A, B, C, D } from '../../__tests__/support/smallNetwork'
+import { A, B, C, D, smallNetwork } from '../../__tests__/support/smallNetwork'
 import { closeDisk, openWithVariants, variant } from './support'
 
 vi.mock('../../../mapEngine', async () => (await import('../../__tests__/support/fakeMap')).fakeMapEngine)
@@ -119,7 +119,9 @@ describe('the menu', () => {
     press('Možnosti uložení')
     const open = await menu()
     expect(open).toHaveTextContent('Uloženo ve „A“')
-    expect(open).toHaveTextContent('Rozkreslený stav se ukládá sám')
+    expect(open).toHaveTextContent('Trať na obrazovce se ukládá sama')
+    // 2027-01-02: it promised that no work gets lost, and a reload takes the steps back away.
+    expect(open).toHaveTextContent('jen do zavření nebo obnovení stránky')
     fireEvent.click(within(open).getByRole('button', { name: 'Uložit soutěž do souboru…' }))
     expect(onSaveToFile).toHaveBeenCalledTimes(1)
   })
@@ -133,7 +135,18 @@ describe('the menu', () => {
     fireEvent.click(within(open).getByRole('button', { name: 'Ukázat varianty' }))
     expect(screen.getByRole('region', { name: 'Varianty trati' })).toBeVisible()
   })
-  it('is only the file where nothing is kept, and nothing where there is no file either', async () => {
+  // 2027-01-02: at the bare address of the map there was no "Uložit" and the key did nothing, without a word.
+  it('says where the course is when it belongs to no competition, and makes one of it', async () => {
+    const onFound = vi.fn()
+    openDrawing({ initial: ROUTE, onFound })
+    expect(keys('s')).toBe(false)
+    const open = await menu()
+    expect(open).toHaveTextContent('nepatří k žádné soutěži. Je jen na této adrese v tomto prohlížeči')
+    expect(open).toHaveTextContent('Export KML')
+    fireEvent.click(within(open).getByRole('button', { name: 'Založit soutěž' }))
+    expect(onFound).toHaveBeenCalledTimes(1)
+  })
+  it('has the file where there are no variants, and says that nothing is kept', async () => {
     const onSaveToFile = vi.fn()
     openDrawing({ initial: ROUTE, onSaveToFile })
     press('Uložit')
@@ -141,9 +154,9 @@ describe('the menu', () => {
     expect(onSaveToFile).toHaveBeenCalledTimes(1)
     cleanup()
     openDrawing({ initial: ROUTE })
-    expect(screen.queryByRole('button', { name: 'Uložit' })).toBeNull()
-    // And the key still does not open the window of the browser.
-    expect(keys('s')).toBe(false)
+    press('Uložit')
+    expect(await menu()).toHaveTextContent('Tady se nic neukládá')
+    expect(screen.queryByRole('button', { name: 'Založit soutěž' })).toBeNull()
   })
 })
 
@@ -162,6 +175,104 @@ describe('a save that fails', () => {
     expect(names()).toEqual(['Varianta A'])
     hooks.before = undefined
     expect((await onDisk()).variants).toHaveLength(1)
+  })
+
+  // 2027-01-02: the menu and Ctrl+S said "Vše je uložené", and the key did not try again once there was room.
+  it('is said in the menu and by the key, which tries again until it is stored', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { hooks, onDisk } = await openWithVariants({ initial: ROUTE, stored: ONE })
+    clickMap(D)
+    hooks.before = (what) => { if (what === 'writeJSON') throw new DOMException('full', 'QuotaExceededError') }
+    keys('s')
+    await act(async () => { await new Promise((done) => setTimeout(done, 50)) })
+    keys('s')
+    await toast('Neuloženo: poslední změny „A“ jsou jen v tomto okně.')
+    press('Možnosti uložení')
+    const open = await menu()
+    expect(open).toHaveTextContent('Neuloženo')
+    expect(open).not.toHaveTextContent('Uloženo ve')
+    hooks.before = undefined
+    fireEvent.click(within(open).getByRole('button', { name: /^Uložit do „A“/ }))
+    await toast('Uloženo do „A“')
+    // Read without a flush of the test: it is there already.
+    expect((await onDisk()).variants[0].drawing.points).toHaveLength(4)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    keys('s')
+    await toast('Vše je uložené ve „A“')
+  })
+})
+
+describe('a save that takes long', () => {
+  /** Press Ctrl+S with a disk that waits; gives what lets it go on. */
+  const slowly = async () => {
+    const opened = await openWithVariants({ initial: ROUTE, stored: ONE })
+    let go: () => void = () => {}
+    const waiting = new Promise<void>((done) => { go = done })
+    opened.hooks.before = (what) => (what === 'writeJSON' ? waiting : undefined)
+    clickMap(D)
+    keys('s')
+    return { ...opened, go: async () => { opened.hooks.before = undefined; go(); await opened.onDisk(); await act(async () => { await new Promise((done) => setTimeout(done, 20)) }) } }
+  }
+
+  it('is never called saved before it is', async () => {
+    const { go } = await slowly()
+    press('Možnosti uložení')
+    expect(await menu()).toHaveTextContent('Ukládám do „A“…')
+    act(() => { fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    keys('s')
+    await toast('Ukládám do „A“…')
+    await go()
+    await toast('Uloženo do „A“')
+  })
+  // 2027-01-02: "Uloženo do „A“ · Zpět" came late and took back the point drawn meanwhile.
+  it('offers no step back once something else was done', async () => {
+    const { go, variants } = await slowly()
+    clickMap(A)
+    await go()
+    await toast('Uloženo do „A“')
+    expect(within(screen.getByTestId('toast')).queryByRole('button', { name: 'Zpět' })).toBeNull()
+    expect(variants().variants[0].drawing.points).toHaveLength(4)
+  })
+  it('says nothing when it was taken back meanwhile', async () => {
+    const { go } = await slowly()
+    press('Zpět: uložení do „A“')
+    await go()
+    expect(screen.getByTestId('toast')).toHaveTextContent('Vráceno: uložení do „A“')
+  })
+})
+
+describe('a variant saved while a way was being searched', () => {
+  // 2027-01-02: it kept the straight line and was listed as unfinished for good.
+  it('gets the way when it is found, without a step', async () => {
+    const network = smallNetwork()
+    let go: () => void = () => {}
+    const waiting = new Promise<void>((done) => { go = done })
+    const initial = through([A, B, C], { 0: { along: 'water', state: 'searching', scenic: true } })
+    const { variants, onDisk } = await openWithVariants({ initial, readData: async (path) => { await waiting; return network.read(path) } })
+    press('Uložit')
+    fireEvent.submit((await field()).closest('form')!)
+    await toast('Uložena nová varianta „Varianta A“')
+    expect(variants().variants[0].drawing.legs[0].state).toBe('searching')
+    go()
+    await waitFor(() => expect(variants().variants[0].drawing.legs[0].state).toBe('done'))
+    expect((await onDisk()).variants[0].drawing.legs[0].line.length).toBeGreaterThan(2)
+    expect(button('Zpět: uložení „Varianta A“')).toBeEnabled()
+    press(/Ukázat všechny varianty$/)
+    expect(screen.getByRole('region', { name: 'Varianty trati' })).not.toHaveTextContent('nedokončená')
+  })
+})
+
+describe('the window for saving', () => {
+  // 2027-01-02: while it faded away it still caught the click meant for the map.
+  it('lets a click through as soon as it begins to close', async () => {
+    await openWithVariants({ initial: ROUTE, stored: ONE })
+    press('Možnosti uložení')
+    const window = (await menu()).closest<HTMLElement>('.MuiPopover-root')!
+    expect(window).not.toHaveStyle({ pointerEvents: 'none' })
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
+    expect(window).toBeInTheDocument()
+    expect(window).toHaveStyle({ pointerEvents: 'none' })
   })
 })
 

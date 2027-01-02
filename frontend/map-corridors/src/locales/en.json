@@ -285,7 +285,9 @@
     "recovered": "Your changes are saved.",
     "allSaved": "Everything is saved on this device.",
     "toFile": "Save to a file…",
-    "failedDetail": "The latest changes could not be saved and exist only in this window. Check the free disk space and save them again. Do not close the window yet."
+    "failedDetail": "The latest changes could not be saved and exist only in this window. Check the free disk space and save them again. Do not close the window yet.",
+    "sketch": "Drawing saved",
+    "sketchHint": "The drawing is saved by itself. The Save button puts it into a variant."
   },
   "load": {
     "deleted": {
@@ -547,6 +549,17 @@
     "save": {
       "no-space": "The variant could not be saved, there is not enough space on the disk. Free some space and try again.",
       "failed": "The variant could not be saved. Please try again."
+    }
+  },
+  "founding": {
+    "notice": "This map belongs to no competition. Its course is only at this address in this browser.",
+    "button": "Create a competition",
+    "working": "Creating it…",
+    "name": "New competition",
+    "failed": {
+      "no-space": "The competition could not be created, there is not enough space on the disk. The course is still here.",
+      "busy": "The competition could not be created, another tab is using the storage. Try again in a while. The course is still here.",
+      "failed": "The competition could not be created. The course is still here."
     }
   }
 }

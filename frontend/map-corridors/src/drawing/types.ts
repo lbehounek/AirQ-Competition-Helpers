@@ -20,6 +20,8 @@ export interface DrawingModeProps {
   variants?: CourseVariantsStore
   /** Opens the window that saves the whole competition into a file; missing where it cannot be saved. */
   onSaveToFile?: () => void
+  /** Makes a competition of a course that belongs to none. Missing where there is one, or where nothing is kept. */
+  onFound?: () => void
   /** Photos that are already placed, shown as grey dots. */
   photos: readonly PlacedPhoto[]
   discipline: Discipline

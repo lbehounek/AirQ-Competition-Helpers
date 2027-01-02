@@ -45,10 +45,11 @@ function within(variants: CourseVariants, variant: CourseVariant): VariantsEdit 
 }
 
 /**
- * A drawing as a variant keeps it: it belongs to no course. Null for one that could not be
- * read back. Checked with the same rules as the reading, which drops such a variant.
+ * A drawing as a variant keeps it: it belongs to no course, and to no variant but itself. Null
+ * for one that could not be read back. Checked with the same rules as the reading, which drops
+ * such a variant.
  */
-const asKept = (drawing: CourseDrawing): CourseDrawing | null => readDrawing({ ...drawing, course: null }, 'variant').drawing
+const asKept = (drawing: CourseDrawing): CourseDrawing | null => readDrawing({ ...drawing, course: null, variant: undefined }, 'variant').drawing
 
 /** The name offered for a new variant, "Varianta A" with the next free letter; `label` makes it of the letter. */
 export function suggestedVariantName({ variants }: CourseVariants, label: (letter: string) => string): string {
@@ -119,7 +120,7 @@ export function deleteVariant(before: CourseVariants, id: string): VariantsEdit 
   return { ok: true, variant, variants: { open: before.open === id ? null : before.open, variants: before.variants.filter((other) => other !== variant) } }
 }
 
-/** `id` as the variant the screen belongs to; null for none. An unknown one is none. */
+/** `id` as the variant that was opened last; null for none. An unknown one is none. */
 export function withOpen(before: CourseVariants, id: string | null): CourseVariants {
   const open = before.variants.some((variant) => variant.id === id) ? id : null
   return open === before.open ? before : { ...before, open }

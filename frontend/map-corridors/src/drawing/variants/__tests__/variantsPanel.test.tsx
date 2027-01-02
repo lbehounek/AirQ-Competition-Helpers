@@ -97,7 +97,7 @@ describe('opening', () => {
     const question = screen.getByRole('dialog', { name: 'Otevřít „B“?' })
     expect(question).toHaveTextContent('jiná, než jak je uložená ve „A“')
     fireEvent.click(within(question).getByRole('button', { name: 'Uložit do „A“ a otevřít' }))
-    expect(points(onDraft.mock.lastCall![0])).toEqual([A, D, C])
+    await waitFor(() => expect(points(onDraft.mock.lastCall![0])).toEqual([A, D, C]))
     expect(points(variants().variants[0].drawing)).toEqual([A, B, C, D])
   })
   it('without saving leaves the variant as it was, and the step back brings the work back', async () => {
@@ -127,8 +127,8 @@ describe('opening', () => {
     press('Otevřít „B“')
     expect(screen.getByRole('dialog')).toHaveTextContent('ještě není žádnou variantou')
     press('Uložit jako novou a otevřít')
+    await waitFor(() => expect(open()).toBe('B'))
     expect(names()).toEqual(['A', 'B', 'Varianta A'])
-    expect(open()).toBe('B')
   })
   it('does not ask about the course in use: that one stays used', async () => {
     const { open } = await openWithVariants({ initial: THIRD, used: THIRD, stored: { ...TWO, open: null } })
@@ -182,13 +182,71 @@ describe('the other changes', () => {
   })
 
   // 2027-01-01: the used course A was opened while B was the open one; the next save would have gone to B.
-  it('makes the variant the screen came to the open one, before anything is edited', async () => {
-    const { open, variants } = await openWithVariants({ initial: ROUTE, stored: { ...TWO, open: 'b' } })
-    await waitFor(() => expect(open()).toBe('A'))
+  it('keeps to the variant of the drawing, whichever was opened last', async () => {
+    const { onDraft, variants } = await openWithVariants({ initial: ROUTE, stored: { ...TWO, open: 'b' } })
     addD()
+    expect(onDraft.mock.lastCall![0].variant).toBe('a')
+    expect(button(/^A, upraveno/)).toBeVisible()
     press('Uložit')
     await waitFor(() => expect(points(variants().variants[0].drawing)).toEqual([A, B, C, D]))
     expect(points(variants().variants[1].drawing)).toEqual([A, D, C])
+  })
+})
+
+/** A disk on which writing the variants fails or hangs until `heal`. */
+function brokenDisk(hooks: { before?: (what: 'readJSONResult' | 'writeJSON') => unknown }, how: 'full' | 'hangs') {
+  let go: () => void = () => {}
+  const waiting = new Promise<void>((done) => { go = done })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  hooks.before = (what) => {
+    if (what !== 'writeJSON') return
+    if (how === 'hangs') return waiting
+    throw new DOMException('full', 'QuotaExceededError')
+  }
+  return () => { hooks.before = undefined; go() }
+}
+
+// 2027-01-02: on a full disk B was opened anyway, and its draft took the place of the only copy of the edited A.
+describe('"Uložit do „A“ a otevřít" when the disk does not take it', () => {
+  const ask = async () => {
+    const opened = await openWithVariants({ initial: ROUTE, stored: TWO })
+    addD()
+    show()
+    press('Otevřít „B“')
+    return opened
+  }
+  const question = () => screen.getByRole('dialog', { name: 'Otevřít „B“?' })
+
+  it('stays with A, says why, and opens B once there is room', async () => {
+    const { hooks, onDraft, onDisk } = await ask(), heal = brokenDisk(hooks, 'full')
+    press('Uložit do „A“ a otevřít')
+    await waitFor(() => expect(question()).toHaveTextContent('Uložit se nepodařilo, proto se „B“ neotevřela'))
+    expect(points(onDraft.mock.lastCall![0])).toEqual([A, B, C, D])
+    heal()
+    press('Uložit do „A“ a otevřít')
+    await waitFor(() => expect(points(onDraft.mock.lastCall![0])).toEqual([A, D, C]))
+    expect(points((await onDisk()).variants[0].drawing)).toEqual([A, B, C, D])
+  })
+  it('asks again when B is to be opened later: A still is only in the window', async () => {
+    const { hooks, onDraft } = await ask()
+    brokenDisk(hooks, 'full')
+    press('Uložit do „A“ a otevřít')
+    await waitFor(() => expect(question()).toHaveTextContent('nepodařilo'))
+    press('Zůstat')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    press('Otevřít „B“')
+    expect(await screen.findByText(/Uložení do „A“ se ještě nedostalo na disk/)).toBeVisible()
+    expect(points(onDraft.mock.lastCall![0])).toEqual([A, B, C, D])
+  })
+  it('shows that it waits, and whoever stays is not taken to B later', async () => {
+    const { hooks, onDraft, onDisk } = await ask(), heal = brokenDisk(hooks, 'hangs')
+    press('Uložit do „A“ a otevřít')
+    expect(within(question()).getByRole('button', { name: 'Ukládám…' })).toBeDisabled()
+    press('Zůstat')
+    heal()
+    expect(points((await onDisk()).variants[0].drawing)).toEqual([A, B, C, D])
+    await act(async () => { await new Promise((done) => setTimeout(done, 50)) })
+    expect(points(onDraft.mock.lastCall![0])).toEqual([A, B, C, D])
   })
 })
 

@@ -47,6 +47,9 @@ export function SaveTool({ hasChange, open, onOpen, onSave, isNarrow, disabled, 
         // Under the button at every width. On a phone that is the upper half, where the keyboard does not reach.
         open={open !== null} anchorEl={() => box.current} onClose={() => onOpen(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} marginThreshold={8}
+        // While it fades away it still covers the screen, and under load that took over a second:
+        // a click on the map right after the name of a variant was lost (2027-01-02).
+        sx={{ pointerEvents: open === null ? 'none' : undefined }}
         slotProps={{ paper: { role: 'dialog', 'aria-label': t('save.more'), sx: { mt: 0.5, width: 340, maxWidth: 'calc(100vw - 16px)' } } }}
       >
         <SaveMenu {...menu} isNaming={open === 'name'} onClose={() => onOpen(null)} />

@@ -1,7 +1,6 @@
 import type { GeoJSON } from 'geojson'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { movePoint, EMPTY_DRAWING, type CourseDrawing } from '@airq/shared-route-network'
-import type { CourseVariants } from '@airq/shared-project-file/variants'
 import { through } from '../../drawing/__tests__/support/screen'
 import { A, B, C, D } from '../../drawing/__tests__/support/smallNetwork'
 import { historyFor, overCourse, type KeptHistory } from '../drawingHistory'
@@ -9,8 +8,8 @@ import { historyFor, overCourse, type KeptHistory } from '../drawingHistory'
 const course = (): GeoJSON => ({ type: 'FeatureCollection', features: [] })
 const identity = (name: string) => ({ name }) as unknown as CourseDrawing['course']
 const ROUTE = through([A, B, C]), MOVED = movePoint(ROUTE, 'p1', D)
-const open = (kept: KeptHistory | null, drawing: CourseDrawing, over: GeoJSON | null, competition = 'comp-1', variants: CourseVariants | null = null, onVariants = vi.fn()) =>
-  historyFor(kept, { drawing, course: over, competition }, variants, onVariants)
+const open = (kept: KeptHistory | null, drawing: CourseDrawing, over: GeoJSON | null, competition = 'comp-1') =>
+  historyFor(kept, { drawing, course: over, competition })
 /** A drawing with one step, closed over `over`. */
 function begun(over: GeoJSON | null) {
   const kept = open(null, ROUTE, over)
@@ -60,15 +59,11 @@ describe('the history of the page', () => {
     expect(store.get().present).toEqual(MOVED)
   })
 
-  it('stores the other variant with that step, and only then', () => {
-    const over = course(), onVariants = vi.fn(), variant = (id: string, drawing: CourseDrawing) => ({ id, name: id, savedAt: null, drawing })
-    const variants: CourseVariants = { open: 'b', variants: [variant('a', ROUTE), variant('b', MOVED)] }
-    const { store } = open(begun(over), ROUTE, over, 'comp-1', variants, onVariants)
-    expect(onVariants).toHaveBeenCalledExactlyOnceWith({ ...variants, open: 'a' })
-    expect(store.undo()?.variants).toEqual({ before: variants, after: { ...variants, open: 'a' } })
-
-    onVariants.mockClear()
-    open(begun(over), ROUTE, over, 'comp-1', { ...variants, open: 'a' }, onVariants)
-    expect(onVariants).not.toHaveBeenCalled()
+  // The drawing says itself which variant it is, so a used course made of A is never called B (2027-01-02).
+  it('gets the variant with the drawing, and the other one back with the step', () => {
+    const over = course(), kept = open(null, { ...MOVED, variant: 'b' }, over), { store } = open(kept, { ...ROUTE, variant: 'a' }, over)
+    expect(store.get().present.variant).toBe('a')
+    store.undo()
+    expect(store.get().present.variant).toBe('b')
   })
 })

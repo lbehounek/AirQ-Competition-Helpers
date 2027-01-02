@@ -58,6 +58,8 @@ import { useReload } from './session/useReload'
 import { useSaveEverything } from './session/useSaveEverything'
 import { useSaveStatus } from './session/useSaveStatus'
 import { DrawingMode } from './drawing'
+import { NoCompetitionNotice } from './founding/NoCompetitionNotice'
+import { useFounding } from './founding/useFounding'
 import type { Place } from './map/bounds'
 import { MAP_AREA } from './map/mapRoom'
 import { useOutsideCorridor } from './outsideCorridor/useOutsideCorridor'
@@ -338,7 +340,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     discipline: effectiveDiscipline, config: effectiveConfig, storage, competitionDir, commitRoute, getRouteSnapshot, getLiveSession,
   })
   const { drawing, openDrawing } = useCourseDrawing({
-    session, config: effectiveConfig, competitionId, variants: courseVariants, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
+    session, config: effectiveConfig, competitionId, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
   })
   // The map sheet is laid and printed in the drawing; from the photo map the drawing opens with its panel.
   const [isSheetAsked, setSheetAsked] = useState(false)
@@ -393,6 +395,11 @@ function App({ recordedDiscipline = null }: AppProps) {
   const handleReload = useCallback(() => {
     void saveAndReload().then(() => setSnack({ severity: 'error', text: t('reload.failed') }))
   }, [saveAndReload, t])
+  // A map opened by its bare address: its course can get a competition.
+  const { found, isFounding } = useFounding({
+    competitionId, storage, discipline: effectiveDiscipline, name: t('founding.name'), finish: finishAndSave, getLiveSession, loadOriginalKml, markGoingAway, markStaying,
+    onProblem: useCallback((problem) => setSnack({ severity: 'error', text: t(`founding.failed.${problem}`) }), [t]),
+  })
   /** The dialog for saving the competition to a file is open. */
   const [savingToFile, setSavingToFile] = useState(false)
   const openSaveToFile = useCallback(() => setSavingToFile(true), [])
@@ -773,6 +780,8 @@ function App({ recordedDiscipline = null }: AppProps) {
           onNavigate={handleNavigate}
           leavingTo={leavingTo}
           saveStatus={saveStatus}
+          // What is stored by itself is the drawing; whether the variant has it says the drawing itself.
+          saved={drawing ? { text: t('save.sketch'), hint: t('save.sketchHint') } : undefined}
           locale={locale}
           onLocaleChange={handleLocaleChange}
           onHelp={() => startTour('manual')}
@@ -811,6 +820,9 @@ function App({ recordedDiscipline = null }: AppProps) {
           />
         )}
         <MapTokenNotice onReload={saveAndReload} busy={importProgress !== null || routeLoading !== null} />
+        {found && session && !isLoading && !loadError && (
+          <NoCompetitionNotice hasCourse={Boolean(session.geojson || session.drawingDraft)} isFounding={isFounding} onFound={() => void found()} />
+        )}
         <MapBanners
           loading={question ? null : routeLoading}
           notice={routeNotice}
@@ -887,6 +899,7 @@ function App({ recordedDiscipline = null }: AppProps) {
                 {...drawing}
                 variants={courseVariants}
                 onSaveToFile={saveToFile}
+                onFound={found && (() => void found())}
                 photos={placedPhotos}
                 discipline={effectiveDiscipline}
                 mapStyleId={mapStyleId}

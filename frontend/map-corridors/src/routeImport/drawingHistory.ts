@@ -3,10 +3,7 @@
 
 import type { GeoJSON } from 'geojson'
 import { retrySearches, type CourseDrawing } from '@airq/shared-route-network'
-import type { CourseVariants } from '@airq/shared-project-file/variants'
-import { createDrawingStore, type DrawingStore, type VariantsStep } from '../drawing/drawingStore'
-import { variantOnScreen } from '../variants/onScreen'
-import { withOpen } from '../variants/variantEdits'
+import { createDrawingStore, type DrawingStore } from '../drawing/drawingStore'
 import { isSameDrawing } from './currentCourse'
 
 /** A history with the courses it has gone through. Each is known by its object: a course from a file is a new one. */
@@ -30,15 +27,10 @@ export const overCourse = (kept: KeptHistory, course: GeoJSON | null): KeptHisto
 /**
  * The history to go on with: the kept one in the same competition over a course it knows,
  * otherwise a new one. A drawing that was changed meanwhile, such as one thrown away on the
- * photo map, comes as one more step, so that can be taken back as well.
- *
- * `variants` are those of now, null while they are not loaded. `onVariants` stores others, when
- * what is opened belongs to another variant than the one open so far.
+ * photo map, comes as one more step, so that can be taken back as well. Which variant it belongs
+ * to comes with it, and goes with it when the step is taken back.
  */
-export function historyFor(
-  kept: KeptHistory | null, { drawing, course, competition }: Opening,
-  variants: CourseVariants | null, onVariants: (variants: CourseVariants) => void,
-): KeptHistory {
+export function historyFor(kept: KeptHistory | null, { drawing, course, competition }: Opening): KeptHistory {
   const opened = retrySearches(drawing)
   if (!kept || kept.competition !== competition || !kept.courses.has(course)) {
     return { store: createDrawingStore(opened), competition, courses: new Set([course]) }
@@ -48,12 +40,6 @@ export function historyFor(
   // Every drawing of the history now belongs to the course that is there; an older one would be
   // stored as the draft of a course that is gone, and never be found again.
   store.settle((one) => retrySearches(one.course === drawing.course ? one : { ...one, course: drawing.course }))
-  if (!isSameDrawing(store.get().present, opened)) {
-    const on = variants && variantOnScreen(variants, opened)
-    const after = variants && on && withOpen(variants, on.variant.id)
-    const step: VariantsStep | undefined = variants && after && after !== variants ? { before: variants, after } : undefined
-    store.edit(() => opened, { what: 'elsewhere' }, step && { variants: step })
-    if (step) onVariants(step.after)
-  }
+  if (!isSameDrawing(store.get().present, opened)) store.edit(() => opened, { what: 'elsewhere' })
   return kept
 }

@@ -287,7 +287,9 @@
     "recovered": "Změny jsou uložené.",
     "allSaved": "Vše je uložené v tomto zařízení.",
     "toFile": "Uložit do souboru…",
-    "failedDetail": "Poslední změny se nepodařilo uložit, jsou jen v tomto okně. Zkontrolujte volné místo na disku a zkuste je uložit znovu. Okno zatím nezavírejte."
+    "failedDetail": "Poslední změny se nepodařilo uložit, jsou jen v tomto okně. Zkontrolujte volné místo na disku a zkuste je uložit znovu. Okno zatím nezavírejte.",
+    "sketch": "Kresba uložena",
+    "sketchHint": "Kresba se ukládá sama. Do varianty ji uloží tlačítko Uložit."
   },
   "load": {
     "deleted": {
@@ -563,6 +565,17 @@
     "save": {
       "no-space": "Variantu se nepodařilo uložit, na disku není dost místa. Uvolněte místo a zkuste to znovu.",
       "failed": "Variantu se nepodařilo uložit. Zkuste to znovu."
+    }
+  },
+  "founding": {
+    "notice": "Tato mapa nepatří k žádné soutěži. Trať je jen na této adrese v tomto prohlížeči.",
+    "button": "Založit soutěž",
+    "working": "Zakládám…",
+    "name": "Nová soutěž",
+    "failed": {
+      "no-space": "Soutěž se nepodařilo založit, na disku není dost místa. Trať zůstala tady.",
+      "busy": "Soutěž se nepodařilo založit, úložiště právě používá jiná karta. Zkuste to za chvíli. Trať zůstala tady.",
+      "failed": "Soutěž se nepodařilo založit. Trať zůstala tady."
     }
   }
 }

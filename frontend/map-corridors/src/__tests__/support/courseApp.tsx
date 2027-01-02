@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MemoryDirectory, installOpfs } from '../../../../shared-storage/__tests__/support/inMemoryOpfs'
 import { corridorConfig, type ComputedRoute } from '@airq/shared-route-core'
+import type { CourseVariants } from '@airq/shared-project-file/variants'
 import { prepareRoute } from '../../routeImport/prepareRoute'
 import type { CorridorsSession } from '../../hooks/useCorridorSessionOPFS'
 import App from '../../App'
@@ -47,7 +48,11 @@ export function whenFileIsOpened(before: (name: string, isWriting: boolean) => u
 }
 
 const readJson = async (path: string) => JSON.parse((await opfs.text(path)) ?? 'null')
+/** Any file, for what is stored outside of the competition of the tests. */
+export const storedJson = readJson
 export const storedSession = (): Promise<CorridorsSession> => readJson(SESSION)
+/** The file of the variants; null before the first one is saved. */
+export const storedVariantsFile = (): Promise<CourseVariants | null> => readJson(`${COMPETITION}/corridors/variants.json`)
 export const storedText = () => opfs.text(SESSION)
 export const storedPicks = async (): Promise<string[]> => ((await readJson(`${COMPETITION}/map-picks.json`))?.picks ?? []).map((p: { photoId: string }) => p.photoId)
 /** The KML an export would be based on; null for a course without one. */

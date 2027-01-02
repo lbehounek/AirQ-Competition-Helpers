@@ -5,9 +5,8 @@ import { isSameCourse, type CourseDrawing, type SettledDrawing } from '@airq/sha
 import type { DrawingModeProps } from '../drawing'
 import type { DrawingStore } from '../drawing/drawingStore'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
-import type { CourseVariantsStore } from '../hooks/useCourseVariants'
 import { courseOfDrawing } from './courseOfDrawing'
-import { draftBeside, drawingOfSession, drawingToOpen, isSameDrawing, isSameWork, newDrawingBeside } from './currentCourse'
+import { draftBeside, drawingOfSession, drawingToOpen, isOfAnotherVariant, isSameDrawing, isSameWork, newDrawingBeside } from './currentCourse'
 import { historyFor, overCourse, type KeptHistory } from './drawingHistory'
 import type { useCourseChange } from './useCourseChange'
 
@@ -30,10 +29,10 @@ interface Opened {
  * looking at the photos, or using the course, is no reason to lose them (2027-01-01).
  */
 export function useCourseDrawing({
-  session, config, competitionId, variants: { getVariants, restore }, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
+  session, config, competitionId, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
 }: Pick<CorridorSessionStore, 'session' | 'getLiveSession' | 'saveDrawing' | 'saveDrawingDraft'>
   & Pick<ReturnType<typeof useCourseChange>, 'changeCourse'>
-  & { config: DisciplineConfig; competitionId: string | null | undefined; variants: Pick<CourseVariantsStore, 'getVariants' | 'restore'> }) {
+  & { config: DisciplineConfig; competitionId: string | null | undefined }) {
   const [opened, setOpened] = useState<Opened | null>(null)
   const geojson = session?.geojson ?? null
   const kept = useRef<KeptHistory | null>(null)
@@ -42,9 +41,9 @@ export function useCourseDrawing({
     const live = getLiveSession()
     if (!live) return
     const initial = drawingToOpen(live, config), course = live.geojson ?? null
-    kept.current = historyFor(kept.current, { drawing: initial, course, competition: competitionId }, getVariants(), (next) => void restore(next))
+    kept.current = historyFor(kept.current, { drawing: initial, course, competition: competitionId })
     setOpened({ initial, geojson: course, current: drawingOfSession(live, config), history: kept.current.store })
-  }, [getLiveSession, config, competitionId, getVariants, restore])
+  }, [getLiveSession, config, competitionId])
   const closeDrawing = useCallback(() => setOpened(null), [])
 
   // The drawing was used, or a file dropped on it has replaced the course. A draft nobody
@@ -62,10 +61,11 @@ export function useCourseDrawing({
     const untouched = opened.current ?? newDrawingBeside(opened.geojson)
     if (!isSameWork(drawing, untouched)) return saveDrawingDraft(drawing)
     // The way a leg has already, chosen by the user: no change of the course to be used or thrown
-    // away, so it goes right to the drawing of the course. The newest one, because `untouched`
+    // away, so it goes right to the drawing of the course. So does the variant the course was
+    // saved as, or opened from, without a change. The newest one, because `untouched`
     // is from the opening and may lack a choice stored since then.
     const isChoiceNew = opened.current !== null && !isSameDrawing(drawing, live?.drawing ?? opened.current)
-    return isChoiceNew ? saveDrawing(drawing, null) : saveDrawingDraft(null)
+    return isChoiceNew || isOfAnotherVariant(drawing, live?.drawing) ? saveDrawing(drawing, null) : saveDrawingDraft(null)
   }, [opened, getLiveSession, saveDrawing, saveDrawingDraft])
 
   /** Use the drawing as the course. Rejects when it cannot be; the drawing then goes on. */
@@ -77,10 +77,10 @@ export function useCourseDrawing({
       if (!live) throw new Error('No competition is open')
       const current = drawingOfSession(live, config)
       if (current && isSameCourse(drawing, current)) {
-        // The course stays exactly as it is, with its file. Only the rules and the legs chosen
-        // by the user may be new. What could not be stored is still in the session and the map says so, as after any other edit.
+        // The course stays exactly as it is, with its file. Only the rules, the legs chosen by
+        // the user and the variant it belongs to may be new. What could not be stored is still in the session and the map says so, as after any other edit.
         const newer = draftBeside(live.drawingDraft, drawing)
-        if (!isSameDrawing(drawing, current)) await saveDrawing(drawing, newer)
+        if (!isSameDrawing(drawing, current) || isOfAnotherVariant(drawing, live.drawing)) await saveDrawing(drawing, newer)
         else if (live.drawingDraft && !newer) await saveDrawingDraft(null)
         return null
       }

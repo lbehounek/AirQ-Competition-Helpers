@@ -1,6 +1,10 @@
 // Which variant the drawing on screen belongs to, and whether it still is what was saved.
-// Nothing of this is stored: both are comparisons, so the list, the button and the file can
-// never say different things.
+//
+// Which one is stored in the drawing itself (`variant`), so it goes with it into the draft, into
+// the course in use and through every step back. It used to be guessed from the variant opened
+// last and from points in common. Then a course in use that was made of A, opened after a look
+// at B, was called "B, upraveno", and "Uložit" wrote it over B (2027-01-02). Whether it was
+// edited is still a comparison, so the list, the button and the file cannot say different things.
 
 import type { CourseDrawing, DrawnLeg } from '@airq/shared-route-network'
 import type { CourseVariant, CourseVariants } from '@airq/shared-project-file/variants'
@@ -27,24 +31,32 @@ export function isSameVariant(a: CourseDrawing, b: CourseDrawing): boolean {
   return isSameDrawing(a, { ...b, legs })
 }
 
-/** Whether two drawings have a point in common, so that one can have been made of the other. Ids of points are never used twice. */
-const isRelated = (a: CourseDrawing, b: CourseDrawing): boolean => {
-  const ids = new Set(a.points.map(({ id }) => id))
-  return b.points.some(({ id }) => ids.has(id))
-}
-
 /** The variant on screen, and whether the drawing differs from what was saved in it. */
 export interface VariantOnScreen { readonly variant: CourseVariant; readonly isEdited: boolean }
 
 /**
- * The variant the drawing belongs to, null for none. The open one goes first; but a drawing
- * that is exactly another variant belongs to that one, as when the used course is opened again
- * after somebody looked at variant B. The open one also does not count when the drawing has
- * nothing to do with it, such as a course from a file: Save must not write that over it.
+ * The variant the drawing belongs to, null for none: the one it says itself, edited or not. Of a
+ * drawing that says none, or one that is gone, only what can be seen is known: it is a variant
+ * when it is exactly that one, of two equal ones the one opened last. Otherwise it is none, and
+ * "Uložit" asks for a name. So are drafts from before 2027-01-02, which say nothing.
  */
 export function variantOnScreen({ variants, open }: CourseVariants, drawing: CourseDrawing): VariantOnScreen | null {
-  const opened = variants.find(({ id }) => id === open)
-  const same = opened && isSameVariant(opened.drawing, drawing) ? opened : variants.find((one) => isSameVariant(one.drawing, drawing))
-  if (same) return { variant: same, isEdited: false }
-  return opened && isRelated(opened.drawing, drawing) ? { variant: opened, isEdited: true } : null
+  const own = variants.find(({ id }) => id === drawing.variant)
+  if (own) return { variant: own, isEdited: !isSameVariant(own.drawing, drawing) }
+  const same = variants.filter((one) => isSameVariant(one.drawing, drawing))
+  const variant = same.find(({ id }) => id === open) ?? same[0]
+  return variant ? { variant, isEdited: false } : null
+}
+
+/** `drawing` as one of the variant `id`. */
+export const ofVariant = <D extends CourseDrawing>(drawing: D, id: string): D => (drawing.variant === id ? drawing : { ...drawing, variant: id })
+
+/**
+ * `change` for a drawing that is one of `all`, so that it says so from the first edit on: what the
+ * screen called "A" must be "A, upraveno" afterwards. A change that names a variant itself, and one that
+ * changes nothing, stay as they are.
+ */
+export const keepingVariant = (all: CourseVariants | null, change: (now: CourseDrawing) => CourseDrawing) => (now: CourseDrawing): CourseDrawing => {
+  const next = change(now), on = all && next !== now && next.variant === now.variant ? variantOnScreen(all, now) : null
+  return on ? ofVariant(next, on.variant.id) : next
 }

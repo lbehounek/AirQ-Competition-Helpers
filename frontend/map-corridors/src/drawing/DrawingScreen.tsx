@@ -17,7 +17,7 @@ import {
 } from '@airq/shared-route-network'
 import { MAX_VARIANTS, type CourseVariant } from '@airq/shared-project-file/variants'
 import { shownKeys } from '../utils/saveKey'
-import { isSameVariant } from '../variants/onScreen'
+import { isSameVariant, keepingVariant, ofVariant } from '../variants/onScreen'
 import { MapStyleSelector } from '../components/MapStyleSelector'
 import { SheetHandle } from '../components/sheet/SheetHandle'
 import { useIsNarrow } from '../components/sheet/useIsNarrow'
@@ -69,9 +69,15 @@ interface Hint { leg: string; along: Offer['along']; isMove?: boolean }
 const isSamePlace = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1]
 const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: points[leg].at, to: points[leg + 1].at })
 
+/** The variant that waits to be opened, and what became of saving the one on screen first. */
+interface Leaving { readonly to: string; readonly saving: 'running' | 'failed' | null }
+
+/** A write is normally done before anybody sees that it runs; after this long it is said. */
+const SLOW_WRITE_MS = 400
+
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
-  initial, used = null, history, variants, onSaveToFile, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
+  initial, used = null, history, variants, onSaveToFile, onFound, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
   sheet: openedSheet = null, onSheet, isSheetAsked = false, competitionName = null, folder = null,
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km, addedKm, count, moment } = texts
@@ -94,7 +100,7 @@ export default function DrawingScreen({
   const [saving, setSaving] = useState<'menu' | 'name' | null>(null)
   /** The variant that is being given another name, and the one that waits until it is known what to do with the screen. */
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [leavingFor, setLeavingFor] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState<Leaving | null>(null)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const [isVariantsNoticeOpen, setVariantsNoticeOpen] = useState(true)
   /** The place whose airspace the card on the map lists. */
@@ -268,7 +274,7 @@ export default function DrawingScreen({
     setMessage(null)
     setNote(null)
     setToast(null)
-    const isChanged = store.edit(change, name, beside)
+    const isChanged = store.edit(keepingVariant(variants?.getVariants() ?? null, change), name, beside)
     if (isChanged && say) setSaid(say)
     return isChanged
   }
@@ -378,7 +384,38 @@ export default function DrawingScreen({
     closeOver()
     map.current?.show(shown.drawing.legs.flatMap(({ line }) => line))
   }
-  const openVariant = (id: string) => { if (isScreenUnsaved) setLeavingFor(id); else showDrawing(variant.open(id)) }
+  /** The newest answer to which variant waits to be opened, for what goes on after a write. */
+  const waitsFor = useRef<string | null>(null)
+  const leaveFor = (next: Leaving | null) => { waitsFor.current = next?.to ?? null; setLeaving(next) }
+  /**
+   * Open a variant. The draft of it takes the place of the one on the disk, so the work that is
+   * there now has to be in a variant before, and that one on the disk. Otherwise the user decides.
+   */
+  const openVariant = async (id: string) => {
+    const unwritten = on !== null && variant.writing !== 'stored'
+    if (isScreenUnsaved || variant.writing === 'failed' && unwritten) return leaveFor({ to: id, saving: null })
+    if (unwritten) {
+      waitsFor.current = id
+      const { present } = store.get()
+      const isStored = await Promise.race([variant.writeAgain(), new Promise<false>((done) => setTimeout(done, SLOW_WRITE_MS, false))])
+      if (waitsFor.current !== id) return
+      // Or something was drawn meanwhile, and that is saved nowhere.
+      if (!isStored || store.get().present !== present) return leaveFor({ to: id, saving: null })
+    }
+    waitsFor.current = null
+    showDrawing(variant.open(id))
+  }
+  /** "Uložit … a otevřít": the other one is opened only once this one is on the disk (2027-01-02). */
+  const saveAndOpen = async (id: string) => {
+    leaveFor({ to: id, saving: 'running' })
+    const stored = !on ? variant.saveNew('')?.stored : on.isEdited ? variant.saveInto()?.stored : variant.writeAgain()
+    // Refused, and the reason was said.
+    if (!stored) return leaveFor(null)
+    const isStored = await stored
+    if (waitsFor.current !== id) return // the user stays
+    leaveFor(isStored ? null : { to: id, saving: 'failed' })
+    if (isStored) showDrawing(variant.open(id))
+  }
   const compareWith = (id: string) => {
     setAskedAt(null)
     setComparedId(id)
@@ -396,12 +433,21 @@ export default function DrawingScreen({
   const refusal = variantsState.status === 'loading' ? words.refused('not-ready')
     : variantsState.status === 'damaged' || variantsState.status === 'newer' || variantsState.status === 'unavailable' ? words.status(variantsState.status)
       : !drawing.points.length ? t('save.empty') : all && all.variants.length >= MAX_VARIANTS ? words.refused('too-many') : null
+  /** What was saved but is not on the disk: once more, and "Uloženo" only when it got there. */
+  const writeAgain = async (name: string) => {
+    const slow = setTimeout(() => sayOver({ kind: 'info', text: t('save.writing', { name }) }), SLOW_WRITE_MS)
+    const isStored = await variant.writeAgain()
+    clearTimeout(slow)
+    sayOver(isStored ? { kind: 'saved', text: t('variant.saved', { name }) } : { kind: 'info', text: t('save.notStored', { name }) })
+  }
   /** "Uložit": what can be saved without asking is saved, otherwise the window opens where the answer belongs. */
   const save = () => {
-    if (!hasVariants) { if (onSaveToFile) setSaving('menu'); return }
+    // A course of no competition has nothing to be saved into; the window says so, and what to do.
+    if (!hasVariants) return setSaving('menu')
     if (!drawing.points.length) return sayOver({ kind: 'info', text: t('save.empty') })
     if (!on) setSaving('name')
     else if (on.isEdited) variant.saveInto()
+    else if (variant.writing !== 'stored') void writeAgain(on.variant.name)
     else {
       const { name, savedAt } = on.variant
       sayOver({ kind: 'saved', text: savedAt ? t('save.allSaved', { name, time: moment(savedAt) }) : t('save.allSavedNoTime', { name }) })
@@ -507,7 +553,7 @@ export default function DrawingScreen({
     store.hold(true)
     stopSuggesting()
     try {
-      await onApply(ready)
+      await onApply(on ? ofVariant(ready, on.variant.id) : ready)
     } catch (error) {
       console.error('[drawing] the course was not used:', error)
       tellUser('error', t('apply.failed'))
@@ -599,11 +645,11 @@ export default function DrawingScreen({
   const showsChip = hasVariants && (drawing.points.length > 0 || variantsProblem !== null || (all?.variants.length ?? 0) > 0)
   const chip = { ref: variantsButton, on, hasProblem: variantsProblem !== null, isOpen: over === 'variants' || compared !== null, onClick: over === 'variants' || compared ? closeOver : showVariants }
   const areasKnown = airspace.file ? areas : null
-  const saveTool = (hasVariants || onSaveToFile) && (
+  const saveTool = (
     <SaveTool
-      hasChange={hasVariants && isScreenUnsaved} isNarrow={isSheet} disabled={busy !== null} open={saving} onOpen={setSaving} onSave={save} hasVariants={hasVariants} refusal={refusal}
+      hasChange={hasVariants && (isScreenUnsaved || variant.writing === 'failed')} writing={variant.writing} onFound={onFound} isNarrow={isSheet} disabled={busy !== null} open={saving} onOpen={setSaving} onSave={save} hasVariants={hasVariants} refusal={refusal}
       into={on && { name: on.variant.name, isEdited: on.isEdited, savedAt: on.variant.savedAt && moment(on.variant.savedAt) }} suggested={variant.suggested}
-      onSaveInto={() => void variant.saveInto()} onSaveNew={(name) => void variant.saveNew(name)} onShowVariants={showVariants} onSaveToFile={onSaveToFile}
+      onSaveInto={save} onSaveNew={(name) => void variant.saveNew(name)} onShowVariants={showVariants} onSaveToFile={onSaveToFile}
     />
   )
   const variantsOver = (over === 'variants' || compared) && (
@@ -612,21 +658,21 @@ export default function DrawingScreen({
         <ComparePanel
           key="compare" drawing={drawing} name={on?.variant.name ?? null} other={{ name: compared.name, drawing: compared.drawing, isUsed: used !== null && isSameVariant(compared.drawing, used) }}
           isSaved={compared.id === on?.variant.id} areas={areasKnown} photos={photos} config={corridorConfig}
-          onOpen={() => { if (compared.id === on?.variant.id) showDrawing(variant.revert()); else openVariant(compared.id) }} onAnother={showVariants} onClose={closeOver}
+          onOpen={() => { if (compared.id === on?.variant.id) showDrawing(variant.revert()); else void openVariant(compared.id) }} onAnother={showVariants} onClose={closeOver}
         />
       ) : (
         <VariantsPanel
           state={variantsState} drawing={drawing} on={on} used={used} areas={areasKnown}
           onSaveNew={drawing.points.length ? () => setSaving('name') : undefined} onSaveUsed={() => { if (used) variant.saveNew('', used) }}
           onRetry={() => variants?.retry()} onStartOver={() => variants?.startOver()} onClose={closeOver}
-          onOpen={openVariant} onCompare={compareWith} onSave={() => void variant.saveInto()} onRevert={() => showDrawing(variant.revert())}
+          onOpen={(id) => void openVariant(id)} onCompare={compareWith} onSave={() => void variant.saveInto()} onRevert={() => showDrawing(variant.revert())}
           onRename={setRenaming} onCopy={(id) => void variant.copy(id)} onDelete={removeVariant}
         />
       )}
     </Paper>
   )
-  const toastNode = toast && <Toast message={toast} onOffer={step} onClose={() => setToast(null)} />
-  const renamed = all?.variants.find(({ id }) => id === renaming), leftFor = all?.variants.find(({ id }) => id === leavingFor)
+  const toastNode = toast && <Toast message={toast} isSmall={isSheet || isLow} onOffer={step} onClose={() => setToast(null)} />
+  const renamed = all?.variants.find(({ id }) => id === renaming), leftFor = all?.variants.find(({ id }) => id === leaving?.to)
   /** Of the map only a strip is left over a list that is all the way up, and next to one on a low screen. */
   const isToastOverList = isLow || (isSheet && sheet.height === 'full')
 
@@ -738,7 +784,8 @@ export default function DrawingScreen({
               </Paper>
             </Box>
           </Box>
-          {isToastOverList && toastNode && <Box sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, zIndex: 3, display: 'flex', justifyContent: 'center' }}>{toastNode}</Box>}
+          {/* Beside a low map it keeps to the list: over the map it would cover its tools. */}
+          {isToastOverList && toastNode && <Box sx={{ position: 'absolute', left: 8, right: 8, bottom: 8, zIndex: 3, display: 'flex', justifyContent: 'center', pointerEvents: 'none', '& > *': { pointerEvents: 'auto' }, [BESIDE]: { justifyContent: 'flex-end', left: 'auto', width: 'min(384px, calc(46% - 16px))' } }}>{toastNode}</Box>}
         </Box>
         <Typography component="div" role="status" aria-live="polite" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{said}</Typography>
       </Box>
@@ -751,9 +798,8 @@ export default function DrawingScreen({
       {renamed && <NameDialog name={renamed.name} onRename={(name) => void variant.rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
       {leftFor && (
         <LeaveDialog
-          name={leftFor.name} edited={on?.variant.name ?? null} canAdd={refusal === null} onClose={() => setLeavingFor(null)}
-          onSave={() => { setLeavingFor(null); if (on ? variant.saveInto() : variant.saveNew('')) showDrawing(variant.open(leftFor.id)) }}
-          onOpen={() => { setLeavingFor(null); showDrawing(variant.open(leftFor.id)) }}
+          name={leftFor.name} edited={on?.variant.name ?? null} isOnlyUnwritten={on?.isEdited === false} saving={leaving!.saving} canAdd={refusal === null}
+          onSave={() => void saveAndOpen(leftFor.id)} onOpen={() => { leaveFor(null); showDrawing(variant.open(leftFor.id)) }} onClose={() => leaveFor(null)}
         />
       )}
     </Box>

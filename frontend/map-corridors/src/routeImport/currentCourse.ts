@@ -57,6 +57,14 @@ export const isSameDrawing = (a: CourseDrawing, b: CourseDrawing): boolean =>
   isSameWork(a, b) && a.legs.every((leg, i) => isKept(leg) === isKept(b.legs[i]))
 
 /**
+ * Whether the stored drawing of the course says another variant than `drawing`, or none. The
+ * course of a file has no stored drawing and gets none for this: a variant of it that was not
+ * edited is found by its content (`variantOnScreen`).
+ */
+export const isOfAnotherVariant = (drawing: CourseDrawing, stored: CourseDrawing | null | undefined): boolean =>
+  Boolean(stored) && drawing.variant !== stored?.variant
+
+/**
  * The stored draft when it holds something else than `used`, the drawing that is being made
  * the course; otherwise null. Every step is stored at once, so another draft means that the
  * user has gone on, and his steps must not go away with the drawing he has used.

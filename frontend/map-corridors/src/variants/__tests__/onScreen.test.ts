@@ -3,7 +3,7 @@ import { movePoint, retrySearches, type CourseDrawing } from '@airq/shared-route
 import type { CourseVariant, CourseVariants } from '@airq/shared-project-file/variants'
 import { through } from '../../drawing/__tests__/support/screen'
 import { A, B, C, D } from '../../drawing/__tests__/support/smallNetwork'
-import { isSameVariant, variantOnScreen } from '../onScreen'
+import { isSameVariant, keepingVariant, variantOnScreen } from '../onScreen'
 
 const ROUTE = through([A, B, C], { 1: { along: 'road', scenic: true } })
 const variant = (id: string, drawing: CourseDrawing): CourseVariant => ({ id, name: id, savedAt: null, drawing })
@@ -46,19 +46,38 @@ describe('the variant on screen', () => {
     return on && [on.variant.id, on.isEdited]
   }
 
-  it('is the open one, edited or not', () => {
-    expect(shown(all('a'), ROUTE)).toEqual(['a', false])
-    expect(shown(all('a'), movePoint(ROUTE, 'p1', D))).toEqual(['a', true])
+  const of = (id: string, drawing: CourseDrawing): CourseDrawing => ({ ...drawing, variant: id })
+
+  it('is the one the drawing says, edited or not, whatever was opened last', () => {
+    for (const open of ['a', 'b', null]) {
+      expect(shown(all(open), of('a', ROUTE))).toEqual(['a', false])
+      expect(shown(all(open), of('a', movePoint(ROUTE, 'p1', D)))).toEqual(['a', true])
+      // Also when it was edited into what another one is: the user edits A, and "Uložit" must not turn to B under his hands.
+      expect(shown(all(open), of('a', OTHER))).toEqual(['a', true])
+    }
   })
-  it('is another one when the drawing is exactly that one', () => {
+  it('is found by its content when the drawing says none, or one that is gone', () => {
     expect(shown(all('b'), ROUTE)).toEqual(['a', false])
     expect(shown(all(null), OTHER)).toEqual(['b', false])
+    expect(shown(all('a'), of('deleted', OTHER))).toEqual(['b', false])
   })
-  it('of two the same is the open one', () => {
+  it('of two the same is the one opened last', () => {
     expect(shown({ open: 'b', variants: [variant('a', ROUTE), variant('b', ROUTE)] }, ROUTE)).toEqual(['b', false])
   })
-  it('is none for a course that has nothing to do with the open one: saving would write it over', () => {
+  // Drafts of older versions, and of the preview before 2027-01-02. The open one shares its points, and that proved nothing.
+  it('is none for an edited drawing that does not say which: "Uložit" then asks for a name', () => {
+    expect(shown(all('a'), movePoint(ROUTE, 'p1', D))).toBeNull()
+    expect(shown(all('a'), of('deleted', movePoint(ROUTE, 'p1', D)))).toBeNull()
     expect(shown(all('a'), redrawn(movePoint(ROUTE, 'p1', D)))).toBeNull()
-    expect(shown(all(null), movePoint(ROUTE, 'p1', D))).toBeNull()
+  })
+  it('is said by the drawing from the first edit on', () => {
+    const edit = (drawing: CourseDrawing, change = (now: CourseDrawing) => movePoint(now, 'p1', D)) => keepingVariant(all('b'), change)(drawing).variant
+    expect(edit(ROUTE)).toBe('a')
+    expect(edit(of('a', OTHER))).toBe('a')
+    expect(edit(movePoint(ROUTE, 'p2', A))).toBeUndefined()
+    // Opening B says B, and doing nothing changes nothing.
+    expect(edit(ROUTE, () => of('b', OTHER))).toBe('b')
+    expect(keepingVariant(all('a'), (now) => now)(ROUTE)).toBe(ROUTE)
+    expect(keepingVariant(null, (now) => movePoint(now, 'p1', D))(ROUTE).variant).toBeUndefined()
   })
 })

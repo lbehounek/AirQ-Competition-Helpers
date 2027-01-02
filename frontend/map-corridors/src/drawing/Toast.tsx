@@ -10,6 +10,8 @@ import { useTexts } from './texts'
 
 /** Long enough to read it and reach the button. */
 const SHOWN_MS = 8000
+/** On a phone it covers a good part of the map, so it goes sooner. */
+const SHOWN_SMALL_MS = 5000
 
 /** Something that has just happened to the whole drawing. `offer` is the button for the opposite. */
 export interface ToastMessage { readonly text: string; readonly kind: 'undone' | 'redone' | 'saved' | 'info'; readonly offer?: 'undo' | 'redo' }
@@ -21,16 +23,16 @@ const ICON: Record<ToastMessage['kind'], ReactElement> = { undone: <UndoIcon />,
  * while somebody points at it or has the focus in it. A screen reader gets the same text from
  * the status line of the screen, so here it is no live region.
  */
-export function Toast({ message, onOffer, onClose }: { message: ToastMessage; onOffer: (offer: 'undo' | 'redo') => void; onClose: () => void }) {
+export function Toast({ message, isSmall = false, onOffer, onClose }: { message: ToastMessage; isSmall?: boolean; onOffer: (offer: 'undo' | 'redo') => void; onClose: () => void }) {
   const { t } = useTexts()
   const [isHeld, setHeld] = useState(false)
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => {
     if (isHeld) return
-    const timer = setTimeout(() => close.current(), SHOWN_MS)
+    const timer = setTimeout(() => close.current(), isSmall ? SHOWN_SMALL_MS : SHOWN_MS)
     return () => clearTimeout(timer)
-  }, [isHeld, message])
+  }, [isHeld, message, isSmall])
   const { text, kind, offer } = message
   return (
     <Box
