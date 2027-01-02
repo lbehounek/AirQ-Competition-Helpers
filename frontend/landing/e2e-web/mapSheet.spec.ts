@@ -144,7 +144,7 @@ test('a map sheet is laid around the course, moved, and printed at true scale', 
 // Regression, 2027-01-02: a sheet whose base map failed to load was saved with coarse blocks in
 // it and reported as done. Now the pictures are asked for again and the print is refused.
 test('a sheet is not printed when its base map does not load, and the wait can be given up', async ({ page, context, baseURL }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(480_000)
   await prepare(context, baseURL!)
   await createCompetition(page)
   await page.getByTestId('map-tools').locator('input[type="file"]').setInputFiles({ name: 'slany.kml', mimeType: 'application/xml', buffer: Buffer.from(kml) })
@@ -176,5 +176,19 @@ test('a sheet is not printed when its base map does not load, and the wait can b
     await expect(page.getByTestId('map-sheet-print-cancel')).toHaveCount(0)
     await expect(panel.getByText('nepodařilo', { exact: false })).toHaveCount(0)
     expect(downloads).toBe(0)
+  })
+
+  await test.step('some squares never come: the user is told how many and prints without them only when asked', async () => {
+    await page.unroute(/arcgisonline\.com|api\.mapbox\.com|tiles\.mapbox\.com/)
+    // Always the same squares, as with a provider that does not have them: every one whose last number ends in 0 or 5.
+    await page.route(/arcgisonline\.com/, (route) => (/[05]$/.test(new URL(route.request().url()).pathname) ? route.fulfill({ status: 503, body: '' }) : route.continue()))
+    await button(panel, 'Tisk listu (PDF)').click()
+    const anyway = panel.getByRole('button', { name: /^Přesto vytisknout \(\d+ čtverc/ })
+    await expect(anyway).toBeVisible({ timeout: 150_000 })
+    await expect(panel).toContainText('Část podkladové mapy se nenačetla ani napotřetí')
+    expect(downloads).toBe(0)
+    await anyway.click()
+    await expect(panel.getByText('Pozor, část podkladové mapy chybí', { exact: false })).toBeVisible({ timeout: 150_000 })
+    expect(downloads).toBe(1)
   })
 })
