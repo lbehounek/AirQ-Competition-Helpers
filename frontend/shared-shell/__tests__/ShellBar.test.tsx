@@ -158,3 +158,16 @@ describe('TourOffer', () => {
     expect([onStart.mock.calls.length, onClose.mock.calls.length]).toEqual([1, 1]);
   });
 });
+
+// 2027-01-02: two competitions of ultralights of one day differ only in the class.
+describe('the discipline in the top bar', () => {
+  it('has the class of a competition of ultralights beside it, and nothing more for the others', async () => {
+    const { withUlClass } = await import('@airq/shared-discipline');
+    expect(withUlClass('UL', 'ul', 'B')).toBe('UL · B, C');
+    expect(withUlClass('UL', 'ul', 'A')).toBe('UL · A');
+    // Stored before the class was: the default one.
+    expect(withUlClass('UL', 'ul', undefined)).toBe('UL · B, C');
+    expect(withUlClass('Rally', 'rally', 'A')).toBe('Rally');
+    expect(withUlClass('Přesné létání', 'precision', undefined)).toBe('Přesné létání');
+  });
+});

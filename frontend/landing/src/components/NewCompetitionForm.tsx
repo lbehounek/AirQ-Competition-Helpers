@@ -2,17 +2,18 @@ import { useState, type FormEvent } from 'react'
 import { Box, Button, CircularProgress, FormLabel, Paper, TextField, Typography } from '@mui/material'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import CloseIcon from '@mui/icons-material/Close'
-import { MAX_NAME_LENGTH, type Discipline } from '@airq/competitions'
+import { DEFAULT_UL_CLASS, MAX_NAME_LENGTH, type Discipline, type UlClass } from '@airq/competitions'
 import { useI18n } from '../contexts/I18nContext'
 import { platform } from '../services/platform'
 import { DisciplineToggle } from './DisciplineToggle'
 import { FolderField } from './FolderField'
+import { UlClassToggle } from './UlClassToggle'
 
 interface Props {
   /** Name of the competition open until now; null on the first visit. */
   replaces: string | null
   /** Creates the competition and opens the map. Resolves to false when it failed. */
-  onCreate: (name: string, discipline: Discipline, folder?: string) => Promise<boolean>
+  onCreate: (name: string, discipline: Discipline, folder?: string, ulClass?: UlClass) => Promise<boolean>
   /** Missing on the first visit, when there is nothing to go back to. */
   onCancel?: () => void
 }
@@ -22,6 +23,8 @@ export function NewCompetitionForm({ replaces, onCreate, onCancel }: Props) {
   const { t } = useI18n()
   const [name, setName] = useState('')
   const [discipline, setDiscipline] = useState<Discipline>('rally')
+  // B and C is what most competitions fly, so it is the one already chosen.
+  const [ulClass, setUlClass] = useState<UlClass>(DEFAULT_UL_CLASS)
   const [folder, setFolder] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -30,7 +33,7 @@ export function NewCompetitionForm({ replaces, onCreate, onCancel }: Props) {
     if (busy || !name.trim()) return
     setBusy(true)
     // After success the page is being left, so the button stays busy until then.
-    if (!(await onCreate(name.trim(), discipline, folder ?? undefined))) setBusy(false)
+    if (!(await onCreate(name.trim(), discipline, folder ?? undefined, discipline === 'ul' ? ulClass : undefined))) setBusy(false)
   }
 
   return (
@@ -51,6 +54,7 @@ export function NewCompetitionForm({ replaces, onCreate, onCancel }: Props) {
         <FormLabel>{t('competition.discipline')}</FormLabel>
         <DisciplineToggle value={discipline} onChange={setDiscipline} disabled={busy} />
       </Box>
+      {discipline === 'ul' && <UlClassToggle value={ulClass} onChange={setUlClass} disabled={busy} />}
       {platform.pickFolder && (
         <FolderField value={folder} onChange={setFolder} pick={platform.pickFolder} competitionName={name} disabled={busy} />
       )}

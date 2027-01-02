@@ -2,6 +2,7 @@
  * Every outcome of saving and opening in words. No React here: a test goes through all
  * statuses of the API, and the compiler refuses one without a text.
  */
+import { withUlClass } from '@airq/shared-discipline';
 import type { TabApp } from '@airq/shared-storage';
 import { shellText, type ShellLocale } from '@airq/shared-shell/texts';
 import type { CheckedProject, CheckProjectResult } from '../checkProject';
@@ -33,6 +34,14 @@ const lines = (...all: Array<string | false | null | undefined>) => all.filter((
 
 /** Names of apps for the middle of a sentence. */
 export const appNames = (locale: ShellLocale, apps: readonly TabApp[]): string => apps.map((app) => shellText(locale, app)).join(', ');
+
+/**
+ * "UL · B, C · " before the facts of a competition of ultralights: two of one day differ only
+ * in the class, and this is where one of them is picked to be saved or opened. Empty for the
+ * other disciplines, whose dialogs stay as they were.
+ */
+export const classPrefix = (locale: ShellLocale, { discipline, ulClass }: { discipline?: unknown; ulClass?: unknown }): string =>
+  (discipline === 'ul' ? `${withUlClass(shellText(locale, 'ul'), discipline, ulClass)} · ` : '');
 
 /** `IMG_1.jpg – the photo file is missing`, one line per photo. */
 export function photoLines(locale: ShellLocale, problems: readonly PhotoProblem[]): string[] {

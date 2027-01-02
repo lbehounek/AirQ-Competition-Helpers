@@ -88,11 +88,14 @@
     "openedKeepsOld": "Předchozí soutěž „{{name}}“ najdete mezi staršími soutěžemi.",
     "photosReading": "Zjišťuji počet fotek…",
     "configRestored": "Soubor s nastavením byl poškozený. Obnovili jsme naposledy uložené nastavení včetně mapových klíčů.",
-    "configLost": "Soubor s nastavením byl poškozený a nešel obnovit. Mapové klíče prosím zadejte znovu v menu Nastavení. Poškozený soubor jsme uložili jako {{file}}."
+    "configLost": "Soubor s nastavením byl poškozený a nešel obnovit. Mapové klíče prosím zadejte znovu v menu Nastavení. Poškozený soubor jsme uložili jako {{file}}.",
+    "ulClass": "Třída",
+    "ulClassHint": "Třídy B a C mají stejná pravidla. Třída mění jen to, co se na trati a fotkách kontroluje; změnit ji můžete i později."
   },
   "discipline": {
     "precision": "Přesné létání",
-    "rally": "Rally"
+    "rally": "Rally",
+    "ul": "Ultralehké létání (UL)"
   },
   "measuring": {
     "notice": "Měříme, jak se web používá, bez cookies.",

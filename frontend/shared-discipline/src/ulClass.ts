@@ -17,3 +17,17 @@ export const DEFAULT_UL_CLASS: UlClass = 'B';
 
 export const isUlClass = (value: unknown): value is UlClass =>
   typeof value === 'string' && (UL_CLASSES as readonly string[]).includes(value);
+
+/**
+ * How a class is written on screen, in every language: class C has the parameters of B, so the
+ * second one reads "B, C". With the discipline before it: "UL · B, C".
+ */
+export const UL_CLASS_NAME: Readonly<Record<UlClass, string>> = { A: 'A', B: 'B, C' };
+
+/**
+ * "UL · B, C": the name of a discipline with the class of its competition. Two competitions
+ * of ultralights of one day differ in nothing else, so wherever the discipline is named the
+ * class stands beside it. The names of other disciplines come back as they are.
+ */
+export const withUlClass = (name: string, discipline: unknown, ulClass: unknown): string =>
+  (discipline === 'ul' ? `${name} · ${UL_CLASS_NAME[isUlClass(ulClass) ? ulClass : DEFAULT_UL_CLASS]}` : name);

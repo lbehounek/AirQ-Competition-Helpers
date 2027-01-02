@@ -11,7 +11,7 @@ import type { LayoutMode } from '../documents';
 import { writeInBrowser, writeOnWindows, type WriteResult } from '../outside';
 import { saveProject } from '../saveProject';
 import { windowsBridge, windowsPhotoReader } from '../windows';
-import { describeSaveFailure, describeWriteFailure, saveWarnings, type Notice, type SavedProject } from './describe';
+import { classPrefix, describeSaveFailure, describeWriteFailure, saveWarnings, type Notice, type SavedProject } from './describe';
 import { CancelButton, focusInPlace, Frame, Line, NoticeBox, Progress, useLeaveGuard } from './Frame';
 import { projectTexts, sizeText } from './texts';
 
@@ -222,7 +222,7 @@ export function SaveProjectDialog({ locale, storage, competitionId, app, layoutM
             />
           )}
           {warnings.map((notice, at) => <NoticeBox key={at} notice={notice} />)}
-          {phase.at === 'ready' && <Line>{t('save.ready', { count: phase.saved.photoCount, size: sizeText(locale, phase.saved.file.size) })}</Line>}
+          {phase.at === 'ready' && <Line>{classPrefix(locale, phase.saved)}{t('save.ready', { count: phase.saved.photoCount, size: sizeText(locale, phase.saved.file.size) })}</Line>}
           {phase.at === 'writing' && (
             <Progress
               text={phase.fraction === null ? t('save.choosing') : t('save.writing', { percent: Math.round(phase.fraction * 100) })}

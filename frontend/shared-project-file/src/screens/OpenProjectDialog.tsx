@@ -10,7 +10,7 @@ import { checkProjectFile, type CheckedProject } from '../checkProject';
 import { openProject } from '../openProject';
 import type { PickedFile } from '../outside';
 import { windowsBridge, windowsList } from '../windows';
-import { describeCheckFailure, describeOpenFailure, openWarnings, type Notice } from './describe';
+import { classPrefix, describeCheckFailure, describeOpenFailure, openWarnings, type Notice } from './describe';
 import { CancelButton, Frame, NoticeBox, Progress, useLeaveGuard } from './Frame';
 import { dateText, projectTexts } from './texts';
 
@@ -180,7 +180,7 @@ export function OpenProjectDialog({ locale, storage, file, onOpened, onClose }: 
           <Box>
             <Typography sx={{ fontWeight: 600, color: 'text.primary', overflowWrap: 'anywhere' }}>{asking.project.name || file.name}</Typography>
             <Typography variant="body2">
-              {t('open.summary', { date: dateText(locale, asking.project.savedAt), count: asking.project.photoCount })}
+              {classPrefix(locale, asking.project)}{t('open.summary', { date: dateText(locale, asking.project.savedAt), count: asking.project.photoCount })}
             </Typography>
           </Box>
           {openWarnings(locale, asking.project).map((notice, at) => <NoticeBox key={at} notice={notice} />)}

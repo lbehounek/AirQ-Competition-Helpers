@@ -78,6 +78,9 @@ export type SaveProjectResult =
       file: ByteSource;
       /** Suggested name, `<competition> <date>.zip`. */
       fileName: string;
+      /** What the competition is, for the line that names it: the discipline and the class of ultralights. */
+      discipline?: unknown;
+      ulClass?: unknown;
       photoCount: number;
       /** Photos that are not in the file. Never empty silently: tell the user. */
       photoProblems: PhotoProblem[];
@@ -344,6 +347,8 @@ export async function saveProject(storage: SafeReadStorage, id: string, options:
       status: 'saved',
       file: createZip([first, ...entries], now),
       fileName: projectFileName(entry.name, now),
+      discipline: entry.discipline,
+      ulClass: entry.ulClass,
       photoCount: entries.length - documents,
       photoProblems,
       originalRouteLost: stored.map?.originalRoute === 'lost',

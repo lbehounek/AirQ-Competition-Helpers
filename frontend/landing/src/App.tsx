@@ -8,6 +8,7 @@ import {
   type CompetitionMetadata,
   type CompetitionsIndex,
   type Discipline,
+  type UlClass,
 } from '@airq/competitions'
 import { openTool, type RecoveryNotices, type ToolName } from '@airq/shared-platform'
 import type { PickedFile } from '@airq/shared-project-file'
@@ -324,10 +325,10 @@ function LandingMain() {
   }
 
   /** Create a competition and go on to the map. Resolves to false when it failed. */
-  const create = async (name: string, kind: Discipline, folder?: string) => {
+  const create = async (name: string, kind: Discipline, folder?: string, ulClass?: UlClass) => {
     setError(null)
     try {
-      const created = await storage.createCompetition(name, kind, folder)
+      const created = await storage.createCompetition(name, kind, folder, ulClass)
       track('competition_created', { total: countBucket(competitions.length + 1) })
       // Without the folder it was meant to have, stay: on the map nobody would learn
       // of it. The competition exists either way, so the form has done its work even
@@ -441,7 +442,7 @@ function LandingMain() {
   return (
     <>
       <LandingBar
-        competition={active && { name: active.name, discipline: isNewer ? null : discipline }}
+        competition={active && { name: active.name, discipline: isNewer ? null : discipline, ulClass: active.ulClass }}
         // Not "New competition" while it is not known whether there is one.
         competitionUnknown={loadFailed || index === null}
         leavingTo={leavingTo}
@@ -509,6 +510,9 @@ function LandingMain() {
                 onRename={(name) => change('rename', active.id, () => storage.rename(active.id, name))}
                 onDiscipline={async (next) => {
                   await change('discipline', active.id, () => storage.setDiscipline(active.id, next), () => track('discipline_changed', { discipline: next }))
+                }}
+                onUlClass={async (next) => {
+                  await change('discipline', active.id, () => storage.setUlClass(active.id, next))
                 }}
                 onSaveFile={() => setToSave(active)}
                 onDelete={() => setToDelete(active)}

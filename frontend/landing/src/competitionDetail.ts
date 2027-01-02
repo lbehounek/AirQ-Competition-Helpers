@@ -1,4 +1,4 @@
-import { isNewerDiscipline, lastChangeMs, type CompetitionMetadata } from '@airq/competitions'
+import { isNewerDiscipline, lastChangeMs, withUlClass, type CompetitionMetadata } from '@airq/competitions'
 import { shellText, type ShellLocale } from '@airq/shared-shell'
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -25,10 +25,14 @@ export function photosText(t: Translate, { photoCount, photosRead }: Competition
 
 /**
  * What has to be said about the discipline in a list: that a newer version of the app set it,
- * because such a competition does not open here. Empty otherwise.
+ * because such a competition does not open here, and the class of a competition of
+ * ultralights ("UL · B, C"), because two of one day differ in nothing else. Empty for a rally
+ * and precision flying, whose rows stay as they were.
  */
-export const disciplineText = (locale: ShellLocale, { discipline }: CompetitionMetadata): string =>
-  isNewerDiscipline(discipline) ? shellText(locale, 'newerShort') : ''
+export function disciplineText(locale: ShellLocale, { discipline, ulClass }: CompetitionMetadata): string {
+  if (isNewerDiscipline(discipline)) return shellText(locale, 'newerShort')
+  return discipline === 'ul' ? withUlClass(shellText(locale, 'ul'), discipline, ulClass) : ''
+}
 
 /** The parts of one line about a competition, those that say something. */
 const line = (...parts: string[]): string => parts.filter(Boolean).join(' · ')

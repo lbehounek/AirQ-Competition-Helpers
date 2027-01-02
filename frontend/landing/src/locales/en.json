@@ -88,11 +88,14 @@
     "openedKeepsOld": "You will find the previous competition “{{name}}” among the older ones.",
     "photosReading": "Counting photos…",
     "configRestored": "The settings file was damaged. We restored the last saved settings, including the map keys.",
-    "configLost": "The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {{file}}."
+    "configLost": "The settings file was damaged and could not be restored. Please enter the map keys again in the Settings menu. The damaged file was kept as {{file}}.",
+    "ulClass": "Class",
+    "ulClassHint": "Classes B and C have the same rules. The class only changes what is checked on the course and photos; you can change it later."
   },
   "discipline": {
     "precision": "Precision flying",
-    "rally": "Rally"
+    "rally": "Rally",
+    "ul": "Ultralight flying (UL)"
   },
   "measuring": {
     "notice": "We measure how this site is used, without cookies.",

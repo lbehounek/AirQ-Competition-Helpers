@@ -13,4 +13,6 @@ export const DEFAULT_DISCIPLINE: Discipline = 'rally';
 export const VALID_DISCIPLINES: readonly Discipline[] = DISCIPLINES;
 
 // For the start page, which knows the disciplines only through this package.
-export { isNewerDiscipline } from '@airq/shared-discipline';
+export {
+  DEFAULT_UL_CLASS, isNewerDiscipline, OFFERED_DISCIPLINES, UL_CLASS_NAME, UL_CLASSES, withUlClass, type UlClass,
+} from '@airq/shared-discipline';

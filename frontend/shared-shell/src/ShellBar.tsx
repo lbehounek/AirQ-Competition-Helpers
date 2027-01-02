@@ -9,7 +9,7 @@ import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
 import FlightTakeoff from '@mui/icons-material/FlightTakeoff';
 import HelpOutlined from '@mui/icons-material/HelpOutlined';
 import Language from '@mui/icons-material/Language';
-import type { Discipline } from '@airq/shared-discipline';
+import { withUlClass, type Discipline, type UlClass } from '@airq/shared-discipline';
 import MoreVert from '@mui/icons-material/MoreVert';
 import { StepIcon } from './StepIcon';
 import { shellText, type ShellLocale } from './texts';
@@ -26,7 +26,7 @@ export interface ShellBarProps {
    * The open competition; null while there is none, which disables steps 1 and 2. A discipline of
    * null is one this version does not know (a newer version set it): the steps are locked too.
    */
-  competition: { name: string; discipline: Discipline | null } | null;
+  competition: { name: string; discipline: Discipline | null; ulClass?: UlClass } | null;
   /** There is no `competition` only because the list is loading or unreadable. */
   competitionUnknown?: boolean;
   /** Called for another step than the current one. The app saves first, then leaves. */
@@ -132,7 +132,7 @@ export function ShellBar({
             component="span"
             sx={{ px: 0.9, borderRadius: 1.5, fontSize: 12, bgcolor: 'rgba(255,255,255,0.22)', [PHONE]: { display: 'none' } }}
           >
-            {t(competition.discipline)}
+            {withUlClass(t(competition.discipline), competition.discipline, competition.ulClass)}
           </Box>
         )}
       </ButtonBase>
