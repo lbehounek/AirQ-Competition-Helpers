@@ -1,4 +1,4 @@
-import { useMemo, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Box } from '@mui/material'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import type { LngLat } from '@airq/shared-route-network'
@@ -7,7 +7,7 @@ import { MarkerDragHandle } from '../map/MarkerDragHandle'
 import type { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { Layer, Marker, Source } from '../mapEngine'
 import { sheetFeatures } from './features'
-import { cornerOf, heldAt, movedBy } from './geometry'
+import { cornerOf, heldAt, isHandleBelow, movedBy } from './geometry'
 import { useSheetTexts } from './texts'
 import type { MapSheet } from './types'
 import { SHEET_DRAG, useEdgeGrab, type GrabMap } from './useEdgeGrab'
@@ -36,12 +36,28 @@ interface Props extends ReturnType<typeof useEdgePanDrag> {
 export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controller, onMove }: Props) {
   const texts = useSheetTexts(), { t } = texts
   // While it is dragged it follows the pointer; nothing is stored until it is let go.
-  const shown = useMemo(() => (activeDrag?.id === SHEET_DRAG ? heldAt(sheet, [activeDrag.lng, activeDrag.lat]) : sheet), [sheet, activeDrag])
+  const isDragged = activeDrag?.id === SHEET_DRAG
+  // The label stands above the frame, or below it when the upper edge is at the top of the map or beyond: never inside, on the map the user is looking at.
+  const [isBelow, setBelow] = useState(false)
+  const dragged = useRef(isDragged)
+  useEffect(() => { dragged.current = isDragged })
+  useEffect(() => {
+    const place = () => {
+      // Not in the middle of a drag: the sheet is held by the corner the label stands at.
+      if (dragged.current) return
+      const y = (isLower: boolean) => { const [lng, lat] = cornerOf(sheet, isLower); return map.project([lng, lat]).y }
+      setBelow(isHandleBelow(y(false), y(true), map.getContainer().clientHeight))
+    }
+    place()
+    map.on('move', place)
+    return () => { map.off('move', place) }
+  }, [map, sheet])
+  const shown = useMemo(() => (activeDrag?.id === SHEET_DRAG ? heldAt(sheet, [activeDrag.lng, activeDrag.lat], isBelow) : sheet), [sheet, activeDrag, isBelow])
   const data = useMemo(() => sheetFeatures(shown), [shown])
-  const moveTo = (corner: LngLat) => onMove(heldAt(sheet, corner))
-  useEdgeGrab(map, sheet, isHeld, controller, moveTo)
+  const moveTo = (corner: LngLat) => onMove(heldAt(sheet, corner, isBelow))
+  useEdgeGrab(map, sheet, isHeld, controller, moveTo, isBelow)
 
-  const label = texts.labelOf(shown), [lng, lat] = cornerOf(shown), [fromLng, fromLat] = cornerOf(sheet)
+  const label = texts.labelOf(shown), [lng, lat] = cornerOf(shown, isBelow), [fromLng, fromLat] = cornerOf(sheet, isBelow)
   /** The arrows move the sheet, not the map under it. */
   const onKeyDown = (event: KeyboardEvent) => {
     const step = event.shiftKey ? 5000 : 1000
@@ -59,19 +75,19 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
         <Layer id="map-sheet-band" type="line" beforeId={beforeId} filter={only('band')} paint={{ 'line-color': INK, 'line-width': 1.25, 'line-opacity': 0.7, 'line-dasharray': [5, 4] }} />
         <Layer id="map-sheet-edge" type="line" beforeId={beforeId} filter={only('edge')} layout={LINE} paint={{ 'line-color': INK, 'line-width': 1.75 }} />
       </Source>
-      {/* Its lower left corner is the corner of the sheet: it stands on the upper edge, outside, and covers nothing of the course. */}
-      <Marker longitude={lng} latitude={lat} anchor="bottom-left" style={{ zIndex: isHeld ? 2 : 0, pointerEvents: isHeld ? 'auto' : 'none' }}>
+      {/* A corner of the label is a corner of the sheet: it stands on the upper edge or hangs from the lower one, outside, and covers nothing of the map in the frame. */}
+      <Marker longitude={lng} latitude={lat} anchor={isBelow ? 'top-left' : 'bottom-left'} style={{ zIndex: isHeld ? 2 : 0, pointerEvents: isHeld ? 'auto' : 'none' }}>
         <MarkerDragHandle controller={controller} id={SHEET_DRAG} lng={fromLng} lat={fromLat} onCommit={(toLng, toLat) => moveTo([toLng, toLat])}>
           <Box
-            component={isHeld ? 'button' : 'div'} type={isHeld ? 'button' : undefined} data-testid="map-sheet-label"
+            component={isHeld ? 'button' : 'div'} type={isHeld ? 'button' : undefined} data-testid="map-sheet-label" data-side={isBelow ? 'below' : 'above'}
             aria-label={isHeld ? t('handle', { label }) : undefined} aria-hidden={!isHeld} title={isHeld ? t('handle', { label }) : undefined}
             onKeyDown={isHeld ? onKeyDown : undefined}
             sx={{
-              display: 'flex', alignItems: 'center', gap: 0.25, m: 0, mb: '2px', border: 0, borderRadius: '6px 6px 6px 0', whiteSpace: 'nowrap',
+              display: 'flex', alignItems: 'center', gap: 0.25, m: 0, border: 0, ...(isBelow ? { mt: '2px', borderRadius: '0 6px 6px 6px' } : { mb: '2px', borderRadius: '6px 6px 6px 0' }), whiteSpace: 'nowrap',
               font: '600 12px Inter, Roboto, Arial, sans-serif', letterSpacing: 0.1, boxShadow: 2,
               // Not held it only names the frame, as small and calm as a label of the map.
               ...(isHeld
-                ? { pl: 0.25, pr: 1, py: '5px', bgcolor: INK, color: '#fff', cursor: activeDrag?.id === SHEET_DRAG ? 'grabbing' : 'grab', touchAction: 'none', [TOUCH]: { minHeight: FINGER_PX, fontSize: 13 } }
+                ? { pl: 0.25, pr: 1, py: '5px', bgcolor: INK, color: '#fff', cursor: isDragged ? 'grabbing' : 'grab', touchAction: 'none', [TOUCH]: { minHeight: FINGER_PX, fontSize: 13 } }
                 : { px: 0.75, py: '2px', bgcolor: 'rgba(255,255,255,0.92)', color: INK, fontSize: 11, boxShadow: 'none', border: `1px solid ${INK}` }),
               '&:focus-visible': { outline: '3px solid #ffd54f', outlineOffset: 1 },
               '& svg': { fontSize: 18, opacity: 0.75 },

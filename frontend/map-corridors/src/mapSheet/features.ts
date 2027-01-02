@@ -24,3 +24,14 @@ export function sheetFeatures(sheet: MapSheet | null): FeatureCollection {
     ],
   }
 }
+
+/**
+ * The frame of the sheet for the photo map, which draws lines it is given (MapProviderView):
+ * the edge alone, thin and dark. The print of the course leaves it out, it takes only the
+ * course and its points.
+ */
+export const sheetFrame = (sheet: MapSheet) => ({
+  id: 'map-sheet-frame', type: 'line' as const,
+  data: { type: 'FeatureCollection' as const, features: sheetFeatures(sheet).features.filter(({ properties }) => properties?.kind === 'edge') },
+  paint: { 'line-color': '#0F172A', 'line-width': 1.75 },
+})

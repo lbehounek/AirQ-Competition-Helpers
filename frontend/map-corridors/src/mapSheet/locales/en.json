@@ -17,6 +17,7 @@
   "handle": "Map sheet {{label}}. Drag it, or move it with the arrow keys by 1 km, with Shift by 5 km.",
   "fit": "Place around the course",
   "centre": "To the middle of the map",
+  "zoom": "Zoom to the sheet",
   "remove": "Remove the sheet",
   "print": "Print the sheet (PDF)",
   "printing": "Preparing the sheet…",

@@ -202,7 +202,14 @@ example 1 km as 5 mm.
 
 - **The first click** lays the sheet at once: around the course if there is one, otherwise in the
   middle of the map. It is turned to landscape or portrait, whichever fits the course better.
-- **Moving it:** drag the sheet by the dark label at its top left corner, or by its edge. With a
+- **To the middle of the map** brings the sheet to where you are looking. **Zoom to the sheet**
+  fits the map to the whole sheet; the map never moves by itself when you change the paper or
+  the scale. You can lay a sheet without any course, just to see which piece of the country a
+  map at that scale shows; the map zooms to a sheet when it is first laid.
+- **On the photo map** the frame of the sheet is visible, too. It is laid, moved and printed in
+  the drawing, which **More → Map sheet** opens.
+- **Moving it:** drag the sheet by the dark label **Move the sheet** above its top left corner
+  (below its bottom left one when there is no room above), or by its edge. With a
   keyboard the arrows move the label by 1 km, with Shift by 5 km. The map pans and zooms under
   the sheet as before and the sheet stays where it is. A click on the map still adds a point,
   also on the edge of the sheet.

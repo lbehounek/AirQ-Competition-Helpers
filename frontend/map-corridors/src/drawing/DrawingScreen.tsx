@@ -55,7 +55,7 @@ const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: poi
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
   initial, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
-  sheet: openedSheet = null, onSheet, competitionName = null, folder = null,
+  sheet: openedSheet = null, onSheet, isSheetAsked = false, competitionName = null, folder = null,
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km, addedKm, count } = texts
   const { store, worker, drawing } = useDrawing(initial, readData, onDraft)
@@ -90,7 +90,7 @@ export default function DrawingScreen({
   // The choice of airspace needs room, whatever the list has.
   const map = useRef<CourseMapHandle>(null)
   /** The map sheet of the competition; its steps are taken back in one line with those of the drawing. */
-  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, store, drawing, room, map, say: setSaid })
+  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, store, drawing, room, map, say: setSaid, isOpenAtStart: isSheetAsked && !!onSheet })
   const canUndo = paper.steps.canUndo(), canRedo = paper.steps.canRedo()
   const sheet = useSheet({ isRaised: isAirspaceOpen || paper.isOpen, onRoom: () => map.current?.fillRoom() })
   const isFolded = isSheet && sheet.isFolded

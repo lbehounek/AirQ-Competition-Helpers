@@ -23,6 +23,9 @@ import { SaveProjectDialog } from '@airq/shared-project-file/screens'
 import { competitionTab } from '@airq/shared-storage'
 import { useMapPrint } from './hooks/useMapPrint'
 import { PrintChoice } from './mapSheet/PrintChoice'
+import { sheetFrame } from './mapSheet/features'
+import { SheetIcon } from './mapSheet/SheetButton'
+import { useSheetTexts } from './mapSheet/texts'
 import { useMapStyle } from './hooks/useMapStyle'
 import {
   getStyleForId,
@@ -327,6 +330,10 @@ function App({ recordedDiscipline = null }: AppProps) {
   const { drawing, openDrawing } = useCourseDrawing({
     session, config: effectiveConfig, changeCourse, getLiveSession, saveDrawing, saveDrawingDraft,
   })
+  // The map sheet is laid and printed in the drawing; from the photo map the drawing opens with its panel.
+  const [isSheetAsked, setSheetAsked] = useState(false)
+  useEffect(() => { if (!drawing) setSheetAsked(false) }, [drawing])
+  const sheetTexts = useSheetTexts()
   // Without photos there is no list, and while drawing there is another one.
   const photoSheet = photoCount > 0 && !drawing ? photoList.sheet : null
   // Pins placed by hand too: they are on the photo map, and a changed course counts them.
@@ -719,6 +726,9 @@ function App({ recordedDiscipline = null }: AppProps) {
     }, effectiveDiscipline),
     [session?.geojson, session?.leftSegments, session?.rightSegments, session?.gates, session?.points, session?.exactPoints, effectiveDiscipline],
   )
+  // The frame of the map sheet, so that the photo map shows what the printed sheet will hold. Not printed with the course.
+  const storedSheet = session?.mapSheet
+  const shownOverlays = useMemo(() => (storedSheet ? [...geojsonOverlays, sheetFrame(storedSheet)] : geojsonOverlays), [geojsonOverlays, storedSheet])
 
   return (
     <>
@@ -765,6 +775,7 @@ function App({ recordedDiscipline = null }: AppProps) {
           exportingKml={exportingKml}
           onPrintMap={session?.geojson ? printMap : undefined}
           printingMap={printingMap}
+          mapSheet={{ label: sheetTexts.t('tool'), icon: <SheetIcon />, onOpen: () => { closeWindow(); setSheetAsked(true); openDrawing() } }}
         />}
         {saveFailed && (
           <SaveFailedAlert saving={saveStatus === 'saving'} onRetry={() => { void handleRetrySave() }} />
@@ -849,7 +860,7 @@ function App({ recordedDiscipline = null }: AppProps) {
                 mapStyleId={mapStyleId}
                 onMapStyleChange={handleMapStyleChange}
                 reload={saveAndReload}
-                sheet={session?.mapSheet ?? null} onSheet={saveMapSheet}
+                sheet={session?.mapSheet ?? null} onSheet={saveMapSheet} isSheetAsked={isSheetAsked}
                 competitionName={competitionName} folder={importedKmlDir}
               />
             ) : (<>
@@ -862,7 +873,7 @@ function App({ recordedDiscipline = null }: AppProps) {
               // token prop can lag one render behind `resolvedStyle` when a
               // `mapbox://` URL resolves in the same batch the token arrived.
               mapboxAccessToken={getMapboxAccessToken()}
-              geojsonOverlays={geojsonOverlays}
+              geojsonOverlays={shownOverlays}
               markers={markers}
               activeMarkerId={activeMarkerId}
               usedLabels={usedLabels}

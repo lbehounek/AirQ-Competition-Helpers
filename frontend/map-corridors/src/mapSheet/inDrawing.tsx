@@ -23,7 +23,7 @@ export function SheetInDrawing({ paper, drawing, corridors, styleId, competition
   return (
     <div onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); paper.close() } }}>
       <SheetPanel
-        sheet={paper.sheet} findings={paper.findings} note={note ?? paper.note} onChange={paper.set} onFit={paper.fit} onCentre={paper.centre}
+        sheet={paper.sheet} findings={paper.findings} note={note ?? paper.note} onChange={paper.set} onFit={paper.fit} onCentre={paper.centre} onZoom={paper.zoom}
         onRemove={paper.remove} onShow={paper.show} printing={printing} onClose={paper.close}
       />
     </div>

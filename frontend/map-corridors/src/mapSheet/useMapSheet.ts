@@ -21,7 +21,10 @@ interface Options {
   /** The middle of the map on screen, and whether it is higher than wide. */
   view: () => { centre: LngLat | null; isTall: boolean }
   /** Bring places into view. */
-  show: (places: readonly LngLat[]) => void
+  /** Bring places into view if they are not; with `always` fit the view to them. */
+  show: (places: readonly LngLat[], always?: boolean) => void
+  /** Open the panel at once: asked for from the photo map. */
+  isOpenAtStart?: boolean
   /** Say something to screen readers. */
   say: (text: string) => void
 }
@@ -33,7 +36,7 @@ const placesOf = ({ points, legs }: CourseDrawing): LngLat[] => [...points.map((
  * The map sheet of a drawing: the sheet itself with its steps, in one line with those of the
  * course; whether its panel is open; and what of the course does not lie well on it.
  */
-export function useMapSheet({ initial, onSave, store, drawing, view, show, say }: Options) {
+export function useMapSheet({ initial, onSave, store, drawing, view, show, say, isOpenAtStart = false }: Options) {
   const texts = useSheetTexts(), { t } = texts
   const [steps] = useState(() => createSheetSteps(initial, store))
   const { present: sheet } = useSyncExternalStore(steps.subscribe, steps.get)
@@ -96,11 +99,28 @@ export function useMapSheet({ initial, onSave, store, drawing, view, show, say }
     const like: MapSheet = { ...SHEET_DEFAULTS, orientation, lng: centre?.[0] ?? 15, lat: centre?.[1] ?? 50 }
     const laid = drawing.points.length > 1 ? fit(like) : like
     if (laid === like) change(centredAt(like, [like.lng, like.lat]), '')
+    // A new sheet is what the user wants to see: on a map of the whole country it would be a speck under its own handle.
+    show(inView(laid), true)
     say(t('say.placed', { label: texts.labelOf(laid) }))
   }
 
+  // Asked for before the map was there: opened as soon as the map can say where its middle is.
+  const opener = useRef(open)
+  useEffect(() => { opener.current = open })
+  useEffect(() => {
+    if (!isOpenAtStart) return
+    let tries = 0
+    const timer = setInterval(() => {
+      if (view().centre || (tries += 1) > 40) { clearInterval(timer); opener.current() }
+    }, 150)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the drawing that was opened for the sheet
+  }, [])
+
   return {
     sheet, isOpen, note, findings, steps, show,
+    /** Fit the view to the sheet. Nothing does it unasked after the sheet was laid: the map is the user's. */
+    zoom: () => { if (sheet) show(inView(sheet), true) },
     open,
     close: () => { setOpen(false); setNote(null) },
     /** Another paper, scale or band: the sheet stays where it is. */
