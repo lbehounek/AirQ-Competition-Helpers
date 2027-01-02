@@ -11,6 +11,8 @@ vi.mock('maplibre-gl', () => ({
   setWorkerUrl: () => {},
   /** A map that is ready at once and draws nothing; jsdom has no WebGL. */
   Map: class PrintMap {
+    on() {}
+    off() {}
     once(event: string, handler: () => void) { if (event === 'load' || event === 'idle') handler() }
     fitBounds() {}
     addSource() {}

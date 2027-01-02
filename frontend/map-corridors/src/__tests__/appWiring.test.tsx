@@ -267,7 +267,8 @@ describe('the printed map', () => {
     rec.handle.captureForPrint.mockRejectedValue(new Error('No tiles'))
     open()
     await click('app.printMap')
-    expect(window.alert).toHaveBeenCalledWith('No tiles')
+    // In the words of the app; those of the error are English and only for the log.
+    expect(window.alert).toHaveBeenCalledWith('The sheet could not be prepared. Please try again.')
   })
 })
 

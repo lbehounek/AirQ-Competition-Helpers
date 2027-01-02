@@ -139,6 +139,8 @@ describe('the printed map', () => {
     setWorkerUrl: () => {},
     Map: class {
       constructor(options: Record<string, unknown>) { created.push([name, options]) }
+      on() {}
+      off() {}
       once() { throw new Error('stop here') }
       remove() {}
     },
