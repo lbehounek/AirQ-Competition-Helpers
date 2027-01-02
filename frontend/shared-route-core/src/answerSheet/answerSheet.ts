@@ -2,7 +2,8 @@
 // its leg, and the name of the point the leg starts at.
 
 import { roundedIn, type LengthUnit } from '@airq/shared-discipline'
-import type { CorridorMatch } from '../corridors/matchPoints'
+import type { CorridorMatch, RouteWaypoint } from '../corridors/matchPoints'
+import { placeOnLeg } from '../corridors/placeOnLeg'
 import { calculateDistance } from '../corridors/segments'
 
 /** A photo or a sign on the map. */
@@ -33,6 +34,19 @@ export function fromPointNames(points: readonly Placed[], matches: Matches): Rec
   for (const m of points) {
     const match = matches[m.id]
     out[m.id] = match ? (match.startName || null) : null
+  }
+  return out
+}
+
+/**
+ * How far each photo or sign lies from the axis of its leg, in whole metres, by its id: the
+ * number the rules of the ultralights limit (art. 2.8.7(a), (b)). Null where no leg is known.
+ */
+export function besideAxisM(points: readonly Placed[], matches: Matches, waypoints: readonly RouteWaypoint[]): Record<string, number | null> {
+  const out: Record<string, number | null> = {}
+  for (const m of points) {
+    const place = placeOnLeg([m.lng, m.lat], matches[m.id], waypoints)
+    out[m.id] = place ? Math.round(place.besideM) : null
   }
   return out
 }

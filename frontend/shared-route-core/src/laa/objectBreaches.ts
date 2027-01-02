@@ -12,9 +12,9 @@
 import { DEFAULT_UL_CLASS, type UlClass } from '@airq/shared-discipline'
 import { asMeasured, LAA, LAA_B } from '@airq/shared-route-network'
 import type { CourseMatcher } from '../corridors/courseMatcher'
-import { matchedLegIndex, type RouteWaypoint } from '../corridors/matchPoints'
+import type { RouteWaypoint } from '../corridors/matchPoints'
 import { METRES_PER_DEGREE } from '../corridors/pointGrid'
-import { nearestOnPiece } from '../corridors/polylineDistance'
+import { placeOnCourse } from '../corridors/placeOnLeg'
 import { calculateDistance } from '../corridors/segments'
 import { heldLabel } from '../photoLabels/photoLabels'
 import { isLaaLetter, isLaaSign } from '../signs/catalogue'
@@ -58,17 +58,6 @@ const between = (a: LonLat, b: LonLat): number => asMeasured(calculateDistance(a
 const pointAt = (at: LonLat, waypoints: readonly RouteWaypoint[]): RouteWaypoint | null =>
   waypoints.find(({ coord }) => between(at, coord) <= LAA.besideMaxM) ?? null
 
-/** How far an object is from the line of a leg, and how far along it its nearest place is. */
-function besideLine(at: LonLat, line: readonly LonLat[]): { besideM: number; alongM: number } {
-  let best = { besideM: Infinity, alongM: 0 }, passedM = 0
-  for (let i = 1; i < line.length; i += 1) {
-    const { distanceM, t } = nearestOnPiece(at, line[i - 1], line[i]), lengthM = calculateDistance(line[i - 1], line[i])
-    if (distanceM < best.besideM) best = { besideM: distanceM, alongM: passedM + t * lengthM }
-    passedM += lengthM
-  }
-  return best
-}
-
 /** How far an object lies behind `end`, for somebody who comes to it from `before`; negative in front of it. */
 function beyondM(at: LonLat, before: LonLat, end: LonLat): number {
   const kx = Math.cos((end[1] * Math.PI) / 180)
@@ -81,14 +70,11 @@ function beyondM(at: LonLat, before: LonLat, end: LonLat): number {
  * track" and "1 km after the turning point" are repaired by one move. The leg is the one the
  * answer sheet prints, so the two never speak of different turning points.
  */
-function placeBreach({ id, at }: Sought, { waypoints, match }: CourseMatcher, ulClass: UlClass): LaaObjectBreach | null {
-  const found = match([{ id, lng: at[0], lat: at[1] }])[id]
-  const index = found ? matchedLegIndex(found, waypoints) : -1
-  const [from, to] = [waypoints[index], waypoints[index + 1]]
+function placeBreach({ id, at }: Sought, course: CourseMatcher, ulClass: UlClass): LaaObjectBreach | null {
+  const { waypoints } = course, place = placeOnCourse(id, at, course)
   // No leg within 50 km, or a course nobody can measure: there is nothing to compare with.
-  if (!from || !to) return null
-  const line = from.trackToNext ?? [from.coord, to.coord]
-  const { besideM, alongM } = besideLine(at, line)
+  if (!place) return null
+  const { index, from, line, besideM, alongM } = place
   const valueM = asMeasured(besideM)
   if (valueM > LAA.falseBeyondM) return ulClass === 'B' ? { rule: 'falseObject', article: '2.8.7(f)(8)', id, why: 'far', valueM } : null
   const outsideM = asMeasured(Math.max(

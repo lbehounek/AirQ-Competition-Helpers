@@ -40,7 +40,8 @@ export {
   type LegName,
 } from './courseChange/compareCourses'
 export { renamePatch, type PhotoNameChange, type TitleChange } from './courseChange/namedPoints'
-export { distancesIn, fromPointNames } from './answerSheet/answerSheet'
+export { besideAxisM, distancesIn, fromPointNames } from './answerSheet/answerSheet'
+export { placeOnLeg, type PlaceOnLeg } from './corridors/placeOnLeg'
 export { filedWaypointIndex, waypointLabels } from './setSplit/filedWaypoint'
 export {
   countTurningPicksToSort,
