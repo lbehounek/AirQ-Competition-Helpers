@@ -1302,7 +1302,7 @@ describe('13. turning points the map puts on a page go where their name says (20
     await openEditor();
     await sendFromMap(id, [...range('turningpoint', 0, 3, 'set1'), ...range('turningpoint', 3, 5, 'set2')]);
     await focusWindow();
-    expect(await notice()).toHaveTextContent(cs.mapChanges.hintTurning);
+    expect(await notice()).toHaveTextContent('popisky SP, TP a FP jdou podle něj');
     await confirmChanges();
     clickPdf();
     await pdfMade();
@@ -1353,7 +1353,7 @@ describe('13. turning points the map puts on a page go where their name says (20
     resetCompetitionServiceCaches(competitionService);
     await sendFromMap(id, camera('IMG_1', 'IMG_2', 'IMG_3'));
     await openEditor();
-    expect(await notice()).toHaveTextContent(cs.mapChanges.hintTurning);
+    expect(await notice()).toHaveTextContent('popisky SP, TP a FP jdou podle něj');
     clickPdf();
     await wait(300);
     expect(generatePDF).not.toHaveBeenCalled();
@@ -1422,7 +1422,7 @@ describe('14. a turning point printed as another point than its name says is ask
     leave();
     await sendFromMap(id, fromMap([...without('tp3'), 'IMG_9'], discipline));
     await open();
-    expect(await notice()).toHaveTextContent(cs.mapChanges.hintTurning);
+    expect(await notice()).toHaveTextContent('popisky SP, TP a FP jdou podle něj');
     leave();
     await sendFromMap(id, fromMap([...without('tp3'), 'IMG_9=TP3'], discipline));
     await open();

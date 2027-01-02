@@ -259,7 +259,8 @@ describe('LPH-25 (2026-12-29): a precision sheet takes nine turning points', () 
 
 describe('LPH-25 (2026-12-29): turning points from the map that do not fit are announced', () => {
   const waitingText = (count: number, limit: number, texts: typeof cs | typeof en = cs) =>
-    texts.turningWaiting.message.replace('{{count}}', String(count)).replace('{{limit}}', String(limit));
+    texts.turningWaiting.message.replace('{{count}}', String(count)).replace('{{limit}}', String(limit))
+      .replace('{{fp}}', 'FP');
   const exportPdf = () => clickPdf();
   /** `id:label` of the photos handed to the PDF, per sheet. */
   const printed = () => generatePDF.mock.calls[0].slice(0, 2).map(
