@@ -4,6 +4,7 @@ import type { ApiPhoto, ApiPhotoSession, CandidateFlag } from '../types/api';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { deriveSet1FromSet2, deriveSet2FromSet1 } from '../utils/autoPrefillSetTitle';
 import { getGridCapacity, TURNING_POINT_PER_SET } from '../utils/getGridCapacity';
+import { traitsOf } from '@airq/shared-discipline';
 import { resolveDiscipline } from '../utils/parseDiscipline';
 import { routeDrop } from '../utils/smartDropRoute';
 import {
@@ -24,8 +25,8 @@ import {
 
 type LayoutMode = 'landscape' | 'portrait';
 
-/** Whether this page was opened for precision flying, which has one smaller set. */
-const isPrecision = (): boolean => resolveDiscipline(window.location.search) === 'precision';
+/** Whether this page was opened for a discipline with one smaller set, which is precision flying. */
+const isPrecision = (): boolean => traitsOf(resolveDiscipline(window.location.search)).sheets === 1;
 
 /**
  * Default canvas state for a newly-imported photo. Extracted from

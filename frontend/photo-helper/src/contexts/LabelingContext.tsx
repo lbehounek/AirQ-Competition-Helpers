@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import {
   getLabelingMode,
+  traitsOf,
   type Discipline,
 } from '@airq/shared-discipline';
 import { resolveDiscipline } from '../utils/parseDiscipline';
@@ -51,7 +52,7 @@ interface LabelingContextType {
   setLabeling: (labeling: LabelingOption) => void;
   /**
    * True when the discipline mandates a fixed labeling scheme
-   * (precision → numbers). Consumers should hide the labeling
+   * (precision and ultralights → numbers). Consumers should hide the labeling
    * selector to prevent the user from picking an invalid option
    * for the active competition.
    */
@@ -62,20 +63,21 @@ const LabelingContext = createContext<LabelingContextType | null>(null);
 
 export const LabelingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const search = typeof window !== 'undefined' ? window.location.search : '';
-  const isPrecision = resolveDiscipline(search) === 'precision';
+  const discipline = resolveDiscipline(search);
+  const isLocked = traitsOf(discipline).labelsFixed;
   const [currentLabeling, setCurrentLabeling] = useState<LabelingOption>(() => resolveDefaultLabeling(search));
 
   const setLabeling = useCallback((labeling: LabelingOption) => {
-    // Precision discipline locks labeling to numbers — silently ignore any
+    // Precision and ultralights lock labeling to numbers — silently ignore any
     // attempt to switch it (defense in depth: the selector is hidden in
     // the UI, but a stale render or test could still call this).
-    if (isPrecision && labeling.id !== 'numbers') return;
+    if (isLocked && labeling.id !== getLabelingMode(discipline)) return;
     setCurrentLabeling(labeling);
-  }, [isPrecision]);
+  }, [isLocked, discipline]);
 
   const value = useMemo(
-    () => ({ currentLabeling, setLabeling, isLocked: isPrecision }),
-    [currentLabeling, setLabeling, isPrecision],
+    () => ({ currentLabeling, setLabeling, isLocked }),
+    [currentLabeling, setLabeling, isLocked],
   );
 
   return (

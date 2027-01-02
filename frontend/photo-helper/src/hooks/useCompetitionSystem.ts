@@ -21,6 +21,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { applyLabelPositionToAllInSession, applySettingToAllInSession, type CanvasSetting, type LabelPosition } from '../utils/canvasStatePatch';
 import { getGridCapacity } from '../utils/getGridCapacity';
 import { defaultCompetition } from '../utils/competitionToOpen';
+import { traitsOf, type Discipline } from '@airq/shared-discipline';
 import { resolveDiscipline } from '../utils/parseDiscipline';
 import { readPersistedDiscipline } from '../utils/resolveBootDiscipline';
 import { isPhotoReferencedInSession } from '../utils/sessionRefs';
@@ -167,6 +168,9 @@ function startupFailureFrom(err: unknown): StartupFailure {
   const hasStorageApi = isWindowsApp() || canStoreInBrowser;
   return hasStorageApi ? 'storage' : 'unsupported';
 }
+
+/** Whether the discipline has one answer sheet, as precision has. An unknown one does not. */
+const hasOneSheet = (discipline: Discipline | null): boolean => discipline !== null && traitsOf(discipline).sheets === 1;
 
 /**
  * A new, empty session named `name`, with separate storage for each mode.
@@ -488,7 +492,7 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
   // below PERSISTS track-set titles based on it, so a wrong default corrupts
   // the competition rather than just mislabelling it. That is why the fallback
   // is resolved before React mounts (see utils/resolveBootDiscipline).
-  const isPrecisionDiscipline = resolveDiscipline(typeof window !== 'undefined' ? window.location.search : '') === 'precision';
+  const isPrecisionDiscipline = hasOneSheet(resolveDiscipline(typeof window !== 'undefined' ? window.location.search : ''));
 
   // Kept with its competition, so the message never shows over another one.
   const [returnedPhotos, setReturnedPhotos] = useState<{ competitionId: string; count: number } | null>(null);
@@ -519,8 +523,8 @@ export function useCompetitionSystem(): UseCompetitionSystemResult {
     try {
       const index = await competitionService.getCompetitionsIndex();
       const recorded = index.competitions.find(c => c.id === id)?.discipline;
-      if (recorded) return recorded === 'precision';
-      return id === externalCompetitionId || (await readPersistedDiscipline(id)) === 'precision';
+      if (recorded) return hasOneSheet(recorded);
+      return id === externalCompetitionId || hasOneSheet(await readPersistedDiscipline(id));
     } catch {
       return false; // Not known now; the next opening tries again.
     }

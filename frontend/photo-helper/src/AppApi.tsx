@@ -34,7 +34,7 @@ import { countBucket, saveFailureReporter, track, type TourStart, type UsageEven
 import { reportLeaveChoice, reportPdfExport, reportPdfFailure, reportStartFailure } from './usageReports';
 import { startPhotoHelperTour, startEditorModalTour, scheduleAutoStartTour, markTourSeen } from './onboarding/photoHelperTour';
 import { competitionTab, getStorage, type DirectoryHandle } from '@airq/shared-storage';
-import { getLabelingMode } from '@airq/shared-discipline';
+import { getLabelingMode, traitsOf } from '@airq/shared-discipline';
 import { PhotoEditorModalBody } from './components/PhotoEditorModalBody';
 import { EditorToolbar } from './components/toolbar/EditorToolbar';
 import { EmptyEditorStart } from './components/sheets/EmptyEditorStart';
@@ -110,7 +110,8 @@ function AppApi() {
   // (Boot.tsx) settled from the list of competitions, the URL param and the
   // map's session, else rally.
   const discipline: Discipline = useMemo(() => resolveDiscipline(window.location.search), []);
-  const isPrecision = discipline === 'precision';
+  // Every use of it is about the one sheet that precision has.
+  const isPrecision = traitsOf(discipline).sheets === 1;
 
   // No `as any`: that cast let `UseCompetitionSystemResult` drift five members
   // out of date and hid the fact that `resetSession` was never returned at all.
@@ -185,7 +186,7 @@ function AppApi() {
   // precision: a single sheet). `discipline` is parsed once at mount (above),
   // so a ref keeps the once-on-mount effect stable.
   const isPrecisionRef = useRef(false);
-  isPrecisionRef.current = discipline === 'precision';
+  isPrecisionRef.current = isPrecision;
   // The editor onboarding can OPEN the modal on a real photo and demonstrate the
   // controls (not just describe them). These refs are populated lower down (once
   // the photo sources + setSelectedPhoto exist); the tour reads them at runtime.
@@ -1131,7 +1132,7 @@ function AppApi() {
             void updateLayoutMode(layout);
             track('layout_changed', { layout });
           },
-          labelsChoice: !isPrecision && session.mode === 'track',
+          labelsChoice: !traitsOf(discipline).labelsFixed && session.mode === 'track',
           labelsLockedTo: usesMapLetters ? getLabelingMode(discipline) : undefined,
         }}
         shuffle={session.mode === 'track' ? {

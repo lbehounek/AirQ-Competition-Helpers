@@ -18,6 +18,10 @@ describe('resolveDefaultLabeling', () => {
     errorSpy.mockRestore();
   });
 
+  it('defaults to numbers for ultralights (LAA art. 2.8.7(g)(1))', () => {
+    expect(resolveDefaultLabeling('?discipline=ul').id).toBe('numbers');
+  });
+
   it('defaults to numbers for precision discipline', () => {
     expect(resolveDefaultLabeling('?discipline=precision').id).toBe('numbers');
   });
