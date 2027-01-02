@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Box, IconButton, InputAdornment, Paper, TextField, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import HistoryIcon from '@mui/icons-material/History'
@@ -17,6 +17,8 @@ interface Props {
   onOpen: (id: string) => Promise<unknown>
   onSaveFile: (competition: CompetitionMetadata) => void
   onDelete: (competition: CompetitionMetadata) => void
+  /** The state of the backup of one competition, shown under its row. */
+  statusOf?: (id: string) => ReactNode
 }
 
 /** Up to this many the eye is faster than typing. */
@@ -30,7 +32,7 @@ const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toL
  * changed first. In sight from the start, unlike `OlderCompetitions` on the web,
  * because on Windows people keep their competitions and come back to them.
  */
-export function CompetitionLibrary({ competitions, busy, onOpen, onSaveFile, onDelete }: Props) {
+export function CompetitionLibrary({ competitions, busy, onOpen, onSaveFile, onDelete, statusOf }: Props) {
   const { t, locale } = useI18n()
   const [query, setQuery] = useState('')
   const { openingId, open } = useOpening(onOpen)
@@ -84,6 +86,7 @@ export function CompetitionLibrary({ competitions, busy, onOpen, onSaveFile, onD
           onOpen={() => open(c.id)}
           onSaveFile={() => onSaveFile(c)}
           onDelete={() => onDelete(c)}
+          status={statusOf?.(c.id)}
         />
       ))}
     </Paper>

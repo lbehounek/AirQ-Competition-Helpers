@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Box } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import HistoryIcon from '@mui/icons-material/History'
@@ -18,6 +19,8 @@ interface Props {
   onOpen: (id: string) => Promise<unknown>
   onSaveFile: (competition: CompetitionMetadata) => void
   onDelete: (competition: CompetitionMetadata) => void
+  /** The state of the backup of one competition, shown under its row. */
+  statusOf?: (id: string) => ReactNode
 }
 
 /**
@@ -26,7 +29,7 @@ interface Props {
  * stored must stay reachable: nothing is deleted without being asked for. The
  * Windows app keeps a library instead, see `CompetitionLibrary`.
  */
-export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen, onSaveFile, onDelete }: Props) {
+export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen, onSaveFile, onDelete, statusOf }: Props) {
   const { t, locale } = useI18n()
   const { openingId, open } = useOpening(onOpen)
   if (competitions.length === 0) return null
@@ -52,6 +55,7 @@ export function OlderCompetitions({ competitions, busy, defaultExpanded, onOpen,
             onOpen={() => open(c.id)}
             onSaveFile={() => onSaveFile(c)}
             onDelete={() => onDelete(c)}
+          status={statusOf?.(c.id)}
           />
         ))}
       </AccordionDetails>

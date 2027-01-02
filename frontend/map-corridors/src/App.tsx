@@ -17,7 +17,7 @@ import { downloadKML } from './utils/exportKML'
 import { kmlFileName } from './utils/exportFileNames'
 import { canExportKml, createKmlExport } from './kmlExport/createKmlExport'
 import { parseDisciplineFromSearch } from './utils/parseDiscipline'
-import { goToStart, isWindowsApp, openTool } from '@airq/shared-platform'
+import { askForBackup, goToStart, isWindowsApp, offersDriveBackup, openTool } from '@airq/shared-platform'
 import { saveFailureReporter, track } from '@airq/shared-usage'
 import { SaveProjectDialog } from '@airq/shared-project-file/screens'
 import { competitionTab } from '@airq/shared-storage'
@@ -748,6 +748,8 @@ function App({ recordedDiscipline = null }: AppProps) {
           onLocaleChange={handleLocaleChange}
           onHelp={() => startTour('manual')}
           onSaveToFile={competitionId && storage ? () => setSavingToFile(true) : undefined}
+          // The start page does the backup; leaving saves everything first, as for any step.
+          onBackUp={offersDriveBackup() && competitionId ? () => { void askForBackup(); void leaveFor('home') } : undefined}
         />
         {/* The drawing has tools of its own. */}
         {!drawing && <MapTools

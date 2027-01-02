@@ -100,6 +100,9 @@ importers:
       '@airq/competitions':
         specifier: workspace:*
         version: link:../competitions
+      '@airq/shared-drive':
+        specifier: workspace:*
+        version: link:../shared-drive
       '@airq/shared-platform':
         specifier: workspace:*
         version: link:../shared-platform

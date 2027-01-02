@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@airq/competitions": "workspace:*",
+    "@airq/shared-drive": "workspace:*",
     "@airq/shared-platform": "workspace:*",
     "@airq/shared-project-file": "workspace:*",
     "@airq/shared-shell": "workspace:*",

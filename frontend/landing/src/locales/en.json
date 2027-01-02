@@ -85,6 +85,7 @@
     "dropFile": "Drop the competition file here",
     "dropOne": "Please drop only one file here.",
     "openedFromFile": "The competition “{{name}}” is open from the file.",
+    "openedFromDrive": "The competition “{{name}}” is open from the backup on Google Drive.",
     "openedKeepsOld": "You will find the previous competition “{{name}}” among the older ones.",
     "photosReading": "Counting photos…",
     "configRestored": "The settings file was damaged. We restored the last saved settings, including the map keys.",

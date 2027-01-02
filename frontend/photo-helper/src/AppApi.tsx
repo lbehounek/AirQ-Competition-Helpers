@@ -88,7 +88,7 @@ import { usePlacement } from './hooks/usePlacement';
 import { RefusalMessage } from './components/RefusalMessage';
 import { SelectionBar } from './components/SelectionBar';
 import { goToPlacement } from './utils/goToPlacement';
-import { goToStart } from '@airq/shared-platform';
+import { askForBackup, goToStart, offersDriveBackup } from '@airq/shared-platform';
 import { mergeSelectedPhotoPatch } from './utils/mergeSelectedPhotoPatch';
 import type { ApiPhoto, ApiPhotoSession } from './types/api';
 import { unlessClickedAway } from './utils/closeMessage';
@@ -1113,6 +1113,8 @@ function AppApi() {
         onLocaleChange={handleLocaleChange}
         onHelp={() => startTour('manual')}
         onSaveToFile={currentCompetition ? () => setSavingToFile(true) : undefined}
+        // The start page does the backup; leaving saves everything first, as for any step.
+        onBackUp={offersDriveBackup() && currentCompetition ? () => { void askForBackup(); void leaveEditor('home', goToStart); } : undefined}
       />
       {/* The bar shows where the user is; a screen reader still needs a page
           heading, so it stays here, only out of sight. */}

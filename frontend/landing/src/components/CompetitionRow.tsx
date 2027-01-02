@@ -18,10 +18,12 @@ interface Props {
   /** Save the whole competition to one file. */
   onSaveFile: () => void
   onDelete: () => void
+  /** Under the row: the state of its backup, where there is one. */
+  status?: ReactNode
 }
 
 /** One saved competition: what it is, and the way to open or delete it. */
-export function CompetitionRow({ competition, detail, busy, opening = false, onOpen, onSaveFile, onDelete }: Props) {
+export function CompetitionRow({ competition, detail, busy, opening = false, onOpen, onSaveFile, onDelete, status }: Props) {
   const { t } = useI18n()
   const { id, name } = competition
   return (
@@ -54,6 +56,7 @@ export function CompetitionRow({ competition, detail, busy, opening = false, onO
           <DeleteIcon fontSize="small" />
         </IconButton>
       </Box>
+      {status}
     </Box>
   )
 }

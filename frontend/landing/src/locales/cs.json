@@ -85,6 +85,7 @@
     "dropFile": "Pusťte sem soubor soutěže",
     "dropOne": "Pusťte sem prosím jen jeden soubor.",
     "openedFromFile": "Soutěž „{{name}}“ je otevřená ze souboru.",
+    "openedFromDrive": "Soutěž „{{name}}“ je otevřená ze zálohy na Disku Google.",
     "openedKeepsOld": "Předchozí soutěž „{{name}}“ najdete mezi staršími soutěžemi.",
     "photosReading": "Zjišťuji počet fotek…",
     "configRestored": "Soubor s nastavením byl poškozený. Obnovili jsme naposledy uložené nastavení včetně mapových klíčů.",

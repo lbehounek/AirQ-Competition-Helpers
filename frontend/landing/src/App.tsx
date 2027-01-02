@@ -7,13 +7,14 @@ import type {
   CompetitionsIndex,
   Discipline,
 } from '@airq/competitions'
-import { openTool, type RecoveryNotices, type ToolName } from '@airq/shared-platform'
+import { openTool, takeBackupRequest, type RecoveryNotices, type ToolName } from '@airq/shared-platform'
 import type { PickedFile } from '@airq/shared-project-file'
 import { OpenProjectDialog, SaveProjectDialog, StartNewDialog, } from '@airq/shared-project-file/screens'
 import { shellText, type ShellStep } from '@airq/shared-shell'
 import { DeletionCancelledError, isLockBusy } from '@airq/shared-storage'
 import { countBucket, track, type UsageEvents } from '@airq/shared-usage'
 import { useI18n } from './contexts/I18nContext'
+import { PRIVACY_PAGE, useDrive } from './services/drive'
 import { forgetPhotos, keepFacts } from './services/keepFacts'
 import { describeLoadFailure, type LoadFailure } from './services/loadFailure'
 import { platform } from './services/platform'
@@ -104,6 +105,11 @@ function editorFacts(t: Translate, editor: EditorProgress | null): Fact[] {
 
 /** Outside the component, so that the dialog asks once and not at every render. */
 const openElsewhere = (id: string) => storage.openElsewhere(id)
+/** For the backup that runs by itself: work another tab has not saved yet would be missing in it. */
+const isOpenElsewhere = async (id: string) => (await storage.openElsewhere(id)).length > 0
+/** After signing out; the user has chosen what to delete, and Drive has just confirmed its backup. */
+const deleteBackedUp = async (id: string) => { await storage.deleteCompetition(id) }
+
 
 /** Where the page starts again after a change: the open competition, or the form when there is none. */
 const start = () => document.querySelector<HTMLElement>('main form input') ?? document.querySelector<HTMLElement>('main h1')
@@ -139,7 +145,7 @@ function LandingMain() {
    * until then. Not the names: both can be renamed, deleted or opened again while the
    * message is on the page, which then said what was no longer true (2026-12-30).
    */
-  const [opened, setOpened] = useState<{ id: string; previousId?: string } | null>(null)
+  const [opened, setOpened] = useState<{ id: string; previousId?: string; fromDrive?: boolean } | null>(null)
   const [toDelete, setToDelete] = useState<CompetitionMetadata | null>(null)
   const [leavingTo, setLeavingTo] = useState<AppStep | null>(null)
   const [cleanupCandidates, setCleanupCandidates] = useState<CleanupCandidate[]>([])
@@ -371,28 +377,78 @@ function LandingMain() {
     else setAskingToSave(true)
   }
 
-  /** A file was chosen or dropped; the dialog takes over. */
+  /** A file was chosen or dropped, or fetched from Drive; the dialog takes over. */
   const openFile = (file: PickedFile) => {
     setError(null)
     setOpened(null)
     setToOpen(file)
   }
 
+  const drive = useDrive({
+    locale,
+    storage: platform.files,
+    isDesktop: platform.isDesktop,
+    competitions,
+    openId: activeId,
+    version: index,
+    busy: loading || leavingTo !== null,
+    privacyHref: PRIVACY_PAGE,
+    isOpenElsewhere,
+    onOpenFile: (file) => {
+      openingFromDrive.current = true
+      openFile(file)
+    },
+    onDelete: deleteBackedUp,
+    onListChanged: reload,
+  })
+  /** Whether the file in the dialog came from Drive; read when it has been opened. */
+  const openingFromDrive = useRef(false)
+
+  // The map and the editor send here for the backup: their menu item asks for it and leaves.
+  // Asked once for the life of the page: the answer forgets the wish.
+  const backupRequest = useRef<Promise<boolean> | null>(null)
+  backupRequest.current ??= takeBackupRequest()
+  const [askedToBackUp, setAskedToBackUp] = useState(false)
+  useEffect(() => {
+    let isCurrent = true
+    void backupRequest.current!.then((asked) => {
+      if (isCurrent && asked) setAskedToBackUp(true)
+    })
+    return () => { isCurrent = false }
+  }, [])
+  const backUpOpen = drive.backUp
+  useEffect(() => {
+    if (!askedToBackUp || !active || loading) return
+    setAskedToBackUp(false)
+    backUpOpen(active.id)
+  }, [askedToBackUp, active, loading, backUpOpen])
+
   /** The dialog stays until the page shows the competition, so that nothing jumps. */
   const showOpened = async (competition: CompetitionMetadata) => {
     setCreating(false)
+    const fromDrive = openingFromDrive.current
+    openingFromDrive.current = false
+    // Before the list is loaded again, so that the page shows it as backed up at once.
+    await drive.tieOpened(competition.id)
     await reload()
-    setOpened({ id: competition.id, previousId: platform.isDesktop ? undefined : active?.id })
+    setOpened({ id: competition.id, previousId: platform.isDesktop ? undefined : active?.id, fromDrive })
     setToOpen(null)
     document.documentElement.scrollTop = 0
     focusNext(start)
+  }
+
+  /** A file from this computer: whatever was fetched from Drive before is forgotten. */
+  const pickedFile = (file: PickedFile) => {
+    drive.forgetPicked()
+    openingFromDrive.current = false
+    openFile(file)
   }
 
   const openFileButton = (
     <OpenFileButton
       competitionId={activeId}
       disabled={leavingTo !== null}
-      onPicked={openFile}
+      onPicked={pickedFile}
       onFailed={() => setError(t('competition.openFileFailed'))}
     />
   )
@@ -418,6 +474,7 @@ function LandingMain() {
       }}
       onSaveFile={setToSave}
       onDelete={setToDelete}
+      statusOf={drive.line}
     />
   ) : (
     <OlderCompetitions
@@ -431,6 +488,7 @@ function LandingMain() {
       onOpen={select}
       onSaveFile={setToSave}
       onDelete={setToDelete}
+      statusOf={drive.line}
     />
   )
 
@@ -462,7 +520,7 @@ function LandingMain() {
 
           {active && active.id === opened?.id && (
             <Alert severity="success" onClose={() => setOpened(null)} closeText={t('app.close')} sx={{ '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
-              {t('competition.openedFromFile', { name: active.name })}
+              {t(opened.fromDrive ? 'competition.openedFromDrive' : 'competition.openedFromFile', { name: active.name })}
               {previous && ` ${t('competition.openedKeepsOld', { name: previous.name })}`}
             </Alert>
           )}
@@ -494,6 +552,7 @@ function LandingMain() {
                 <Typography>{t('competition.openFileHint')}</Typography>
                 {openFileButton}
               </Box>
+              {drive.card}
               {olderList}
             </>
           ) : (
@@ -515,6 +574,7 @@ function LandingMain() {
                 {card('editor', 2, editorFacts(t, shown!.editor), <PhotosPicture thumbs={shown!.thumbs} />,
                   shown!.editor && shown!.editor.track + shown!.editor.turning + shown!.editor.waiting > 0)}
               </Stack>
+              {drive.card}
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
                 <Button data-action="new" variant="outlined" startIcon={<AddIcon />} disabled={leavingTo !== null} onClick={startNew}>
                   {t('competition.new')}
@@ -556,8 +616,8 @@ function LandingMain() {
 
           <FileDrop
             // Not over a dialog, and not while there is no list a competition could go into.
-            disabled={loadFailed || index === null || leavingTo !== null || askingToSave || cleanupOpen || Boolean(toOpen || toSave || toDelete)}
-            onDropped={openFile}
+            disabled={loadFailed || index === null || leavingTo !== null || askingToSave || cleanupOpen || drive.isDialogOpen || Boolean(toOpen || toSave || toDelete)}
+            onDropped={pickedFile}
             onTooMany={() => setError(t('competition.dropOne'))}
           />
 
@@ -585,9 +645,15 @@ function LandingMain() {
               storage={platform.files}
               file={toOpen}
               onOpened={showOpened}
-              onClose={() => setToOpen(null)}
+              onClose={() => {
+                drive.forgetPicked()
+                openingFromDrive.current = false
+                setToOpen(null)
+              }}
             />
           )}
+
+          {drive.dialogs}
 
           {toDelete && (
             <DeleteDialog
