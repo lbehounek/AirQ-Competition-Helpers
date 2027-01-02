@@ -69,3 +69,14 @@ export function labelPlaces(
   }
   return [...places.values()].map(({ area, at, width, east }) => (isBeside(area, width) ? { area, at: east, beside: true } : { area, at, beside: false }))
 }
+
+/**
+ * The names in the order the map writes them; where two meet, it writes the earlier one. The
+ * marked areas come first, and of the others the small prohibited ones with their name beside
+ * them: the restricted area around Prague Castle has its name where the castle is, and would
+ * either cover the castle or leave it without a name (2027-01-02).
+ */
+export function namesInOrder<Name extends { area: Airspace; beside: boolean }>(names: readonly Name[], isMarked: (area: Airspace) => boolean): Name[] {
+  const rank = (name: Name) => (isMarked(name.area) ? 0 : name.beside ? 1 : 2)
+  return names.map((name, at) => ({ name, at })).sort((a, b) => rank(a.name) - rank(b.name) || a.at - b.at).map(({ name }) => name)
+}

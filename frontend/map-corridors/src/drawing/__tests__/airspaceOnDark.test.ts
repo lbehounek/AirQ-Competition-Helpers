@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { Airspace, LngLat } from '@airq/shared-route-network'
 import { areaLayers, BESIDE_BELOW_PX, BESIDE_EM } from '../airspace/areaLayers'
 import { HATCH_IMAGE, HATCH_IMAGE_ON_DARK, hatchTile, offerHatch, type ImageMap, type Tile } from '../airspace/hatch'
-import { labelPlaces, type View } from '../airspace/labelPlaces'
+import { labelPlaces, namesInOrder, type View } from '../airspace/labelPlaces'
 import { ON_DARK, PROHIBITED } from '../airspace/look'
 import { isAerial, MAP_STYLE_IDS } from '../../config/mapProviders'
 
@@ -47,6 +47,15 @@ describe('the name of a small prohibited area', () => {
     expect(layout['text-anchor']).toEqual(['case', isBeside, 'left', 'center'])
     expect(layout['text-offset']).toEqual(['case', isBeside, ['literal', [BESIDE_EM, 0]], ['literal', [0, 0]]])
     expect(BESIDE_EM).toBeGreaterThan(0.3)
+  })
+})
+
+describe('the order of the names', () => {
+  it('writes a marked area first, then the small prohibited ones, then the rest as they came', () => {
+    const around = area(box(14.3, 50.0, 0.2, 0.2), 'LKR9', 'R')
+    const names = [{ area: ctr, beside: false }, { area: around, beside: false }, { area: castle, beside: true }]
+    expect(namesInOrder(names, () => false).map(({ area: { name } }) => name)).toEqual(['LKP1', 'CTR RUZYNE', 'LKR9'])
+    expect(namesInOrder(names, (a) => a === around).map(({ area: { name } }) => name)).toEqual(['LKR9', 'LKP1', 'CTR RUZYNE'])
   })
 })
 

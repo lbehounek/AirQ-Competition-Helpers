@@ -7,7 +7,7 @@ import { AREAS, areaLayers, BESIDE_BELOW_PX, MARKED, NAMED_FROM, NAMES } from '.
 import { GROUPS, groupOf, inOrder, isProhibited, limitsOf, textOf } from './groups'
 import { offerHatch, type ImageMap } from './hatch'
 import { readableName } from './inactive'
-import { labelPlaces } from './labelPlaces'
+import { labelPlaces, namesInOrder } from './labelPlaces'
 import { useAreasUnderMouse, type MouseMap } from './useAreasUnderMouse'
 
 /** What the areas need of the map; both libraries have it. */
@@ -71,7 +71,7 @@ export function AirspaceLayers({ areas, crossed = NONE, map, beforeId, isOnDark 
   const labels = useMemo(() => {
     const isMarked = (area: Airspace) => marked.includes(area)
     // The marked ones first: where two names meet, the map writes the earlier one.
-    const sorted = [...names.filter(({ area }) => isMarked(area)), ...names.filter(({ area }) => !isMarked(area))]
+    const sorted = namesInOrder(names, isMarked)
     return collection(sorted.map(({ area, at, beside }, order) => ({
       type: 'Feature',
       properties: { color: GROUPS[groupOf(area)].color, name: readableName(area.name, texts), limits: limitsOf(area), marked: isMarked(area), beside, order },
