@@ -684,11 +684,14 @@ export default function DrawingScreen({
             position: 'relative', flex: '43 1 0', minHeight: 0, zIndex: 2, boxShadow: 3, [BESIDE]: { flex: '0 0 min(400px, 46%)' }, minWidth: 0, display: 'flex', flexDirection: 'column',
             ...(isSheet && sheet.sheetSx),
           }}>
-            {isSheet && (
-              <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }} lead={showsChip && <VariantChip {...chip} />}>
-                <CourseSummary isShort={showsChip} drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
-              </SheetHandle>
-            )}
+            {/* The airspace and the map sheet cover this line, so the keyboard must not reach what nobody sees. */}
+            <Box inert={isAirspaceOpen || paper.isOpen} sx={{ display: 'contents' }}>
+              {isSheet ? (
+                <SheetHandle sheet={sheet} titles={{ summary: t('sheet.summary'), half: t('sheet.half'), full: t('sheet.full') }} lead={showsChip && <VariantChip {...chip} />}>
+                  <CourseSummary isShort={showsChip} drawing={drawing} adding={adding} totalM={totalM} speed={speed} legs={legViews} />
+                </SheetHandle>
+              ) : showsChip && <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />}
+            </Box>
             {isAirspaceOpen && (
               <Paper
                 square elevation={0} sx={{ ...PANEL, zIndex: 2 }}
@@ -702,7 +705,6 @@ export default function DrawingScreen({
                 <SheetInDrawing paper={paper} drawing={drawing} corridors={corridorConfig} styleId={styleId} competitionName={competitionName} folder={folder} />
               </Paper>
             )}
-            {!isSheet && showsChip && <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />}
             {!isSheet && variantsOver}
             {/* On a phone the variants lie under the line of the sheet, so that it can still be pulled. */}
             <Box sx={{ position: 'relative', flex: isFolded ? '0 0 auto' : '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column' }}>

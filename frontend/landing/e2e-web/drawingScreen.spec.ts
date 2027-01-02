@@ -358,7 +358,8 @@ const MAP = 'div[aria-label^="Mapa pro kreslení trati"]'
 const TOOLS = {
   zoom: `${MAP} button[aria-label="Přiblížit"], ${MAP} button[aria-label="Oddálit"], ${MAP} button[aria-label="Ukázat celou trať"]`,
   maps: `${MAP} .MuiButtonGroup-root`,
-  add: `${MAP} > button:not([aria-label="Najít letiště"])`,
+  add: `${MAP} > button:not([aria-label="Najít letiště"], [data-testid="map-sheet-tool"])`,
+  sheet: '[data-testid="map-sheet-tool"]',
   find: `${MAP} > button[aria-label="Najít letiště"], ${MAP} [role="search"]`,
   credits: `${MAP} .maplibregl-ctrl-attrib`,
   scale: `${MAP} .maplibregl-ctrl-scale`,

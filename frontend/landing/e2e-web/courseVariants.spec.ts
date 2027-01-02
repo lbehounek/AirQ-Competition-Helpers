@@ -203,10 +203,11 @@ test('the map sheet stays where it is when variants change, and undo knows it', 
   await expect(toast(page)).toContainText('Vráceno: změna listu mapy')
   await expect(page.getByTestId('map-sheet-name')).toContainText('A4')
 
-  // The list of variants takes the place of the panel of the sheet.
+  // The panel lies over the line with the variant, so it is closed first.
+  await button(panelOfSheet, 'Zavřít').click()
+  await expect(panelOfSheet).toHaveCount(0)
   await chip(page).click()
   await expect(panel(page)).toBeVisible()
-  await expect(panelOfSheet).toHaveCount(0)
   await button(page, 'Otevřít „A – po silnici“').click()
   await expect(chip(page)).toHaveAccessibleName(/^A – po silnici: /)
   await expect(label).toContainText('A4')
