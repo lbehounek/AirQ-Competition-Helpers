@@ -689,7 +689,14 @@
       "other": "{{first}} má {{count}} prázdných míst, i když {{second}} už má fotky"
     },
     "titles": "V názvu listu zůstalo {{placeholder}}, tak se i vytiskne",
-    "titleOf": "{{sheet}}: {{title}}"
+    "titleOf": "{{sheet}}: {{title}}",
+    "uncircled": {
+      "one": "{{count}} traťová fotka nemá objekt vyznačený kroužkem",
+      "few": "{{count}} traťové fotky nemají objekt vyznačený kroužkem",
+      "other": "{{count}} traťových fotek nemá objekt vyznačený kroužkem"
+    },
+    "uncircledHint": "Na listech: {{photos}}. Kroužek doplníte kliknutím na fotku a tlačítkem Přidat kruh.",
+    "uncircledArticle": "Sportovní řád LAA ČR, čl. 2.8.7(a)"
   },
   "selection": {
     "start": "Vybrat",

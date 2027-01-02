@@ -658,7 +658,13 @@
       "other": "{{first}} has {{count}} empty cells although {{second}} already has photos"
     },
     "titles": "The title of a sheet still says {{placeholder}} and will be printed like that",
-    "titleOf": "{{sheet}}: {{title}}"
+    "titleOf": "{{sheet}}: {{title}}",
+    "uncircled": {
+      "one": "{{count}} track photo has no circle around the object",
+      "other": "{{count}} track photos have no circle around the object"
+    },
+    "uncircledHint": "On the sheets: {{photos}}. To add a circle, click the photo and use Add Circle.",
+    "uncircledArticle": "LAA ČR sporting rules, art. 2.8.7(a)"
   },
   "selection": {
     "start": "Select",

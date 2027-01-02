@@ -29,8 +29,8 @@ export interface UnfinishedTitle {
  * Everything the user is asked about before a PDF, in one question.
  *
  * Two weights. `turning`, `track` and `labels` are contradictions between the sheets and
- * the map or the answer sheet: they are asked before every PDF. `tray`, `freeCells` and
- * `titles` may well be on purpose, so once accepted they are not asked again until they
+ * the map or the answer sheet: they are asked before every PDF. `tray`, `freeCells`, `titles`
+ * and `uncircled` may well be on purpose, so once accepted they are not asked again until they
  * change; a question that always comes is a question that is clicked away.
  */
 export interface PdfCheck {
@@ -43,6 +43,11 @@ export interface PdfCheck {
   tray: ApiPhoto[];
   freeCells: FreeCells | null;
   titles: UnfinishedTitle[];
+  /**
+   * Track photos without a circle around the object. Only by the rules of LAA ČR, which say
+   * that it should be there (art. 2.8.7(a)); always empty in other disciplines.
+   */
+  uncircled: PrintedPhoto[];
 }
 
 /** What stands in a new competition for the point where the route is split. */
@@ -88,9 +93,12 @@ function printedPhotos({ sets }: ApiPhotoSession, isPrecision: boolean, input: L
     sets[setKey].photos.map((photo, i) => ({ photo, label: labels[setKey][i] ?? '' })));
 }
 
+/** Whether the circle is drawn on the photo. The same condition as in the PDF. */
+const hasCircle = ({ canvasState }: ApiPhoto): boolean => Boolean(canvasState?.circle?.visible);
+
 /**
  * The whole check of `session` as it would be printed now; `input` is what its labels come
- * from. `laaRules` adds the placeholder that only the rules of LAA ČR know.
+ * from. `laaRules` adds what only the rules of LAA ČR ask for.
  */
 export function checkBeforePdf(session: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput, laaRules = false): PdfCheck {
   const turningPoints = session.mode === 'turningpoint';
@@ -109,6 +117,9 @@ export function checkBeforePdf(session: ApiPhotoSession, isPrecision: boolean, i
     titles: (isPrecision ? ['set1'] as const : ['set1', 'set2'] as const)
       .filter(key => session.sets[key].photos.length > 0 && placeholder.test(session.sets[key].title))
       .map(setKey => ({ setKey, title: session.sets[setKey].title })),
+    uncircled: laaRules && !turningPoints
+      ? printedPhotos(session, isPrecision, input).filter(({ photo }) => !photo.isPlaceholder && !hasCircle(photo))
+      : [],
   };
 }
 
@@ -134,6 +145,7 @@ export function keysOfCheck(check: PdfCheck, session: Pick<ApiPhotoSession, 'id'
         .map(id => note(`tray/${id}`)),
       ...(check.freeCells ? [note(`free/${check.freeCells.count}`)] : []),
       ...check.titles.map(({ setKey, title }) => note(`title/${setKey}/${title}`)),
+      ...check.uncircled.map(({ photo }) => note(`circle/${photo.id}`)),
     ],
   };
 }
@@ -200,7 +212,7 @@ export function placeToFix({ turning, track, tray }: PdfCheck): 'tray' | 'sheets
 export function whereToFix(
   parts: readonly PdfCheckPart[], onScreen: PdfCheckPart['kind'],
 ): { kind: PdfCheckPart['kind']; place: ReturnType<typeof placeToFix> } {
-  const found = parts.filter(({ check }) => check.turning || check.track || check.labels || check.freeCells || check.titles.length > 0);
+  const found = parts.filter(({ check }) => check.turning || check.track || check.labels || check.freeCells || check.titles.length > 0 || check.uncircled.length > 0);
   const part = found.find(({ kind }) => kind === onScreen) ?? found[0];
   if (!part) return { kind: onScreen, place: 'tray' };
   return { kind: part.kind, place: placeToFix(part.check) };
