@@ -239,7 +239,10 @@ mapu list papíru. Co leží uvnitř rámu, vytisknete přesně v měřítku, na
   i s koridory. Na stránce je měřítko v km a NM a zdroj mapy. **Tiskněte ve skutečné velikosti
   (100 %)**, ne „přizpůsobit stránce“, jinak měřítko nesedí. Kolem mapy je 5 mm bílého okraje,
   protože většina tiskáren do kraje netiskne; rám na obrazovce ukazuje přesně to, co se vytiskne.
-  Stránka má 300 DPI; podkladová mapa pod tratí 150 DPI, aby se názvy obcí daly na papíře přečíst.
+  Co leží mimo list (fotky, znaky, body), se netiskne. Nenačte-li se podkladová mapa celá,
+  aplikace to zkusí třikrát a pak list neuloží a řekne to: mapa s rozmazanými čtverci by byla
+  horší než žádná. Čekání můžete kdykoli ukončit tlačítkem **Zrušit tisk**.
+  Stránka A4 má 300 DPI (A3 290 DPI, aby ji zvládly i starší iPhony a iPady); podkladová mapa pod tratí 150 DPI, aby se názvy obcí daly na papíře přečíst.
   Mapa Mapy.com se netiskne, místo ní je mapa ESRI.
 - List je **uspořádaný jako tištěná letecká mapa** (Lambertovo kuželové zobrazení, rovnoběžky 49° a
   51°) kolem poledníku, který prochází jeho středem. Stojí tedy rovně, sever je uprostřed stránky
