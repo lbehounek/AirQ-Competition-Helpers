@@ -13,6 +13,22 @@ new desktop release.
 ## [Unreleased]
 
 ### Added
+- **Ultralight flying (UL) by the rules of LAA ČR**, a third discipline beside rally and
+  precision flying. It is chosen on the start page together with the class, **A** or **B, C**
+  (B, C preselected); one competition has one class, shown beside the discipline as
+  "UL · B, C" in the list, the top bar and the dialogs for saving and opening a file. In such a
+  competition distances are in km and speed in km/h, photos are numbered 1 to 20 on two sheets,
+  and in Czech the points are called VBT, OB 1… and KBT on the map, in lists, in the printed
+  map and on the answer sheet. The window of a photo or a sign says how far it lies from the
+  point before and from the axis of the course. The menu of signs has the 7 letters for turning
+  points and the 9 symbols to find. A small button on the map, **Check by the LAA rules**, opens
+  a list of what the course, photos and signs do not keep (art. 2.8.7 and 2.10), each line with
+  its article; choosing a line shows the place. It never opens by itself and forbids nothing.
+  The answer sheet names the class and the unit. Rally and precision competitions, their
+  sheets and prints are unchanged.
+- **Renumbering photos after a switch to UL.** A competition switched from a rally keeps the
+  letters of its photos; the map offers once, in the page, to renumber them to 1, 2, 3… in the
+  order of the letters, as one step that can be taken back.
 - **Map sheet.** While drawing a course, the new **Map sheet** button lays an A4 or A3 sheet on
   the map, landscape or portrait, at 1 : 200 000, 1 : 250 000, 1 : 100 000 or 1 : 50 000. Drag it by
   its label or its edge, or move it with the arrow keys. A dashed line marks a free margin of 0 to
@@ -26,6 +42,10 @@ new desktop release.
   the order they were made, and opening another variant of the course does not move it.
 
 ### Changed
+- **A competition from a newer version of the app is named as such.** A competition whose
+  discipline this version does not know used to open as a rally without a word, with the
+  letters, sheets and corridors of another discipline. The start page, the map and the Photo
+  Editor now say that it is from a newer version and leave it as it is stored.
 - **A leg goes along a road, farm track, railway, river or power line only when both its points
   lie on it.** The course no longer jumps from a point to a line up to 4 km away. When a point
   is off the line, the leg says so and offers to move it there, for example "Move both points to

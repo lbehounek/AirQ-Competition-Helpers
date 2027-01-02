@@ -374,6 +374,32 @@ is rebuilt from the folders and nothing else there says it. Sessions of the othe
 are not touched by it. Project files with a sign only ultralights have are version 4 of the format
 (`formatVersionFor`), so that an older app refuses them instead of dropping the sign.
 
+#### A discipline this version does not know (2027-01-02)
+
+A discipline that is a text but none of the known ones was written by a newer version of the
+app (`isNewerDiscipline` in `shared-discipline`). Such a competition used to open as a rally,
+and the map then saved corridors of a rally into it. Now nothing opens it: the start page shows
+a notice in place of its two steps, the map and the Photo Editor show `NewerVersionScreen`
+instead of mounting the tool, and nothing is written. The list decides; for a competition the
+list does not know, the address does. A value that is no text at all (damage) still falls back
+as before.
+
+#### What a competition of ultralights changes on screen only (2027-01-02)
+
+Nothing of this is stored, so a file or a session reads the same in every discipline:
+
+- **Names of points.** Stored and exported names stay `SP`, `TP n`, `FP`. The map shows them
+  through `pointName` of `DisciplineContext` (`shownPointName`), which gives VBT, OB n, KBT for
+  ultralights in Czech; `courseOverlays` does the same for the labels on the map and in its
+  print. Anything that matches photos, sheets or a changed course still compares stored names.
+- **Numbers instead of letters.** The labels of photos are stored as they are given. A
+  competition switched to ultralights keeps its letters until the author takes the offer to
+  renumber them (`renumber/`), which is one write of the markers; the way back restores only
+  labels nobody has changed since. That the offer was closed is kept in `localStorage` under
+  `airq.renumber-declined.<competitionId>`.
+- **The check by the rules** (`laaChecks/`) is computed from the course, the photos and the
+  signs each time and never stored.
+
 ## Map Corridors
 
 `useCorridorSessionOPFS` is the only writer of `corridors/session.json`, and

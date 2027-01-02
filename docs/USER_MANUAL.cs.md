@@ -1,7 +1,8 @@
 # AirQ Competition Helpers — Uživatelská příručka
 
 Praktický návod pro **organizátory soutěží**, kteří připravují fotografický
-materiál pro letecké soutěže FAI (letecká rally a přesné létání). Pokrývá oba
+materiál pro letecké soutěže FAI (letecká rally a přesné létání) a pro soutěže
+ultralehkých letadel podle řádu LAA ČR. Pokrývá oba
 nástroje od začátku do konce:
 
 - **Trať a fotky** (Map Corridors) — nakreslete trať nebo ji nahrajte ze souboru, najděte
@@ -80,9 +81,10 @@ Soutěž se zakládá, přejmenovává a maže jen na úvodní stránce, ne v n�
   změny, počtem fotek (nebo s tím, že se ho nepodařilo zjistit) a důvodem, proč ji nabízí, a smaže je až po potvrzení. Vybraná soutěž v seznamu nikdy
   není. Smazání je trvalé.
 - Celou soutěž můžete mít v jednom souboru, viz [5.1](#51-soutěž-v-jednom-souboru).
-- Zvolte **disciplínu**: **Rally** (dva odpovědní listy, List 1 / List 2) nebo
-  **Přesné létání** (jeden list). Disciplína mění, které ovládací prvky se
-  zobrazí — např. výběr rozdělení sad je pouze pro rally.
+- Zvolte **disciplínu**: **Rally** (dva odpovědní listy, List 1 / List 2),
+  **Přesné létání** (jeden list) nebo **Ultralehké létání (UL)** podle řádu LAA ČR, u něhož
+  vyberete i třídu (viz [3.9](#39-ultralehké-létání-ul-podle-řádu-laa-čr)). Disciplína mění, které
+  ovládací prvky se zobrazí: například výběr rozdělení sad přesné létání nemá.
 
 ---
 
@@ -470,6 +472,62 @@ upozorní, protože fotky ponechané v zásobníku se nepřenášejí.
 
 ---
 
+### 3.9 Ultralehké létání (UL) podle řádu LAA ČR
+
+Soutěž ultralehkých letadel se řídí Sportovním řádem UL LAA ČR (čl. 2.8 a 2.10). Na úvodní
+stránce zvolte disciplínu **Ultralehké létání (UL)** a pod ní **třídu**: **A**, nebo **B, C**
+(třídy B a C mají stejná pravidla; tato volba je předvybraná). Jedna soutěž má jednu třídu.
+Letí-li se A i B, založte dvě soutěže; v seznamu, v horní liště i při ukládání do souboru je
+poznáte podle označení **UL · A** a **UL · B, C**. Třídu lze změnit i později v záhlaví soutěže
+na úvodní stránce. Mění jen to, co aplikace kontroluje, trať ani fotky se jí nezmění.
+
+Co je v soutěži UL jinak než v rally:
+
+- **Body trati** se jmenují **VBT**, **OB 1, OB 2…** a **KBT**, na mapě, v seznamech, v tisku
+  mapy i v odpovědním listu. (V anglické verzi zůstává SP, TP, FP. Do souboru KML se body
+  ukládají stále jako SP, TP, FP, aby ho přečetly i jiné programy.)
+- **Vzdálenosti jsou v kilometrech**, rychlost v km/h.
+- **Fotky se číslují** 1 až 20, písmena se nepoužívají. Fotky jdou na dva listy a číslují se
+  průběžně.
+- **Fotka smí ležet hned za VBT.** Za otočným bodem má být nejdříve 2 km.
+- **Okno fotky a znaku** ukazuje, jak daleko je místo od předchozího bodu a od osy trati,
+  například *„Vzdálenost od OB 3: 7,42 km · 180 m od osy"*. Fotka i znak k vyhledání smí ležet
+  nejvýše 200 m od osy.
+- **Nabídka znaků** má dvě skupiny: **Otočné body** (7 písmen, která označují otočný bod)
+  a **K vyhledání** (9 symbolů, které posádka hledá na trati).
+- **Odpovědní list** má v záhlaví třídu a jednotku (*Vzdálenost (km)*), fotky podle čísel
+  a body trati pod českými názvy.
+
+#### Kontrola podle řádu LAA
+
+Na mapě je vpravo nahoře malé tlačítko **Kontrola podle řádu LAA** s číslem: kolik věcí na trati,
+fotkách a znacích neodpovídá řádu. Samo se neotvírá a nic nehlásí, většinu toho stavitel trati
+vidí na mapě sám. Když ho otevřete, uvidíte seznam, u každého řádku malé číslo článku řádu.
+Když řádek vyberete, mapa místo ukáže a otevře okno dané fotky nebo znaku. Jakmile věc opravíte,
+řádek zmizí. Kontrola nic nezakazuje: uložit, poslat do editoru i tisknout můžete vždy.
+
+Kontroluje se:
+
+- fotka nebo znak dál než 200 m od osy trati, blíž než 2 km za otočným bodem, před VBT nebo
+  za KBT;
+- písmeno, které neleží u otočného bodu, a symbol, který u něj leží; písmena Z a N zároveň;
+- úsek, kterým se letí dvakrát (dva úseky blíž než 500 m od sebe);
+- ve třídě B, C navíc: úsek kratší než 5 km nebo delší než 30 km, trať delší než 125 km, víc
+  než 8 otočných bodů, víc než 18 fotek a znaků nebo víc než 8 znaků, dvě fotky či znaky blíž
+  než 2 km od sebe a nepravé objekty (dál než 400 m od osy nebo mimo katalog LAA).
+
+**Co aplikace zkontrolovat neumí:** směr a výšku, ze které byl snímek pořízen, ani to, co na
+fotce je. Nepozná ani poloměr oblouku v otočném bodě.
+
+#### Soutěž přepnutá z rally na UL
+
+Fotky, které už měly písmena, je mají dál. Nad mapou se jednou nabídne **Přečíslovat fotky na
+1, 2, 3…**: fotky dostanou čísla v pořadí písmen (A bude 1, B bude 2…). Je to jeden krok a tlačítko
+**Vrátit písmena** ho vezme zpět. Když nabídku zavřete, u této soutěže se už neobjeví; čísla
+pak můžete dát ručně v okně každé fotky.
+
+---
+
 ## 4. Photo Helper — rozložení, úpravy, export
 
 ### 4.1 Listy
@@ -778,6 +836,8 @@ Na webu nabídne uložení do souboru i **Začít novou soutěž**. Prohlížeč
 ## 7. Slovníček
 
 - **SP / TP / FP** — Start Point / Turning Point (otočný bod) / Finish Point trati.
+- **VBT / OB / KBT** — výchozí bod trati / otočný bod / konečný bod trati: totéž v soutěži UL.
+- **Osa trati** — čára úseku mezi dvěma body; od ní se v soutěži UL měří, jak daleko leží fotka.
 - **Koridor** — pás podél úseku, ve kterém se hledají fotky.
 - **Traťová fotka** — fotka na trati (mezi otočnými body).
 - **Fotka otočného bodu** — fotka otočného bodu.

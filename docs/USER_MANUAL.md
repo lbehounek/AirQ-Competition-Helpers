@@ -1,7 +1,7 @@
 # AirQ Competition Helpers — User Manual
 
-A task-oriented guide for **competition organizers** preparing FAI Rally Flying
-(and precision flying) photo material. It covers the two tools end-to-end:
+A task-oriented guide for **competition organizers** preparing photo material for FAI Rally Flying and
+precision flying, and for ultralight competitions by the rules of LAA ČR. It covers the two tools end-to-end:
 
 - **Course and photos** (Map Corridors) — draw the course or load it from a file, locate and
   cull your photos on the map, categorize them, and choose where the answer-sheet pages split.
@@ -87,9 +87,10 @@ A competition is created, renamed and deleted on the start page only, not in the
   you confirm. The selected
   competition is never on the list. Deleting is permanent.
 - A whole competition can be kept in one file, see [5.1](#51-a-competition-in-one-file).
-- Choose the **discipline**: **Rally** (two answer sheets, Sheet 1 / Sheet 2) or
-  **Precision flying** (a single sheet). The discipline changes which controls appear —
-  e.g. the set-split selector is Rally-only.
+- Choose the **discipline**: **Rally** (two answer sheets, Sheet 1 / Sheet 2),
+  **Precision flying** (a single sheet) or **Ultralight flying (UL)** by the rules of LAA ČR,
+  for which you also choose the class (see [3.9](#39-ultralight-flying-ul-by-the-rules-of-laa-čr)).
+  The discipline changes which controls appear.
 
 ---
 
@@ -493,6 +494,65 @@ because photos left in the tray don't transfer.
 
 ---
 
+### 3.9 Ultralight flying (UL) by the rules of LAA ČR
+
+A competition of ultralights follows the Sporting Code for UL of LAA ČR (art. 2.8 and 2.10). On
+the start page choose the discipline **Ultralight flying (UL)** and under it the **class**:
+**A**, or **B, C** (classes B and C share their rules; this one is preselected). One competition
+has one class. When both A and B are flown, found two competitions; the list, the top bar and
+the dialogs for saving to a file tell them apart as **UL · A** and **UL · B, C**. The class can
+be changed later in the header of the competition on the start page. It only changes what the
+app checks, never the course or the photos.
+
+What differs from a rally:
+
+- **Distances are in kilometres**, speed in km/h.
+- **Photos are numbered** 1 to 20, letters are not used. The photos go on two sheets and are
+  numbered through.
+- **A photo may lie right after the start.** After a turning point it should be at least 2 km.
+- In Czech the **points of the course** are called VBT, OB 1, OB 2… and KBT, on the map, in
+  lists, in the printed map and on the answer sheet. In English they stay SP, TP, FP, and a KML
+  file always stores them as SP, TP, FP.
+- **The window of a photo or a sign** says how far the place is from the point before and from
+  the axis of the course, for example *"Distance from TP 3: 7.42 km · 180 m from the axis"*. A
+  photo and a sign to find may lie at most 200 m from the axis.
+- **The menu of signs** has two groups: **Turning points** (7 letters, each marks a turning
+  point) and **To find along the track** (9 symbols the crew looks for).
+- **The answer sheet** has the class and the unit in its head (*Distance (km)*), the photos by
+  their numbers and the points by their names.
+
+#### Check by the LAA rules
+
+In the upper right corner of the map there is a small button **Check by the LAA rules** with a
+number: how many things on the course, photos and signs do not keep the rules. It never opens by
+itself and reports nothing, because the author of a course sees most of it on the map. Open it
+to see the list, each line with the small number of its article. Choose a line and the map shows
+the place and opens the window of that photo or sign. Once the thing is corrected, its line is
+gone. The check forbids nothing: you can always save, send to the editor and print.
+
+It checks:
+
+- a photo or a sign further than 200 m from the axis, sooner than 2 km after a turning point,
+  before the start or after the finish;
+- a letter that is not at a turning point and a symbol that is; letters Z and N together;
+- a part of the course flown twice (two legs less than 500 m apart);
+- in class B, C also: a leg shorter than 5 km or longer than 30 km, a course longer than
+  125 km, more than 8 turning points, more than 18 photos and signs or more than 8 signs, two
+  photos or signs less than 2 km apart, and false objects (further than 400 m from the axis, or
+  not in the LAA catalogue).
+
+**What the app cannot check:** the direction and the height a photo was taken from, and what it
+shows. It does not know the radius of an arc at a turning point either.
+
+#### A competition switched from a rally to UL
+
+Photos that had letters keep them. Above the map the app offers, once, **Renumber the photos to
+1, 2, 3…**: the photos get numbers in the order of their letters (A becomes 1, B becomes 2…). It
+is one step, and **Give the letters back** undoes it. Once you close the offer it does not come
+back for this competition; you can still give the numbers by hand in the window of each photo.
+
+---
+
 ## 4. Photo Helper — lay out, edit, export
 
 ### 4.1 The sheets
@@ -808,6 +868,8 @@ browser may delete its data after some time, the file stays with you.
 ## 7. Glossary
 
 - **SP / TP / FP** — Start Point / Turning Point / Finish Point of the route.
+- **VBT / OB / KBT** — the Czech names of the same three points in a competition of ultralights.
+- **Axis of the course** — the line of a leg between two points; a UL competition measures from it how far a photo lies.
 - **Corridor** — the strip along a leg in which photos are looked for.
 - **Track photo** — an en-route photo (between turning points).
 - **Turning-point photo** — a photo of a turning point.
