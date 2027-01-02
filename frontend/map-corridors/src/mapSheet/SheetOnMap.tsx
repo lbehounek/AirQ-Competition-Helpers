@@ -75,8 +75,9 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
         <Layer id="map-sheet-band" type="line" beforeId={beforeId} filter={only('band')} paint={{ 'line-color': INK, 'line-width': 1.25, 'line-opacity': 0.7, 'line-dasharray': [5, 4] }} />
         <Layer id="map-sheet-edge" type="line" beforeId={beforeId} filter={only('edge')} layout={LINE} paint={{ 'line-color': INK, 'line-width': 1.75 }} />
       </Source>
+      {/* The map library reads the anchor of a marker once, when it is made: a label that changes sides is a new marker. */}
       {/* A corner of the label is a corner of the sheet: it stands on the upper edge or hangs from the lower one, outside, and covers nothing of the map in the frame. */}
-      <Marker longitude={lng} latitude={lat} anchor={isBelow ? 'top-left' : 'bottom-left'} style={{ zIndex: isHeld ? 2 : 0, pointerEvents: isHeld ? 'auto' : 'none' }}>
+      <Marker key={isBelow ? 'below' : 'above'} longitude={lng} latitude={lat} anchor={isBelow ? 'top-left' : 'bottom-left'} style={{ zIndex: isHeld ? 2 : 0, pointerEvents: isHeld ? 'auto' : 'none' }}>
         <MarkerDragHandle controller={controller} id={SHEET_DRAG} lng={fromLng} lat={fromLat} onCommit={(toLng, toLat) => moveTo([toLng, toLat])}>
           <Box
             component={isHeld ? 'button' : 'div'} type={isHeld ? 'button' : undefined} data-testid="map-sheet-label" data-side={isBelow ? 'below' : 'above'}
