@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
+import type { Discipline } from '@airq/shared-discipline'
 import CloseIcon from '@mui/icons-material/Close'
 import RouteIcon from '@mui/icons-material/Route'
 import { SheetIcon } from './SheetButton'
@@ -28,15 +29,16 @@ function Choice({ icon, title, text, autoFocus, onClick }: { icon: ReactElement;
 /**
  * Asks what to print when the competition has a map sheet: the whole course fitted into an
  * A4, as always, or exactly the sheet at true scale. Without a sheet nobody is asked.
+ * `discipline` decides which scale bars it names.
  */
-export function PrintChoice({ sheet, onChoose, onClose }: { sheet: MapSheet; onChoose: (what: 'course' | 'sheet') => void; onClose: () => void }) {
-  const texts = useSheetTexts(), { t } = texts
+export function PrintChoice({ sheet, discipline, onChoose, onClose }: { sheet: MapSheet; discipline?: Discipline; onChoose: (what: 'course' | 'sheet') => void; onClose: () => void }) {
+  const texts = useSheetTexts(discipline), { t } = texts
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="print-choice-title">
       <DialogTitle id="print-choice-title" sx={{ pb: 1 }}>{t('ask.title')}</DialogTitle>
       <DialogContent sx={{ pb: 1 }}>
         <Stack spacing={1}>
-          <Choice autoFocus icon={<SheetIcon />} title={t('ask.sheet', { label: texts.labelOf(sheet) })} text={t('ask.sheet.hint')} onClick={() => onChoose('sheet')} />
+          <Choice autoFocus icon={<SheetIcon />} title={t('ask.sheet', { label: texts.labelOf(sheet) })} text={t('ask.sheet.hint', { units: texts.listed(texts.bars) })} onClick={() => onChoose('sheet')} />
           <Choice icon={<RouteIcon />} title={t('ask.course')} text={t('ask.course.hint')} onClick={() => onChoose('course')} />
         </Stack>
       </DialogContent>

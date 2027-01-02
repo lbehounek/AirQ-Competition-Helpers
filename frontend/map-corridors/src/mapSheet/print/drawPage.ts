@@ -1,4 +1,4 @@
-import { NM_M } from '../geometry'
+import { METRES_PER, type LengthUnit } from '@airq/shared-discipline'
 import type { PrintPage } from '../../utils/mapCapture'
 import type { LngLat } from '@airq/shared-route-network'
 import { barOf, type PagePlan } from './pagePlan'
@@ -10,6 +10,8 @@ export interface PageWords {
   scale: string
   /** What stands beside the scale: the name of the competition and the advice to print at 100 %. */
   caption: string
+  /** The units of the scale bars, from the top; kilometres and nautical miles when nobody says. */
+  bars?: readonly LengthUnit[]
 }
 
 /** A point of the course to name on the page, with where its legs leave it. */
@@ -17,6 +19,8 @@ export interface PagePoint { name: string; at: LngLat; towards: readonly LngLat[
 
 const FONT = 'Arial, Helvetica, sans-serif'
 const NAVY = '#1a237e'
+/** Where the scale bars are on the white card, in millimetres from its top, and how far under the last one it ends. */
+const BARS_MM = [8.6, 14.4], UNDER_BARS_MM = 3.1
 
 /**
  * The names of the points, each on a white plate with the blue edge of its point: as on the
@@ -80,7 +84,7 @@ function bar(ctx: CanvasRenderingContext2D, x: number, y: number, perMm: number,
 /**
  * What the print of a map needs to draw the page of a sheet (utils/mapCapture.ts): the
  * drawn map is laid onto the page, the white band for the printer is cleared, and the map
- * gets its frame, its scale in kilometres and nautical miles, and the credits. `points` are
+ * gets its frame, its scale with a bar in every unit asked for, and the credits. `points` are
  * named here; a caller that lets the map library write the names gives none.
  */
 export function pageFor(plan: PagePlan, scale: number, words: PageWords, points: readonly PagePoint[] = []): PrintPage {
@@ -105,9 +109,12 @@ export function pageFor(plan: PagePlan, scale: number, words: PageWords, points:
       ctx.strokeRect(map.x, map.y, map.width, map.height)
 
       // The scale, in the lower left corner of the map on a white card.
-      const km = barOf(scale, 1000), nm = barOf(scale, NM_M)
-      const kmMm = (km.lengthM * 1000) / scale, nmMm = (nm.lengthM * 1000) / scale
-      const pad = 2 * perMm, cardWidth = Math.max(kmMm, nmMm) * perMm + 2 * pad + 8 * perMm, cardHeight = 17.5 * perMm
+      const bars = (words.bars ?? ['km', 'NM']).map((unit, i) => {
+        const { lengthM, parts } = barOf(scale, METRES_PER[unit])
+        return { unit, parts, total: lengthM / METRES_PER[unit], lengthMm: (lengthM * 1000) / scale, topMm: BARS_MM[i] }
+      })
+      const pad = 2 * perMm, cardWidth = Math.max(...bars.map(({ lengthMm }) => lengthMm)) * perMm + 2 * pad + 8 * perMm
+      const cardHeight = (bars[bars.length - 1].topMm + UNDER_BARS_MM) * perMm
       const left = map.x + 3 * perMm, top = map.y + map.height - 3 * perMm - cardHeight
       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
       ctx.fillRect(left, top, cardWidth, cardHeight)
@@ -122,8 +129,7 @@ export function pageFor(plan: PagePlan, scale: number, words: PageWords, points:
       ctx.font = `${2.1 * perMm}px ${FONT}`
       ctx.fillStyle = '#333'
       ctx.fillText(words.caption, left + pad + afterScale + 2 * perMm, top + 2.3 * perMm, cardWidth - 2 * pad - afterScale - 2 * perMm)
-      bar(ctx, left + pad + 1 * perMm, top + 8.6 * perMm, perMm, kmMm, km.parts, km.lengthM / 1000, 'km')
-      bar(ctx, left + pad + 1 * perMm, top + 14.4 * perMm, perMm, nmMm, nm.parts, nm.lengthM / NM_M, 'NM')
+      for (const { unit, parts, total, lengthMm, topMm } of bars) bar(ctx, left + pad + 1 * perMm, top + topMm * perMm, perMm, lengthMm, parts, total, unit)
 
       // Whom to credit, in the lower right corner; 1.9 mm high, the least that can be read.
       ctx.font = `${1.9 * perMm}px ${FONT}`

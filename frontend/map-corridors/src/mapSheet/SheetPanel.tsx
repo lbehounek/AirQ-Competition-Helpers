@@ -15,14 +15,15 @@ import PrintIcon from '@mui/icons-material/Print'
 import ScreenRotationIcon from '@mui/icons-material/ScreenRotation'
 import SquareFootIcon from '@mui/icons-material/SquareFoot'
 import type { LngLat } from '@airq/shared-route-network'
+import { useCompetitionKind } from '../contexts/competitionKind'
 import { FINGER_BUTTONS } from '../drawing/layout'
 import { scaleError } from './geometry'
 import { findingTexts, type CourseFindings } from './courseFindings'
 import { isClear } from './onSheet'
 import { SheetIcon } from './SheetButton'
 import { useSheetTexts } from './texts'
-import { MARGIN_UNIT, MAX_MARGIN_SHOWN, marginShown, marginStored } from './marginUnit'
-import { ORIENTATIONS, PAPERS, SCALES, type MapSheet } from './types'
+import { marginShown, marginStored, maxMarginShown } from './marginUnit'
+import { ORIENTATIONS, PAPERS, SCALES, SHEET_DEFAULTS, type MapSheet } from './types'
 
 /** What is said once about the last step with the sheet, such as how a course went onto it. */
 export interface SheetNote { severity: 'success' | 'info' | 'warning' | 'error'; text: string }
@@ -86,7 +87,7 @@ const ALERT = { py: 0, px: 1.25, alignItems: 'center', '& .MuiAlert-message': { 
  * with the sheet. It lies over the list of the course, never over the map it changes.
  */
 export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, onRemove, onShow, printing, onClose }: Props) {
-  const texts = useSheetTexts(), { t, whole } = texts
+  const texts = useSheetTexts(), { t, whole, marginUnit } = texts, { discipline } = useCompetitionKind()
   const title = useId(), ids = { paper: useId(), orientation: useId(), scale: useId(), margin: useId() }
   const error = scaleError(sheet)
   /** Never nothing: a press on the chosen one keeps it. */
@@ -128,15 +129,16 @@ export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, o
           <ToggleButtonGroup exclusive size="small" value={sheet.scale} onChange={pick('scale')} aria-labelledby={ids.scale} sx={{ ...CHOICES, gridAutoFlow: 'row', gridTemplateColumns: 'repeat(auto-fit, minmax(86px, 1fr))', '& .MuiToggleButton-root': { ...CHOICES['& .MuiToggleButton-root'], whiteSpace: 'nowrap', ml: '0 !important', borderLeft: '1px solid', borderColor: 'divider', borderRadius: '4px !important' }, gap: 0.5 }}>
             {scales.map((scale) => <ToggleButton key={scale} value={scale}>1 : {whole(scale)}</ToggleButton>)}
           </ToggleButtonGroup>
+          {discipline === 'ul' && <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'text.secondary' }}>{t('scale.laa', { scale: whole(SHEET_DEFAULTS.scale) })}</Typography>}
         </Setting>
         <Setting icon={<PaddingIcon />} label={`${t('margin')}: ${sheet.marginNm ? texts.margin(sheet.marginNm) : t('margin.off')}`} id={ids.margin}>
           <Box sx={{ px: 1.25 }}>
             <Slider
               // A new slider for a new band, so that a step taken back moves it, too.
-              key={sheet.marginNm} size="small" defaultValue={marginShown(sheet.marginNm)} min={0} max={MAX_MARGIN_SHOWN} step={MARGIN_UNIT.step} marks={MARGIN_UNIT.marks.map((value) => ({ value, label: String(value) }))}
-              valueLabelDisplay="auto" aria-labelledby={ids.margin} getAriaValueText={(value) => `${value} ${MARGIN_UNIT.name}`}
+              key={sheet.marginNm} size="small" defaultValue={marginShown(sheet.marginNm, marginUnit)} min={0} max={maxMarginShown(marginUnit)} step={marginUnit.step} marks={marginUnit.marks.map((value) => ({ value, label: String(value) }))}
+              valueLabelDisplay="auto" aria-labelledby={ids.margin} getAriaValueText={(value) => `${value} ${marginUnit.name}`}
               // Only when it is let go: every place it passed would be a step to take back.
-              onChangeCommitted={(_, value) => onChange({ marginNm: marginStored(value as number) })}
+              onChangeCommitted={(_, value) => onChange({ marginNm: marginStored(value as number, marginUnit) })}
               sx={{ mb: 2, mt: -0.5, '& .MuiSlider-markLabel': { fontSize: 11, top: 24 } }}
             />
           </Box>
