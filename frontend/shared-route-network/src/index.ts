@@ -27,7 +27,10 @@ export { NEAR_M, nearLines, ON_LINE_M, type NearLine } from './nearLines.ts'
 export { suggest } from './suggest.ts'
 
 // Warnings about a course.
-export { breaches, FAI_RULES, METRES_PER_NM, turnBetween, type Breach, type CourseRules } from './courseRules.ts'
+export { breaches, FAI_RULES, METRES_PER_NM, ownRulesFrom, turnBetween, type Breach, type CourseRules, type FaiDiscipline } from './courseRules.ts'
+export { laaCourseBreaches, type LaaCourseBreach } from './laa/courseBreaches.ts'
+export { exemptRadiusM, flownTwice, type FlownTwice, type TwiceLeg } from './laa/flownTwice.ts'
+export { asMeasured, LAA, LAA_B } from './laa/limits.ts'
 export { areasOnTheWay, isInside, leaves, type Airspace, type AirspaceFile, type AirspaceKind } from './airspace.ts'
 
 // The drawn course: what is stored, and every edit of it.
@@ -43,7 +46,7 @@ export {
 export { nearestOnLine } from './course/line.ts'
 export { isCoursePointName, nameMap, pointNames, type NameMap } from './course/names.ts'
 export { answerSearch, openSearches, retrySearches, type LegSearch, type SearchAnswer } from './course/searches.ts'
-export { applyProblems, isSameCourse, limitsOf, MIN_POINTS, settled, type ApplyProblem } from './course/ready.ts'
+export { applyProblems, isSameCourse, laaBreachesOf, limitsOf, MIN_POINTS, settled, type ApplyProblem } from './course/ready.ts'
 export { creditOf, OSM_CREDIT } from './course/credits.ts'
 
 // Between a drawing and the course the application computes from.

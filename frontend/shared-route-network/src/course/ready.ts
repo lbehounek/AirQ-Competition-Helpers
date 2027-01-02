@@ -1,4 +1,6 @@
+import type { UlClass } from '@airq/shared-discipline'
 import { FAI_RULES, type CourseRules } from '../courseRules.ts'
+import { laaCourseBreaches, type LaaCourseBreach } from '../laa/courseBreaches.ts'
 import { creditOf } from './credits.ts'
 import { samePlace } from './line.ts'
 import { pointNames } from './names.ts'
@@ -46,6 +48,17 @@ export function isSameCourse(a: CourseDrawing, b: CourseDrawing): boolean {
     })
 }
 
-/** The limits a drawing is checked against with `breaches`, null when the rules are off. */
+/**
+ * The limits a drawing is checked against with `breaches`, null when the rules are off. Null
+ * also for the rules of LAA: they have other limits and their own check, `laaBreachesOf`.
+ */
 export const limitsOf = (rules: ChosenRules | null): CourseRules | null =>
-  rules && (rules.kind === 'own' ? rules.limits : FAI_RULES[rules.discipline])
+  !rules || rules.kind === 'laa' ? null : rules.kind === 'own' ? rules.limits : FAI_RULES[rules.discipline]
+
+/** What a drawing breaks in the rules of LAA ČR, null when it is not checked against them. */
+export const laaBreachesOf = ({ rules, legs }: CourseDrawing, ulClass?: UlClass): LaaCourseBreach[] | null =>
+  rules?.kind !== 'laa' ? null : laaCourseBreaches(
+    // A track from a file says nothing about what it goes along, so a loop in it is reported.
+    legs.map(({ along, line }) => ({ points: line, followsFeature: along !== 'straight' && along !== 'own' })),
+    ulClass,
+  )

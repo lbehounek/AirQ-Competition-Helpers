@@ -1,7 +1,12 @@
+import { METRES_PER, type Discipline } from '@airq/shared-discipline'
 import type { LngLat } from './network.ts'
 import { distanceM } from './distance.ts'
+import { LAA_B } from './laa/limits.ts'
 
-export const METRES_PER_NM = 1852
+export const METRES_PER_NM = METRES_PER.NM
+
+/** The disciplines of the FAI rules. Ultralights are checked by `laaCourseBreaches`. */
+export type FaiDiscipline = Exclude<Discipline, 'ul'>
 
 /** The limits of a course; null is not checked. Lengths in nautical miles, turns in degrees. */
 export interface CourseRules {
@@ -22,10 +27,20 @@ export interface CourseRules {
  * differ, so this is only what the fields are filled in with. The rally limits of the whole
  * flight are left out: they are measured from take-off to landing, which a course lacks.
  */
-export const FAI_RULES: Record<'rally' | 'precision', CourseRules> = {
+export const FAI_RULES: Record<FaiDiscipline, CourseRules> = {
   rally: { legMinNm: 5, legMaxNm: 15, legsMin: 10, legsMax: 16, totalMinNm: null, totalMaxNm: null, turnMax: null, straightOnly: false },
   precision: { legMinNm: null, legMaxNm: null, legsMin: null, legsMax: 8, totalMinNm: 60, totalMaxNm: 100, turnMax: 135, straightOnly: true },
 }
+
+/**
+ * The numbers somebody starts from who writes rules of their own. For ultralights the limits
+ * of class B (LAA art. 2.8.7(f)): class A has none to start from.
+ */
+export const ownRulesFrom = (discipline: Discipline): CourseRules =>
+  discipline !== 'ul' ? FAI_RULES[discipline] : {
+    legMinNm: LAA_B.legMinM / METRES_PER_NM, legMaxNm: LAA_B.legMaxM / METRES_PER_NM, legsMin: null, legsMax: LAA_B.otherPointsMax + 1,
+    totalMinNm: null, totalMaxNm: LAA_B.totalMaxM / METRES_PER_NM, turnMax: null, straightOnly: false,
+  }
 
 /** What is wrong: with leg `at`, in turning point `at` (0 is the start), or with the whole course. */
 export type Breach =

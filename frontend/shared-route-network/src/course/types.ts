@@ -1,6 +1,5 @@
-import type { Discipline } from '@airq/shared-discipline'
 import type { Layer } from '../classes.ts'
-import type { CourseRules } from '../courseRules.ts'
+import type { CourseRules, FaiDiscipline } from '../courseRules.ts'
 import type { LngLat } from '../network.ts'
 
 /** Something the search can follow: one layer of the map data, or a combination of them. */
@@ -49,7 +48,9 @@ export interface DrawnPoint { readonly id: string; readonly at: LngLat; readonly
 
 /** The rules a drawing is checked against: the published ones of a discipline, or own numbers. */
 export type ChosenRules =
-  | { readonly kind: 'fai'; readonly discipline: Discipline }
+  | { readonly kind: 'fai'; readonly discipline: FaiDiscipline }
+  /** Those of LAA ČR for ultralights; the class is a property of the competition, not of a drawing. */
+  | { readonly kind: 'laa' }
   | { readonly kind: 'own'; readonly limits: CourseRules }
 
 /** A drawn course as it is stored. Never changed in place: every edit gives a new one (edit.ts). */
