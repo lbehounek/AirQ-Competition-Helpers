@@ -32,6 +32,8 @@ export interface ShellBarProps {
   leavingTo?: ShellStep | null;
   /** `idle` or missing shows nothing. */
   saveStatus?: ShellSaveStatus;
+  /** Other words for `saved`, where "Saved" alone could be taken for something else. The `hint` explains them. */
+  saved?: { text: string; hint: string };
   locale: ShellLocale;
   onLocaleChange: (locale: ShellLocale) => void;
   /** Starts the guided tour. Without it there is no help button. */
@@ -49,6 +51,8 @@ export interface ShellBarProps {
 const PHONE = '@media (max-width: 719.95px)';
 /** A phone held upright. */
 const UPRIGHT_PHONE = '@media (max-width: 559.95px)';
+/** Here the row with the tools has no room for a longer status. */
+const SMALL_PHONE = '@media (max-width: 439.95px)';
 /** Below this width texts that only repeat an icon are left out. */
 const NARROW = '@media (max-width: 959.95px)';
 /** Shared by the language, help and menu buttons. 40 px is a comfortable tap target. */
@@ -68,7 +72,7 @@ const focusSx = { '&.Mui-focusVisible': { outline: '3px solid #FFFFFF', outlineO
  * product than the apps behind it (Lukáš, 2026-12-28).
  */
 export function ShellBar({
-  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', locale, onLocaleChange, onHelp, onSaveToFile, hidesStepsOnPhone = false,
+  current, competition, competitionUnknown = false, onNavigate, leavingTo = null, saveStatus = 'idle', saved, locale, onLocaleChange, onHelp, onSaveToFile, hidesStepsOnPhone = false,
 }: ShellBarProps) {
   const t = (key: Parameters<typeof shellText>[1]) => shellText(locale, key);
   /** The button the menu hangs on; null while it is closed. */
@@ -163,7 +167,7 @@ export function ShellBar({
           <Box
             data-testid="save-status"
             role="status"
-            title={t(saveStatus)}
+            title={saveStatus === 'saved' && saved ? saved.hint : t(saveStatus)}
             sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13, whiteSpace: 'nowrap', minWidth: 92, [NARROW]: { minWidth: 0 }, [PHONE]: { minWidth: 88 } }}
           >
             {saveStatus === 'saving' && <CircularProgress size={14} color="inherit" />}
@@ -171,7 +175,12 @@ export function ShellBar({
             {saveStatus === 'failed' && <ErrorOutlined sx={{ fontSize: 17 }} />}
             {/* Hidden from sight only: the icon alone says nothing to a screen reader. */}
             <Box component="span" sx={{ [NARROW]: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' }, [PHONE]: { position: 'static', width: 'auto', height: 'auto', clipPath: 'none' } }}>
-              {t(saveStatus)}
+              {saveStatus === 'saved' && saved ? (
+                <>
+                  <Box component="span" sx={{ [SMALL_PHONE]: { display: 'none' } }}>{saved.text}</Box>
+                  <Box component="span" sx={{ display: 'none', [SMALL_PHONE]: { display: 'inline' } }}>{t(saveStatus)}</Box>
+                </>
+              ) : t(saveStatus)}
             </Box>
           </Box>
         )}

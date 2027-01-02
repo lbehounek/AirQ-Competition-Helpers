@@ -86,6 +86,17 @@ describe('ShellBar', () => {
       expect(host.querySelector('[data-testid="save-status"]')!.textContent).toBe(text);
     });
 
+  // 2027-01-02: "Uloženo" above a variant marked "upraveno" left open what was saved.
+  it('can say what it is that was saved, and explains it', async () => {
+    const saved = { text: 'Kresba uložena', hint: 'Do varianty ji uloží tlačítko Uložit.' };
+    const status = () => host.querySelector<HTMLElement>('[data-testid="save-status"]')!;
+    await show({ saveStatus: 'saved', saved });
+    expect(status().textContent).toContain('Kresba uložena');
+    expect(status().title).toBe(saved.hint);
+    await show({ saveStatus: 'saving', saved });
+    expect(status().textContent).toBe('Ukládám…');
+  });
+
   it('says nothing about saving before there was anything to save', async () => {
     await show();
     expect(host.querySelector('[data-testid="save-status"]')).toBeNull();
