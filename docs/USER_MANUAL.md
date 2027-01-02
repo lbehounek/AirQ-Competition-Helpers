@@ -175,8 +175,12 @@ You can also drag the point to the road yourself; zoom in for that.
 - **Airspace** is on the map from the start. The button chooses what the map shows;
   **prohibited, restricted and danger areas are always shown** and cannot be switched off. While you
   are not adding points, a click on airspace lists all of it at that place, with the heights.
-  Airspace is an outline with a light band inside. Only the areas the course crosses or the mouse
-  is over are filled with a pattern, and **prohibited areas always**. Legs are checked against all
+  Airspace is an outline with a soft band on its inner side, and nothing covers the map under
+  it. Each kind has a line of its own, shown in the choice: full and thick for prohibited,
+  restricted and danger areas, full and thin for controlled ones, long dashes for temporary ones,
+  dots for airfields, and a dash and a dot for parachuting and paragliding. Only **prohibited
+  areas are filled**, lightly in red with a sparse hatching. The areas the course crosses or the
+  mouse is over have a stronger outline and a bolder name. Legs are checked against all
   of it: each leg says how many areas it crosses, with the icon of the most serious kind and with
   the prohibited ones by name; click the leg to see all of them with their heights. Until airspace has loaded, the app says so.
   **The data cover only Czechia,** and only airspace that begins below 5,000 ft or FL 50. A leg that
@@ -213,6 +217,46 @@ one, try another, and come back to it or compare them at any time.
 - **Use this course** uses what is on screen. It never writes into a variant.
 - Variants are kept on this device and in the [file of the competition](#51-a-competition-in-one-file).
   An older version of the app does not open a file that has variants.
+
+#### The map sheet
+
+The **Map sheet** button on the map of the drawing (top right, under the choice of the base map)
+lays a sheet of paper on the map. What lies inside the frame is printed exactly to scale, for
+example 1 km as 5 mm.
+
+- **The first click** lays the sheet at once: around the course if there is one, otherwise in the
+  middle of the map. It is turned to landscape or portrait, whichever fits the course better.
+- **Moving it:** drag the sheet by the dark label at its top left corner, or by its edge. With a
+  keyboard the arrows move the label by 1 km, with Shift by 5 km. The map pans and zooms under
+  the sheet as before and the sheet stays where it is. A click on the map still adds a point,
+  also on the edge of the sheet.
+- **Paper, orientation and scale** are in the panel: A4 or A3, landscape or portrait, and
+  1 : 200 000 (as the Czech aeronautical chart), 1 : 250 000, 1 : 100 000 or 1 : 50 000. The label on
+  the frame says what the sheet covers, for example "A4 · 1 : 200 000 · 57 × 40 km".
+- **The free margin along the edge** (0 to 10 NM) is the dashed line inside the frame. Points of
+  the course should stay out of it, so that they are not at the very edge of the printed map.
+- **What does not fit:** the panel names the points off the sheet, the points in the margin and
+  the legs that leave the sheet. **Show** moves the map to them. The same sentence is in the list
+  of the course while the panel is closed.
+- **Place around the course** centres the sheet on the course and turns it if needed. When the
+  course does not fit, it says so and suggests another scale or A3.
+- **Undo** (Ctrl+Z) takes back steps with the sheet like steps in the course, in the order you
+  made them.
+- **Print the sheet (PDF)** saves a page of exactly the size of the paper with the course, its
+  points and their names, and the corridors if you want them. The page has a scale bar in km and
+  NM and the source of the map. **Print at actual size (100 %)**, not "fit to page", or the scale
+  is wrong. The map has 5 mm of white around it, because most printers do not print to the edge;
+  the frame on screen shows exactly what is printed. The page has 300 DPI; the base map under
+  the course has 150 DPI, so that the names of villages can be read on paper. The Mapy.com map is
+  not printed, the ESRI one takes its place.
+- The sheet is **laid out like a printed aeronautical chart** (Lambert conformal conic, parallels
+  49° and 51°) about the meridian through its middle. So it stands upright, north is up in the
+  middle of the page, and only its sides lean slightly towards each other, as meridians do. In Czechia the scale
+  is exact to 0.02 %; far from Central Europe the panel says by how much it is off.
+- The sheet belongs to the competition, not to one course or variant: it stays where it is when
+  you change the course, open another variant or close the drawing without using it. What lies
+  off the sheet is always told of the course on screen. It is saved by itself and is part of the competition file.
+  **Remove the sheet** deletes it.
 
 #### Changing the course
 
@@ -392,7 +436,9 @@ the toolbar, mostly on a phone, is under **More** at its end:
   always comes out exactly A4 regardless of your Windows display scaling. The small text
   in the bottom right corner names the source of the map you printed (ESRI, Mapbox), and
   OpenStreetMap for a course along roads or rivers. The Mapy.com map is not printed, the
-  ESRI one takes its place.
+  ESRI one takes its place. When the competition has a **map sheet** (3.1, The map sheet), the
+  button first asks what you want: the whole course on an A4 as before, or **exactly the cut-out
+  of the sheet at true scale** as a PDF, with the photos and ground markers. Print the PDF at 100 %.
 - **Export KML** writes the route, ground markers and photo pins to a `.kml` you can
   open in Google Earth. The button is there as soon as the map shows a route, a photo
   or a ground marker.

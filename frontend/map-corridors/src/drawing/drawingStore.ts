@@ -1,5 +1,6 @@
 import type { CourseDrawing } from '@airq/shared-route-network'
 import type { CourseVariants } from '@airq/shared-project-file/variants'
+import type { MapSheet } from '../mapSheet/types'
 
 /** So many steps can be taken back. Each holds a whole drawing, but they share what did not change. */
 const MAX_STEPS = 100
@@ -14,12 +15,23 @@ export type StepKind =
   /** The drawing was changed while it was closed: thrown away on the photo map, or the course taken back. */
   | 'elsewhere'
   | 'variantSave' | 'variantNew' | 'variantOpen' | 'variantRevert' | 'variantRename' | 'variantCopy' | 'variantDelete'
+  | 'sheetLay' | 'sheetMove' | 'sheetChange' | 'sheetRemove'
 
 /** The variants around a step that changed them, too. Whoever takes the step back stores the others again. */
 export interface VariantsStep { readonly before: CourseVariants; readonly after: CourseVariants }
 
+/** The map sheet around a step that changed it; null is no sheet. */
+export interface SheetStep { readonly before: MapSheet | null; readonly after: MapSheet | null }
+
+/**
+ * What a step changed beside the drawing. It is stored apart, because the variants and the map
+ * sheet belong to the competition; only the order of the steps is one, so that Ctrl+Z takes
+ * back whatever was done last.
+ */
+export interface Beside { readonly variants?: VariantsStep; readonly sheet?: SheetStep }
+
 /** One step: its name, and the drawing on the other side of it. */
-export interface Step { readonly drawing: CourseDrawing; readonly name: StepName; readonly variants?: VariantsStep }
+export interface Step extends Beside { readonly drawing: CourseDrawing; readonly name: StepName }
 
 /**
  * The drawing on screen, the steps before it (the oldest first, each with the drawing from
@@ -35,8 +47,8 @@ export interface DrawingHistory {
 export interface DrawingStore {
   get: () => DrawingHistory
   subscribe: (listener: () => void) => () => void
-  /** A step of the user. False when the edit changed nothing and no variants either, and then there is no step. */
-  edit: (change: (drawing: CourseDrawing) => CourseDrawing, name: StepName, variants?: VariantsStep) => boolean
+  /** A step of the user. False when the edit changed nothing and nothing beside it either, and then there is no step. */
+  edit: (change: (drawing: CourseDrawing) => CourseDrawing, name: StepName, beside?: Beside) => boolean
   /**
    * A change that is no step: the answer to a search, or another try of one. It is made in
    * the whole history, so that going back shows the way that was there and not a new search.
@@ -68,11 +80,11 @@ export function createDrawingStore(initial: CourseDrawing): DrawingStore {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    edit: (change, name, variants) => {
+    edit: (change, name, beside) => {
       if (isHeld) return false
       const { past, present } = history, next = change(present)
-      if (next === present && !variants) return false
-      set({ past: [...past, { drawing: present, name, ...(variants && { variants }) }].slice(-MAX_STEPS), present: next, future: [] })
+      if (next === present && !beside) return false
+      set({ past: [...past, { ...beside, drawing: present, name }].slice(-MAX_STEPS), present: next, future: [] })
       return true
     },
     settle: (change) => {

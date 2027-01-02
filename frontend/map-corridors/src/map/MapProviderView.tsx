@@ -30,7 +30,7 @@ import { MapItemWindow } from './windows/MapItemWindow'
 import { PointDetails } from './windows/PointDetails'
 import { SignDetails } from './windows/SignDetails'
 import { captureMapForPrint } from '../utils/mapCapture'
-import type { PrintCaptureResult } from '../utils/mapCapture'
+import type { PrintCaptureResult, PrintPage } from '../utils/mapCapture'
 import { applyMapKeyAction, interpretMapKey, shouldIgnoreMapKey } from './keyboardNav'
 import {
   buildPhotoMarkerPrintLabel, type GroundMarker, type GroundMarkerType, type PhotoFlag,
@@ -83,7 +83,8 @@ export type Overlay = {
 }
 
 export type MapProviderViewHandle = {
-  captureForPrint: () => Promise<PrintCaptureResult>
+  /** With a `page` that page is drawn, the map sheet; without one the course is fitted into an A4. */
+  captureForPrint: (page?: PrintPage) => Promise<PrintCaptureResult>
   /**
    * Phase 7 — fly the map to a photo marker's location. Uses subject
    * coordinates for picks (`m.lng/lat`) and capture coordinates for
@@ -535,7 +536,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
   const needsToken = !mapboxAccessToken && typeof mapStyle === 'string' && mapStyle.startsWith('mapbox://')
 
   useImperativeHandle(ref, () => ({
-    async captureForPrint() {
+    async captureForPrint(page?: PrintPage) {
       // Compute bbox from the track overlay
       const trackOverlay = (geojsonOverlays || []).find(ov => ov.id === 'uploaded-geojson')
       if (!trackOverlay) throw new Error('No track data to print')
@@ -579,7 +580,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
       }))
 
       return captureMapForPrint({
-        bbox,
+        bbox, page,
         style: mapStyle,
         attribution: getStyleAttribution(mapStyle),
         courseCredit: trackOverlay.credit,

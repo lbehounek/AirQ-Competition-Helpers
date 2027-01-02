@@ -52,7 +52,7 @@ export function historyFor(
     const on = variants && variantOnScreen(variants, opened)
     const after = variants && on && withOpen(variants, on.variant.id)
     const step: VariantsStep | undefined = variants && after && after !== variants ? { before: variants, after } : undefined
-    store.edit(() => opened, { what: 'elsewhere' }, step)
+    store.edit(() => opened, { what: 'elsewhere' }, step && { variants: step })
     if (step) onVariants(step.after)
   }
   return kept

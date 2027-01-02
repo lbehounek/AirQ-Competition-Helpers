@@ -12,6 +12,19 @@ new desktop release.
 
 ## [Unreleased]
 
+### Added
+- **Map sheet.** While drawing a course, the new **Map sheet** button lays an A4 or A3 sheet on
+  the map, landscape or portrait, at 1 : 200 000, 1 : 250 000, 1 : 100 000 or 1 : 50 000. Drag it by
+  its label or its edge, or move it with the arrow keys. A dashed line marks a free margin of 0 to
+  10 NM, and the app says which points or legs are off the sheet or in the margin. **Place around
+  the course** centres it and says when the course does not fit. **Print the sheet** saves a PDF
+  whose page is exactly the paper with the map at true scale (1 km is 5 mm at 1 : 200 000), a
+  scale bar in km and NM and the credits; print it at 100 %. The map has 5 mm of white around it,
+  so no printer cuts it. **Print Map** on the photo map offers the same sheet with the photos and
+  ground markers. The sheet is saved with the competition and in its file; older versions of the
+  app open such a file and leave the sheet out. Undo takes back steps with the sheet too, in
+  the order they were made, and opening another variant of the course does not move it.
+
 ### Changed
 - **A leg goes along a road, farm track, railway, river or power line only when both its points
   lie on it.** The course no longer jumps from a point to a line up to 4 km away. When a point
@@ -147,8 +160,12 @@ new desktop release.
 - **Airspace** over the map, by kind, with the heights, and at each leg it crosses. Legs are
   checked against all airspace, also the kinds switched off on the map, and the app says when it
   is still loading or missing. Also on the map with the photos. For planning only.
-  Areas are outlined, and only prohibited ones and those the course crosses are filled, so the
-  map under them can be read; each area has its name on the screen once.
+  An area is an outline with a soft band on its inner side, and each kind has a line of its own
+  (full, dashed, dotted), so the kinds can be told apart without colour. Nothing is filled but
+  the prohibited areas, lightly and with a sparse hatching. The areas the course crosses or the
+  mouse is over have a stronger outline and a bolder name. The towns and roads under them stay
+  readable also where several areas lie over each other; each area has its name on the screen
+  once. The legend in the choice of kinds shows the same lines as the map.
   In the drawing a click on airspace lists all of it at that place, and the choice of kinds
   lies over the list and never over the map.
   **The data hold only Czechia, and only airspace that begins below 5,000 ft or FL 50.** A leg that
@@ -204,6 +221,8 @@ new desktop release.
   browser that signals Global Privacy Control is not measured at all.
 
 ### Fixed
+- **A message stays until you close it or its time is up.** Any click on the map or in the photo
+  editor took it away, also an error that nobody had read yet.
 - **Web version:** the browser keeps the files of the app and the map data again, instead of
   asking for each of them at every visit. The hosting ignored the rule once there were many files.
 - **Course and photos:** the end of the course stayed under the photo list or outside the

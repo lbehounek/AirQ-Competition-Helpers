@@ -6,13 +6,13 @@ import { variantOnScreen, type VariantOnScreen } from '../../variants/onScreen'
 import {
   addVariant, deleteVariant, duplicateVariant, overwriteVariant, renameVariant, suggestedVariantName, withOpen, type VariantsEdit,
 } from '../../variants/variantEdits'
-import type { DrawingStore, StepKind, VariantsStep } from '../drawingStore'
+import type { Beside, DrawingStore, StepKind, StepName } from '../drawingStore'
 import type { ToastMessage } from '../Toast'
 import { useTexts, type TextKey } from '../texts'
 import { useVariantTexts } from './useVariantTexts'
 
-/** A step that may change the drawing, the variants or both. False when it was not made. */
-export type MakeStep = (change: (now: CourseDrawing) => CourseDrawing, name: { what: StepKind; params: Record<string, string> }, variants: VariantsStep) => boolean
+/** A step that changes something beside the drawing, and maybe the drawing as well. False when it was not made. */
+export type MakeStep = (change: (now: CourseDrawing) => CourseDrawing, name: StepName, beside: Beside) => boolean
 
 const CLOSED: VariantsState = { status: 'closed' }
 
@@ -50,7 +50,7 @@ export function useVariantActions({ store, history, drawing, makeStep, say }: {
     const result = store.change(edit)
     if (!result.ok) { say({ kind: 'info', text: words.refused(result.reason) }); return null }
     const { name } = result.variant
-    if (result.variants !== before) makeStep((now) => now, { what, params: { name } }, { before, after: result.variants })
+    if (result.variants !== before) makeStep((now) => now, { what, params: { name } }, { variants: { before, after: result.variants } })
     void result.stored.then((isStored) => { if (isStored) say({ kind: 'saved', text: t(done, { name }), offer: 'undo' }) })
     return result.variant
   }, [store, makeStep, say, t, words])
@@ -61,7 +61,7 @@ export function useVariantActions({ store, history, drawing, makeStep, say }: {
     if (!store || !before || !variant) return null
     const after = withOpen(before, id), { name } = variant
     // The searches that were not finished when it was saved go on, and it belongs to the course that is there now.
-    const isShown = makeStep((now) => retrySearches({ ...variant.drawing, course: now.course }), { what, params: { name } }, { before, after })
+    const isShown = makeStep((now) => retrySearches({ ...variant.drawing, course: now.course }), { what, params: { name } }, { variants: { before, after } })
     if (!isShown) return null
     void store.restore(after)
     say({ kind: 'info', text: t(what === 'variantOpen' ? 'variant.opened' : 'variant.reverted', { name }), offer: 'undo' })

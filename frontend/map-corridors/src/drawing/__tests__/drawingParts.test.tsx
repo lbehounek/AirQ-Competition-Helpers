@@ -76,7 +76,7 @@ describe('the history', () => {
   })
   it('has a step also for a change of the variants alone, and gives them back with it', () => {
     const store = createDrawingStore(through([A, B, C])), variants = { before: { variants: [], open: null }, after: { variants: [], open: 'x' } }
-    expect(store.edit((drawing) => drawing, { what: 'variantNew', params: { name: 'A' } }, variants)).toBe(true)
+    expect(store.edit((drawing) => drawing, { what: 'variantNew', params: { name: 'A' } }, { variants })).toBe(true)
     const shown = store.get().present
     expect(store.undo()?.variants).toBe(variants)
     expect(store.get().present).toBe(shown)

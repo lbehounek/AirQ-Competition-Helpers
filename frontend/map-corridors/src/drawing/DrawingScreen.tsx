@@ -25,13 +25,15 @@ import { SHEET_MS, useSheet } from '../components/sheet/useSheet'
 import { useIsLow } from '../components/useIsLow'
 import { useMapStyle } from '../hooks/useMapStyle'
 import { useAirspaceChoice } from '../airspaceChoice/useAirspaceChoice'
+import { SheetInDrawing, SheetInList } from '../mapSheet/inDrawing'
+import { useSheetInDrawing } from '../mapSheet/useSheetInDrawing'
 import { AirspaceChoice, AirspaceIcon, areasAt, groupOf, inOrder, useAirspace, useAirspaceNotice } from './airspace'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
 import { CoursePanel, CourseSummary, type LegNote, type LegView, type Offer, type OffersView } from './CoursePanel'
 import { interpretDrawingKey, isInWindow, type DrawingKey } from './drawingKeys'
-import type { StepName, VariantsStep } from './drawingStore'
+import type { Beside, StepName } from './drawingStore'
 import { BESIDE, FINGER_BUTTONS, NARROW_PX, ROOM } from './layout'
 import type { LegEnds, LegNear } from './legSearcher'
 import { speedOf } from './legNumbers'
@@ -70,6 +72,7 @@ const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: poi
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
   initial, used = null, history, variants, onSaveToFile, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
+  sheet: openedSheet = null, onSheet, competitionName = null, folder = null,
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km, addedKm, count, moment } = texts
   const { store, worker, drawing, undo, redo } = useDrawing(initial, readData, onDraft, history)
@@ -115,7 +118,13 @@ export default function DrawingScreen({
   const [mapSide, isLow] = useIsLow(260)
   // What is open over the list needs room, whatever the list has.
   const map = useRef<CourseMapHandle>(null)
-  const sheet = useSheet({ isRaised: over !== null, onRoom: () => map.current?.fillRoom() })
+  /** The newest `edit`, for whoever makes steps from outside of it: the variants and the map sheet. */
+  const latestEdit = useRef<((change: (now: CourseDrawing) => CourseDrawing, name: StepName, say?: string, beside?: Beside) => boolean) | null>(null)
+  const makeStep: MakeStep = useCallback((change, name, beside) => latestEdit.current?.(change, name, undefined, beside) ?? false, [])
+  /** The map sheet of the competition. It is no part of the drawing or of a variant, but its steps are in the same history. */
+  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, makeStep, drawing, room, map, say: setSaid })
+  const isCovered = over !== null || paper.isOpen
+  const sheet = useSheet({ isRaised: isCovered, onRoom: () => map.current?.fillRoom() })
   const isFolded = isSheet && sheet.isFolded
   const panel = useRef<HTMLDivElement>(null)
   const airspaceButton = useRef<HTMLButtonElement>(null), variantsButton = useRef<HTMLButtonElement>(null)
@@ -130,12 +139,14 @@ export default function DrawingScreen({
   const selectedPoint = selected?.kind === 'point' && indexOf(selected.id) >= 0 ? selected.id : null
   const leg = drawing.legs[selectedLeg] as CourseDrawing['legs'][number] | undefined
 
+  /** Open one of them over the list, or none; the map sheet lies there as well. */
+  const openOver = (next: typeof over) => { paper.close(); setOver(next) }
   /** Select a row, or nothing. What was open over the list or the map belonged to what was done before. */
   const select = (next: Selected | null) => {
     setSelected(next)
     setAskedAt(null)
     // While two courses are compared, a point is moved to see what it changes.
-    if (next) setOver((now) => (now === 'compare' ? now : null))
+    if (next) { setOver((now) => (now === 'compare' ? now : null)); paper.close() }
   }
 
   /** Picked on the map: what can be done with it is in the list, so that comes up. */
@@ -253,15 +264,14 @@ export default function DrawingScreen({
 
   // ---- Edits
   /** One step of the user. What was said about the step before it is no longer true. */
-  const edit = (change: (now: CourseDrawing) => CourseDrawing, name: StepName, say?: string, variants?: VariantsStep): boolean => {
+  const edit = (change: (now: CourseDrawing) => CourseDrawing, name: StepName, say?: string, beside?: Beside): boolean => {
     setMessage(null)
     setNote(null)
     setToast(null)
-    const isChanged = store.edit(change, name, variants)
+    const isChanged = store.edit(change, name, beside)
     if (isChanged && say) setSaid(say)
     return isChanged
   }
-  const latestEdit = useRef(edit)
   useEffect(() => { latestEdit.current = edit })
   const addPoint = (at: LngLat) => {
     const id = newPointId(), last = drawing.points.at(-1)
@@ -330,11 +340,13 @@ export default function DrawingScreen({
 
   /** Say what has happened to the whole drawing, over the map and to a screen reader. */
   const sayOver = useCallback((message: ToastMessage) => { setToast(message); setSaid(message.text) }, [])
-  /** One step back or forth; the variants around it are stored as they were then. */
+  /** One step back or forth; the variants and the map sheet around it are stored as they were then. */
   const step = (direction: 'undo' | 'redo') => {
     const made = store[direction]()
     if (!made) return
-    if (made.variants) void variants?.restore(direction === 'undo' ? made.variants.before : made.variants.after)
+    const side = direction === 'undo' ? 'before' : 'after'
+    if (made.variants) void variants?.restore(made.variants[side])
+    if (made.sheet) paper.restore(made.sheet[side])
     setMessage(null)
     setNote(null)
     const name = { step: stepText(made.name, texts) }
@@ -342,7 +354,6 @@ export default function DrawingScreen({
   }
 
   // ---- Variants
-  const makeStep: MakeStep = useCallback((change, name, around) => latestEdit.current(change, name, undefined, around), [])
   const variant = useVariantActions({ store: variants, history: store, drawing, makeStep, say: sayOver })
   const { state: variantsState, all, on } = variant
   const words = useVariantTexts()
@@ -357,7 +368,7 @@ export default function DrawingScreen({
     setOver(null)
     opener.current?.focus()
   }
-  const showVariants = () => { setAskedAt(null); setOver('variants') }
+  const showVariants = () => { setAskedAt(null); openOver('variants') }
   /** What was being done with the drawing before belongs to that one. The map shows all of the new one. */
   const showDrawing = (shown: CourseVariant | null) => {
     if (!shown) return
@@ -371,7 +382,7 @@ export default function DrawingScreen({
   const compareWith = (id: string) => {
     setAskedAt(null)
     setComparedId(id)
-    setOver('compare')
+    openOver('compare')
     map.current?.show(all?.variants.find((one) => one.id === id)?.drawing.legs.flatMap(({ line }) => line) ?? [])
   }
   /** With which one to begin: the course in use, or any other, or what the one on screen was like when it was saved. */
@@ -412,6 +423,7 @@ export default function DrawingScreen({
   const escape = () => {
     if (askedAt) setAskedAt(null)
     else if (over) closeOver()
+    else if (paper.isOpen) paper.close()
     else if (change) dropSuggestion()
     else if (selected) select(null)
     else if (adding) setAddingTo(false)
@@ -569,6 +581,7 @@ export default function DrawingScreen({
           {suggestedOff > 0 && ` ${t('suggest.off', { points: count('off', suggestedOff) })}`}
         </Notice>
       )}
+      <SheetInList paper={paper} />
       {message && (
         // The next step takes the message away, so its button always takes back what it talks about.
         <Notice severity={message.severity} onClose={() => setMessage(null)} isActionLate={message.showsLeg} action={
@@ -637,7 +650,7 @@ export default function DrawingScreen({
           <Tool id={SUGGEST_BUTTON} icon={<AltRouteIcon />} label={t('bar.suggest')} title={t('bar.suggestHint')} disabled={!drawing.legs.length || suggesting !== null || busy !== null} onClick={() => void suggestCourse()} />
           <Tool
             ref={airspaceButton} icon={<AirspaceIcon airspace={airspace} />} label={t('bar.airspace')} isOn={isAirspaceOpen}
-            aria-haspopup="dialog" aria-expanded={isAirspaceOpen} onClick={() => setOver(isAirspaceOpen ? null : 'airspace')}
+            aria-haspopup="dialog" aria-expanded={isAirspaceOpen} onClick={() => openOver(isAirspaceOpen ? null : 'airspace')}
           />
           <Tool
             icon={<GavelIcon />} label={t('bar.rules')} detail={`: ${rulesName(drawing.rules, t)}`}
@@ -664,6 +677,7 @@ export default function DrawingScreen({
               onMove={move} onInsert={(leg, at) => insertInto(leg, at, false)}
               notices={airspaceNotice ? [airspaceNotice] : []} toast={!isToastOverList && toastNode}
               tools={onMapStyleChange && <MapStyleSelector mapStyle={styleId} setMapStyle={setStyleId} availableStyles={styles} />}
+              {...(onSheet && paper.onTheMap(() => { setOver(null); select(null) }))}
             />
           </Box>
           <Box inert={busy !== null} data-tour="draw-list" sx={{
@@ -683,13 +697,18 @@ export default function DrawingScreen({
                 <AirspaceChoice airspace={airspace} shown={groups} onChange={setGroups} onReload={() => void saveAndReload()} note={t('airspace.onlyMap')} onClose={closeOver} />
               </Paper>
             )}
+            {paper.isOpen && (
+              <Paper square elevation={0} sx={{ ...PANEL, zIndex: 2 }}>
+                <SheetInDrawing paper={paper} drawing={drawing} corridors={corridorConfig} styleId={styleId} competitionName={competitionName} folder={folder} />
+              </Paper>
+            )}
             {!isSheet && showsChip && <VariantStrip {...chip} onCompare={firstToCompare && (() => compareWith(firstToCompare.id))} />}
             {!isSheet && variantsOver}
             {/* On a phone the variants lie under the line of the sheet, so that it can still be pulled. */}
             <Box sx={{ position: 'relative', flex: isFolded ? '0 0 auto' : '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               {isSheet && variantsOver}
               {/* It stays under them, so that it is where it was when they are closed. */}
-              <Paper ref={panel} inert={over !== null} square elevation={0} sx={isSheet ? sheet.contentSx : PANEL}>
+              <Paper ref={panel} inert={isCovered} square elevation={0} sx={isSheet ? sheet.contentSx : PANEL}>
                 <CoursePanel
                   drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? (covered ? 'known' : 'noBorder') : airspace.failure ? 'missing' : 'loading'}
                   showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}

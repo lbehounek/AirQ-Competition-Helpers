@@ -187,6 +187,37 @@ test('another variant over a changed course asks first', async ({ page, context,
   await expect.poll(async () => (await stored(page, id))!.variants[0].drawing.points.length).toBe(before + 1)
 })
 
+// The sheet belongs to the competition, so a variant never moves it, but its steps are in the same history.
+test('the map sheet stays where it is when variants change, and undo knows it', async ({ page, context, baseURL }) => {
+  await prepare(context, baseURL!)
+  await openFile(page)
+  const panelOfSheet = page.getByTestId('map-sheet-panel'), label = page.getByTestId('map-sheet-label')
+  const bar = page.getByRole('toolbar')
+  /** Where the sheet lies, as the setter reads it in its panel, and its place on the map. */
+  const place = async () => { const { x, y } = (await label.boundingBox())!; return [Math.round(x), Math.round(y)] }
+  await page.getByTestId('map-sheet-tool').click()
+  await expect(button(bar, 'Zpět: položení listu mapy')).toBeEnabled()
+  await button(panelOfSheet, 'A3').click()
+  await expect(page.getByTestId('map-sheet-name')).toContainText('A3')
+  await page.keyboard.press('Control+z')
+  await expect(toast(page)).toContainText('Vráceno: změna listu mapy')
+  await expect(page.getByTestId('map-sheet-name')).toContainText('A4')
+
+  // The list of variants takes the place of the panel of the sheet.
+  await chip(page).click()
+  await expect(panel(page)).toBeVisible()
+  await expect(panelOfSheet).toHaveCount(0)
+  await button(page, 'Otevřít „A – po silnici“').click()
+  await expect(chip(page)).toHaveAccessibleName(/^A – po silnici: /)
+  await expect(label).toContainText('A4')
+  const before = await place()
+  await page.keyboard.press('Control+z')
+  await expect(toast(page)).toContainText('Vráceno: otevření')
+  expect(await place()).toEqual(before)
+  await page.keyboard.press('Control+z')
+  await expect(label).toHaveCount(0)
+})
+
 // At 1280 the names of the steps pushed the rules under "Použít trať" (2027-01-01).
 test('no tool of a wide bar lies over another one', async ({ page, context, baseURL }) => {
   await prepare(context, baseURL!)

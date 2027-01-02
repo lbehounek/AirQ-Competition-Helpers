@@ -5,6 +5,7 @@ import { usePlural } from '../hooks/usePlural';
 import type { UndoNews } from '../hooks/useUndoControl';
 import type { ApiPhotoSession } from '../types/api';
 import type { PlacedAll } from '../utils/placeFromTray';
+import { unlessClickedAway } from '../utils/closeMessage';
 
 /** Long enough to read it and reach the button. */
 const SHOWN_MS = 8000;
@@ -52,7 +53,7 @@ export function UndoMessage({ news, onUndo, onRedo, onClose, placedAll, mode, on
       key={`${what}-${step.id}`}
       open
       autoHideDuration={isDone ? SHOWN_MS : TAKEN_BACK_MS}
-      onClose={(_event, reason) => { if (reason !== 'clickaway') onClose(); }}
+      onClose={unlessClickedAway(onClose)}
     >
       <Alert
         severity={isDone ? 'success' : 'info'}
