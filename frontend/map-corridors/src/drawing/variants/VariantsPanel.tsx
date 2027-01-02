@@ -7,6 +7,7 @@ import DeleteSweepIcon from '@mui/icons-material/DeleteSweep'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import type { Airspace, CourseDrawing } from '@airq/shared-route-network'
 import { MAX_VARIANTS } from '@airq/shared-project-file/variants'
+import { useCompetitionKind } from '../../contexts/competitionKind'
 import type { VariantsState } from '../../hooks/useCourseVariants'
 import { isSameVariant, type VariantOnScreen } from '../../variants/onScreen'
 import { useTexts } from '../texts'
@@ -35,13 +36,13 @@ interface Props extends CardActions {
 
 /** All the variants of the course, or why they cannot be shown. */
 export function VariantsPanel({ state, drawing, on, used, areas, onSaveNew, onSaveUsed, onRetry, onStartOver, onClose, ...actions }: Props) {
-  const { t } = useTexts(), words = useVariantTexts()
+  const { t } = useTexts(), words = useVariantTexts(), kind = useCompetitionKind()
   const variants = state.status === 'ready' ? state.variants.variants : NONE
   const shown = useMemo(() => variants.map((variant) => {
     // The card of the one on screen speaks of the screen: that is what "Uložit změny" would save.
     const isOnScreen = variant.id === on?.variant.id
-    return { variant, isOnScreen, facts: factsOf(isOnScreen ? drawing : variant.drawing, areas), isUsed: used !== null && isSameVariant(variant.drawing, used) }
-  }), [variants, on, drawing, areas, used])
+    return { variant, isOnScreen, facts: factsOf(isOnScreen ? drawing : variant.drawing, areas, kind), isUsed: used !== null && isSameVariant(variant.drawing, used) }
+  }), [variants, on, drawing, areas, used, kind])
   const isFull = variants.length >= MAX_VARIANTS
   const isUsedUnsaved = state.status === 'ready' && used !== null && used.points.length > 0 && variants.length > 0 && !shown.some(({ isUsed }) => isUsed)
   const foot = state.status === 'ready' && (
@@ -76,7 +77,7 @@ export function VariantsPanel({ state, drawing, on, used, areas, onSaveNew, onSa
         {isUsedUnsaved && (
           <Box component="li" sx={{ p: 1, borderRadius: 1.5, border: '1px dashed', borderColor: 'grey.500' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5, fontSize: 13.5, color: 'text.primary', '& svg': { fontSize: 18 } }}><CheckIcon color="success" />{t('variant.usedUnsaved')}</Box>
-            <FactLine facts={factsOf(used, areas)} />
+            <FactLine facts={factsOf(used, areas, kind)} />
             <Button size="small" variant="outlined" startIcon={<BookmarkAddIcon />} disabled={isFull} onClick={onSaveUsed} sx={{ mt: 1 }}>{t('variant.saveUsed')}</Button>
           </Box>
         )}

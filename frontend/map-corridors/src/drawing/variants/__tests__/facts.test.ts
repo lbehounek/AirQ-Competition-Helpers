@@ -4,27 +4,40 @@ import { insertPoint, movePoint, removePoint, type Airspace, type CourseDrawing,
 import { through } from '../../__tests__/support/screen'
 import { A, airspaceOf, B, C, D } from '../../__tests__/support/smallNetwork'
 import { differingLegs, factsOf, onlyIn, otherPoints, shortName } from '../facts'
+import type { CompetitionKind } from '../../../contexts/competitionKind'
 import { photosOutside } from '../outsidePhotos'
 
 const ROUTE = through([A, B, C, D])
+const RALLY: CompetitionKind = { discipline: 'rally', ulClass: 'B' }
 const AREAS = airspaceOf('2027-01-01').areas as readonly Airspace[]
 
 describe('the numbers of a drawing', () => {
   it('counts the length, the legs and the areas, each area once', () => {
-    const facts = factsOf(ROUTE, AREAS)
+    const facts = factsOf(ROUTE, AREAS, RALLY)
     expect(facts).toMatchObject({ legs: 3, isWhole: true, hasRules: false, breaches: null })
     expect(facts.lengthM).toBeGreaterThan(20_000)
     expect(facts.areas!.map(({ name }) => name)).toEqual(['LKR99 TEST', 'DROP TEST'])
     // There and back through the same one.
-    expect(factsOf(through([A, B, A]), AREAS).areas).toHaveLength(2)
-    expect(factsOf(ROUTE, null).areas).toBeNull()
+    expect(factsOf(through([A, B, A]), AREAS, RALLY).areas).toHaveLength(2)
+    expect(factsOf(ROUTE, null, RALLY).areas).toBeNull()
   })
   it('checks the rules the drawing has, but not before every leg has a way', () => {
     const ruled = { ...ROUTE, rules: { kind: 'fai', discipline: 'rally' } } as CourseDrawing
-    expect(factsOf(ruled, null)).toMatchObject({ hasRules: true })
-    expect(factsOf(ruled, null).breaches).not.toBeNull()
+    expect(factsOf(ruled, null, RALLY)).toMatchObject({ hasRules: true })
+    expect(factsOf(ruled, null, RALLY).breaches).not.toBeNull()
     const searching = { ...ruled, legs: ruled.legs.map((leg, i) => (i ? leg : { ...leg, along: 'water', state: 'searching' })) } as CourseDrawing
-    expect(factsOf(searching, null)).toMatchObject({ isWhole: false, hasRules: true, breaches: null })
+    expect(factsOf(searching, null, RALLY)).toMatchObject({ isWhole: false, hasRules: true, breaches: null })
+  })
+  // 2027-01-02: the rules of LAA have no limits of the FAI kind, so a check by `limitsOf` alone found nothing.
+  it('checks the rules of LAA for the class, and two legs beside each other for both', () => {
+    const LAA = { kind: 'laa' } as const, ul = (ulClass: 'A' | 'B') => ({ discipline: 'ul', ulClass }) as const
+    /** 1.1 km to the north, which is short, and 11 km on. */
+    const short = { ...through([[15, 50], [15, 50.01], [15.05, 50.11]]), rules: LAA } as CourseDrawing
+    expect(factsOf(short, null, ul('B')).breaches).toMatchObject([{ rule: 'legMin', at: 0, limitM: 5000 }])
+    expect(factsOf(short, null, ul('A'))).toMatchObject({ hasRules: true, breaches: [] })
+    /** The last leg goes back over the first one. */
+    const twice = { ...through([[15, 50], [15, 50.1], [15.1, 50.1], [14.95, 50.05]]), rules: LAA } as CourseDrawing
+    for (const ulClass of ['A', 'B'] as const) expect(factsOf(twice, null, ul(ulClass)).breaches).toMatchObject([{ rule: 'flownTwice', legs: [0, 2] }])
   })
   it('names the areas only one of two goes through', () => {
     expect(onlyIn(AREAS, [])).toEqual(['LKR99 TEST', 'DROP TEST'])

@@ -1,4 +1,4 @@
-import { useId, type ReactElement, type ReactNode } from 'react'
+import { Fragment, useId, type ReactElement, type ReactNode } from 'react'
 import { Alert, Box, Button, ButtonBase, Chip, CircularProgress, FormControlLabel, Stack, Switch, Typography } from '@mui/material'
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import CloudOffIcon from '@mui/icons-material/CloudOff'
@@ -20,8 +20,10 @@ import TouchAppIcon from '@mui/icons-material/TouchApp'
 import UndoIcon from '@mui/icons-material/Undo'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import WrongLocationIcon from '@mui/icons-material/WrongLocation'
-import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Along, type Breach, type CourseDrawing, type LngLat, type OpenLeg } from '@airq/shared-route-network'
+import { applyProblems, pointNames, type Airspace, type ApplyProblem, type Along, type CourseDrawing, type FlownTwice, type LngLat, type OpenLeg } from '@airq/shared-route-network'
+import { useCompetitionKind } from '../contexts/competitionKind'
 import { LegAreas } from './airspace/LegAreas'
+import { placeOf, type CourseBreach } from './courseCheck'
 import { hinting } from './hinting'
 import type { LegNear } from './legSearcher'
 import { Line } from './Line'
@@ -33,7 +35,7 @@ import type { LineMove } from './ontoLine'
 import { SpeedField } from './SpeedField'
 import { useTexts } from './texts'
 import { shownKeys } from '../utils/saveKey'
-import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
+import { articleOf, className, OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
 /** A way to choose for a leg: one that was searched, or the track of the file. */
 export interface Offer { readonly along: Along; readonly points: readonly LngLat[]; readonly lengthM: number; readonly source?: string; readonly scenic?: boolean }
@@ -44,7 +46,7 @@ export interface LegView {
   areas: readonly Airspace[]
   /** A part of it is where there are no data about airspace, so `areas` do not say everything. */
   isOutside: boolean
-  breaches: readonly Breach[]
+  breaches: readonly CourseBreach[]
   /** What lies near its ends, for a leg without a way; undefined while nobody knows. */
   near?: LegNear
 }
@@ -79,12 +81,14 @@ interface Props {
   showsCorridors: boolean
   onShowCorridors: (isShown: boolean) => void
   /** Breaches of the course as a whole; null while it cannot be checked. */
-  courseBreaches: readonly Breach[] | null
+  courseBreaches: readonly CourseBreach[] | null
   /** Until the airspace is known, a leg without any must not look like a leg that crosses none. Without a border nobody knows which legs leave the country. */
   airspaceIs: 'known' | 'noBorder' | 'loading' | 'missing'
   /** Messages about the whole drawing, above the list. */
   messages: ReactNode
   onSelect: (kind: 'point' | 'leg', id: string) => void
+  /** Show the place where two legs come near each other. */
+  onShowTwice: (twice: FlownTwice) => void
   onMoveToCentre: (id: string) => void
   onDelete: (id: string) => void
   onChoose: (offer: Offer) => void
@@ -112,9 +116,9 @@ const REASON_ICON: Record<OpenLeg['state'], ReactElement> = {
  * keyboard and for screen readers, too.
  */
 export function CoursePanel(props: Props) {
-  const texts = useTexts(), { t } = texts
+  const texts = useTexts(), { t } = texts, { ulClass } = useCompetitionKind()
   const { drawing, adding, selected, legs, totalM, courseBreaches, messages, airspaceIs, speed, sheet } = props
-  const names = pointNames(drawing), problems = applyProblems(drawing)
+  const names = pointNames(drawing).map(texts.pointName), problems = applyProblems(drawing)
   const { rules } = drawing
   const isEmpty = drawing.points.length === 0
   if (sheet === 'folded') return <Box sx={{ px: 1.5, '&:not(:empty)': { pb: 0.5 } }}>{messages}</Box>
@@ -133,10 +137,10 @@ export function CoursePanel(props: Props) {
         </Stack>
       )}
       {rules && drawing.legs.length > 0 && (courseBreaches
-        ? <Breaches breaches={courseBreaches} />
+        ? <Breaches breaches={courseBreaches} names={names} onShowTwice={props.onShowTwice} />
         : <Line icon={<InfoOutlinedIcon />} color="text.secondary">{t('rules.unfinished')}</Line>)}
       {rules && courseBreaches?.length === 0 && drawing.legs.length > 0 && legs.every(({ breaches }) => !breaches.length) && (
-        <Line icon={<TaskAltIcon />} color="success.dark">{t('rules.kept', { name: rulesName(rules, t) })}</Line>
+        <Line icon={<TaskAltIcon />} color="success.dark">{rules.kind === 'laa' ? t('rules.keptLaa', { class: className(ulClass) }) : t('rules.kept', { name: rulesName(rules, t) })}</Line>
       )}
       {drawing.legs.length > 0 && airspaceIs === 'loading' && <Line icon={<CircularProgress size={18} />} color="text.secondary">{t('list.airspaceLoading')}</Line>}
       {drawing.legs.length > 0 && airspaceIs === 'missing' && <Line icon={<WarningAmberIcon />} color="warning.dark">{t('list.airspaceMissing')}</Line>}
@@ -156,7 +160,7 @@ export function CoursePanel(props: Props) {
           <Box component="li" key={id}>
             <PointRow {...props} id={id} name={names[i]} isSelected={selected?.kind === 'point' && selected.id === id} />
             {drawing.legs[i] && (
-              <LegRow {...props} index={i} id={id} from={names[i]} to={names[i + 1]} isSelected={selected?.kind === 'leg' && selected.id === id} />
+              <LegRow {...props} index={i} id={id} names={names} isSelected={selected?.kind === 'leg' && selected.id === id} />
             )}
           </Box>
         ))}
@@ -174,20 +178,20 @@ function OutsideLine({ legs }: Pick<Props, 'legs'>) {
 
 /** How long the course is and, with a speed, how long it takes. */
 function CourseTotal({ drawing, totalM, speed }: Pick<Props, 'drawing' | 'totalM' | 'speed'>) {
-  const { t, km, nm } = useTexts()
+  const { t, length } = useTexts(), { discipline } = useCompetitionKind()
   // The length of a leg still being searched is that of a straight line; its time would look like a real one.
   const isWhole = drawing.legs.every(({ state }) => state === 'done')
   return (
     <Stack component="span" direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, color: 'text.primary' }}>
-      <StraightenIcon fontSize="small" /><Typography component="span" sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { km: km(totalM), nm: nm(totalM) })}</Typography>
-      {speed !== null && isWhole && <Time value={clock(secondsFor(totalM, speed))} />}
+      <StraightenIcon fontSize="small" /><Typography component="span" sx={{ fontWeight: 700, color: 'inherit' }}>{t('list.total', { length: length(totalM) })}</Typography>
+      {speed !== null && isWhole && <Time value={clock(secondsFor(totalM, speed, discipline))} />}
     </Stack>
   )
 }
 
 /** The line of the sheet on a phone: what to do first, then how long the course is, and whether something is left to decide. */
 export function CourseSummary({ drawing, adding, totalM, speed, legs, isShort }: Pick<Props, 'drawing' | 'adding' | 'totalM' | 'speed' | 'legs'> & { /** Only the lengths: the variant stands beside them. */ isShort?: boolean }) {
-  const { t, km, nm } = useTexts()
+  const { t, length } = useTexts()
   if (!drawing.legs.length) {
     const next = !adding ? 'list.addingOff' : drawing.points.length ? 'list.nextPoint' : 'list.emptyTitle'
     return <Line icon={<TouchAppIcon color="primary" />} color="text.primary">{t(next)}</Line>
@@ -195,20 +199,32 @@ export function CourseSummary({ drawing, adding, totalM, speed, legs, isShort }:
   const open = drawing.legs.find(({ state }) => state !== 'done') as OpenLeg | undefined
   return (
     <Stack component="span" direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-      {isShort ? <Typography component="span" sx={{ fontSize: 14, fontWeight: 700, color: 'text.primary' }}>{km(totalM)} · {nm(totalM)}</Typography> : <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />}
+      {isShort ? <Typography component="span" sx={{ fontSize: 14, fontWeight: 700, color: 'text.primary' }}>{length(totalM)}</Typography> : <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />}
       {open && <Box component="span" title={t('open.title')} sx={{ display: 'flex', color: open.state === 'searching' ? 'text.secondary' : 'warning.dark' }}>{REASON_ICON[open.state]}</Box>}
       {legs.some(({ isOutside }) => isOutside) && <Box component="span" sx={{ display: 'flex', color: 'warning.dark' }}><PublicOffIcon fontSize="small" titleAccess={t('leg.airspaceAbroad')} /></Box>}
     </Stack>
   )
 }
 
-/** What breaks the rules somebody chose. In a box with the icon of the rules, or it would look like one more airspace. */
-function Breaches({ breaches }: { breaches: readonly Breach[] }) {
-  const texts = useTexts()
+/**
+ * What breaks the rules somebody chose. In a box with the icon of the rules, or it would look
+ * like one more airspace. The place in the rules stands small behind the sentence, and a
+ * breach that has a place on the map a button to it. `names` are those of the points.
+ */
+function Breaches({ breaches, names, onShowTwice }: { breaches: readonly CourseBreach[]; names: readonly string[]; onShowTwice: Props['onShowTwice'] }) {
+  const texts = useTexts(), { t } = texts
   if (!breaches.length) return null
   return (
     <Box data-testid="breaches" sx={{ my: 0.5, px: 0.75, py: 0.25, borderRadius: 1, border: 1, borderColor: 'warning.main', bgcolor: '#FFF7E8' }}>
-      {breaches.map((breach) => <Line key={breach.rule} icon={<GavelIcon />} color="warning.dark">{tell(breach, texts)}</Line>)}
+      {breaches.map((breach, i) => {
+        const text = tell(breach, names, texts), article = articleOf(breach, texts), twice = placeOf(breach)
+        return (
+          <Fragment key={`${breach.rule} ${i}`}>
+            <Line icon={<GavelIcon />} color="warning.dark">{text}{article && <Box component="span" sx={{ fontSize: 11.5, color: 'text.secondary', whiteSpace: 'nowrap' }}> {article}</Box>}</Line>
+            {twice && <Button size="small" color="inherit" startIcon={<PlaceIcon />} aria-label={`${t('breach.show')}: ${text}`} onClick={() => onShowTwice(twice)} sx={{ px: 1.25, minWidth: 0 }}>{t('breach.show')}</Button>}
+          </Fragment>
+        )
+      })}
     </Box>
   )
 }
@@ -237,7 +253,7 @@ function OpenBox({ drawing, legs, problems, onKeepStraight, onKeepAllStraight }:
       <Typography id={title} variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>{t('open.title')}</Typography>
       {problems.map((problem) => {
         if (problem.kind === 'tooFewPoints') return <Line key="points" icon={<AddLocationAltIcon />} color="text.primary">{t('open.missing', { count: problem.missing })}</Line>
-        const { leg, from, to, state } = problem
+        const { leg, state } = problem, from = texts.pointName(problem.from), to = texts.pointName(problem.to)
         return (
           <Stack key={leg} direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1, justifyContent: 'space-between' }}>
             <Line icon={REASON_ICON[state]} color="text.primary"><b>{t('leg.name', { from, to })}</b> {reasonOf(drawing.legs[leg] as OpenLeg, { from, to }, legs[leg].near, texts)}</Line>
@@ -281,9 +297,10 @@ function PointRow({ id, name, isSelected, onSelect, onMoveToCentre, onDelete, on
 }
 
 /** A leg: what it goes along, its length, what is wrong with it; selected also its ways. */
-function LegRow(props: Props & { index: number; id: string; from: string; to: string; isSelected: boolean }) {
-  const { speed, index, id, from, to, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
-  const texts = useTexts(), { t, km, nm } = texts
+function LegRow(props: Props & { index: number; id: string; /** Of all points of the course, as they are shown. */ names: readonly string[]; isSelected: boolean }) {
+  const { speed, index, id, names, isSelected, drawing, legs, note, offers, onSelect, onInsert, onScenic, onKeepStraight } = props
+  const texts = useTexts(), { t, lengths } = texts, { discipline } = useCompetitionKind()
+  const from = names[index], to = names[index + 1]
   const leg = drawing.legs[index], { lengthM, areas, isOutside, breaches, near } = legs[index], look = LOOK[leg.along]
   const isOpen = leg.state !== 'done', heading = headingOf(leg)
   return (
@@ -295,11 +312,11 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
           <Typography component="span" variant="caption" sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, color: 'text.secondary', '& svg': { fontSize: 15 } }}>
             {t(`along.${leg.along}`)}
             {heading !== null && <Fact icon={<ExploreIcon />}>{t('leg.heading', { degrees: String(heading).padStart(3, '0') })}</Fact>}
-            {speed !== null && !isOpen && <Time value={clock(secondsFor(lengthM, speed))} />}
+            {speed !== null && !isOpen && <Time value={clock(secondsFor(lengthM, speed, discipline))} />}
             {leg.scenic && <Fact icon={<LayersClearIcon />}>{t('leg.scenic')}</Fact>}
           </Typography>
         </Box>
-        <Typography component="span" variant="caption" sx={{ flexShrink: 0, textAlign: 'right', color: 'text.primary', whiteSpace: 'nowrap' }}>{km(lengthM)}<br />{nm(lengthM)}</Typography>
+        <Typography component="span" variant="caption" sx={{ flexShrink: 0, textAlign: 'right', color: 'text.primary', whiteSpace: 'nowrap' }}>{lengths(lengthM).map((length, i) => <Fragment key={length}>{i > 0 && <br />}{length}</Fragment>)}</Typography>
       </ButtonBase>
       <Box sx={{ px: 0.75 }}>
         {isOpen && <Line icon={REASON_ICON[leg.state]} color={leg.state === 'searching' ? 'text.secondary' : 'warning.dark'}>{reasonOf(leg, { from, to }, near, texts)}</Line>}
@@ -332,7 +349,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
             </Stack>
           </>
         )}
-        <Breaches breaches={breaches} />
+        <Breaches breaches={breaches} names={names} onShowTwice={props.onShowTwice} />
         <LegAreas areas={areas} isWhole={isSelected} />
         {isOutside && <Line icon={<PublicOffIcon />} color="warning.dark">{t('leg.airspaceAbroad')}</Line>}
       </Box>

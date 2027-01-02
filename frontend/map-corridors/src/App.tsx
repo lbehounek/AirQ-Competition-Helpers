@@ -887,6 +887,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
                 onSaveToFile={saveToFile}
                 photos={placedPhotos}
                 discipline={effectiveDiscipline}
+                ulClass={ulClass}
                 mapStyleId={mapStyleId}
                 onMapStyleChange={handleMapStyleChange}
                 reload={saveAndReload}

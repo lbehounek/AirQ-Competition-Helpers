@@ -15,5 +15,5 @@ export function Page({ storage, dir, onStore, ...props }: { storage: SafeReadSto
   const store = useCourseVariants({ storage, competitionDir: dir, closeIfDeleted: NEVER })
   // After the effects of the screen in it: told earlier, a key pressed at once would still meet the one that is loading.
   useEffect(() => { onStore(store) })
-  return <DrawingScreen initial={EMPTY_DRAWING} photos={[]} discipline="rally" corridorConfig={DISCIPLINE_CONFIGS.rally} readData={NETWORK.read} onDraft={() => {}} onApply={() => {}} onClose={() => {}} variants={store} {...props} />
+  return <DrawingScreen initial={EMPTY_DRAWING} photos={[]} discipline="rally" ulClass="B" corridorConfig={DISCIPLINE_CONFIGS.rally} readData={NETWORK.read} onDraft={() => {}} onApply={() => {}} onClose={() => {}} variants={store} {...props} />
 }

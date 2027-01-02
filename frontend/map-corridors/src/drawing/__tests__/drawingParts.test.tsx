@@ -167,7 +167,7 @@ describe('the dictionaries', () => {
 
 describe('the way in', () => {
   const open = (props = {}) => render(
-    <I18nProvider><DrawingMode initial={EMPTY_DRAWING} photos={[]} discipline="rally" corridorConfig={DISCIPLINE_CONFIGS.rally} onDraft={() => {}} onApply={() => {}} onClose={() => {}} readData={smallNetwork().read} {...props} /></I18nProvider>,
+    <I18nProvider><DrawingMode initial={EMPTY_DRAWING} photos={[]} discipline="rally" ulClass="B" corridorConfig={DISCIPLINE_CONFIGS.rally} onDraft={() => {}} onApply={() => {}} onClose={() => {}} readData={smallNetwork().read} {...props} /></I18nProvider>,
   )
 
   it('says that it is opening, then shows the drawing', async () => {

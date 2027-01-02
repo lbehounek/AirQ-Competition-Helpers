@@ -1,6 +1,7 @@
 // The tour of the screen where the course is drawn. The main tour (mapCorridorsTour.ts) is
 // about photos, and started from the drawing it pointed at tools that are not there (2026-12-31).
 
+import type { Discipline } from '@airq/shared-discipline'
 import type { ShellLocale } from '@airq/shared-shell/texts'
 import type { TourStart } from '@airq/shared-usage'
 import type { DriveStep } from 'driver.js'
@@ -22,10 +23,10 @@ export const buildDrawingTourSteps = (t: DrawingTexts['t']): DriveStep[] => STEP
   popover: { title: t(`tour.${key}.title` satisfies TextKey), description: t(`tour.${key}.body` satisfies TextKey), side, align },
 }))
 
-/** Start it now. `t` is the translator of the app, which has the words of the buttons. */
-export function startDrawingTour(t: (key: string) => string, locale: ShellLocale, start: TourStart = 'manual'): void {
+/** Start it now. `t` is the translator of the app, which has the words of the buttons; the discipline says what the points are called. */
+export function startDrawingTour(t: (key: string) => string, locale: ShellLocale, start: TourStart = 'manual', discipline?: Discipline): void {
   const isTouch = window.matchMedia?.('(pointer: coarse)').matches ?? false
   void loadDriver()
-    .then((driver) => runTour(driver, { tour: 'drawing', steps: buildDrawingTourSteps(textsFor(locale, isTouch).t), t, locale, start, popoverClass: 'airq-tour' }))
+    .then((driver) => runTour(driver, { tour: 'drawing', steps: buildDrawingTourSteps(textsFor(locale, isTouch, discipline).t), t, locale, start, popoverClass: 'airq-tour' }))
     .catch(onTourFailure)
 }

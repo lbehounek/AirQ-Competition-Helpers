@@ -79,7 +79,7 @@ interface Props extends ReturnType<typeof useEdgePanDrag> {
  * of its own, so that a moving mouse draws only this again and not the whole map.
  */
 export function MouseHints({ map, drawing, adding, insertAt, activeDrag, controller, onPickLeg, onInsert }: Props) {
-  const { t, km, nm } = useTexts()
+  const { t, length } = useTexts()
   const over = useMouseOver(map, activeDrag !== null)
   const from = drawing.points.at(-1)?.at, to = over?.at
   const start = from && map.project([from[0], from[1]])
@@ -107,7 +107,7 @@ export function MouseHints({ map, drawing, adding, insertAt, activeDrag, control
             ...(over.y > clientHeight - 50 ? { bottom: clientHeight - over.y + 12 } : { top: over.y + 14 }),
           }}
         >
-          {km(distanceM([from, to]))} · {nm(distanceM([from, to]))}
+          {length(distanceM([from, to]))}
         </Box>
       )}
       {over?.leg != null && plus && !isBesideOther && (

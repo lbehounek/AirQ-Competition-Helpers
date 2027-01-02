@@ -1,16 +1,19 @@
 // The numbers a builder writes down for the crews: the heading of a leg and its time.
-import { secondsAt, unitsOf } from '@airq/shared-discipline'
+import { secondsAt, unitsOf, type Discipline } from '@airq/shared-discipline'
 import type { CourseDrawing, LngLat } from '@airq/shared-route-network'
 
 type Leg = CourseDrawing['legs'][number]
 
-/** The speeds that make sense, in knots: from a slow ultralight to a fast touring plane. */
-export const SPEED_KT = unitsOf('rally').speedLimits
+/**
+ * Where the browser keeps the speed. Knots and km/h each have their own place: a bare number
+ * says nothing about its unit, and 70 kt read as 70 km/h would nearly double every time.
+ */
+export const speedKey = (discipline: Discipline): string => (unitsOf(discipline).speed === 'kt' ? 'airq.drawing.speedKt' : 'airq.drawing.speedKmh')
 
-/** A speed somebody typed or the browser remembered; null for none and for nonsense. */
-export function speedOf(typed: string | null): number | null {
-  const value = Number((typed ?? '').trim().replace(',', '.'))
-  return Number.isFinite(value) && value >= SPEED_KT.min && value <= SPEED_KT.max ? value : null
+/** A speed somebody typed or the browser remembered, in the unit of the discipline; null for none and for what makes no sense there. */
+export function speedOf(typed: string | null, discipline: Discipline): number | null {
+  const value = Number((typed ?? '').trim().replace(',', '.')), { min, max } = unitsOf(discipline).speedLimits
+  return Number.isFinite(value) && value >= min && value <= max ? value : null
 }
 
 /** How far north a latitude lies on the map, where a straight line keeps its direction. */
@@ -31,8 +34,8 @@ export function trueTrack([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number | 
 /** The heading of a leg that is flown straight, null for one that winds or has no way yet. */
 export const headingOf = ({ state, line }: Leg): number | null => (state === 'done' && line.length === 2 ? trueTrack(line[0], line[1]) : null)
 
-/** How long a way takes at a speed in knots, in whole seconds. */
-export const secondsFor = (metres: number, speedKt: number): number => secondsAt(metres, speedKt, 'NM')
+/** How long a way takes at a speed in the unit of the discipline, in whole seconds. */
+export const secondsFor = (metres: number, speed: number, discipline: Discipline): number => secondsAt(metres, speed, unitsOf(discipline).length)
 
 /** "8:24", and with hours "1:02:05". */
 export function clock(seconds: number): string {

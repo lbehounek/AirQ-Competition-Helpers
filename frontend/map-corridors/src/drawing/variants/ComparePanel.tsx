@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactElement, type ReactNode } from 'react'
 import { Box, Button, Stack } from '@mui/material'
 import BookmarksIcon from '@mui/icons-material/BookmarksOutlined'
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows'
@@ -10,11 +10,12 @@ import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'
 import RestoreIcon from '@mui/icons-material/Restore'
 import StraightenIcon from '@mui/icons-material/Straighten'
 import type { DisciplineConfig } from '@airq/shared-route-core'
-import type { Airspace, CourseDrawing } from '@airq/shared-route-network'
+import { pointNames, type Airspace, type CourseDrawing } from '@airq/shared-route-network'
+import { useCompetitionKind } from '../../contexts/competitionKind'
 import { readableName } from '../airspace/inactive'
 import type { PlacedPhoto } from '../courseFeatures'
 import { useTexts, type DrawingTexts } from '../texts'
-import { tell } from '../wording'
+import { articleOf, tell } from '../wording'
 import { differingLegs, factsOf, onlyIn, shortName, type Facts, type Span } from './facts'
 import { PanelFrame } from './PanelFrame'
 import { useOutsidePhotos } from './useOutsidePhotos'
@@ -49,18 +50,23 @@ const Row = ({ icon, title, sides }: { icon: ReactElement; title: string; sides:
   </tr>
 )
 
-const spansText = (spans: readonly Span[], { t }: DrawingTexts) => spans.map((span) => t('leg.name', { ...span })).join(', ')
+const spansText = (spans: readonly Span[], { t, pointName }: DrawingTexts) => spans.map(({ from, to }) => t('leg.name', { from: pointName(from), to: pointName(to) })).join(', ')
 
 /** What breaks the rules of one side, each kind of breach in words once. */
-function Rules({ facts, texts }: { facts: Facts; texts: DrawingTexts }) {
+function Rules({ facts, drawing, texts }: { facts: Facts; drawing: CourseDrawing; texts: DrawingTexts }) {
   const { t, count } = texts
   if (!facts.hasRules) return t('compare.off')
   if (!facts.breaches) return t('compare.unfinished')
   if (!facts.breaches.length) return <Box component="span" sx={{ color: 'success.dark' }}>{t('compare.kept')}</Box>
+  const names = pointNames(drawing).map(texts.pointName)
+  /** The sentences, each once, with its place in the rules. */
+  const said = [...new Map(facts.breaches.map((breach) => [tell(breach, names, texts), articleOf(breach, texts)]))]
   return (
     <Box component="span" sx={{ color: 'error.dark' }}>
       <b>{count('breaches', facts.breaches.length)}</b>
-      <Box component="span" sx={{ display: 'block', fontSize: 12 }}>{[...new Set(facts.breaches.map((breach) => tell(breach, texts)))].slice(0, SAID).join(' · ')}{facts.breaches.length > SAID && ' …'}</Box>
+      <Box component="span" sx={{ display: 'block', fontSize: 12 }}>{said.slice(0, SAID).map(([text, article], i) => (
+          <Fragment key={text}>{i > 0 && ' · '}{text}{article && <Box component="span" sx={{ fontSize: 10.5, color: 'text.secondary', whiteSpace: 'nowrap' }}> {article}</Box>}</Fragment>
+        ))}{facts.breaches.length > SAID && ' …'}</Box>
     </Box>
   )
 }
@@ -69,13 +75,13 @@ const SAID = 3
 
 /** The course on screen beside another variant: what is longer, other, against the rules, and where the photos stay outside. */
 export function ComparePanel({ drawing, name, other, isSaved, areas, photos, config, onOpen, onAnother, onClose }: Props) {
-  const texts = useTexts(), { t, km, nm, addedKm } = texts
+  const texts = useTexts(), { t, lengths, addedKm } = texts, kind = useCompetitionKind()
   const both = useMemo(() => [drawing, other.drawing] as const, [drawing, other.drawing])
-  const [mine, theirs] = useMemo(() => both.map((one) => factsOf(one, areas)), [both, areas])
+  const [mine, theirs] = useMemo(() => both.map((one) => factsOf(one, areas, kind)), [both, areas, kind])
   const [myLegs, theirLegs] = useMemo(() => [differingLegs(both[0], both[1]), differingLegs(both[1], both[0])], [both])
   const measured = useMemo(() => photos.filter(({ isMeasured }) => isMeasured), [photos])
   const outside = useOutsidePhotos(both, measured, config)
-  const differenceM = mine.lengthM - theirs.lengthM
+  const differenceM = mine.lengthM - theirs.lengthM, [myLength, ...inMiles] = lengths(mine.lengthM)
   const legs = (facts: Facts, spans: readonly Span[]) => <>{facts.legs}<Small>{spans.length ? t('compare.differs', { legs: spansText(spans, texts) }) : t('compare.sameLegs')}</Small></>
   const areasOf = (facts: Facts, than: Facts) => {
     if (!facts.areas || !than.areas) return t('compare.unknown')
@@ -118,11 +124,11 @@ export function ComparePanel({ drawing, name, other, isSaved, areas, photos, con
         </thead>
         <tbody>
           <Row icon={<StraightenIcon />} title={t('compare.length')} sides={[
-            <><b>{km(mine.lengthM)}</b> · {nm(mine.lengthM)}{Math.abs(differenceM) >= 50 && <Small>{addedKm(differenceM)}</Small>}</>,
-            <>{km(theirs.lengthM)} · {nm(theirs.lengthM)}</>,
+            <><b>{myLength}</b>{inMiles.map((length) => ` · ${length}`)}{Math.abs(differenceM) >= texts.leastM && <Small>{addedKm(differenceM)}</Small>}</>,
+            texts.length(theirs.lengthM),
           ]} />
           <Row icon={<FormatListNumberedIcon />} title={t('compare.legs')} sides={[legs(mine, myLegs), legs(theirs, theirLegs)]} />
-          <Row icon={<GavelIcon />} title={t('compare.rules')} sides={[<Rules facts={mine} texts={texts} />, <Rules facts={theirs} texts={texts} />]} />
+          <Row icon={<GavelIcon />} title={t('compare.rules')} sides={[<Rules facts={mine} drawing={drawing} texts={texts} />, <Rules facts={theirs} drawing={other.drawing} texts={texts} />]} />
           <Row icon={<FlightIcon />} title={t('compare.areas')} sides={[areasOf(mine, theirs), areasOf(theirs, mine)]} />
           <Row icon={<PhotoLibraryIcon />} title={t('compare.photos')} sides={[photosOf(0), photosOf(1)]} />
         </tbody>
