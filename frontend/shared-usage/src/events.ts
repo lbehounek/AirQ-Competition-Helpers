@@ -48,8 +48,8 @@ export interface UsageEvents {
 
   // --- start page --------------------------------------------------------
   language_changed: { language: 'cz' | 'en' };
-  app_opened: { app: 'photo_helper' | 'map_corridors'; discipline: 'rally' | 'precision' };
-  discipline_changed: { discipline: 'rally' | 'precision' };
+  app_opened: { app: 'photo_helper' | 'map_corridors'; discipline: DisciplineName };
+  discipline_changed: { discipline: DisciplineName };
   recovery_shown: { cause: 'damaged' | 'missing'; count: CountBucket };
   list_load_failed: None;
   competition_action_failed: { action: 'create' | 'select' | 'delete' | 'discipline' };
@@ -101,10 +101,14 @@ export interface UsageEvents {
   editor_start_retried: None;
 }
 
-/** Ground signs of the FAI rules, as Map Corridors stores them, in lower case. */
+/** The three disciplines, as `Discipline` of shared-discipline names them. */
+export type DisciplineName = 'rally' | 'precision' | 'ul';
+
+/** Ground signs of the FAI rules and of the LAA catalogue for ultralights, as Map Corridors stores them, in lower case. */
 export type GroundSign =
   | 'letter_a' | 'letter_c' | 'letter_e' | 'letter_f' | 'letter_g' | 'letter_i'
   | 'letter_k' | 'letter_l' | 'letter_o' | 'letter_p' | 'letter_r' | 'letter_s'
   | 'parallelogram' | 'pi' | 'crossed_legs' | 'triangle' | 'square_diagonal'
   | 'split_rect' | 'figure_8' | 'small_triangle' | 'three_bars'
-  | 'triangle_on_line' | 'perpendicular' | 'wang' | 'slanted_cross' | 'hook';
+  | 'triangle_on_line' | 'perpendicular' | 'wang' | 'slanted_cross' | 'hook'
+  | 'letter_m' | 'letter_n' | 'letter_v' | 'letter_z' | 'hash';

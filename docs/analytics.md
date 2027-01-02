@@ -50,7 +50,7 @@ happened.
 | Event | Data | Fired when | Question | Added |
 |---|---|---|---|---|
 | `language_changed` | `language`: `cz`, `en` | the language was switched | Is the default language right? | 2026-12-23 |
-| `app_opened` | `app`: `photo_helper`, `map_corridors`; `discipline`: `rally`, `precision` | an app was opened from its card | Which app and which discipline is used? | 2026-12-23 |
+| `app_opened` | `app`: `photo_helper`, `map_corridors`; `discipline`: `rally`, `precision`, `ul` | an app was opened from its card | Which app and which discipline is used? | 2026-12-23 |
 | `discipline_changed` | `discipline` | the discipline was switched | Is the default (rally) right? | 2026-12-23 |
 | `recovery_shown` | `cause`: `damaged`, `missing`; `count` | the list had to be rebuilt | Does storage get damaged in practice? | 2026-12-23 |
 | `list_load_failed` | none | the list could not be read | How often is the app unusable? | 2026-12-23 |
@@ -65,7 +65,7 @@ happened.
 | `route_refused` | `format`; `reason`: `read`, `app`, `damaged`, `no_track`, `build`, `storage` | a route file was refused | Why do imports fail? | 2026-12-23 |
 | `map_style_changed` | `style`: `esri_streets`, `esri_satellite`, `mapbox_streets`, `mapbox_satellite`, `mapy_basic`, `mapy_aerial` | the user chose another map | Which maps are worth keeping? | 2026-12-23 |
 | `marker_added` | `kind`: `photo`, `ground` | a point was placed by hand; once per visit | Is manual placing used? | 2026-12-23 |
-| `ground_sign_changed` | `sign`: `letter_a` … `hook` (FAI list) | a ground sign got its shape; once per visit | Which signs are used? | 2026-12-23 |
+| `ground_sign_changed` | `sign`: `letter_a` … `hook` (FAI list), and `letter_m`, `letter_n`, `letter_v`, `letter_z`, `hash` (ultralights) | a ground sign got its shape; once per visit | Which signs are used? | 2026-12-23 |
 | `map_photos_added` | `count`; `without_gps`: count | a photo import ended with new photos | How big are imports, and do photos carry GPS? | 2026-12-23 |
 | `map_photos_refused` | `count`; `reason`: `heic`, `corrupt`, `unsupported`, `storage`, `read` | photos of an import were refused, one event per reason | Is HEIC support worth building? | 2026-12-23 |
 | `map_photo_flagged` | `flag`: `track`, `turning`, `reject` | a photo got this category; for a photo without GPS, once it is really on the map; once per visit | Is sorting on the map used? | 2026-12-23 |

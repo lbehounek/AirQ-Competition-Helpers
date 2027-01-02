@@ -12,6 +12,7 @@ const TEXTS = {
     // The same words as on the start page (`discipline` in landing).
     precision: 'Přesné létání',
     rally: 'Rally',
+    ul: 'UL',
     newCompetition: 'Nová soutěž',
     needsCompetition: 'Nejdřív založte soutěž',
     saving: 'Ukládám…',
@@ -60,6 +61,7 @@ const TEXTS = {
     competition: 'Competition',
     precision: 'Precision flying',
     rally: 'Rally',
+    ul: 'UL',
     newCompetition: 'New competition',
     needsCompetition: 'Create a competition first',
     saving: 'Saving…',

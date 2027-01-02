@@ -303,7 +303,7 @@ describe('re-exports', () => {
     expect(ops.MAX_COMPETITIONS).toBe(10);
     expect(ops.COMPETITIONS_INDEX_FILE).toBe('competitions-index.json');
     expect(ops.DEFAULT_DISCIPLINE).toBe('rally');
-    expect(ops.VALID_DISCIPLINES).toEqual(['precision', 'rally']);
+    expect(ops.VALID_DISCIPLINES).toEqual(['precision', 'rally', 'ul']);
   });
 });
 
@@ -357,5 +357,26 @@ describe('renameCompetition', () => {
   it('refuses a blank name and an unknown competition', () => {
     expect(() => ops.renameCompetition(index, 'a', '   ')).toThrow(/empty/);
     expect(() => ops.renameCompetition(index, 'zz', 'X')).toThrow(/not found/);
+  });
+});
+
+// Class of ultralight competitions (LAA art. 1.2.2); one competition has one (owner, 2027-01-02).
+describe('the class of an ultralight competition', () => {
+  const made = (options) => ops.createMetadata({ name: 'UL', now: FIXED_NOW_ISO, id: 'comp-ul', ...options });
+
+  it('is stored with the discipline it belongs to and with no other', () => {
+    expect(made({ discipline: 'ul', ulClass: 'A' })).toMatchObject({ discipline: 'ul', ulClass: 'A' });
+    expect(made({ discipline: 'ul' })).not.toHaveProperty('ulClass');
+    expect(made({ discipline: 'rally', ulClass: 'A' })).not.toHaveProperty('ulClass');
+    expect(made({ discipline: 'ul', ulClass: 'C' })).not.toHaveProperty('ulClass');
+  });
+
+  it('can be changed later and stays when the discipline changes', () => {
+    const index = makeIndex([made({ discipline: 'ul', ulClass: 'B' }), makeMetadata()], null);
+    const changed = ops.setUlClass(index, 'comp-ul', 'A', { now: '2026-05-01T00:00:00.000Z' });
+    expect(changed.competitions.map((c) => [c.ulClass, c.lastModified])).toEqual([['A', '2026-05-01T00:00:00.000Z'], [undefined, FIXED_NOW_ISO]]);
+    const back = ops.setDiscipline(ops.setDiscipline(changed, 'comp-ul', 'rally'), 'comp-ul', 'ul');
+    expect(back.competitions[0]).toMatchObject({ discipline: 'ul', ulClass: 'A' });
+    expect(() => ops.setUlClass(index, 'comp-ul', 'C')).toThrow('invalid class');
   });
 });

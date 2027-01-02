@@ -27,7 +27,7 @@ import {
 
 describe('DISCIPLINES + Discipline type', () => {
   it('exports the canonical allowlist', () => {
-    expect(DISCIPLINES).toEqual(['precision', 'rally']);
+    expect(DISCIPLINES).toEqual(['precision', 'rally', 'ul']);
   });
 
   it('Discipline type is derived from DISCIPLINES (no drift possible)', () => {
@@ -41,6 +41,7 @@ describe('isDiscipline', () => {
   it('narrows to Discipline for valid values', () => {
     expect(isDiscipline('precision')).toBe(true);
     expect(isDiscipline('rally')).toBe(true);
+    expect(isDiscipline('ul')).toBe(true);
   });
 
   it('rejects everything else', () => {

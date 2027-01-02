@@ -2,17 +2,25 @@
  * Shared discipline + photo-labeling rules
  *
  * Single source of truth for:
- *  - The `Discipline` type (`'precision' | 'rally'`)
+ *  - The `Discipline` type (`'precision' | 'rally' | 'ul'`) and which ones are offered
  *  - URL `?discipline=` parsing (strict allowlist; logs invalid values)
  *  - The discipline → labeling-mode rule (precision → numbers, else letters)
  *  - The 20-element photo-label sets (letters A..T, numbers 1..20)
  *  - Label generation by index (bounds-checked, returns `PhotoLabel`)
+ *  - Units, names of points and other differences, in the files re-exported below
  *
  * Consumed by `@airq/photo-helper` and `@airq/map-corridors`. Both apps
  * previously implemented these rules separately; this package collapses
  * the duplication so a future change to e.g. precision labeling cannot
  * land in one app and not the other.
  */
+
+import { traitsOf } from './traits';
+
+export * from './pointNames';
+export * from './traits';
+export * from './ulClass';
+export * from './units';
 
 // ---------------------------------------------------------------------------
 // Discipline type + allowlist
@@ -21,11 +29,22 @@
 // `DISCIPLINES` is the single source of truth; the type is derived from it
 // so adding a new discipline is a one-line change that the compiler then
 // forces through every `switch (discipline)` site (see `getLabelingMode`).
-export const DISCIPLINES = ['precision', 'rally'] as const;
+// `ul` is ultralight flying by the rules of LAA ČR.
+export const DISCIPLINES = ['precision', 'rally', 'ul'] as const;
 
 export type Discipline = (typeof DISCIPLINES)[number];
 
 const DISCIPLINE_SET: ReadonlySet<string> = new Set<string>(DISCIPLINES);
+
+/**
+ * Whether the start page offers ultralight flying. The only switch: false until its screens
+ * exist (docs: the calculation, storage and files already know the discipline). Everything
+ * that lets a user choose a discipline or a sign of it has to ask `OFFERED_DISCIPLINES`.
+ */
+export const UL_OFFERED: boolean = false;
+
+/** The disciplines a user can choose, in the order they are shown. */
+export const OFFERED_DISCIPLINES: readonly Discipline[] = UL_OFFERED ? ['rally', 'precision', 'ul'] : ['rally', 'precision'];
 
 /**
  * Type guard for `unknown -> Discipline`. Exported so consumers
@@ -42,8 +61,8 @@ export function isDiscipline(value: unknown): value is Discipline {
 
 /**
  * Parse the `?discipline=` URL parameter emitted by the desktop launcher
- * (see `frontend/desktop/main.js`). Strict allowlist: only exact
- * `'precision'` or `'rally'` accepted.
+ * (see `frontend/desktop/main.js`). Strict allowlist: only the exact
+ * values of `DISCIPLINES` are accepted.
  *
  * Returns `null` when:
  *  - the param is absent
@@ -132,25 +151,15 @@ export const MAX_LABEL_INDEX = 19;
 export type LabelingMode = 'letters' | 'numbers';
 
 /**
- * The single rule. Precision flying competition rules require photos to
- * be labelled with NUMBERS (1, 2, 3...) — letters are not permitted.
- * Rally has no such constraint and keeps the historical letter default.
+ * The single rule, kept in `traits.ts`. The rules of precision flying and of LAA ČR
+ * (art. 2.8.7(g)(1)) want photos labelled with NUMBERS. Rally keeps the historical letters.
  *
- * Exhaustive switch with `never` check: adding a new `Discipline` will
- * fail compilation here, forcing the maintainer to make an explicit
- * choice instead of silently falling through to the rally default.
+ * Throws for a value that is no discipline: it comes from storage by a cast at worst, and
+ * the rally default would print the wrong labels without a word.
  */
 export function getLabelingMode(discipline: Discipline): LabelingMode {
-  switch (discipline) {
-    case 'precision':
-      return 'numbers';
-    case 'rally':
-      return 'letters';
-    default: {
-      const _exhaustive: never = discipline;
-      throw new Error(`[getLabelingMode] unhandled discipline: ${String(_exhaustive)}`);
-    }
-  }
+  if (!isDiscipline(discipline)) throw new Error(`[getLabelingMode] unhandled discipline: ${String(discipline)}`);
+  return traitsOf(discipline).labels;
 }
 
 /**
