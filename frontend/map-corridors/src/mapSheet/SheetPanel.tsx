@@ -2,6 +2,7 @@ import { useId, type ReactElement, type ReactNode } from 'react'
 import { Alert, Box, Button, CircularProgress, FormControlLabel, IconButton, Slider, Stack, Switch, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
+import ZoomInMapIcon from '@mui/icons-material/ZoomInMap'
 import CloseIcon from '@mui/icons-material/Close'
 import CropLandscapeIcon from '@mui/icons-material/CropLandscape'
 import CropPortraitIcon from '@mui/icons-material/CropPortrait'
@@ -43,6 +44,8 @@ interface Props {
   /** Put the sheet around the course; without it there is no course to put it around. */
   onFit?: () => void
   onCentre: () => void
+  /** Fit the view of the map to the sheet. */
+  onZoom: () => void
   onRemove: () => void
   /** Bring these places into view. */
   onShow: (places: readonly LngLat[]) => void
@@ -85,7 +88,7 @@ const ALERT = { py: 0, px: 1.25, alignItems: 'center', '& .MuiAlert-message': { 
  * band for the points; then what of the course does not lie well on it, and what can be done
  * with the sheet. It lies over the list of the course, never over the map it changes.
  */
-export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, onRemove, onShow, printing, onClose }: Props) {
+export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, onZoom, onRemove, onShow, printing, onClose }: Props) {
   const texts = useSheetTexts(), { t, whole } = texts
   const title = useId(), ids = { paper: useId(), orientation: useId(), scale: useId(), margin: useId() }
   const error = scaleError(sheet)
@@ -154,6 +157,7 @@ export function SheetPanel({ sheet, findings, note, onChange, onFit, onCentre, o
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
           {onFit && <Button size="small" variant="outlined" startIcon={<FitScreenIcon />} onClick={onFit}>{t('fit')}</Button>}
           <Button size="small" variant="outlined" startIcon={<CenterFocusStrongIcon />} onClick={onCentre}>{t('centre')}</Button>
+          <Button size="small" variant="outlined" startIcon={<ZoomInMapIcon />} onClick={onZoom}>{t('zoom')}</Button>
         </Stack>
 
         {printing && (

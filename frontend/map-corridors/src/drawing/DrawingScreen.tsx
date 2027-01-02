@@ -72,7 +72,7 @@ const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: poi
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
 export default function DrawingScreen({
   initial, used = null, history, variants, onSaveToFile, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
-  sheet: openedSheet = null, onSheet, competitionName = null, folder = null,
+  sheet: openedSheet = null, onSheet, isSheetAsked = false, competitionName = null, folder = null,
 }: DrawingModeProps) {
   const texts = useTexts(), { t, km, addedKm, count, moment } = texts
   const { store, worker, drawing, undo, redo } = useDrawing(initial, readData, onDraft, history)
@@ -122,7 +122,7 @@ export default function DrawingScreen({
   const latestEdit = useRef<((change: (now: CourseDrawing) => CourseDrawing, name: StepName, say?: string, beside?: Beside) => boolean) | null>(null)
   const makeStep: MakeStep = useCallback((change, name, beside) => latestEdit.current?.(change, name, undefined, beside) ?? false, [])
   /** The map sheet of the competition. It is no part of the drawing or of a variant, but its steps are in the same history. */
-  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, makeStep, drawing, room, map, say: setSaid })
+  const paper = useSheetInDrawing({ initial: openedSheet, onSave: onSheet, makeStep, drawing, room, map, say: setSaid, isOpenAtStart: isSheetAsked && !!onSheet })
   const isCovered = over !== null || paper.isOpen
   const sheet = useSheet({ isRaised: isCovered, onRoom: () => map.current?.fillRoom() })
   const isFolded = isSheet && sheet.isFolded

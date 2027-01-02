@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { LineString, Polygon } from 'geojson'
-import { sheetFeatures } from '../features'
+import { sheetFeatures, sheetFrame } from '../features'
 import { distanceToRing } from '../useEdgeGrab'
 import { SLANY_SHEET } from './support/slany'
 
 describe('what the map draws of a sheet', () => {
+  it('gives the photo map the edge alone, under a name the print of the course does not take', () => {
+    const frame = sheetFrame(SLANY_SHEET)
+    expect(frame.type).toBe('line')
+    expect(frame.data.features.map(({ properties }) => properties!.kind)).toEqual(['edge'])
+    // utils/mapCapture prints 'uploaded-geojson' and 'exact-points' only (MapProviderView.tsx).
+    expect(['uploaded-geojson', 'exact-points']).not.toContain(frame.id)
+  })
+
   it('is nothing without a sheet', () => expect(sheetFeatures(null).features).toEqual([]))
 
   it('is everything around the sheet, its edge and the band', () => {

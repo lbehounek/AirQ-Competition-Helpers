@@ -94,18 +94,25 @@ export function outline(sheet: MapSheet, insetM = 0, parts = 8): LngLat[] {
  */
 export const inView = (sheet: MapSheet): LngLat[] => [...outline(sheet), fromPage(sheet)(BORDER_MM, BORDER_MM - mapMm(sheet).height / 10)]
 
-/** The north-west corner of the printed map, where the sheet is held. */
-export const cornerOf = (sheet: MapSheet): LngLat => fromPage(sheet)(BORDER_MM, BORDER_MM)
+/**
+ * Whether the handle of a sheet stands below it: when there is no room for it above the
+ * upper edge, which is `top` pixels from the top of the map, and there is room under the
+ * lower one, `bottom` pixels from it. Never inside the frame, where it would cover the map.
+ */
+export const isHandleBelow = (top: number, bottom: number, mapHeight: number, room = 96): boolean => top < room && bottom < mapHeight - room / 2
+
+/** The corner of the printed map the sheet is held by: the north-west one, or the south-west one when its handle stands below. */
+export const cornerOf = (sheet: MapSheet, isLower = false): LngLat => fromPage(sheet)(BORDER_MM, isLower ? pageMm(sheet).height - BORDER_MM : BORDER_MM)
 
 /**
- * The sheet put so that the north-west corner of its map is at `corner`. The projection of a
+ * The sheet put so that the corner of its map it is held by is at `corner`. The projection of a
  * sheet goes by its middle, so the middle is found in steps: moved by what the corner still
  * misses. A sheet moves almost without turning, and the third step is below the stored digit.
  */
-export function heldAt(sheet: MapSheet, corner: LngLat): MapSheet {
+export function heldAt(sheet: MapSheet, corner: LngLat, isLower = false): MapSheet {
   let held = sheet
   for (let step = 0; step < 4; step++) {
-    const [lng, lat] = cornerOf(held)
+    const [lng, lat] = cornerOf(held, isLower)
     held = { ...held, lng: held.lng + corner[0] - lng, lat: held.lat + corner[1] - lat }
   }
   return centredAt(sheet, [held.lng, held.lat])

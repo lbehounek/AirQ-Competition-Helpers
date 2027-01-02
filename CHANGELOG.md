@@ -21,9 +21,12 @@ new desktop release.
   whose page is exactly the paper with the map at true scale (1 km is 5 mm at 1 : 200 000), a
   scale bar in km and NM and the credits; print it at 100 %. The map has 5 mm of white around it,
   so no printer cuts it. **Print Map** on the photo map offers the same sheet with the photos and
-  ground markers. The sheet is saved with the competition and in its file; older versions of the
-  app open such a file and leave the sheet out. Undo takes back steps with the sheet too, in
-  the order they were made, and opening another variant of the course does not move it.
+  ground markers, its frame is drawn on the photo map, and **More → Map sheet** opens it from
+  there. The sheet stands upright, with north up in the middle of the page, and the names of the
+  points are printed on white plates beside them. The sheet is saved with the competition and in
+  its file; older versions of the app open such a file and leave the sheet out. Undo takes back
+  steps with the sheet too, in the order they were made, and opening another variant of the
+  course does not move it.
 
 ### Changed
 - **A leg goes along a road, farm track, railway, river or power line only when both its points

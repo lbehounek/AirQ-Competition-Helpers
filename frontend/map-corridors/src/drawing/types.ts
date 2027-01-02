@@ -51,6 +51,8 @@ export interface DrawingModeProps {
    * closed without being used. Without it the drawing has no tool for the sheet.
    */
   onSheet?: (sheet: MapSheet | null) => unknown
+  /** Open the panel of the sheet at once: the drawing was opened for it from the photo map. */
+  isSheetAsked?: boolean
   /** What the printed sheet is named after. */
   competitionName?: string | null
   /** Where the course was loaded from; the save dialog of the Windows app opens there. */

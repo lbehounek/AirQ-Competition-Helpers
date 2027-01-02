@@ -20,6 +20,8 @@ interface Options {
   room: RefObject<HTMLElement | null>
   map: RefObject<CourseMapHandle | null>
   say: (text: string) => void
+  /** Open the panel at once: the drawing was opened for the sheet. */
+  isOpenAtStart?: boolean
 }
 
 /** The map sheet for the screen of the drawing, with what its map has to draw of it. */
@@ -27,7 +29,8 @@ export function useSheetInDrawing({ room, map, ...rest }: Options) {
   const paper = useMapSheet({
     ...rest,
     view: () => ({ centre: map.current?.centre() ?? null, isTall: (room.current?.clientHeight ?? 0) > (room.current?.clientWidth ?? 1) }),
-    show: (places) => map.current?.show(places),
+    // Who asked for less motion gets the new view at once.
+    show: (places, always = false) => map.current?.show(places, { always, duration: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400 }),
   })
   return {
     ...paper,
