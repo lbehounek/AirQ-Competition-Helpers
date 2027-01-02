@@ -195,3 +195,13 @@ it('a leg the user decided about is still his after a save and a load', () => {
   old.legs[0].chosen = 'yes';
   expect(readDrawing(old, 'drawing').drawing!.legs).toHaveLength(drawing.legs.length);
 });
+
+// 2027-01-02: the map guessed which variant a drawing belongs to, and wrote it over another one.
+it('the variant a drawing belongs to survives a save and a load, and nonsense there costs only the label', () => {
+  for (const notes of [newNotes(true), newNotes(false)]) {
+    expect(courseDrawing.read(stored({ ...draft(), variant: 'v-12ab' }), 'd', notes)).toEqual({ ...draft(), variant: 'v-12ab' });
+    for (const variant of [null, 7, '', 'two words', '<b>', 'x'.repeat(65)]) {
+      expect(courseDrawing.read({ ...draft(), variant }, 'd', notes)).toEqual(draft());
+    }
+  }
+});

@@ -293,7 +293,9 @@ export function withVariants(id = 'comp-1770000000000-varianty'): StoredCompetit
   const competition = drawn(id);
   const { drawing: used, drawingDraft: draft } = competition.map as { drawing: CourseDrawing; drawingDraft: CourseDrawing };
   const variants = [used, draft].map((made, i) => ({ ...VARIANTS[i], drawing: { ...made, course: null } }));
-  return { ...competition, routes: { 'variants.json': { version: 1, open: VARIANTS[1].id, variants } } };
+  // Each drawing says which variant it was made of.
+  const map = { ...competition.map!, drawing: { ...used, variant: VARIANTS[0].id }, drawingDraft: { ...draft, variant: VARIANTS[1].id } };
+  return { ...competition, map, routes: { 'variants.json': { version: 1, open: VARIANTS[1].id, variants } } };
 }
 
 /** Put competitions into the storage the way the apps do, the last one open. */

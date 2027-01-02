@@ -9,7 +9,7 @@
  * result has to say so: a variant that is gone without a word is lost work.
  */
 import type { CourseDrawing } from '../../shared-route-network/src/index.ts';
-import { courseDrawing } from './drawing';
+import { courseDrawing, VARIANT_ID } from './drawing';
 import { cut, uniqueName } from './names';
 import {
   ShapeError, UnknownValueError, isObject, leaf, newNotes, textMatching, type ReadNotes, type Shape,
@@ -22,7 +22,7 @@ export interface CourseVariant {
   readonly name: string;
   /** When the content was last saved, as ISO; null when the file does not say. */
   readonly savedAt: string | null;
-  /** `course` is always null: a variant belongs to no course until it is opened beside one. */
+  /** `course` is always null: a variant belongs to no course until it is opened beside one. `variant` is missing. */
   readonly drawing: CourseDrawing;
 }
 
@@ -30,7 +30,10 @@ export interface CourseVariant {
 export interface CourseVariants {
   /** In the order the list shows them. */
   readonly variants: readonly CourseVariant[];
-  /** The variant the screen was last saved to or opened from. Only a label; null for none. */
+  /**
+   * The variant that was last saved or opened; null for none. It does not say what the drawing on
+   * screen is, that is in the drawing itself (`variant`). Only of two equal ones it is the one meant.
+   */
   readonly open: string | null;
 }
 
@@ -92,7 +95,7 @@ const bytesOf = (variant: CourseVariant): number => new TextEncoder().encode(JSO
  */
 export const variantsBytes = ({ variants }: CourseVariants): number => variants.reduce((sum, variant) => sum + bytesOf(variant), 0);
 
-const idShape = textMatching(/^[\w-]{1,64}$/, 'an id');
+const idShape = textMatching(VARIANT_ID, 'an id');
 const timeShape = leaf('a time', (value): value is string =>
   typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value)));
 
@@ -144,8 +147,9 @@ export function readVariants(value: unknown, path: string, notes: ReadNotes): { 
     }
     let drawing: CourseDrawing;
     try {
-      // `null` is only what a variant always has there.
-      drawing = { ...courseDrawing.read(isObject(raw) ? raw.drawing : undefined, `${at}.drawing`, notes), course: null };
+      // Both are only what a variant always has there: it belongs to no course and is itself no copy of one.
+      const { variant: _of, ...read } = courseDrawing.read(isObject(raw) ? raw.drawing : undefined, `${at}.drawing`, notes);
+      drawing = { ...read, course: null };
     } catch (error) {
       if (!(error instanceof ShapeError) || (error instanceof UnknownValueError && !notes.tolerant)) throw error;
       drop(raw, error.path);

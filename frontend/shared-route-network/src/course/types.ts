@@ -65,6 +65,13 @@ export interface CourseDrawing {
   readonly rules: ChosenRules | null
   /** The version of the map data its ways were last found in. */
   readonly dataVersion: string | null
+  /**
+   * The id of the saved variant this drawing was made of or last saved into. It goes with the
+   * drawing through every edit, into the draft and into the course in use, so "Uložit" never has
+   * to guess where the drawing belongs. Missing when nobody knows: a drawing of an older version,
+   * or a course that was never saved as a variant. A saved variant itself has none.
+   */
+  readonly variant?: string
 }
 
 /** A drawing that can become a course; made only by `settled` (ready.ts). */

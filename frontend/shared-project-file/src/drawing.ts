@@ -43,6 +43,8 @@ import {
 
 /** Points of one course. Real ones have about twenty; each one is drawn as a handle on the map. */
 export const MAX_POINTS = 1000;
+/** What the id of a saved variant looks like. */
+export const VARIANT_ID = /^[\w-]{1,64}$/;
 /** Places of all legs together. The track of a whole flight recorded every second has 20,000. */
 export const MAX_PLACES = 500_000;
 
@@ -106,6 +108,15 @@ const rules: Shape<TypeOf<typeof rulesFields>> = {
   fields: rulesFields.fields,
 };
 
+/**
+ * An id as the variants have them (`variants.ts`). Nonsense is none, in a file from outside as
+ * well: it is only a label, and without it "Uložit" asks for a name.
+ */
+const variantId: Shape<string | undefined> = {
+  read: (value) => (typeof value === 'string' && VARIANT_ID.test(value) ? value : undefined),
+  fields: (path) => [{ path }],
+};
+
 /** Every field of a drawing by itself. What has to fit together is in `misfitOf`. */
 const drawingFields = record({
   version,
@@ -124,6 +135,8 @@ const drawingFields = record({
   // These two say nothing about the course, so nonsense in our own storage only resets them.
   rules: repaired(orElse(nullable(rules), () => null), () => null),
   dataVersion: repaired(orElse(nullable(text), () => null), () => null),
+  /** Which saved variant the drawing belongs to. An app that does not know the field drops it, and with it the claim. */
+  variant: optional(variantId),
 });
 type DrawingFields = TypeOf<typeof drawingFields>;
 type LegFields = DrawingFields['legs'][number];
