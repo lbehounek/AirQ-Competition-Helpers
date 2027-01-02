@@ -3,11 +3,13 @@ import { AddPhotoAlternateOutlined, Edit, FactCheckOutlined, GridOn, PhotoLibrar
 import type { ReactNode } from 'react';
 import { useI18n } from '../contexts/I18nContext';
 import { usePlural } from '../hooks/usePlural';
-import { isOnlyToCorrect, trayOf, type PdfCheckPart } from '../utils/checkBeforePdf';
+import { usePointWords } from '../hooks/usePointWords';
+import { isOnlyToCorrect, placeholdersIn, trayOf, type PdfCheckPart, type PrintedPhoto } from '../utils/checkBeforePdf';
 import type { LabelProblems, SheetPlace } from '../utils/findLabelProblems';
 import type { WaitingTrackPhotos } from '../utils/findWaitingTrackPhotos';
 import type { WaitingTurningPhotos } from '../utils/findWaitingTurningPhotos';
 import { LISTED_FILES } from '../utils/shortFileList';
+import { shownTitle } from '../utils/shownTitles';
 
 type SheetName = (setKey: SheetPlace['setKey']) => string;
 
@@ -58,8 +60,9 @@ function Items({ items }: { items: readonly string[] }) {
  * although the map does not mark them so (LPH-25, 2026-12-29). The last photo is always
  * printed as FP, whichever it is, so nothing on the sheet would look wrong.
  */
-function TurningFindings({ waiting, unmarked, icon }: { waiting: WaitingTurningPhotos; unmarked: readonly string[]; icon: ReactNode }) {
+function TurningFindings({ waiting, unmarked, icon }: { waiting: WaitingTurningPhotos; unmarked: readonly PrintedPhoto[]; icon: ReactNode }) {
   const { t } = useI18n();
+  const { shown, names } = usePointWords();
   const { ids, onTrackSheets, removed, unreadable } = waiting;
   const someMissing = ids.length + onTrackSheets.length + removed.length + unreadable.length > 0;
   return (
@@ -75,13 +78,13 @@ function TurningFindings({ waiting, unmarked, icon }: { waiting: WaitingTurningP
               <Items items={unreadable.map(p => p.filename)} />
             </>
           )}
-          <Note>{t('turningWaiting.consequence')}</Note>
+          <Note>{t('turningWaiting.consequence', names)}</Note>
         </Finding>
       )}
       {unmarked.length > 0 && (
         <Finding icon={icon} title={t('turningWaiting.titleUnmarked')}>
           <Note>{t('turningWaiting.unmarked')}</Note>
-          <Items items={unmarked} />
+          <Items items={unmarked.map(({ photo, label }) => `${shown(label)}: ${photo.filename}`)} />
           <Note>{t('turningWaiting.unmarkedHint')}</Note>
         </Finding>
       )}
@@ -108,10 +111,11 @@ function TrackFinding({ waiting, icon }: { waiting: WaitingTrackPhotos; icon: Re
 /** Labels that would not match the answer sheet, or the names of the turning points. */
 function LabelFinding({ problems, sheetName, icon }: { problems: LabelProblems; sheetName: SheetName; icon: ReactNode }) {
   const { t } = useI18n();
+  const { shown } = usePointWords();
   /** One photo as the user can find it, and what is printed on it. */
   const place = ({ setKey, position, filename, label, named }: SheetPlace) =>
     t(named ? 'labelCheck.placeOfPoint' : label ? 'labelCheck.place' : 'labelCheck.placeUnlabelled', {
-      sheet: sheetName(setKey), position, name: filename, label, named: named ?? '',
+      sheet: sheetName(setKey), position, name: filename, label: shown(label), named: shown(named ?? ''),
     });
   const groups: Array<[title: string, places: readonly SheetPlace[]]> = [
     [t('labelCheck.otherPoint'), problems.otherPoint],
@@ -141,10 +145,12 @@ function KindFindings({ part: { kind, check, unmarked }, withHeading, sheetNameO
 }) {
   const { t } = useI18n();
   const plural = usePlural();
+  const { names } = usePointWords();
   const warning = <WarningAmber color="warning" />;
   const sheetName: SheetName = setKey => sheetNameOf(setKey, kind);
   const { turning, track, labels, freeCells, titles } = check;
   if (!turning && !track && !labels && !freeCells && titles.length === 0) return null;
+  const printedTitles = titles.map(({ setKey, title }) => ({ setKey, title: shownTitle(title, names) }));
   return (
     <Stack spacing={2.5} data-testid={`pdf-check-${kind}`}>
       {withHeading && (
@@ -163,8 +169,8 @@ function KindFindings({ part: { kind, check, unmarked }, withHeading, sheetNameO
         />
       )}
       {titles.length > 0 && (
-        <Finding icon={<Title color="action" />} title={t('pdfCheck.titles')}>
-          <Items items={titles.map(({ setKey, title }) => t('pdfCheck.titleOf', { sheet: sheetName(setKey), title }))} />
+        <Finding icon={<Title color="action" />} title={t('pdfCheck.titles', { placeholder: placeholdersIn(printedTitles.map(({ title }) => title)) })}>
+          <Items items={printedTitles.map(({ setKey, title }) => t('pdfCheck.titleOf', { sheet: sheetName(setKey), title }))} />
         </Finding>
       )}
     </Stack>

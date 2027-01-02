@@ -12,6 +12,13 @@ export interface FreeCells {
   count: number;
 }
 
+/** A photo on a sheet as the user can find it: the label tells which cell it is. */
+export interface PrintedPhoto {
+  photo: ApiPhoto;
+  /** As computed, see `PointWords.shown`; may be `''`. */
+  label: string;
+}
+
 /** A title that still has the placeholder in it. */
 export interface UnfinishedTitle {
   setKey: 'set1' | 'set2';
@@ -40,6 +47,12 @@ export interface PdfCheck {
 
 /** What stands in a new competition for the point where the route is split. */
 const TITLE_PLACEHOLDER = /\bTPX\b/i;
+/** The same where turning points are also called OB. */
+const LAA_TITLE_PLACEHOLDER = /\b(?:TPX|OBX)\b/i;
+
+/** What to fill in in these titles, each of it once: `TPX`, in ultralights `OBX` or both. */
+export const placeholdersIn = (titles: readonly string[]): string =>
+  [...new Set(titles.flatMap(title => LAA_TITLE_PLACEHOLDER.exec(title)?.[0].toUpperCase() ?? []))].join(', ');
 
 /** Ids of all photos the part about turning points is about. */
 const questionedTurning = ({ ids, onTrackSheets, removed, unreadable, unmarked }: WaitingTurningPhotos): string[] =>
@@ -68,12 +81,23 @@ function findFreeCells(session: ApiPhotoSession, isPrecision: boolean): FreeCell
   return splitByHand && count > 0 ? { count } : null;
 }
 
-/** The whole check of `session` as it would be printed now; `input` is what its labels come from. */
-export function checkBeforePdf(session: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput): PdfCheck {
+/** The photos on the printed sheets of `session` with their labels, sheet 1 first. */
+function printedPhotos({ sets }: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput): PrintedPhoto[] {
+  const labels = computeSheetLabels(input);
+  return (isPrecision ? ['set1'] as const : ['set1', 'set2'] as const).flatMap(setKey =>
+    sets[setKey].photos.map((photo, i) => ({ photo, label: labels[setKey][i] ?? '' })));
+}
+
+/**
+ * The whole check of `session` as it would be printed now; `input` is what its labels come
+ * from. `laaRules` adds the placeholder that only the rules of LAA ČR know.
+ */
+export function checkBeforePdf(session: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput, laaRules = false): PdfCheck {
   const turningPoints = session.mode === 'turningpoint';
   const turning = turningPoints ? findWaitingTurningPhotos(session, isPrecision) : null;
   const track = turningPoints ? null : findWaitingTrackPhotos(session, isPrecision);
   const turningIds = turning ? questionedTurning(turning) : [];
+  const placeholder = laaRules ? LAA_TITLE_PLACEHOLDER : TITLE_PLACEHOLDER;
   const trackIds = track ? allWaitingTrack(track).map(p => p.id) : [];
   return {
     turning: turningIds.length > 0 ? turning : null,
@@ -83,7 +107,7 @@ export function checkBeforePdf(session: ApiPhotoSession, isPrecision: boolean, i
     freeCells: findFreeCells(session, isPrecision),
     // An empty sheet is not printed, and precision has no second one.
     titles: (isPrecision ? ['set1'] as const : ['set1', 'set2'] as const)
-      .filter(key => session.sets[key].photos.length > 0 && TITLE_PLACEHOLDER.test(session.sets[key].title))
+      .filter(key => session.sets[key].photos.length > 0 && placeholder.test(session.sets[key].title))
       .map(setKey => ({ setKey, title: session.sets[setKey].title })),
   };
 }
@@ -119,22 +143,20 @@ export interface PdfCheckPart {
   kind: ApiPhotoSession['mode'];
   check: PdfCheck;
   keys: ReturnType<typeof keysOfCheck>;
-  /** Photos of `check.turning.unmarked` as the user can find them, e.g. `TP2: a.jpg`. */
-  unmarked: string[];
+  /** Photos of `check.turning.unmarked` as the user can find them. */
+  unmarked: PrintedPhoto[];
 }
 
 /** The check of the sheets on screen in `session`; for the other kind pass `sessionShowing`. */
-export function checkPart(session: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput): PdfCheckPart {
-  const check = checkBeforePdf(session, isPrecision, input);
-  const labels = computeSheetLabels(input);
+export function checkPart(session: ApiPhotoSession, isPrecision: boolean, input: LabelCheckInput, laaRules = false): PdfCheckPart {
+  const check = checkBeforePdf(session, isPrecision, input, laaRules);
   const unknown = new Set(check.turning?.unmarked);
   return {
     kind: session.mode,
     check,
     keys: keysOfCheck(check, session),
     // The label tells which cell it is: a file name is not visible on the sheet.
-    unmarked: (['set1', 'set2'] as const).flatMap(setKey =>
-      session.sets[setKey].photos.flatMap((p, i) => (unknown.has(p.id) ? [`${labels[setKey][i] ?? ''}: ${p.filename}`] : []))),
+    unmarked: printedPhotos(session, isPrecision, input).filter(({ photo }) => unknown.has(photo.id)),
   };
 }
 

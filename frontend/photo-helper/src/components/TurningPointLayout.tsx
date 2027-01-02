@@ -4,6 +4,8 @@ import { GridSizedDropZone } from './GridSizedDropZone';
 import { PhotoGridApi } from './PhotoGridApi';
 import { SheetCard } from './sheets/SheetCard';
 import { useI18n } from '../contexts/I18nContext';
+import { usePointWords } from '../hooks/usePointWords';
+import { shownLabels } from '../utils/pointWords';
 import { computeSheetLabels } from '../utils/sheetLabels';
 import type { ApiPhoto, ApiPhotoSet } from '../types/api';
 import type { OnPhotoFiles } from '../hooks/usePhotoDropZone';
@@ -59,6 +61,7 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   isPrecision = false
 }) => {
   const { t } = useI18n();
+  const words = usePointWords();
   const { layoutMode } = useLayoutMode();
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
@@ -66,9 +69,9 @@ export const TurningPointLayout: React.FC<TurningPointLayoutProps> = ({
   // The same function the edit dialog and the PDF use. The alphabets do not
   // matter here: turning points are SP, TP1 ... FP by position. A fresh pair of
   // arrays per render is fine, `PhotoGridApi` compares them by content.
-  const turningPointLabels = computeSheetLabels({
+  const turningPointLabels = shownLabels(computeSheetLabels({
     mode: 'turningpoint', isPrecision, set1, set2, chosen: 'letters', onMap: 'letters',
-  });
+  }), words);
   const maxPerSet = getGridCapacity({ mode: 'turningpoint', layoutMode }, isPrecision);
   const initialDropMax = isPrecision ? maxPerSet : 2 * maxPerSet;
   // What is left in precision's hidden set 2 must not replace the big drop zone

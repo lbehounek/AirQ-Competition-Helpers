@@ -3,6 +3,7 @@ import { Alert, AlertTitle, Box, Button } from '@mui/material';
 import { Check } from '@mui/icons-material';
 import { watchPageReturn } from '@airq/shared-shell';
 import { useI18n } from '../contexts/I18nContext';
+import { usePointWords } from '../hooks/usePointWords';
 import type { MapChange, PrintedPlace } from '../utils/mapChanges';
 import { LISTED_FILES } from '../utils/shortFileList';
 
@@ -88,7 +89,8 @@ interface MapChangesNoticeProps {
  */
 export function MapChangesNotice({ changes, version, sheetName, oneSheet, byOrder, onConfirm, ref }: MapChangesNoticeProps) {
   const { t } = useI18n();
-  const labelOf = (place: PrintedPlace) => place.label || t('mapChanges.noLabel');
+  const { shown, names } = usePointWords();
+  const labelOf = (place: PrintedPlace) => shown(place.label) || t('mapChanges.noLabel');
   /** The sheet and the label, as the user finds the photo on screen. */
   const placeOf = (place: PrintedPlace) => (oneSheet
     ? labelOf(place)
@@ -103,7 +105,7 @@ export function MapChangesNotice({ changes, version, sheetName, oneSheet, byOrde
   return (
     <Alert severity="warning" ref={ref} tabIndex={-1} sx={{ mb: 3, scrollMarginTop: 80 }} data-testid="map-changes">
       <AlertTitle>{t('mapChanges.title')}</AlertTitle>
-      {t(byOrder ? 'mapChanges.hintTurning' : 'mapChanges.hint')}
+      {t(byOrder ? 'mapChanges.hintTurning' : 'mapChanges.hint', names)}
       {/* A camera's file name is one long word; it must break on a phone. */}
       <Box component="ul" sx={{ my: 1, pl: 2.5, listStyle: 'disc', overflowWrap: 'anywhere' }}>
         {changes.slice(0, LISTED_FILES).map(change => <li key={change.photoId}>{describe(change)}</li>)}
