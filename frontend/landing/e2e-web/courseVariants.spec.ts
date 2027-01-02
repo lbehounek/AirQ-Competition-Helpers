@@ -128,6 +128,56 @@ test('a setter saves, changes, compares, goes back, uses and takes back', async 
   expect(errors).toEqual([])
 })
 
+// 2027-01-02: the course in use, made of A, was called "B, upraveno" after a look at B, and Ctrl+S wrote it over B.
+test('a course made of one variant is never written over the one looked at meanwhile', async ({ page, context, baseURL }) => {
+  test.setTimeout(240_000)
+  await prepare(context, baseURL!)
+  const id = await createCompetition(page)
+  const counts = async () => Object.fromEntries((await stored(page, id))!.variants.map(({ name, drawing }) => [name, drawing.points.length]))
+  /** Save what is on screen as a new variant, or add a point in the middle of a leg. */
+  const saveNew = async (name: string) => {
+    await page.keyboard.press('Control+Shift+S')
+    await nameField(page).fill(name)
+    await nameField(page).press('Enter')
+    await expect.poll(() => names(page, id)).toContain(name)
+  }
+  const addPoint = async (leg: string) => { await row(page, leg).click(); await button(page, 'Vložit bod').click() }
+  await drawFourPoints(page)
+  await button(page, 'Přidávat body').click()
+  await saveNew('A')
+  await addPoint('TP 1 → TP 2')
+  await saveNew('B')
+  await chip(page).click()
+  await button(page, 'Otevřít „A“').click()
+  await expect(legs(page)).toHaveCount(3)
+  await addPoint('SP → TP 1')
+  await addPoint('TP 1 → TP 2')
+  await expect(legs(page)).toHaveCount(5)
+  await button(page, 'Použít trať').click()
+  const draw = page.locator('[data-tour="draw"]')
+  await expect(draw).toHaveText('Upravit trať')
+
+  await draw.click()
+  await expect(chip(page)).toHaveAccessibleName(/^A, upraveno/)
+  await chip(page).click()
+  await button(page, 'Otevřít „B“').click()
+  await button(page, 'Otevřít bez uložení').click()
+  await expect(chip(page)).toHaveAccessibleName(/^B: /)
+  await button(page, 'Zavřít').click()
+  await button(page.getByTestId('course-draft'), 'Zahodit').click()
+  await expect(page.getByTestId('course-draft')).toHaveCount(0)
+  // The same after a reload, when nothing is left in memory.
+  for (const isReloaded of [false, true]) {
+    if (isReloaded) await page.reload()
+    await draw.click()
+    await expect(chip(page)).toHaveAccessibleName(/^A, upraveno/)
+    if (!isReloaded) await button(page, 'Zavřít').click()
+  }
+  await page.keyboard.press('Control+s')
+  await expect(toast(page)).toContainText('Uloženo do „A“')
+  expect(await counts()).toEqual({ A: 6, B: 5 })
+})
+
 test('a variant that does not fit on the disk is kept here and can be saved again', async ({ page, context, baseURL }) => {
   await prepare(context, baseURL!)
   await context.addInitScript(() => {
@@ -146,10 +196,39 @@ test('a variant that does not fit on the disk is kept here and can be saved agai
   await expect(alert).toContainText('na disku není dost místa')
   await expect(toast(page)).toHaveCount(0)
   await expect(chip(page)).toHaveAccessibleName(/^Varianta A: /)
+  // 2027-01-02: the menu and Ctrl+S said "Vše je uložené", and the key did not write again.
+  await button(page, 'Možnosti uložení').click()
+  const menu = page.getByRole('dialog', { name: 'Možnosti uložení' })
+  await expect(menu).toContainText('Neuloženo: poslední změny „Varianta A“ jsou jen v tomto okně.')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await page.keyboard.press('Control+s')
+  await expect(toast(page)).toContainText('Neuloženo')
   await page.evaluate(() => localStorage.removeItem('e2e.full'))
-  await button(alert, 'Uložit znovu').click()
+  await page.keyboard.press('Control+s')
+  await expect(toast(page)).toContainText('Uloženo do „Varianta A“')
   await expect(alert).toHaveCount(0)
   expect(await names(page, id)).toEqual(['Varianta A'])
+})
+
+// 2027-01-02: at the bare address there was no "Uložit", and nothing said where the course is.
+test('a map without a competition says so, and becomes one', async ({ page, context, baseURL }) => {
+  await prepare(context, baseURL!)
+  await page.goto('/map-corridors/')
+  const notice = page.getByTestId('no-competition')
+  await expect(notice).toContainText('nepatří k žádné soutěži')
+  await button(page.getByTestId('empty-map'), 'Nakreslit trať').click()
+  await map(page).locator('canvas').waitFor()
+  for (const [x, y] of [[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]) await clickMap(page, x, y)
+  await expect(legs(page)).toHaveCount(2)
+  await page.keyboard.press('Control+s')
+  await button(page.getByRole('dialog', { name: 'Možnosti uložení' }), 'Založit soutěž').click()
+  await page.waitForURL((url) => url.searchParams.has('competitionId'))
+  await expect(notice).toHaveCount(0)
+  await button(page.getByTestId('course-draft'), 'Pokračovat v kreslení').click()
+  await expect(legs(page)).toHaveCount(2)
+  await page.goto('/')
+  await expect(page.getByText('Nová soutěž').first()).toBeVisible()
 })
 
 /** Open a competition from a file on the start page and then its drawing; the sample has two variants. */
