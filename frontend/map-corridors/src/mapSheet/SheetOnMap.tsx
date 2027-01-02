@@ -7,7 +7,7 @@ import { MarkerDragHandle } from '../map/MarkerDragHandle'
 import type { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { Layer, Marker, Source } from '../mapEngine'
 import { sheetFeatures } from './features'
-import { cornerOf, heldAt, isHandleBelow, movedBy } from './geometry'
+import { cornerOf, heldAt, isHandleBelow, movedBy, outline, isHandleWordless } from './geometry'
 import { useSheetTexts } from './texts'
 import type { MapSheet } from './types'
 import { SHEET_DRAG, useEdgeGrab, type GrabMap } from './useEdgeGrab'
@@ -39,6 +39,8 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
   const isDragged = activeDrag?.id === SHEET_DRAG
   // The label stands above the frame, or below it when the upper edge is at the top of the map or beyond: never inside, on the map the user is looking at.
   const [isBelow, setBelow] = useState(false)
+  // On a frame narrower than the handle's words the handle is the grip alone; its name stays for a screen reader and as a hint.
+  const [isNarrow, setNarrow] = useState(false)
   const dragged = useRef(isDragged)
   useEffect(() => { dragged.current = isDragged })
   useEffect(() => {
@@ -47,6 +49,8 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
       if (dragged.current) return
       const y = (isLower: boolean) => { const [lng, lat] = cornerOf(sheet, isLower); return map.project([lng, lat]).y }
       setBelow(isHandleBelow(y(false), y(true), map.getContainer().clientHeight))
+      const [nw, ne] = outline(sheet, 0, 1)
+      setNarrow(isHandleWordless(Math.abs(map.project([ne[0], ne[1]]).x - map.project([nw[0], nw[1]]).x), map.getContainer().clientWidth))
     }
     place()
     map.on('move', place)
@@ -80,7 +84,7 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
       <Marker key={isBelow ? 'below' : 'above'} longitude={lng} latitude={lat} anchor={isBelow ? 'top-left' : 'bottom-left'} style={{ zIndex: isHeld ? 2 : 0, pointerEvents: isHeld ? 'auto' : 'none' }}>
         <MarkerDragHandle controller={controller} id={SHEET_DRAG} lng={fromLng} lat={fromLat} onCommit={(toLng, toLat) => moveTo([toLng, toLat])}>
           <Box
-            component={isHeld ? 'button' : 'div'} type={isHeld ? 'button' : undefined} data-testid="map-sheet-label" data-side={isBelow ? 'below' : 'above'}
+            component={isHeld ? 'button' : 'div'} type={isHeld ? 'button' : undefined} data-testid="map-sheet-label" data-side={isBelow ? 'below' : 'above'} data-wordless={isNarrow || undefined}
             aria-label={isHeld ? t('handle', { label }) : undefined} aria-hidden={!isHeld} title={isHeld ? t('handle', { label }) : undefined}
             onKeyDown={isHeld ? onKeyDown : undefined}
             sx={{
@@ -88,14 +92,16 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
               font: '600 12px Inter, Roboto, Arial, sans-serif', letterSpacing: 0.1, boxShadow: 2,
               // Not held it only names the frame, as small and calm as a label of the map.
               ...(isHeld
-                ? { pl: 0.25, pr: 1, py: '5px', bgcolor: INK, color: '#fff', cursor: isDragged ? 'grabbing' : 'grab', touchAction: 'none', [TOUCH]: { minHeight: FINGER_PX, fontSize: 13 } }
+                ? { pl: 0.25, pr: isNarrow ? 0.25 : 1, py: '5px', bgcolor: INK, color: '#fff', cursor: isDragged ? 'grabbing' : 'grab', touchAction: 'none', [TOUCH]: { minHeight: FINGER_PX, fontSize: 13, ...(isNarrow && { minWidth: FINGER_PX, justifyContent: 'center' }) } }
                 : { px: 0.75, py: '2px', bgcolor: 'rgba(255,255,255,0.92)', color: INK, fontSize: 11, boxShadow: 'none', border: `1px solid ${INK}` }),
+              // Closed, a frame too narrow for its name has none: an empty tag would only hide the map.
+              ...(!isHeld && isNarrow && { display: 'none' }),
               '&:focus-visible': { outline: '3px solid #ffd54f', outlineOffset: 1 },
               '& svg': { fontSize: 18, opacity: 0.75 },
             }}
           >
             {/* Held, it is a handle and says what it does: the panel beside it has the name of the sheet. */}
-            {isHeld ? <><DragIndicatorIcon />{t('handle.short')}</> : label}
+            {isHeld ? <><DragIndicatorIcon />{!isNarrow && t('handle.short')}</> : !isNarrow && label}
           </Box>
         </MarkerDragHandle>
       </Marker>

@@ -18,6 +18,9 @@ const label = () => screen.getByTestId('map-sheet-label')
 /** The name of the sheet: in the panel while that is open, on the frame otherwise, where the label is then only a handle. */
 const named = () => screen.queryByTestId('map-sheet-name') ?? label()
 /** What the screen reader was told last; the spaces inside numbers do not break, here they are plain. */
+/** The steps back and forth in the bar; their names say which step. */
+const undo = () => fireEvent.click(screen.getByRole('button', { name: /^Zpět:/ }))
+const redo = () => fireEvent.click(screen.getByRole('button', { name: /^Znovu:/ }))
 const heard = () => said()!.replace(/\s/g, ' ')
 const kinds = () => (fakeMap.sources['map-sheet'] as FeatureCollection).features.map(({ properties }) => properties!.kind)
 /** Open the drawing of a competition that can store a sheet. */
@@ -191,5 +194,88 @@ describe('working with the sheet', () => {
     // The keyboard goes on where it was, not at the top of the page.
     expect(tool()).toHaveFocus()
     expect(tool()).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+// What an independent review found on 2027-01-02; each of these failed before its fix.
+describe('the panel keeps to what is true', () => {
+  it('closes when the first laying of the sheet is taken back, and the list of the course works again', async () => {
+    const { stored } = open()
+    clickMap([15.1, 50.1])
+    fireEvent.click(tool())
+    await waitFor(() => expect(stored()).toMatchObject({ paper: 'a4' }))
+    expect(panel()).toBeVisible()
+    undo()
+    // No sheet: an open panel would be an empty box over a list nobody can use.
+    expect(screen.queryByTestId('map-sheet-panel')).toBeNull()
+    expect(tool()).toHaveAttribute('aria-pressed', 'false')
+    expect(document.querySelector('[inert]')).toBeNull()
+    // The step forth brings the sheet back; its panel stays closed until somebody asks for it.
+    redo()
+    expect(label()).toBeInTheDocument()
+    expect(screen.queryByTestId('map-sheet-panel')).toBeNull()
+  })
+
+  it('forgets that the sheet was put around the course when a step is taken back or the course changes', async () => {
+    open({ sheet: { ...SLANY_SHEET, lng: SLANY_SHEET.lng + 0.42 }, initial: slany() })
+    fireEvent.click(tool())
+    press('Umístit podle trati')
+    expect(await within(panel()).findByText(/^List je umístěn podle trati\./)).toBeVisible()
+    undo()
+    expect(within(panel()).queryByText(/List je umístěn podle trati/)).toBeNull()
+    // Not true again by itself either: the sheet came back, nobody fitted it.
+    redo()
+    expect(within(panel()).queryByText(/List je umístěn podle trati/)).toBeNull()
+
+    press('Umístit podle trati')
+    press('Do středu mapy')
+    press('Umístit podle trati')
+    expect(await within(panel()).findByText(/^List je umístěn podle trati\./)).toBeVisible()
+    // A new point closes the panel; opened again, it does not claim a fit of a course that has changed since.
+    clickMap([15.3, 50.4])
+    fireEvent.click(tool())
+    expect(within(panel()).queryByText(/List je umístěn podle trati/)).toBeNull()
+  })
+
+  it('gives the keyboard back to its button after Escape and after the sheet is removed', async () => {
+    open({ sheet: SLANY_SHEET, initial: slany() })
+    fireEvent.click(tool())
+    const inside = within(panel()).getByRole('button', { name: 'Do středu mapy' })
+    inside.focus()
+    fireEvent.keyDown(inside, { key: 'Escape' })
+    expect(screen.queryByTestId('map-sheet-panel')).toBeNull()
+    await waitFor(() => expect(tool()).toHaveFocus())
+
+    fireEvent.click(tool())
+    const remove = within(panel()).getByRole('button', { name: 'Odebrat list' })
+    remove.focus()
+    fireEvent.click(remove)
+    await waitFor(() => expect(tool()).toHaveFocus())
+  })
+})
+
+// Regression, 2027-01-02: on a phone the handle "Posunout list" was wider than the frame it moves.
+describe('the handle of a frame that is narrow on the screen', () => {
+  // The fake map has 1000 px to a degree: an upright A4 at 1 : 50 000 is 10 km, 140 px, wide.
+  const NARROW: MapSheet = { ...SLANY_SHEET, orientation: 'portrait', scale: 50_000 }
+
+  it('is the grip alone, still named for a screen reader and still moved by the arrows', async () => {
+    const { stored } = open({ sheet: NARROW, initial: slany() })
+    fireEvent.click(tool())
+    const handle = screen.getByTestId('map-sheet-label')
+    expect(handle).toHaveAttribute('data-wordless', 'true')
+    expect(handle).toHaveTextContent('')
+    expect(handle.querySelector('svg')).not.toBeNull()
+    expect(handle).toHaveAccessibleName(/^List mapy A4.*Táhněte/)
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    await waitFor(() => expect(stored()!.lng).toBeGreaterThan(NARROW.lng))
+  })
+
+  it('keeps its words on a frame with room for them', () => {
+    open({ sheet: SLANY_SHEET, initial: slany() })
+    fireEvent.click(tool())
+    const handle = screen.getByTestId('map-sheet-label')
+    expect(handle).not.toHaveAttribute('data-wordless')
+    expect(handle).toHaveTextContent('Posunout list')
   })
 })

@@ -44,6 +44,9 @@ export function useMapSheet({ initial, onSave, makeStep, drawing, view, show, sa
   const [isOpen, setOpen] = useState(false)
   const [note, setNote] = useState<SheetNote | null>(null)
 
+  // What was said about a fit was said of the course of that moment: changed, by a step back too, it is no longer true.
+  useEffect(() => { setNote(null) }, [drawing])
+
   // Stored after every step, also one taken back; looking at a competition stores nothing.
   const stored = useRef(sheet), save = useRef(onSave)
   useEffect(() => { save.current = onSave })

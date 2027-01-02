@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BORDER_MM, cornerOf, fromPage, groundM, heldAt, inView, isHandleBelow, mapMm, movedBy, outline, pageMm, scaleError, toPage } from '../geometry'
+import { BORDER_MM, cornerOf, fromPage, groundM, heldAt, inView, isHandleBelow, isHandleWordless, mapMm, movedBy, outline, pageMm, scaleError, toPage } from '../geometry'
 import type { MapSheet } from '../types'
 import { distanceM } from './support/geodesic'
 import { SLANY_SHEET } from './support/slany'
@@ -122,7 +122,26 @@ describe('a sheet on the Earth', () => {
 
   it('says how far from true its scale is: next to nothing in Czechia, 1.5 % in Spain', () => {
     expect(scaleError(SLANY_SHEET)).toBeLessThan(0.0002)
+    // The southern tip of Czechia, 48.55° N: 0.025 % on an A4 and 0.035 % on an A3, which the manuals round to 0.04 %.
+    const tip = { ...SLANY_SHEET, lng: 14.33, lat: 48.55 }
+    expect(scaleError(tip) * 100).toBeCloseTo(0.025, 2)
+    expect(scaleError({ ...tip, paper: 'a3', orientation: 'portrait' }) * 100).toBeCloseTo(0.035, 2)
     expect(scaleError({ ...SLANY_SHEET, lat: 48.6 })).toBeLessThan(0.0005)
     expect(scaleError({ ...SLANY_SHEET, lng: -3.7, lat: 40.4 })).toBeGreaterThan(0.01)
+  })
+})
+
+// Regression, 2027-01-02: at 320 px the handle was wider than the frame, at 390 px it lay over the tools of the map.
+describe('the words of the handle', () => {
+  it('are left out on a frame narrower than they are, and on the map of an upright phone', () => {
+    expect(isHandleWordless(140, 900)).toBe(true)
+    expect(isHandleWordless(199, 900)).toBe(true)
+    expect(isHandleWordless(260, 320)).toBe(true)
+    expect(isHandleWordless(330, 390)).toBe(true)
+  })
+  it('stay on a frame with room for them on a wider map, and while the map has no size yet', () => {
+    expect(isHandleWordless(200, 480)).toBe(false)
+    expect(isHandleWordless(800, 1366)).toBe(false)
+    expect(isHandleWordless(800, 0)).toBe(false)
   })
 })

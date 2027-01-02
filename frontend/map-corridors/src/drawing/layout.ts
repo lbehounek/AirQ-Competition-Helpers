@@ -36,6 +36,9 @@ export const ABOVE_CREDITS_PX = 40
 /** Every button inside gets big enough for a finger, whatever its look with a mouse. */
 export const FINGER_BUTTONS = { [TOUCH]: { '& .MuiButton-root, & .MuiIconButton-root, & .MuiToggleButton-root': { minHeight: FINGER_PX, minWidth: FINGER_PX } } } as const
 
+/** What has to be left of a map for the fitted course, in pixels each way, before the tools get their free edges. */
+export const MIN_FIT_ROOM_PX = 120
+
 /**
  * How far from the edges of a map of this size the course has to stay when it is fitted in,
  * so that no point ends under the zoom, the choice of the map, the scale or the logo. Its
@@ -43,6 +46,10 @@ export const FINGER_BUTTONS = { [TOUCH]: { '& .MuiButton-root, & .MuiIconButton-
  * nothing would remain for the course.
  */
 export function fitPadding(width: number, height: number): { top: number; bottom: number; left: number; right: number } {
+  // A map too small to keep anything free (a phone on its side with a panel beside the map is
+  // 300 × 160 px): with the usual edges 104 × 18 px were left, and a map sheet fitted into that
+  // was a speck under its own handle (2027-01-02). Better partly under a tool than unreadable.
+  if (width < MIN_FIT_ROOM_PX + 196 || height < MIN_FIT_ROOM_PX + 142) return { top: 28, bottom: 10, left: 10, right: 10 }
   if (width > SMALL_MAP_PX && height > 360) return { top: 72, bottom: 104, left: 84, right: 48 }
   const isLow = height <= 300
   // The search and the map sheet are at the right under the choice of the map. A phone held upright

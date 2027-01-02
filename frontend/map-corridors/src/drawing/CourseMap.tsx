@@ -11,7 +11,7 @@ import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap'
 import { movePoint, OSM_CREDIT, pointNames, type Airfield, type Airspace, type CourseDrawing, type LngLat, type ReadCourseData } from '@airq/shared-route-network'
 import { MapCredits } from '../components/MapCredits'
 import type { Notice } from '../components/notices'
-import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
+import { getMapboxAccessToken, getStyleForId, isAerial, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
 import { foldCredits } from '../map/foldCredits'
@@ -298,7 +298,7 @@ export function CourseMap({
             paint={{ 'text-color': '#424242', 'text-halo-color': '#fff', 'text-halo-width': 1.4 }}
           />
         </Source>
-        {map && <AirspaceLayers areas={airspace} crossed={crossed} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} />}
+        {map && <AirspaceLayers areas={airspace} crossed={crossed} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} isOnDark={isAerial(mapStyleId)} />}
 
         {compared && <ComparedPoints compared={compared} course={shown} />}
         {map && inMap?.({ map: map.getMap(), ...drag })}

@@ -214,6 +214,9 @@ export const MAP_STYLES: MapStyleDef[] = [
 ]
 
 /** Styles whose required token is present (or that need none). */
+/** Whether a base map is a picture of the Earth from above: dark, so what is drawn over it has to be stronger. */
+export const isAerial = (id: string | null | undefined): boolean => MAP_STYLES.find((style) => style.id === id)?.category === 'Aerial'
+
 export function getAvailableStyles(): MapStyleDef[] {
   return MAP_STYLES.filter(s => !s.requiredToken || _tokens[s.requiredToken])
 }

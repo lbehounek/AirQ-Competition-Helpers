@@ -19,6 +19,17 @@ const WORLD_PX = 512
 /** Dots per inch of the finished page: its frame, its scale and the names of the points are that sharp. */
 export const PAGE_DPI = 300
 /**
+ * The most pixels one picture may have: Safari on iPhones and iPads before iOS 18 draws
+ * nothing into a bigger one and reports no error. An A3 at 300 dpi would be 17.4 million.
+ */
+export const MAX_PAGE_PX = 16_777_216
+
+/** The dots per inch a paper is printed with: 300, or the most whole tens its page has room for (290 for an A3). */
+export function pageDpi(sheet: Pick<MapSheet, 'paper' | 'orientation'>): number {
+  const { width, height } = pageMm(sheet), most = Math.sqrt(MAX_PAGE_PX / ((width / MM_PER_INCH) * (height / MM_PER_INCH)))
+  return Math.min(PAGE_DPI, Math.floor(most / 10) * 10)
+}
+/**
  * Dots per inch of the base map under them. The names of villages are part of the pictures a
  * base map is made of, drawn for a screen; at 300 dpi they were 0.7 mm high on the paper, and
  * nobody reads that in a cockpit or at a desk. At 150 dpi they are 1.4 mm. It is also a
@@ -60,7 +71,7 @@ export interface PagePlan {
  * evenly, which leaves it less than a tenth of a pixel from where the projection puts it
  * (__tests__/print.test.ts).
  */
-export function planPage(sheet: MapSheet, dpi = PAGE_DPI, cellPx = 220, mapDpi = MAP_DPI): PagePlan {
+export function planPage(sheet: MapSheet, dpi = pageDpi(sheet), cellPx = 220, mapDpi = MAP_DPI): PagePlan {
   const perMm = dpi / MM_PER_INCH, page = pageMm(sheet), printed = mapMm(sheet)
   const width = Math.round(page.width * perMm), height = Math.round(page.height * perMm)
   const onPage = toPage(sheet), at = fromPage(sheet)
