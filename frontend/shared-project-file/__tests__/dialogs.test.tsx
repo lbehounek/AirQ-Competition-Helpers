@@ -24,9 +24,9 @@ vi.mock('@airq/shared-storage', async (original) => ({ ...(await original<object
 const storage = {} as SafeReadStorage;
 const saved: Extract<SaveProjectResult, { status: 'saved' }> = {
   status: 'saved', file: new Blob(['zip']), fileName: 'Plzeň.zip', photoCount: 3,
-  photoProblems: [], editsLost: [], valuesLost: [], leftBehind: [], layoutUnknown: false, originalRouteLost: false,
+  photoProblems: [], editsLost: [], valuesLost: [], leftBehind: [], layoutUnknown: false, originalRouteLost: false, lostVariants: { all: false, names: [] },
 };
-const project = { name: 'Ze souboru', discipline: 'rally', savedAt: '2026-12-29T12:00:00.000Z', photoCount: 3, photoProblems: [], leftBehind: [] } as unknown as CheckedProject;
+const project = { name: 'Ze souboru', discipline: 'rally', savedAt: '2026-12-29T12:00:00.000Z', photoCount: 3, photoProblems: [], lostVariants: { all: false, names: [] }, leftBehind: [] } as unknown as CheckedProject;
 const competition = { id: 'comp-new', name: 'Ze souboru' } as CompetitionMetadata;
 const OLD = { id: 'comp-old', name: 'Plzeň' };
 

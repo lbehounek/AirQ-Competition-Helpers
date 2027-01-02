@@ -32,6 +32,7 @@ import { LOOK } from './look'
 import type { LineMove } from './ontoLine'
 import { SpeedField } from './SpeedField'
 import { useTexts } from './texts'
+import { shownKeys } from '../utils/saveKey'
 import { OPEN_BOX, reasonOf, rowId, rulesName, tell } from './wording'
 
 /** A way to choose for a leg: one that was searched, or the track of the file. */
@@ -185,8 +186,8 @@ function CourseTotal({ drawing, totalM, speed }: Pick<Props, 'drawing' | 'totalM
 }
 
 /** The line of the sheet on a phone: what to do first, then how long the course is, and whether something is left to decide. */
-export function CourseSummary({ drawing, adding, totalM, speed, legs }: Pick<Props, 'drawing' | 'adding' | 'totalM' | 'speed' | 'legs'>) {
-  const { t } = useTexts()
+export function CourseSummary({ drawing, adding, totalM, speed, legs, isShort }: Pick<Props, 'drawing' | 'adding' | 'totalM' | 'speed' | 'legs'> & { /** Only the lengths: the variant stands beside them. */ isShort?: boolean }) {
+  const { t, km, nm } = useTexts()
   if (!drawing.legs.length) {
     const next = !adding ? 'list.addingOff' : drawing.points.length ? 'list.nextPoint' : 'list.emptyTitle'
     return <Line icon={<TouchAppIcon color="primary" />} color="text.primary">{t(next)}</Line>
@@ -194,7 +195,7 @@ export function CourseSummary({ drawing, adding, totalM, speed, legs }: Pick<Pro
   const open = drawing.legs.find(({ state }) => state !== 'done') as OpenLeg | undefined
   return (
     <Stack component="span" direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-      <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />
+      {isShort ? <Typography component="span" sx={{ fontSize: 14, fontWeight: 700, color: 'text.primary' }}>{km(totalM)} · {nm(totalM)}</Typography> : <CourseTotal drawing={drawing} totalM={totalM} speed={speed} />}
       {open && <Box component="span" title={t('open.title')} sx={{ display: 'flex', color: open.state === 'searching' ? 'text.secondary' : 'warning.dark' }}>{REASON_ICON[open.state]}</Box>}
       {legs.some(({ isOutside }) => isOutside) && <Box component="span" sx={{ display: 'flex', color: 'warning.dark' }}><PublicOffIcon fontSize="small" titleAccess={t('leg.airspaceAbroad')} /></Box>}
     </Stack>
@@ -308,7 +309,7 @@ function LegRow(props: Props & { index: number; id: string; from: string; to: st
             {note && (
               <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
                 <Line icon={<InfoOutlinedIcon />} color="info.dark">{note.text}</Line>
-                {note.canTakeBack && <Button size="small" startIcon={<UndoIcon />} title="Ctrl+Z" onClick={props.onUndo} sx={{ px: 1.25, minWidth: 0 }}>{t('bar.undo')}</Button>}
+                {note.canTakeBack && <Button size="small" startIcon={<UndoIcon />} title={shownKeys('Ctrl+Z')} onClick={props.onUndo} sx={{ px: 1.25, minWidth: 0 }}>{t('bar.undo')}</Button>}
               </Stack>
             )}
             {offers.lines && leg.along !== 'straight' && leg.along !== 'own' && (

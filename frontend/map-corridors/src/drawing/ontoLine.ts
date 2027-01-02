@@ -22,7 +22,7 @@ const MIXED_TARGETS: ReadonlySet<Layer> = new Set(['road', 'rail', 'power'])
 const lineOf = (near: readonly NearLine[], along: Followed) => near.find((line) => (along === 'mix' ? MIXED.has(line.along) : line.along === along))
 /** The lines to move a point to for it, the nearest first. */
 const targetsOf = (near: readonly NearLine[], along: Followed) => near.filter((line) => (along === 'mix' ? MIXED_TARGETS.has(line.along) : line.along === along))
-const isOn = (line: NearLine | undefined): boolean => line !== undefined && line.distanceM <= ON_LINE_M
+const isOn = (line: NearLine | undefined): boolean => line !== undefined && line.isOn
 
 /** The ends that do not lie on a line of the kind; none when a way could begin and end there. */
 export const endsOff = (near: LegNear, along: Followed): End[] => ENDS.filter((end) => !isOn(lineOf(near[end], along)))

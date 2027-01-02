@@ -26,6 +26,7 @@ export type {
   SafeReadStorage,
 } from './types';
 
+export { isOutOfSpace } from './outOfSpace';
 export { dirnameOf } from './pathUtils';
 export { slugifyForFilename } from './slugify';
 

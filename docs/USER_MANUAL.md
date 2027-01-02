@@ -118,7 +118,8 @@ and so do the buttons above it later.
    drag the plus that appears when the mouse is over a leg; on a phone tap the leg first.
    **Delete** removes the selected point. On a phone or with the keyboard you can also move the
    map and use **Add a point at the map centre** and **Move the point to the centre**. **Undo**
-   (Ctrl+Z) takes back every step.
+   (Ctrl+Z) takes back every step and **Redo** (Ctrl+Shift+Z) makes it again; the buttons say
+   which step it is, such as *"moving TP 3"*.
 5. Press **Use this course**. The app computes the corridors and gates and opens the map with
    the photos.
 
@@ -165,7 +166,7 @@ You can also drag the point to the road yourself; zoom in for that.
   The course changes when you press **Use the suggestion**. Legs you have chosen yourself and legs
   from a file stay as they are, also a leg where you confirmed **Straight** and a leg from an older
   version that begins off its line. It never makes a leg straight that already follows something. Take
-  a used suggestion back in one step with **Undo**, or with **Take back** in the message. It suggests ways only
+  a used suggestion back in one step with **Undo**, in the bar or in the message. It suggests ways only
   between points that lie on a road, river, railway or power line. The message says how many
   points lie on none; you can move them when you select their leg.
 - **Rules** watch the length and number of legs, the total length and the turns, for rally,
@@ -192,7 +193,30 @@ You can also drag the point to the road yourself; zoom in for that.
 - On a small screen the messages fold into one line; **Show** opens them.
 - The **?** button in the bar shows a short tour of this screen only while you are drawing.
 - The drawing is saved by itself. When you close it, the map and the start page remind you of
-  the **unfinished course**, and you can go on another day.
+  the **unfinished course**, and you can go on another day. Steps can be taken back until you close
+  the page, also after you have closed the drawing or used the course.
+
+##### Saving, and variants of a course
+
+What you draw is saved by itself. A **variant** is a named version of the course on top of that: save
+one, try another, and come back to it or compare them at any time.
+
+- **Save** (Ctrl+S, ⌘S on a Mac) offers a name the first time and saves a new variant. After that it
+  saves the changes to the one on screen. **Undo** takes an overwritten one back until you close the page.
+- **Save as a new variant** (the arrow beside **Save**, or Ctrl+Shift+S) leaves the first one as it
+  is. There can be at most 12.
+- The button with the name of the variant above the list opens **Variants of the course**. There you
+  can open, compare, rename, duplicate or delete each one. **Course in use** marks the one the
+  corridors and photos go by, **On screen** the one you are drawing, and **edited** says that you
+  have changed it since it was saved.
+- Before another variant is opened over a changed course, the app asks whether to save that one.
+  Opening, deleting and **Back to the saved one** can all be undone.
+- **Compare** draws the other course on the map as a dashed grey line, and puts side by side the
+  lengths, the legs that differ, the broken rules, the airspace and the photos outside the corridor.
+  It stays open while you go on changing the course.
+- **Use this course** uses what is on screen. It never writes into a variant.
+- Variants are kept on this device and in the [file of the competition](#51-a-competition-in-one-file).
+  An older version of the app does not open a file that has variants.
 
 #### The map sheet
 
@@ -236,8 +260,9 @@ example 1 km as 5 mm.
   49° and 51°) about the meridian through its middle. So it stands upright, north is up in the
   middle of the page, and only its sides lean slightly towards each other, as meridians do. In Czechia the scale
   is exact to 0.04 %; far from Central Europe the panel says by how much it is off.
-- The sheet belongs to the competition, not to one course: it stays when you change the course or
-  close the drawing without using it. It is saved by itself and is part of the competition file.
+- The sheet belongs to the competition, not to one course or variant: it stays where it is when
+  you change the course, open another variant or close the drawing without using it. What lies
+  off the sheet is always told of the course on screen. It is saved by itself and is part of the competition file.
   **Remove the sheet** deletes it.
 
 #### Changing the course

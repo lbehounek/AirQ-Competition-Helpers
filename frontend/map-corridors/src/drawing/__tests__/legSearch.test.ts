@@ -57,10 +57,10 @@ describe('a search on another thread', () => {
   it('says what lies near both ends of a leg', async () => {
     const { network, start } = workers(), remote = createRemoteSearcher(start, () => '', () => createLegSearcher(network.read))
     const beside: LegEnds = { from: [A[0], A[1] - 0.001], to: B }, { near } = await remote.offers(beside, never())
-    expect(near.from).toEqual([{ along: 'water', distanceM: expect.closeTo(111, 0), at: A, parts: [expect.any(Number)] }])
+    expect(near.from).toEqual([{ along: 'water', distanceM: expect.closeTo(111, 0), isOn: false, at: A, parts: [expect.any(Number)] }])
     expect(near.to.map(({ along, distanceM }) => [along, distanceM])).toEqual(expect.arrayContaining([['water', 0], ['road', 0]]))
     // One way looks through one kind of lines only.
-    expect((await remote.way('road', beside, never())).near).toEqual({ from: [], to: [{ along: 'road', distanceM: 0, at: B, parts: [expect.any(Number)] }] })
+    expect((await remote.way('road', beside, never())).near).toEqual({ from: [], to: [{ along: 'road', distanceM: 0, isOn: true, at: B, parts: [expect.any(Number)] }] })
     const abroad = { from: [18.9, 47.5], to: [19.1, 47.6] } as const
     expect(await remote.offers(abroad, never())).toMatchObject({ hasData: false, near: { from: [], to: [] } })
     expect((await remote.way('road', abroad, never())).near).toBeUndefined()
@@ -244,9 +244,9 @@ describe('the work for an open drawing', () => {
     const store = createDrawingStore(through([A, B, C], { 0: water })), { asked, searcher } = endless()
     const worker = createLegWorker(store, searcher)
     worker.start()
-    store.edit((drawing) => ({ ...drawing, rules: { kind: 'fai', discipline: 'rally' } }))
+    store.edit((drawing) => ({ ...drawing, rules: { kind: 'fai', discipline: 'rally' } }), { what: 'rules' })
     expect(asked[0].signal.aborted).toBe(false)
-    store.edit(() => through([D, B, C], { 0: water }))
+    store.edit(() => through([D, B, C], { 0: water }), { what: 'move' })
     await nextTurn()
     expect(asked.map(({ along, leg, signal }) => [along, leg.from, signal.aborted])).toEqual([['water', A, true], ['water', D, false]])
     expect(store.get().present.legs[0].state).toBe('searching')

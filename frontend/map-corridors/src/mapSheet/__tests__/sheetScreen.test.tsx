@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FeatureCollection } from 'geojson'
 import { clickMap, fakeMap, resetFakeMap } from '../../drawing/__tests__/support/fakeMap'
-import { button, openDrawing, press, rows, said, through } from '../../drawing/__tests__/support/screen'
+import { openDrawing, press, rows, said, through } from '../../drawing/__tests__/support/screen'
 import type { MapSheet } from '../types'
 import { SLANY_COURSE, SLANY_SHEET } from './support/slany'
 
@@ -18,6 +18,9 @@ const label = () => screen.getByTestId('map-sheet-label')
 /** The name of the sheet: in the panel while that is open, on the frame otherwise, where the label is then only a handle. */
 const named = () => screen.queryByTestId('map-sheet-name') ?? label()
 /** What the screen reader was told last; the spaces inside numbers do not break, here they are plain. */
+/** The steps back and forth in the bar; their names say which step. */
+const undo = () => fireEvent.click(screen.getByRole('button', { name: /^Zpět:/ }))
+const redo = () => fireEvent.click(screen.getByRole('button', { name: /^Znovu:/ }))
 const heard = () => said()!.replace(/\s/g, ' ')
 const kinds = () => (fakeMap.sources['map-sheet'] as FeatureCollection).features.map(({ properties }) => properties!.kind)
 /** Open the drawing of a competition that can store a sheet. */
@@ -188,41 +191,9 @@ describe('working with the sheet', () => {
     fireEvent.click(tool())
     fireEvent.click(within(panel()).getByRole('button', { name: 'Zavřít' }))
     expect(screen.queryByTestId('map-sheet-panel')).toBeNull()
+    // The keyboard goes on where it was, not at the top of the page.
+    expect(tool()).toHaveFocus()
     expect(tool()).toHaveAttribute('aria-expanded', 'false')
-  })
-})
-
-describe('undo', () => {
-  it('takes back steps of the sheet and of the course in the order they were made', async () => {
-    const { latest, stored } = open()
-    clickMap([15.1, 50.1])
-    fireEvent.click(tool())
-    await waitFor(() => expect(stored()).toMatchObject({ orientation: 'landscape' }))
-    press('Na výšku')
-    clickMap([15.2, 50.15])
-    expect(latest().points).toHaveLength(2)
-    expect(named()).toHaveTextContent('40 × 57 km')
-
-    press('Zpět')
-    expect(latest().points).toHaveLength(1)
-    expect(named()).toHaveTextContent('40 × 57 km')
-    press('Zpět')
-    expect(named()).toHaveTextContent('57 × 40 km')
-    await waitFor(() => expect(stored()).toMatchObject({ orientation: 'landscape' }))
-    press('Zpět')
-    // The sheet was laid after the first point: it goes first.
-    expect(screen.queryByTestId('map-sheet-label')).toBeNull()
-    await waitFor(() => expect(stored()).toBeNull())
-    expect(latest().points).toHaveLength(1)
-    press('Zpět')
-    expect(latest().points).toHaveLength(0)
-    expect(button('Zpět')).toBeDisabled()
-
-    press('Znovu')
-    press('Znovu')
-    expect(latest().points).toHaveLength(1)
-    expect(named()).toHaveTextContent('57 × 40 km')
-    await waitFor(() => expect(stored()).toMatchObject({ orientation: 'landscape' }))
   })
 })
 
@@ -234,14 +205,15 @@ describe('the panel keeps to what is true', () => {
     fireEvent.click(tool())
     await waitFor(() => expect(stored()).toMatchObject({ paper: 'a4' }))
     expect(panel()).toBeVisible()
-    press('Zpět')
+    undo()
     // No sheet: an open panel would be an empty box over a list nobody can use.
     expect(screen.queryByTestId('map-sheet-panel')).toBeNull()
     expect(tool()).toHaveAttribute('aria-pressed', 'false')
     expect(document.querySelector('[inert]')).toBeNull()
-    // The step forth brings the sheet and its panel back.
-    press('Znovu')
-    expect(panel()).toBeVisible()
+    // The step forth brings the sheet back; its panel stays closed until somebody asks for it.
+    redo()
+    expect(label()).toBeInTheDocument()
+    expect(screen.queryByTestId('map-sheet-panel')).toBeNull()
   })
 
   it('forgets that the sheet was put around the course when a step is taken back or the course changes', async () => {
@@ -249,10 +221,10 @@ describe('the panel keeps to what is true', () => {
     fireEvent.click(tool())
     press('Umístit podle trati')
     expect(await within(panel()).findByText(/^List je umístěn podle trati\./)).toBeVisible()
-    press('Zpět')
+    undo()
     expect(within(panel()).queryByText(/List je umístěn podle trati/)).toBeNull()
     // Not true again by itself either: the sheet came back, nobody fitted it.
-    press('Znovu')
+    redo()
     expect(within(panel()).queryByText(/List je umístěn podle trati/)).toBeNull()
 
     press('Umístit podle trati')
@@ -294,7 +266,7 @@ describe('the handle of a frame that is narrow on the screen', () => {
     expect(handle).toHaveAttribute('data-wordless', 'true')
     expect(handle).toHaveTextContent('')
     expect(handle.querySelector('svg')).not.toBeNull()
-    expect(handle).toHaveAccessibleName(/^List mapy A4 · 1 : 50 000 .*Táhněte/)
+    expect(handle).toHaveAccessibleName(/^List mapy A4.*Táhněte/)
     fireEvent.keyDown(handle, { key: 'ArrowRight' })
     await waitFor(() => expect(stored()!.lng).toBeGreaterThan(NARROW.lng))
   })

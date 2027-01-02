@@ -62,7 +62,7 @@ describe('the keys of the drawing (2026-12-31)', () => {
   it('Enter ends adding, but still presses a button', () => {
     openDrawing()
     clickMap(A)
-    key('Enter', button('Zpět'))
+    key('Enter', button(/^Zpět:/))
     expect(isAdding()).toBe(true)
     key('Enter')
     expect(isAdding()).toBe(false)
@@ -79,5 +79,18 @@ describe('the keys of the drawing (2026-12-31)', () => {
     expect(press({ target: dialog })).toBeNull()
     expect(press({ key: 'Z', ctrlKey: true, shiftKey: true })).toBe('redo')
     expect(press({ key: 'Delete', ctrlKey: true })).toBeNull()
+  })
+
+  it('undoes from a panel beside the map, but not from a window over it, a menu or a text', () => {
+    const undoFrom = (html: string) => {
+      const box = document.createElement('div')
+      box.innerHTML = html
+      return interpretDrawingKey({ key: 'z', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, repeat: false, defaultPrevented: false, target: box.querySelector('[data-at]') })
+    }
+    expect(undoFrom('<div role="dialog"><button data-at></button></div>')).toBe('undo')
+    expect(undoFrom('<div role="dialog"><input type="range" data-at></div>')).toBe('undo')
+    expect(undoFrom('<div role="dialog"><input data-at></div>')).toBeNull()
+    expect(undoFrom('<div class="MuiModal-root"><div role="dialog"><button data-at></button></div></div>')).toBeNull()
+    expect(undoFrom('<div role="menu"><button data-at></button></div>')).toBeNull()
   })
 })

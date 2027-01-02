@@ -1,5 +1,6 @@
 /**
- * The three documents inside a project file, format versions 1 and 2.
+ * The documents inside a project file, format versions 1 to 3. Variants of the course, the
+ * fourth one, are described in variants.ts.
  *
  * This is a described format, not a copy of the storage: an app may change how it
  * keeps its session, and files saved earlier still open. What raises `FORMAT_VERSION`:
@@ -9,7 +10,7 @@
  *     removed from a list: files with them exist.
  *   - another meaning of a field or a value, or a removed field: yes.
  *   - something an older app must not leave out without a word: yes, for the files that
- *     have it. That is all version 2 is, see `formatVersionFor` in mapDocument.ts.
+ *     have it. That is all versions 2 and 3 are, see `formatVersionFor` in mapDocument.ts.
  * Full reasoning: docs/architecture/project-file-design.md.
  */
 import { DISCIPLINES } from '@airq/shared-discipline';
@@ -42,13 +43,14 @@ import {
 
 export const PROJECT_FORMAT = 'airq-project';
 /** The newest version this app reads. What it writes: `formatVersionFor` in mapDocument.ts. */
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 /** Fixed names inside the archive. Nothing else is ever read from it. */
 export const MANIFEST_PATH = 'manifest.json';
 export const EDITOR_PATH = 'editor.json';
 export const MAP_PATH = 'map.json';
 export const ROUTE_PATH = 'route/original.kml';
+export const VARIANTS_PATH = 'variants.json';
 
 /** Shape of the paper sheets. */
 export const LAYOUT_MODES = ['landscape', 'portrait'] as const;

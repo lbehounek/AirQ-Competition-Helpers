@@ -112,7 +112,7 @@ test('the course stays on the map of Mapy.com through clicks, a drag and other c
   })
   await test.step('a window of another size, and undo', async () => {
     await page.setViewportSize({ width: 1100, height: 700 })
-    await button(page, 'Zpět').click()
+    await button(page, /^Zpět:/).click()
     await page.waitForTimeout(1000)
   })
   const { styles, framesWithoutCourse, frames } = await watched(page)

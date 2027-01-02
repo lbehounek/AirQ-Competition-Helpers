@@ -4,7 +4,7 @@ import type { RefObject } from 'react'
 import type { CourseDrawing } from '@airq/shared-route-network'
 import { LOWEST_CORRIDOR_LAYER } from '../drawing/corridors/CorridorLayers'
 import type { CourseMap, CourseMapHandle } from '../drawing/CourseMap'
-import type { DrawingStore } from '../drawing/drawingStore'
+import type { MakeStep } from '../drawing/variants/useVariantActions'
 import { SheetButton } from './SheetButton'
 import { SheetOnMap } from './SheetOnMap'
 import type { MapSheet } from './types'
@@ -14,7 +14,7 @@ import { useMapSheet } from './useMapSheet'
 interface Options {
   initial: MapSheet | null
   onSave?: (sheet: MapSheet | null) => unknown
-  store: DrawingStore
+  makeStep: MakeStep
   drawing: CourseDrawing
   /** The whole screen of the drawing, which says whether it is held upright. */
   room: RefObject<HTMLElement | null>

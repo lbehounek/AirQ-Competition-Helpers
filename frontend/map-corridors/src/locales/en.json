@@ -283,6 +283,8 @@
     "saving": "Saving…",
     "retry": "Save again",
     "recovered": "Your changes are saved.",
+    "allSaved": "Everything is saved on this device.",
+    "toFile": "Save to a file…",
     "failedDetail": "The latest changes could not be saved and exist only in this window. Check the free disk space and save them again. Do not close the window yet."
   },
   "load": {
@@ -524,5 +526,27 @@
       "other": "Check {{count}} things before you print the map."
     },
     "noGateLines": "{{names}}: no gate line found within {{limit}} m that crosses the track. The points are on the track nearest to their labels, so they are only as accurate as the labels."
+  },
+  "variants": {
+    "name": "Variant {{letter}}",
+    "copy": "copy",
+    "load": {
+      "damaged": "The variants could not be read. The course and the photos are fine.",
+      "newer": "The variants were saved by a newer version of the app, so they cannot be opened or changed here. The course and the photos are fine.",
+      "unavailable": "The variants could not be loaded just now. The course and the photos are fine. Please try again.",
+      "lost": "These variants are damaged and cannot be opened: {{names}}. The others are fine.",
+      "unnamed": "variant without a name"
+    },
+    "refused": {
+      "not-ready": "The variants are not loaded yet. Please try again in a moment.",
+      "too-many": "There can be at most {{max}} variants. Delete one first.",
+      "too-large": "The variants are too large together, the limit is {{max}} MB. Delete one first.",
+      "unusable": "This course cannot be saved as a variant.",
+      "missing": "This variant no longer exists."
+    },
+    "save": {
+      "no-space": "The variant could not be saved, there is not enough space on the disk. Free some space and try again.",
+      "failed": "The variant could not be saved. Please try again."
+    }
   }
 }

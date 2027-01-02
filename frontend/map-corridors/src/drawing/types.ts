@@ -3,13 +3,23 @@ import type { Discipline } from '@airq/shared-discipline'
 import type { DisciplineConfig } from '@airq/shared-route-core'
 import type { CourseDrawing, ReadCourseData, SettledDrawing } from '@airq/shared-route-network'
 import type { MapStyleId } from '../config/mapProviders'
+import type { CourseVariantsStore } from '../hooks/useCourseVariants'
 import type { MapSheet } from '../mapSheet/types'
 import type { PlacedPhoto } from './courseFeatures'
+import type { DrawingStore } from './drawingStore'
 
 /** What the drawing needs from the application, and what it gives back. */
 export interface DrawingModeProps {
   /** The drawing to go on with; `EMPTY_DRAWING` for a new course. Read once, when the drawing opens. */
   initial: CourseDrawing
+  /** The drawing of the course in use, to know which variant that is; null or missing when there is none. */
+  used?: CourseDrawing | null
+  /** The steps made since the page was opened, with `initial` as the last of them. Without it they begin now. */
+  history?: DrawingStore
+  /** Variants of the course. Missing, or `closed`, where nothing is kept: then there is nothing of them on the screen. */
+  variants?: CourseVariantsStore
+  /** Opens the window that saves the whole competition into a file; missing where it cannot be saved. */
+  onSaveToFile?: () => void
   /** Photos that are already placed, shown as grey dots. */
   photos: readonly PlacedPhoto[]
   discipline: Discipline

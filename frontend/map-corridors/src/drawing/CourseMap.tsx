@@ -38,6 +38,7 @@ import { AirfieldSearch } from './places/AirfieldSearch'
 import { keepView, lastView } from './places/lastView'
 import { TargetMark } from './TargetMark'
 import { useTexts } from './texts'
+import { ComparedLine, ComparedPoints, type Compared } from './variants/ComparedCourse'
 
 const OSM_LINK = creditHtml(OSM_CREDIT)
 const LINE_LAYOUT = { 'line-join': 'round', 'line-cap': 'round' } as const
@@ -83,6 +84,8 @@ interface Props {
   readData: ReadCourseData
   /** Another course to be drawn over, in grey. */
   behind?: GeoJSON | null
+  /** A variant the course is compared with; null for none. */
+  compared: Compared | null
   mapStyleId: MapStyleId
   /** A click adds a point. */
   adding: boolean
@@ -98,6 +101,8 @@ interface Props {
   onInsert: (leg: number, at: LngLat) => void
   /** Notices that belong over the map. */
   notices: readonly Notice[]
+  /** What has just happened, under the notices. */
+  toast: ReactNode
   /** Tools of the map in its corner, such as the choice of the base map. */
   tools?: ReactNode
   /** What else is drawn in the map, under the course, and can be dragged like its points; the map sheet. */
@@ -113,8 +118,8 @@ interface Props {
  * the points on the map are hidden from them.
  */
 export function CourseMap({
-  ref, drawing, selectedLeg, selectedPoint, offered, hinted, moves, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, mapStyleId, adding, aiming, onAiming,
-  onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, tools, inMap, onMap,
+  ref, drawing, selectedLeg, selectedPoint, offered, hinted, moves, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, compared, mapStyleId, adding, aiming, onAiming,
+  onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, toast, tools, inMap, onMap,
 }: Props) {
   const { t } = useTexts()
   const mapRef = useRef<MapRef | null>(null)
@@ -256,6 +261,7 @@ export function CourseMap({
             <Layer id="course-behind-line" type="line" layout={LINE_LAYOUT} paint={{ 'line-color': '#757575', 'line-width': 5, 'line-opacity': 0.55 }} />
           </Source>
         )}
+        <ComparedLine compared={compared} />
         {/* Also while a point is held: where its corridor will lie is why it is moved. */}
         <CorridorLayers drawing={corridors && shown} config={corridors} />
         <Source id="course-offers" type="geojson" data={offers}>
@@ -294,6 +300,7 @@ export function CourseMap({
         </Source>
         {map && <AirspaceLayers areas={airspace} crossed={crossed} map={map.getMap() as unknown as Parameters<typeof AirspaceLayers>[0]['map']} beforeId={LOWEST_CORRIDOR_LAYER} isOnDark={isAerial(mapStyleId)} />}
 
+        {compared && <ComparedPoints compared={compared} course={shown} />}
         {map && inMap?.({ map: map.getMap(), ...drag })}
         {map && <MouseHints map={map.getMap()} drawing={drawing} adding={adding} insertAt={insertAt} {...drag} onPickLeg={onPickLeg} onInsert={onInsert} />}
         {insertAt && (
@@ -356,7 +363,7 @@ export function CourseMap({
           {t('map.addHere')}
         </Button>
       )}
-      <MapNotices notices={[...notices, ...baseMapNotices(baseMap, { replaced: t('map.replaced'), blank: t('map.blank'), retry: t('data.retry'), retrying: t('map.retrying') })]} />
+      <MapNotices notices={[...notices, ...baseMapNotices(baseMap, { replaced: t('map.replaced'), blank: t('map.blank'), retry: t('data.retry'), retrying: t('map.retrying') })]} last={toast} />
     </Box>
   )
 }

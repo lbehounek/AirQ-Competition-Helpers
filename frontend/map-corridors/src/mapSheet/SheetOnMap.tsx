@@ -7,7 +7,7 @@ import { MarkerDragHandle } from '../map/MarkerDragHandle'
 import type { useEdgePanDrag } from '../map/useEdgePanDrag'
 import { Layer, Marker, Source } from '../mapEngine'
 import { sheetFeatures } from './features'
-import { cornerOf, heldAt, isHandleBelow, movedBy, outline, WORDLESS_HANDLE_PX } from './geometry'
+import { cornerOf, heldAt, isHandleBelow, movedBy, outline, isHandleWordless } from './geometry'
 import { useSheetTexts } from './texts'
 import type { MapSheet } from './types'
 import { SHEET_DRAG, useEdgeGrab, type GrabMap } from './useEdgeGrab'
@@ -50,7 +50,7 @@ export function SheetOnMap({ map, sheet, isHeld, beforeId, activeDrag, controlle
       const y = (isLower: boolean) => { const [lng, lat] = cornerOf(sheet, isLower); return map.project([lng, lat]).y }
       setBelow(isHandleBelow(y(false), y(true), map.getContainer().clientHeight))
       const [nw, ne] = outline(sheet, 0, 1)
-      setNarrow(Math.abs(map.project([ne[0], ne[1]]).x - map.project([nw[0], nw[1]]).x) < WORDLESS_HANDLE_PX)
+      setNarrow(isHandleWordless(Math.abs(map.project([ne[0], ne[1]]).x - map.project([nw[0], nw[1]]).x), map.getContainer().clientWidth))
     }
     place()
     map.on('move', place)

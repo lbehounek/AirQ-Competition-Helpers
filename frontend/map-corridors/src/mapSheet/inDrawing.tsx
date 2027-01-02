@@ -7,7 +7,7 @@ import type { MapStyleId } from '../config/mapProviders'
 import { isClear } from './onSheet'
 import { useSheetPrint } from './print/useSheetPrint'
 import { findingTexts } from './courseFindings'
-import { SheetIcon } from './SheetButton'
+import { SHEET_TOOL, SheetIcon } from './SheetButton'
 import { SheetPanel } from './SheetPanel'
 import { useSheetTexts } from './texts'
 import type { useSheetInDrawing } from './useSheetInDrawing'
@@ -20,11 +20,14 @@ export function SheetInDrawing({ paper, drawing, corridors, styleId, competition
 }) {
   const { printing, note } = useSheetPrint({ sheet: paper.sheet, drawing, corridors, styleId, competitionName, folder })
   if (!paper.sheet) return null
+  /** The button that was pressed goes away with the panel, and the focus must not. */
+  const andFocus = (action: () => void) => () => { action(); document.getElementById(SHEET_TOOL)?.focus() }
+  const close = andFocus(paper.close)
   return (
-    <div onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); paper.close() } }}>
+    <div onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); close() } }}>
       <SheetPanel
         sheet={paper.sheet} findings={paper.findings} note={note ?? paper.note} onChange={paper.set} onFit={paper.fit} onCentre={paper.centre} onZoom={paper.zoom}
-        onRemove={paper.remove} onShow={paper.show} printing={printing} onClose={paper.close}
+        onRemove={andFocus(paper.remove)} onShow={paper.show} printing={printing} onClose={close}
       />
     </div>
   )

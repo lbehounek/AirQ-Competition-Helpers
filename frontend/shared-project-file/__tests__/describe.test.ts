@@ -12,6 +12,7 @@ import cs from '../src/screens/cs.json';
 import en from '../src/screens/en.json';
 
 const MB = 1024 * 1024;
+const nothingLost = { all: false, names: [] };
 const web = { isWindows: false };
 const windows = { isWindows: true };
 const text = ({ title, lines, photos = [] }: Notice) => [title, ...lines, ...photos].filter(Boolean).join(' | ');
@@ -60,7 +61,7 @@ describe('saving', () => {
     expect(say((locale) => describeSaveFailure(locale, failure))).toMatch(expected);
   });
 
-  it.each(['editor', 'map', 'route', 'map-picks'] as const)('names the unreadable part: %s', (part) => {
+  it.each(['editor', 'map', 'route', 'map-picks', 'variants'] as const)('names the unreadable part: %s', (part) => {
     const damaged = say((locale) => describeSaveFailure(locale, { status: 'unreadable', part, reason: 'damaged', message: 'internal' }));
     expect(damaged).toContain(cs.saveFailed.part[part]);
     expect(damaged).toContain('poškozená');
@@ -81,7 +82,7 @@ describe('saving', () => {
 
   const saved: SavedProject = {
     status: 'saved', file: new Blob([]), fileName: 'a.zip', photoCount: 1,
-    photoProblems: [], editsLost: [], valuesLost: [], leftBehind: [], layoutUnknown: false, originalRouteLost: false,
+    photoProblems: [], editsLost: [], valuesLost: [], leftBehind: [], layoutUnknown: false, originalRouteLost: false, lostVariants: nothingLost,
   };
   it('has nothing to warn about when the file is whole', () => {
     expect(saveWarnings('cz', saved)).toEqual([]);
@@ -92,6 +93,8 @@ describe('saving', () => {
     [{ valuesLost: ['editor', 'map', 'list'] }, /Foto editor, Trať a fotky, název a disciplína soutěže/],
     [{ layoutUnknown: true }, /na šířku, nebo na výšku/],
     [{ originalRouteLost: true }, /původní soubor se ztratil/],
+    [{ lostVariants: { all: false, names: ['A – po silnici', ''] } }, /varianty trati jsou poškozené a v souboru nebudou.*A – po silnici.*varianta bez názvu/],
+    [{ lostVariants: { all: true, names: [] } }, /Varianty trati jsou poškozené a v souboru nebudou\. Trať a fotky v něm budou/],
   ])('warns before the file is written: %o', (part, expected) => {
     const notices = (locale: 'cz' | 'en') => saveWarnings(locale, { ...saved, ...part } as SavedProject);
     expect(notices('cz')).toHaveLength(1);
@@ -152,13 +155,21 @@ describe('opening', () => {
   });
 
   it('lists the missing photos and says what can be done', () => {
-    const project = { discipline: 'rally', photoProblems: [{ filename: 'IMG_1.jpg', reason: 'damaged' }] } as unknown as CheckedProject;
+    const project = { discipline: 'rally', photoProblems: [{ filename: 'IMG_1.jpg', reason: 'damaged' }], lostVariants: nothingLost } as unknown as CheckedProject;
     expect(openWarnings('cz', project)).toHaveLength(1);
     expect(say((locale) => openWarnings(locale, project)[0])).toMatch(/nahrát je pak znovu.*IMG_1\.jpg – je poškozená/);
     expect(openWarnings('cz', { ...project, photoProblems: [] })).toEqual([]);
   });
+  it.each([
+    [{ all: false, names: ['B'] }, /Tyto varianty.*neotevřou se.*Trať a fotky jsou v pořádku.*B$/],
+    [{ all: true, names: [] }, /Varianty trati jsou v souboru poškozené.*Trať a fotky jsou v pořádku/],
+  ])('asks before opening without damaged variants: %o', (lostVariants, expected) => {
+    const project = { discipline: 'rally', photoProblems: [], lostVariants } as unknown as CheckedProject;
+    expect(openWarnings('cz', project)).toHaveLength(1);
+    expect(say((locale) => openWarnings(locale, project)[0])).toMatch(expected);
+  });
   it('says that the discipline is not known', () => {
-    const project = { photoProblems: [] } as unknown as CheckedProject;
+    const project = { photoProblems: [], lostVariants: nothingLost } as unknown as CheckedProject;
     expect(say((locale) => openWarnings(locale, project)[0])).toContain('otevře jako Rally');
   });
 });

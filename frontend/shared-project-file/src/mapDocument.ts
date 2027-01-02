@@ -2,6 +2,7 @@
 import { storedMapPicks, storedMapSession, type MapDocument } from './documents';
 import { declaresLegs, isDrawingOf } from './drawing';
 import type { ReadNotes } from './shapes';
+import type { CourseVariants } from './variants';
 
 /** The file the original KML is written to on opening; the first of the two the map uses. */
 export const ORIGINAL_KML_FILE = 'original-kml.json';
@@ -53,9 +54,12 @@ export function mapDocumentFromSession(
  * Rules set for a course from a file do not make it version 2: such an app opens the file with
  * the same course and drops the rules without a word. They only comment on the course and
  * nothing printed depends on them, so that is better than not opening at all. The manual says it.
+ *
+ * Variants of the course make it version 3. An app that knows only version 2 skips the file
+ * they are in without a word, and the user finds out when he looks for the other variant.
  */
-export const formatVersionFor = (map: MapDocument | null): 1 | 2 =>
-  (map && (map.drawingDraft || declaresLegs(map.geojson)) ? 2 : 1);
+export const formatVersionFor = (map: MapDocument | null, { variants }: CourseVariants): 1 | 2 | 3 =>
+  (variants.length > 0 ? 3 : map && (map.drawingDraft || declaresLegs(map.geojson)) ? 2 : 1);
 
 /** The document as the session of the new competition `competitionId`. */
 export function mapSessionFromDocument(document: MapDocument, { competitionId, now }: { competitionId: string; now: string }) {

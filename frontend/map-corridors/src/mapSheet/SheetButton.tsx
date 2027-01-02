@@ -4,6 +4,9 @@ import { FINGER_PX, SMALL_MAP, TINY_MAP, TOUCH } from '../drawing/layout'
 import { OVER_MAP } from '../map/points/overMap'
 import { useSheetTexts } from './texts'
 
+/** The button that opens the sheet; the focus returns to it when the panel is closed. */
+export const SHEET_TOOL = 'map-sheet-tool'
+
 /** The icon that means the map sheet, wherever it is named. */
 export const SheetIcon = AspectRatioIcon
 
@@ -15,7 +18,7 @@ export function SheetButton({ isOpen, hasSheet, onClick }: { isOpen: boolean; ha
   const { t } = useSheetTexts()
   return (
     <Button
-      {...{ [OVER_MAP]: '' }} data-testid="map-sheet-tool" size="small" color="inherit" startIcon={<SheetIcon />} title={t('tool.hint')}
+      {...{ [OVER_MAP]: '' }} id={SHEET_TOOL} data-testid="map-sheet-tool" size="small" color="inherit" startIcon={<SheetIcon />} title={t('tool.hint')}
       aria-label={t('tool')} aria-haspopup="dialog" aria-expanded={isOpen} aria-pressed={hasSheet} onClick={onClick}
       sx={{
         position: 'absolute', top: 52, right: 8, zIndex: 1, minHeight: 34, px: 1.25, whiteSpace: 'nowrap', boxShadow: 2, textTransform: 'none', fontWeight: 600,
@@ -25,6 +28,8 @@ export function SheetButton({ isOpen, hasSheet, onClick }: { isOpen: boolean; ha
         [TOUCH]: { minHeight: FINGER_PX },
         // Under the button that looks for an airfield, which is there on a small map.
         [SMALL_MAP]: { top: 104, px: 1, fontSize: 12.5, '& .MuiButton-startIcon': { mr: 0.5 }, [TOUCH]: { top: 112 } },
+        // The open field of that search takes the whole width there and would cover it.
+        '[role="search"] ~ &': { [SMALL_MAP]: { display: 'none' } },
         // A phone on its side leaves the map 150 pixels of height: beside that button, as an icon like it.
         [TINY_MAP]: {
           top: 60, right: 52, minWidth: 36, minHeight: 36, px: 0, '& .MuiButton-startIcon': { m: 0 }, '& .sheet-tool-name': { display: 'none' },

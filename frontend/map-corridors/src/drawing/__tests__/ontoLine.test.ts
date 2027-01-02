@@ -2,7 +2,7 @@
 // and ends only on a line, and this is what puts the points there.
 
 import { describe, expect, it } from 'vitest'
-import { distanceM, type CourseDrawing, type DrawnLeg, type Layer, type LngLat, type NearLine } from '@airq/shared-route-network'
+import { distanceM, ON_LINE_M, type CourseDrawing, type DrawnLeg, type Layer, type LngLat, type NearLine } from '@airq/shared-route-network'
 import type { LegNear } from '../legSearcher'
 import { endsOff, jumpsOf, linesAt, moveOnto, stepsFor, tryStep, type Leads } from '../ontoLine'
 import { lossText } from '../wording'
@@ -10,7 +10,7 @@ import { through } from './support/screen'
 import { A, B, C, D } from './support/smallNetwork'
 
 /** A line so many metres north of a place. */
-const line = (along: Layer, place: LngLat, metres: number, parts = [0]): NearLine => ({ along, distanceM: metres, at: [place[0], place[1] + metres / 111_195], parts })
+const line = (along: Layer, place: LngLat, metres: number, parts = [0]): NearLine => ({ along, distanceM: metres, isOn: metres <= ON_LINE_M, at: [place[0], place[1] + metres / 111_195], parts })
 const near = (from: [Layer, number][], to: [Layer, number][], [a, b]: [LngLat, LngLat] = [A, B]): LegNear => {
   const sorted = (place: LngLat, all: [Layer, number][]) => all.map(([along, metres]) => line(along, place, metres)).sort((one, other) => one.distanceM - other.distanceM)
   return { from: sorted(a, from), to: sorted(b, to) }
@@ -57,7 +57,7 @@ describe('the steps that put a leg onto lines', () => {
   })
   it('do not put both points to one place', () => {
     const close = through([A, [A[0], A[1] + 0.001], C]), at: LngLat = [A[0] + 0.001, A[1]]
-    const same = { along: 'road', distanceM: 90, at, parts: [0] } as const
+    const same = { along: 'road', distanceM: 90, isOn: false, at, parts: [0] } as const
     expect(stepsFor(close, 0, { from: [same], to: [same] }, 'road')).toEqual([])
   })
   it('send the point of a combination to a road, a railway or a power line, for its water may be a stream', () => {

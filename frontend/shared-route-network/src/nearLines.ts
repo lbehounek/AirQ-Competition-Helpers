@@ -26,8 +26,13 @@ const LINES_OF_A_LAYER = 3
  * which connected parts of the map data the lines through that place are (`Network.partOf`):
  * a way can lead to another place of the same layer only when they have one in common. The
  * numbers hold for places that were looked at together.
+ *
+ * `isOn` says whether the place lies on the line. Ask it instead of comparing `distanceM`, which
+ * is the true distance to `at`, for people. The search goes by its own flat measure to the exact
+ * place (`Snap.gapM`), and with the other one a point could lie on a line here and beside it
+ * there: its leg got neither a way nor the step onto the line (2027-01-02).
  */
-export interface NearLine { readonly along: Layer; readonly distanceM: number; readonly at: LngLat; readonly parts: readonly number[] }
+export interface NearLine { readonly along: Layer; readonly distanceM: number; readonly isOn: boolean; readonly at: LngLat; readonly parts: readonly number[] }
 
 /** The place of a snap. To the grid of the map data, about 1 m: it is stored and shown as a turning point. */
 const placeOf = ({ x, y }: Snap): LngLat => toLngLat(Math.round(x), Math.round(y))
@@ -39,7 +44,7 @@ const placeOf = ({ x, y }: Snap): LngLat => toLngLat(Math.round(x), Math.round(y
  * through a place already taken, as the other track of a railway does, is nothing new: a point
  * put there lies on both.
  */
-function separateLines(network: Network, place: LngLat): Omit<NearLine, 'along' | 'distanceM'>[] {
+function separateLines(network: Network, place: LngLat): Omit<NearLine, 'along'>[] {
   const near = network.nearest(place, NEAR_M, Infinity), open = new Set(near.map(({ edge }) => edge))
   /** The name of the line each edge near the place belongs to. */
   const lineOf = new Map<number, string>()
@@ -53,12 +58,12 @@ function separateLines(network: Network, place: LngLat): Omit<NearLine, 'along' 
       for (const next of [...network.at[a], ...network.at[b]]) if (open.delete(next)) met.push(next)
     }
   }
-  const taken = new Set<string | undefined>(), lines: Omit<NearLine, 'along' | 'distanceM'>[] = []
+  const taken = new Set<string | undefined>(), lines: Omit<NearLine, 'along'>[] = []
   for (const snap of near) {
     if (taken.has(lineOf.get(snap.edge))) continue
     const at = placeOf(snap), through = [snap.edge, ...network.nearest(at, ON_LINE_M, Infinity).map(({ edge }) => edge)]
     through.forEach((edge) => taken.add(lineOf.get(edge)))
-    lines.push({ at, parts: [...new Set(through.map((edge) => network.partOf(edge)))] })
+    lines.push({ at, distanceM: distanceM([place, at]), isOn: snap.gapM <= ON_LINE_M, parts: [...new Set(through.map((edge) => network.partOf(edge)))] })
     if (lines.length === LINES_OF_A_LAYER) break
   }
   return lines
@@ -72,6 +77,6 @@ function separateLines(network: Network, place: LngLat): Omit<NearLine, 'along' 
 export function nearLines(networks: Partial<Record<Layer, Network>>, place: LngLat): NearLine[] {
   return LAYERS.flatMap((along) => {
     const network = networks[along]
-    return network ? separateLines(network, place).map((line) => ({ along, distanceM: distanceM([place, line.at]), ...line })) : []
+    return network ? separateLines(network, place).map((line) => ({ along, ...line })) : []
   }).sort((a, b) => a.distanceM - b.distanceM)
 }

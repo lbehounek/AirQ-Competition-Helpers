@@ -50,7 +50,7 @@ it('the question before the change says what points moved onto a road do to corr
   await openApp()
   await openDrawing()
 
-  const near = { from: [{ along: 'road', distanceM: 300, at: north(A, 300), parts: [0] }], to: [{ along: 'road', distanceM: 800, at: north(B, 800), parts: [0] }] } as const
+  const near = { from: [{ along: 'road', distanceM: 300, isOn: false, at: north(A, 300), parts: [0] }], to: [{ along: 'road', distanceM: 800, isOn: false, at: north(B, 800), parts: [0] }] } as const
   const waiting = moveOnto(latest.drawing!.initial, stepsFor(latest.drawing!.initial, 0, near, 'road')[0])
   const [search] = openSearches(waiting), line = [near.from[0].at, [15.1, 50.2], near.to[0].at] as const
   await use(answerSearch(waiting, search, { way: { along: 'road', points: line, lengthM: 30_000 } as never, dataVersion: '2026-12-01' }))

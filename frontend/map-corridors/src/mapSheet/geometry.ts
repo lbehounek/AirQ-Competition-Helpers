@@ -106,6 +106,11 @@ export const isHandleBelow = (top: number, bottom: number, mapHeight: number, ro
  * name is not written: on a phone the words were wider than the sheet (2027-01-02).
  */
 export const WORDLESS_HANDLE_PX = 200
+/** A map narrower than this, in pixels, is a phone held upright: the words of the handle would lie over the tools of the map. */
+export const WORDLESS_MAP_PX = 480
+
+/** Whether the handle is the grip alone, for a frame and a map of these widths on screen (a map of no width is not laid out yet). */
+export const isHandleWordless = (frameWidth: number, mapWidth: number): boolean => frameWidth < WORDLESS_HANDLE_PX || (mapWidth > 0 && mapWidth < WORDLESS_MAP_PX)
 
 /** The corner of the printed map the sheet is held by: the north-west one, or the south-west one when its handle stands below. */
 export const cornerOf = (sheet: MapSheet, isLower = false): LngLat => fromPage(sheet)(BORDER_MM, isLower ? pageMm(sheet).height - BORDER_MM : BORDER_MM)

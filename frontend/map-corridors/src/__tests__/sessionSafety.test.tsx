@@ -25,10 +25,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryDirectory, installOpfs } from '../../../shared-storage/__tests__/support/inMemoryOpfs'
 import type { MapProviderView } from '../map/MapProviderView'
 import type { PhotoListPanel } from '../components/PhotoListPanel'
+import type { CourseVariantsStore } from '../hooks/useCourseVariants'
+import { addVariant, type VariantRefusal } from '../variants/variantEdits'
+import type { VariantsSaveProblem } from '../variants/variantsFile'
+import { EMPTY_DRAWING } from '@airq/shared-route-network'
 
 type MapProps = Parameters<typeof MapProviderView>[0]
 type PanelProps = Parameters<typeof PhotoListPanel>[0]
-const latest: { map?: MapProps; panel?: PanelProps } = {}
+const latest: { map?: MapProps; panel?: PanelProps; variants?: CourseVariantsStore } = {}
 
 vi.mock('../map/MapProviderView', () => ({
   MapProviderView: (props: MapProps) => { latest.map = props; return null },
@@ -36,6 +40,11 @@ vi.mock('../map/MapProviderView', () => ({
 vi.mock('../components/PhotoListPanel', () => ({
   PhotoListPanel: (props: PanelProps) => { latest.panel = props; return null },
 }))
+// The real hook; the screen that will use it is not there yet, so the tests call it directly.
+vi.mock('../hooks/useCourseVariants', async (original) => {
+  const { useCourseVariants } = await original<typeof import('../hooks/useCourseVariants')>()
+  return { useCourseVariants: (...args: Parameters<typeof useCourseVariants>) => (latest.variants = useCourseVariants(...args)) }
+})
 vi.mock('../components/NoGpsTray', () => ({ NoGpsTray: () => null }))
 vi.mock('../config/mapProviders', () => ({
   getStyleForId: () => 'style',
@@ -883,6 +892,85 @@ describe('texts', () => {
         : [prefix]
     // Czech has one more form of a word after a number (2 fotky, 5 fotek).
     expect(keys(cs).filter(key => !key.endsWith('.few')).sort()).toEqual(keys(en).sort())
+  })
+})
+
+// 2027-01-01: variants of a course are in a file of their own. Whatever looks after the
+// session has to look after them as well, or the last one saved is lost.
+describe('variants of the course', () => {
+  const VARIANTS = `${COMP}/corridors/variants.json`
+  const storedNames = async () => ((await readJson(VARIANTS))?.variants ?? []).map((v: { name: string }) => v.name)
+  /** What "save as a new variant" will do. */
+  const addNamed = (name: string) => act(async () => {
+    const change = latest.variants!.change((before) => addVariant(before, EMPTY_DRAWING, { name, fallback: 'X' }))
+    expect(change.ok).toBe(true)
+  })
+  const refuseVariants = () => { refuseWrite = (name) => name === 'variants.json' }
+  const handedOver = () => {
+    const register = vi.spyOn(competitionTab, 'onHandOver')
+    return () => register.mock.lastCall![0]()
+  }
+
+  it('one that was not stored is shown like any other edit, and "try again" stores it', async () => {
+    await openMap()
+    refuseVariants()
+    await addNamed('A')
+    // It says what is not stored; the work on the map is.
+    expect(await screen.findByTestId('save-failed')).toHaveTextContent('Variantu se nepodařilo uložit')
+    const closing = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(closing)
+    expect(closing.defaultPrevented).toBe(true)
+
+    refuseWrite = () => false
+    await click(/Uložit znovu/)
+    await saveSucceeded()
+    expect(await storedNames()).toEqual(['A'])
+  })
+
+  it('another tab gets the competition only once they are stored', async () => {
+    const handOver = handedOver()
+    await openMap()
+    refuseVariants()
+    await addNamed('A')
+    expect(await act(handOver)).toBe(false)
+    refuseWrite = () => false
+    expect(await act(handOver)).toBe(true)
+    expect(await storedNames()).toEqual(['A'])
+  })
+
+  it('are written once more when the page is closed during a save', async () => {
+    await openMap()
+    let isFirst = true
+    holdWrite = (name) => {
+      if (name !== 'variants.json' || !isFirst) return undefined
+      isFirst = false
+      return new Promise(() => {})
+    }
+    await addNamed('A')
+    await addNamed('B')
+    await act(async () => { window.dispatchEvent(new Event('pagehide')) })
+    await settle()
+    expect(await storedNames()).toEqual(['A', 'B'])
+  })
+
+  it('a save of the map does not write them', async () => {
+    const text = '{"version":1,"open":null,"variants":[]}   '
+    await opfs.putText(VARIANTS, text)
+    await openMap()
+    await act(async () => { latest.map!.onMarkerAdd!(15, 49) })
+    await saveSucceeded()
+    expect(await opfs.text(VARIANTS)).toBe(text)
+  })
+
+  it('have a text for everything that can go wrong', () => {
+    const problems: Record<string, string[]> = {
+      load: ['damaged', 'newer', 'unavailable', 'lost', 'unnamed'],
+      refused: ['not-ready', 'too-many', 'too-large', 'unusable', 'missing'] satisfies Array<VariantRefusal | 'not-ready'>,
+      save: ['no-space', 'failed'] satisfies VariantsSaveProblem[],
+    }
+    for (const [group, kinds] of Object.entries(problems)) {
+      expect(Object.keys(cs.variants[group as 'save']).sort()).toEqual([...kinds].sort())
+    }
   })
 })
 

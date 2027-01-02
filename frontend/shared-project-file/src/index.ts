@@ -33,4 +33,5 @@ export type { ProjectProgress } from './cancel';
 export type { PhotoProblem, PhotoProblemReason } from './photos';
 export { defaultLocks, storedList, type ProjectList, type ProjectLocks } from './places';
 export type { PhotoName } from './shapes';
+export type { LostVariants } from './variants';
 export { FORMAT_VERSION, type LayoutMode } from './documents';

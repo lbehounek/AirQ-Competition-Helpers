@@ -1,6 +1,7 @@
 /** Files that are not what they should be. Each one is a real file going through the whole check. */
 import zlib from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { FORMAT_VERSION } from '../src/documents';
 import { checkProjectFile, type CheckProjectResult } from '../src/index';
 import { listZip, zipEntryBlob } from '../src/zipReader';
 import { archive, type ArchiveEntry } from './support/archives';
@@ -94,9 +95,9 @@ describe('not a saved competition', () => {
 
 describe('saved by a newer version', () => {
   it('is said before anything else is judged', async () => {
-    const manifest = { format: 'airq-project', formatVersion: 3, savedBy: { appVersion: '9.0.0' }, everything: 'else is different' };
+    const manifest = { format: 'airq-project', formatVersion: FORMAT_VERSION + 1, savedBy: { appVersion: '9.0.0' }, everything: 'else is different' };
     expect(await checkProjectFile(changed({ 'manifest.json': manifest, 'editor.json': null }))).toEqual({
-      status: 'newer-format', formatVersion: 3, savedBy: '9.0.0',
+      status: 'newer-format', formatVersion: FORMAT_VERSION + 1, savedBy: '9.0.0',
     });
   });
 

@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { pointNames, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
 import { SHEET_MS } from '../components/sheet/useSheet'
-import type { DrawingStore } from '../drawing/drawingStore'
+import type { StepKind } from '../drawing/drawingStore'
+import type { MakeStep } from '../drawing/variants/useVariantActions'
 import { fitAround } from './fit'
 import { centredAt, inView } from './geometry'
 import { findingsOn } from './onSheet'
 import type { CourseFindings } from './courseFindings'
 import type { SheetNote } from './SheetPanel'
-import { createSheetSteps } from './sheetSteps'
+import { isSameSheet } from './stored'
 import { useSheetTexts } from './texts'
 import { SCALES, SHEET_DEFAULTS, type MapSheet, type Orientation } from './types'
 
@@ -16,11 +17,11 @@ interface Options {
   initial: MapSheet | null
   /** Gets every changed sheet to store it, null for none; never the one that was opened. */
   onSave?: (sheet: MapSheet | null) => unknown
-  store: DrawingStore
+  /** Notes a step in the history of the drawing, so that Ctrl+Z takes back whatever was done last. */
+  makeStep: MakeStep
   drawing: CourseDrawing
   /** The middle of the map on screen, and whether it is higher than wide. */
   view: () => { centre: LngLat | null; isTall: boolean }
-  /** Bring places into view. */
   /** Bring places into view if they are not; with `always` fit the view to them. */
   show: (places: readonly LngLat[], always?: boolean) => void
   /** Open the panel at once: asked for from the photo map. */
@@ -33,15 +34,18 @@ interface Options {
 const placesOf = ({ points, legs }: CourseDrawing): LngLat[] => [...points.map(({ at }) => at), ...legs.flatMap(({ line }) => line)]
 
 /**
- * The map sheet of a drawing: the sheet itself with its steps, in one line with those of the
- * course; whether its panel is open; and what of the course does not lie well on it.
+ * The map sheet of a drawing: the sheet itself, whether its panel is open, and what of the
+ * course does not lie well on it. Its steps are kept in the history of the drawing, and
+ * whoever takes one back gives the other sheet to `restore`.
  */
-export function useMapSheet({ initial, onSave, store, drawing, view, show, say, isOpenAtStart = false }: Options) {
+export function useMapSheet({ initial, onSave, makeStep, drawing, view, show, say, isOpenAtStart = false }: Options) {
   const texts = useSheetTexts(), { t } = texts
-  const [steps] = useState(() => createSheetSteps(initial, store))
-  const { present: sheet } = useSyncExternalStore(steps.subscribe, steps.get)
+  const [sheet, setSheet] = useState(initial)
   const [isOpen, setOpen] = useState(false)
   const [note, setNote] = useState<SheetNote | null>(null)
+
+  // What was said about a fit was said of the course of that moment: changed, by a step back too, it is no longer true.
+  useEffect(() => { setNote(null) }, [drawing])
 
   // Stored after every step, also one taken back; looking at a competition stores nothing.
   const stored = useRef(sheet), save = useRef(onSave)
@@ -72,16 +76,17 @@ export function useMapSheet({ initial, onSave, store, drawing, view, show, say, 
   }, [sheet, drawing])
 
   /** One step with the sheet. What was said about the step before is no longer true. */
-  const change = (next: MapSheet | null, said: string): boolean => {
+  const change = (next: MapSheet | null, what: StepKind, said: string): boolean => {
     setNote(null)
-    const isChanged = steps.change(next)
-    if (isChanged) say(said)
-    return isChanged
+    if (isSameSheet(next, sheet) || !makeStep((now) => now, { what }, { sheet: { before: sheet, after: next } })) return false
+    setSheet(next)
+    say(said)
+    return true
   }
   /** Put the sheet around the course and say how it went. */
-  const fit = (like: MapSheet) => {
+  const fit = (like: MapSheet, what: StepKind = 'sheetMove') => {
     const { sheet: fitted, fit: how } = fitAround(placesOf(drawing), like)
-    change(fitted, t('say.moved'))
+    change(fitted, what, t('say.moved'))
     const turned = fitted.orientation === like.orientation ? '' : ` ${t(`fit.turned.${fitted.orientation}`)}`
     const bigger = SCALES.filter((scale) => scale > like.scale).sort((a, b) => a - b).find((scale) => fitAround(placesOf(drawing), { ...like, scale }).fit !== 'no')
     const advice = [...(bigger ? [t('fit.advice.scale', { scale: texts.whole(bigger) })] : []), ...(like.paper === 'a4' ? [t('fit.advice.paper')] : [])].join(` ${t('fit.advice.or')} `) || t('fit.advice.none')
@@ -97,8 +102,8 @@ export function useMapSheet({ initial, onSave, store, drawing, view, show, say, 
     if (sheet) return show(inView(sheet))
     const { centre, isTall } = view(), orientation: Orientation = isTall ? 'portrait' : 'landscape'
     const like: MapSheet = { ...SHEET_DEFAULTS, orientation, lng: centre?.[0] ?? 15, lat: centre?.[1] ?? 50 }
-    const laid = drawing.points.length > 1 ? fit(like) : like
-    if (laid === like) change(centredAt(like, [like.lng, like.lat]), '')
+    const laid = drawing.points.length > 1 ? fit(like, 'sheetLay') : like
+    if (laid === like) change(centredAt(like, [like.lng, like.lat]), 'sheetLay', '')
     // A new sheet is what the user wants to see: on a map of the whole country it would be a speck under its own handle.
     show(inView(laid), true)
     say(t('say.placed', { label: texts.labelOf(laid) }))
@@ -118,16 +123,17 @@ export function useMapSheet({ initial, onSave, store, drawing, view, show, say, 
   }, [])
 
   return {
-    sheet, isOpen, note, findings, steps, show,
+    sheet, isOpen, note, findings, show, open,
     /** Fit the view to the sheet. Nothing does it unasked after the sheet was laid: the map is the user's. */
     zoom: () => { if (sheet) show(inView(sheet), true) },
-    open,
+    /** The sheet of before or after a step that was taken back or made again. What was said about it is no longer true. */
+    restore: (other: MapSheet | null) => { setNote(null); setSheet(other); if (!other) setOpen(false) },
     close: () => { setOpen(false); setNote(null) },
     /** Another paper, scale or band: the sheet stays where it is. */
-    set: (part: Partial<MapSheet>) => { if (sheet) { const next = { ...sheet, ...part }; change(next, t('say.changed', { label: texts.labelOf(next) })) } },
-    moveTo: (next: MapSheet) => change(next, t('say.moved')),
+    set: (part: Partial<MapSheet>) => { if (sheet) { const next = { ...sheet, ...part }; change(next, 'sheetChange', t('say.changed', { label: texts.labelOf(next) })) } },
+    moveTo: (next: MapSheet) => change(next, 'sheetMove', t('say.moved')),
     fit: sheet && drawing.points.length ? () => { fit(sheet) } : undefined,
-    centre: () => { const { centre } = view(); if (sheet && centre) change(centredAt(sheet, centre), t('say.moved')) },
-    remove: () => { change(null, t('say.removed')); setOpen(false) },
+    centre: () => { const { centre } = view(); if (sheet && centre) change(centredAt(sheet, centre), 'sheetMove', t('say.moved')) },
+    remove: () => { change(null, 'sheetRemove', t('say.removed')); setOpen(false) },
   }
 }

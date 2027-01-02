@@ -86,6 +86,7 @@ describe('findCleanupCandidates (desktop, real files)', () => {
   // competition worked on yesterday could be offered for deletion. The web and Windows
   // also disagreed about a file with nothing but `null`, so both read the same files here.
   const map = 'worked-on/corridors/session.json';
+  const variants = (savedAt) => write('worked-on/corridors/variants.json', JSON.stringify({ version: 1, variants: savedAt.map((at) => ({ savedAt: at })) }));
   it.each([
     ['damaged', () => write(map, '{ truncated'), false],
     ['empty', () => write(map, ''), false],
@@ -96,6 +97,11 @@ describe('findCleanupCandidates (desktop, real files)', () => {
     ['without a date', () => write(map, '{}'), true],
     ['not there', () => write('worked-on/corridors/route.kml'), true],
     ['not there, nor its folder', () => {}, true],
+    // 2027-01-01: saving a variant of the course does not touch the map.
+    ['old, with a variant saved yesterday', () => { write(map, JSON.stringify({ updatedAt: daysAgo(55) })); variants([daysAgo(50), daysAgo(1)]); }, false],
+    ['old, with old variants', () => { write(map, JSON.stringify({ updatedAt: daysAgo(55) })); variants([daysAgo(51), daysAgo(52)]); }, true],
+    ['old, with damaged variants', () => { write(map, JSON.stringify({ updatedAt: daysAgo(55) })); write('worked-on/corridors/variants.json', '{"half'); }, false],
+    ['not there, with a variant saved yesterday', () => variants([daysAgo(1)]), false],
   ])('decides the same on the web and on Windows for a map that is %s', async (_kind, make, isOffered) => {
     make();
     const index = { competitions: [entry('worked-on', 60, 50), entry('stale', 60, 50)], activeCompetitionId: null, version: 1 };

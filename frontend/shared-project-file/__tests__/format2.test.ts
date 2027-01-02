@@ -6,37 +6,19 @@
  * NEVER save `fixtures/format-2.zip` again; the reasons are in format1.test.ts.
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FORMAT_VERSION, mapDocument } from '../src/documents';
+import { mapDocument } from '../src/documents';
 import { checkProjectFile, saveProject } from '../src/index';
-import { listZip, zipEntryBlob } from '../src/zipReader';
-import { archive } from './support/archives';
 import { BACKENDS, competitionFiles, type Backend } from './support/backends';
 import { drawn, precision, rally, store, type StoredCompetition } from './support/competitions';
+import { documentOf, withDocument } from './support/projectFiles';
 import { as, check, open, save, SAVED_AT } from './support/results';
 
 const fixture = (name: string) => fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
 const SESSION = 'corridors/session.json';
 
-/** One document of a saved file. */
-async function documentOf(file: Blob, name: string): Promise<any> {
-  const entry = (await listZip(file)).find((e) => e.name === name)!;
-  return JSON.parse(await (await zipEntryBlob(file, entry)).text());
-}
-
-/** `file` with another `map.json`, with a manifest that agrees with it. */
-async function withMap(file: Blob, change: (map: any) => void): Promise<Blob> {
-  const entries = await Promise.all((await listZip(file)).map(async (entry) => (
-    { name: entry.name, data: new Uint8Array(await (await zipEntryBlob(file, entry)).arrayBuffer()) })));
-  const map = await documentOf(file, 'map.json');
-  change(map);
-  const manifest = await documentOf(file, 'manifest.json');
-  const data = Buffer.from(JSON.stringify(map));
-  Object.assign(manifest.files.find((f: any) => f.path === 'map.json'), { size: data.length, crc32: zlib.crc32(data).toString(16).padStart(8, '0') });
-  const replaced: Record<string, Uint8Array> = { 'map.json': data, 'manifest.json': Buffer.from(JSON.stringify(manifest)) };
-  return archive(entries.map((entry) => ({ ...entry, data: replaced[entry.name] ?? entry.data })));
-}
+/** `file` with another `map.json`. */
+const withMap = (file: Blob, change: (map: any) => void) => withDocument(file, 'map.json', change);
 
 describe.each(BACKENDS)('a drawn competition on $name', ({ create }) => {
   let backend: Backend;
@@ -148,9 +130,6 @@ describe('a file from outside', () => {
   });
 });
 
-it('an app of version 2 opens both versions and no later one', () => {
-  expect(FORMAT_VERSION).toBe(2);
-});
 
 /** Closed lists of version 2, see the same in format1.test.ts: a value may be added, never removed. */
 const VALUES = {

@@ -20,22 +20,23 @@ beforeEach(() => { localStorage.clear(); resetFakeMap() })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('the history', () => {
+  const ADD = { what: 'add' } as const
   const add = (id: string, at: LngLat) => (drawing: typeof EMPTY_DRAWING) => appendPoint(drawing, { id, at })
 
   it('forgets what was taken back once something else is drawn', () => {
     const store = createDrawingStore(EMPTY_DRAWING)
-    store.edit(add('a', A)); store.edit(add('b', B)); store.undo(); store.edit(add('c', C))
-    expect(store.redo()).toBe(false)
+    store.edit(add('a', A), ADD); store.edit(add('b', B), ADD); store.undo(); store.edit(add('c', C), ADD)
+    expect(store.redo()).toBeNull()
     expect(store.get().present.points.map(({ id }) => id)).toEqual(['a', 'c'])
   })
   it('has no step for an edit that changes nothing', () => {
     const store = createDrawingStore(through([A, B, C]))
-    expect(store.edit((drawing) => movePoint(drawing, 'p1', B))).toBe(false)
-    expect(store.undo()).toBe(false)
+    expect(store.edit((drawing) => movePoint(drawing, 'p1', B), { what: 'move' })).toBe(false)
+    expect(store.undo()).toBeNull()
   })
   it('keeps a hundred steps', () => {
     const store = createDrawingStore(EMPTY_DRAWING)
-    for (let i = 0; i < 120; i += 1) store.edit((drawing) => ({ ...drawing, points: [{ id: String(i), at: A }] }))
+    for (let i = 0; i < 120; i += 1) store.edit((drawing) => ({ ...drawing, points: [{ id: String(i), at: A }] }), ADD)
     let steps = 0
     while (store.undo()) steps += 1
     expect(steps).toBe(100)
@@ -44,25 +45,42 @@ describe('the history', () => {
   it('takes no step while it is held, only answers to searches', () => {
     const store = createDrawingStore(EMPTY_DRAWING)
     const point = (id: string) => (drawing: typeof EMPTY_DRAWING) => ({ ...drawing, points: [{ id, at: A }] })
-    store.edit(point('a'))
-    store.edit(point('b'))
+    store.edit(point('a'), ADD)
+    store.edit(point('b'), ADD)
     store.undo()
     const before = store.get()
     store.hold(true)
-    expect([store.edit(point('c')), store.undo(), store.redo()]).toEqual([false, false, false])
+    expect([store.edit(point('c'), ADD), store.undo(), store.redo()]).toEqual([false, null, null])
     expect(store.get()).toBe(before)
     store.settle((drawing) => ({ ...drawing, dataVersion: 'x' }))
     expect(store.get().present.dataVersion).toBe('x')
     store.hold(false)
-    expect(store.redo()).toBe(true)
+    expect(store.redo()?.name).toEqual(ADD)
   })
 
   it('gives the answer to a search to every drawing that waits for it', () => {
     const store = createDrawingStore(EMPTY_DRAWING)
-    store.edit(add('a', A)); store.edit(add('b', B)); store.undo()
+    store.edit(add('a', A), ADD); store.edit(add('b', B), ADD); store.undo()
     store.settle((drawing) => ({ ...drawing, dataVersion: 'x' }))
     const { past, present, future } = store.get()
-    expect([...past, present, ...future].map(({ dataVersion }) => dataVersion)).toEqual(['x', 'x', 'x'])
+    expect([...past.map(({ drawing }) => drawing), present, ...future.map(({ drawing }) => drawing)].map(({ dataVersion }) => dataVersion)).toEqual(['x', 'x', 'x'])
+  })
+
+  // 2027-01-01: "Zpět" says what it would take back.
+  it('names each step, forth as well as back', () => {
+    const store = createDrawingStore(EMPTY_DRAWING), name = { what: 'move', params: { name: 'TP 3' } } as const
+    store.edit(add('a', A), ADD); store.edit(add('b', B), name)
+    expect(store.undo()?.name).toEqual(name)
+    expect([store.get().past.at(-1)?.name, store.get().future[0].name]).toEqual([ADD, name])
+    expect(store.redo()?.name).toEqual(name)
+  })
+  it('has a step also for a change of the variants alone, and gives them back with it', () => {
+    const store = createDrawingStore(through([A, B, C])), variants = { before: { variants: [], open: null }, after: { variants: [], open: 'x' } }
+    expect(store.edit((drawing) => drawing, { what: 'variantNew', params: { name: 'A' } }, { variants })).toBe(true)
+    const shown = store.get().present
+    expect(store.undo()?.variants).toBe(variants)
+    expect(store.get().present).toBe(shown)
+    expect(store.redo()?.variants).toBe(variants)
   })
 })
 
@@ -140,7 +158,7 @@ describe('the dictionaries', () => {
   it('have no text that nobody uses', () => {
     const code = Object.values(import.meta.glob('../**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true })).join('\n')
     // These are put together from two parts, such as `along.${what}`.
-    const composed = /^(along|breach|count|line\.(at|onto|of)|sheet|tour|airspace\.(forbidden|controlled|temporary|airfield|sport)$|rules\.(off|rally|precision|own|leg|legs|total|turn)$|find\.(airport|airfield|military|ultralight|strip)$)/
+    const composed = /^(along|breach|count|step|bar\.(undo|redo)|line\.(at|onto|of)|sheet|tour|airspace\.(forbidden|controlled|temporary|airfield|sport)$|rules\.(off|rally|precision|own|leg|legs|total|turn)$|find\.(airport|airfield|military|ultralight|strip)$)/
     // `list.nextPoint.touch` goes in place of `list.nextPoint` for a finger.
     const used = (key: string) => composed.test(key) || code.includes(`'${key.replace(/\.touch$/, '')}'`)
     expect(Object.keys(drawingLocales.cz).filter((key) => !used(key))).toEqual([])

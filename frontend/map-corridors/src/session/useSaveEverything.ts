@@ -3,15 +3,18 @@ import { buildCourseMatcher, corridorConfig, measurableMarkers, resolveSetBreakN
 import type { Discipline } from '@airq/shared-discipline'
 import { flushPendingMapPicks, scheduleWriteMarkers } from '../handoff/mapPicksWriter'
 import type { CorridorSessionStore } from '../hooks/useCorridorSessionOPFS'
+import type { CourseVariantsStore } from '../hooks/useCourseVariants'
 
 /**
- * Store the session and the picks for the editor. The returned function resolves true
- * once both files hold the live state, false as soon as either write failed.
+ * Store the session, the variants of the course and the picks for the editor. The returned
+ * function resolves true once all three files hold the live state, false when a write failed.
  */
 export function useSaveEverything({
-  storage, competitionDir, closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, discipline,
+  storage, competitionDir, closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, flushVariants, hasUnsavedVariants,
+  discipline,
 }: Pick<CorridorSessionStore,
   'storage' | 'competitionDir' | 'closeIfDeleted' | 'flushSession' | 'getLiveSession' | 'hasUnsavedSession'>
+  & Pick<CourseVariantsStore, 'flushVariants' | 'hasUnsavedVariants'>
   & { discipline: Discipline },
 ): () => Promise<boolean> {
   return useCallback(async (): Promise<boolean> => {
@@ -21,6 +24,8 @@ export function useSaveEverything({
       // Another tab may have deleted the competition; then the map closes here.
       await closeIfDeleted()
       const sessionSaved = await flushSession()
+      // Also after a failed session: a full disk may still have room for the smaller file.
+      const variantsSaved = await flushVariants()
       // Read AFTER the wait. The markers of the render that handled the click would
       // replace a photo selected meanwhile with the older list, and the editor
       // would open without it (review, 2026-12-23).
@@ -53,8 +58,8 @@ export function useSaveEverything({
         console.error('Storing map-picks.json failed:', err)
         return false
       }
-      if (!sessionSaved) return false
-      if (getLiveSession() === live && !hasUnsavedSession()) return true
+      if (!sessionSaved || !variantsSaved) return false
+      if (getLiveSession() === live && !hasUnsavedSession() && !hasUnsavedVariants()) return true
     }
-  }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, storage, competitionDir, discipline])
+  }, [closeIfDeleted, flushSession, getLiveSession, hasUnsavedSession, flushVariants, hasUnsavedVariants, storage, competitionDir, discipline])
 }

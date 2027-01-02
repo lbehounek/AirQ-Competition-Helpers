@@ -2,7 +2,7 @@
 import { MAX_NAME_LENGTH } from '@airq/competitions';
 
 /** Shorten a text without cutting a character (an emoji, for one) in half. */
-function cut(value: string, length: number): string {
+export function cut(value: string, length: number): string {
   let result = '';
   for (const character of value) {
     if (result.length + character.length > length) break;
@@ -15,17 +15,17 @@ const sameName = (name: string): string => name.trim().normalize('NFC').toLocale
 
 /**
  * `name` as the list may show it, with "(2)", "(3)"… when it is taken. The addition
- * always fits into the longest allowed name.
+ * always fits into `longest`, which is that of a competition when left out.
  */
-export function uniqueName(name: string, taken: readonly string[], fallback: string): string {
+export function uniqueName(name: string, taken: readonly string[], fallback: string, longest: number = MAX_NAME_LENGTH): string {
   const used = new Set(taken.map(sameName));
-  const wanted = cut(name.trim(), MAX_NAME_LENGTH) || fallback;
+  const wanted = cut(name.trim(), longest) || fallback;
   if (!used.has(sameName(wanted))) return wanted;
   // "Závod (2)" opened again becomes "Závod (3)", not "Závod (2) (2)".
   const base = wanted.replace(/\s*\(\d{1,4}\)$/, '') || wanted;
   for (let n = 2; ; n++) {
     const suffix = ` (${n})`;
-    const candidate = cut(base, MAX_NAME_LENGTH - suffix.length) + suffix;
+    const candidate = cut(base, longest - suffix.length) + suffix;
     if (!used.has(sameName(candidate))) return candidate;
   }
 }
