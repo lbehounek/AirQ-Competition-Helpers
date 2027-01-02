@@ -140,3 +140,41 @@ test('a map sheet is laid around the course, moved, and printed at true scale', 
   })
   expect(errors).toEqual([])
 })
+
+// Regression, 2027-01-02: a sheet whose base map failed to load was saved with coarse blocks in
+// it and reported as done. Now the pictures are asked for again and the print is refused.
+test('a sheet is not printed when its base map does not load, and the wait can be given up', async ({ page, context, baseURL }) => {
+  test.setTimeout(240_000)
+  await prepare(context, baseURL!)
+  await createCompetition(page)
+  await page.getByTestId('map-tools').locator('input[type="file"]').setInputFiles({ name: 'slany.kml', mimeType: 'application/xml', buffer: Buffer.from(kml) })
+  await expect(page.getByTestId('empty-map')).toHaveCount(0)
+  await page.locator('[data-tour="draw"]').click()
+  await page.getByTestId('map-sheet-tool').click()
+  const panel = page.getByTestId('map-sheet-panel')
+  await expect(panel).toBeVisible()
+  let downloads = 0
+  page.on('download', () => { downloads += 1 })
+
+  await test.step('every picture of the base map fails: three tries, then a message that names the network', async () => {
+    // The print never uses the pictures of Mapy.com; both other providers are cut off.
+    await page.route(/arcgisonline\.com|api\.mapbox\.com|tiles\.mapbox\.com/, (route) => route.abort('internetdisconnected'))
+    await button(panel, 'Tisk listu (PDF)').click()
+    await expect(page.getByTestId('map-sheet-print-cancel')).toBeVisible()
+    await expect(panel.getByText('Podkladovou mapu se nepodařilo načíst celou', { exact: false })).toBeVisible({ timeout: 120_000 })
+    await expect(button(panel, 'Tisk listu (PDF)')).toBeEnabled()
+    expect(downloads).toBe(0)
+  })
+
+  await test.step('a wait on a line that never answers is given up with one click, and nothing is said', async () => {
+    await page.unroute(/arcgisonline\.com|api\.mapbox\.com|tiles\.mapbox\.com/)
+    // Never answered, never failed: the wait would last until the map has been silent for its time.
+    await page.route(/arcgisonline\.com|api\.mapbox\.com|tiles\.mapbox\.com/, () => {})
+    await button(panel, 'Tisk listu (PDF)').click()
+    await page.getByTestId('map-sheet-print-cancel').click()
+    await expect(button(panel, 'Tisk listu (PDF)')).toBeEnabled()
+    await expect(page.getByTestId('map-sheet-print-cancel')).toHaveCount(0)
+    await expect(panel.getByText('nepodařilo', { exact: false })).toHaveCount(0)
+    expect(downloads).toBe(0)
+  })
+})
