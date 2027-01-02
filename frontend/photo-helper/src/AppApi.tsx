@@ -1113,7 +1113,7 @@ function AppApi() {
         current="editor"
         // The name comes from the competitions index, the place the start page
         // writes a rename to.
-        competition={{ name: currentCompetition?.name ?? session.competition_name, discipline }}
+        competition={{ name: currentCompetition?.name ?? session.competition_name, discipline, ulClass: currentCompetition?.ulClass }}
         onNavigate={handleNavigate}
         leavingTo={leavingTo}
         saveStatus={shownSaveStatus}

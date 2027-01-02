@@ -149,7 +149,7 @@ describe('the steps that put a leg onto lines', () => {
       const { move } = tried({ along: 'water' }, 'failed')
       expect(move?.loses).toEqual(lost('water', false))
       const t = ((key: string) => key) as never
-      expect(move!.loses.map((loss) => lossText(loss, { t } as never))).toEqual(['move.mayLose'])
+      expect(move!.loses.map((loss) => lossText(loss, { t, pointName: (name: string) => name } as never))).toEqual(['move.mayLose'])
       // The leg itself needs a way that is known.
       const drawing = through([A, B, C, D])
       expect(tryStep(drawing, stepsFor(drawing, 1, near([['road', 120]], [['road', 3]], [B, C]), 'road'), () => 'failed').move).toBeNull()

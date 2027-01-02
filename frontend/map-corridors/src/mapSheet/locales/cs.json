@@ -9,6 +9,7 @@
   "orientation.landscape": "Na šířku",
   "orientation.portrait": "Na výšku",
   "scale": "Měřítko",
+  "scale.laa": "Pravidla LAA počítají s mapou 1 : {{scale}}.",
   "margin": "Volný okraj u hrany",
   "margin.off": "bez okraje",
   "margin.hint": "Čárkovaná čára v mapě. Body trati by do okraje neměly zasahovat.",
@@ -58,7 +59,7 @@
   "page.trueSize": "Tiskněte na 100 %",
   "ask.title": "Co chcete vytisknout?",
   "ask.sheet": "List mapy {{label}}",
-  "ask.sheet.hint": "Přesně výřez listu ve skutečném měřítku, s měřítkem v km a NM. Soubor PDF.",
+  "ask.sheet.hint": "Přesně výřez listu ve skutečném měřítku, s měřítkem v {{units}}. Soubor PDF.",
   "ask.course": "Celou trať na A4",
   "ask.course.hint": "Trať vyplní stránku; měřítko vyjde podle její velikosti. Obrázek PNG.",
   "ask.cancel": "Zrušit"

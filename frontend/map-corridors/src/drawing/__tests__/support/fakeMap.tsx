@@ -26,11 +26,13 @@ export const fakeMap = {
   start: null as unknown,
   fitBounds: vi.fn(),
   easeTo: vi.fn(),
+  /** What the scale bar was last made with. */
+  scale: null as unknown,
 }
 
 /** Begin a test with a map nobody has touched. */
 export function resetFakeMap() {
-  Object.assign(fakeMap, { centre: [15.1, 50.1], legUnderClick: null, handlers: null, style: null, sources: {}, start: null })
+  Object.assign(fakeMap, { centre: [15.1, 50.1], legUnderClick: null, handlers: null, style: null, sources: {}, start: null, scale: null })
   fakeMap.fitBounds.mockClear()
   fakeMap.easeTo.mockClear()
 }
@@ -99,7 +101,7 @@ export const fakeMapEngine = {
     <div data-testid="marker" data-at={`${longitude.toFixed(3)} ${latitude.toFixed(3)}`}>{children}</div>
   ),
   Popup: () => null,
-  gl: { ScaleControl: class {} },
+  gl: { ScaleControl: class { constructor(options: unknown) { fakeMap.scale = options } } },
   getMapEngineName: () => 'maplibre',
   setEngineAccessToken: () => {},
 }

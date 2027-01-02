@@ -1,5 +1,5 @@
 import type { GeoJSON } from 'geojson'
-import type { Discipline } from '@airq/shared-discipline'
+import type { Discipline, UlClass } from '@airq/shared-discipline'
 import type { DisciplineConfig } from '@airq/shared-route-core'
 import type { CourseDrawing, ReadCourseData, SettledDrawing } from '@airq/shared-route-network'
 import type { MapStyleId } from '../config/mapProviders'
@@ -23,6 +23,8 @@ export interface DrawingModeProps {
   /** Photos that are already placed, shown as grey dots. */
   photos: readonly PlacedPhoto[]
   discipline: Discipline
+  /** The class of an ultralight competition. It decides only what the rules of LAA are checked for; the other disciplines have none. */
+  ulClass: UlClass
   /** What the corridors of the course will be computed with, so that they can be shown beforehand. */
   corridorConfig: DisciplineConfig
   /** A course nothing can be taken over from, a file without a start: shown in grey, to be drawn over. */

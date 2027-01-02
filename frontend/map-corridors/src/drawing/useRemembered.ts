@@ -17,12 +17,18 @@ export function remember(key: string, value: string | null): void {
   } catch { /* a full or forbidden storage: it is a convenience only */ }
 }
 
-/** State which this browser keeps under `key`. `read` makes it from what is stored, and must cope with anything. */
+/**
+ * State which this browser keeps under `key`. `read` makes it from what is stored, and must
+ * cope with anything. Under another key it is another value, read at once: the speed of a
+ * rally must not go on as km/h when the competition turns out to be of ultralights.
+ */
 export function useRemembered<T extends string | number | boolean | null>(key: string, read: (stored: string | null) => T): [T, (value: T) => void] {
-  const [value, setValue] = useState(() => read(recall(key)))
+  const [kept, setKept] = useState(() => ({ key, value: read(recall(key)) }))
+  const now = kept.key === key ? kept : { key, value: read(recall(key)) }
+  if (now !== kept) setKept(now)
   const change = useCallback((next: T) => {
-    setValue(next)
+    setKept({ key, value: next })
     remember(key, next === null ? null : String(next))
   }, [key])
-  return [value, change]
+  return [now.value, change]
 }

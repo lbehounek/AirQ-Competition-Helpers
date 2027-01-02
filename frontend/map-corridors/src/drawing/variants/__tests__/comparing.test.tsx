@@ -65,6 +65,20 @@ describe('the comparison', () => {
     expect(button(/^A: varianta na obrazovce/)).toBeVisible()
   })
 
+  // 2027-01-02: for ultralights in kilometres alone, with their names of the points and the rules of LAA.
+  it('has the units, names and rules of ultralights', async () => {
+    const rules = { kind: 'laa' } as const, short = { ...through([[15, 50], [15, 50.01], [15.05, 50.11]]), rules }
+    const stored = { open: 'a', variants: [variant('a', 'A', { ...ROUTE, rules }), variant('b', 'SP', short)] }
+    await openWithVariants({ discipline: 'ul', ulClass: 'B', initial: { ...ROUTE, rules }, stored })
+    press('Porovnat')
+    expect(cells('Délka')[0]).toMatch(/^\d+,\d\d.km[+−]\d+,\d\d.km$/)
+    expect(cells('Délka')[1]).toMatch(/^\d+,\d\d.km$/)
+    expect(cells('Úseky')[0]).toMatch(/VBT → KBT/)
+    expect(cells('Pravidla')[1]).toMatch(/Krátký úsek: 1,11.km, nejméně 5.km čl\. 2\.8\.7\(f\)\(4\)/)
+    // The variant keeps the name its author gave it; its point gets the one of the discipline.
+    expect(screen.getAllByTestId('compared-point')[0]).toHaveTextContent(/^SP · VBT$/)
+  })
+
   it('opens the other one, and leads back to the list for another', async () => {
     const { open } = await openWithVariants({ initial: ROUTE, stored: TWO })
     press('Porovnat')

@@ -9,6 +9,7 @@ import { findingsOn } from './onSheet'
 import type { CourseFindings } from './courseFindings'
 import type { SheetNote } from './SheetPanel'
 import { isSameSheet } from './stored'
+import { marginStored } from './marginUnit'
 import { useSheetTexts } from './texts'
 import { SCALES, SHEET_DEFAULTS, type MapSheet, type Orientation } from './types'
 
@@ -37,7 +38,7 @@ const placesOf = ({ points, legs }: CourseDrawing): LngLat[] => [...points.map((
  * whoever takes one back gives the other sheet to `restore`.
  */
 export function useMapSheet({ initial, onSave, makeStep, drawing, view, show, say }: Options) {
-  const texts = useSheetTexts(), { t } = texts
+  const texts = useSheetTexts(), { t, pointName, marginUnit } = texts
   const [sheet, setSheet] = useState(initial)
   const [isOpen, setOpen] = useState(false)
   const [note, setNote] = useState<SheetNote | null>(null)
@@ -63,12 +64,12 @@ export function useMapSheet({ initial, onSave, makeStep, drawing, view, show, sa
 
   const findings = useMemo((): CourseFindings | null => {
     if (!sheet || !drawing.points.length) return null
-    const names = pointNames(drawing), legLines = drawing.legs.map(({ line }) => line)
+    const names = pointNames(drawing).map(pointName), legLines = drawing.legs.map(({ line }) => line)
     return {
       ...findingsOn(sheet, drawing.points.map(({ id, at }, i) => ({ id, at, name: names[i] })), legLines),
       legNames: legLines.map((_, i) => `${names[i]} → ${names[i + 1]}`), legLines,
     }
-  }, [sheet, drawing])
+  }, [sheet, drawing, pointName])
 
   /** One step with the sheet. What was said about the step before is no longer true. */
   const change = (next: MapSheet | null, what: StepKind, said: string): boolean => {
@@ -96,7 +97,7 @@ export function useMapSheet({ initial, onSave, makeStep, drawing, view, show, sa
     setOpen(true)
     if (sheet) return show(inView(sheet))
     const { centre, isTall } = view(), orientation: Orientation = isTall ? 'portrait' : 'landscape'
-    const like: MapSheet = { ...SHEET_DEFAULTS, orientation, lng: centre?.[0] ?? 15, lat: centre?.[1] ?? 50 }
+    const like: MapSheet = { ...SHEET_DEFAULTS, marginNm: marginStored(marginUnit.usual, marginUnit), orientation, lng: centre?.[0] ?? 15, lat: centre?.[1] ?? 50 }
     const laid = drawing.points.length > 1 ? fit(like, 'sheetLay') : like
     if (laid === like) change(centredAt(like, [like.lng, like.lat]), 'sheetLay', '')
     say(t('say.placed', { label: texts.labelOf(laid) }))

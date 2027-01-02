@@ -10,10 +10,11 @@ const collection = (features: Feature[]): FeatureCollection => ({ type: 'Feature
  * A drawing as the print of a map wants it (utils/mapCapture.ts): its legs in their colours,
  * those without a corridor dashed as on screen, its points, and with `corridors` the
  * corridors it will have, thin and green under the course. `points` are the points with
- * their names and with where their legs leave them, for the names on the page.
+ * their names and with where their legs leave them, for the names on the page; `nameOf`
+ * gives them the names of the discipline.
  */
-export function drawingOverlays(drawing: CourseDrawing, corridors: DisciplineConfig | null) {
-  const names = pointNames(drawing), made = corridors && drawing.points.length > 1 ? corridorPreview(drawing, corridors) : null
+export function drawingOverlays(drawing: CourseDrawing, corridors: DisciplineConfig | null, nameOf: (stored: string) => string = (stored) => stored) {
+  const names = pointNames(drawing).map(nameOf), made = corridors && drawing.points.length > 1 ? corridorPreview(drawing, corridors) : null
   /** The first place of a leg that is not the point itself: where the course leaves the point. */
   const leaves = (line: readonly LngLat[] | undefined, fromEnd: boolean): LngLat[] => {
     const next = line && (fromEnd ? line[line.length - 2] : line[1])

@@ -18,7 +18,7 @@ export function openDrawing(props: Partial<DrawingModeProps> = {}, network: Smal
     onDraft: vi.fn<(drawing: CourseDrawing) => unknown>(), onApply: vi.fn<(drawing: SettledDrawing) => unknown>(), onClose: vi.fn(), reload: vi.fn(),
   }
   const view = render(
-    <I18nProvider><DrawingScreen initial={EMPTY_DRAWING} photos={[]} discipline="rally" corridorConfig={DISCIPLINE_CONFIGS.rally} readData={network.read} {...calls} {...props} /></I18nProvider>,
+    <I18nProvider><DrawingScreen initial={EMPTY_DRAWING} photos={[]} discipline="rally" ulClass="B" corridorConfig={DISCIPLINE_CONFIGS.rally} readData={network.read} {...calls} {...props} /></I18nProvider>,
   )
   return { ...calls, ...view, network, latest: () => calls.onDraft.mock.lastCall![0] }
 }

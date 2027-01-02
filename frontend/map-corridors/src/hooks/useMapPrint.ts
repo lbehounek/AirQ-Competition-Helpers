@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
+import type { Discipline } from '@airq/shared-discipline'
 import { downloadBlob } from '@airq/shared-platform'
 import { useI18n } from '../contexts/I18nContext'
 import type { MapProviderViewHandle } from '../map/MapProviderView'
@@ -18,6 +19,8 @@ interface MapPrintOptions {
   onNotice: (notice: { severity: 'info'; text: string }) => void
   /** The map sheet of the competition. With one the user is asked what to print. */
   sheet?: MapSheet | null
+  /** Decides which scale bars the page of the sheet gets; without it kilometres and nautical miles. */
+  discipline?: Discipline
 }
 
 /**
@@ -27,9 +30,9 @@ interface MapPrintOptions {
  * A competition with a map sheet can be printed two ways, so `printMap` first sets `asking`
  * and the screen shows the question (mapSheet/PrintChoice.tsx); `printAs` then prints.
  */
-export function useMapPrint({ mapRef, competitionName, folder, onNotice, sheet = null }: MapPrintOptions) {
+export function useMapPrint({ mapRef, competitionName, folder, onNotice, sheet = null, discipline }: MapPrintOptions) {
   const { t } = useI18n()
-  const sheetTexts = useSheetTexts()
+  const sheetTexts = useSheetTexts(discipline)
   const [asking, setAsking] = useState(false)
   const [printingMap, setPrintingMap] = useState(false)
   // A second click can come before the button is drawn as disabled, and a second sheet

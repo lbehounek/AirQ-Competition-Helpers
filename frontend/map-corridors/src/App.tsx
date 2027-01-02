@@ -751,7 +751,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
     }
   }, [markers, groundMarkers, session, effectiveDiscipline, loadOriginalKml, setRouteNotice, t, competitionId, competitionName, importedKmlDir])
 
-  const { printMap, printingMap, printAs, askingWhatToPrint, stopAsking } = useMapPrint({ mapRef, competitionName, folder: importedKmlDir, onNotice: setSnack, sheet: session?.mapSheet })
+  const { printMap, printingMap, printAs, askingWhatToPrint, stopAsking } = useMapPrint({ mapRef, competitionName, folder: importedKmlDir, onNotice: setSnack, sheet: session?.mapSheet , discipline: effectiveDiscipline })
 
   const handleTakeBack = useCallback(async () => {
     try {
@@ -916,6 +916,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
                 onSaveToFile={saveToFile}
                 photos={placedPhotos}
                 discipline={effectiveDiscipline}
+                ulClass={ulClass}
                 mapStyleId={mapStyleId}
                 onMapStyleChange={handleMapStyleChange}
                 reload={saveAndReload}
@@ -1079,7 +1080,7 @@ function App({ recordedDiscipline = null, recordedClass = null }: AppProps) {
         photosDir={photosDir}
         onClose={() => setPreviewPhotoId(null)}
       />
-      {askingWhatToPrint && session?.mapSheet && <PrintChoice sheet={session.mapSheet} onChoose={(what) => void printAs(what)} onClose={stopAsking} />}
+      {askingWhatToPrint && session?.mapSheet && <PrintChoice discipline={effectiveDiscipline} sheet={session.mapSheet} onChoose={(what) => void printAs(what)} onClose={stopAsking} />}
       <AnswerSheetDialog
         open={isAnswerSheetOpen}
         onClose={() => setAnswerSheetOpen(false)}

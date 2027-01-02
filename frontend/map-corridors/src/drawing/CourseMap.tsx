@@ -8,9 +8,11 @@ import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt'
 import FlightTakeoffIcon from '@mui/icons-material/FlightTakeoff'
 import RemoveIcon from '@mui/icons-material/Remove'
 import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap'
+import { unitsOf } from '@airq/shared-discipline'
 import { movePoint, OSM_CREDIT, pointNames, type Airfield, type Airspace, type CourseDrawing, type LngLat, type ReadCourseData } from '@airq/shared-route-network'
 import { MapCredits } from '../components/MapCredits'
 import type { Notice } from '../components/notices'
+import { useCompetitionKind } from '../contexts/competitionKind'
 import { getMapboxAccessToken, getStyleForId, LABEL_OPTIONS, type MapStyleId } from '../config/mapProviders'
 import { useBaseMapWatch } from '../hooks/useMapStyle'
 import { creditHtml } from '../map/creditHtml'
@@ -121,7 +123,7 @@ export function CourseMap({
   ref, drawing, selectedLeg, selectedPoint, offered, hinted, moves, suggested, insertAt, airspace, crossed, corridors, asked, onCloseAsked, photos, readData, behind, compared, mapStyleId, adding, aiming, onAiming,
   onPlace, onAddAtCentre, onPickLeg, onPickPoint, onMove, onInsert, notices, toast, tools, inMap, onMap,
 }: Props) {
-  const { t } = useTexts()
+  const { t, pointName } = useTexts(), { discipline } = useCompetitionKind()
   const mapRef = useRef<MapRef | null>(null)
   const [map, setMap] = useState<MapRef | null>(null)
   const takeMap = useCallback((made: MapRef | null) => { mapRef.current = made; setMap(made) }, [])
@@ -142,8 +144,8 @@ export function CourseMap({
   )
   const namedPoints = useMemo(() => {
     const names = pointNames(shown)
-    return shown.points.map(({ id, at }, i) => ({ id, at, name: names[i] }))
-  }, [shown])
+    return shown.points.map(({ id, at }, i) => ({ id, at, name: pointName(names[i]) }))
+  }, [shown, pointName])
   const lines = useMemo(() => legFeatures(shown, selectedLeg), [shown, selectedLeg])
   const offers = useMemo(() => offerFeatures(activeDrag ? [] : offered), [activeDrag, offered])
   const hint = useMemo(() => offerFeatures(hinted && !activeDrag ? [hinted] : []), [activeDrag, hinted])
@@ -189,14 +191,14 @@ export function CourseMap({
 
   useEffect(() => {
     if (!map) return
-    const scale = new gl.ScaleControl({ unit: 'nautical' }), made = map.getMap()
+    const scale = new gl.ScaleControl({ unit: unitsOf(discipline).length === 'km' ? 'metric' : 'nautical' }), made = map.getMap()
     made.addControl(scale, 'bottom-left')
     made.touchZoomRotate.disableRotation()
     // The names of the points keep away from them as long as they are open.
     markCredits(made.getContainer())
     const stopFolding = foldCredits(made as unknown as Parameters<typeof foldCredits>[0])
     return () => { stopFolding(); made.removeControl(scale) }
-  }, [map])
+  }, [map, discipline])
 
   const onClick = (event: MapMouseEvent) => {
     const at: LngLat = [event.lngLat.lng, event.lngLat.lat], leg = legUnder(event.target, event.point)

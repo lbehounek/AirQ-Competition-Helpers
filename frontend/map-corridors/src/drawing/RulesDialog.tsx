@@ -11,19 +11,22 @@ import StraightenIcon from '@mui/icons-material/Straighten'
 import TargetIcon from '@mui/icons-material/TrackChanges'
 import TuneIcon from '@mui/icons-material/Tune'
 import TurnSharpRightIcon from '@mui/icons-material/TurnSharpRight'
-import type { Discipline } from '@airq/shared-discipline'
-import { limitsOf, ownRulesFrom, type ChosenRules, type CourseRules } from '@airq/shared-route-network'
+import RuleFolderIcon from '@mui/icons-material/RuleFolderOutlined'
+import { METRES_PER, roundedIn, toMetres, unitsOf, type Discipline, type LengthUnit } from '@airq/shared-discipline'
+import { LAA, LAA_B, limitsOf, METRES_PER_NM, ownRulesFrom, type ChosenRules, type CourseRules } from '@airq/shared-route-network'
+import { useCompetitionKind } from '../contexts/competitionKind'
 import { FINGER_BUTTONS } from './layout'
 import { useTexts, type TextKey } from './texts'
-import { setOf, type RuleSet } from './wording'
+import { setOf, setsFor, type RuleSet } from './wording'
 
 /** The disciplines have the icons they have on the start page. */
-const SETS: ReadonlyArray<{ set: RuleSet; icon: ReactElement }> = [
-  { set: 'off', icon: <NotInterestedIcon fontSize="small" /> },
-  { set: 'rally', icon: <FlagIcon fontSize="small" /> },
-  { set: 'precision', icon: <TargetIcon fontSize="small" /> },
-  { set: 'own', icon: <TuneIcon fontSize="small" /> },
-]
+const ICONS: Record<RuleSet, ReactElement> = {
+  off: <NotInterestedIcon fontSize="small" />,
+  rally: <FlagIcon fontSize="small" />,
+  precision: <TargetIcon fontSize="small" />,
+  laa: <RuleFolderIcon fontSize="small" />,
+  own: <TuneIcon fontSize="small" />,
+}
 
 type Limit = Exclude<keyof CourseRules, 'straightOnly'>
 const FIELDS: ReadonlyArray<{ name: TextKey; icon: ReactElement; min: Limit | null; max: Limit }> = [
@@ -32,6 +35,17 @@ const FIELDS: ReadonlyArray<{ name: TextKey; icon: ReactElement; min: Limit | nu
   { name: 'rules.total', icon: <AltRouteIcon fontSize="small" />, min: 'totalMinNm', max: 'totalMaxNm' },
   { name: 'rules.turn', icon: <TurnSharpRightIcon fontSize="small" />, min: null, max: 'turnMax' },
 ]
+
+/** Limits that are lengths. They are stored in nautical miles in every discipline (`legMinNm`), as older files have them. */
+const isLength = (key: Limit): boolean => key.endsWith('Nm')
+
+/** A stored limit as the field shows it: a length in the unit of the discipline, and 5 km stored in miles are 5 again. */
+const limitShown = (key: Limit, stored: number | null, unit: LengthUnit): number | '' =>
+  stored === null ? '' : isLength(key) && unit !== 'NM' ? roundedIn(stored * METRES_PER_NM, unit) : stored
+
+/** A typed limit as it is stored. Nothing finer than the field shows is kept, or it would differ from what is checked. */
+const limitStored = (key: Limit, typed: number, unit: LengthUnit): number =>
+  isLength(key) && unit !== 'NM' ? toMetres(roundedIn(typed * METRES_PER[unit], unit), unit) / METRES_PER_NM : typed
 
 interface Props {
   rules: ChosenRules | null
@@ -43,7 +57,7 @@ interface Props {
 
 /** The window in which the user chooses what the course is checked against. Rendered only while it is open. */
 export function RulesDialog({ rules, discipline, onClose }: Props) {
-  const { t } = useTexts()
+  const { t, limitKm } = useTexts(), { ulClass } = useCompetitionKind(), unit = unitsOf(discipline).length
   const title = useId(), straightOnly = useId()
   const [chosen, setChosen] = useState(rules)
   const limits = limitsOf(chosen), set = setOf(chosen)
@@ -57,7 +71,7 @@ export function RulesDialog({ rules, discipline, onClose }: Props) {
   const edit = (change: Partial<CourseRules>) => { if (limits) setChosen({ kind: 'own', limits: { ...limits, ...change } }) }
   const editLimit = (key: Limit, text: string) => {
     const value = Number(text)
-    edit({ [key]: text === '' || !(value >= 0) ? null : value })
+    edit({ [key]: text === '' || !(value >= 0) ? null : limitStored(key, value, unit) })
   }
 
   return (
@@ -68,18 +82,25 @@ export function RulesDialog({ rules, discipline, onClose }: Props) {
           exclusive fullWidth size="small" value={set} aria-label={t('rules.set')} onChange={(_event, next: RuleSet | null) => { if (next) choose(next) }}
           sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, mb: 2, '& .MuiToggleButton-root': { gap: 0.75, minHeight: 40, borderRadius: 1, border: 1, borderColor: 'divider', m: 0, textTransform: 'none', lineHeight: 1.2, color: 'text.primary' }, '& .Mui-selected.MuiToggleButton-root': { borderColor: 'primary.main', color: 'primary.dark' } }}
         >
-          {SETS.map(({ set: one, icon }) => <ToggleButton key={one} value={one}>{icon}{t(`rules.${one}` satisfies TextKey)}</ToggleButton>)}
+          {setsFor(discipline, set).map((one) => <ToggleButton key={one} value={one}>{ICONS[one]}{t(`rules.${one}` satisfies TextKey)}</ToggleButton>)}
         </ToggleButtonGroup>
+        {/* What exactly is checked: the window has no fields for these rules, and the class is chosen elsewhere. */}
+        {set === 'laa' && (
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            {ulClass === 'A' ? t('rules.laaA', { apart: LAA.twiceWithinM })
+              : t('rules.laaB', { legMin: limitKm(LAA_B.legMinM), legMax: limitKm(LAA_B.legMaxM), total: limitKm(LAA_B.totalMaxM), points: LAA_B.otherPointsMax, apart: LAA.twiceWithinM })}
+          </Typography>
+        )}
         {limits && (
           <Stack spacing={1.5}>
             {FIELDS.map(({ name, icon, min, max }) => (
               <Stack key={name} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                {icon}<Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{t(name)}</Typography>
+                {icon}<Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{t(name, { unit })}</Typography>
                 {([min, max] as const).map((key, i) => key && (
                   <TextField
-                    key={key} size="small" type="number" label={t(i ? 'rules.max' : 'rules.min')} value={limits[key] ?? ''} onChange={(event) => editLimit(key, event.target.value)}
+                    key={key} size="small" type="number" label={t(i ? 'rules.max' : 'rules.min')} value={limitShown(key, limits[key], unit)} onChange={(event) => editLimit(key, event.target.value)}
                     sx={{ width: { xs: 62, sm: 84 }, flexShrink: 0, '& input': { px: 1 } }}
-                    slotProps={{ htmlInput: { min: 0, step: 'any', 'aria-label': t(i ? 'rules.atMost' : 'rules.atLeast', { name: t(name) }) }, inputLabel: { shrink: true } }}
+                    slotProps={{ htmlInput: { min: 0, step: 'any', 'aria-label': t(i ? 'rules.atMost' : 'rules.atLeast', { name: t(name, { unit }) }) }, inputLabel: { shrink: true } }}
                   />
                 ))}
               </Stack>
@@ -88,7 +109,7 @@ export function RulesDialog({ rules, discipline, onClose }: Props) {
               <HorizontalRuleIcon fontSize="small" /><Typography variant="body2" sx={{ flex: 1 }} id={straightOnly}>{t('rules.straightOnly')}</Typography>
               <Switch checked={limits.straightOnly} slotProps={{ input: { 'aria-labelledby': straightOnly } }} onChange={(_event, checked) => edit({ straightOnly: checked })} />
             </Stack>
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('rules.note')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t(discipline === 'ul' ? 'rules.noteUl' : 'rules.note')}</Typography>
           </Stack>
         )}
       </DialogContent>

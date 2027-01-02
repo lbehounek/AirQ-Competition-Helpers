@@ -1,8 +1,10 @@
 // What the list of the variants and their comparison say about a drawing. Pure; the texts are
 // in the components.
 
-import { areasOnTheWay, breaches, distanceM, limitsOf, measureLeg, pointNames, type Airspace, type Breach, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
+import { areasOnTheWay, distanceM, measureLeg, pointNames, type Airspace, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
+import type { CompetitionKind } from '../../contexts/competitionKind'
 import { distinct, textOf } from '../airspace/groups'
+import { breachesOf, type CourseBreach } from '../courseCheck'
 
 /** The numbers of one drawing. */
 export interface Facts {
@@ -11,18 +13,18 @@ export interface Facts {
   /** Every leg has a way; without that the rules cannot be checked. */
   readonly isWhole: boolean
   /** What breaks the rules the drawing has itself. Null when it has none, or they cannot be checked yet. */
-  readonly breaches: readonly Breach[] | null
+  readonly breaches: readonly CourseBreach[] | null
   readonly hasRules: boolean
   /** The airspaces it goes through, each once; null while they are not known. */
   readonly areas: readonly Airspace[] | null
 }
 
-export function factsOf({ legs, rules }: CourseDrawing, areas: readonly Airspace[] | null): Facts {
-  const measured = legs.map(({ line }) => measureLeg(line)), limits = limitsOf(rules)
+export function factsOf(drawing: CourseDrawing, areas: readonly Airspace[] | null, kind: CompetitionKind): Facts {
+  const { legs, rules } = drawing
   const isWhole = legs.length > 0 && legs.every(({ state }) => state === 'done')
   return {
-    lengthM: measured.reduce((sum, { lengthM }) => sum + lengthM, 0), legs: legs.length, isWhole, hasRules: limits !== null,
-    breaches: limits && isWhole ? breaches(measured, limits) : null,
+    lengthM: legs.reduce((sum, { line }) => sum + measureLeg(line).lengthM, 0), legs: legs.length, isWhole, hasRules: rules !== null,
+    breaches: isWhole ? breachesOf(drawing, kind) : null,
     areas: areas && distinct([...new Set(legs.flatMap(({ line }) => areasOnTheWay(line, areas)))]),
   }
 }

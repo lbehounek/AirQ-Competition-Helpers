@@ -9,6 +9,7 @@
   "orientation.landscape": "Landscape",
   "orientation.portrait": "Portrait",
   "scale": "Scale",
+  "scale.laa": "The rules of LAA reckon with a map at 1 : {{scale}}.",
   "margin": "Free margin along the edge",
   "margin.off": "no margin",
   "margin.hint": "The dashed line on the map. Points of the course should stay out of the margin.",
@@ -58,7 +59,7 @@
   "page.trueSize": "Print at 100 %",
   "ask.title": "What do you want to print?",
   "ask.sheet": "Map sheet {{label}}",
-  "ask.sheet.hint": "Exactly the cut-out of the sheet at true scale, with a scale bar in km and NM. A PDF file.",
+  "ask.sheet.hint": "Exactly the cut-out of the sheet at true scale, with a scale bar in {{units}}. A PDF file.",
   "ask.course": "The whole course on an A4",
   "ask.course.hint": "The course fills the page; the scale follows from its size. A PNG picture.",
   "ask.cancel": "Cancel"

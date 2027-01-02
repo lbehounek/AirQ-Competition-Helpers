@@ -10,10 +10,11 @@ import { drawingOverlays } from './drawingOnSheet'
 import { saveSheetPdf, sheetFileName, sheetPdf } from './printSheet'
 
 /** What is written on the page of a sheet, in the language of the app. */
-export const pageWords = ({ t, whole }: SheetTexts, sheet: MapSheet, competitionName: string | null) => ({
+export const pageWords = ({ t, whole, bars }: SheetTexts, sheet: MapSheet, competitionName: string | null) => ({
   scale: t('page.scale', { scale: whole(sheet.scale) }),
   caption: [competitionName, t('page.trueSize')].filter(Boolean).join(' · '),
   title: competitionName ?? t('title'),
+  bars,
 })
 
 interface Options {
@@ -46,7 +47,7 @@ export function useSheetPrint({ sheet, drawing, corridors, styleId, competitionN
     setNote(null)
     try {
       const style = getStyleForId(styleId)
-      const { points, ...course } = drawingOverlays(drawing, withCorridors ? corridors : null)
+      const { points, ...course } = drawingOverlays(drawing, withCorridors ? corridors : null, texts.pointName)
       const { blob, isOtherMap } = await sheetPdf(sheet, pageWords(texts, sheet, competitionName), (page) => captureMapForPrint({
         page, style, attribution: getStyleAttribution(style), accessToken: getMapboxAccessToken(), markers: [], ...course,
       }), points)

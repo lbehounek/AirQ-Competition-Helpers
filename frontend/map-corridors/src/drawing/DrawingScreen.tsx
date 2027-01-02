@@ -12,8 +12,8 @@ import RefreshIcon from '@mui/icons-material/Refresh'
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt'
 import UndoIcon from '@mui/icons-material/Undo'
 import {
-  appendPoint, applyProblems, areasOnTheWay, breaches, chooseWay, insertPoint, isInside, isKept, isSameCourse, keepAllStraight, keepStraight, leaves, limitsOf,
-  measureLeg, movePoint, nearestOnLine, newPointId, pointNames, removePoint, setScenic, settled, type CourseDrawing, type LngLat,
+  appendPoint, applyProblems, areasOnTheWay, chooseWay, insertPoint, isInside, isKept, isSameCourse, keepAllStraight, keepStraight, leaves,
+  measureLeg, movePoint, nearestOnLine, newPointId, pointNames, removePoint, setScenic, settled, type CourseDrawing, type FlownTwice, type LngLat,
 } from '@airq/shared-route-network'
 import { MAX_VARIANTS, type CourseVariant } from '@airq/shared-project-file/variants'
 import { shownKeys } from '../utils/saveKey'
@@ -23,11 +23,13 @@ import { SheetHandle } from '../components/sheet/SheetHandle'
 import { useIsNarrow } from '../components/sheet/useIsNarrow'
 import { SHEET_MS, useSheet } from '../components/sheet/useSheet'
 import { useIsLow } from '../components/useIsLow'
+import { CompetitionKindContext, useCompetitionKind } from '../contexts/competitionKind'
 import { useMapStyle } from '../hooks/useMapStyle'
 import { useAirspaceChoice } from '../airspaceChoice/useAirspaceChoice'
 import { SheetInDrawing, SheetInList } from '../mapSheet/inDrawing'
 import { useSheetInDrawing } from '../mapSheet/useSheetInDrawing'
 import { AirspaceChoice, AirspaceIcon, areasAt, groupOf, inOrder, useAirspace, useAirspaceNotice } from './airspace'
+import { breachesOf, legsOf } from './courseCheck'
 import { middleOf } from './courseFeatures'
 import { readCourseData } from './courseData'
 import { CourseMap, type CourseMapHandle } from './CourseMap'
@@ -36,7 +38,7 @@ import { interpretDrawingKey, isInWindow, type DrawingKey } from './drawingKeys'
 import type { Beside, StepName } from './drawingStore'
 import { BESIDE, FINGER_BUTTONS, NARROW_PX, ROOM } from './layout'
 import type { LegEnds, LegNear } from './legSearcher'
-import { speedOf } from './legNumbers'
+import { speedKey, speedOf } from './legNumbers'
 import type { LinesView } from './LineMoves'
 import type { Wanted } from './legWorker'
 import { jumpsOf, linesAt, moveOnto, stepsFor, tryStep, type Leads, type LineMove } from './ontoLine'
@@ -69,12 +71,19 @@ interface Hint { leg: string; along: Offer['along']; isMove?: boolean }
 const isSamePlace = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1]
 const endsOf = ({ points }: CourseDrawing, leg: number): LegEnds => ({ from: points[leg].at, to: points[leg + 1].at })
 
+/** The drawing mode for the kind of the competition, which everything on the screen asks for its units and names. */
+export default function DrawingScreen(props: DrawingModeProps) {
+  const { discipline, ulClass } = props
+  const kind = useMemo(() => ({ discipline, ulClass }), [discipline, ulClass])
+  return <CompetitionKindContext value={kind}><Screen {...props} /></CompetitionKindContext>
+}
+
 /** The whole drawing mode: tools, map and the list of the course. Fills its parent. */
-export default function DrawingScreen({
+function Screen({
   initial, used = null, history, variants, onSaveToFile, photos, discipline, corridorConfig, behind, onDraft, onApply, onClose, mapStyleId, onMapStyleChange, readData = readCourseData, reload = () => window.location.reload(),
   sheet: openedSheet = null, onSheet, competitionName = null, folder = null,
 }: DrawingModeProps) {
-  const texts = useTexts(), { t, km, addedKm, count, moment } = texts
+  const texts = useTexts(), { t, km, addedKm, count, moment, pointName } = texts, kind = useCompetitionKind()
   const { store, worker, drawing, undo, redo } = useDrawing(initial, readData, onDraft, history)
   // A click must not add a point to a course somebody has just opened to look at.
   const [adding, setAdding] = useState(initial.course === null || !initial.points.length)
@@ -109,7 +118,7 @@ export default function DrawingScreen({
   const [showsCorridors, setShowsCorridors] = useRemembered('airq.drawing.corridors', (stored) => stored !== 'false')
   // In this browser and not with the course: a stored drawing has a form of its own that older
   // versions of the app read as well, and another speed is no change of the course.
-  const [speed, setSpeed] = useRemembered('airq.drawing.speedKt', speedOf)
+  const [speed, setSpeed] = useRemembered(speedKey(discipline), (stored) => speedOf(stored, discipline))
   const [styleId, setStyleId, styles] = useMapStyle({ preferredId: mapStyleId, onChange: onMapStyleChange ?? (() => {}) })
   // On a phone the list is a sheet over the lower part of the map, at first only its line.
   const room = useRef<HTMLDivElement>(null)
@@ -131,9 +140,10 @@ export default function DrawingScreen({
   /** Where the focus goes after the next render: to what was just edited. */
   const focusNext = useRef<string | null>(null)
 
-  const names = pointNames(drawing)
+  /** The names of the points as they are stored, which is how a step keeps them, and as they are shown. */
+  const storedNames = pointNames(drawing), names = storedNames.map(pointName)
   /** The names of the two ends of a leg, for a step. */
-  const legNames = (leg: number) => ({ from: names[leg], to: names[leg + 1] })
+  const legNames = (leg: number) => ({ from: storedNames[leg], to: storedNames[leg + 1] })
   const indexOf = (id: string) => drawing.points.findIndex((point) => point.id === id)
   const selectedLeg = selected?.kind === 'leg' && indexOf(selected.id) < drawing.legs.length ? indexOf(selected.id) : -1
   const selectedPoint = selected?.kind === 'point' && indexOf(selected.id) >= 0 ? selected.id : null
@@ -173,11 +183,7 @@ export default function DrawingScreen({
   const isOutside = useMemo(() => drawing.legs.map(({ line }) => covered !== null && leaves(line, covered)), [drawing.legs, covered])
   const allCrossed = useMemo(() => [...new Set(crossed.flat())], [crossed])
   const totalM = measured.reduce((sum, { lengthM }) => sum + lengthM, 0)
-  const isSettled = drawing.legs.every(({ state }) => state === 'done')
-  const broken = useMemo(() => {
-    const limits = limitsOf(drawing.rules)
-    return limits && isSettled ? breaches(measured, limits) : null
-  }, [drawing.rules, isSettled, measured])
+  const broken = useMemo(() => breachesOf(drawing, kind), [drawing, kind])
   // The tiles of the map data reach over the border, and there they are empty. So a place abroad
   // is told by the border as well, or the reason would be that nothing leads there.
   const isAbroad = (at: LngLat) => covered !== null && !isInside(at, covered)
@@ -186,7 +192,7 @@ export default function DrawingScreen({
     const { state, along } = of.legs[i], ends = endsOf(of, i)
     return state === 'lost' && along !== 'own' && !isAbroad(ends.from) && !isAbroad(ends.to) ? worker.near(ends, along) : undefined
   }
-  const legViews: LegView[] = measured.map(({ lengthM }, i) => ({ lengthM, near: nearLost(drawing, i), areas: crossed[i], isOutside: isOutside[i], breaches: broken?.filter((breach) => 'at' in breach && breach.at === i) ?? [] }))
+  const legViews: LegView[] = measured.map(({ lengthM }, i) => ({ lengthM, near: nearLost(drawing, i), areas: crossed[i], isOutside: isOutside[i], breaches: broken?.filter((breach) => legsOf(breach).includes(i)) ?? [] }))
 
   // ---- The ways of the selected leg, and of all legs while a course is being suggested
   const active = leg ? endsOf(drawing, selectedLeg) : null
@@ -234,7 +240,7 @@ export default function DrawingScreen({
     return store.subscribe(() => {
       const now = store.get().present, was = before
       before = now
-      const { t: say, km: length } = latestTexts.current, pointsNow = pointNames(now)
+      const { t: say, km: length, pointName: shown } = latestTexts.current, pointsNow = pointNames(now).map(shown)
       const ended = now.legs.flatMap((one, i) => {
         const old = was.points[i]?.id === now.points[i].id ? was.legs[i] : undefined
         if (old?.state !== 'searching' || one.state === 'searching') return []
@@ -275,25 +281,25 @@ export default function DrawingScreen({
   useEffect(() => { latestEdit.current = edit })
   const addPoint = (at: LngLat) => {
     const id = newPointId(), last = drawing.points.at(-1)
-    edit((now) => appendPoint(now, { id, at }), { what: 'add' }, t('say.added', { name: drawing.points.length ? 'FP' : 'SP' }))
+    edit((now) => appendPoint(now, { id, at }), { what: 'add' }, t('say.added', { name: pointName(drawing.points.length ? 'FP' : 'SP') }))
     // The ways of the new leg are what the user wants to see next.
     select(last ? { kind: 'leg', id: last.id } : null)
   }
   const move = (id: string, at: LngLat) => {
-    if (edit((now) => movePoint(now, id, at), { what: 'move', params: { name: names[indexOf(id)] } }, t('say.moved', { name: names[indexOf(id)] }))) select({ kind: 'point', id })
+    if (edit((now) => movePoint(now, id, at), { what: 'move', params: { name: storedNames[indexOf(id)] } }, t('say.moved', { name: names[indexOf(id)] }))) select({ kind: 'point', id })
   }
   const insertInto = (index: number, at: LngLat, withFocus: boolean) => {
     const id = newPointId(), insert = (now: CourseDrawing) => insertPoint(now, index + 1, { id, at })
     // The points behind it get other names, so its own is known only afterwards.
     const name = pointNames(insert(drawing))[index + 1]
-    if (!edit(insert, { what: 'insert', params: { name } }, t('say.added', { name }))) return
+    if (!edit(insert, { what: 'insert', params: { name } }, t('say.added', { name: pointName(name) }))) return
     select({ kind: 'point', id })
     if (withFocus) focusNext.current = rowId('point', id)
   }
   /** `withFocus`: the focus was in the list, so it goes on to the neighbour and not to the top of the page. */
   const remove = (id: string, withFocus: boolean) => {
     const index = indexOf(id), neighbour = drawing.points[index - 1] ?? drawing.points[index + 1]
-    if (!edit((now) => removePoint(now, id), { what: 'delete', params: { name: names[index] } }, t('say.deleted', { name: names[index] }))) return
+    if (!edit((now) => removePoint(now, id), { what: 'delete', params: { name: storedNames[index] } }, t('say.deleted', { name: names[index] }))) return
     select(null)
     if (neighbour && withFocus) focusNext.current = rowId('point', neighbour.id)
   }
@@ -544,6 +550,16 @@ export default function DrawingScreen({
     map.current?.show(drawing.legs[index].line)
     focusNext.current = rowId('leg', drawing.points[index].id)
   }
+  /**
+   * Open the later of two legs where they come near each other. Selected at a place, a leg has
+   * its plus there, so that the place is also marked on the map.
+   */
+  const showTwice = ({ legs: [, later], at }: FlownTwice) => {
+    setNote(null)
+    select({ kind: 'leg', id: drawing.points[later].id, at })
+    if (isSheet && sheet.height === 'full') sheet.setHeight('half')
+    map.current?.show([at])
+  }
   const isOutdated = failure === 'missing' || airspace.failure === 'missing'
   const messages = (
     <>
@@ -712,7 +728,7 @@ export default function DrawingScreen({
                 <CoursePanel
                   drawing={drawing} adding={adding} selected={selected} legs={legViews} offers={offersView} note={note} messages={messages} airspaceIs={airspace.file ? (covered ? 'known' : 'noBorder') : airspace.failure ? 'missing' : 'loading'}
                   showsCorridors={showsCorridors} onShowCorridors={setShowsCorridors}
-                  totalM={totalM} speed={speed} onSpeed={setSpeed} sheet={isSheet ? (isFolded ? 'folded' : 'open') : null} courseBreaches={broken?.filter((breach) => !('at' in breach)) ?? null}
+                  totalM={totalM} speed={speed} onSpeed={setSpeed} sheet={isSheet ? (isFolded ? 'folded' : 'open') : null} courseBreaches={broken?.filter((breach) => !legsOf(breach).length) ?? null}
                   onSelect={(kind, id) => {
                     setNote(null)
                     select(selected?.kind === kind && selected.id === id ? null : { kind, id })
@@ -721,6 +737,7 @@ export default function DrawingScreen({
                     const index = indexOf(id)
                     map.current?.show(kind === 'point' ? [drawing.points[index].at] : drawing.legs[index].line)
                   }}
+                  onShowTwice={showTwice}
                   onMoveToCentre={(id) => { const at = map.current?.centre(); if (at) move(id, at) }}
                   onDelete={(id) => remove(id, true)} onChoose={choose} onHint={(along) => setHint(along && selected ? { leg: selected.id, along } : null)}
                   onMoveOnto={moveToLine} onHintMove={(move) => setHint(move && { leg: move.leg, along: move.along, isMove: true })} onUndo={() => {
