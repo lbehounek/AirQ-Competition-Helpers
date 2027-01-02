@@ -22,7 +22,7 @@ function fakeMap(sources: Record<string, unknown> = {}) {
 }
 const tileError = (status = 0) => ({ sourceId: 'base', tile: {}, error: { status } })
 /** How a promise ended, without an unhandled rejection in between. */
-const ending = (promise: Promise<void>) => { const end = { error: undefined as unknown, isDone: false }; promise.then(() => { end.isDone = true }, (error: unknown) => { end.error = error }); return end }
+const ending = (promise: Promise<unknown>) => { const end = { error: undefined as unknown, isDone: false }; promise.then(() => { end.isDone = true }, (error: unknown) => { end.error = error }); return end }
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
