@@ -9,6 +9,8 @@
 // sorted by hand. So a name counts only when it says one point and nothing else
 // that could be another.
 
+import { photoNameAsStored } from '@airq/shared-discipline'
+
 /** File endings of photos. "TP 4.5" must not lose its ".5", hence a list. */
 const IMAGE_EXTENSION = /(\.(jpe?g|png|heic|heif|webp|tiff?|gif|bmp))+$/i
 /** The number a system adds to a second file of the same name: "TP4 (2)". */
@@ -78,9 +80,12 @@ export function waypointLabels(waypointNames: readonly string[]): (string | unde
  * Not accepted: any other letters (`TP4` on a course that has only "CP 4"), a
  * second number, letter or point (`TP 4-5`, `TP4_2`, `TP4 b`, `SP and FP`), and a
  * name that two waypoints share.
+ *
+ * With `laaWords` (ultralight flying) also `ob4.jpg` for "TP 4", `vbt.jpg` for "SP" and
+ * `kbt.jpg` for "FP". Never without: elsewhere such a name says nothing certain.
  */
-export function filedWaypointIndex(photoName: string, waypointNames: readonly string[]): number | null {
-  const name = photoName.trim().replace(IMAGE_EXTENSION, '').replace(COPY_NUMBER, '')
+export function filedWaypointIndex(photoName: string, waypointNames: readonly string[], laaWords = false): number | null {
+  const name = (laaWords ? photoNameAsStored(photoName) : photoName).trim().replace(IMAGE_EXTENSION, '').replace(COPY_NUMBER, '')
   const only = (matches: number[]): number | null => (matches.length === 1 ? matches[0] : null)
   const indexesWhere = (test: (waypointName: string) => boolean): number[] =>
     waypointNames.flatMap((waypointName, i) => (test(waypointName) ? [i] : []))

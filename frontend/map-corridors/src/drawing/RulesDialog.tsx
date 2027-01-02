@@ -12,7 +12,7 @@ import TargetIcon from '@mui/icons-material/TrackChanges'
 import TuneIcon from '@mui/icons-material/Tune'
 import TurnSharpRightIcon from '@mui/icons-material/TurnSharpRight'
 import type { Discipline } from '@airq/shared-discipline'
-import { FAI_RULES, limitsOf, type ChosenRules, type CourseRules } from '@airq/shared-route-network'
+import { limitsOf, ownRulesFrom, type ChosenRules, type CourseRules } from '@airq/shared-route-network'
 import { FINGER_BUTTONS } from './layout'
 import { useTexts, type TextKey } from './texts'
 import { setOf, type RuleSet } from './wording'
@@ -49,7 +49,9 @@ export function RulesDialog({ rules, discipline, onClose }: Props) {
   const limits = limitsOf(chosen), set = setOf(chosen)
 
   const choose = (next: RuleSet) => setChosen(
-    next === 'off' ? null : next === 'own' ? { kind: 'own', limits: limits ?? FAI_RULES[discipline] } : { kind: 'fai', discipline: next },
+    next === 'off' ? null
+      : next === 'own' ? { kind: 'own', limits: limits ?? ownRulesFrom(discipline) }
+        : next === 'laa' ? { kind: 'laa' } : { kind: 'fai', discipline: next },
   )
   /** A changed number makes the rules the user's own, starting from those in view. */
   const edit = (change: Partial<CourseRules>) => { if (limits) setChosen({ kind: 'own', limits: { ...limits, ...change } }) }

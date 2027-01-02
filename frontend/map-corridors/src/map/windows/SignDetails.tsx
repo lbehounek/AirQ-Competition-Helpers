@@ -1,20 +1,27 @@
 import { Box, Button } from '@mui/material'
 import { Check, DeleteOutlined } from '@mui/icons-material'
-import { GROUND_MARKER_TYPES, type GroundMarkerType } from '@airq/shared-route-core'
+import { signsOf, type GroundMarkerType } from '@airq/shared-route-core'
+import type { Discipline } from '@airq/shared-discipline'
 import { TOUCH, TOUCH_PX } from '../../components/deviceShape'
 import { GROUND_MARKER_ICON } from '../../components/GroundMarkerIcons'
 import { useI18n } from '../../contexts/I18nContext'
 import { WINDOW_BODY, WINDOW_BUTTONS } from './windowStyle'
 
+/** The signs to choose from. One placed before the discipline changed stays in the list, to be seen as chosen. */
+const choices = (discipline: Discipline, type: GroundMarkerType): readonly GroundMarkerType[] => {
+  const signs = signsOf(discipline)
+  return signs.includes(type) ? signs : [type, ...signs]
+}
+
 /** A sign on the ground: which one it is. */
-export function SignDetails({ type, onTypeChange, onDelete, onClose }: {
-  type: GroundMarkerType; onTypeChange: (type: GroundMarkerType) => void; onDelete: () => void; onClose: () => void
+export function SignDetails({ type, discipline, onTypeChange, onDelete, onClose }: {
+  type: GroundMarkerType; discipline: Discipline; onTypeChange: (type: GroundMarkerType) => void; onDelete: () => void; onClose: () => void
 }) {
   const { t } = useI18n()
   return (
     <Box sx={WINDOW_BODY}>
       <Box role="group" aria-label={t('groundPopup.type')} sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 0.5, [TOUCH]: { gridTemplateColumns: `repeat(auto-fill, minmax(${TOUCH_PX}px, 1fr))` } }}>
-        {GROUND_MARKER_TYPES.map((one) => {
+        {choices(discipline, type).map((one) => {
           const Icon = GROUND_MARKER_ICON[one], isCurrent = one === type
           return (
             <Box

@@ -127,7 +127,7 @@ export function buildMapPicks(
   const waypointNames = (split?.waypoints ?? []).map(w => w.name)
   const labels = waypointLabels(waypointNames)
   const pointById = new Map(markers.flatMap(m => {
-    const point = m.flag === 'pick-turning' ? filedWaypointIndex(photoMarkerDisplayName(m), waypointNames) : null
+    const point = m.flag === 'pick-turning' ? filedWaypointIndex(photoMarkerDisplayName(m), waypointNames, split?.waypoints[0]?.laaWords) : null
     return point === null ? [] : [[m.id, point] as const]
   }))
   const pointOf = (m: PhotoMarker): number => pointById.get(m.id) ?? Number.MAX_SAFE_INTEGER

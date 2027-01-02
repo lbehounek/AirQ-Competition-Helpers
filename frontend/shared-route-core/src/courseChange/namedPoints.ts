@@ -2,6 +2,7 @@
 // the course were renumbered. Only names are read here, never where a photo was taken:
 // for a turning-point photo that would give the answer away (docs/RALLY_TP_PHOTOS.md).
 
+import { photoNameAsStored } from '@airq/shared-discipline'
 import { filedWaypointIndex, waypointLabels } from '../setSplit/filedWaypoint'
 import { noGpsPhotoDisplayName, photoMarkerDisplayName, type NoGpsPhoto, type PhotoMarker } from '../types/markers'
 
@@ -9,7 +10,12 @@ import { noGpsPhotoDisplayName, photoMarkerDisplayName, type NoGpsPhoto, type Ph
  * The points of a course by name, in the order of flight. `keys` say which points of two
  * courses are the same one: equal keys mean the same point, whatever its name.
  */
-export type NamedPoints = { readonly names: readonly string[]; readonly keys: readonly string[] }
+export type NamedPoints = {
+  readonly names: readonly string[]
+  readonly keys: readonly string[]
+  /** People may write VBT, OB 4 and KBT for these points, see `filedWaypointIndex`. */
+  readonly laaWords?: boolean
+}
 
 /** A photo whose name said one point of the old course and does not say it in the new one. */
 export type PhotoNameChange = {
@@ -72,9 +78,9 @@ export function photoNameChanges(
     ...noGpsPhotos.map(p => ({ photoId: p.photoId, from: noGpsPhotoDisplayName(p) })),
   ]
   return named.flatMap(({ photoId, from }): PhotoNameChange[] => {
-    const was = filedWaypointIndex(from, before.names)
+    const was = filedWaypointIndex(from, before.names, before.laaWords)
     if (was === null) return []
-    const now = filedWaypointIndex(from, after.names)
+    const now = filedWaypointIndex(from, after.names, after.laaWords)
     const wanted = placeNow(before, after, was)
     if (now === wanted) return []
     const offered = wanted < 0 ? null : withPoint(from, after.names[wanted])
@@ -82,7 +88,7 @@ export function photoNameChanges(
       photoId, from,
       point: before.names[was],
       now: now === null ? null : after.names[now],
-      to: offered !== null && filedWaypointIndex(offered, after.names) === wanted ? offered : null,
+      to: offered !== null && filedWaypointIndex(offered, after.names, after.laaWords) === wanted ? offered : null,
     }]
   })
 }
@@ -93,12 +99,15 @@ export const renamePatch = (changes: readonly PhotoNameChange[]): Record<string,
 
 /** Points named inside a title: "SP - TP3", "CP 5 – FP". SP and FP are left out, they always mean the ends. */
 const MENTIONS = /(?<![\p{L}\p{N}])(?:TP|CP)[\s_-]*\d+(?![\p{L}\p{N}])/giu
+/** The same where turning points are also called OB. */
+const LAA_MENTIONS = /(?<![\p{L}\p{N}])(?:TP|CP|OB)[\s_-]*\d+(?![\p{L}\p{N}])/giu
 
 /**
  * The point a title means, or null where that is not certain. By its name, or by the label
  * the editor prints for it: there the points of a course with CP names are TP1, TP2 as well.
  */
-function mentionedPoint(mention: string, names: readonly string[]): number | null {
+function mentionedPoint(written: string, { names, laaWords }: NamedPoints): number | null {
+  const mention = laaWords ? photoNameAsStored(written) : written
   const byName = filedWaypointIndex(mention, names)
   if (byName !== null) return byName
   const label = `TP${Number(/\d+/.exec(mention)?.[0])}`
@@ -108,11 +117,11 @@ function mentionedPoint(mention: string, names: readonly string[]): number | nul
 
 /** The titles that name a point which has another name now, or none; one entry for each such point in them. */
 export function titleChanges(titles: readonly string[], before: NamedPoints, after: NamedPoints): TitleChange[] {
-  return titles.flatMap(title => (title.match(MENTIONS) ?? []).flatMap((mention): TitleChange[] => {
-    const was = mentionedPoint(mention, before.names)
+  return titles.flatMap(title => (title.match(before.laaWords ? LAA_MENTIONS : MENTIONS) ?? []).flatMap((mention): TitleChange[] => {
+    const was = mentionedPoint(mention, before)
     if (was === null) return []
     const wanted = placeNow(before, after, was)
-    if (wanted >= 0 && mentionedPoint(mention, after.names) === wanted) return []
+    if (wanted >= 0 && mentionedPoint(mention, after) === wanted) return []
     return [{ title, mention, now: wanted < 0 ? null : after.names[wanted] }]
   }))
 }

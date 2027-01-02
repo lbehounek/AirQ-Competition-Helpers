@@ -64,7 +64,7 @@ describe('matchPointsToCorridors', () => {
     const corridors = [
       buildCorridor(14.0, 50.0, 0.05, [14.0, 50.0], '5NM-after-SP→TP1'),
       // Corridor BETWEEN TP1 and TP2: name follows the preciseCorridor.ts
-      // template (`{tpAfterNm}NM-after-{prevTP}→{nextTP}`). startName is
+      // template (`{tpAfter}{unit}-after-{prevTP}→{nextTP}`). startName is
       // derived by the parser, NOT by the test, so a parser regression
       // would propagate to a matcher-result regression and fail here.
       buildCorridor(15.0, 50.0, 0.05, [14.95, 50.0], '1NM-after-TP1→TP2'),

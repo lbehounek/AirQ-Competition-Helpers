@@ -1,9 +1,8 @@
 import type { GeoJSON } from 'geojson'
+import { toMetres } from '@airq/shared-discipline'
 import { buildLegTracks, legTracksOf } from './legTracks'
 import type { RouteWaypoint } from './matchPoints'
 import type { DisciplineConfig } from './preciseCorridor'
-
-const METRES_PER_NM = 1852
 
 /**
  * Build the ordered route-waypoint list (SP, TP1, TP2, …, TPn, FP) used to
@@ -80,8 +79,9 @@ export function buildRouteWaypoints(
   const route = rules
     ? out.map(w => ({
         ...w,
-        photosFromM: (w.name === 'SP' ? rules.spAfterNm : rules.tpAfterNm) * METRES_PER_NM,
+        photosFromM: toMetres(w.name === 'SP' ? rules.spAfter : rules.tpAfter, rules.unit),
         photosBesideM: { left: rules.leftDistanceM, right: rules.rightDistanceM },
+        ...(rules.laaWords ? { laaWords: rules.laaWords } : {}),
       }))
     : out
   return course ? withLegTracks(route, course) : route

@@ -1,6 +1,6 @@
 import { creditsOf, type ComputedRoute } from '@airq/shared-route-core'
 import { LEG_PROPERTY } from '@airq/shared-route-network'
-import type { Discipline } from '@airq/shared-discipline'
+import { traitsOf, type Discipline } from '@airq/shared-discipline'
 import type { Overlay } from './MapProviderView'
 
 /** Legs that say they have no corridor. The value is a text when the course came from a KML. */
@@ -14,7 +14,7 @@ export function courseOverlays(route: Partial<ComputedRoute>, discipline: Discip
     route.geojson ? { id: 'uploaded-geojson', data: route.geojson, type: 'line' as const, paint: { 'line-color': '#d32f2f', 'line-width': 3 }, dashedWhen: IS_SCENIC, credit: creditsOf(route.geojson).join(', ') || undefined } : null,
     // Segmented corridor borders in green
     route.leftSegments ? { id: 'left-segments', data: route.leftSegments, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,
-    route.rightSegments && discipline !== 'precision' ? { id: 'right-segments', data: route.rightSegments, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,
+    route.rightSegments && traitsOf(discipline).bothSides ? { id: 'right-segments', data: route.rightSegments, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,
     // Gates as red perpendicular lines marking corridor start points
     route.gates ? { id: 'gates', data: route.gates, type: 'line' as const, paint: { 'line-color': '#00ff00', 'line-width': 2 } } : null,
     // Hide original KML waypoint labels to avoid duplicates; keep exactPoints labels

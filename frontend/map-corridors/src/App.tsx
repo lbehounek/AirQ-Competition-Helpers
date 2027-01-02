@@ -8,7 +8,7 @@ import {
   corridorConfig, type GroundMarker, isMeasurablePhoto, labelHolders, type NoGpsPhoto, type PhotoMarker,
   resolveSetBreakName,
 } from '@airq/shared-route-core'
-import { type Discipline, getLabelsForDiscipline } from '@airq/shared-discipline'
+import { type Discipline, getLabelsForDiscipline, traitsOf } from '@airq/shared-discipline'
 
 import { Alert, Box, CircularProgress, Container, Typography } from '@mui/material'
 import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined'
@@ -263,9 +263,9 @@ function App({ recordedDiscipline = null }: AppProps) {
   const {
     course,
     markerMatchById,
-    markerDistanceNmById,
+    markerDistanceById,
     markerFromTpById,
-    groundMarkerDistanceNmById,
+    groundMarkerDistanceById,
     groundMarkerFromTpById,
   } = useCourseMatches({ session, markers, groundMarkers, config: effectiveConfig })
   const routeWaypoints = course.waypoints
@@ -518,7 +518,7 @@ function App({ recordedDiscipline = null }: AppProps) {
     handlePhotoSetFlag,
     handleCompareResolve,
   } = useMarkerEdits(persistMarkers, openWindow.point)
-  const groundMarkerProps = useGroundMarkerProps(groundMarkers, persistGroundMarkers, openWindow.sign)
+  const groundMarkerProps = useGroundMarkerProps(groundMarkers, persistGroundMarkers, openWindow.sign, effectiveDiscipline)
 
   // Set/clear the set1↔set2 break from the panel's "Sheet 2 starts at" selector.
   // The selector passes the chosen ROUTE turning point's waypoint name (e.g.
@@ -668,7 +668,7 @@ function App({ recordedDiscipline = null }: AppProps) {
         // As on the map: precision has a corridor on the left only.
         corridorLines: [
           session?.leftSegments,
-          effectiveDiscipline === 'precision' ? null : session?.rightSegments,
+          traitsOf(effectiveDiscipline).bothSides ? session?.rightSegments : null,
           session?.gates,
         ],
         markers,
@@ -895,7 +895,8 @@ function App({ recordedDiscipline = null }: AppProps) {
               activeMarkerId={activeMarkerId}
               usedLabels={usedLabels}
               availableLabels={availableLabels}
-              markerDistanceNmById={markerDistanceNmById}
+              markerDistanceById={markerDistanceById}
+              distanceUnit={effectiveConfig.unit}
               onMarkerAdd={handleMarkerAdd}
               onMarkerDragEnd={handleMarkerDragEnd}
               onMarkerClick={handleMarkerClick}
@@ -971,7 +972,7 @@ function App({ recordedDiscipline = null }: AppProps) {
               trackMatchById={markerMatchById}
               // "Sheet 2 starts at" selector — the sole way to set the break.
               // Omitted for precision so the selector is hidden.
-              onSetBreakChange={effectiveDiscipline === 'precision' ? undefined : handleSetBreakChange}
+              onSetBreakChange={traitsOf(effectiveDiscipline).sheets === 1 ? undefined : handleSetBreakChange}
               isOpen={photoList.isOpen}
               isInSheet={photoSheet !== null}
               onOpenChange={photoList.setOpen}
@@ -1039,10 +1040,10 @@ function App({ recordedDiscipline = null }: AppProps) {
         onClose={() => setAnswerSheetOpen(false)}
         labels={availableLabels}
         labelToMarker={labelToMarker}
-        markerDistanceNmById={markerDistanceNmById}
+        markerDistanceById={markerDistanceById}
         markerFromTpById={markerFromTpById}
         groundMarkers={groundMarkers}
-        groundMarkerDistanceNmById={groundMarkerDistanceNmById}
+        groundMarkerDistanceById={groundMarkerDistanceById}
         groundMarkerFromTpById={groundMarkerFromTpById}
       />
       <TourOffer

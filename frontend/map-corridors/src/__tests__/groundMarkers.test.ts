@@ -6,20 +6,21 @@ import { GROUND_MARKER_ICON, groundMarkerSvgString } from '../components/GroundM
 // Ground marker type constants
 // ---------------------------------------------------------------------------
 describe('GROUND_MARKER_TYPES', () => {
-  it('has 26 entries (12 letters + 14 symbols)', () => {
-    expect(GROUND_MARKER_TYPES).toHaveLength(26)
+  // 12 letters and 14 symbols of FAI, and what only LAA ČR has: M, N, V, Z and the hash (2027-01-02).
+  it('has 31 entries (16 letters + 15 symbols)', () => {
+    expect(GROUND_MARKER_TYPES).toHaveLength(31)
   })
 
   it('contains all expected letters', () => {
     const letters = GROUND_MARKER_TYPES.filter(t => t.startsWith('LETTER_'))
-    expect(letters).toHaveLength(12)
+    expect(letters).toHaveLength(16)
     expect(letters).toContain('LETTER_A')
     expect(letters).toContain('LETTER_S')
   })
 
   it('contains all expected symbols', () => {
     const symbols = GROUND_MARKER_TYPES.filter(t => !t.startsWith('LETTER_'))
-    expect(symbols).toHaveLength(14)
+    expect(symbols).toHaveLength(15)
     expect(symbols).toContain('PARALLELOGRAM')
     expect(symbols).toContain('HOOK')
   })

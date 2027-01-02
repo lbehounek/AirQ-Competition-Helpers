@@ -1,7 +1,7 @@
 import React from 'react'
 import type { GroundMarkerType } from '@airq/shared-route-core'
 
-// FAI precision flying canvas shapes — inline SVG components from official rules
+// Canvas shapes of FAI precision flying and of the LAA rules for ultralights — own inline SVG
 // Each SVG uses viewBox="0 0 100 100", black strokes, no fill
 
 const SVG_CONTENT: Record<GroundMarkerType, string> = {
@@ -33,6 +33,14 @@ const SVG_CONTENT: Record<GroundMarkerType, string> = {
   WANG: '<path d="M 20 25 L 80 25"/><path d="M 20 50 L 80 50"/><path d="M 20 75 L 80 75"/><path d="M 50 25 L 50 75"/>',
   SLANTED_CROSS: '<path d="M 20 35 L 80 35"/><path d="M 20 65 L 80 65"/><path d="M 20 20 L 80 80"/>',
   HOOK: '<path d="M 25 25 L 60 25 L 60 80 L 95 80"/>',
+  // Only in the LAA catalogue for ultralights, art. 2.8.7(e). The letters are laid from 4 m
+  // strips like the others; HASH keeps the proportions of its strips: the two bars and the two
+  // posts are 0.3 of their length apart.
+  LETTER_M: '<path d="M 25 85 L 25 15 L 50 50 L 75 15 L 75 85"/>',
+  LETTER_N: '<path d="M 25 85 L 25 15 L 75 85 L 75 15"/>',
+  LETTER_V: '<path d="M 25 15 L 50 85 L 75 15"/>',
+  LETTER_Z: '<path d="M 25 15 L 75 15 L 25 85 L 75 85"/>',
+  HASH: '<path d="M 41 20 L 41 80"/><path d="M 59 20 L 59 80"/><path d="M 20 41 L 80 41"/><path d="M 20 59 L 80 59"/>',
 }
 
 const SVG_ATTRS_PRINT_BASE = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-width="10" fill="none" stroke-linecap="square" stroke-linejoin="miter"'

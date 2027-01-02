@@ -122,7 +122,7 @@ describe('App on a course with a curved leg', () => {
 
   it('measures the photo from CP 13, in a straight line', () => {
     render(<App />)
-    const distances = rec.map.at(-1)!.markerDistanceNmById as Record<string, number | null>
+    const distances = rec.map.at(-1)!.markerDistanceById as Record<string, number | null>
     expect(distances['pm-1']).toBeCloseTo(calculateDistance(cp13.coord, onArc) / 1852, 2)
   })
 
@@ -136,7 +136,7 @@ describe('App on a course with a curved leg', () => {
     session.markers = [{ ...session.markers[0], ...photo }]
 
     render(<App />)
-    const distances = rec.map.at(-1)!.markerDistanceNmById as Record<string, number | null>
+    const distances = rec.map.at(-1)!.markerDistanceById as Record<string, number | null>
     expect(distances['pm-1']).toBeCloseTo(calculateDistance(course.waypoints[leg12].coord, [photo.lng, photo.lat]) / 1852, 2)
     await waitFor(() => expect(sessionApi.storage.writeJSON).toHaveBeenCalled())
     expect(lastWrittenSets()).toEqual(['set1'])

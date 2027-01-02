@@ -1,6 +1,5 @@
 // What the parts of the screen say or name in the same way.
-import type { Discipline } from '@airq/shared-discipline'
-import type { Breach, ChosenRules, Followed, OpenLeg } from '@airq/shared-route-network'
+import type { Breach, ChosenRules, FaiDiscipline, Followed, OpenLeg } from '@airq/shared-route-network'
 import type { LegNear } from './legSearcher'
 import { endsOff, type End, type LegJumps, type LineMove } from './ontoLine'
 import type { DrawingTexts, TextKey } from './texts'
@@ -64,10 +63,10 @@ export function jumpText(jumps: LegJumps, along: Followed, { t, away }: DrawingT
 }
 
 /** What the user can choose from; `off` is how every course starts. */
-export type RuleSet = 'off' | Discipline | 'own'
+export type RuleSet = 'off' | FaiDiscipline | 'own' | 'laa'
 
 /** Which of them is chosen. */
-export const setOf = (rules: ChosenRules | null): RuleSet => (!rules ? 'off' : rules.kind === 'own' ? 'own' : rules.discipline)
+export const setOf = (rules: ChosenRules | null): RuleSet => (!rules ? 'off' : rules.kind === 'fai' ? rules.discipline : rules.kind)
 
 /** The name of the chosen rules, or that there are none. */
 export const rulesName = (rules: ChosenRules | null, t: DrawingTexts['t']) => (rules ? t(`rules.${setOf(rules)}` satisfies TextKey) : t('rules.none'))

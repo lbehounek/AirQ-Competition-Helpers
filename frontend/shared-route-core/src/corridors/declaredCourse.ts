@@ -6,8 +6,9 @@
 
 import type { Feature, GeoJSON, LineString, Point, Position } from 'geojson'
 import { lineString, point } from '@turf/helpers'
+import { toMetres } from '@airq/shared-discipline'
 import { declaredCourse, LEG_PROPERTY } from '@airq/shared-route-network'
-import type { CourseWarning } from './courseWarnings'
+import { unitOfWarning, type CourseWarning } from './courseWarnings'
 import {
   buildGateAtPoint, buildPreciseSlice, clampedGateOffset, clampWarning, corridorName, findNamedPoints,
   generateLeftRightCorridor, pointAtDistanceAlongTrack, skippedPointWarnings, unrecognisedWarnings,
@@ -136,7 +137,7 @@ const border = (side: Feature<LineString>, segment: string): Feature<LineString>
 export function buildDeclaredCorridors(
   { waypoints, legs }: DeclaredCourse,
   course: GeoJSON,
-  { spAfterNm, tpAfterNm, leftDistanceM, rightDistanceM }: DisciplineConfig,
+  { spAfter, tpAfter, unit, leftDistanceM, rightDistanceM }: DisciplineConfig,
 ): ReturnType<typeof buildPreciseCorridorsAndGates> {
   const { sp, tps, fp, unrecognised } = findNamedPoints(course)
   const labels = [...(sp ? [{ name: 'SP', coord: sp }] : []), ...tps, ...(fp ? [{ name: 'FP', coord: fp }] : [])]
@@ -151,17 +152,21 @@ export function buildDeclaredCorridors(
   const hasTurningPoint = tps.length > 0
   if (!hasTurningPoint) built.warnings.push({ key: 'noPoints' })
 
-  legs.forEach(({ line, scenic }, i) => {
+  legs.forEach(({ line: declared, scenic }, i) => {
     const [from, to] = [waypoints[i].name, waypoints[i + 1].name]
-    const offsetNm = i === 0 ? spAfterNm : tpAfterNm
-    const offset = clampedGateOffset(line, 0, line.length - 1, offsetNm * 1852)
+    const after = i === 0 ? spAfter : tpAfter
+    // A corridor that begins in the point itself needs the direction of the very first piece,
+    // and two vertices at one place have none. It is never too short for its gate, nor moved.
+    const line = after === 0 ? withoutRepeats(declared) : declared
+    const offset = after === 0 ? { offsetM: 0, clamped: false, legM: 0 } : clampedGateOffset(line, 0, line.length - 1, toMetres(after, unit))
     const start = offset && pointAtDistanceAlongTrack(line, 0, offset.offsetM)
     if (!offset || !start) {
-      const warning: CourseWarning = scenic ? { key: 'noGate', from, gate: offsetNm } : { key: 'legTooShort', from, to, gate: offsetNm }
+      const gate = { gate: after, ...unitOfWarning(unit) }
+      const warning: CourseWarning = scenic ? { key: 'noGate', from, ...gate } : { key: 'legTooShort', from, to, ...gate }
       built.warnings.push(warning)
       return
     }
-    if (offset.clamped) built.warnings.push(clampWarning(from, to, offsetNm, offset))
+    if (offset.clamped) built.warnings.push(clampWarning(from, to, after, unit, offset))
     const gate = buildGateAtPoint(start.point, start.bearing, leftDistanceM, rightDistanceM)
     built.gates.push(lineString(gate.geometry.coordinates.map(place => lonLat(place)), gate.properties))
     if (scenic || !hasTurningPoint) return
@@ -172,7 +177,7 @@ export function buildDeclaredCorridors(
       built.warnings.push({ key: 'notBuilt', from, to })
       return
     }
-    const name = corridorName(offsetNm, from, to)
+    const name = corridorName(after, unit, from, to)
     built.leftSegments.push(border(sides.left, name))
     built.rightSegments.push(border(sides.right, name))
   })

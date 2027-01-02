@@ -167,7 +167,7 @@ describe('the answer sheet', () => {
     const lines = [...screen.getByRole('dialog').querySelectorAll('tr')].map(r => [...r.children].map(c => c.textContent))
     expect(lines).toHaveLength(1 + 20 + 1 + 1)
     const [, a, b, c, d] = lines
-    const [distance, from] = [rec.map.markerDistanceNmById.a.toFixed(2), course.match([photo('a')]).a!.startName]
+    const [distance, from] = [rec.map.markerDistanceById.a.toFixed(2), course.match([photo('a')]).a!.startName]
     expect(Number(distance)).toBeGreaterThan(1)
     expect(a).toEqual(['A', distance, from])
     expect(b).toEqual(['B', '', ''])

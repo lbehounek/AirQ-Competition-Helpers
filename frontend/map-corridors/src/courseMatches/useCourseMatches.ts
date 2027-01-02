@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import {
-  buildCourseMatcher, distancesNm, fromPointNames, matchPointsIncremental, measurableMarkers,
+  buildCourseMatcher, distancesIn, fromPointNames, matchPointsIncremental, measurableMarkers,
   type DisciplineConfig, type GroundMarker, type PhotoMarker,
 } from '@airq/shared-route-core'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
@@ -54,13 +54,13 @@ export function useCourseMatches({ session, markers, groundMarkers, config }: {
     [groundMarkers, matchPointsToCorridors],
   )
 
-  const markerDistanceNmById = useMemo(
-    () => distancesNm(markersToMeasure, markerMatchById),
-    [markersToMeasure, markerMatchById],
+  const markerDistanceById = useMemo(
+    () => distancesIn(markersToMeasure, markerMatchById, config.unit),
+    [markersToMeasure, markerMatchById, config.unit],
   )
-  const groundMarkerDistanceNmById = useMemo(
-    () => distancesNm(groundMarkers, groundMarkerMatchById),
-    [groundMarkers, groundMarkerMatchById],
+  const groundMarkerDistanceById = useMemo(
+    () => distancesIn(groundMarkers, groundMarkerMatchById, config.unit),
+    [groundMarkers, groundMarkerMatchById, config.unit],
   )
 
   // Same exclusion as the distances above — a TP photo has no "from TP".
@@ -76,9 +76,9 @@ export function useCourseMatches({ session, markers, groundMarkers, config }: {
   return {
     course,
     markerMatchById,
-    markerDistanceNmById,
+    markerDistanceById,
     markerFromTpById,
-    groundMarkerDistanceNmById,
+    groundMarkerDistanceById,
     groundMarkerFromTpById,
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { distancesNm, fromPointNames } from '../src'
+import { distancesIn, fromPointNames } from '../src'
 
 // One minute of latitude is about one nautical mile.
 const POINTS = [
@@ -18,7 +18,7 @@ const MATCHES = {
 
 describe('the numbers of the answer sheet', () => {
   it('gives nautical miles with two decimals, null without a leg or its start', () => {
-    expect(distancesNm(POINTS, MATCHES)).toEqual({ near: 1.5, at: 0, noStart: null, noLeg: null, unknown: null })
+    expect(distancesIn(POINTS, MATCHES, 'NM')).toEqual({ near: 1.5, at: 0, noStart: null, noLeg: null, unknown: null })
   })
 
   it('gives the name of the start of the leg, null without a leg or a name', () => {
@@ -26,7 +26,7 @@ describe('the numbers of the answer sheet', () => {
   })
 
   it('answers only for the points asked about', () => {
-    expect(distancesNm([], MATCHES)).toEqual({})
+    expect(distancesIn([], MATCHES, 'NM')).toEqual({})
     expect(fromPointNames([], MATCHES)).toEqual({})
   })
 })

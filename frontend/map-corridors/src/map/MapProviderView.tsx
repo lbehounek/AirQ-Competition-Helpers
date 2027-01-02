@@ -36,7 +36,7 @@ import {
   buildPhotoMarkerPrintLabel, type GroundMarker, type GroundMarkerType, type PhotoFlag,
   type PhotoMarker,
 } from '@airq/shared-route-core'
-import type { PhotoLabel } from '@airq/shared-discipline'
+import type { Discipline, LengthUnit, PhotoLabel } from '@airq/shared-discipline'
 import { CaptureDotsLayer } from './photoLayers/CaptureDotsLayer'
 import { useMarkerFan } from './photoLayers/useMarkerFan'
 import { resolveFanOffset } from './photoLayers/markerOffset'
@@ -124,6 +124,8 @@ const Credit = ({ text }: { text: string }) => (
 /** Ground markers and the edits of them. One object, so that the memo compares one prop. */
 export type GroundMarkerCallbacks = {
   groundMarkers: readonly GroundMarker[]
+  /** Decides which signs there are to choose from. */
+  discipline: Discipline
   activeGroundMarkerId: string | null
   onGroundMarkerAdd: (lng: number, lat: number) => void
   onGroundMarkerDragEnd: (id: string, lng: number, lat: number) => void
@@ -166,7 +168,9 @@ export type MapProviderViewProps = {
    * match what photo-helper prints on the photos.
    */
   availableLabels?: readonly PhotoLabel[]
-  markerDistanceNmById?: Record<string, number | null>
+  /** From the point before, in `distanceUnit`. */
+  markerDistanceById?: Record<string, number | null>
+  distanceUnit?: LengthUnit
   onMarkerAdd?: (lng: number, lat: number) => void
   onMarkerDragEnd?: (id: string, lng: number, lat: number) => void
   onMarkerClick?: (id: string | null) => void
@@ -839,7 +843,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
               onClose={() => props.onMarkerClick?.(null)}
             >
               <PointDetails
-                marker={m} distanceNm={props.markerDistanceNmById?.[m.id] ?? null}
+                marker={m} distance={props.markerDistanceById?.[m.id] ?? null} unit={props.distanceUnit ?? 'NM'}
                 availableLabels={props.availableLabels} usedLabels={props.usedLabels}
                 onNameChange={(name) => props.onMarkerNameChange?.(m.id, name)}
                 onLabelChange={(label) => props.onMarkerLabelChange?.(m.id, label)}
@@ -977,7 +981,7 @@ export const MapProviderView = memo(forwardRef<MapProviderViewHandle, MapProvide
                 onClose={() => gmp.onGroundMarkerClick(null)}
               >
                 <SignDetails
-                  type={gm.type} onTypeChange={(type) => gmp.onGroundMarkerTypeChange(gm.id, type)}
+                  type={gm.type} discipline={gmp.discipline} onTypeChange={(type) => gmp.onGroundMarkerTypeChange(gm.id, type)}
                   onDelete={() => { gmp.onGroundMarkerDelete(gm.id); gmp.onGroundMarkerClick(null) }}
                   onClose={() => gmp.onGroundMarkerClick(null)}
                 />

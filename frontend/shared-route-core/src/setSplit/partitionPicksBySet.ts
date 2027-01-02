@@ -17,6 +17,7 @@
 // the user sees in the panel can never disagree. (Route-TP reframe 2026-06-29 — see
 // docs/photo-map-culling/set-split-suggestion-plan.md.)
 
+import { isDiscipline, traitsOf } from '@airq/shared-discipline'
 import { isPickFlag } from '@airq/shared-handoff'
 import { matchedLegIndex, type CorridorMatch, type RouteWaypoint } from '../corridors/matchPoints'
 import { photoMarkerDisplayName, type PhotoMarker } from '../types/markers'
@@ -35,7 +36,8 @@ export function resolveSetBreakName(
   effectiveDiscipline: string | null | undefined,
   setBreakWaypointName: string | null | undefined,
 ): string | null {
-  if (effectiveDiscipline === 'precision') return null
+  // A discipline nobody knows keeps the break.
+  if (isDiscipline(effectiveDiscipline) && traitsOf(effectiveDiscipline).sheets === 1) return null
   return setBreakWaypointName ?? null
 }
 
@@ -114,7 +116,7 @@ export function partitionPicksByRouteTP(
   for (const m of markers) {
     if (!m.photoId || !isPickFlag(m.flag)) continue
     if (m.flag === 'pick-turning') {
-      const filed = filedWaypointIndex(photoMarkerDisplayName(m), waypointNames)
+      const filed = filedWaypointIndex(photoMarkerDisplayName(m), waypointNames, waypoints[0].laaWords)
       if (filed !== null) out.set(m.photoId, filed < breakIdx ? 'set1' : 'set2')
       continue
     }

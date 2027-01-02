@@ -34,7 +34,7 @@ export type CorridorMatch = { startCoord?: [number, number]; startName: string }
  * photo on it was given to the leg before the turn (LMC-N01, 2026-12-29).
  *
  * `photosFromM` is how far after this waypoint the leg may hold photos, by the
- * rules of the discipline and the option of the competition. Without it nothing is
+ * rules of the discipline and the option of the competition; 0 is right from it. Without it nothing is
  * known about the leg, and it never takes a photo out of a corridor.
  *
  * `photosBesideM` is how far on each side of its track the leg may hold photos: the
@@ -46,6 +46,8 @@ export type RouteWaypoint = {
   trackToNext?: ReadonlyArray<[number, number]>
   photosFromM?: number
   photosBesideM?: { left: number; right: number }
+  /** Photos may be named by the words of the LAA rules ("ob4.jpg"), see `DisciplineConfig`. */
+  laaWords?: true
 }
 
 /**
@@ -389,7 +391,9 @@ export function isBesideLeg(target: [number, number], waypoints: ReadonlyArray<R
   if (!photosBesideM || index >= waypoints.length - 1) return false
   const track = legLine(waypoints, index)
   const beside = nearestBeyond(target, track, corridorStartM(waypoints[index], track))
-  return beside !== null && !beside.atStart && !beside.atEnd
+  // Where photos may lie right behind the point, one in the point itself is beside the leg.
+  const isInPoint = beside?.atStart && waypoints[index].photosFromM === 0 && beside.distanceM <= BESIDE_RESERVE_M
+  return beside !== null && (!beside.atStart || !!isInPoint) && !beside.atEnd
     && beside.distanceM <= (beside.onLeft ? photosBesideM.left : photosBesideM.right) + BESIDE_RESERVE_M
 }
 

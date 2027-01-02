@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Box, Button, InputAdornment, TextField, Typography } from '@mui/material'
 import { Check, Close, DeleteOutlined, EditOutlined, LabelOff, Straighten } from '@mui/icons-material'
 import type { PhotoMarker } from '@airq/shared-route-core'
-import type { PhotoLabel } from '@airq/shared-discipline'
+import type { LengthUnit, PhotoLabel } from '@airq/shared-discipline'
 import { TOUCH } from '../../components/deviceShape'
 import { LetterPicker } from '../../components/LetterPicker'
 import { useI18n } from '../../contexts/I18nContext'
@@ -11,8 +11,9 @@ import { WINDOW_BODY, WINDOW_BUTTONS } from './windowStyle'
 
 interface PointDetailsProps {
   marker: PhotoMarker
-  /** From the previous turning point along the course, null outside the corridor. */
-  distanceNm: number | null
+  /** From the previous turning point, in `unit`; null outside the corridor. */
+  distance: number | null
+  unit: LengthUnit
   availableLabels?: readonly PhotoLabel[]
   usedLabels?: readonly string[]
   onNameChange: (name: string) => void
@@ -25,7 +26,7 @@ interface PointDetailsProps {
 const NAME_LENGTH = 30
 
 /** A place of a photo put on the map by hand: its name, distance and letter. */
-export function PointDetails({ marker, distanceNm, availableLabels, usedLabels, onNameChange, onLabelChange, onLabelClear, onDelete, onClose }: PointDetailsProps) {
+export function PointDetails({ marker, distance, unit, availableLabels, usedLabels, onNameChange, onLabelChange, onLabelClear, onDelete, onClose }: PointDetailsProps) {
   const { t, locale } = useI18n()
   const [isAsking, setAsking] = useState(false)
   return (
@@ -40,7 +41,7 @@ export function PointDetails({ marker, distanceNm, availableLabels, usedLabels, 
       />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13, color: 'text.secondary', '& svg': { fontSize: 18 } }}>
         <Straighten />
-        <span>{distanceNm === null ? t('popup.outside') : t('popup.distance', { nm: decimal(distanceNm, locale, 2) })}</span>
+        <span>{distance === null ? t('popup.outside') : t('popup.distance', { distance: decimal(distance, locale, 2), unit })}</span>
       </Box>
       <Box>
         <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mb: 0.5 }}>{t('popup.label')}</Typography>

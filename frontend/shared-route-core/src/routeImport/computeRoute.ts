@@ -6,6 +6,7 @@ import { tooManyLinesIn } from '../corridors/buildRouteWaypoints'
 import type { CourseWarning } from '../corridors/courseWarnings'
 import { buildDeclaredCorridors, readDeclaration, type Declaration } from '../corridors/declaredCourse'
 import { withoutAppFeatures } from '../kmlExport/appFeatures'
+import { withStoredPointNames } from './storedPointNames'
 
 /** Everything derived from one route file; always replaced as a whole. */
 export type ComputedRoute = {
@@ -37,7 +38,8 @@ export function computeRoute(
   source: GeoJSON,
   config: DisciplineConfig,
 ): { route: ComputedRoute; warnings: CourseWarning[]; declaration: Declaration } {
-  const { route: geojson } = withoutAppFeatures(source)
+  const { route } = withoutAppFeatures(source)
+  const geojson = config.laaWords ? withStoredPointNames(route) : route
   const read = readDeclaration(geojson)
   const built = read.state === 'used'
     ? buildDeclaredCorridors(read.declared, geojson, config)

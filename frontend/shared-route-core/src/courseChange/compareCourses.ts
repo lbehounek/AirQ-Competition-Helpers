@@ -5,7 +5,7 @@
 // Photos never move here and none is dropped. Nothing is said about where a turning-point
 // photo was taken, because some of them are false on purpose (docs/RALLY_TP_PHOTOS.md).
 
-import { distancesNm } from '../answerSheet/answerSheet'
+import { distancesIn } from '../answerSheet/answerSheet'
 import { buildCourseMatcher, type CourseMatcher, type StoredCourse } from '../corridors/courseMatcher'
 import { extractEndName, extractStartName } from '../corridors/extractStartName'
 import { isMeasurablePhoto } from '../corridors/measurableMarkers'
@@ -65,7 +65,7 @@ export type CourseChanges = {
    * corridor were not mentioned at all (2026-12-31).
    */
   outside: (Placed & { leg: LegName | null })[]
-  /** Another distance in the answer sheet, in NM as printed; null for an empty cell. */
+  /** Another distance in the answer sheet, in the unit of the rules, as printed; null for an empty cell. */
   distances: (Placed & { from: number | null; to: number | null })[]
   /** Goes to another set; null when it is left to the editor. Empty while `lostSetBreak` is set. */
   otherSet: { id: string; photoId: string; from: SetKey | null; to: SetKey | null }[]
@@ -97,7 +97,7 @@ function sidesOf({ before, after, rules }: CourseComparison): [Side, Side] {
     const matcher = buildCourseMatcher(route, rules)
     const names = matcher.waypoints.map(w => w.name)
     // A drawing of another course than this one says nothing about its points.
-    return { matcher, names, drawing: drawing?.points.length === names.length ? drawing : null }
+    return { matcher, names, laaWords: rules.laaWords, drawing: drawing?.points.length === names.length ? drawing : null }
   })
   const ids = ({ drawing }: { drawing: DrawnCourse | null }) => drawing?.points.map(({ id }) => id) ?? []
   if (ids(old).some(id => ids(now).includes(id))) return [{ ...old, keys: ids(old) }, { ...now, keys: ids(now) }]
@@ -146,10 +146,10 @@ function corridorChanges(old: Side, now: Side): CourseChanges['corridors'] {
 type Point = Placed & { lng: number; lat: number; isChosen: boolean; isPrinted: boolean }
 
 /** The leg, the corridor and the printed distance of every photo and sign of one kind, in both courses. */
-function placedChanges(points: readonly Point[], old: Side, now: Side): Pick<CourseChanges, 'otherLeg' | 'outside' | 'distances'> {
+function placedChanges(points: readonly Point[], old: Side, now: Side, { unit }: DisciplineConfig): Pick<CourseChanges, 'otherLeg' | 'outside' | 'distances'> {
   const [was, is] = [old, now].map(({ matcher: { match, waypoints }, names, keys }) => {
     const matches: Record<string, CorridorMatch | null> = match(points)
-    const distances = distancesNm(points, matches)
+    const distances = distancesIn(points, matches, unit)
     return (point: Point) => {
       const found = matches[point.id]
       const leg = found ? matchedLegIndex(found, waypoints) : -1
@@ -214,8 +214,8 @@ export function compareCourses(input: CourseComparison): CourseChanges {
   })
   // One after the other: a photo and a sign could have the same id.
   const placed = [
-    placedChanges(measured, old, now),
-    placedChanges(signs.map(({ id, lng, lat }) => ({ kind: 'sign', id, lng, lat, isChosen: true, isPrinted: true })), old, now),
+    placedChanges(measured, old, now, input.rules),
+    placedChanges(signs.map(({ id, lng, lat }) => ({ kind: 'sign', id, lng, lat, isChosen: true, isPrinted: true })), old, now, input.rules),
   ]
   const photoNames = photoNameChanges(photos, noGpsPhotos, old, now)
   const start = setBreakNow(setBreak, old, now)

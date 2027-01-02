@@ -77,6 +77,7 @@ function makeProps(): Props {
     onReload: vi.fn(),
     groundMarkerProps: {
       groundMarkers: [],
+      discipline: 'rally' as const,
       activeGroundMarkerId: null,
       onGroundMarkerAdd: vi.fn(),
       onGroundMarkerDragEnd: vi.fn(),

@@ -1,5 +1,5 @@
-import type { Discipline } from '@airq/shared-discipline'
-import type { CourseWarning } from './courseWarnings'
+import { inUnit, toMetres, traitsOf, type Discipline, type LengthUnit } from '@airq/shared-discipline'
+import { unitOfWarning, type CourseWarning } from './courseWarnings'
 import type { Feature, FeatureCollection, GeoJSON, LineString, Point, Position } from 'geojson'
 // Individual @turf subpackages rather than the `@turf/turf` barrel:
 // same modules, no phantom dependency.
@@ -21,26 +21,37 @@ export type CorridorOutput = {
   right: Feature<LineString>
 }
 
+/** Where photos may be: how far after a point of the course, and how far beside the track. */
 export type DisciplineConfig = {
-  spAfterNm: number
-  tpAfterNm: number
+  /** The unit the two distances below are in, and the one distances are printed in. */
+  unit: LengthUnit
+  /** From the start, in `unit`; 0 when photos may lie right behind it. */
+  spAfter: number
+  /** From every turning point, in `unit`. */
+  tpAfter: number
   leftDistanceM: number
   rightDistanceM: number
+  /** People also name photos by the words of the LAA rules, see `photoNameAsStored`. Missing = no. */
+  laaWords?: true
 }
 
 export const DISCIPLINE_CONFIGS: Record<Discipline, DisciplineConfig> = {
-  precision: { spAfterNm: 0.5, tpAfterNm: 0.5, leftDistanceM: 100, rightDistanceM: 0 },
-  rally:     { spAfterNm: 5.0, tpAfterNm: 1.0, leftDistanceM: 300, rightDistanceM: 300 },
+  precision: { unit: 'NM', spAfter: 0.5, tpAfter: 0.5, leftDistanceM: 100, rightDistanceM: 0 },
+  rally:     { unit: 'NM', spAfter: 5.0, tpAfter: 1.0, leftDistanceM: 300, rightDistanceM: 300 },
+  // LAA art. 2.8.7(a), (b): at most 200 m from the axis, nothing within 2 km after a turning
+  // point. The start is none: a photo may lie right behind it (the owner, 2027-01-02). The same
+  // in every class.
+  ul:        { unit: 'km', spAfter: 0, tpAfter: 2, leftDistanceM: 200, rightDistanceM: 200, laaWords: true },
 }
 
 /**
  * The rules a competition is flown by: those of its discipline, with the rally
- * option to let photos start 1 NM after SP instead of 5 NM. Precision ignores the
- * option.
+ * option to let photos start 1 NM after SP instead of 5 NM. The other disciplines
+ * ignore the option.
  */
 export function corridorConfig(discipline: Discipline, use1NmAfterSp: boolean): DisciplineConfig {
   const base = DISCIPLINE_CONFIGS[discipline]
-  return discipline === 'rally' && use1NmAfterSp ? { ...base, spAfterNm: 1.0 } : base
+  return traitsOf(discipline).nearStartOption && use1NmAfterSp ? { ...base, spAfter: 1.0 } : base
 }
 
 // How far from a waypoint label we will look for its gate perpendicular.
@@ -262,8 +273,8 @@ export function clampedGateOffset(track: LonLatAlt[], fromIdx: number, toIdx: nu
 }
 
 /** One phrasing for the clamp notice, used by all three gate call sites. */
-export function clampWarning(fromName: string, toName: string, offsetNm: number, g: { offsetM: number, legM: number }): CourseWarning {
-  return { key: 'gateMoved', from: fromName, to: toName, gate: offsetNm, leg: (g.legM / 1852).toFixed(2), moved: (g.offsetM / 1852).toFixed(2) }
+export function clampWarning(fromName: string, toName: string, offset: number, unit: LengthUnit, g: { offsetM: number, legM: number }): CourseWarning {
+  return { key: 'gateMoved', from: fromName, to: toName, gate: offset, leg: inUnit(g.legM, unit).toFixed(2), moved: inUnit(g.offsetM, unit).toFixed(2), ...unitOfWarning(unit) }
 }
 
 /**
@@ -345,6 +356,23 @@ type WaypointData = {
   fp?: LonLatAlt
 }
 
+/** Closer than this to the next vertex, a place counts as the vertex: the piece between them has no usable direction. */
+const SAME_PLACE_M = 1
+
+/**
+ * Where a corridor begins that has no distance to keep from its point: in the point itself.
+ *
+ * Every other corridor is measured from the vertex nearest to its point, which is off by up to
+ * half of a piece and nobody notices behind several kilometres. Here it would let the corridor
+ * begin before the start, or leave out its first kilometres.
+ */
+function startInPoint(track: LonLatAlt[], target: LonLatAlt): { point: LonLatAlt, segmentIndex: number, bearing: number } {
+  const at = snapPointToTrack(track, target)
+  const next = at.segmentIndex + 1
+  if (next >= track.length - 1 || calculateDistance(at.point, track[next]) > SAME_PLACE_M) return at
+  return { point: track[next], segmentIndex: next, bearing: calculateBearing(track[next], track[next + 1]) }
+}
+
 /** The nearest place on the track, its segment and the bearing of that segment. */
 function snapPointToTrack(track: LonLatAlt[], target: LonLatAlt): { point: LonLatAlt, segmentIndex: number, bearing: number } {
   if (track.length < 2) return { point: track[0], segmentIndex: 0, bearing: 0 }
@@ -372,10 +400,11 @@ export function buildPreciseSlice(track: LonLatAlt[], start: { point: LonLatAlt,
 }
 
 /**
- * The name a corridor is stored under. The legs of the answer sheet are read from it
- * (extractStartName.ts), so there is one template for guessed and declared legs.
+ * The name a corridor is stored under, "1NM-after-TP 1→TP 2" or "2km-after-TP 1→TP 2". The
+ * legs of the answer sheet are read from it (extractStartName.ts), so there is one template
+ * for guessed and declared legs. Only the points are read, never the distance or its unit.
  */
-export const corridorName = (offsetNm: number, from: string, to: string): string => `${offsetNm}NM-after-${from}→${to}`
+export const corridorName = (offset: number, unit: LengthUnit, from: string, to: string): string => `${offset}${unit}-after-${from}→${to}`
 
 /**
  * Non-consecutive turning-point numbers mean a waypoint was lost upstream — an
@@ -410,12 +439,10 @@ export function generateSegmentedCorridors(
   mainSegmentIndexSet: Set<number>,
   _segments: Segment[],
   dashedSegmentIndices: ReadonlySet<number>,
-  spAfterNm: number = 5,
-  tpAfterNm: number = 1
+  { spAfter, tpAfter, unit }: Pick<DisciplineConfig, 'spAfter' | 'tpAfter' | 'unit'> = DISCIPLINE_CONFIGS.rally
 ): { leftSegments: Feature<LineString>[], rightSegments: Feature<LineString>[], endGates: Feature<LineString>[], warnings: CourseWarning[] } {
   log('\n=== GENERATING SEGMENTED CORRIDORS ===')
   
-  const NM = 1852
   const leftSegments: Feature<LineString>[] = []
   const rightSegments: Feature<LineString>[] = []
   const endGates: Feature<LineString>[] = []
@@ -447,23 +474,24 @@ export function generateSegmentedCorridors(
   for (let i = 0; i < route.length - 1; i++) {
     const from = route[i]
     const to = route[i + 1]
-    const offsetNm = i === 0 ? spAfterNm : tpAfterNm
+    const offset = i === 0 ? spAfter : tpAfter
     // Use the waypoint's own name. The SP leg used to hardcode `TP1` while
     // every other leg used the KML's name, so on a course naming its points
     // `TP 1` the SP leg's key never matched the route and that leg was treated
     // as uncovered for the whole rest of the pipeline.
-    const segmentName = corridorName(offsetNm, from.name, to.name)
+    const segmentName = corridorName(offset, unit, from.name, to.name)
 
     const fromIdx = nearestTrackIndex(track, from.coord)
     const toIdx = nearestTrackIndex(track, to.coord)
 
-    const gateOffset = clampedGateOffset(track, fromIdx, toIdx, offsetNm * NM)
+    // No distance to keep: nothing can be too short for it, nor moved.
+    const gateOffset = offset === 0 ? 'inPoint' : clampedGateOffset(track, fromIdx, toIdx, toMetres(offset, unit))
     if (gateOffset === null) {
-      warnings.push({ key: 'legTooShort', from: from.name, to: to.name, gate: offsetNm })
+      warnings.push({ key: 'legTooShort', from: from.name, to: to.name, gate: offset, ...unitOfWarning(unit) })
       continue
     }
-    if (gateOffset.clamped) warnings.push(clampWarning(from.name, to.name, offsetNm, gateOffset))
-    const gateAlong = pointAtDistanceAlongTrack(track, fromIdx, gateOffset.offsetM)
+    if (gateOffset !== 'inPoint' && gateOffset.clamped) warnings.push(clampWarning(from.name, to.name, offset, unit, gateOffset))
+    const gateAlong = gateOffset === 'inPoint' ? startInPoint(track, from.coord) : pointAtDistanceAlongTrack(track, fromIdx, gateOffset.offsetM)
     if (!gateAlong) {
       warnings.push({ key: 'noTrack', from: from.name, to: to.name })
       continue
@@ -631,7 +659,7 @@ function computeExactWaypoints(input: GeoJSON, track: LonLatAlt[], warnings: Cou
  * warnings about what is missing. Throws when the file has no usable line.
  */
 export function buildPreciseCorridorsAndGates(input: GeoJSON, config: DisciplineConfig = DISCIPLINE_CONFIGS.rally): { gates: Feature<LineString>[], points: Feature<Point>[], exactPoints: Feature<Point>[], leftSegments: Feature<LineString>[], rightSegments: Feature<LineString>[], warnings: CourseWarning[] } {
-  const { spAfterNm, tpAfterNm, leftDistanceM, rightDistanceM } = config
+  const { spAfter, tpAfter, unit, leftDistanceM, rightDistanceM } = config
   const { track, sourceSegIdx, gapAfterIndex, segments, mainSegmentIndexSet, dashedSegmentIndices, diagnostics } = buildContinuousTrackWithSources(input)
   const warnings: CourseWarning[] = []
   const gates: Feature<LineString>[] = []
@@ -643,20 +671,24 @@ export function buildPreciseCorridorsAndGates(input: GeoJSON, config: Discipline
   const named = findNamedPoints(input)
   const { sp, tps, fp, exactPointFeatures } = computeExactWaypoints(input, track, warnings)
   exactPoints.push(...exactPointFeatures)
-  const NM = 1852
   
   // Add SP point label
   if (named.sp) points.push(point([named.sp[0], named.sp[1]], { name: 'SP', role: 'waypoint' }) as Feature<Point>)
-  if (sp) {
+  if (sp && spAfter === 0) {
+    const { point: at, segmentIndex, bearing } = startInPoint(track, sp)
+    if (isSpanOnMain(segmentIndex, segmentIndex, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet)) {
+      gates.push(buildGateAtPoint(at, bearing, leftDistanceM, rightDistanceM))
+    }
+  } else if (sp) {
     const idx = nearestTrackIndex(track, sp)
-    // Clamp to the SP→TP1 leg. A first leg shorter than spAfterNm used to put
+    // Clamp to the SP→TP1 leg. A first leg shorter than spAfter used to put
     // this gate beyond TP 1, collapsing the corridor into a backwards stub.
     const nextAfterSp = tps[0]?.coord ?? fp
-    const spOffset = nextAfterSp ? clampedGateOffset(track, idx, nearestTrackIndex(track, nextAfterSp), spAfterNm * NM) : { offsetM: spAfterNm * NM, clamped: false, legM: 0 }
+    const spOffset = nextAfterSp ? clampedGateOffset(track, idx, nearestTrackIndex(track, nextAfterSp), toMetres(spAfter, unit)) : { offsetM: toMetres(spAfter, unit), clamped: false, legM: 0 }
     if (spOffset === null) {
-      warnings.push({ key: 'noGate', from: 'SP', gate: spAfterNm })
+      warnings.push({ key: 'noGate', from: 'SP', gate: spAfter, ...unitOfWarning(unit) })
     } else {
-      if (spOffset.clamped) warnings.push(clampWarning('SP', tps[0]?.name ?? 'FP', spAfterNm, spOffset))
+      if (spOffset.clamped) warnings.push(clampWarning('SP', tps[0]?.name ?? 'FP', spAfter, unit, spOffset))
       const gate = maybeBuildGateFromStartIdxDistance(track, idx, spOffset.offsetM, leftDistanceM, rightDistanceM, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet)
       if (gate) gates.push(gate)
     }
@@ -673,11 +705,11 @@ export function buildPreciseCorridorsAndGates(input: GeoJSON, config: Discipline
     const idx = nearestTrackIndex(track, tp.coord)
     // Same clamp, against whichever waypoint follows this one.
     const nextAfterTp = tps[i + 1]?.coord ?? fp
-    const tpOffset = nextAfterTp ? clampedGateOffset(track, idx, nearestTrackIndex(track, nextAfterTp), tpAfterNm * NM) : { offsetM: tpAfterNm * NM, clamped: false, legM: 0 }
+    const tpOffset = nextAfterTp ? clampedGateOffset(track, idx, nearestTrackIndex(track, nextAfterTp), toMetres(tpAfter, unit)) : { offsetM: toMetres(tpAfter, unit), clamped: false, legM: 0 }
     if (tpOffset === null) {
-      warnings.push({ key: 'noGate', from: tp.name, gate: tpAfterNm })
+      warnings.push({ key: 'noGate', from: tp.name, gate: tpAfter, ...unitOfWarning(unit) })
     } else {
-      if (tpOffset.clamped) warnings.push(clampWarning(tp.name, tps[i + 1]?.name ?? 'FP', tpAfterNm, tpOffset))
+      if (tpOffset.clamped) warnings.push(clampWarning(tp.name, tps[i + 1]?.name ?? 'FP', tpAfter, unit, tpOffset))
       const gate = maybeBuildGateFromStartIdxDistance(track, idx, tpOffset.offsetM, leftDistanceM, rightDistanceM, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet)
       if (gate) gates.push(gate)
     }
@@ -688,7 +720,7 @@ export function buildPreciseCorridorsAndGates(input: GeoJSON, config: Discipline
   
   // Generate segmented corridors with forbidden zones using exact waypoints
   if (track.length >= 2) {
-    const corridorSegments = generateSegmentedCorridors(track, { sp, tps, fp }, leftDistanceM, rightDistanceM, input, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet, segments, dashedSegmentIndices, spAfterNm, tpAfterNm)
+    const corridorSegments = generateSegmentedCorridors(track, { sp, tps, fp }, leftDistanceM, rightDistanceM, input, sourceSegIdx, gapAfterIndex, mainSegmentIndexSet, segments, dashedSegmentIndices, config)
     leftSegments.push(...corridorSegments.leftSegments)
     rightSegments.push(...corridorSegments.rightSegments)
     warnings.push(...corridorSegments.warnings)

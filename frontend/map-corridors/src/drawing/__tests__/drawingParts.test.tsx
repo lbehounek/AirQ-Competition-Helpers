@@ -158,7 +158,7 @@ describe('the dictionaries', () => {
   it('have no text that nobody uses', () => {
     const code = Object.values(import.meta.glob('../**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true })).join('\n')
     // These are put together from two parts, such as `along.${what}`.
-    const composed = /^(along|breach|count|step|bar\.(undo|redo)|line\.(at|onto|of)|sheet|tour|airspace\.(forbidden|controlled|temporary|airfield|sport)$|rules\.(off|rally|precision|own|leg|legs|total|turn)$|find\.(airport|airfield|military|ultralight|strip)$)/
+    const composed = /^(along|breach|count|step|bar\.(undo|redo)|line\.(at|onto|of)|sheet|tour|airspace\.(forbidden|controlled|temporary|airfield|sport)$|rules\.(off|rally|precision|laa|own|leg|legs|total|turn)$|find\.(airport|airfield|military|ultralight|strip)$)/
     // `list.nextPoint.touch` goes in place of `list.nextPoint` for a finger.
     const used = (key: string) => composed.test(key) || code.includes(`'${key.replace(/\.touch$/, '')}'`)
     expect(Object.keys(drawingLocales.cz).filter((key) => !used(key))).toEqual([])

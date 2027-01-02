@@ -155,6 +155,7 @@
   "rules.none": "off",
   "rules.rally": "Rally",
   "rules.precision": "Precision flying",
+  "rules.laa": "UL (LAA ČR)",
   "rules.own": "Own",
   "rules.leg": "Leg length (NM)",
   "rules.legs": "Number of legs",

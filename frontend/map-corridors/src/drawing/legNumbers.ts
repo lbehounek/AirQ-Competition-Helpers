@@ -1,10 +1,11 @@
 // The numbers a builder writes down for the crews: the heading of a leg and its time.
-import { METRES_PER_NM, type CourseDrawing, type LngLat } from '@airq/shared-route-network'
+import { secondsAt, unitsOf } from '@airq/shared-discipline'
+import type { CourseDrawing, LngLat } from '@airq/shared-route-network'
 
 type Leg = CourseDrawing['legs'][number]
 
 /** The speeds that make sense, in knots: from a slow ultralight to a fast touring plane. */
-export const SPEED_KT = { min: 30, max: 250 } as const
+export const SPEED_KT = unitsOf('rally').speedLimits
 
 /** A speed somebody typed or the browser remembered; null for none and for nonsense. */
 export function speedOf(typed: string | null): number | null {
@@ -30,8 +31,8 @@ export function trueTrack([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number | 
 /** The heading of a leg that is flown straight, null for one that winds or has no way yet. */
 export const headingOf = ({ state, line }: Leg): number | null => (state === 'done' && line.length === 2 ? trueTrack(line[0], line[1]) : null)
 
-/** How long a way takes, in whole seconds. */
-export const secondsFor = (metres: number, speedKt: number): number => Math.round((metres / METRES_PER_NM / speedKt) * 3600)
+/** How long a way takes at a speed in knots, in whole seconds. */
+export const secondsFor = (metres: number, speedKt: number): number => secondsAt(metres, speedKt, 'NM')
 
 /** "8:24", and with hours "1:02:05". */
 export function clock(seconds: number): string {

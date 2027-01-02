@@ -1,7 +1,7 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import { Box, Button, Checkbox, CircularProgress, FormControlLabel } from '@mui/material'
 import { Assignment, Category, Download, Draw, FolderOpen, Place, Print, SatelliteAlt, Signpost, Straighten, UploadFile } from '@mui/icons-material'
-import type { Discipline } from '@airq/shared-discipline'
+import { traitsOf, type Discipline } from '@airq/shared-discipline'
 import type { MapStyleDef, MapStyleId } from '../config/mapProviders'
 import { useI18n } from '../contexts/I18nContext'
 import { isMouseClick, SMALL_SCREEN, useTouch } from './deviceShape'
@@ -64,11 +64,11 @@ export function MapTools({
   const { t, locale } = useI18n()
   const isTouch = useTouch()
   const row = useRef<HTMLDivElement>(null)
-  // Answer sheet is meaningful only for Rally — Precision has no
+  // Answer sheet is meaningful for Rally and ultralights — Precision has no
   // corridor "from-TP" notion (corridors are 100 m one-sided and
   // the polygon is degenerate, so distances would be misleading,
   // feedback 2026-04-23).
-  const isRally = discipline === 'rally', hasAnswerSheet = discipline !== 'precision'
+  const { nearStartOption: isRally, answerSheet: hasAnswerSheet } = traitsOf(discipline)
   const { level, settled } = useToolFit(row, JSON.stringify([locale, isTouch, drawWhat, isRally, hasAnswerSheet, !onLoadSample, !onExportKml, !onPrintMap, availableStyles.length]), `${exportingKml} ${printingMap}`)
   /** Whether the row has no room for this any more. */
   const isOut = (what: GivenUp, at = level) => isGivenUp(what, at)

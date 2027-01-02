@@ -16,17 +16,17 @@ interface AnswerSheetDialogProps {
   /** Every letter or number of the discipline, the unused ones as well. */
   labels: readonly PhotoLabel[]
   labelToMarker: ReadonlyMap<PhotoLabel, PhotoMarker>
-  markerDistanceNmById: ById<number>
+  markerDistanceById: ById<number>
   markerFromTpById: ById<string>
   groundMarkers: readonly GroundMarker[]
-  groundMarkerDistanceNmById: ById<number>
+  groundMarkerDistanceById: ById<number>
   groundMarkerFromTpById: ById<string>
 }
 
 /** The answer sheet: each photo letter and sign with its distance and the point before it. */
 export function AnswerSheetDialog({
-  open, onClose, labels, labelToMarker, markerDistanceNmById, markerFromTpById,
-  groundMarkers, groundMarkerDistanceNmById, groundMarkerFromTpById,
+  open, onClose, labels, labelToMarker, markerDistanceById, markerFromTpById,
+  groundMarkers, groundMarkerDistanceById, groundMarkerFromTpById,
 }: AnswerSheetDialogProps) {
   const { t } = useI18n()
   const sheetRef = useRef<HTMLDivElement | null>(null)
@@ -62,7 +62,7 @@ export function AnswerSheetDialog({
               <TableBody>
                 {labels.map((L) => {
                   const m = labelToMarker.get(L)
-                  const dist = m ? markerDistanceNmById[m.id] : null
+                  const dist = m ? markerDistanceById[m.id] : null
                   const from = m ? (markerFromTpById[m.id] || '') : ''
                   return (
                     <TableRow key={L} hover>
@@ -87,7 +87,7 @@ export function AnswerSheetDialog({
                 )}
                 {groundMarkers.map((gm, idx) => {
                   const Icon = GROUND_MARKER_ICON[gm.type]
-                  const dist = groundMarkerDistanceNmById[gm.id]
+                  const dist = groundMarkerDistanceById[gm.id]
                   const from = groundMarkerFromTpById[gm.id] || ''
                   return (
                     <TableRow key={gm.id} hover>

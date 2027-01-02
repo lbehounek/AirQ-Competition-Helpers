@@ -5,7 +5,7 @@ import {
   compareCourses, hasCourseChanges, listRouteTpOptions, buildCourseMatcher,
   type ComputedRoute, type CourseChanges, type DisciplineConfig,
 } from '@airq/shared-route-core'
-import type { Discipline } from '@airq/shared-discipline'
+import { traitsOf, type Discipline } from '@airq/shared-discipline'
 import { isReadFromCourse, type CourseDrawing } from '@airq/shared-route-network'
 import type { CorridorsSession } from '../hooks/useCorridorSessionOPFS'
 import { drawingOfSession, storedCourse } from './currentCourse'
@@ -91,14 +91,18 @@ export function courseQuestion({ candidate, session, hasOriginalKml, discipline,
     renamePhotos,
   })
   const compared = compare(false)
-  const isPrecision = discipline === 'precision'
+  const { answerSheet, sheets } = traitsOf(discipline)
   // Precision flying has no answer sheet and only one set, so nobody has seen those distances
   // nor a start of set 2, and there is nothing to ask about them.
-  const changes = isPrecision ? { ...compared, distances: [], otherSet: [], lostSetBreak: null } : compared
+  const changes = {
+    ...compared,
+    ...(answerSheet ? {} : { distances: [] }),
+    ...(sheets === 2 ? {} : { otherSet: [], lostSetBreak: null }),
+  }
   return {
     ...question,
     changes,
-    otherSetIfRenamed: changes.photoNames.length > 0 && !isPrecision ? compare(true).otherSet : changes.otherSet,
+    otherSetIfRenamed: changes.photoNames.length > 0 && sheets === 2 ? compare(true).otherSet : changes.otherSet,
     splitChoices: changes.lostSetBreak === null ? []
       : listRouteTpOptions(buildCourseMatcher(route, config).waypoints).map(({ name }) => name),
   }

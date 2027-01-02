@@ -52,8 +52,10 @@ export type PhotoMarker = Readonly<{
   contentHash?: string
 }>
 
-// Ground marker types — FAI precision flying canvas shapes (12 letters + 14 symbols).
+// Ground marker types — FAI precision flying canvas shapes (12 letters + 14 symbols) and
+// those the LAA catalogue for ultralights (art. 2.8.7(e)) has on top of them.
 // Single source of truth: the union is derived from the array so the two can't drift.
+// What a discipline offers is in `signs/catalogue.ts`.
 export const GROUND_MARKER_TYPES = [
   // Letters (FAI canvas uses a restricted set — J, M, N, Q, T are intentionally omitted)
   'LETTER_A', 'LETTER_C', 'LETTER_E', 'LETTER_F', 'LETTER_G', 'LETTER_I',
@@ -62,6 +64,9 @@ export const GROUND_MARKER_TYPES = [
   'PARALLELOGRAM', 'PI', 'CROSSED_LEGS', 'TRIANGLE', 'SQUARE_DIAGONAL',
   'SPLIT_RECT', 'FIGURE_8', 'SMALL_TRIANGLE', 'THREE_BARS',
   'TRIANGLE_ON_LINE', 'PERPENDICULAR', 'WANG', 'SLANTED_CROSS', 'HOOK',
+  // Only in the LAA catalogue. An older app drops a sign it does not know, which is why a
+  // project file with one of these has its own format version (shared-project-file).
+  'LETTER_M', 'LETTER_N', 'LETTER_V', 'LETTER_Z', 'HASH',
 ] as const
 export type GroundMarkerType = (typeof GROUND_MARKER_TYPES)[number]
 

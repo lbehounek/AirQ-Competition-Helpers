@@ -111,7 +111,7 @@ describe('App excludes turning-point photos from measurement', () => {
     render(<App />)
     const props = rec.map.at(-1)
     expect(props, 'MapProviderView should have rendered').toBeTruthy()
-    const distances = props!.markerDistanceNmById as Record<string, number | null>
+    const distances = props!.markerDistanceById as Record<string, number | null>
 
     // The en-route photo has an entry — possibly null when no corridor covers
     // it, but PRESENT, which is what proves the marker went through the

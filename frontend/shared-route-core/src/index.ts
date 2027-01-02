@@ -18,7 +18,7 @@ export { calculateDistance } from './corridors/segments'
 // Under its old name: whoever asks about the track of a course must get the declared legs too.
 export { courseTrack as buildContinuousTrack, type Declaration } from './corridors/declaredCourse'
 export { courseWarningText, type CourseWarning } from './corridors/courseWarnings'
-export { buildCourseMatcher, type StoredCourse } from './corridors/courseMatcher'
+export { buildCourseMatcher, type CourseMatcher, type StoredCourse } from './corridors/courseMatcher'
 export {
   isBesideLeg,
   matchedLegIndex,
@@ -40,7 +40,7 @@ export {
   type LegName,
 } from './courseChange/compareCourses'
 export { renamePatch, type PhotoNameChange, type TitleChange } from './courseChange/namedPoints'
-export { distancesNm, fromPointNames } from './answerSheet/answerSheet'
+export { distancesIn, fromPointNames } from './answerSheet/answerSheet'
 export { filedWaypointIndex, waypointLabels } from './setSplit/filedWaypoint'
 export {
   countTurningPicksToSort,
@@ -58,6 +58,8 @@ export {
   findAppWritten,
   withoutAppFeatures,
 } from './kmlExport/appFeatures'
+export { laaObjectBreaches, type LaaObjectBreach } from './laa/objectBreaches'
+export { firstSignOf, isLaaLetter, isLaaSign, LAA_LETTERS, LAA_ONLY, LAA_SYMBOLS, signsOf } from './signs/catalogue'
 export {
   DEFAULT_GROUND_MARKER_TYPE,
   GROUND_MARKER_TYPES,
